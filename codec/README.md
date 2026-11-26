@@ -1,0 +1,52 @@
+# Audio codecs
+
+`codec.Open` recognizes FLAC, Layer III MP3, RIFF/RF64/BW64 WAVE, and ALAC
+in a progressive MP4 file. For a known codec, call its `Open` function
+directly. ALAC requires a seekable reader.
+
+Each decoder makes one pass over its input. `Format` reports the channel count
+and decoded sample depth. `Decode` provides borrowed, read-only planes of
+signed `int32` PCM. Copy any data needed after the callback returns.
+`wave.Decoder.DecodeFloat` gives the waveform mixer access to IEEE float samples
+before clipping. The [M4A reader](../internal/m4a/UPSTREAM.md) supplies AAC
+access units to the AAC decoder.
+
+## Benchmarks
+
+These benchmarks were run in BeatGlow Player before the codecs moved to BeatGlow Audio.
+Go 1.27.3, one Go scheduler thread, seven runs per variant. The ARM64 host
+was an Apple M2 running macOS. The AMD64 host was an Intel N100 running
+Linux. Each result is the median from an in-memory five-second fixture.
+Runs use a 300 ms benchmark target, or 250 ms for WAVE.
+The benchmark includes opening the reader and consuming the whole input.
+It excludes playback, disk and network I/O, and waveform rendering.
+
+| Reader and fixture | ARM64 upstream → BeatGlow | AMD64 upstream → BeatGlow | Allocated bytes/op upstream → BeatGlow |
+| --- | ---: | ---: | ---: |
+| [FLAC v1.5.0](flac/UPSTREAM.md), stereo 16-bit at 48 kHz | 6.472 → 3.752 ms (42% lower) | 8.810 → 6.565 ms (25% lower) | 191,048 → 75,164 |
+| [ALAC v1.0.0-rc3](alac/NOTICE.md), stereo 16-bit at 48 kHz | 8.587 → 7.199 ms (16% lower) | 14.602 → 12.628 ms (14% lower) | 173,992 → 98,088 |
+| [MP3 v0.4.0](mp3/UPSTREAM.md), stereo at 44.1 kHz, 128 kb/s | 8.845 → 8.527 ms (4% lower) | 14.285 → 13.730 ms (4% lower) | 126,505 → 65,712 |
+| MP3, mono at 22.05 kHz, 48 kb/s | 3.926 → 3.795 ms (3% lower) | 6.597 → 6.309 ms (4% lower) | 119,145 → 65,712 |
+| [WAVE v1.1.2](wave/UPSTREAM.md), stereo 16-bit at 48 kHz | 234 → 190 µs (19% lower) | 445 → 344 µs (23% lower) | 165,120 → 103,640 |
+| WAVE, 5.1 24-bit at 96 kHz | 3.307 → 2.530 ms (23% lower) | 6.674 → 4.850 ms (27% lower) | 148,760 → 87,256 |
+| WAVE, stereo float32 at 48 kHz | 496 → 429 µs (14% lower) | 1,011 → 756 µs (25% lower) | 132,360 → 70,872 |
+| [M4A v0.8.0](../internal/m4a/UPSTREAM.md), progressive AAC-LC | 11.90 → 11.77 µs (1% lower) | 23.06 → 23.32 µs (1% higher) | 81,504 → 81,464 |
+| M4A, fragmented AAC-LC | 15.71 → 16.09 µs (2% higher) | 30.26 → 31.16 µs (3% higher) | 82,688 → 82,656 |
+
+The FLAC, ALAC and AAC fixtures use seeded pink noise on one channel and an
+881 Hz tone on the other. FLAC and ALAC baselines read upstream's packed PCM
+and consume the same signed samples as the BeatGlow planar callbacks. FLAC
+frame CRC checks are enabled in both variants. WAVE uses deterministic
+generated data. Its baseline deinterleaves upstream's packed output into
+reused planes before passing them to the same consumer.
+
+The MP3 fixtures were encoded with libmp3lame from synthesized stereo tones
+and a 997 Hz mono sine. The upstream reader's float32 PCM and the BeatGlow
+callback matched sample-for-sample after normalization to signed 32-bit PCM.
+Both MP3 cases use five allocations per operation, down from twelve. The
+MP3 timing ranges overlap in repeated runs.
+
+Both M4A readers fill a reused packet buffer and consume the same AAC access
+units without decoding them. The progressive reader saves two allocations
+per operation and the fragmented reader saves one. The timings are close to
+upstream.

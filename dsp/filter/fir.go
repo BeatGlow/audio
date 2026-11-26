@@ -22,7 +22,7 @@ func (f *FIR) Convolve(dst, src, kernels []float64) []float64 {
 	if f == nil {
 		return nil
 	}
-	if !(len(src) > len(kernels)) {
+	if len(src) <= len(kernels) {
 		// Provided data set is not greater than the filter weights.
 		return nil
 	}
@@ -30,10 +30,10 @@ func (f *FIR) Convolve(dst, src, kernels []float64) []float64 {
 	if len(dst) == 0 {
 		dst = make([]float64, len(src))
 	}
-	for i := 0; i < len(kernels); i++ {
+	for i := range kernels {
 		var sum float64
 
-		for j := 0; j < i; j++ {
+		for j := range i {
 			sum += (src[j] * kernels[len(kernels)-(1+i-j)])
 		}
 		dst[i] = sum
@@ -41,7 +41,7 @@ func (f *FIR) Convolve(dst, src, kernels []float64) []float64 {
 
 	for i := len(kernels); i < len(src); i++ {
 		var sum float64
-		for j := 0; j < len(kernels); j++ {
+		for j := range kernels {
 			sum += (src[i-j] * kernels[j])
 		}
 		dst[i] = sum

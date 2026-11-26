@@ -3,6 +3,7 @@ package audio
 import (
 	"encoding/binary"
 	"math"
+	"reflect"
 
 	"golang.org/x/exp/constraints"
 )
@@ -22,16 +23,14 @@ func Push[T Sample](buffer *Samples[T], samples ...T) {
 
 // Pop removes one sample from the end of the slice.
 func Pop[T Sample](buffer *Samples[T]) T {
-	var removed T //nolint:gosimple
-	removed = (*buffer)[len(*buffer)-1]
+	removed := (*buffer)[len(*buffer)-1]
 	*buffer = (*buffer)[:len(*buffer)-1]
 	return removed
 }
 
 // Shift removes n samples from the start of the slice.
 func Shift[T Sample](buffer *Samples[T], n int) Samples[T] {
-	var shifted Samples[T] //nolint:gosimple
-	shifted = (*buffer)[:n]
+	shifted := (*buffer)[:n]
 	*buffer = (*buffer)[n:]
 	return shifted
 }
@@ -41,168 +40,76 @@ func Unshift[T Sample](buffer *Samples[T], samples ...T) {
 	*buffer = append(samples, *buffer...)
 }
 
-// Decodes values encoded in b using the specified byte order.
+// Decode reads samples encoded in b using the specified byte order.
 func (s Samples[T]) Decode(b []byte, order binary.ByteOrder) {
-	var zero T
-	switch any(zero).(type) {
-	case int:
-		switch s.BitsPerSample() {
-		case 32:
-			for i := range s {
-				s[i] = T(order.Uint32(b[i<<2:]))
-			}
-		case 64:
-			for i := range s {
-				s[i] = T(order.Uint64(b[i<<3:]))
-			}
-		}
-	case int8:
-		for i, x := range b {
-			s[i] = T(x)
-		}
-	case int16:
-		for i := range s {
-			s[i] = T(order.Uint16(b[i<<1:]))
-		}
-	case int32:
-		for i := range s {
-			s[i] = T(order.Uint32(b[i<<2:]))
-		}
-	case int64:
-		for i := range s {
-			s[i] = T(order.Uint64(b[i<<3:]))
-		}
-	case uint:
-		switch s.BitsPerSample() {
-		case 32:
-			for i := range s {
-				s[i] = T(order.Uint32(b[i<<2:]))
-			}
-		case 64:
-			for i := range s {
-				s[i] = T(order.Uint64(b[i<<3:]))
-			}
-		}
-	case uint8:
-		for i, x := range b {
-			s[i] = T(x)
-		}
-	case uint16:
-		for i := range s {
-			s[i] = T(order.Uint16(b[i<<1:]))
-		}
-	case uint32:
-		for i := range s {
-			s[i] = T(order.Uint32(b[i<<2:]))
-		}
-	case uint64:
-		for i := range s {
-			s[i] = T(order.Uint64(b[i<<3:]))
-		}
-	case float32:
+	sampleType := reflect.TypeFor[T]()
+	kind, size := sampleType.Kind(), sampleType.Size()
+	switch {
+	case kind == reflect.Float32:
 		for i := range s {
 			s[i] = T(math.Float32frombits(order.Uint32(b[i<<2:])))
 		}
-	case float64:
+	case kind == reflect.Float64:
 		for i := range s {
 			s[i] = T(math.Float64frombits(order.Uint64(b[i<<3:])))
 		}
+	case size == 1:
+		for i, v := range b {
+			s[i] = T(v)
+		}
+	case size == 2:
+		for i := range s {
+			s[i] = T(order.Uint16(b[i<<1:]))
+		}
+	case size == 4:
+		for i := range s {
+			s[i] = T(order.Uint32(b[i<<2:]))
+		}
+	case size == 8:
+		for i := range s {
+			s[i] = T(order.Uint64(b[i<<3:]))
+		}
 	}
 }
 
-// Encode the sample slice as bytes in b.
+// Encode writes the sample slice as bytes in b.
 func (s Samples[T]) Encode(b []byte, order binary.ByteOrder) {
-	var zero T
-	switch any(zero).(type) {
-	case int:
-		switch s.BitsPerSample() {
-		case 32:
-			for i, v := range s {
-				order.PutUint32(b[i<<2:], uint32(v))
-			}
-		case 64:
-			for i, v := range s {
-				order.PutUint64(b[i<<3:], uint64(v))
-			}
-		}
-	case int8:
-		for i, v := range s {
-			b[i] = byte(v)
-		}
-	case int16:
-		for i, v := range s {
-			order.PutUint16(b[i<<1:], uint16(v))
-		}
-	case int32:
-		for i, v := range s {
-			order.PutUint32(b[i<<2:], uint32(v))
-		}
-	case int64:
-		for i, v := range s {
-			order.PutUint64(b[i<<3:], uint64(v))
-		}
-	case uint:
-		switch s.BitsPerSample() {
-		case 32:
-			for i, v := range s {
-				order.PutUint32(b[i<<2:], uint32(v))
-			}
-		case 64:
-			for i, v := range s {
-				order.PutUint64(b[i<<3:], uint64(v))
-			}
-		}
-	case uint8:
-		for i, v := range s {
-			b[i] = byte(v)
-		}
-	case uint16:
-		for i, v := range s {
-			order.PutUint16(b[i<<1:], uint16(v))
-		}
-	case uint32:
-		for i, v := range s {
-			order.PutUint32(b[i<<2:], uint32(v))
-		}
-	case uint64:
-		for i, v := range s {
-			order.PutUint64(b[i<<3:], uint64(v))
-		}
-	case float32:
+	sampleType := reflect.TypeFor[T]()
+	kind, size := sampleType.Kind(), sampleType.Size()
+	switch {
+	case kind == reflect.Float32:
 		for i, v := range s {
 			order.PutUint32(b[i<<2:], math.Float32bits(float32(v)))
 		}
-	case float64:
+	case kind == reflect.Float64:
 		for i, v := range s {
 			order.PutUint64(b[i<<3:], math.Float64bits(float64(v)))
+		}
+	case size == 1:
+		for i, v := range s {
+			b[i] = byte(v)
+		}
+	case size == 2:
+		for i, v := range s {
+			order.PutUint16(b[i<<1:], uint16(v))
+		}
+	case size == 4:
+		for i, v := range s {
+			order.PutUint32(b[i<<2:], uint32(v))
+		}
+	case size == 8:
+		for i, v := range s {
+			order.PutUint64(b[i<<3:], uint64(v))
 		}
 	}
 }
 
-// intSize is the number of bits used by the int/uint type, dependent on CPU architecture
+// intSize is the number of bits used by int, uint, and uintptr.
 const intSize = 32 << (^uint(0) >> 63)
 
 // BitsPerSample is the number of bits required to store one sample.
 func (s Samples[T]) BitsPerSample() int {
-	var zero T
-	switch any(zero).(type) {
-	case int, uint:
-		return intSize // math.intSize
-	case int8, uint8:
-		return 8
-	case int16, uint16:
-		return 16
-	case int32, uint32, float32:
-		return 32
-	case int64, uint64, float64:
-		return 64
-	case complex64:
-		return 128
-	case complex128:
-		return 256
-	default:
-		return 0
-	}
+	return int(reflect.TypeFor[T]().Size()) * 8
 }
 
 // Buffer represents a multi channel audio buffer.
@@ -235,74 +142,75 @@ func (b Buffer[T]) BitsPerSample() int {
 }
 
 // minOfType returns the minimum value for the given type.
-func minOfType[T Sample](value T) T {
-	switch any(value).(type) {
-	case int:
-		var x int = math.MinInt
+func minOfType[T Sample]() T {
+	switch reflect.TypeFor[T]().Kind() {
+	case reflect.Int:
+		x := math.MinInt
 		return T(x)
-	case int8:
+	case reflect.Int8:
 		var x int8 = math.MinInt8
 		return T(x)
-	case int16:
+	case reflect.Int16:
 		var x int16 = math.MinInt16
 		return T(x)
-	case int32:
+	case reflect.Int32:
 		var x int32 = math.MinInt32
 		return T(x)
-	case int64:
+	case reflect.Int64:
 		var x int64 = math.MinInt64
 		return T(x)
-	case float32:
+	case reflect.Float32:
 		var x float32 = -math.MaxFloat32
 		return T(x)
-	case float64:
-		var x float64 = -math.MaxFloat64
+	case reflect.Float64:
+		x := -math.MaxFloat64
 		return T(x)
 	default:
-		var zero T
-		return zero
+		return 0
 	}
 }
 
 // maxOfType returns the maximum value for the given type.
-func maxOfType[T Sample](value T) T {
-	switch any(value).(type) {
-	case int:
-		var x int = math.MaxInt
+func maxOfType[T Sample]() T {
+	switch reflect.TypeFor[T]().Kind() {
+	case reflect.Int:
+		x := math.MaxInt
 		return T(x)
-	case int8:
+	case reflect.Int8:
 		var x int8 = math.MaxInt8
 		return T(x)
-	case uint8:
+	case reflect.Uint, reflect.Uintptr:
+		max := ^uint(0)
+		return T(max)
+	case reflect.Uint8:
 		var x uint8 = math.MaxUint8
 		return T(x)
-	case int16:
+	case reflect.Int16:
 		var x int16 = math.MaxInt16
 		return T(x)
-	case uint16:
+	case reflect.Uint16:
 		var x uint16 = math.MaxUint16
 		return T(x)
-	case int32:
+	case reflect.Int32:
 		var x int32 = math.MaxInt32
 		return T(x)
-	case uint32:
+	case reflect.Uint32:
 		var x uint32 = math.MaxUint32
 		return T(x)
-	case int64:
+	case reflect.Int64:
 		var x int64 = math.MaxInt64
 		return T(x)
-	case uint64:
+	case reflect.Uint64:
 		var x uint64 = math.MaxUint64
 		return T(x)
-	case float32:
+	case reflect.Float32:
 		var x float32 = math.MaxFloat32
 		return T(x)
-	case float64:
-		var x float64 = math.MaxFloat64
+	case reflect.Float64:
+		x := math.MaxFloat64
 		return T(x)
-	default: /* unreachable */
-		var zero T
-		return zero
+	default:
+		return 0
 	}
 }
 
@@ -324,8 +232,7 @@ func Min[T Sample](values Samples[T]) T {
 		return T(0)
 	}
 
-	var min T
-	min = maxOfType(min)
+	min := maxOfType[T]()
 	for _, v := range values {
 		if v < min {
 			min = v
@@ -344,8 +251,7 @@ func Max[T Sample](values Samples[T]) T {
 		return T(0)
 	}
 
-	var max T
-	max = minOfType(max)
+	max := minOfType[T]()
 	for _, v := range values {
 		if v > max {
 			max = v
@@ -451,7 +357,7 @@ func Deinterleave[T Sample](dst Buffer[T], src Samples[T], channels int) Buffer[
 
 	if dst == nil {
 		dst = make(Buffer[T], channels)
-		for i := 0; i < channels; i++ {
+		for i := range channels {
 			dst[i] = make(Samples[T], samples)
 		}
 	}
@@ -482,9 +388,9 @@ func Interleave[T Sample](dst Samples[T], src Buffer[T]) Samples[T] {
 		dst = make(Samples[T], channels*samples)
 	}
 
-	for i := 0; i < samples; i++ {
+	for i := range samples {
 		o := i * channels
-		for c := 0; c < channels; c++ {
+		for c := range channels {
 			dst[o+c] = src[c][i]
 		}
 	}

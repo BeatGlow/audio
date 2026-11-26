@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"encoding/binary"
 	"math"
+	"slices"
+	"strconv"
 	"testing"
 
 	"golang.org/x/exp/constraints"
@@ -859,7 +861,7 @@ func TestDeinterleave(t *testing.T) {
 	}
 
 	v := make([][]byte, 4)
-	for i := 0; i < 4; i++ {
+	for i := range 4 {
 		v[i] = make([]byte, 4)
 	}
 
@@ -1050,4 +1052,60 @@ func TestSampleBitsPerSample(t *testing.T) {
 func testAlmostEqual[T constraints.Float](a, b T) bool {
 	const testE = 1e-6
 	return audio.Abs(a-b) < T(testE)
+}
+
+func TestNamedPCMSamplesCanBeSerializedAndAnalyzed(t *testing.T) {
+	type signed16 int16
+	type floating32 float32
+	t.Run("signed PCM", func(t *testing.T) {
+		samples := audio.Samples[signed16]{-16384, -8192}
+		checkPCMEncoding(t, samples, []byte{0x00, 0xc0, 0x00, 0xe0})
+		if got := audio.Max(samples); got != -8192 {
+			t.Errorf("peak sample = %v, want -8192", got)
+		}
+		if got := samples.ToFloat(nil); !slices.Equal(got, []float64{-0.5, -0.25}) {
+			t.Errorf("normalized samples = %v, want [-0.5 -0.25]", got)
+		}
+	})
+	t.Run("floating PCM", func(t *testing.T) {
+		samples := audio.Samples[floating32]{0.25, 0.5}
+		checkPCMEncoding(t, samples, []byte{0x00, 0x00, 0x80, 0x3e, 0x00, 0x00, 0x00, 0x3f})
+		if got := audio.Min(samples); got != 0.25 {
+			t.Errorf("minimum sample = %v, want 0.25", got)
+		}
+		if got := samples.ToComplex(nil); !slices.Equal(got, []complex128{0.25, 0.5}) {
+			t.Errorf("complex samples = %v, want [0.25 0.5]", got)
+		}
+	})
+	t.Run("uintptr PCM", func(t *testing.T) {
+		midpoint := uintptr(1) << (strconv.IntSize - 1)
+		samples := audio.Samples[uintptr]{midpoint, midpoint / 2}
+		data := make([]byte, 2*(strconv.IntSize/8))
+		data[strconv.IntSize/8-1] = 0x80
+		data[len(data)-1] = 0x40
+		checkPCMEncoding(t, samples, data)
+		if got := audio.Min(samples); got != midpoint/2 {
+			t.Errorf("minimum sample = %v, want %v", got, midpoint/2)
+		}
+		if got := samples.ToFloat(nil); !slices.Equal(got, []float64{0, -0.5}) {
+			t.Errorf("normalized unsigned samples = %v, want [0 -0.5]", got)
+		}
+	})
+}
+
+func checkPCMEncoding[T audio.Sample](t *testing.T, samples audio.Samples[T], data []byte) {
+	t.Helper()
+	if got, want := samples.BitsPerSample(), 8*len(data)/len(samples); got != want {
+		t.Fatalf("sample width = %d bits, want %d", got, want)
+	}
+	encoded := make([]byte, len(data))
+	samples.Encode(encoded, binary.LittleEndian)
+	if !bytes.Equal(encoded, data) {
+		t.Errorf("encoded bytes % x, want % x", encoded, data)
+	}
+	decoded := make(audio.Samples[T], len(samples))
+	decoded.Decode(data, binary.LittleEndian)
+	if !slices.Equal(decoded, samples) {
+		t.Errorf("decoded samples %v, want %v", decoded, samples)
+	}
 }

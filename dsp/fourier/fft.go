@@ -44,7 +44,7 @@ func FFT(src []complex128) []complex128 {
 				continue
 			}
 
-			for iter := 0; iter < stage2Value; iter++ {
+			for iter := range stage2Value {
 				var (
 					idx        = iter + batchIdx
 					idx2       = idx + stage2Value

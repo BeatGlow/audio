@@ -9,13 +9,27 @@
 
 # But not these files...
 !/.gitignore
+!/.pre-commit-config.yaml
+!/.gitea/workflows/checks.yaml
+!/scripts/check-goimports.sh
+!/scripts/check-go-race.sh
+!/.golangci.yaml
+!/.markdownlint.yaml
+!/.yamllint.yaml
 
 !*.go
+!*.s
 !go.sum
 !go.mod
 
 !README.md
 !LICENSE
+!LICENSE.*
+!/codec/alac/NOTICE.md
+!/codec/*/UPSTREAM.md
+!/internal/m4a/UPSTREAM.md
+!/testdata/aac-48000-fragmented.m4a
+!/testdata/aac-48000-progressive.m4a
 
 # !Makefile
 
