@@ -221,7 +221,7 @@ func waveformFLAC(t *testing.T) []byte {
 			samples[i] = amplitude
 		}
 		if err := encoder.WriteFrame(&frame.Frame{
-			Header:    frame.Header{Channels: frame.ChannelsMono, BlockSize: block, SampleRate: 16000, BitsPerSample: 16},
+			Channels: frame.ChannelsMono, BlockSize: block, SampleRate: 16000, BitsPerSample: 16,
 			Subframes: []*frame.Subframe{{Samples: samples, NSamples: len(samples)}},
 		}); err != nil {
 			t.Fatal(err)

@@ -859,7 +859,7 @@ func TestDeinterleave(t *testing.T) {
 	}
 
 	v := make([][]byte, 4)
-	for i := 0; i < 4; i++ {
+	for i := range 4 {
 		v[i] = make([]byte, 4)
 	}
 

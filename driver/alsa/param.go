@@ -63,7 +63,7 @@ type hwParams struct {
 func makeHwParams() hwParams {
 	var p hwParams
 	for i := range p.Masks {
-		for ii := 0; ii < 2; ii++ {
+		for ii := range 2 {
 			p.Masks[i].Bits[ii] = 0xffffffff
 		}
 	}

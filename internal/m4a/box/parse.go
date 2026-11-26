@@ -139,7 +139,7 @@ func FindChild(payload []byte, typ FourCC) (body []byte, found bool, err error) 
 // consumed.
 func readDescriptorSize(b []byte) (size uint32, n int, ok bool) {
 	var v uint32
-	for i := 0; i < 5; i++ {
+	for i := range 5 {
 		if i >= len(b) {
 			return 0, 0, false
 		}

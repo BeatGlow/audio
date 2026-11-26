@@ -63,7 +63,7 @@ func waveformMatroskaPCM(t *testing.T) []byte {
 	for i := range frames {
 		binary.LittleEndian.PutUint16(data[(i*channels+5)*2:], 16_384)
 	}
-	if err := muxer.WritePacket(container.Packet{Track: 0, Packet: codec.Packet{Data: data, Dur: frames, Sync: true}}); err != nil {
+	if err := muxer.WritePacket(container.Packet{Track: 0, Data: data, Dur: frames, Sync: true}); err != nil {
 		t.Fatal(err)
 	}
 	if err := muxer.End(codec.Trailer{Samples: frames}); err != nil {

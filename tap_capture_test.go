@@ -84,7 +84,7 @@ func TestTapReaderKeepsASplitStereoBlockContiguous(t *testing.T) {
 	second.samples[0], second.samples[1] = -1<<31, 1<<30
 	second.reply <- tapReadResponse{frames: 1}
 	tail := nextTapRead(t, pcm)
-	for i := 0; i < TapBlockFrames-1; i++ {
+	for i := range TapBlockFrames - 1 {
 		tail.samples[i*2], tail.samples[i*2+1] = 1<<29, -1<<30
 	}
 	tail.reply <- tapReadResponse{frames: TapBlockFrames - 1}
@@ -110,7 +110,7 @@ func TestTapDiscontinuityDropsPartialBlockAndAdvancesSequence(t *testing.T) {
 	tap, pcm, _ := newManualTap(t)
 
 	first := nextTapRead(t, pcm)
-	for index := 0; index < TapBlockFrames*tapChannels; index++ {
+	for index := range TapBlockFrames * tapChannels {
 		first.samples[index] = 1 << 28
 	}
 	first.reply <- tapReadResponse{frames: TapBlockFrames}
@@ -118,14 +118,14 @@ func TestTapDiscontinuityDropsPartialBlockAndAdvancesSequence(t *testing.T) {
 		t.Fatalf("first block sequence = %d, want 1", block.Sequence)
 	}
 	partial := nextTapRead(t, pcm)
-	for index := 0; index < 4*tapChannels; index++ {
+	for index := range 4 * tapChannels {
 		partial.samples[index] = 1 << 29
 	}
 	partial.reply <- tapReadResponse{frames: 4}
 	interrupted := nextTapRead(t, pcm)
 	interrupted.reply <- tapReadResponse{err: errTapDiscontinuity}
 	restarted := nextTapRead(t, pcm)
-	for index := 0; index < TapBlockFrames*tapChannels; index++ {
+	for index := range TapBlockFrames * tapChannels {
 		restarted.samples[index] = 1 << 30
 	}
 	restarted.reply <- tapReadResponse{frames: TapBlockFrames}

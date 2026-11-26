@@ -221,7 +221,7 @@ func encodeFLACWaveform(t testing.TB, format flacWaveformFormat, frames int, pre
 	encoder, err := mewkiz.NewEncoder(&buffer, &meta.StreamInfo{
 		BlockSizeMin: blockSize, BlockSizeMax: blockSize,
 		SampleRate: format.rate, NChannels: uint8(channels), BitsPerSample: format.bits, NSamples: uint64(frames),
-	}, &meta.Block{Header: meta.Header{Type: meta.TypePadding, Length: flacFixturePadding}})
+	}, &meta.Block{Type: meta.TypePadding, Length: flacFixturePadding})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -232,11 +232,9 @@ func encodeFLACWaveform(t testing.TB, format flacWaveformFormat, frames int, pre
 	for start := 0; start < frames; start += blockSize {
 		count := min(blockSize, frames-start)
 		f := &frame.Frame{
-			Header: frame.Header{
-				Channels: format.layout, BlockSize: uint16(count), SampleRate: format.rate,
-				BitsPerSample: format.bits,
-			},
-			Subframes: make([]*frame.Subframe, channels),
+			Channels: format.layout, BlockSize: uint16(count), SampleRate: format.rate,
+			BitsPerSample: format.bits,
+			Subframes:     make([]*frame.Subframe, channels),
 		}
 		for ch := range channels {
 			samples := make([]int32, count)
@@ -254,12 +252,10 @@ func encodeFLACWaveform(t testing.TB, format flacWaveformFormat, frames int, pre
 				original[(start+i)*channels+ch] = samples[i]
 			}
 			f.Subframes[ch] = &frame.Subframe{
-				SubHeader: frame.SubHeader{
-					Pred: prediction, Order: 2, CoeffPrec: 3, Coeffs: []int32{2, -1},
-					ResidualCodingMethod: frame.ResidualCodingMethodRice2,
-					RiceSubframe: &frame.RiceSubframe{
-						Partitions: []frame.RicePartition{{Param: uint(format.bits - 8)}},
-					},
+				Pred: prediction, Order: 2, CoeffPrec: 3, Coeffs: []int32{2, -1},
+				ResidualCodingMethod: frame.ResidualCodingMethodRice2,
+				RiceSubframe: &frame.RiceSubframe{
+					Partitions: []frame.RicePartition{{Param: uint(format.bits - 8)}},
 				},
 				Samples: samples, NSamples: count,
 			}

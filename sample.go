@@ -451,7 +451,7 @@ func Deinterleave[T Sample](dst Buffer[T], src Samples[T], channels int) Buffer[
 
 	if dst == nil {
 		dst = make(Buffer[T], channels)
-		for i := 0; i < channels; i++ {
+		for i := range channels {
 			dst[i] = make(Samples[T], samples)
 		}
 	}
@@ -482,9 +482,9 @@ func Interleave[T Sample](dst Samples[T], src Buffer[T]) Samples[T] {
 		dst = make(Samples[T], channels*samples)
 	}
 
-	for i := 0; i < samples; i++ {
+	for i := range samples {
 		o := i * channels
-		for c := 0; c < channels; c++ {
+		for c := range channels {
 			dst[o+c] = src[c][i]
 		}
 	}

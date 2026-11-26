@@ -231,9 +231,9 @@ func (b Buffer[T]) ToMono(dst Samples[T]) int {
 	}
 
 	var samples = b.Samples()
-	for sample := 0; sample < samples; sample++ {
+	for sample := range samples {
 		var total float64
-		for channel := 0; channel < channels; channel++ {
+		for channel := range channels {
 			total += float64(b[channel][sample])
 		}
 		dst[sample] = T(total / float64(channels))
