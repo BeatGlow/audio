@@ -9,7 +9,7 @@ require (
 	github.com/ebitengine/purego v0.11.0
 	github.com/icza/bitio v1.1.0
 	github.com/mewkiz/flac v1.0.14
-	golang.org/x/exp v0.0.0-20250106191152-7588d65b2ba8
+	golang.org/x/exp v0.0.0-20261124000051-d6646c509b6d
 	golang.org/x/sys v0.50.0
 )
 
