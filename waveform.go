@@ -103,7 +103,7 @@ func measureCodec(ctx context.Context, input io.Reader, wave *fileWaveform) (err
 		if decoder.FloatPCM() {
 			mix := waveformMix(channels, mask, false)
 			return decoder.DecodeFloat(func(block [][]float32) {
-				addMixedWaveform(wave, block, mix, 1)
+				addMixedFloatWaveform(wave, block, mix)
 			})
 		}
 		if mask != 0 && channels != 1 && (channels != 2 || mask != waveFL|waveFR) {

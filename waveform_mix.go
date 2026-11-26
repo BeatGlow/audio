@@ -132,15 +132,27 @@ func measureDecodedWaveform(decoder codec.Decoder, mix []StereoSample, wave *fil
 		mix = waveformMix(channels, 0, false)
 	}
 	return decoder.Decode(func(block [][]int32) {
-		addMixedWaveform(wave, block, mix, scale)
+		addMixedIntegerWaveform(wave, block, mix, scale)
 	})
 }
 
-func addMixedWaveform[T int32 | float32](wave *fileWaveform, block [][]T, mix []StereoSample, scale float32) {
+func addMixedIntegerWaveform(wave *fileWaveform, block [][]int32, mix []StereoSample, scale float32) {
 	for i := range block[0] {
 		var sample StereoSample
 		for channel, weights := range mix {
 			value := float32(block[channel][i]) * scale
+			sample.Left += value * weights.Left
+			sample.Right += value * weights.Right
+		}
+		wave.add(waveformStereoMagnitude(sample))
+	}
+}
+
+func addMixedFloatWaveform(wave *fileWaveform, block [][]float32, mix []StereoSample) {
+	for i := range block[0] {
+		var sample StereoSample
+		for channel, weights := range mix {
+			value := block[channel][i]
 			addWeightedSample(&sample, value, weights)
 		}
 		wave.add(waveformStereoMagnitude(sample))

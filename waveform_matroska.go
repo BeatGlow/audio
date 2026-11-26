@@ -148,7 +148,7 @@ func addMatroskaPeaks(wave *fileWaveform, pcm *waxaudio.Buffer, mix []StereoSamp
 		for channel := range mix {
 			planes[channel] = pcm.ChanF(channel)[start:end]
 		}
-		addMixedWaveform(wave, planes[:len(mix)], mix, 1)
+		addMixedFloatWaveform(wave, planes[:len(mix)], mix)
 		return
 	}
 	var planes [waxaudio.MaxChannels][]int32
@@ -156,5 +156,5 @@ func addMatroskaPeaks(wave *fileWaveform, pcm *waxaudio.Buffer, mix []StereoSamp
 		planes[channel] = pcm.ChanI(channel)[start:end]
 	}
 	scale := float32(1) / float32(uint32(1)<<(pcm.Fmt.BitDepth-1))
-	addMixedWaveform(wave, planes[:len(mix)], mix, scale)
+	addMixedIntegerWaveform(wave, planes[:len(mix)], mix, scale)
 }
