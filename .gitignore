@@ -9,6 +9,13 @@
 
 # But not these files...
 !/.gitignore
+!/.pre-commit-config.yaml
+!/.gitea/workflows/checks.yaml
+!/scripts/check-goimports.sh
+!/scripts/check-go-race.sh
+!/.golangci.yaml
+!/.markdownlint.yaml
+!/.yamllint.yaml
 
 !*.go
 !*.s

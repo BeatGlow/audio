@@ -1,0 +1,57 @@
+name: Checks
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+env:
+  CGO_ENABLED: "0"
+  GOTOOLCHAIN: local
+
+jobs:
+  go:
+    name: Go and repository checks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Cache Go and tool builds
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/go/pkg/mod
+            ~/.cache/go-build
+          key: ${{ runner.os }}-${{ runner.arch }}-go-${{ hashFiles('go.mod', 'go.sum', '.gitea/workflows/checks.yaml') }}
+          restore-keys: ${{ runner.os }}-${{ runner.arch }}-go-
+      - name: Cache pre-commit environments
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/pre-commit
+          key: ${{ runner.os }}-${{ runner.arch }}-pre-commit-py312-4.7.0-${{ hashFiles('.pre-commit-config.yaml') }}
+      - name: Install check tools
+        run: |
+          python -m pip install pre-commit==4.7.0
+          export GOBIN="$RUNNER_TEMP/go-bin"
+          go install golang.org/x/tools/cmd/goimports@v0.52.0
+          go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.15.0
+          echo "$GOBIN" >> "$GITHUB_PATH"
+      - name: Check module
+        run: |
+          go mod verify
+          go mod tidy -diff
+      - name: Run pre-commit checks
+        run: pre-commit run --all-files --show-diff-on-failure
+      - name: Test scalar fallback
+        run: go test -mod=readonly -count=1 -tags purego ./...
+      - name: Cross-build
+        run: |
+          set -eu
+          for target in linux/arm linux/arm64 linux/amd64 darwin/arm64 darwin/amd64; do
+            GOOS="${target%/*}" GOARCH="${target#*/}" go build -mod=readonly ./...
+          done

@@ -23,16 +23,14 @@ func Push[T Sample](buffer *Samples[T], samples ...T) {
 
 // Pop removes one sample from the end of the slice.
 func Pop[T Sample](buffer *Samples[T]) T {
-	var removed T //nolint:gosimple
-	removed = (*buffer)[len(*buffer)-1]
+	removed := (*buffer)[len(*buffer)-1]
 	*buffer = (*buffer)[:len(*buffer)-1]
 	return removed
 }
 
 // Shift removes n samples from the start of the slice.
 func Shift[T Sample](buffer *Samples[T], n int) Samples[T] {
-	var shifted Samples[T] //nolint:gosimple
-	shifted = (*buffer)[:n]
+	shifted := (*buffer)[:n]
 	*buffer = (*buffer)[n:]
 	return shifted
 }
@@ -147,7 +145,7 @@ func (b Buffer[T]) BitsPerSample() int {
 func minOfType[T Sample]() T {
 	switch reflect.TypeFor[T]().Kind() {
 	case reflect.Int:
-		var x int = math.MinInt
+		x := math.MinInt
 		return T(x)
 	case reflect.Int8:
 		var x int8 = math.MinInt8
@@ -165,7 +163,7 @@ func minOfType[T Sample]() T {
 		var x float32 = -math.MaxFloat32
 		return T(x)
 	case reflect.Float64:
-		var x float64 = -math.MaxFloat64
+		x := -math.MaxFloat64
 		return T(x)
 	default:
 		return 0
@@ -176,7 +174,7 @@ func minOfType[T Sample]() T {
 func maxOfType[T Sample]() T {
 	switch reflect.TypeFor[T]().Kind() {
 	case reflect.Int:
-		var x int = math.MaxInt
+		x := math.MaxInt
 		return T(x)
 	case reflect.Int8:
 		var x int8 = math.MaxInt8
@@ -209,7 +207,7 @@ func maxOfType[T Sample]() T {
 		var x float32 = math.MaxFloat32
 		return T(x)
 	case reflect.Float64:
-		var x float64 = math.MaxFloat64
+		x := math.MaxFloat64
 		return T(x)
 	default:
 		return 0

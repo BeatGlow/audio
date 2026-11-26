@@ -156,7 +156,11 @@ func TestCodecOpenSkipsLargeMP3ArtworkInSeekableSources(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		defer file.Close()
+		t.Cleanup(func() {
+			if err := file.Close(); err != nil {
+				t.Error(err)
+			}
+		})
 		if _, err := file.Seek(int64(len(prefix)), io.SeekStart); err != nil {
 			t.Fatal(err)
 		}

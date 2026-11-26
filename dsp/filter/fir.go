@@ -22,7 +22,7 @@ func (f *FIR) Convolve(dst, src, kernels []float64) []float64 {
 	if f == nil {
 		return nil
 	}
-	if !(len(src) > len(kernels)) {
+	if len(src) <= len(kernels) {
 		// Provided data set is not greater than the filter weights.
 		return nil
 	}

@@ -45,3 +45,23 @@ func main() {
     }
 }
 ```
+
+## Development checks
+
+Install [pre-commit](https://pre-commit.com/) and run the following from the checkout:
+
+```sh
+CGO_ENABLED=0 go install golang.org/x/tools/cmd/goimports@v0.52.0
+CGO_ENABLED=0 go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.15.0
+pre-commit install
+pre-commit run --all-files
+```
+
+Keep the Go binary directory on `PATH` so the hooks can find both tools.
+Pre-commit sets up the Markdown and YAML linters. Forgejo Actions runs the same
+hooks on pull requests and pushes to `main`, then tests scalar fallbacks and
+cross-builds for Linux and macOS.
+
+The race hook runs `go test -race` on macOS ARM64 with CGO disabled. Go 1.27
+requires CGO for race instrumentation on the Linux runner, so Linux repeats
+the tap concurrency tests with CGO disabled.
