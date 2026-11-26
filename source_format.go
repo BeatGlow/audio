@@ -1,14 +1,12 @@
 package audio
 
 import (
-	"bytes"
 	"encoding/binary"
 	"io"
 	"math"
 
 	"github.com/Eyevinn/mp4ff/aac"
 	"github.com/arabian9ts/aac-go/adts"
-	"github.com/mewkiz/flac/meta"
 
 	"github.com/BeatGlow/audio/codec/mp3"
 	"github.com/BeatGlow/audio/codec/wave"
@@ -144,15 +142,9 @@ func detectAudioFile(file io.ReaderAt, size int64) (audioFileHeader, error) {
 	switch {
 	case string(header[:4]) == flac.Signature:
 		result := audioFileHeader{kind: audioFileFLAC}
-		// STREAMINFO must be the first block and has a fixed 34-byte payload.
-		if header[4]&0x7f != 0 || !bytes.Equal(header[5:8], []byte{0, 0, 34}) {
-			return result, nil
-		}
-		block, err := meta.Parse(io.NewSectionReader(file, 4, 38))
-		if err == nil {
-			if info, ok := block.Body.(*meta.StreamInfo); ok {
-				result.format = sourceFormat(CodecFLAC, int(info.SampleRate))
-			}
+		info, err := flac.ReadStreamHeader(io.NewSectionReader(file, 0, size))
+		if err == nil && info.MinBlockSize >= 16 && info.MaxBlockSize >= 16 {
+			result.format = sourceFormat(CodecFLAC, info.SampleRate)
 		}
 		return result, nil
 	case wave.Sniff(header[:]):

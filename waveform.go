@@ -50,10 +50,15 @@ func WaveForm(ctx context.Context, stream io.ReaderAt, size int64) ([][2]float32
 	case audioFileADTS:
 		err = measureADTS(ctx, io.NewSectionReader(stream, header.offset, size-header.offset), &wave)
 	case audioFileMP4:
-		if header.format.Codec == CodecALAC {
-			err = measureCodec(ctx, input, &wave)
-		} else {
+		if header.format.Codec == CodecAAC {
 			err = measureMP4AAC(ctx, input, &wave)
+		} else {
+			// The ALAC decoder can locate a track beyond the source format
+			// probe's metadata budget.
+			err = measureCodec(ctx, input, &wave)
+			if header.format.Codec == "" && errors.Is(err, codec.ErrUnsupportedFormat) {
+				err = measureMP4AAC(ctx, input, &wave)
+			}
 		}
 	case audioFileMatroska:
 		err = measureMatroska(ctx, input, &wave)

@@ -6,7 +6,4 @@ package dsp
 // multiple of four, and order maps FFT input positions to PCM positions.
 //
 //go:noescape
-func hann(real, imag []float32, src []Stereo, weights []float32, order []int)
-
-//go:noescape
-func hamming(real, imag []float32, src []Stereo, weights []float32, order []int)
+func applyWindow(real, imag []float32, src []Stereo, weights []float32, order []int)

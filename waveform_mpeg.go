@@ -3,8 +3,8 @@ package audio
 import (
 	"bytes"
 	"context"
-	"encoding/binary"
 	"errors"
+	"fmt"
 	"io"
 	"time"
 
@@ -80,18 +80,16 @@ func (r *waveformMP4Input) Read(p []byte) (int, error) {
 }
 
 func measureMP4AAC(ctx context.Context, stream *io.SectionReader, wave *fileWaveform) error {
-	if err := validateMP4WaveformPackets(stream); err != nil {
-		return err
-	}
 	input := &waveformMP4Input{SectionReader: stream, remaining: 8 << 20}
+	// The demuxer enforces the packet limit while indexing the selected track.
 	media, err := m4a.NewReader(input, m4a.WithMaxBoxBuffer(maxWaveformMP4Box), m4a.WithMaxSamples(maxWaveformPackets))
+	if errors.Is(err, m4a.ErrSampleLimit) {
+		return fmt.Errorf("%w: %w", errWaveformPacketLimit, err)
+	}
 	if err != nil {
 		return err
 	}
 	info := media.Info()
-	if info.FrameCount > maxWaveformPackets {
-		return errWaveformPacketLimit
-	}
 	header, err := aacLCTransportHeader(info.ASC)
 	if err != nil {
 		return err
@@ -119,7 +117,7 @@ func measureMP4AAC(ctx context.Context, stream *io.SectionReader, wave *fileWave
 
 	channels := int(header.ChannelConfiguration)
 	var packet [maxADTSFrame]byte
-	for range maxWaveformPackets {
+	for range info.FrameCount {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
@@ -153,70 +151,7 @@ func measureMP4AAC(ctx context.Context, stream *io.SectionReader, wave *fileWave
 		}
 		addAACPeaks(wave, pcm[int(first)*channels:int(stop)*channels], channels)
 	}
-	return errWaveformPacketLimit
-}
-
-// Bound sample counts before the MP4 reader validates classic tables or
-// expands fragmented runs.
-func validateMP4WaveformPackets(stream *io.SectionReader) error {
-	budget := 65_536
-	var samples uint64
-	paths := [...][]string{
-		{"moov", "trak", "mdia", "minf", "stbl", "stsz"},
-		{"moof", "traf", "trun"},
-	}
-	var scan func(int64, int64, []string) error
-	scan = func(begin, end int64, path []string) error {
-		next := begin
-		var failure error
-		walkMediaAtoms(stream, begin, end, &budget, func(atom mediaAtom) bool {
-			next = atom.end
-			if len(path) == 0 {
-				for _, candidate := range paths {
-					if atom.name == candidate[0] {
-						failure = scan(atom.body, atom.end, candidate[1:])
-						break
-					}
-				}
-			} else if atom.name == path[0] {
-				if len(path) > 1 {
-					failure = scan(atom.body, atom.end, path[1:])
-				} else {
-					count, err := mp4WaveformSampleCount(stream, atom)
-					samples += uint64(count)
-					failure = err
-					if samples > maxWaveformPackets {
-						failure = errWaveformPacketLimit
-					}
-				}
-			}
-			return failure != nil
-		})
-		if failure != nil {
-			return failure
-		}
-		if end-next >= 8 {
-			return errors.New("could not validate MP4 waveform box bounds")
-		}
-		return nil
-	}
-	return scan(0, stream.Size(), nil)
-}
-
-func mp4WaveformSampleCount(stream io.ReaderAt, atom mediaAtom) (uint32, error) {
-	var header [12]byte
-	// Both boxes begin with version and flags. stsz then has sample_size.
-	size := 8
-	if atom.name == "stsz" {
-		size = 12
-	}
-	if atom.end-atom.body < int64(size) {
-		return 0, io.ErrUnexpectedEOF
-	}
-	if _, err := stream.ReadAt(header[:size], atom.body); err != nil {
-		return 0, err
-	}
-	return binary.BigEndian.Uint32(header[size-4 : size]), nil
+	return nil
 }
 
 func aacLCTransportHeader(asc []byte) (adts.Header, error) {

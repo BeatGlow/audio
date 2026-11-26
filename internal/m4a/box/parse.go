@@ -133,17 +133,16 @@ func FindChild(payload []byte, typ FourCC) (body []byte, found bool, err error) 
 
 // readDescriptorSize decodes an ISO/IEC 14496-1 expandable size at the front of
 // b: seven bits per byte, most significant group first, high bit set on every
-// byte except the last. It accepts up to four continuation bytes (a five-byte
-// encoding, as ffmpeg emits a zero-padded four-byte form) and reports ok=false
-// on a truncated buffer or a fifth continuation byte. n is the number of bytes
-// consumed.
-func readDescriptorSize(b []byte) (size uint32, n int, ok bool) {
-	var v uint32
+// byte except the last. It accepts up to four continuation bytes to tolerate
+// padding. Five bytes can represent 35 bits, which must fit before checking
+// the declared size against the input buffer.
+func readDescriptorSize(b []byte) (size uint64, n int, ok bool) {
+	var v uint64
 	for i := range 5 {
 		if i >= len(b) {
 			return 0, 0, false
 		}
-		v = (v << 7) | uint32(b[i]&0x7f)
+		v = (v << 7) | uint64(b[i]&0x7f)
 		if b[i]&0x80 == 0 {
 			return v, i + 1, true
 		}
@@ -167,7 +166,7 @@ func nextDescriptor(b []byte) (tag byte, body, rest []byte, err error) {
 		return 0, nil, nil, fmt.Errorf("descriptor %#x size encoding: %w", tag, errParse)
 	}
 	start := 1 + n
-	if int64(start)+int64(size) > int64(len(b)) {
+	if size > uint64(len(b)-start) {
 		return 0, nil, nil, fmt.Errorf("descriptor %#x size %d overruns %d bytes: %w", tag, size, len(b)-start, errParse)
 	}
 	return tag, b[start : start+int(size)], b[start+int(size):], nil

@@ -7,6 +7,8 @@ import (
 	"io"
 	"math"
 	"os"
+	"path/filepath"
+	"slices"
 	"testing"
 
 	"github.com/arabian9ts/aac-go/adts"
@@ -127,25 +129,48 @@ func TestCodecOpenKeepsTaggedMP3GaplessAndDistinguishesTaggedAAC(t *testing.T) {
 	})
 }
 
-func TestCodecOpenSkipsLargeMP3ArtworkInSizedStreams(t *testing.T) {
+func TestCodecOpenSkipsLargeMP3ArtworkInSeekableSources(t *testing.T) {
 	const tagSize = 128 << 10
 	raw := waveformMP3(t, 2, 12*1152, false)
 	tag := make([]byte, 10+tagSize)
 	copy(tag, "ID3\x04\x00\x00\x00\x08\x00\x00") // 128 KiB synchsafe size.
 	data := append(tag, raw...)
-	source := io.NewSectionReader(unreadableMP3Artwork{bytes.NewReader(data), int64(len(tag))}, 0, int64(len(data)))
-	decoder, err := nativecodec.Open(t.Context(), source)
-	if err != nil {
-		t.Fatal(err)
+	decode := func(t *testing.T, source io.Reader) {
+		t.Helper()
+		decoder, err := nativecodec.Open(t.Context(), source)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var decoded int
+		if err := decoder.Decode(func(block [][]int32) { decoded += len(block[0]) }); err != nil || decoded == 0 {
+			t.Fatalf("decoded %d MP3 samples after the tag with error %v", decoded, err)
+		}
 	}
-	var decoded int
-	if err := decoder.Decode(func(block [][]int32) { decoded += len(block[0]) }); err != nil || decoded == 0 {
-		t.Fatalf("decoded %d MP3 samples after the tag with error %v", decoded, err)
-	}
-	sequential := struct{ io.Reader }{bytes.NewReader(data)}
-	if _, err := nativecodec.Open(t.Context(), sequential); !errors.Is(err, nativecodec.ErrUnsupportedFormat) {
-		t.Fatalf("sequential MP3 probe returned %v after exceeding its lookahead limit", err)
-	}
+	t.Run("file containing large artwork", func(t *testing.T) {
+		path := filepath.Join(t.TempDir(), "artwork.mp3")
+		const prefix = "start before MP3"
+		if err := os.WriteFile(path, append([]byte(prefix), data...), 0600); err != nil {
+			t.Fatal(err)
+		}
+		file, err := os.Open(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer file.Close()
+		if _, err := file.Seek(int64(len(prefix)), io.SeekStart); err != nil {
+			t.Fatal(err)
+		}
+		decode(t, file)
+	})
+	t.Run("section containing unreadable artwork", func(t *testing.T) {
+		decode(t, io.NewSectionReader(unreadableMP3Artwork{bytes.NewReader(data), int64(len(tag))}, 0, int64(len(data))))
+	})
+	t.Run("sequential source keeps its lookahead limit", func(t *testing.T) {
+		sequential := struct{ io.Reader }{bytes.NewReader(data)}
+		if _, err := nativecodec.Open(t.Context(), sequential); !errors.Is(err, nativecodec.ErrUnsupportedFormat) {
+			t.Fatalf("sequential MP3 probe returned %v after exceeding its lookahead limit", err)
+		}
+	})
 }
 
 type unreadableMP3Artwork struct {
@@ -171,12 +196,11 @@ func TestCodecOpenRequiresAnALACTrackInMP4(t *testing.T) {
 	}
 }
 
-func TestWaveFormRejectsOversizedMP4SampleTable(t *testing.T) {
-	data, err := os.ReadFile("testdata/aac-48000-fragmented.m4a")
+func TestWaveFormRejectsOversizedProgressiveAACSampleTable(t *testing.T) {
+	data, err := os.ReadFile("testdata/aac-48000-progressive.m4a")
 	if err != nil {
 		t.Fatal(err)
 	}
-	// The init segment carries a file-wide sample table alongside the fragments.
 	// A constant-sized table can claim a huge number of samples in one small box.
 	table := bytes.Index(data, []byte("stsz"))
 	if table < 0 || len(data)-table < 16 {
@@ -185,8 +209,58 @@ func TestWaveFormRejectsOversizedMP4SampleTable(t *testing.T) {
 	binary.BigEndian.PutUint32(data[table+8:], 1)
 	binary.BigEndian.PutUint32(data[table+12:], 1<<31)
 	reader := bytes.NewReader(data)
-	if peaks, err := audio.WaveForm(t.Context(), reader, reader.Size()); err == nil || peaks != nil {
-		t.Fatalf("WaveForm returned %d peaks and error %v for an oversized MP4 sample table", len(peaks), err)
+	if peaks, err := audio.WaveForm(t.Context(), reader, reader.Size()); !errors.Is(err, m4a.ErrSampleLimit) || peaks != nil {
+		t.Fatalf("WaveForm returned %d peaks and error %v for an oversized AAC sample table", len(peaks), err)
+	}
+}
+
+func TestWaveFormBudgetsOnlyTheSelectedAACFragmentTrack(t *testing.T) {
+	data, err := os.ReadFile("testdata/aac-48000-fragmented.m4a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	original := bytes.NewReader(data)
+	want, err := audio.WaveForm(t.Context(), original, original.Size())
+	if err != nil {
+		t.Fatal(err)
+	}
+	// This additional fragment has a constant sample size and duration, so its
+	// access units do not require a record per sample in the metadata.
+	const packets = (1 << 20) + 1
+	addFragment := func(trackID uint32) []byte {
+		tfhdBody := []byte{0, 2, 0, 0x18}
+		tfhdBody = binary.BigEndian.AppendUint32(tfhdBody, trackID)
+		tfhdBody = binary.BigEndian.AppendUint32(tfhdBody, 1024)
+		tfhdBody = binary.BigEndian.AppendUint32(tfhdBody, 1)
+		tfhd := waveformMP4TestBox("tfhd", tfhdBody)
+		trun := make([]byte, 12)
+		trun[3] = 1 // data offset is present.
+		binary.BigEndian.PutUint32(trun[4:], packets)
+		mfhd := waveformMP4TestBox("mfhd", []byte{0, 0, 0, 0, 0, 0, 0, 2})
+		binary.BigEndian.PutUint32(trun[8:], uint32(8+len(mfhd)+8+len(tfhd)+8+len(trun)+8))
+		traf := waveformMP4TestBox("traf", tfhd, waveformMP4TestBox("trun", trun))
+		moof := waveformMP4TestBox("moof", mfhd, traf)
+		return bytes.Join([][]byte{data, moof, waveformMP4TestBox("mdat", make([]byte, packets))}, nil)
+	}
+	for _, tc := range []struct {
+		name      string
+		trackID   uint32
+		wantLimit bool
+	}{
+		{name: "fragment for another track", trackID: 2},
+		{name: "fragment for the selected AAC track", trackID: 1, wantLimit: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			reader := bytes.NewReader(addFragment(tc.trackID))
+			peaks, err := audio.WaveForm(t.Context(), reader, reader.Size())
+			if tc.wantLimit {
+				if !errors.Is(err, m4a.ErrSampleLimit) || peaks != nil {
+					t.Fatalf("WaveForm returned %d peaks and error %v after exceeding the AAC track budget", len(peaks), err)
+				}
+			} else if err != nil || !slices.Equal(peaks, want) {
+				t.Fatalf("another track changed the selected AAC waveform: %v", err)
+			}
+		})
 	}
 }
 

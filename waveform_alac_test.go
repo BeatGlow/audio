@@ -71,6 +71,33 @@ func TestALACDecoderAndWaveformPreserveTheRecordedChannels(t *testing.T) {
 	}
 }
 
+func TestWaveFormDecodesALACBeyondTheSourceFormatBoxBudget(t *testing.T) {
+	const depth = 16
+	pcm := alacTestSamples(2, 4096, depth)
+	cookie, packets := alacTestPackets(t, pcm, depth, false)
+	data := alacTestMP4(cookie, packets, false)
+	movieStart := bytes.LastIndex(data, []byte("moov")) - 4
+	if movieStart < 0 {
+		t.Fatal("ALAC fixture is missing its movie box")
+	}
+	// Keep all packet offsets intact while moving the track metadata past the
+	// inexpensive source format probe's box budget.
+	padding := bytes.Repeat(waveformMP4TestBox("free"), 256)
+	padded := bytes.Join([][]byte{data[:movieStart], padding, data[movieStart:]}, nil)
+	reader := bytes.NewReader(padded)
+	if got := audio.ReadSourceFormat(reader); got != (audio.SourceFormat{}) {
+		t.Fatalf("source format read beyond its box budget: %+v", got)
+	}
+	want, err := audio.WaveForm(t.Context(), bytes.NewReader(data), int64(len(data)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := audio.WaveForm(t.Context(), reader, reader.Size())
+	if err != nil || !slices.Equal(got, want) {
+		t.Fatalf("metadata padding changed the ALAC waveform: %v", err)
+	}
+}
+
 func TestALACWaveformKeepsCenterSpeakersInBothSides(t *testing.T) {
 	for _, tc := range []struct {
 		name             string

@@ -42,7 +42,7 @@ type TapSession struct {
 type tapSession struct {
 	consumer *TapSession
 	ctx      context.Context
-	stop     func() bool
+	stop     func()
 	reader   bool
 	sub      *tapSubscription
 }
@@ -88,11 +88,18 @@ func (a *TapSession) Resume(ctx context.Context) {
 	}
 	p.suspendLocked(p.active)
 	session := &tapSession{consumer: a, ctx: ctx}
-	session.stop = context.AfterFunc(ctx, func() {
+	suspend := func() {
 		p.mu.Lock()
 		defer p.mu.Unlock()
 		p.suspendLocked(session)
-	})
+	}
+	stopSession := context.AfterFunc(ctx, suspend)
+	// The capture backend may still be opening or closing when the tap context ends.
+	stopTap := context.AfterFunc(p.ctx, suspend)
+	session.stop = func() {
+		stopSession()
+		stopTap()
+	}
 	p.active = session
 }
 
@@ -165,8 +172,8 @@ func (a *TapSession) Subscribe(ctx context.Context, framesPerBatch int) (<-chan 
 		}
 		p.closeSubscriptionLocked(session, session.sub)
 	}
-	// One capture wakeup can publish several batches before the consumer runs.
-	batchCapacity := (tapBufferFrames-1)/max(framesPerBatch, TapBlockFrames) + 1
+	// A capture wakeup can publish a full buffer of PCM before the consumer runs.
+	batchCapacity := (tapBufferFrames-1)/framesPerBatch + 1
 	sub := &tapSubscription{
 		ctx: ctx, batches: make(chan StreamBatch, batchCapacity),
 		size: uint64(framesPerBatch), first: p.end,
@@ -263,9 +270,6 @@ func (p *Tap) capture(ctx context.Context) {
 	defer func() {
 		p.mu.Lock()
 		defer p.mu.Unlock()
-		if p.ctx.Err() != nil {
-			p.suspendLocked(p.active)
-		}
 		p.cancel()
 		close(p.done)
 		p.cancel, p.done = nil, nil
@@ -321,12 +325,8 @@ func (p *Tap) publishLocked(block TapBlock) {
 	p.end = first + uint64(block.Frames)
 	p.count = min(p.count+block.Frames, len(p.history))
 	sub := p.active.sub
-	if sub == nil || sub.ctx.Err() != nil || p.end-sub.first < sub.size {
+	if sub == nil || sub.ctx.Err() != nil {
 		return
-	}
-	complete := (p.end - sub.first) / sub.size
-	if capacity := uint64(cap(sub.batches)); complete > capacity {
-		sub.first += (complete - capacity) * sub.size
 	}
 	for p.end-sub.first >= sub.size {
 		end := sub.first + sub.size

@@ -98,10 +98,8 @@ func (f *FFT) Spectrum(dstL, dstR []float32, src []Stereo) {
 	}
 	// Treat L and R as the real and imaginary parts of a single complex FFT.
 	switch f.window {
-	case Hann:
-		hann(f.real, f.imag, src, f.weights, f.bitReverse)
-	case Hamming:
-		hamming(f.real, f.imag, src, f.weights, f.bitReverse)
+	case Hann, Hamming:
+		applyWindow(f.real, f.imag, src, f.weights, f.bitReverse)
 	case Rectangular:
 		for i, index := range f.bitReverse {
 			f.real[i], f.imag[i] = src[index][0], src[index][1]

@@ -143,31 +143,18 @@ func matroskaWaveformDecoder(track container.Track) (codec.Decoder, error) {
 }
 
 func addMatroskaPeaks(wave *fileWaveform, pcm *waxaudio.Buffer, mix []StereoSample, start, end int) {
-	var floats [waxaudio.MaxChannels][]float32
-	var integers [waxaudio.MaxChannels][]int32
-	var divisor float32
 	if pcm.Fmt.Type == waxaudio.Float {
+		var planes [waxaudio.MaxChannels][]float32
 		for channel := range mix {
-			floats[channel] = pcm.ChanF(channel)
+			planes[channel] = pcm.ChanF(channel)[start:end]
 		}
-	} else {
-		divisor = float32(uint32(1) << (pcm.Fmt.BitDepth - 1))
-		for channel := range mix {
-			integers[channel] = pcm.ChanI(channel)
-		}
+		addMixedWaveform(wave, planes[:len(mix)], mix, 1)
+		return
 	}
-	for frame := start; frame < end; frame++ {
-		var sample StereoSample
-		for channel, weight := range mix {
-			var value float32
-			if floats[channel] != nil {
-				value = floats[channel][frame]
-			} else {
-				value = float32(integers[channel][frame]) / divisor
-			}
-			sample.Left += value * weight.Left
-			sample.Right += value * weight.Right
-		}
-		wave.add(waveformStereoMagnitude(sample))
+	var planes [waxaudio.MaxChannels][]int32
+	for channel := range mix {
+		planes[channel] = pcm.ChanI(channel)[start:end]
 	}
+	scale := float32(1) / float32(uint32(1)<<(pcm.Fmt.BitDepth-1))
+	addMixedWaveform(wave, planes[:len(mix)], mix, scale)
 }

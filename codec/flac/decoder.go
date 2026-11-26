@@ -33,27 +33,16 @@ func Open(ctx context.Context, r io.Reader) (*Decoder, error) {
 	source := &input{ctx: ctx, reader: r, remaining: metadataLimit}
 	buffered := bufio.NewReaderSize(source, readSize)
 
-	var header [42]byte // Marker, metadata block header, and STREAMINFO.
-	if _, err := io.ReadFull(buffered, header[:]); err != nil {
+	header, err := core.ReadStreamHeader(buffered)
+	if err != nil {
 		return nil, err
 	}
-	if string(header[:4]) != core.Signature || binary.BigEndian.Uint32(header[4:8])&0x7fffffff != 34 {
-		return nil, errors.New("invalid FLAC stream header")
-	}
-
-	// Sample rate, channel count minus one, bit depth minus one, total samples.
-	format := binary.BigEndian.Uint64(header[18:26])
-	info := core.StreamInfo{
-		SampleRate: int(format >> 44),
-		Channels:   int(format>>41&7) + 1,
-		BitDepth:   int(format>>36&31) + 1,
-	}
-	if info.SampleRate == 0 || info.BitDepth < 4 {
+	if header.SampleRate == 0 || header.BitDepth < 4 {
 		return nil, core.ErrUnsupported
 	}
 
 	var block [4]byte
-	for last := header[4]&0x80 != 0; !last; last = block[0]&0x80 != 0 {
+	for last := header.LastMetadata; !last; last = block[0]&0x80 != 0 {
 		if _, err := io.ReadFull(buffered, block[:]); err != nil {
 			return nil, err
 		}
@@ -70,8 +59,8 @@ func Open(ctx context.Context, r io.Reader) (*Decoder, error) {
 	return &Decoder{
 		source:  source,
 		reader:  core.NewReaderSize(buffered, readSize+8), // Room for one read and a partial word.
-		info:    info,
-		samples: format & (1<<36 - 1),
+		info:    header.StreamInfo,
+		samples: header.TotalSamples,
 	}, nil
 }
 

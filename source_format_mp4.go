@@ -6,10 +6,9 @@ import (
 	"io"
 
 	"github.com/Eyevinn/mp4ff/aac"
-	"github.com/Eyevinn/mp4ff/bits"
-	"github.com/Eyevinn/mp4ff/mp4"
 
 	"github.com/BeatGlow/audio/codec/alac"
+	"github.com/BeatGlow/audio/internal/m4a/box"
 )
 
 type mediaAtom struct {
@@ -77,12 +76,11 @@ func inspectMP4AudioEntry(file io.ReaderAt, entry mediaAtom, budget *int) Source
 	}
 	var format SourceFormat
 	walkMediaAtoms(file, entry.body+int64(len(header)), entry.end, budget, func(atom mediaAtom) bool {
-		size := atom.end - atom.start
-		if atom.name != "esds" || size > 4096 {
+		if atom.name != "esds" || atom.end-atom.start > 4096 {
 			return false
 		}
-		data := make([]byte, size)
-		if _, err := file.ReadAt(data, atom.start); err != nil {
+		data := make([]byte, atom.end-atom.body)
+		if _, err := file.ReadAt(data, atom.body); err != nil {
 			return false
 		}
 		format = sourceFormat(CodecAAC, decodeAACDescriptor(data))
@@ -91,29 +89,17 @@ func inspectMP4AudioEntry(file io.ReaderAt, entry mediaAtom, budget *int) Source
 	return format
 }
 
-func decodeAACDescriptor(data []byte) (rate int) {
-	// Some malformed ES descriptors cause the upstream slice reader to panic.
-	// Keep that failure local to the bounded descriptor decode.
-	defer func() {
-		if recover() != nil {
-			rate = 0
-		}
-	}()
-	box, err := mp4.DecodeBoxSR(0, bits.NewFixedSliceReader(data))
-	esds, ok := box.(*mp4.EsdsBox)
-	if err != nil || !ok || esds.DecConfigDescriptor == nil {
+func decodeAACDescriptor(data []byte) int {
+	config, objectType, err := box.ParseEsds(data)
+	if err != nil || len(config) < 2 {
 		return 0
 	}
-	switch esds.DecConfigDescriptor.ObjectType {
+	switch objectType {
 	case 0x40, 0x66, 0x67, 0x68: // MPEG-4 Audio or one of the MPEG-2 AAC profiles.
 	default:
 		return 0
 	}
-	config := esds.DecConfigDescriptor.DecSpecificInfo
-	if config == nil || len(config.DecConfig) < 2 {
-		return 0
-	}
-	audio, err := aac.DecodeAudioSpecificConfig(bytes.NewReader(config.DecConfig))
+	audio, err := aac.DecodeAudioSpecificConfig(bytes.NewReader(config))
 	if err != nil {
 		return 0
 	}

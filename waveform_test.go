@@ -119,11 +119,11 @@ func TestWaveFormKeepsWAVEChannelMasksAndUnclippedFloatMix(t *testing.T) {
 		frame []byte
 		tag   uint16
 		mask  uint32
-		want  float32
+		want  [2]float32
 	}{
-		{"center stays centered and LFE stays out of stereo", signedFrame, 1, 0x0c, 0.35355339},
-		{"opposing float samples mix before clipping", floatFrame, 3, 0x104, 0.35355339},
-		{"NaN in the stereo mix becomes silence", nanFrame, 3, 0x03, 0},
+		{"center stays centered and LFE stays out of stereo", signedFrame, 1, 0x0c, [2]float32{0.35355339, 0.35355339}},
+		{"opposing float samples mix before clipping", floatFrame, 3, 0x104, [2]float32{0.35355339, 0.35355339}},
+		{"NaN silences only its own channel", nanFrame, 3, 0x03, [2]float32{0.5, 0}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			data := extensibleStereoWAVE(tc.frame, tc.tag, tc.mask)
@@ -132,8 +132,8 @@ func TestWaveFormKeepsWAVEChannelMasksAndUnclippedFloatMix(t *testing.T) {
 				t.Fatalf("waveform has %d points and error %v", len(points), err)
 			}
 			for _, point := range points {
-				if point[0] != point[1] || math.Abs(float64(point[0]-tc.want)) > 1e-6 {
-					t.Fatalf("peak = %v, want %g on both sides", point, tc.want)
+				if math.Abs(float64(point[0]-tc.want[0])) > 1e-6 || math.Abs(float64(point[1]-tc.want[1])) > 1e-6 {
+					t.Fatalf("peak = %v, want %v", point, tc.want)
 				}
 			}
 		})

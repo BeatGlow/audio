@@ -79,12 +79,27 @@ func awaitPCMTestValue[T any](t *testing.T, ctx context.Context, ch <-chan T) (T
 }
 
 func TestSharedTapStreamKeepsConsecutiveBatchesFromACaptureBurst(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		batchSize int
+	}{
+		{name: "half blocks", batchSize: TapBlockFrames / 2},
+		{name: "single frames", batchSize: 1},
+		{name: "one second", batchSize: TapSampleRate},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			testSharedTapStreamBurst(t, tc.batchSize)
+		})
+	}
+}
+
+func testSharedTapStreamBurst(t *testing.T, batchSize int) {
+	t.Helper()
 	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
 	defer cancel()
 	pcm, opened := newSharedTapTestCapture(t, ctx)
 	page := pcm.NewSession()
 	page.Resume(ctx)
-	const batchSize = TapBlockFrames / 2
 	batches, err := page.Subscribe(ctx, batchSize)
 	if err != nil {
 		t.Fatal(err)
@@ -92,20 +107,49 @@ func TestSharedTapStreamKeepsConsecutiveBatchesFromACaptureBurst(t *testing.T) {
 	tap, _ := awaitPCMTestValue(t, ctx, opened)
 	// Deliver several blocks before the page's worker is scheduled. A single
 	// ALSA wakeup can carry this much PCM, which the visualizer needs intact.
-	for _, sequence := range []uint64{1, 2, 3} {
-		if !tap.send(ctx, sequence) {
+	wantFrames := max(2*TapBlockFrames, batchSize)
+	blocks := max(3, (wantFrames-1)/TapBlockFrames+1)
+	for sequence := 1; sequence <= blocks; sequence++ {
+		if !tap.send(ctx, uint64(sequence)) {
 			t.Fatal("capture stalled during a burst")
 		}
 	}
-	for first := uint64(0); first < 2*TapBlockFrames; first += batchSize {
+	for first := uint64(0); first < uint64(wantFrames); first += uint64(batchSize) {
 		batch, ok := awaitPCMTestValue(t, ctx, batches)
 		if !ok || batch.FirstFrame != first || len(batch.Frames) != batchSize {
 			t.Fatalf("received %d frames at %d, want %d at %d", len(batch.Frames), batch.FirstFrame, batchSize, first)
 		}
 		if batch.Frames[0].Left != float32(first+1) ||
-			batch.Frames[batchSize-1].Left != float32(first+batchSize) {
+			batch.Frames[batchSize-1].Left != float32(first+uint64(batchSize)) {
 			t.Fatalf("incorrect PCM samples in batch at %d", first)
 		}
+	}
+}
+
+func TestSharedTapParentCancellationClosesStreamDuringDeviceOpen(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
+	defer cancel()
+	parent, cancelParent := context.WithCancel(ctx)
+	defer cancelParent()
+	opening := make(chan struct{})
+	release := make(chan struct{})
+	pcm := newTap(parent, func(ctx context.Context) (captureTap, error) {
+		close(opening)
+		<-release
+		return nil, ctx.Err()
+	})
+	defer pcm.Close()
+	defer close(release)
+	page := pcm.NewSession()
+	page.Resume(ctx)
+	batches, err := page.Subscribe(ctx, TapBlockFrames)
+	if err != nil {
+		t.Fatal(err)
+	}
+	awaitPCMTestValue(t, ctx, opening)
+	cancelParent()
+	if _, open := awaitPCMTestValue(t, ctx, batches); open {
+		t.Fatal("parent cancellation left PCM readable while device open was blocked")
 	}
 }
 

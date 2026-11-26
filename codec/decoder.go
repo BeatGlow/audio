@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 
 	"github.com/BeatGlow/audio/codec/alac"
 	"github.com/BeatGlow/audio/codec/flac"
@@ -33,8 +34,8 @@ var ErrUnsupportedFormat = errors.New("unsupported audio codec format")
 
 // Open selects a native FLAC, MP3, WAVE, or ALAC decoder from the input.
 // ALAC requires an io.ReadSeeker positioned at the start of the MP4 file.
-// MP3 probing uses the first 64 KiB. Seekable sources that expose their size
-// and support ReadAt can skip a larger leading ID3 tag. The caller owns r and
+// MP3 probing uses the first 64 KiB. Seekable sources that support ReadAt
+// can skip a larger leading ID3 tag. The caller owns r and
 // must keep it open until decoding finishes.
 func Open(ctx context.Context, r io.Reader) (Decoder, error) {
 	if err := ctx.Err(); err != nil {
@@ -110,8 +111,10 @@ func openMP3(ctx context.Context, input io.Reader, stream *bufio.Reader, tagged 
 		if !ok {
 			return nil, ErrUnsupportedFormat
 		}
-		if source, ok := input.(sizedReadSeeker); ok {
-			return openTaggedMP3(ctx, source, stream.Buffered(), offset)
+		if source, ok := input.(readSeekerAt); ok {
+			if position, err := source.Seek(0, io.SeekCurrent); err == nil {
+				return openTaggedMP3(ctx, source, position-int64(stream.Buffered()), offset)
+			}
 		}
 	}
 	stream = bufio.NewReaderSize(stream, maxMP3Probe)
@@ -122,31 +125,26 @@ func openMP3(ctx context.Context, input io.Reader, stream *bufio.Reader, tagged 
 	return mp3.Open(ctx, stream)
 }
 
-type sizedReadSeeker interface {
+type readSeekerAt interface {
 	io.ReadSeeker
 	io.ReaderAt
-	Size() int64
 }
 
-func openTaggedMP3(ctx context.Context, source sizedReadSeeker, buffered int, offset int64) (*mp3.Decoder, error) {
-	position, err := source.Seek(0, io.SeekCurrent)
-	if err != nil {
-		return nil, err
-	}
-	size := source.Size()
-	if position < int64(buffered) || position > size {
+func openTaggedMP3(ctx context.Context, source readSeekerAt, start, offset int64) (*mp3.Decoder, error) {
+	if start < 0 || start > math.MaxInt64-offset {
 		return nil, ErrUnsupportedFormat
 	}
-	start := position - int64(buffered)
-	remaining := size - start
-	rate, err := mp3.Probe(io.NewSectionReader(source, start, remaining), remaining, offset)
+	frameStart := start + offset
+	// Probe reads at most two headers. ReadAt detects EOF without a size
+	// lookup and avoids reading the bytes occupied by the tag.
+	rate, err := mp3.Probe(source, math.MaxInt64, frameStart)
 	if err != nil || rate == 0 {
 		return nil, probeError(ctx, err)
 	}
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	if _, err := source.Seek(start+offset, io.SeekStart); err != nil {
+	if _, err := source.Seek(frameStart, io.SeekStart); err != nil {
 		return nil, err
 	}
 	return mp3.Open(ctx, source)

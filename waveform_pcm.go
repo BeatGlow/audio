@@ -73,8 +73,7 @@ func measureAIFFPCM(ctx context.Context, reader *io.SectionReader, mix []StereoS
 			for channel, weights := range mix {
 				offset := channel * width
 				value := aiffPCMSample(samples[offset:offset+width], order, floating)
-				sample.Left += value * weights.Left
-				sample.Right += value * weights.Right
+				addWeightedSample(&sample, value, weights)
 			}
 			wave.add(waveformStereoMagnitude(sample))
 		}

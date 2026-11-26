@@ -141,9 +141,22 @@ func addMixedWaveform[T int32 | float32](wave *fileWaveform, block [][]T, mix []
 		var sample StereoSample
 		for channel, weights := range mix {
 			value := float32(block[channel][i]) * scale
-			sample.Left += value * weights.Left
-			sample.Right += value * weights.Right
+			addWeightedSample(&sample, value, weights)
 		}
 		wave.add(waveformStereoMagnitude(sample))
+	}
+}
+
+// addWeightedSample ignores NaN and routes infinities only to channels
+// with a nonzero weight. A disconnected channel must contribute silence.
+func addWeightedSample(dst *StereoSample, value float32, weights StereoSample) {
+	if value != value {
+		return
+	}
+	if weights.Left != 0 {
+		dst.Left += value * weights.Left
+	}
+	if weights.Right != 0 {
+		dst.Right += value * weights.Right
 	}
 }
