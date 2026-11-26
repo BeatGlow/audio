@@ -59,9 +59,11 @@ pre-commit run --all-files
 
 Keep the Go binary directory on `PATH` so the hooks can find both tools.
 Pre-commit sets up the Markdown and YAML linters. Forgejo Actions runs the same
-hooks on pull requests and pushes to `main`, then tests scalar fallbacks and
+hooks on pull requests and pushes to `dev` and `main`, then tests scalar fallbacks and
 cross-builds for Linux and macOS.
 
 The race hook runs `go test -race` on macOS ARM64 with CGO disabled. Go 1.27
 requires CGO for race instrumentation on the Linux runner, so Linux repeats
 the tap concurrency tests with CGO disabled.
+
+Use `dev` as the base for development branches and approved pull requests.
