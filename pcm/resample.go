@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"math"
+	"reflect"
 
 	"github.com/BeatGlow/audio"
 	"github.com/BeatGlow/audio/dsp"
@@ -190,9 +191,7 @@ func (s *resampleSource[T]) readInput(ctx context.Context, readFrames func(audio
 	if canceled != nil {
 		// Ignore the interrupted read's EOF or context error. Keep any
 		// transport failure queued until the caller drains the valid PCM.
-		if errors.Is(err, canceled) || errors.Is(err, io.EOF) {
-			err = nil
-		}
+		err, _ = retainReadFailure(err, canceled, context.Cause(ctx))
 		if n == 0 {
 			s.pending = err
 			return canceled
@@ -222,6 +221,45 @@ func (s *resampleSource[T]) readInput(ctx context.Context, readFrames func(audio
 		}
 	}
 	return nil
+}
+
+// retainReadFailure removes errors from the interrupted operation while
+// keeping independent failures. An unchanged error keeps its original wrappers.
+func retainReadFailure(err, canceled, cause error) (remaining error, changed bool) {
+	if err == nil {
+		return nil, false
+	}
+	// The cause itself can be joined. A join that merely contains it
+	// still needs to be examined for independent failures.
+	if reflect.ValueOf(err).Comparable() && err == cause {
+		return nil, true
+	}
+	if joined, ok := err.(interface{ Unwrap() []error }); ok {
+		var failures []error
+		for _, child := range joined.Unwrap() {
+			remaining, removed := retainReadFailure(child, canceled, cause)
+			changed = changed || removed
+			if remaining != nil {
+				failures = append(failures, remaining)
+			}
+		}
+		if !changed {
+			return err, false
+		}
+		if len(failures) == 1 {
+			return failures[0], true
+		}
+		return errors.Join(failures...), true
+	}
+	if child := errors.Unwrap(err); child != nil {
+		if remaining, changed := retainReadFailure(child, canceled, cause); changed {
+			return remaining, true
+		}
+	}
+	if errors.Is(err, canceled) || errors.Is(err, cause) || errors.Is(err, io.EOF) {
+		return nil, true
+	}
+	return err, false
 }
 
 func (s *resampleSource[T]) copyOutput(dst audio.Buffer[T], start, count int) {

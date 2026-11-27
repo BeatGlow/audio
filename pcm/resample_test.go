@@ -383,18 +383,23 @@ func TestResampleSourceReadsWithFreshContextAfterPartialCancellation(t *testing.
 		t.Fatalf("reference read ended with %v, want EOF", err)
 	}
 
+	cause := errors.New("screen hidden")
+	joinedCause := errors.Join(cause, errors.New("capture paused"))
 	for _, test := range []struct {
-		name   string
-		result error
+		name          string
+		cause, result error
 	}{
-		{"source returns context error", nil},
-		{"source returns EOF during cancellation", io.EOF},
+		{"source returns context error", nil, nil},
+		{"source returns EOF during cancellation", nil, io.EOF},
+		{"source returns the custom cause", cause, cause},
+		{"source wraps a joined context cause", joinedCause, fmt.Errorf("paused: %w", joinedCause)},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			first, cancel := context.WithCancel(t.Context())
-			defer cancel()
+			first, cancel := context.WithCancelCause(t.Context())
+			defer cancel(nil)
 			upstream := input
-			adapted, err := pcm.ResampleSource(&canceledResampleInput{&upstream, cancel, test.result}, 16_000)
+			stopRead := func() { cancel(test.cause) }
+			adapted, err := pcm.ResampleSource(&canceledResampleInput{&upstream, stopRead, test.result}, 16_000)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -434,12 +439,24 @@ func TestResampleSourceReportsTransportFailureAfterCanceledPartialRead(t *testin
 			Encoding: audio.PCMEncoding{Kind: audio.FloatPCM, Bits: 32}},
 		data: audio.Buffer[float32]{{1, 2}}, step: 1, terminal: io.EOF,
 	}
-	for _, blockSize := range []int{1, 4} {
-		t.Run(fmt.Sprintf("first buffer of %d", blockSize), func(t *testing.T) {
-			ctx, cancel := context.WithCancel(t.Context())
-			defer cancel()
+	cause := errors.New("screen hidden")
+	for _, test := range []struct {
+		name          string
+		blockSize     int
+		cause, result error
+	}{
+		{"standalone error with buffered output", 1, nil, transport},
+		{"standalone error after output drains", 4, nil, transport},
+		{"joined cancellation and transport", 1, nil, errors.Join(context.Canceled, transport)},
+		{"wrapped join with custom cause and EOF", 4, cause, fmt.Errorf("capture: %w", errors.Join(cause, io.EOF, transport))},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			blockSize := test.blockSize
+			ctx, cancel := context.WithCancelCause(t.Context())
+			defer cancel(nil)
 			upstream := input
-			adapted, err := pcm.ResampleSource(&canceledResampleInput{&upstream, cancel, transport}, 16_000)
+			stopRead := func() { cancel(test.cause) }
+			adapted, err := pcm.ResampleSource(&canceledResampleInput{&upstream, stopRead, test.result}, 16_000)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -456,7 +473,8 @@ func TestResampleSourceReportsTransportFailureAfterCanceledPartialRead(t *testin
 			fresh, stop := context.WithCancel(t.Context())
 			defer stop()
 			dst := audio.Buffer[float32]{make([]float32, 4)}
-			if remaining, err := source.ReadFramesContext(fresh, dst); remaining != 2-n || !errors.Is(err, transport) {
+			if remaining, err := source.ReadFramesContext(fresh, dst); remaining != 2-n || !errors.Is(err, transport) ||
+				errors.Is(err, context.Canceled) || errors.Is(err, cause) || errors.Is(err, io.EOF) {
 				t.Fatalf("resumed read returned (%d, %v), want %d buffered frames and transport failure", remaining, err, 2-n)
 			}
 			if frames, err := source.ReadFramesContext(fresh, dst); frames != 2 || !errors.Is(err, io.EOF) {
