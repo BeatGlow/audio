@@ -1,7 +1,6 @@
 package alsa
 
 import (
-	"errors"
 	"fmt"
 	"os"
 
@@ -25,7 +24,7 @@ func (t DeviceType) String() string {
 }
 
 // Device describes an ALSA device returned by Card.Devices. For PCM playback,
-// use OpenPlayback.
+// use [OpenPlayback].
 type Device struct {
 	Type      DeviceType
 	Index     int
@@ -157,16 +156,4 @@ func (dev *Device) BufferFormat() (audio.Format, error) {
 		channels:     int(ch),
 		rate:         float64(rt),
 	}, nil
-}
-
-// Read returns zero bytes and errors.ErrUnsupported. Device does not support
-// PCM capture.
-func (*Device) Read([]byte) (int, error) {
-	return 0, errors.ErrUnsupported
-}
-
-// Write returns zero bytes and errors.ErrUnsupported. Use OpenPlayback to
-// write PCM frames.
-func (*Device) Write([]byte) (int, error) {
-	return 0, errors.ErrUnsupported
 }
