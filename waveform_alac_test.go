@@ -70,6 +70,38 @@ func TestALACDecoderAndWaveformPreserveTheRecordedChannels(t *testing.T) {
 	}
 }
 
+func TestALACPlaybackUsesTheSharedMP4MetadataReader(t *testing.T) {
+	const depth = 16
+	pcm := alacTestSamples(2, 4096, depth)
+	cookie, packets := alacTestPackets(t, pcm, depth, false)
+	data := alacTestMP4(cookie, packets, false)
+	movie := bytes.LastIndex(data, []byte("moov")) - 4
+	if movie < 0 {
+		t.Fatal("ALAC fixture is missing its movie box")
+	}
+	box := func(kind string, payload []byte) []byte {
+		head := binary.BigEndian.AppendUint32(nil, uint32(len(payload)+8))
+		return append(append(head, kind...), payload...)
+	}
+	value := append(binary.BigEndian.AppendUint32(make([]byte, 0, 8), 1), 0, 0, 0, 0)
+	value = append(value, "Lossless title"...)
+	meta := box("meta", append(make([]byte, 4), box("ilst", box("\xa9nam", box("data", value)))...))
+	data = append(data, box("udta", meta)...)
+	binary.BigEndian.PutUint32(data[movie:], uint32(len(data)-movie))
+	decoder, err := nativecodec.OpenBlocksWithMetadata(t.Context(), bytes.NewReader(data), nativecodec.MetadataOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = decoder.Close() }()
+	if got := decoder.Metadata().Title(); got != "Lossless title" {
+		t.Fatalf("ALAC title = %q", got)
+	}
+	block, err := decoder.NextBlock()
+	if err != nil || len(block.Int32) != 2 || !slices.Equal(block.Int32[0], pcm[0]) {
+		t.Fatalf("ALAC packet was changed by metadata reading: %v", err)
+	}
+}
+
 func TestWaveFormDecodesALACBeyondTheSourceFormatBoxBudget(t *testing.T) {
 	const depth = 16
 	pcm := alacTestSamples(2, 4096, depth)

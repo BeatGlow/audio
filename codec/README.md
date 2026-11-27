@@ -46,6 +46,39 @@ for supported Opus mappings and decoder provenance.
 `int32` callbacks for existing callers. `wave.Decoder.DecodeFloat` still
 provides a float32 callback.
 
+## Metadata and artwork
+
+`codec.ReadMetadata` reads tags through an existing `io.ReaderAt` without
+changing the file position or decoding PCM. MP3 reads leading ID3v2 tags.
+FLAC reads Vorbis comments and picture blocks. WAVE reads RIFF INFO and
+embedded ID3, and AIFF reads native text and embedded ID3. Both chunk-based
+readers can report tags after the audio data. AAC and ALAC share the MP4
+reader for file and selected-track metadata, including iTunes and keyed
+QuickTime tags and embedded covers. Matroska reads file and selected-track
+tags, album-level targets, and embedded image attachments. Use the shared
+`audio/tag` keys for normalized lookups, or `SourceTags` for the original
+field names and values. `Metadata.Artwork` returns image descriptors. Call
+`Artwork.Open` to read the original encoded bytes and keep the input open
+while using those readers. When an older ID3 tag uses whole-tag
+unsynchronization, metadata scanning stops at the first image because the
+image bytes determine the positions of later frames. ID3v2.4 can skip the
+image using the frame size. An unsynchronized frame without a data length
+indicator reports a picture size of -1.
+
+`codec.OpenBlocksWithMetadata` exposes the same PCM contract with an initial
+`Metadata` snapshot and a bounded `TakeMetadataUpdates` queue. Callers can
+pass this decoder to `pcm.SourceFromDecoder` and drain updates on the same
+goroutine. When a seek succeeds, the decoder publishes its snapshot at the
+new presentation frame. Duration and seek capabilities are preserved.
+Forward-only WAVE playback reports the tags before its audio data chunk.
+
+For an HTTP body, pass the parsed ICY metadata interval and optional station
+name in `codec.MetadataOptions`. The decoder strips the metadata records
+as input arrives and delivers title changes at the following decoded block
+boundary. ICY positions are approximate. HTTP requests and input ownership
+stay with the caller. Progressive MP4 and Matroska still require a seekable
+source.
+
 ## Benchmarks
 
 We ran these benchmarks in BeatGlow Player before moving the codecs to

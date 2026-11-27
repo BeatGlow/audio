@@ -24,10 +24,14 @@ const (
 	matroskaOpus   = "A_OPUS"
 )
 
-func openMatroskaAudio(ctx context.Context, input *io.SectionReader) (BlockDecoder, error) {
-	packetInput, tracks, err := openMatroskaPacketTracks(ctx, input,
+func matroskaAudioTracks(ctx context.Context, input *io.SectionReader) (*matroskaPacketInput, []matroskaPacketTrack, error) {
+	return openMatroskaPacketTracks(ctx, input,
 		matroskaFLAC, matroskaPCMLittle, matroskaPCMBig, matroskaPCMFloat, matroskaAAC, matroskaOpus,
 		matroskaAC3, matroskaEAC3, matroskaTrueHD, matroskaDTS)
+}
+
+func openMatroskaAudio(ctx context.Context, input *io.SectionReader) (BlockDecoder, error) {
+	packetInput, tracks, err := matroskaAudioTracks(ctx, input)
 	if err != nil {
 		return nil, err
 	}

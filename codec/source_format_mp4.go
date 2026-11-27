@@ -18,8 +18,9 @@ type mediaAtom struct {
 
 // inspectMP4Audio seeks across atom headers, including a potentially large mdat.
 // The only payload decoded is one bounded audio configuration box.
-func inspectMP4Audio(file io.ReaderAt, size int64) SourceFormat {
+func inspectMP4Audio(file io.ReaderAt, size int64) (SourceFormat, int64) {
 	var format SourceFormat
+	var selectedTrack int64
 	budget := 256
 	path := [...]string{"moov", "trak", "mdia", "minf", "stbl", "stsd"}
 	var visit func(int64, int64, int) bool
@@ -29,7 +30,13 @@ func inspectMP4Audio(file io.ReaderAt, size int64) SourceFormat {
 				return false
 			}
 			if level+1 != len(path) {
-				return visit(atom.body, atom.end, level+1)
+				if !visit(atom.body, atom.end, level+1) {
+					return false
+				}
+				if level == 1 {
+					selectedTrack = atom.start
+				}
+				return true
 			}
 			return walkMediaAtoms(file, atom.body+8, atom.end, &budget, func(entry mediaAtom) bool {
 				if entry.name != "mp4a" && entry.name != "alac" {
@@ -41,7 +48,7 @@ func inspectMP4Audio(file io.ReaderAt, size int64) SourceFormat {
 		})
 	}
 	visit(0, size, 0)
-	return format
+	return format, selectedTrack
 }
 
 func inspectMP4AudioEntry(file io.ReaderAt, entry mediaAtom, budget *int) SourceFormat {
@@ -110,35 +117,17 @@ func decodeAACDescriptor(data []byte) int {
 }
 
 func walkMediaAtoms(file io.ReaderAt, start, end int64, budget *int, visit func(mediaAtom) bool) bool {
-	var header [16]byte
+	var scratch [16]byte
 	for start <= end-8 && *budget > 0 {
 		(*budget)--
-		if _, err := file.ReadAt(header[:8], start); err != nil {
+		child, err := box.ReadFileBox(file, start, end, &scratch)
+		if err != nil {
 			return false
 		}
-		length := uint64(binary.BigEndian.Uint32(header[:4]))
-		body := start + 8
-		switch length {
-		case 1:
-			if end-start < 16 {
-				return false
-			}
-			if _, err := file.ReadAt(header[8:], body); err != nil {
-				return false
-			}
-			length = binary.BigEndian.Uint64(header[8:])
-			body += 8
-		case 0:
-			length = uint64(end - start)
-		}
-		if length < uint64(body-start) || length > uint64(end-start) {
-			return false
-		}
-		next := start + int64(length)
-		if visit(mediaAtom{name: string(header[4:8]), start: start, body: body, end: next}) {
+		if visit(mediaAtom{name: child.Type.String(), start: start, body: child.Body, end: child.End}) {
 			return true
 		}
-		start = next
+		start = child.End
 	}
 	return false
 }

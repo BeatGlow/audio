@@ -1,0 +1,22 @@
+// Package tag defines the shared vocabulary for normalized audio metadata.
+package tag
+
+// Key identifies a normalized metadata field.
+type Key int
+
+const (
+	// Unknown marks a native field without a canonical mapping.
+	Unknown Key = iota
+	// Title identifies the title of the selected recording.
+	Title
+	// Artists identifies the performers credited on the selected recording.
+	Artists
+	// Album identifies the album containing the recording.
+	Album
+	// AlbumArtists identifies the performers credited for the album.
+	AlbumArtists
+	// NowPlaying identifies a live title supplied by a stream.
+	NowPlaying
+	// Station identifies the station or service carrying a stream.
+	Station
+)

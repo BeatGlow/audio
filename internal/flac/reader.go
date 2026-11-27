@@ -115,6 +115,15 @@ func (r *Reader) ByteAligned() bool { return r.nbits&7 == 0 }
 // gate before calling emitTaps, and readMore/SetTap use for cursor math.
 func (r *Reader) consumedBytes() int { return (r.r*8 - int(r.nbits)) >> 3 }
 
+// BufferedInput reports unread bytes held here and in the upstream byte buffer.
+func (r *Reader) BufferedInput() int {
+	pending := r.w - r.consumedBytes()
+	if buffered, ok := r.src.(interface{ Buffered() int }); ok {
+		pending += buffered.Buffered()
+	}
+	return pending
+}
+
 // takeSamples consumes whole byte-aligned samples already in the buffer.
 // It runs in the frame body with deferred CRC, so the next flush includes the
 // consumed range. The slice expires on the next read or refill.

@@ -1,0 +1,355 @@
+package codec
+
+import (
+	"bufio"
+	"bytes"
+	"context"
+	"errors"
+	"io"
+	"slices"
+	"sync"
+
+	"github.com/BeatGlow/audio/codec/flac"
+	"github.com/BeatGlow/audio/codec/mp3"
+	"github.com/BeatGlow/audio/codec/wave"
+	"github.com/BeatGlow/audio/internal/alac/mp4"
+	flacformat "github.com/BeatGlow/audio/internal/flac"
+	"github.com/BeatGlow/audio/internal/tagdata"
+	"github.com/BeatGlow/audio/tag"
+)
+
+const (
+	maxMetadataUpdates = 64
+	maxStreamID3Bytes  = 16 << 20
+	maxStreamID3Scan   = (1 << 28) + 2*mp3.ID3HeaderSize
+	maxLeadingID3Tags  = 8
+)
+
+// MetadataOptions controls metadata extraction during audio decoding.
+type MetadataOptions struct {
+	// ICYInterval is the number of audio bytes between ICY records. Zero
+	// means the input carries ordinary audio bytes.
+	ICYInterval int
+	// ICYStationName is the optional station name supplied by the transport.
+	ICYStationName string
+}
+
+// MetadataUpdate describes the snapshot at a presentation frame.
+type MetadataUpdate struct {
+	Frame    int64
+	Exact    bool
+	Metadata Metadata
+}
+
+// MetadataDecoder pulls PCM and reports metadata on the caller's goroutine.
+type MetadataDecoder interface {
+	BlockDecoder
+	// Metadata returns the most recent snapshot, including leading file tags.
+	Metadata() Metadata
+	// TakeMetadataUpdates drains pending updates in presentation order.
+	// A caller that falls behind receives a coalesced snapshot.
+	TakeMetadataUpdates() []MetadataUpdate
+}
+
+// OpenBlocksWithMetadata opens a PCM decoder with optional tag inspection.
+// A seekable source starts at its current position. The caller owns the input.
+func OpenBlocksWithMetadata(ctx context.Context, r io.Reader, opts MetadataOptions) (MetadataDecoder, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	if r == nil {
+		return nil, ErrUnsupportedFormat
+	}
+	if opts.ICYInterval < 0 {
+		return nil, errors.New("negative ICY metadata interval")
+	}
+	if opts.ICYInterval == 0 {
+		if source, ok := r.(io.ReadSeeker); ok {
+			if start, err := source.Seek(0, io.SeekCurrent); err == nil {
+				return openMetadataFile(ctx, source, start)
+			}
+		}
+	}
+	return openMetadataStream(ctx, r, opts)
+}
+
+func openMetadataFile(ctx context.Context, source io.ReadSeeker, start int64) (MetadataDecoder, error) {
+	end, err := source.Seek(0, io.SeekEnd)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := source.Seek(start, io.SeekStart); err != nil {
+		return nil, err
+	}
+	if start < 0 || start > end {
+		return nil, io.ErrUnexpectedEOF
+	}
+	reader, ok := source.(io.ReaderAt)
+	if !ok {
+		reader = &lockedMetadataReaderAt{source: source}
+	}
+	input := io.NewSectionReader(reader, start, end-start)
+	decoder, err := OpenBlocks(ctx, input)
+	if err != nil {
+		return nil, err
+	}
+	var selectedTrack uint64
+	if d, ok := decoder.(*matroskaPacketPCM); ok {
+		selectedTrack = d.packets.track.id
+	}
+	// Playback keeps any fields collected before a malformed optional tag.
+	metadata, _ := readMetadata(ctx, input, input.Size(), selectedTrack)
+	if err := ctx.Err(); err != nil {
+		return nil, errors.Join(err, decoder.Close())
+	}
+	return metadataCapabilities(&metadataDecoder{BlockDecoder: decoder, metadata: metadata}), nil
+}
+
+type lockedMetadataReaderAt struct {
+	mu     sync.Mutex
+	source io.ReadSeeker
+}
+
+func (r *lockedMetadataReaderAt) ReadAt(dst []byte, off int64) (int, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	position, err := r.source.Seek(0, io.SeekCurrent)
+	if err != nil {
+		return 0, err
+	}
+	if _, err := r.source.Seek(off, io.SeekStart); err != nil {
+		return 0, err
+	}
+	n, err := io.ReadFull(r.source, dst)
+	_, seekErr := r.source.Seek(position, io.SeekStart)
+	return n, errors.Join(err, seekErr)
+}
+
+type countedAudio struct {
+	source *bufio.Reader
+	offset int64
+}
+
+func (r *countedAudio) Read(p []byte) (int, error) {
+	n, err := r.source.Read(p)
+	r.offset += int64(n)
+	return n, err
+}
+
+func openMetadataStream(ctx context.Context, source io.Reader, opts MetadataOptions) (MetadataDecoder, error) {
+	var icy *icyReader
+	if interval := opts.ICYInterval; interval > 0 {
+		icy = &icyReader{ctx: ctx, source: source, interval: interval, remaining: interval}
+		source = icy
+	}
+	stream := bufio.NewReaderSize(probeReader{ctx: ctx, reader: source}, maxMP3Probe)
+	audio := &countedAudio{source: stream}
+	leading, err := readLeadingID3(stream, audio)
+	if err != nil {
+		return nil, err
+	}
+	initialOffset := audio.offset
+	header, err := stream.Peek(12)
+	if err != nil && !errors.Is(err, io.EOF) {
+		return nil, err
+	}
+	if len(header) < 4 {
+		return nil, io.ErrUnexpectedEOF
+	}
+	decoder, buffered, data, err := openMetadataStreamAudio(ctx, audio, header)
+	if err != nil {
+		return nil, err
+	}
+	// MP3 primes its first PCM block during open. The other decoders have
+	// consumed only headers, so their first block begins at this position.
+	if _, primed := decoder.(*mp3.Decoder); !primed {
+		initialOffset = audio.offset - int64(buffered())
+	}
+	data.Texts = append(leading.Texts, data.Texts...)
+	data.Pictures = append(leading.Pictures, data.Pictures...)
+	if opts.ICYStationName != "" {
+		data.Texts = append(data.Texts, tagdata.Text{Key: tag.Station, SourceTag: tagdata.SourceTag{
+			Namespace: icyNamespace, Name: icyStationName, Values: []string{opts.ICYStationName}, Scope: tagdata.Stream,
+		}})
+	}
+	return metadataCapabilities(&metadataDecoder{
+		BlockDecoder: decoder, metadata: Metadata{data: data},
+		icy: icy, audio: audio, buffered: buffered, consumed: initialOffset,
+	}), nil
+}
+
+func openMetadataStreamAudio(ctx context.Context, audio *countedAudio, header []byte) (BlockDecoder, func() int, tagdata.Result, error) {
+	var tags tagdata.Result
+	switch {
+	case string(header[:4]) == flacformat.Signature:
+		decoder, parsed, err := flac.OpenWithTags(ctx, audio)
+		if err != nil {
+			return nil, nil, tags, err
+		}
+		return decoder, decoder.BufferedInput, parsed, nil
+	case wave.Sniff(header):
+		decoder, parsed, err := wave.OpenWithTags(ctx, audio)
+		if err != nil {
+			return nil, nil, tags, err
+		}
+		return waveBlocks(decoder), decoder.BufferedInput, parsed, nil
+	case string(header[:4]) == aiffFORM, string(header[:4]) == matroskaEBMLSignature, mp4.Sniff(header):
+		return nil, nil, tags, ErrSeekRequired
+	}
+	if rate, _ := adtsFrame(header); rate != 0 {
+		decoder, err := openADTS(ctx, audio)
+		if err != nil {
+			return nil, nil, tags, err
+		}
+		return decoder, decoder.adtsBuffer.Buffered, tags, nil
+	}
+	rate, err := mp3.Probe(mp3Probe{audio.source}, maxMP3Probe, 0)
+	if err != nil || rate == 0 {
+		return nil, nil, tags, probeError(ctx, err)
+	}
+	decoder, err := mp3.Open(ctx, audio)
+	if err != nil {
+		return nil, nil, tags, err
+	}
+	return decoder, decoder.BufferedInput, tags, nil
+}
+
+const (
+	aiffFORM              = "FORM"
+	matroskaEBMLSignature = "\x1a\x45\xdf\xa3"
+)
+
+func readLeadingID3(stream *bufio.Reader, audio *countedAudio) (tagdata.Result, error) {
+	var result tagdata.Result
+	for range maxLeadingID3Tags {
+		prefix, err := stream.Peek(len(mp3.ID3Signature))
+		if err != nil {
+			return result, err
+		}
+		if string(prefix) != mp3.ID3Signature {
+			return result, nil
+		}
+		header, err := stream.Peek(mp3.ID3HeaderSize)
+		if err != nil {
+			return result, err
+		}
+		size, ok := mp3.ID3v2Size(header)
+		if !ok || size > maxStreamID3Scan-audio.offset {
+			return result, ErrUnsupportedFormat
+		}
+		if size <= maxStreamID3Bytes-audio.offset {
+			payload := make([]byte, int(size))
+			if _, err := io.ReadFull(audio, payload); err != nil {
+				return result, err
+			}
+			fields, _ := mp3.ReadTags(bytes.NewReader(payload), size)
+			result.Texts = append(result.Texts, fields.Texts...)
+			result.Pictures = append(result.Pictures, fields.Pictures...)
+			continue
+		}
+		if _, err := io.CopyN(io.Discard, audio, size); err != nil {
+			return result, err
+		}
+	}
+	return result, nil
+}
+
+type metadataDecoder struct {
+	BlockDecoder
+	metadata Metadata
+	updates  []MetadataUpdate
+	icy      *icyReader
+	audio    *countedAudio
+	buffered func() int
+	consumed int64
+	frames   int64
+	icySeen  bool
+}
+
+func (d *metadataDecoder) Metadata() Metadata { return d.metadata }
+
+func (d *metadataDecoder) TakeMetadataUpdates() []MetadataUpdate {
+	updates := d.updates
+	d.updates = nil
+	return updates
+}
+
+func (d *metadataDecoder) NextBlock() (Block, error) {
+	block, err := d.BlockDecoder.NextBlock()
+	if d.icy != nil {
+		boundary := d.consumed
+		d.consumed = d.audio.offset - int64(d.buffered())
+		if err == io.EOF {
+			boundary = d.consumed
+		}
+		d.publishICY(boundary)
+	}
+	d.frames += int64(block.Frames())
+	return block, err
+}
+
+func (d *metadataDecoder) publishICY(boundary int64) {
+	for len(d.icy.pending) > 0 && d.icy.pending[0].offset <= boundary {
+		title := d.icy.pending[0].title
+		d.icy.pending = d.icy.pending[1:]
+		if d.icySeen && title == d.metadata.First(tag.NowPlaying) {
+			continue
+		}
+		d.icySeen = true
+		texts := slices.DeleteFunc(slices.Clone(d.metadata.data.Texts), func(field tagdata.Text) bool {
+			return field.Key == tag.NowPlaying && field.Namespace == icyNamespace
+		})
+		texts = append(texts, tagdata.Text{Key: tag.NowPlaying, SourceTag: tagdata.SourceTag{
+			Namespace: icyNamespace, Name: icyStreamTitle, Values: []string{title}, Scope: tagdata.Stream,
+		}})
+		d.metadata.data.Texts = texts
+		d.addUpdate(MetadataUpdate{Frame: d.frames, Metadata: d.metadata})
+	}
+}
+
+func (d *metadataDecoder) addUpdate(update MetadataUpdate) {
+	if len(d.updates) == maxMetadataUpdates {
+		d.updates = d.updates[:0]
+	}
+	d.updates = append(d.updates, update)
+}
+
+type metadataSeeker struct {
+	decoder *metadataDecoder
+	source  FrameSeeker
+}
+
+func (s metadataSeeker) SeekFrame(frame int64) error {
+	if err := s.source.SeekFrame(frame); err != nil {
+		return err
+	}
+	s.decoder.frames = frame
+	s.decoder.updates = nil
+	s.decoder.addUpdate(MetadataUpdate{Frame: frame, Exact: true, Metadata: s.decoder.metadata})
+	return nil
+}
+
+func metadataCapabilities(decoder *metadataDecoder) MetadataDecoder {
+	seeker, seekable := decoder.BlockDecoder.(FrameSeeker)
+	counter, counted := decoder.BlockDecoder.(FrameCounter)
+	switch {
+	case seekable && counted:
+		return struct {
+			MetadataDecoder
+			FrameSeeker
+			FrameCounter
+		}{decoder, metadataSeeker{decoder, seeker}, counter}
+	case seekable:
+		return struct {
+			MetadataDecoder
+			FrameSeeker
+		}{decoder, metadataSeeker{decoder, seeker}}
+	case counted:
+		return struct {
+			MetadataDecoder
+			FrameCounter
+		}{decoder, counter}
+	default:
+		return decoder
+	}
+}

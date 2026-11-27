@@ -11,6 +11,7 @@ import (
 
 	"github.com/BeatGlow/audio/internal/codecpcm"
 	"github.com/BeatGlow/audio/internal/pcmformat"
+	"github.com/BeatGlow/audio/internal/tagdata"
 )
 
 const (
@@ -40,6 +41,18 @@ type Decoder struct {
 // Open reads WAVE metadata and stops at the audio data. The caller owns r
 // and must keep it open until decoding finishes.
 func Open(ctx context.Context, r io.Reader) (*Decoder, error) {
+	return open(ctx, r, nil)
+}
+
+// OpenWithTags opens WAVE and retains bounded INFO and ID3 metadata found
+// before the audio data.
+func OpenWithTags(ctx context.Context, r io.Reader) (*Decoder, tagdata.Result, error) {
+	var result tagdata.Result
+	decoder, err := open(ctx, r, &result)
+	return decoder, result, err
+}
+
+func open(ctx context.Context, r io.Reader, tags *tagdata.Result) (*Decoder, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -48,7 +61,7 @@ func Open(ctx context.Context, r io.Reader) (*Decoder, error) {
 	}
 	input := &contextReader{ctx: ctx, reader: r}
 	stream := bufio.NewReaderSize(input, headerBufferSize)
-	format, remaining, err := readHeader(stream)
+	format, remaining, err := readHeader(stream, tags)
 	if ctxErr := ctx.Err(); ctxErr != nil {
 		return nil, ctxErr
 	}
@@ -140,6 +153,9 @@ func (d *Decoder) SeekFrame(frame int64) error {
 
 // Close releases the decoder and leaves the input open.
 func (d *Decoder) Close() error { return nil }
+
+// BufferedInput reports input bytes read ahead of the last returned block.
+func (d *Decoder) BufferedInput() int { return d.reader.Buffered() }
 
 // NextBlock returns a borrowed block without changing representation.
 func (d *Decoder) NextBlock() (codecpcm.Block, error) {

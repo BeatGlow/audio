@@ -39,6 +39,7 @@ type aacDecoder struct {
 	format     PCMFormat
 	planes     [][]int32
 	readPacket func([]byte) ([]byte, error)
+	adtsBuffer *bufio.Reader
 	packet     [maxADTSFrame]byte
 	skip       int64
 	remaining  int64
@@ -83,6 +84,7 @@ func openADTS(ctx context.Context, stream io.Reader) (*aacDecoder, error) {
 	if err != nil {
 		return nil, err
 	}
+	d.adtsBuffer = input
 	var packets int
 	d.readPacket = func(packet []byte) ([]byte, error) {
 		if packets == maxPackets {
