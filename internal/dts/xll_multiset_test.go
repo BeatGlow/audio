@@ -203,6 +203,7 @@ type xllLinearSet struct {
 	badExtent                    bool
 	hierarchical                 bool
 	downmixApplied               bool
+	primaryMatrix                bool
 	downmix                      []int
 }
 
@@ -218,11 +219,18 @@ func (set xllLinearSet) header() []byte {
 	if len(set.downmix) == 0 {
 		data.put(2, 2) // Primary set without a downmix matrix.
 	} else {
-		data.put(2, 1) // Non-primary set with a downmix matrix.
+		flags := 1
+		if set.primaryMatrix {
+			flags = 3
+		}
+		data.put(2, flags)
 		if set.downmixApplied {
 			data.put(1, 1)
 		} else {
 			data.put(1, 0)
+		}
+		if set.primaryMatrix {
+			data.put(3, 1) // Primary compatibility output is Lo/Ro.
 		}
 	}
 	if set.hierarchical {

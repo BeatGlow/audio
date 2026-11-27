@@ -29,10 +29,9 @@ func (plan *losslessPlan) configureDownmix(pcmBits int) error {
 	sets := plan.sets[:plan.precision.setCount]
 	for i := range sets {
 		set := &sets[i]
-		if set.downmix.primary {
-			return fmt.Errorf("%w: XLL primary channel-set downmix matrix", ErrUnsupported)
-		}
-		if !set.downmix.applied {
+		// A primary matrix describes a compatibility output. The full
+		// channel presentation only reverses non-primary channel sets.
+		if set.downmix.primary || !set.downmix.applied {
 			continue
 		}
 		if plan.downmix.targetCount != 0 || !set.hierarchical {

@@ -36,7 +36,8 @@ signed PCM in speaker order. A single applied hierarchical matrix can
 restore earlier channel sets with the same PCM precision and uniform positive
 scales. An applied matrix for scalable channel sets uses their declared PCM
 precision before promoting the restored samples to the asset precision.
-Advisory non-primary matrices leave the PCM untouched.
+Primary compatibility matrices and advisory non-primary matrices leave the
+full-channel PCM untouched.
 
 For Core-dependent XLL, the decoder reconstructs signed integer Core PCM
 at the same sample rate and frame length. It applies the inverse downmix

@@ -111,3 +111,45 @@ func TestIndependentXLLDownmixWithUnsupportedScaleDifference(t *testing.T) {
 		t.Fatalf("open applied hierarchical XLL with differing scales: %v, want unsupported", err)
 	}
 }
+
+func TestXLLPrimaryCompatibilityMatrixPreservesFullPCM(t *testing.T) {
+	var source [6][]int32
+	for ch := range source {
+		source[ch] = make([]int32, 512)
+		for n := range source[ch] {
+			source[ch][n] = int32((n%31-15)*(ch+3)*33 + (n/68)*(ch+1)*19)
+		}
+	}
+	set := xllLinearSet{
+		mask: 0x3f, channels: []int{2, 0, 1, 4, 5, 3}, bits: 24, storage: 24, entropy: 15,
+		common: true, hierarchical: true, primaryMatrix: true,
+		downmix: []int{0x1c9, 0x1c9, 0x1df, 0, 0, 0x1df, 0x1c9, 0, 0, 0x1c9, 0, 0},
+	}
+	for _, tc := range []struct {
+		name    string
+		applied bool
+	}{
+		{"advisory compatibility matrix", false},
+		{"embedded compatibility matrix", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			set.downmixApplied = tc.applied
+			packet := xllLinearVector(source, []xllLinearSet{set}, 0)
+			decoder, err := dts.NewDecoder(packet)
+			if err != nil {
+				t.Fatal(err)
+			}
+			block, err := decoder.Decode(packet)
+			if err != nil || block.Frames() != 512 || len(block.Int32) != len(source) {
+				t.Fatalf("decoded %d frames in %d planes: %v", block.Frames(), len(block.Int32), err)
+			}
+			for ch, plane := range block.Int32 {
+				for i, got := range plane {
+					if want := source[ch][i]; got != want {
+						t.Fatalf("channel %d sample %d: got %d want %d", ch, i, got, want)
+					}
+				}
+			}
+		})
+	}
+}
