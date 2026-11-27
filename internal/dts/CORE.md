@@ -8,8 +8,9 @@ filterbank follows §C.3.6. Its floating output uses a gain of
 
 The scalar decoder supports normal Core packets with up to five primary
 channels and optional 64× LFE interpolation. It uses non-perfect
-reconstruction, linear allocation, linear or differential scale indices, zero transient
-mode, block-coded quanta and signed scalar quanta (NFE). The decoder labels channels using the
+reconstruction, linear allocation, linear or differential scale indices,
+transient scale changes, block-coded quanta and signed scalar quanta (NFE).
+The decoder labels channels using the
 primary audio modes in Table 5-4 and keeps separate synthesis history for
 each channel across packets. It returns normalized Float32 PCM.
 High-frequency VQ, ADPCM, channel and frequency extensions, sum/difference
@@ -85,3 +86,11 @@ The four sample digits in each code are
 `(5*sample + 2*packet + group + 3*half + band) % levels`, using zero-based
 indices. The PCM reference comes from FFmpeg using the same decode command
 as the mono fixture.
+
+The transient fixture encodes four 1,024-sample mono packets, one per
+THUFF table from ETSI Annex D.5.2. Each packet assigns transient modes
+0 through 3 to the first four subbands. The first scale index is
+`71 + mode`, and each nonzero mode uses `79 + mode` after the change.
+Each four-sample block code packs digits
+`(sample + group + band + 2*half + packet) % 3`, with zero-based indices.
+The PCM reference comes from the same FFmpeg decode command.

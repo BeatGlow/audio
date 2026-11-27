@@ -12,26 +12,29 @@ import (
 
 func TestDTSCoreScalarPCMMatchesReferenceAcrossPackets(t *testing.T) {
 	t.Run("mono", func(t *testing.T) {
-		checkDTSCoreScalarReference(t, "core-mono-nfe", 48000, 3072, pcmformat.ChannelLayout{pcmformat.Mono})
+		checkDTSCoreScalarReference(t, "core-mono-nfe", 48000, 512, 3072, pcmformat.ChannelLayout{pcmformat.Mono})
 	})
 	t.Run("stereo", func(t *testing.T) {
-		checkDTSCoreScalarReference(t, "core-stereo-nfe", 24000, 3072, pcmformat.ChannelLayout{pcmformat.FrontLeft, pcmformat.FrontRight})
+		checkDTSCoreScalarReference(t, "core-stereo-nfe", 24000, 512, 3072, pcmformat.ChannelLayout{pcmformat.FrontLeft, pcmformat.FrontRight})
 	})
 	t.Run("scale-factor codebooks", func(t *testing.T) {
-		checkDTSCoreScalarReference(t, "core-scale-books-nfe", 48000, 3072, pcmformat.ChannelLayout{pcmformat.Mono})
+		checkDTSCoreScalarReference(t, "core-scale-books-nfe", 48000, 512, 3072, pcmformat.ChannelLayout{pcmformat.Mono})
 	})
 	t.Run("block-coded subbands", func(t *testing.T) {
-		checkDTSCoreScalarReference(t, "core-block-codes", 48000, 1536, pcmformat.ChannelLayout{pcmformat.Mono})
+		checkDTSCoreScalarReference(t, "core-block-codes", 48000, 512, 1536, pcmformat.ChannelLayout{pcmformat.Mono})
+	})
+	t.Run("subband transients", func(t *testing.T) {
+		checkDTSCoreScalarReference(t, "core-transients", 48000, 1024, 4096, pcmformat.ChannelLayout{pcmformat.Mono})
 	})
 	t.Run("surround with LFE", func(t *testing.T) {
-		checkDTSCoreScalarReference(t, "core-surround-nfe", 24000, 1536, pcmformat.ChannelLayout{
+		checkDTSCoreScalarReference(t, "core-surround-nfe", 24000, 512, 1536, pcmformat.ChannelLayout{
 			pcmformat.FrontLeft, pcmformat.FrontRight, pcmformat.FrontCenter,
 			pcmformat.LFE, pcmformat.SideLeft, pcmformat.SideRight,
 		})
 	})
 }
 
-func checkDTSCoreScalarReference(t *testing.T, fixture string, rate, wantSamples int, layout pcmformat.ChannelLayout) {
+func checkDTSCoreScalarReference(t *testing.T, fixture string, rate, packetSamples, wantSamples int, layout pcmformat.ChannelLayout) {
 	t.Helper()
 	encoded := readFixture(t, fixture+".dts")
 	reference := readFixture(t, fixture+".f32le")
@@ -63,8 +66,8 @@ func checkDTSCoreScalarReference(t *testing.T, fixture string, rate, wantSamples
 		if err != nil {
 			t.Fatal(err)
 		}
-		if len(block.Float32) != channels || block.Frames() != 512 || len(reference) < block.Frames()*channels*4 {
-			t.Fatalf("PCM has %d planes and %d samples for frame %d", len(block.Float32), block.Frames(), samples/512)
+		if len(block.Float32) != channels || block.Frames() != packetSamples || len(reference) < block.Frames()*channels*4 {
+			t.Fatalf("PCM has %d planes and %d samples for frame %d", len(block.Float32), block.Frames(), samples/packetSamples)
 		}
 		for ch, plane := range block.Float32 {
 			for i, sample := range plane {
