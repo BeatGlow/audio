@@ -34,7 +34,7 @@ func NewTone[T audio.Sample](format audio.PCMFormat, hz, gain float64) (*Tone[T]
 	if step == 0 {
 		return nil, errors.New("tone frequency is below phase resolution")
 	}
-	half, offset := sinePCMLevels(format.Encoding)
+	half, offset := pcmLevels(format.Encoding)
 	return &Tone[T]{
 		format: format.Clone(), step: step, gain: gain, half: half, offset: offset,
 	}, nil
@@ -56,7 +56,7 @@ func (t *Tone[T]) ReadFrames(dst audio.Buffer[T]) (int, error) {
 	} else {
 		for i := range dst[0] {
 			value := t.half * t.gain * math.Sin(float64(t.phase)*phaseToRadians)
-			dst[0][i] = T(roundSinePCM(value, t.half, t.offset))
+			dst[0][i] = T(roundIntegerPCM(value, t.half, t.offset))
 			t.phase += t.step
 		}
 	}
@@ -82,7 +82,7 @@ func sineStep(hz float64, rate int) uint64 {
 	return uint64(math.Round(math.Ldexp(hz/float64(rate), 64)))
 }
 
-func sinePCMLevels(encoding audio.PCMEncoding) (half, offset float64) {
+func pcmLevels(encoding audio.PCMEncoding) (half, offset float64) {
 	if encoding.Kind == audio.FloatPCM {
 		return 0, 0
 	}
@@ -93,6 +93,6 @@ func sinePCMLevels(encoding audio.PCMEncoding) (half, offset float64) {
 	return half, offset
 }
 
-func roundSinePCM(value, half, offset float64) float64 {
+func roundIntegerPCM(value, half, offset float64) float64 {
 	return max(-half, min(half-1, math.Round(value))) + offset
 }

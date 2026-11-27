@@ -4,8 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"math"
-	"slices"
-	"sort"
 
 	"github.com/BeatGlow/audio"
 )
@@ -23,11 +21,11 @@ func (Sine[T]) NewVoice(format audio.PCMFormat) (Voice[T], error) {
 	if err := audio.ValidatePCMFormat[T](format); err != nil {
 		return nil, err
 	}
-	left, err := sineLeftChannel(format.Layout)
+	left, err := frontLeftChannel(format.Layout)
 	if err != nil {
 		return nil, err
 	}
-	half, offset := sinePCMLevels(format.Encoding)
+	half, offset := pcmLevels(format.Encoding)
 	return &sineVoice[T]{
 		format: format.Clone(), left: left, balance: [2]float64{1, 1},
 		half: half, offset: offset,
@@ -41,24 +39,22 @@ type sineVoice[T audio.Sample] struct {
 	half    float64
 	offset  float64
 
-	frame     int64
-	events    []VoiceEvent
-	nextEvent int
+	timeline voiceTimeline
 
 	active bool
 	phase  uint64
 	step   uint64
 	gain   float64
-	fade   sineFade
+	fade   voiceFade
 }
 
-type sineFade struct {
+type voiceFade struct {
 	gain   float64
 	total  int64
 	remain int64
 }
 
-func (f sineFade) multiplier() float64 {
+func (f voiceFade) multiplier() float64 {
 	if f.remain == 0 {
 		return 1
 	}
@@ -70,22 +66,13 @@ func (v *sineVoice[T]) PCMFormat() audio.PCMFormat { return v.format.Clone() }
 func (v *sineVoice[T]) Active() bool { return v.active }
 
 func (v *sineVoice[T]) Schedule(event VoiceEvent) error {
-	if event.Frame < v.frame || event.Frame == math.MaxInt64 {
-		return fmt.Errorf("sine control frame %d is outside the remaining timeline", event.Frame)
+	if err := v.timeline.validateFrame(event.Frame); err != nil {
+		return err
 	}
 	if err := v.validateControl(event.Control); err != nil {
 		return err
 	}
-	if v.nextEvent > 0 && len(v.events) == cap(v.events) {
-		remaining := copy(v.events, v.events[v.nextEvent:])
-		clear(v.events[remaining:])
-		v.events = v.events[:remaining]
-		v.nextEvent = 0
-	}
-	i := v.nextEvent + sort.Search(len(v.events)-v.nextEvent, func(i int) bool {
-		return v.events[v.nextEvent+i].Frame > event.Frame
-	})
-	v.events = slices.Insert(v.events, i, event)
+	v.timeline.enqueue(event)
 	return nil
 }
 
@@ -94,27 +81,15 @@ func (v *sineVoice[T]) ReadFrames(dst audio.Buffer[T]) (int, error) {
 		return 0, fmt.Errorf("%w: sine buffer has wrong channel count", audio.ErrPCMFormat)
 	}
 	frames := dst.Samples()
-	if int64(frames) > math.MaxInt64-v.frame {
-		return 0, errors.New("sine voice frame position overflow")
+	if err := v.timeline.validateRead(frames); err != nil {
+		return 0, err
 	}
-
 	for written := 0; written < frames; {
-		for v.nextEvent < len(v.events) && v.events[v.nextEvent].Frame == v.frame {
-			v.apply(v.events[v.nextEvent].Control)
-			v.events[v.nextEvent] = VoiceEvent{}
-			v.nextEvent++
-		}
-		block := frames - written
-		if v.nextEvent < len(v.events) {
-			block = int(min(int64(block), v.events[v.nextEvent].Frame-v.frame))
-		}
+		v.timeline.applyControls(v.apply)
+		block := v.timeline.blockSize(frames - written)
 		v.render(dst, written, written+block)
 		written += block
-		v.frame += int64(block)
-	}
-	if v.nextEvent == len(v.events) {
-		v.events = v.events[:0]
-		v.nextEvent = 0
+		v.timeline.frame += int64(block)
 	}
 	return frames, nil
 }
@@ -171,7 +146,7 @@ func (v *sineVoice[T]) apply(control Control) {
 		v.phase = 0
 		v.step = sineStep(c.Pitch.Value, v.format.RateHz)
 		v.gain = c.Gain
-		v.fade = sineFade{}
+		v.fade = voiceFade{}
 		v.active = true
 	case Retrigger:
 		v.phase = 0
@@ -187,7 +162,7 @@ func (v *sineVoice[T]) apply(control Control) {
 	case Release, Cut:
 		v.active = false
 	case Fade:
-		v.fade = sineFade{gain: v.fade.multiplier(), total: c.Frames, remain: c.Frames}
+		v.fade = voiceFade{gain: v.fade.multiplier(), total: c.Frames, remain: c.Frames}
 	}
 }
 
@@ -198,7 +173,7 @@ func (v *sineVoice[T]) render(dst audio.Buffer[T], start, end int) {
 		for channel, plane := range dst {
 			sample := value * v.balance[channel]
 			if v.half != 0 {
-				sample = roundSinePCM(v.half*sample, v.half, v.offset)
+				sample = roundIntegerPCM(v.half*sample, v.half, v.offset)
 			}
 			plane[i] = T(sample)
 		}
@@ -215,7 +190,7 @@ func (v *sineVoice[T]) render(dst audio.Buffer[T], start, end int) {
 	}
 }
 
-func sineLeftChannel(layout audio.ChannelLayout) (int, error) {
+func frontLeftChannel(layout audio.ChannelLayout) (int, error) {
 	switch {
 	case len(layout) == 1:
 		return 0, nil
@@ -224,6 +199,6 @@ func sineLeftChannel(layout audio.ChannelLayout) (int, error) {
 	case len(layout) == 2 && layout[0] == audio.FrontRight && layout[1] == audio.FrontLeft:
 		return 1, nil
 	default:
-		return 0, fmt.Errorf("%w: sine voice requires mono or front stereo", audio.ErrPCMFormat)
+		return 0, fmt.Errorf("%w: voice requires mono or front stereo", audio.ErrPCMFormat)
 	}
 }
