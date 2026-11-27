@@ -5,12 +5,12 @@ import (
 	"io"
 
 	"github.com/Eyevinn/mp4ff/aac"
-	"github.com/arabian9ts/aac-go/adts"
 
 	"github.com/BeatGlow/audio/codec/mp3"
 	"github.com/BeatGlow/audio/codec/wave"
 	"github.com/BeatGlow/audio/internal/alac/mp4"
 	"github.com/BeatGlow/audio/internal/flac"
+	"github.com/BeatGlow/audio/internal/heaac/adts"
 )
 
 // SourceFormat describes the codec and sample rate found in an audio header.

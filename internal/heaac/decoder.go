@@ -125,7 +125,13 @@ func (d *Decoder) configureCore(sfi, channels int) error {
 
 // decodeFrame decodes one raw_data_block to per-channel samples at the
 // 16-bit scale, after SBR and PS when the stream carries them.
-func (d *Decoder) decodeFrame(payload []byte) ([][]float64, error) {
+func (d *Decoder) decodeFrame(payload []byte, strictLC bool) ([][]float64, error) {
+	if !d.configured {
+		return nil, fmt.Errorf("aac: decoder is unconfigured")
+	}
+	if len(payload) == 0 || len(payload) > 8191 {
+		return nil, fmt.Errorf("aac: invalid access unit length %d", len(payload))
+	}
 	r := bits.NewReader(payload)
 	var chans []*channelState
 	var elems []frameElement
@@ -160,14 +166,17 @@ func (d *Decoder) decodeFrame(payload []byte) ([][]float64, error) {
 				return nil, err
 			}
 		case idFIL:
-			if err := d.readFIL(r, elems); err != nil {
+			if err := d.readFIL(r, elems, strictLC); err != nil {
 				return nil, err
 			}
 		case idPCE:
-			if _, err := parsePCE(r); err != nil {
+			if _, err := parsePCE(r, !strictLC); err != nil {
 				return nil, err
 			}
 		case idLFE:
+			if strictLC {
+				return nil, unsupportedf("syntactic element id %d", id)
+			}
 			if len(chans) == d.channels {
 				return nil, fmt.Errorf("aac: excess low-frequency element")
 			}
@@ -755,7 +764,7 @@ func skipDSE(r *bits.BitReader) error {
 
 // readFIL reads fill_element() — ISO/IEC 14496-3 Table 4.11 — decoding an
 // SBR extension payload for the element before it and skipping the rest.
-func (d *Decoder) readFIL(r *bits.BitReader, elems []frameElement) error {
+func (d *Decoder) readFIL(r *bits.BitReader, elems []frameElement, strictLC bool) error {
 	count, err := r.ReadBits(4)
 	if err != nil {
 		return err
@@ -780,8 +789,13 @@ func (d *Decoder) readFIL(r *bits.BitReader, elems []frameElement) error {
 		return err
 	}
 	const extSBRData, extSBRDataCRC = 0xd, 0xe
-	if (extensionType == extSBRData || extensionType == extSBRDataCRC) && d.sbrOn && len(elems) > 0 && !elems[len(elems)-1].lfe {
-		return d.readSBR(payload, elems, extensionType == extSBRDataCRC, payload.Remaining())
+	if extensionType == extSBRData || extensionType == extSBRDataCRC {
+		if strictLC {
+			return unsupportedf("HE-AAC/SBR extension (decode would drop the high band)")
+		}
+		if d.sbrOn && len(elems) > 0 && !elems[len(elems)-1].lfe {
+			return d.readSBR(payload, elems, extensionType == extSBRDataCRC, payload.Remaining())
+		}
 	}
 	return nil
 }

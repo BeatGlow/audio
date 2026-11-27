@@ -26,8 +26,9 @@ type programConfig struct {
 	channels int
 }
 
-// parsePCE reads a program_config_element, through its comment field.
-func parsePCE(r *bits.BitReader) (*programConfig, error) {
+// parsePCE reads a program_config_element, through its comment field, and
+// resolves its speaker layout when the caller uses the PCE for routing.
+func parsePCE(r *bits.BitReader, resolveLayout bool) (*programConfig, error) {
 	b := &bitr{r: r}
 	b.u(4 + 2 + 4) // element_instance_tag, object_type, sampling_frequency_index
 	numFront, numSide, numBack := b.u(4), b.u(4), b.u(4)
@@ -67,6 +68,9 @@ func parsePCE(r *bits.BitReader) (*programConfig, error) {
 	}
 	if b.err != nil {
 		return nil, fmt.Errorf("aac: program_config_element: %w", b.err)
+	}
+	if !resolveLayout {
+		return nil, nil
 	}
 	// The speakers: in front, a single centre first, then the pairs from
 	// the centre out (ffmpeg's FL/FR and FLC/FRC, which a mono downmix

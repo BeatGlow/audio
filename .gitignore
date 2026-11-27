@@ -36,6 +36,7 @@
 !/testdata/aac-48000-fragmented.m4a
 !/testdata/aac-48000-progressive.m4a
 !/testdata/aac-lc-51.m4a
+!/testdata/aac-lc-stereo-44100.m4a
 !/testdata/aac-lc-51.md
 !/testdata/alac-compressed-16-4609.bin
 !/testdata/alac-compressed-24-4609.bin

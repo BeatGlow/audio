@@ -10,10 +10,11 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/arabian9ts/aac-go/adts"
+	"github.com/Eyevinn/mp4ff/aac"
 
 	"github.com/BeatGlow/audio"
 	nativecodec "github.com/BeatGlow/audio/codec"
+	"github.com/BeatGlow/audio/internal/heaac/adts"
 	"github.com/BeatGlow/audio/internal/m4a"
 )
 
@@ -296,6 +297,10 @@ func waveformADTS(t *testing.T, dataM4A []byte) []byte {
 		t.Fatal(err)
 	}
 	channels := uint8(media.Info().Channels)
+	samplingFrequencyIndex, ok := aac.ReverseFrequencies[media.Info().SampleRate]
+	if !ok {
+		t.Fatalf("no ADTS frequency index for %d Hz", media.Info().SampleRate)
+	}
 	var data []byte
 	var packet [(1 << 13) - 1]byte
 	for {
@@ -307,7 +312,7 @@ func waveformADTS(t *testing.T, dataM4A []byte) []byte {
 			t.Fatal(err)
 		}
 		header, err := adts.Build(adts.Header{
-			Profile: 1, SamplingFrequencyIndex: 3, ChannelConfiguration: channels,
+			Profile: 1, SamplingFrequencyIndex: samplingFrequencyIndex, ChannelConfiguration: channels,
 			FrameLength: n + adts.HeaderSize, BufferFullness: 0x7ff,
 		})
 		if err != nil {

@@ -112,7 +112,7 @@ func ParseASC(asc []byte) (*ASC, error) {
 		if b.err != nil {
 			return nil, fmt.Errorf("aac: AudioSpecificConfig: %w", b.err)
 		}
-		pc, err := parsePCE(b.r)
+		pc, err := parsePCE(b.r, true)
 		if err != nil {
 			return a, err
 		}
@@ -181,13 +181,7 @@ func NewDecoder(a *ASC) (*Decoder, error) {
 // DecodeAU decodes one raw access unit to interleaved samples, a full-scale
 // 16-bit sample being 1.0.
 func (d *Decoder) DecodeAU(au []byte) ([]float32, error) {
-	if !d.configured {
-		return nil, fmt.Errorf("aac: DecodeAU needs a configured decoder")
-	}
-	if len(au) == 0 || len(au) > 8191 {
-		return nil, fmt.Errorf("aac: invalid access unit length %d", len(au))
-	}
-	chans, err := d.decodeFrame(au)
+	chans, err := d.decodeFrame(au, false)
 	if err != nil {
 		return nil, err
 	}
@@ -203,6 +197,44 @@ func (d *Decoder) DecodeAU(au []byte) ([]float32, error) {
 		}
 	}
 	return out, nil
+}
+
+// DecodeLCAU decodes one AAC-LC access unit to interleaved signed 16-bit PCM.
+// It rejects in-band SBR and quantizes directly from the core filterbank's
+// float64 samples, in signed-16 sample units.
+func (d *Decoder) DecodeLCAU(au []byte) ([]int16, error) {
+	if d.sbrOn {
+		return nil, unsupportedf("SBR in AAC-LC decode")
+	}
+	chans, err := d.decodeFrame(au, true)
+	if err != nil {
+		return nil, err
+	}
+	n := len(chans)
+	out := make([]int16, len(chans[0])*n)
+	for c, pcm := range chans {
+		for i, v := range pcm {
+			if math.IsNaN(v) || math.IsInf(v, 0) {
+				return nil, fmt.Errorf("aac: non-finite PCM")
+			}
+			out[i*n+c] = clampInt16(v)
+		}
+	}
+	return out, nil
+}
+
+// clampInt16 preserves the original arabian9ts AAC-LC quantization.
+func clampInt16(v float64) int16 {
+	switch {
+	case v >= 32767:
+		return 32767
+	case v <= -32768:
+		return -32768
+	case v >= 0:
+		return int16(v + 0.5)
+	default:
+		return int16(v - 0.5)
+	}
 }
 
 // OutputSampleRate is the rate of the decoded samples: the SBR rate when

@@ -1,6 +1,8 @@
-# Matroska AAC decoder sources
+# AAC decoder sources
 
 BeatGlow adapts the decoder-only Go code from [CloudBurrow revision d3f43ea79c5d2c4585fbca629054e85dedfb11fa](https://github.com/cloudburrow/cloudburrow/tree/d3f43ea79c5d2c4585fbca629054e85dedfb11fa/third_party/aac-go), audited on 2026-11-27. The AAC-LC core comes from [arabian9ts/aac-go v0.1.0](https://github.com/arabian9ts/aac-go/tree/c4cc4c5fae73af12eb0a54aa745f10d105c825f6) under Apache-2.0. CloudBurrow authored the ASC/PCE, SBR and PS implementations under MIT. See the [pinned CloudBurrow provenance](https://github.com/cloudburrow/cloudburrow/blob/d3f43ea79c5d2c4585fbca629054e85dedfb11fa/third_party/aac-go/PROVENANCE.md), [license terms](LICENSE.md), and [notices](NOTICE.md).
+
+Standalone ADTS and mono/stereo MP4 AAC-LC use the same core and produce signed 16-bit PCM. The ADTS reader uses the pinned [arabian9ts transport header code](https://github.com/arabian9ts/aac-go/blob/c4cc4c5fae73af12eb0a54aa745f10d105c825f6/adts/adts.go) under Apache-2.0. The standalone adapter quantizes in float64 using the original decoder's signed16 rounding and clipping rules. Its MP4 reader applies the edit-list trim after decoding the access units.
 
 The retained CloudBurrow PS code and `ps_tables.go` implement the 20- and 34-band hybrid banks, IPD/OPD codebooks, and mixing procedures A and B. CloudBurrow records the PS constants and phase codewords as its ISO/IEC 14496-3 Annex 8.B reconstruction and validates them against ISO reference audio. The code and data retained here use their upstream MIT and Apache-2.0 grants.
 
