@@ -33,7 +33,7 @@ type coreCoding struct {
 
 type coreChannelCoding struct {
 	bands          int
-	allocationBits int
+	allocationBook uint32
 	scaleBook      uint32
 	transientBook  uint32
 	selectors      [10]uint32
@@ -157,14 +157,14 @@ func readCoreCoding(f Frame) (bitReader, coreCoding, error) {
 		}
 	}
 	for i := range channels {
-		allocationBook := int(r.read(3))
+		allocationBook := r.read(3)
 		if r.err != nil {
 			return r, coreCoding{}, r.err
 		}
-		if allocationBook != 5 && allocationBook != 6 {
-			return r, coreCoding{}, fmt.Errorf("%w: DTS Core allocation codebook", ErrUnsupported)
+		if allocationBook == 7 {
+			return r, coreCoding{}, fmt.Errorf("%w: reserved DTS Core allocation codebook", ErrInvalid)
 		}
-		channels[i].allocationBits = allocationBook - 1
+		channels[i].allocationBook = allocationBook
 	}
 
 	// For the ten allocation classes that can select a book, a Huffman
@@ -228,7 +228,10 @@ func readCoreSubframe(r *bitReader, channels []coreChannelCoding, groups int) ([
 	}
 	for ch, channel := range channels {
 		for i := range channel.bands {
-			index := int(r.read(channel.allocationBits))
+			index, err := readCoreAllocation(r, channel.allocationBook)
+			if err != nil {
+				return result, err
+			}
 			if index >= len(coreLossyStep) {
 				return result, fmt.Errorf("%w: DTS Core allocation index %d", ErrInvalid, index)
 			}

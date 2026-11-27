@@ -4,39 +4,15 @@ package dts
 
 import "fmt"
 
-type coreScaleCode struct {
-	bits uint8
-	word uint32
-}
-
 type coreScaleTree [129][2]int16
 
-var coreScaleTrees = [5]coreScaleTree{
-	buildCoreScaleTree(coreScaleBooks[0]),
-	buildCoreScaleTree(coreScaleBooks[1]),
-	buildCoreScaleTree(coreScaleBooks[2]),
-	buildCoreScaleTree(coreScaleBooks[3]),
-	buildCoreScaleTree(coreScaleBooks[4]),
-}
+var coreScaleTrees = makeCoreScaleTrees()
 
-// Each edge points to another node or a negative leaf. A leaf stores
-// -1 minus its symbol index, where the index represents delta + 64.
-func buildCoreScaleTree(book [129]coreScaleCode) coreScaleTree {
-	var tree coreScaleTree
-	next := int16(1)
-	for symbol, code := range book {
-		node := int16(0)
-		for bit := int(code.bits) - 1; bit > 0; bit-- {
-			branch := code.word >> bit & 1
-			if tree[node][branch] == 0 {
-				tree[node][branch] = next
-				next++
-			}
-			node = tree[node][branch]
-		}
-		tree[node][code.word&1] = -int16(symbol) - 1
+func makeCoreScaleTrees() (trees [5]coreScaleTree) {
+	for book := range trees {
+		buildCoreHuffmanTree(trees[book][:], coreScaleBooks[book][:])
 	}
-	return tree
+	return trees
 }
 
 func readCoreScale(r *bitReader, book uint32, previous *int) (uint32, error) {
@@ -48,16 +24,9 @@ func readCoreScale(r *bitReader, book uint32, previous *int) (uint32, error) {
 		table = coreRMS7[:]
 		*previous = int(r.read(7))
 	default:
-		tree := &coreScaleTrees[book]
-		var node int16
-		for {
-			node = tree[node][r.read(1)]
-			if r.err != nil {
-				return 0, r.err
-			}
-			if node <= 0 {
-				break
-			}
+		node := readCoreHuffmanLeaf(r, coreScaleTrees[book][:])
+		if r.err != nil {
+			return 0, r.err
 		}
 		if node == 0 {
 			return 0, fmt.Errorf("%w: DTS Core scale-factor codeword", ErrInvalid)
@@ -86,7 +55,7 @@ var coreRMS6 = [...]uint32{
 }
 
 // Tables SA129 through SE129 in §D.5.12, ordered by difference -64 to +64.
-var coreScaleBooks = [5][129]coreScaleCode{
+var coreScaleBooks = [5][129]coreHuffmanCode{
 	{
 		{14, 15024}, {14, 15026}, {14, 15028}, {14, 15030}, {14, 15032}, {14, 15034}, {14, 15036}, {14, 15038},
 		{14, 15040}, {14, 15042}, {14, 15044}, {14, 15046}, {14, 15048}, {14, 15050}, {14, 15052}, {14, 15054},
