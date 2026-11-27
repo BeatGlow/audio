@@ -18,33 +18,57 @@ var ErrUnsupported = errors.ErrUnsupported
 // most FrameLength samples per channel, so output sizing also fits 32-bit int.
 const maxSyncframesPerPacket = 64
 
+const maxProgramChannels = 8
+
+type packetLane struct {
+	index     int
+	dependent bool
+}
+
 // Decoder maintains overlap and dither state for one AC-3 or E-AC-3 track.
 // Its output is borrowed until the next Decode call. Use it in one goroutine.
 type Decoder struct {
 	core     *coreDecoder
+	dep      *coreDecoder
 	format   pcmformat.Format
 	enhanced bool
 	mode     int
 	lfe      bool
-	lanes    [MaxChannels]int
+	depMode  int
+	depMap   uint16
+	lanes    [maxProgramChannels]packetLane
 	scratch  [FrameLength * MaxChannels]float32
 	samples  []float32
-	planes   [MaxChannels][]float32
+	planes   [maxProgramChannels][]float32
 	failed   error
 }
 
-// NewDecoder determines the format from the leading syncframe in packet.
+// NewDecoder determines the format from the leading program in packet.
 // Pass that packet to Decode to obtain its PCM.
 func NewDecoder(packet []byte, enhanced bool) (*Decoder, error) {
 	h, _, err := readSyncframe(packet, enhanced)
 	if err != nil {
 		return nil, err
 	}
+	if h.strmtyp == streamDependent {
+		return nil, fmt.Errorf("%w: leading E-AC-3 dependent substream", ErrUnsupported)
+	}
 	d := &Decoder{
 		core: newCoreDecoder(), enhanced: enhanced, mode: h.acmod, lfe: h.lfeon,
 		format: pcmformat.Format{RateHz: h.rate, Encoding: pcmformat.Encoding{Kind: pcmformat.FloatPCM, Bits: 32}},
 	}
 	d.setLayout()
+	if enhanced && len(packet) > h.size {
+		next, _, err := readSyncframe(packet[h.size:], true)
+		if err != nil {
+			return nil, err
+		}
+		if next.strmtyp == streamDependent {
+			if err := d.setDependentLayout(h, next); err != nil {
+				return nil, err
+			}
+		}
+	}
 	return d, nil
 }
 
@@ -80,16 +104,21 @@ func (d *Decoder) decodePacket(packet []byte) (int, error) {
 		if err != nil {
 			return 0, err
 		}
-		if h.rate != d.format.RateHz || h.acmod != d.mode || h.lfeon != d.lfe {
-			return 0, fmt.Errorf("%w: Dolby PCM format changed", ErrUnsupported)
+		if err := d.checkProgramFrame(h, headers[:count]); err != nil {
+			return 0, err
 		}
 		if err := checkCRC(frame, h.eac3); err != nil {
 			return 0, err
 		}
 		headers[count] = h
 		count++
-		total += h.numblks * BlockLength
+		if h.strmtyp != streamDependent {
+			total += h.numblks * BlockLength
+		}
 		rest = rest[h.size:]
+	}
+	if d.dep != nil && headers[count-1].strmtyp != streamDependent {
+		return 0, fmt.Errorf("E-AC-3 packet ends before its dependent substream: %w", io.ErrUnexpectedEOF)
 	}
 
 	channels := len(d.format.Layout)
@@ -99,28 +128,72 @@ func (d *Decoder) decodePacket(packet []byte) (int, error) {
 		d.samples = d.samples[:needed]
 	}
 	offset := 0
-	for _, h := range headers[:count] {
-		frame := packet[:h.size]
-		d.core.h = h
-		// Reserve the trailing CRC word so a short audio block cannot read it.
-		d.core.r.init(frame[:len(frame)-2])
-		d.core.r.pos = h.end
+	for i := 0; i < count; {
+		h := headers[i]
 		frames := h.numblks * BlockLength
-		err := d.core.decodeFrame(d.scratch[:frames*MaxChannels])
-		d.core.r.b = nil
-		if err != nil {
+		var gain *[6]float32
+		programBytes := h.size
+		i++
+		if d.dep != nil {
+			// ETSI TS 102 366 §E.2.8.5 applies the dependent stream's
+			// dynamic-range words to all channels in this program.
+			dep := headers[i]
+			if err := d.decodeSubstream(d.dep, dep, packet[programBytes:programBytes+dep.size], nil, total, offset); err != nil {
+				return 0, err
+			}
+			gain = &d.dep.frameGain
+			programBytes += dep.size
+			i++
+		}
+		if err := d.decodeSubstream(d.core, h, packet[:h.size], gain, total, offset); err != nil {
 			return 0, err
 		}
-		for ch, lane := range d.lanes[:channels] {
-			plane := d.samples[ch*total+offset : ch*total+offset+frames]
-			for i := range plane {
-				plane[i] = d.scratch[i*MaxChannels+lane]
-			}
-		}
-		packet = packet[h.size:]
+		packet = packet[programBytes:]
 		offset += frames
 	}
 	return total, nil
+}
+
+func (d *Decoder) checkProgramFrame(h header, previous []header) error {
+	if h.strmtyp == streamDependent {
+		if d.dep == nil || len(previous) == 0 || previous[len(previous)-1].strmtyp != streamIndependent ||
+			h.rate != d.format.RateHz || h.acmod != d.depMode || h.lfeon || h.chanmap != d.depMap {
+			return fmt.Errorf("%w: unexpected E-AC-3 dependent substream", ErrUnsupported)
+		}
+		if h.numblks != previous[len(previous)-1].numblks {
+			return fmt.Errorf("%w: E-AC-3 dependent block count disagrees with its independent substream", ErrFormat)
+		}
+		return nil
+	}
+	if h.rate != d.format.RateHz || h.acmod != d.mode || h.lfeon != d.lfe {
+		return fmt.Errorf("%w: Dolby PCM format changed", ErrUnsupported)
+	}
+	if d.dep != nil && (h.strmtyp != streamIndependent || len(previous) > 0 && previous[len(previous)-1].strmtyp != streamDependent) {
+		return fmt.Errorf("%w: E-AC-3 program set is missing its dependent substream", ErrFormat)
+	}
+	return nil
+}
+
+func (d *Decoder) decodeSubstream(core *coreDecoder, h header, frame []byte, gain *[6]float32, total, offset int) error {
+	core.h = h
+	// Reserve the trailing CRC word so a short audio block cannot read it.
+	core.r.init(frame[:len(frame)-2])
+	core.r.pos = h.end
+	defer func() { core.r.b = nil }()
+	frames := h.numblks * BlockLength
+	if err := core.decodeFrame(d.scratch[:frames*MaxChannels], gain); err != nil {
+		return err
+	}
+	for ch, lane := range d.lanes[:len(d.format.Layout)] {
+		if lane.dependent != (h.strmtyp == streamDependent) {
+			continue
+		}
+		plane := d.samples[ch*total+offset : ch*total+offset+frames]
+		for i := range plane {
+			plane[i] = d.scratch[i*MaxChannels+lane.index]
+		}
+	}
+	return nil
 }
 
 func readSyncframe(data []byte, enhanced bool) (header, []byte, error) {
@@ -164,15 +237,15 @@ func readSyncframe(data []byte, enhanced bool) (header, []byte, error) {
 	if h.eac3 != enhanced {
 		return h, nil, fmt.Errorf("%w: Dolby syncframe codec disagrees with the track", ErrFormat)
 	}
-	if h.eac3 && (h.strmtyp == streamDependent || h.substreamid != 0) {
-		return h, nil, fmt.Errorf("%w: E-AC-3 dependent or additional program substream", ErrUnsupported)
+	if h.eac3 && h.substreamid != 0 {
+		return h, nil, fmt.Errorf("%w: E-AC-3 additional substream", ErrUnsupported)
 	}
 	return h, frame, nil
 }
 
 func (d *Decoder) setLayout() {
 	add := func(position pcmformat.Channel, lane int) {
-		d.lanes[len(d.format.Layout)] = lane
+		d.lanes[len(d.format.Layout)] = packetLane{index: lane}
 		d.format.Layout = append(d.format.Layout, position)
 	}
 	if d.mode == ModeMono {
@@ -198,4 +271,41 @@ func (d *Decoder) setLayout() {
 		add(pcmformat.SideLeft, LeftSurround)
 		add(pcmformat.SideRight, RightSurround)
 	}
+}
+
+// setDependentLayout supports the 5.1 compatibility substream plus a rear
+// pair. Annex E Table E2.5 assigns bits 3 and 4 to the side speakers and
+// bit 6 to the rear pair, with bit 0 at the most significant end.
+func (d *Decoder) setDependentLayout(ind, dep header) error {
+	const (
+		rearPair      = 0x0200
+		replaceSides  = 0x1800
+		sideLeftSlot  = 6
+		sideRightSlot = 7
+		backLeftSlot  = 4
+		backRightSlot = 5
+	)
+	if ind.strmtyp != streamIndependent || ind.acmod != Mode32 || !ind.lfeon || dep.lfeon {
+		return fmt.Errorf("%w: E-AC-3 7.1 requires a 5.1 independent substream and a full-bandwidth dependent substream", ErrUnsupported)
+	}
+	if dep.rate != ind.rate || dep.numblks != ind.numblks {
+		return fmt.Errorf("%w: E-AC-3 substreams disagree about rate or block count", ErrFormat)
+	}
+	coded := outputOf[dep.acmod]
+	lane := func(index int) packetLane {
+		return packetLane{index: coded[index], dependent: true}
+	}
+	switch {
+	case dep.chanmap == rearPair && dep.acmod == ModeStereo:
+		d.lanes[backLeftSlot], d.lanes[backRightSlot] = lane(0), lane(1)
+		d.lanes[sideLeftSlot], d.lanes[sideRightSlot] = packetLane{index: LeftSurround}, packetLane{index: RightSurround}
+	case dep.chanmap == replaceSides|rearPair && dep.nfchans == 4:
+		d.lanes[sideLeftSlot], d.lanes[sideRightSlot] = lane(0), lane(1)
+		d.lanes[backLeftSlot], d.lanes[backRightSlot] = lane(2), lane(3)
+	default:
+		return fmt.Errorf("%w: E-AC-3 dependent channel map %#04x", ErrUnsupported, dep.chanmap)
+	}
+	d.format.Layout = append(d.format.Layout[:backLeftSlot], pcmformat.BackLeft, pcmformat.BackRight, pcmformat.SideLeft, pcmformat.SideRight)
+	d.dep, d.depMode, d.depMap = newCoreDecoder(), dep.acmod, dep.chanmap
+	return nil
 }

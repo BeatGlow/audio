@@ -14,9 +14,10 @@ exact seeking through `FrameSeeker`. The caller owns and closes the input.
 
 Matroska can also carry AC-3 or E-AC-3. The Dolby decoder publishes planar
 float32 at the sample rate and speaker layout signaled by the first syncframe.
-E-AC-3 support covers a single independent program up to 5.1 at 32, 44.1,
-or 48 kHz. Dependent substreams, reduced rates, and enhanced coupling return
-an unsupported-format error. See the [Dolby source notice](../internal/dolby/PROVENANCE.md).
+E-AC-3 supports independent programs up to 5.1 at 32, 44.1, or 48 kHz,
+and 7.1 programs with a matching dependent rear pair or dependent replacement
+surrounds and rears. Other dependent layouts, reduced rates, and enhanced
+coupling return an unsupported-format error. See the [Dolby source notice](../internal/dolby/PROVENANCE.md).
 Matroska TrueHD uses the same packet reader and returns signed 24-bit PCM
 in native speaker order, with fixture coverage from mono through 7.1. See the [TrueHD source notice](../internal/truehd/UPSTREAM.md)
 for the supported FBA syntax and synthetic fixture sources.

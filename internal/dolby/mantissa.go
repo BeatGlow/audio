@@ -162,18 +162,18 @@ func (d *coreDecoder) rematrix() {
 }
 
 // compress applies the dynamic range gains of the block to the
-// coefficients of its channels: dynrng2 to Ch2 of a 1+1 stream, dynrng to
-// the others.
-func (d *coreDecoder) compress() {
+// coefficients of its channels: dynrng2 to Ch2 of a 1+1 stream, gain to
+// the others. A 7.1 program takes gain from the dependent substream.
+func (d *coreDecoder) compress(gain float32) {
 	for c := range d.h.nfchans {
-		g := d.dynrng
+		g := gain
 		if c == 1 && d.h.acmod == ModeDualMono {
 			g = d.dynrng2
 		}
 		scale(&d.ch[c].coef, g)
 	}
 	if d.h.lfeon {
-		scale(&d.ch[lfeIndex].coef, d.dynrng)
+		scale(&d.ch[lfeIndex].coef, gain)
 	}
 }
 
