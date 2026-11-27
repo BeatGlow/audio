@@ -13,6 +13,7 @@ import (
 
 	"github.com/BeatGlow/audio"
 	"github.com/BeatGlow/audio/internal/test/synth/internal/demoplay"
+	"github.com/BeatGlow/audio/pcm"
 	"github.com/BeatGlow/audio/synth"
 )
 
@@ -97,9 +98,24 @@ func phrase(format audio.PCMFormat) (audio.Source[float32], int, error) {
 	bells := []note{{c, 2}, {lowG, 2}, {c, 4}}
 	const unitMS, barMS = 200, 1600
 
+	kick808, err := kickInstrument(kickSound{
+		ms: 380, bodyHz: 49, sweepHz: 90, sweepTime: .022, decay: .14, transient: .055,
+	}, nil)
+	if err != nil {
+		return nil, 0, err
+	}
+	kick909, err := kickInstrument(kickSound{
+		ms: 260, bodyHz: 59, sweepHz: 145, sweepTime: .013, decay: .068, transient: .24,
+	}, synth.PointEnvelope{
+		Points: []synth.EnvelopePoint{{Tick: 0, Value: 1}, {Tick: 4, Value: .85}},
+	})
+	if err != nil {
+		return nil, 0, err
+	}
+	kicks := [2]*synth.PCMInstrument[float32, int16]{kick808, kick909}
 	demo := &sequence{format: format}
 	total := 0
-	for _, bar := range []struct {
+	for index, bar := range []struct {
 		notes                              []note
 		volume, pan                        synth.Envelope
 		loop, sustain                      *synth.SampleLoop
@@ -142,7 +158,11 @@ func phrase(format audio.PCMFormat) (audio.Source[float32], int, error) {
 					Value: (float64(clipRate) / float64(format.RateHz)) * (pitch.Value / config.RootHz),
 				}
 			}
-			if err := voice.Schedule(synth.TriggerAt(int64(at(startMS)), pitch, .65, 0)); err != nil {
+			var offset int64
+			if bar.pan != nil {
+				offset = 60
+			}
+			if err := voice.Schedule(synth.TriggerAt(int64(at(startMS)), pitch, .65, offset)); err != nil {
 				return nil, 0, err
 			}
 			if bar.volume != nil {
@@ -173,33 +193,82 @@ func phrase(format audio.PCMFormat) (audio.Source[float32], int, error) {
 				ms = end
 			}
 		}
-		bass, err := (synth.Sine[float32]{}).NewVoice(format)
+		bass, err := bassLine(format, bar.bassKey, barMS, index == 0)
 		if err != nil {
 			return nil, 0, err
 		}
-		root := keyPitch(bar.bassKey)
 		rate := float64(format.RateHz)
-		cycle := math.Round(float64(at(400)) * root.Value / rate)
-		beat := int64(math.Round(cycle * rate / root.Value))
-		for _, event := range []synth.VoiceEvent{
-			synth.SetPanAt(0, -.2),
-			synth.TriggerAt(0, root, .026, 0),
-			synth.RetriggerAt(beat, 0, false),
-			synth.SetGainAt(beat, .032),
-			synth.SetPitchAt(int64(at(800)), keyPitch(bar.bassKey-5)),
-			synth.FadeAt(int64(at(barMS-120)), int64(at(120))),
-			synth.CutAt(int64(at(barMS) - 1)),
-		} {
-			if err := bass.Schedule(event); err != nil {
+		drum, err := kicks[(index/2)%len(kicks)].NewVoice(format)
+		if err != nil {
+			return nil, 0, err
+		}
+		drumPitch := synth.Pitch{Kind: synth.PitchSampleStep, Value: float64(clipRate) / rate}
+		for _, beat := range []struct {
+			ms   int
+			gain float64
+		}{{ms: 0, gain: .36}, {ms: 800, gain: .27}} {
+			if err := drum.Schedule(synth.TriggerAt(int64(at(beat.ms)), drumPitch, beat.gain, 0)); err != nil {
 				return nil, 0, err
 			}
 		}
+		if (index/2)%len(kicks) == 1 {
+			drumTicks, ok := drum.(synth.TickVoice[float32])
+			if !ok {
+				return nil, 0, fmt.Errorf("PCM drum voice does not accept ticks")
+			}
+			for ms := 0; ms < barMS; ms += 40 {
+				if err := drumTicks.ScheduleTick(int64(at(ms)), int64(at(ms+40))); err != nil {
+					return nil, 0, err
+				}
+			}
+		}
 		frames := at(barMS)
-		demo.parts = append(demo.parts, part{voice: voice, bass: bass, remaining: frames})
+		demo.parts = append(demo.parts, part{
+			voice: voice, backing: [2]audio.Source[float32]{bass, drum}, remaining: frames,
+		})
 		total += frames
 	}
 
 	return demo, total, nil
+}
+
+func bassLine(format audio.PCMFormat, key, barMS int, continuous bool) (audio.Source[float32], error) {
+	root := keyPitch(key)
+	if continuous {
+		mono := format
+		mono.Layout = audio.ChannelLayout{audio.Mono}
+		tone, err := synth.NewTone[float32](mono, root.Value, .026)
+		if err != nil {
+			return nil, err
+		}
+		matrix := make([][]float64, len(format.Layout))
+		for i := range matrix {
+			matrix[i] = []float64{1}
+		}
+		return pcm.MapChannels(tone, format.Layout, matrix)
+	}
+	bass, err := (synth.Sine[float32]{}).NewVoice(format)
+	if err != nil {
+		return nil, err
+	}
+	at := func(ms int) int64 { return int64(ms) * int64(format.RateHz) / 1000 }
+	rate := float64(format.RateHz)
+	cycle := math.Round(float64(at(400)) * root.Value / rate)
+	beat := int64(math.Round(cycle * rate / root.Value))
+	for _, event := range []synth.VoiceEvent{
+		synth.SetPanAt(0, -.2),
+		synth.TriggerAt(0, root, .026, 0),
+		synth.RetriggerAt(beat, 0, false),
+		synth.SetGainAt(beat, .032),
+		synth.SetPitchAt(at(800), keyPitch(key-5)),
+		synth.FadeAt(at(barMS-120), at(120)),
+		synth.CutAt(at(barMS) - 1),
+	} {
+		if err := bass.Schedule(event); err != nil {
+			return nil, err
+		}
+	}
+	return bass, nil
 }
 
 func keyPitch(key int) synth.Pitch {
@@ -208,7 +277,7 @@ func keyPitch(key int) synth.Pitch {
 
 type part struct {
 	voice     synth.Voice[float32]
-	bass      synth.Voice[float32]
+	backing   [2]audio.Source[float32]
 	remaining int
 }
 
@@ -220,33 +289,36 @@ type sequence struct {
 func (s *sequence) PCMFormat() audio.PCMFormat { return s.format.Clone() }
 
 func (s *sequence) ReadFrames(dst audio.Buffer[float32]) (int, error) {
-	var planes, bassPlanes [2][]float32
-	var bass [2][256]float32
+	var planes, mixPlanes [2][]float32
+	var mix [2][256]float32
 	total := 0
 	for total < dst.Samples() {
 		if len(s.parts) == 0 {
 			return total, io.EOF
 		}
 		current := &s.parts[0]
-		block := min(current.remaining, dst.Samples()-total, len(bass[0]))
+		block := min(current.remaining, dst.Samples()-total, len(mix[0]))
 		for ch := range dst {
 			planes[ch] = dst[ch][total : total+block]
-			bassPlanes[ch] = bass[ch][:block]
+			mixPlanes[ch] = mix[ch][:block]
 		}
 		n, err := current.voice.ReadFrames(planes[:len(dst)])
 		if err != nil {
 			return total + n, err
 		}
-		mixed, err := current.bass.ReadFrames(bassPlanes[:len(dst)])
-		if err != nil {
-			return total, err
-		}
-		if mixed != n {
-			return total, io.ErrUnexpectedEOF
-		}
-		for ch := range dst {
-			for i := range n {
-				planes[ch][i] += bassPlanes[ch][i]
+		for _, layer := range current.backing {
+			mixed, err := layer.ReadFrames(mixPlanes[:len(dst)])
+			if err != nil {
+				return total, err
+			}
+			if mixed != n {
+				return total, io.ErrUnexpectedEOF
+			}
+			for ch := range dst {
+				for i := range n {
+					edge := min(1, float32(current.remaining-i-1)/float32(max(1, s.format.RateHz/100)))
+					planes[ch][i] += edge * mixPlanes[ch][i]
+				}
 			}
 		}
 		total += n

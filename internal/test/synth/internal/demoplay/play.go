@@ -76,6 +76,16 @@ func render[T audio.Sample](ctx context.Context, source audio.Source[T], sink au
 }
 
 func writeWAV(ctx context.Context, path string, phrase Phrase) (err error) {
+	file, err := os.Create(path)
+	if err != nil {
+		return err
+	}
+	defer func() { err = errors.Join(err, file.Close()) }()
+	return RenderWAV(ctx, file, phrase)
+}
+
+// RenderWAV writes a bounded synth phrase as stereo 16-bit PCM.
+func RenderWAV(ctx context.Context, output io.Writer, phrase Phrase) error {
 	format := audio.PCMFormat{
 		RateHz: sampleRate, Layout: audio.ChannelLayout{audio.FrontLeft, audio.FrontRight},
 		Encoding: audio.PCMEncoding{Kind: audio.FloatPCM, Bits: 32},
@@ -90,15 +100,10 @@ func writeWAV(ctx context.Context, path string, phrase Phrase) (err error) {
 		return err
 	}
 
-	file, err := os.Create(path)
-	if err != nil {
+	if err := writeWAVHeader(output, frames); err != nil {
 		return err
 	}
-	defer func() { err = errors.Join(err, file.Close()) }()
-	if err := writeWAVHeader(file, frames); err != nil {
-		return err
-	}
-	sink, err := pcm.NewRawSink[int16](file, source.PCMFormat(), binary.LittleEndian)
+	sink, err := pcm.NewRawSink[int16](output, source.PCMFormat(), binary.LittleEndian)
 	if err != nil {
 		return err
 	}
