@@ -81,6 +81,10 @@ func xllMultiSetVector(pcm [6][]int32, bits, storage int) []byte {
 		restEntropy = 17
 	}
 	rest := xllLinearSet{mask: 0x39, channels: []int{2, 4, 5, 3}, bits: bits, storage: storage, entropy: restEntropy}
+	return xllLinearVector(pcm, front, rest)
+}
+
+func xllLinearVector(pcm [6][]int32, front, rest xllLinearSet) []byte {
 	var navi xllVectorBits
 	var payload []byte
 	for seg := range 4 {
@@ -119,6 +123,9 @@ type xllLinearSet struct {
 	mask, bits, storage, entropy int
 	channels                     []int
 	common                       bool
+	hierarchical                 bool
+	downmixApplied               bool
+	downmix                      []int
 }
 
 func (set xllLinearSet) header() []byte {
@@ -130,9 +137,25 @@ func (set xllLinearSet) header() []byte {
 	data.put(5, set.storage-1)
 	data.put(4, 12) // 48 kHz.
 	data.put(4, 0)  // No interpolation or replacement.
-	data.put(1, 1)  // Primary set.
-	data.put(2, 0)  // No downmix matrix or hierarchy.
-	data.put(1, 1)  // Use the predefined speaker mask.
+	if len(set.downmix) == 0 {
+		data.put(2, 2) // Primary set without a downmix matrix.
+	} else {
+		data.put(2, 1) // Non-primary set with a downmix matrix.
+		if set.downmixApplied {
+			data.put(1, 1)
+		} else {
+			data.put(1, 0)
+		}
+	}
+	if set.hierarchical {
+		data.put(1, 1)
+	} else {
+		data.put(1, 0)
+	}
+	for _, coefficient := range set.downmix {
+		data.put(9, coefficient)
+	}
+	data.put(1, 1) // Use the predefined speaker mask.
 	data.put(6, set.mask)
 	data.put(1, 0)                       // No pairwise decorrelation.
 	data.put(4*len(set.channels), 0)     // No adaptive prediction.

@@ -29,9 +29,13 @@ prediction, and channel permutations (§8.5). It reads segment entries in
 channel-set order and keeps the coding parameters separate for each set
 (§8.4.2–8.4.3). It removes each set's storage padding and promotes its
 samples to the declared asset precision. The resulting signed PCM planes
-are right-justified and ordered by speaker. Core-dependent PCM, downmix
-matrices, high-frequency bands, scalable LSBs, band CRCs, hybrid Rice, and
-nonzero pairwise decorrelation coefficients require additional implementation.
+are right-justified and ordered by speaker. A single applied hierarchical
+matrix can restore earlier channel sets with the same unpadded PCM
+precision and uniform positive scales. Non-primary matrices carried as
+metadata do not affect the reconstructed PCM. Core-dependent PCM, other
+applied downmix profiles, high-frequency bands, scalable LSBs, band CRCs,
+hybrid Rice, and nonzero pairwise decorrelation coefficients require
+additional implementation.
 
 The parser handles big-endian 16-bit Core packing and an ExSS with one
 active presentation and one directly mapped asset in substream zero.
@@ -71,6 +75,31 @@ They follow the two-primary-set layout described in §8.6.2.1 and encode
 24-bit L/R alongside C/Ls/Rs/LFE at 16- or 20-bit precision. The four
 segments exercise interleaving and per-set coding state, and every decoded
 sample is compared with the source plane at the shared output precision.
+
+## Hierarchical inverse downmix
+
+Applied downmix is reversed after reconstructing the channel sets and
+before publishing speaker planes. Table 8-4 and §8.6.2.4 define the matrix
+and target set order. Annex C.9 combines each signed Q15 coefficient
+with the Q16 inverse scale, and each resulting source contribution is
+rounded and subtracted separately.
+
+The two numeric columns in `xll_downmix_tables.go` were transcribed from
+Annex D.11. The 241 Q15 values packed as little-endian uint16 have SHA-256
+`d753f8567df08e20aefc005d1e8a2bc8416ff8e00777f4468a5e75da3afab523`.
+The 201 Q16 values packed as little-endian uint32 have SHA-256
+`2ecc54090b8ed588563e13ca9dc7e321b26fe14ae407767287c98d9e2a16b9b8`.
+
+`xll_downmix_test.go` builds a nonzero 24-bit 5.1 vector with
+both positive and negative coefficients and a common −3 dB scale.
+It compares every restored sample with the SHA-256 of an interleaved
+`s24le` decode of the same vector by FFmpeg 9.0.2. To reproduce the
+reference, write the DTS packet returned by
+`xllMatrixVector(true, 0x1d9)` and decode it as follows.
+
+```sh
+ffmpeg -nostdin -v error -f dts -i xll-matrix.dts -c:a pcm_s24le -f s24le xll-matrix.s24le
+```
 
 ## Core reconstruction
 

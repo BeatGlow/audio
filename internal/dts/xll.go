@@ -19,7 +19,7 @@ type losslessSet struct {
 	mask         uint32
 	pcmBits      int
 	storage      int
-	downmix      bool
+	downmix      xllDownmix
 	band         bitReader
 }
 
@@ -33,6 +33,7 @@ type losslessPlan struct {
 	segmentBytes      []byte
 	bandCRC           uint32
 	scalable          bool
+	downmix           xllDownmixPlan
 }
 
 func parseLossless(data []byte, asset assetDescriptor) (Frame, error) {
@@ -169,13 +170,15 @@ func parseLosslessSet(data []byte, asset assetDescriptor, maskWidth, lowerHierCh
 	downmix := r.flag()
 	var downmixType uint32
 	if downmix {
-		r.skip(1) // Whether the downmix was applied by the encoder.
+		set.downmix.applied = r.flag()
 		if primary {
 			downmixType = r.read(3)
 		}
 	}
 	hierarchical := r.flag()
 	if downmix {
+		set.downmix.matrix = r
+		set.downmix.primary = primary
 		coefficients := (channels + 1) * lowerHierChannels
 		if primary {
 			// Table 8-8, number of output channels for each downmix type.
@@ -200,7 +203,7 @@ func parseLosslessSet(data []byte, asset assetDescriptor, maskWidth, lowerHierCh
 	}
 	// A zero bit marks channels whose residual must be added to lossy PCM.
 	set.dependent = independent != (1<<channels)-1
-	set.hierarchical, set.mask, set.downmix, set.band = hierarchical, mask, downmix, r
+	set.hierarchical, set.mask, set.band = hierarchical, mask, r
 	return set, size, nil
 }
 

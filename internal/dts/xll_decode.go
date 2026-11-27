@@ -74,9 +74,12 @@ func (f *Frame) decodeProfile() error {
 		return plan.precision.wrap(fmt.Errorf("%w: XLL scalable LSBs or band checksums", ErrUnsupported))
 	}
 	for _, set := range plan.sets[:plan.precision.setCount] {
-		if set.downmix || set.storage > 24 {
-			return plan.precision.wrap(fmt.Errorf("%w: XLL channel-set downmix matrix or storage width above 24 bits", ErrUnsupported))
+		if set.storage > 24 {
+			return plan.precision.wrap(fmt.Errorf("%w: XLL channel-set storage width above 24 bits", ErrUnsupported))
 		}
+	}
+	if err := plan.configureDownmix(f.Fmt.Encoding.Bits); err != nil {
+		return plan.precision.wrap(err)
 	}
 	return nil
 }
@@ -128,6 +131,9 @@ func (d *Decoder) decodeXLL(f *Frame) (codecpcm.Block, error) {
 		if err := state.restorePCM(&sets[i], f.Fmt.Encoding.Bits, &speakers); err != nil {
 			return codecpcm.Block{}, fmt.Errorf("XLL channel set %d: %w", i, err)
 		}
+	}
+	if err := plan.downmix.restore(&speakers, f.Fmt.Encoding.Bits); err != nil {
+		return codecpcm.Block{}, err
 	}
 	for i, speaker := range f.Fmt.Layout {
 		if speaker == pcmformat.Mono {
