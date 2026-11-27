@@ -7,9 +7,10 @@ import (
 )
 
 const (
-	maxMatroskaRead        = 16 << 20
-	maxMatroskaPacket      = 1 << 20
-	matroskaReadWindowSize = 16 << 10
+	maxMatroskaRead       = 16 << 20
+	maxMatroskaPacket     = 1 << 20
+	minMatroskaReadWindow = 256
+	maxMatroskaReadWindow = 16 << 10
 )
 
 // Local regular files can serve adjacent EBML headers and audio payloads
@@ -36,7 +37,7 @@ func matroskaFileReadWindow(ctx context.Context, input *io.SectionReader, source
 
 type matroskaReadWindow struct {
 	source io.ReaderAt
-	data   [matroskaReadWindowSize]byte
+	data   [maxMatroskaReadWindow]byte
 	start  int64
 	size   int
 }
@@ -48,8 +49,20 @@ func (r *matroskaReadWindow) ReadAt(dst []byte, offset int64) (int, error) {
 	if offset >= r.start && offset-r.start <= int64(r.size-len(dst)) {
 		return copy(dst, r.data[offset-r.start:r.size]), nil
 	}
+	// A packet payload may be behind the sequential EBML scan. Keep the
+	// scan's read window when that payload is outside it.
+	if r.size != 0 && offset < r.start {
+		return r.source.ReadAt(dst, offset)
+	}
+	// Grow for nearby reads and restart small after skipping an interleaved
+	// video block. Sparse files should only fetch a little around each seek.
+	span := minMatroskaReadWindow
+	if offset-r.start <= int64(r.size+minMatroskaReadWindow) {
+		span = max(span, 2*r.size)
+	}
+	span = min(len(r.data), max(span, len(dst)))
 	r.start = offset
-	r.size, _ = r.source.ReadAt(r.data[:], offset)
+	r.size, _ = r.source.ReadAt(r.data[:span], offset)
 	if r.size < len(dst) {
 		// Retry the exact span so a short prefetch cannot mask an input error.
 		return r.source.ReadAt(dst, offset)
