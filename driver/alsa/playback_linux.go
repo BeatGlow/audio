@@ -20,7 +20,6 @@ import (
 )
 
 const (
-	pcmPlayback = 0 // SND_PCM_STREAM_PLAYBACK
 	pcmNonblock = 1 // SND_PCM_NONBLOCK
 
 	playbackWait = 20 * time.Millisecond

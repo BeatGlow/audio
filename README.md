@@ -33,7 +33,8 @@ I/O. For plain sources and sinks, the caller must unblock any pending I/O.
   them to a typed source at the decoded rate and channel layout.
 - On Linux, `alsa.OpenPlayback[int16]` and `alsa.OpenPlayback[float32]` open typed
   playback streams. Build the sources with the opened sink's negotiated format.
-  Use `alsa.Card.Devices` to discover devices.
+  Use `alsa.Card.Devices` for playback and capture discovery. For playback,
+  read the negotiated format with `PCMFormat()` on the opened sink.
 - On macOS, `coreaudio.OpenPlayback` takes a mono or stereo float32 PCM format
   and queues it to the default output device.
 
