@@ -3,6 +3,7 @@ package flac
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"encoding/binary"
 	"errors"
@@ -11,6 +12,7 @@ import (
 	"github.com/BeatGlow/audio/internal/codecpcm"
 	core "github.com/BeatGlow/audio/internal/flac"
 	"github.com/BeatGlow/audio/internal/pcmformat"
+	"github.com/BeatGlow/audio/internal/tagdata"
 )
 
 const (
@@ -33,6 +35,18 @@ type Decoder struct {
 // Open reads STREAMINFO and skips optional metadata. The caller owns r and
 // must keep it open until decoding finishes.
 func Open(ctx context.Context, r io.Reader) (*Decoder, error) {
+	return open(ctx, r, nil)
+}
+
+// OpenWithTags opens a forward-only FLAC stream and retains bounded leading
+// text and artwork while consuming its metadata blocks.
+func OpenWithTags(ctx context.Context, r io.Reader) (*Decoder, tagdata.Result, error) {
+	var result tagdata.Result
+	decoder, err := open(ctx, r, &result)
+	return decoder, result, err
+}
+
+func open(ctx context.Context, r io.Reader, tags *tagdata.Result) (*Decoder, error) {
 	source := &input{ctx: ctx, reader: r, remaining: metadataLimit}
 	buffered := bufio.NewReaderSize(source, readSize)
 
@@ -45,11 +59,23 @@ func Open(ctx context.Context, r io.Reader) (*Decoder, error) {
 	}
 
 	var block [4]byte
+	tagBytes := 0
 	for last := header.LastMetadata; !last; last = block[0]&0x80 != 0 {
 		if _, err := io.ReadFull(buffered, block[:]); err != nil {
 			return nil, err
 		}
 		length := int(binary.BigEndian.Uint32(block[:]) & 0xffffff)
+		if tags != nil && length <= min(streamTagLimit(block[0]&0x7f), maxStreamTagBytes-tagBytes) {
+			data := make([]byte, length)
+			if _, err := io.ReadFull(buffered, data); err != nil {
+				return nil, err
+			}
+			source := bytes.NewReader(data)
+			// Optional tag errors cannot invalidate the following FLAC frames.
+			_ = readTagBlock(tags, source, 0, int64(length), block[0]&0x7f)
+			tagBytes += length
+			continue
+		}
 		if _, err := buffered.Discard(length); err != nil {
 			if errors.Is(err, io.EOF) {
 				return nil, io.ErrUnexpectedEOF
@@ -85,6 +111,9 @@ func (d *Decoder) FrameCount() (int64, bool) { return int64(d.samples), d.sample
 
 // Close releases the decoder and leaves the input open.
 func (d *Decoder) Close() error { return nil }
+
+// BufferedInput reports compressed bytes read ahead of the last decoded frame.
+func (d *Decoder) BufferedInput() int { return d.reader.BufferedInput() }
 
 // NextBlock reads the next verified frame into borrowed channel planes.
 func (d *Decoder) NextBlock() (codecpcm.Block, error) {

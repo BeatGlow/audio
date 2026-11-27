@@ -14,6 +14,10 @@ const (
 	maxCommentBytes   = 1 << 20
 	maxPictureText    = 64 << 10
 	maxMetadataBlocks = 4096
+	maxStreamPicture  = 4 << 20
+	maxStreamTagBytes = 8 << 20
+	vorbisCommentType = 4
+	pictureBlockType  = 6
 )
 
 type vorbisField string
@@ -44,23 +48,8 @@ func ReadTags(source io.ReaderAt, size int64) (tagdata.Result, error) {
 		if length > size-offset || offset+length > metadataLimit {
 			return result, fmt.Errorf("FLAC metadata extent exceeds input or metadata limit")
 		}
-		block := io.NewSectionReader(source, offset, length)
-		switch header[0] & 0x7f {
-		case 4:
-			if length > maxCommentBytes {
-				return result, fmt.Errorf("FLAC comments exceed metadata limit")
-			}
-			if err := readComments(block, &result); err != nil {
-				return result, err
-			}
-		case 6:
-			picture, ok, err := readPicture(block, source, offset)
-			if err != nil {
-				return result, err
-			}
-			if ok {
-				result.Pictures = append(result.Pictures, picture)
-			}
+		if err := readTagBlock(&result, source, offset, length, header[0]&0x7f); err != nil {
+			return result, err
 		}
 		offset += length
 		if header[0]&0x80 != 0 {
@@ -68,6 +57,37 @@ func ReadTags(source io.ReaderAt, size int64) (tagdata.Result, error) {
 		}
 	}
 	return result, fmt.Errorf("FLAC metadata block limit exceeded")
+}
+
+func streamTagLimit(kind byte) int {
+	switch kind {
+	case vorbisCommentType:
+		return maxCommentBytes
+	case pictureBlockType:
+		return maxStreamPicture
+	default:
+		return -1
+	}
+}
+
+func readTagBlock(result *tagdata.Result, source io.ReaderAt, offset, length int64, kind byte) error {
+	block := io.NewSectionReader(source, offset, length)
+	switch kind {
+	case vorbisCommentType:
+		if length > maxCommentBytes {
+			return fmt.Errorf("FLAC comments exceed metadata limit")
+		}
+		return readComments(block, result)
+	case pictureBlockType:
+		picture, ok, err := readPicture(block, source, offset)
+		if err != nil {
+			return err
+		}
+		if ok {
+			result.Pictures = append(result.Pictures, picture)
+		}
+	}
+	return nil
 }
 
 func readComments(block *io.SectionReader, result *tagdata.Result) error {

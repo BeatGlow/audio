@@ -46,6 +46,28 @@ for supported Opus mappings and decoder provenance.
 `int32` callbacks for existing callers. `wave.Decoder.DecodeFloat` still
 provides a float32 callback.
 
+## Metadata and artwork
+
+`codec.ReadMetadata` reads tags through an existing `io.ReaderAt` without
+changing the file position or decoding PCM. MP3 reads leading ID3v2 tags;
+FLAC reads Vorbis comments and picture blocks. Use the shared `audio/tag`
+keys for normalized lookups, or `SourceTags` for the original field names
+and values. `Artwork.Open` reads the original encoded image. Keep the input
+open for any file artwork readers.
+
+`codec.OpenBlocksWithMetadata` exposes the same PCM contract with an initial
+`Metadata` snapshot and a bounded `TakeMetadataUpdates` queue. Callers can
+pass this decoder to `pcm.SourceFromDecoder` and drain updates on the same
+goroutine. When a seek succeeds, the decoder publishes its snapshot at the
+new presentation frame. Duration and seek capabilities are preserved.
+
+For an HTTP body, pass the parsed ICY metadata interval and optional station
+name in `codec.MetadataOptions`. The decoder strips the metadata records
+as input arrives and delivers title changes at the following decoded block
+boundary. ICY positions are approximate. HTTP requests and input ownership
+stay with the caller. Progressive MP4 and Matroska still require a seekable
+source.
+
 ## Benchmarks
 
 These benchmarks were run in BeatGlow Player before the codecs moved to BeatGlow Audio.

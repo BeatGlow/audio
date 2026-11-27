@@ -113,6 +113,9 @@ func (d *Decoder) FrameCount() (int64, bool) { return d.frameCount, d.countKnown
 // Close releases the decoder and leaves the input open.
 func (d *Decoder) Close() error { return nil }
 
+// BufferedInput reports compressed bytes read ahead of the last decoded frame.
+func (d *Decoder) BufferedInput() int { return d.input.Buffered() }
+
 // NextBlock returns a borrowed planar block at native float32 precision.
 func (d *Decoder) NextBlock() (codecpcm.Block, error) {
 	if err := d.ctx.Err(); err != nil {

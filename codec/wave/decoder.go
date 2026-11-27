@@ -141,6 +141,9 @@ func (d *Decoder) SeekFrame(frame int64) error {
 // Close releases the decoder and leaves the input open.
 func (d *Decoder) Close() error { return nil }
 
+// BufferedInput reports input bytes read ahead of the last returned block.
+func (d *Decoder) BufferedInput() int { return d.reader.Buffered() }
+
 // NextBlock returns a borrowed block without changing representation.
 func (d *Decoder) NextBlock() (codecpcm.Block, error) {
 	src, frames, err := d.readBlock()

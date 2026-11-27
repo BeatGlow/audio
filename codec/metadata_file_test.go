@@ -67,6 +67,27 @@ func TestReadMetadataKeepsNativeFieldsAndLazyArtworkOnOpenMP3(t *testing.T) {
 	if err != nil || !bytes.Equal(got, image) {
 		t.Fatalf("cover image = %x, %v", got, err)
 	}
+	stream, err := codec.OpenBlocksWithMetadata(t.Context(), bytes.NewBuffer(tag), codec.MetadataOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = stream.Close() }()
+	if stream.Metadata().Title() != metadata.Title() {
+		t.Fatalf("stream metadata title = %q", stream.Metadata().Title())
+	}
+	fileDecoder, err := codec.OpenBlocks(t.Context(), bytes.NewReader(tag))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = fileDecoder.Close() }()
+	gotPCM, err := stream.NextBlock()
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantPCM, err := fileDecoder.NextBlock()
+	if err != nil || !slices.Equal(gotPCM.Float32[0], wantPCM.Float32[0]) {
+		t.Fatalf("stream tag reading changed the PCM: %v", err)
+	}
 }
 
 func TestReadMetadataPreservesRepeatedFLACArtistsAndOriginalNames(t *testing.T) {
