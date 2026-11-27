@@ -199,6 +199,7 @@ type xllLinearSet struct {
 	permutation                  []int
 	hybridLocations              []int
 	pairwise                     []int
+	residual                     int
 	lsbs                         []xllVectorLSB
 	badExtent                    bool
 	hierarchical                 bool
@@ -211,7 +212,8 @@ func (set xllLinearSet) header() []byte {
 	var data xllVectorBits
 	data.put(10, 0) // Channel-set header length, filled below.
 	data.put(4, len(set.channels)-1)
-	data.put(len(set.channels), (1<<len(set.channels))-1) // Original, independent PCM.
+	independent := (1 << len(set.channels)) - 1
+	data.put(len(set.channels), independent&^set.residual)
 	data.put(5, set.bits-1)
 	data.put(5, set.storage-1)
 	data.put(4, 12) // 48 kHz.

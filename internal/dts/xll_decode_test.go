@@ -151,6 +151,38 @@ func TestDTSXLLRejectsAChangedSampleRate(t *testing.T) {
 	}
 }
 
+func TestSingleSetXLLKeepsIndependentAudioInFirstResidualFrame(t *testing.T) {
+	var pcm [6][]int32
+	for i := range pcm {
+		pcm[i] = make([]int32, 512)
+	}
+	for i := range pcm[4] {
+		pcm[4][i] = int32(i + 1234)
+	}
+	set := xllLinearSet{
+		mask: 0x3f, channels: []int{2, 0, 1, 4, 5, 3}, bits: 24, storage: 24, entropy: 15,
+		residual: 1 << 1, // The front-left speaker depends on Core PCM.
+	}
+	core, _, err := dts.ParseFrame(readFixture(t, "xll-71-residual.dts"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	packet := append(bytes.Clone(core.Core), xllLinearVector(pcm, []xllLinearSet{set}, 0)...)
+	decoder, err := dts.NewDecoder(packet)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := decoder.Decode(packet)
+	if err != nil || got.Frames() != 512 || len(got.Int32) != 6 {
+		t.Fatalf("decoded %d frames in %d channels: %v", got.Frames(), len(got.Int32), err)
+	}
+	for i, want := range pcm[4] {
+		if got.Int32[4][i] != want {
+			t.Fatalf("side left sample %d = %d, want %d", i, got.Int32[4][i], want)
+		}
+	}
+}
+
 func xllTestSetBits(data []byte, start, count, value int) {
 	for pos := start; pos < start+count; pos++ {
 		shift := 7 - pos%8

@@ -130,7 +130,7 @@ func parseLossless(data []byte, asset assetDescriptor, headersOnly bool) (Frame,
 		},
 	}
 	if !headersOnly {
-		navigationSize, payloadEnd, err := checkNavigation(data[pos:], segments, setCount, sizeWidth)
+		navigationSize, payloadEnd, err := checkNavigation(data[pos:], segments, setCount, sizeWidth, len(data)%4 == 0)
 		if err != nil {
 			return Frame{}, precision.wrap(err)
 		}
@@ -211,7 +211,7 @@ func parseLosslessSet(data []byte, asset assetDescriptor, maskWidth, lowerHierCh
 	return set, size, nil
 }
 
-func checkNavigation(data []byte, segments, sets, width int) (header, payloadEnd int, err error) {
+func checkNavigation(data []byte, segments, sets, width int, frameAligned bool) (header, payloadEnd int, err error) {
 	// Figure 8-4 and clause 8.4.3 store one size per segment and channel
 	// set in a single band. Per-segment totals are derived from those sizes.
 	bits := segments * sets * width
@@ -229,7 +229,7 @@ func checkNavigation(data []byte, segments, sets, width int) (header, payloadEnd
 		left -= int(size)
 	}
 	end := len(data) - left
-	if r.read((8-bits%8)%8) != 0 || !validXLLTail(data[end:]) {
+	if r.read((8-bits%8)%8) != 0 || !validXLLTail(data[end:], frameAligned) {
 		return 0, 0, fmt.Errorf("%w: XLL NAVI or frame padding", ErrInvalid)
 	}
 	return head, end, nil
@@ -237,9 +237,11 @@ func checkNavigation(data []byte, segments, sets, width int) (header, payloadEnd
 
 // DTS:X carriers can append an extension inside the length declared by the
 // XLL common header. The checked NAVI sizes bound the compatible bed.
-func validXLLTail(tail []byte) bool {
-	if zeroPadding(tail) {
-		return true
+func validXLLTail(tail []byte, frameAligned bool) bool {
+	if len(tail) <= 3 {
+		// Some encoders write nonzero values in the bytes needed to
+		// align the end of the declared frame to a 32-bit boundary.
+		return frameAligned || zeroPadding(tail)
 	}
 	for range 3 {
 		if tail[0] != 0 {

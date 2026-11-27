@@ -37,7 +37,9 @@ func (d *Decoder) addResidualCore(f *Frame, states []xllSetDecoder, speakers *[3
 	if !f.CoreDependent {
 		return true, false, nil
 	}
-	leadIn = !continued
+	// An applied hierarchy uses Core PCM while its history is established.
+	// A single set can combine its first residual with the initial Core PCM.
+	leadIn = !continued && f.lossless.downmix.targetCount != 0
 	if err := combineCoreResidual(f, states, speakers, next.format.Layout, block.Int32, leadIn); err != nil {
 		return false, false, err
 	}

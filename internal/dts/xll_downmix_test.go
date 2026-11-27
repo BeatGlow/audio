@@ -121,6 +121,7 @@ func TestXLLScaledDownmixClipsAtOutputPrecision(t *testing.T) {
 	}
 	source[0][0], source[0][1] = 30000, -30000
 	source[4][0], source[4][1] = -30000, 30000
+	source[4][2], source[4][3] = 35000, -35000
 	front := xllLinearSet{
 		mask: 0x27, channels: []int{2, 0, 1, 3}, bits: 18, storage: 24, entropy: 18,
 		hierarchical: true, lsbs: []xllVectorLSB{{width: 2}, {width: 2}, {width: 2}, {width: 2}},
@@ -142,6 +143,9 @@ func TestXLLScaledDownmixClipsAtOutputPrecision(t *testing.T) {
 	for i, want := range []int32{1<<23 - 1, -1 << 23} {
 		if got := block.Int32[0][i]; got != want {
 			t.Errorf("front left sample %d = %d, want %d", i, got, want)
+		}
+		if got := block.Int32[4][i+2]; got != want {
+			t.Errorf("side left sample %d = %d, want %d", i+2, got, want)
 		}
 	}
 }

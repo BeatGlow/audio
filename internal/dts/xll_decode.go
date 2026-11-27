@@ -166,6 +166,14 @@ func (d *Decoder) decodeXLL(f *Frame) (codecpcm.Block, error) {
 	if !leadIn {
 		plan.downmix.restore(&speakers, f.Fmt.Encoding.Bits)
 	}
+	// Scalable samples can exceed the declared precision before inverse
+	// downmix. Preserve those values in the matrix and clip the output PCM.
+	limit := int32(1) << (f.Fmt.Encoding.Bits - 1)
+	for _, plane := range planes {
+		for i, sample := range plane {
+			plane[i] = max(-limit, min(limit-1, sample))
+		}
+	}
 	if corePresent {
 		if d.xllCore == nil {
 			d.xllCore = new(fixedCoreDecoder)
@@ -209,7 +217,6 @@ func (s *xllSetDecoder) restorePCM(set *losslessSet, assetBits int, scalable boo
 	padding := set.storage - set.pcmBits
 	promote := assetBits - set.pcmBits
 	storedLimit := int32(1) << (set.storage - 1)
-	pcmLimit := int64(1) << (set.pcmBits - 1)
 	var original [maxMappedAssetChannels][]int32
 	for i, output := range s.planes {
 		if err := inverseXLLPrediction(output, s.band.reflection[i][:s.band.adaptiveOrder[i]], s.band.fixedOrder[i]); err != nil {
@@ -238,10 +245,8 @@ func (s *xllSetDecoder) restorePCM(set *losslessSet, assetBits int, scalable boo
 				}
 				pcm = int64(value >> padding)
 			}
-			if !residual && (pcm < -pcmLimit || pcm >= pcmLimit) {
-				return fmt.Errorf("%w: XLL sample exceeds its PCM resolution", ErrInvalid)
-			}
-			// A residual can exceed the PCM range before Core is added.
+			// Intermediate samples are held at asset precision through
+			// Core and matrix reconstruction.
 			if pcm < int64(math.MinInt32)>>promote || pcm > int64(math.MaxInt32)>>promote {
 				return fmt.Errorf("%w: XLL residual exceeds intermediate precision", ErrInvalid)
 			}

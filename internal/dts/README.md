@@ -43,9 +43,10 @@ For Core-dependent XLL, the decoder reconstructs signed integer Core PCM
 at the same sample rate and frame length. It applies the inverse downmix
 gain to the relevant Core speakers, rounds onto the scalable MSB grid,
 and adds the residual before reversing the embedded channel downmix.
-The initial residual packet uses Core PCM at the channel-set precision
-to establish filter history. Independent packets carrying Core also
-advance this history.
+When an applied hierarchy needs prior Core history, the initial residual
+packet uses Core PCM at the channel-set precision. A single set can
+combine its first residual with the initial Core PCM. Independent packets
+carrying Core also advance this history.
 
 Other applied matrix profiles, high-frequency XLL bands, and band CRCs
 require additional implementation.
@@ -56,6 +57,8 @@ The decoder uses the declared XLL sync offset and initial delay to assemble
 frames across packets. It emits Core audio or silence during the initial
 delay and requires the initial XLL channel headers to determine the output
 format. Asset remaps and replacement channel sets require additional parsing.
+The CRC-checked navigation index bounds the sample payload. Up to three
+bytes of frame alignment are accepted after the final indexed segment.
 For DTS:X carriers with the observed standard trailer marker, the validated
 NAVI extent bounds the compatible channel-based bed. The decoder ignores the
 separate trailer and does not render its spatial audio.
