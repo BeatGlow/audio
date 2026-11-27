@@ -28,8 +28,13 @@
 !/codec/alac/NOTICE.md
 !/codec/*/UPSTREAM.md
 !/internal/m4a/UPSTREAM.md
+!/internal/aaclc/LICENSE-VisualOn.md
+!/internal/aaclc/NOTICE-VisualOn.md
+!/internal/aaclc/UPSTREAM.md
 !/testdata/aac-48000-fragmented.m4a
 !/testdata/aac-48000-progressive.m4a
+!/testdata/aac-lc-51.m4a
+!/testdata/aac-lc-51.md
 
 !/testdata/matroska-ac3.mka
 !/testdata/matroska-eac3.mka
