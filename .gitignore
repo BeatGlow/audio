@@ -39,6 +39,7 @@
 !/testdata/matroska-ac3.mka
 !/testdata/matroska-eac3.mka
 !/testdata/matroska-eac3-71.mka
+!/testdata/matroska-truehd-51.mka
 !/testdata/matroska-dolby.md
 !/internal/dolby/PROVENANCE.md
 !/internal/dolby/testdata/tone-mono.eac3
@@ -48,6 +49,10 @@
 !/internal/dolby/testdata/tones-7.1-additive.eac3
 !/internal/dolby/testdata/tones-7.1-replacement.eac3
 !/internal/dolby/testdata/tones-7.1-replacement.s16le
+
+!/internal/truehd/UPSTREAM.md
+!/internal/truehd/testdata/*.thd
+!/internal/truehd/testdata/generate_71.py
 
 # !Makefile
 

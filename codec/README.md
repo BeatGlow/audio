@@ -23,6 +23,9 @@ E-AC-3 supports independent programs up to 5.1 at 32, 44.1, or 48 kHz,
 and 7.1 programs with a matching dependent rear pair or dependent replacement
 surrounds and rears. Other dependent layouts, reduced rates, and enhanced
 coupling return an unsupported-format error. See the [Dolby source notice](../internal/dolby/PROVENANCE.md).
+Matroska TrueHD uses the same packet reader and returns signed 24-bit PCM
+in native speaker order, with fixture coverage from mono through 7.1. See the [TrueHD source notice](../internal/truehd/UPSTREAM.md)
+for the supported FBA syntax and synthetic fixture sources.
 Supported track payloads use the [MIT Matroska packet reader](https://github.com/gravity-zero/mkvgo/tree/v0.72.0).
 
 `codec.Open` and the individual native codecs still expose synchronous signed

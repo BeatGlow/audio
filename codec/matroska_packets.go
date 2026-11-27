@@ -33,7 +33,6 @@ type matroskaPacketCursor struct {
 	track       matroskaPacketTrack
 	packet      []byte
 	blockOffset int64
-	packets     int
 	err         error
 }
 
@@ -193,9 +192,6 @@ func (c *matroskaPacketCursor) NextPacket() (packet matroskaPacket, err error) {
 	if err = c.input.ctx.Err(); err != nil {
 		return matroskaPacket{}, err
 	}
-	if c.packets == maxPackets {
-		return matroskaPacket{}, errPacketLimit
-	}
 	c.input.resetBudget()
 	block, err := c.blocks.Next()
 	if ctxErr := c.input.ctx.Err(); ctxErr != nil {
@@ -240,7 +236,6 @@ func (c *matroskaPacketCursor) NextPacket() (packet matroskaPacket, err error) {
 	if err := c.input.ctx.Err(); err != nil {
 		return matroskaPacket{}, err
 	}
-	c.packets++
 	c.blockOffset = offset
 	return matroskaPacket{data: c.packet, blockOffset: offset, discardPaddingNs: padding}, nil
 }
