@@ -33,6 +33,47 @@ silent while the other sources continue.
 Drain a hardware sink to play its pending frames, then close it to release the
 device. Codec inputs and raw stream readers and writers remain caller-owned.
 
+### Matching an opened sink
+
+Read the negotiated format from `sink.PCMFormat()`, then adapt each source
+before constructing the mixer. `pcm.ResampleSource` changes the sample rate,
+`pcm.MapChannels` applies a gain matrix, and `pcm.ConvertSource` changes the
+sample type and encoding. Keep the signal in floating-point PCM through
+resampling and channel mixing if you want to quantize to integer PCM once.
+
+The following function takes a mono float32 source and a negotiated stereo
+int16 sink. The two rows of the matrix each copy the mono input to one output
+plane in the sink's channel order.
+
+```go
+func playMono(ctx context.Context, sink audio.Sink[int16], source audio.Source[float32]) error {
+    target := sink.PCMFormat()
+    rated, err := pcm.ResampleSource(source, target.RateHz)
+    if err != nil {
+        return err
+    }
+    stereo, err := pcm.MapChannels(rated, target.Layout, [][]float64{{1}, {1}})
+    if err != nil {
+        return err
+    }
+    converted, err := pcm.ConvertSource[int16](stereo, target.Encoding)
+    if err != nil {
+        return err
+    }
+    mixer, err := audio.NewMixer(sink, converted)
+    if err != nil {
+        return err
+    }
+    return mixer.Run(ctx)
+}
+```
+
+Pass an explicit matrix for surround downmixing. For a packed 24-bit raw PCM
+sink, use `int32` and signed 24-bit encoding. Rate conversion uses a causal filter
+with startup delay, preserves the source's advertised media duration, and
+supports sequential reads. At equal rates the original source also retains any
+seek support.
+
 ## Raw PCM example
 
 ```go
