@@ -59,8 +59,6 @@ const (
 	formatFloat64
 	formatFloat64BE
 	// There are so many more...
-	formatTypeFirst = formatInt8
-	formatTypeLast  = formatFloat64BE
 )
 
 func (f sampleFormat) BitsPerSample() int {
@@ -192,22 +190,6 @@ func (f Flags) String() string {
 type Timespec struct {
 	Sec  int
 	Nsec int
-}
-
-type swParams struct {
-	TstampMode       int32
-	PeriodStep       uint32
-	SleepMin         uint32
-	AvailMin         uFrames
-	XferAlign        uFrames
-	StartThreshold   uFrames
-	StopThreshold    uFrames
-	SilenceThreshold uFrames
-	SilenceSize      uFrames
-	Boundary         uFrames
-	Proto            Version
-	TstampType       uint32
-	Reserved         [56]byte
 }
 
 func cstr(b []byte) string {
