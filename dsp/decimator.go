@@ -73,13 +73,7 @@ func NewDecimator(profile DecimationProfile) (*Decimator, error) {
 func designFIR(taps []Stereo, cutoff, fraction float64) {
 	var sum float64
 	for i := range taps {
-		offset := float64(i-len(taps)/2) - fraction
-		weight := 2 * cutoff
-		if offset != 0 {
-			weight = math.Sin(2*math.Pi*cutoff*offset) / (math.Pi * offset)
-		}
-		angle := 2 * math.Pi * float64(i) / float64(len(taps)-1)
-		weight *= 0.42 - 0.5*math.Cos(angle) + 0.08*math.Cos(2*angle)
+		weight := blackmanSincWeight(i, len(taps), cutoff, fraction)
 		taps[i][0] = float32(weight)
 		sum += weight
 	}
@@ -87,6 +81,16 @@ func designFIR(taps []Stereo, cutoff, fraction float64) {
 		weight := float32(float64(taps[i][0]) / sum)
 		taps[i] = Stereo{weight, weight}
 	}
+}
+
+func blackmanSincWeight(i, taps int, cutoff, fraction float64) float64 {
+	offset := float64(i-taps/2) - fraction
+	weight := 2 * cutoff
+	if offset != 0 {
+		weight = math.Sin(2*math.Pi*cutoff*offset) / (math.Pi * offset)
+	}
+	angle := 2 * math.Pi * float64(i) / float64(taps-1)
+	return weight * (0.42 - 0.5*math.Cos(angle) + 0.08*math.Cos(2*angle))
 }
 
 func gcd(a, b int) int {

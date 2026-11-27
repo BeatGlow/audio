@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"math"
 	"time"
 
 	"github.com/BeatGlow/audio"
@@ -13,16 +12,13 @@ import (
 )
 
 type decoderSource[T audio.Sample] struct {
-	decoder      codec.BlockDecoder
-	native       audio.PCMEncoding
-	format       audio.PCMFormat
-	block        codec.Block
-	start, end   int
-	terminal     error
-	nativeScale  float64
-	nativeCenter float64
-	outputScale  float64
-	outputCenter float64
+	decoder    codec.BlockDecoder
+	native     audio.PCMEncoding
+	format     audio.PCMFormat
+	block      codec.Block
+	start, end int
+	terminal   error
+	conversion pcmConversion
 }
 
 // SourceFromDecoder adapts a native codec cursor to caller-owned channel
@@ -49,14 +45,7 @@ func SourceFromDecoder[T audio.Sample](decoder codec.BlockDecoder, encoding audi
 	}
 	s := &decoderSource[T]{
 		decoder: decoder, native: native.Encoding, format: format,
-		nativeScale: math.Ldexp(1, 1-native.Encoding.Bits),
-		outputScale: math.Ldexp(1, encoding.Bits-1),
-	}
-	if native.Encoding.Kind == audio.UnsignedPCM {
-		s.nativeCenter = math.Ldexp(1, native.Encoding.Bits-1)
-	}
-	if encoding.Kind == audio.UnsignedPCM {
-		s.outputCenter = s.outputScale
+		conversion: newPCMConversion(native.Encoding, encoding),
 	}
 	seeker, seekable := decoder.(codec.FrameSeeker)
 	counter, counted := decoder.(codec.FrameCounter)
@@ -161,71 +150,19 @@ func validPlanes[T int32 | float32 | float64](planes [][]T, channels, frames int
 
 func (s *decoderSource[T]) copyFrames(dst audio.Buffer[T], offset, frames int) {
 	start, end := s.start, s.start+frames
-	floating := s.format.Encoding.Kind == audio.FloatPCM
-	switch {
-	case s.block.Float32 != nil:
-		copyFloating(dst, offset, s.block.Float32, start, end, floating, s.outputScale, s.outputCenter)
-	case s.block.Float64 != nil:
-		copyFloating(dst, offset, s.block.Float64, start, end, floating, s.outputScale, s.outputCenter)
-	case s.native.Kind == audio.UnsignedPCM:
-		copyIntegers[uint32](dst, offset, s.block.Int32, start, end, s)
-	default:
-		copyIntegers[int32](dst, offset, s.block.Int32, start, end, s)
-	}
-}
-
-func copyFloating[T audio.Sample, U float32 | float64](dst audio.Buffer[T], offset int, src [][]U, start, end int, floating bool, scale, center float64) {
-	if floating {
-		for ch := range dst {
-			out := dst[ch][offset : offset+(end-start)]
-			for i, sample := range src[ch][start:end] {
-				out[i] = T(sample)
-			}
-		}
-		return
-	}
-	for ch := range dst {
-		out := dst[ch][offset : offset+(end-start)]
-		for i, sample := range src[ch][start:end] {
-			if math.IsNaN(float64(sample)) {
-				out[i] = T(center)
-			} else {
-				out[i] = T(roundPCM(float64(sample)*scale, scale, center))
-			}
+	for ch, plane := range dst {
+		out := plane[offset : offset+frames]
+		switch {
+		case s.block.Float32 != nil:
+			copyPCM[T, float32](out, s.block.Float32[ch][start:end], s.conversion)
+		case s.block.Float64 != nil:
+			copyPCM[T, float64](out, s.block.Float64[ch][start:end], s.conversion)
+		case s.native.Kind == audio.UnsignedPCM:
+			copyPCM[T, uint32](out, s.block.Int32[ch][start:end], s.conversion)
+		default:
+			copyPCM[T, int32](out, s.block.Int32[ch][start:end], s.conversion)
 		}
 	}
-}
-
-func copyIntegers[U int32 | uint32, T audio.Sample](dst audio.Buffer[T], offset int, src [][]int32, start, end int, s *decoderSource[T]) {
-	switch {
-	case s.native == s.format.Encoding:
-		for ch := range dst {
-			out := dst[ch][offset : offset+(end-start)]
-			for i, sample := range src[ch][start:end] {
-				out[i] = T(U(sample))
-			}
-		}
-	case s.format.Encoding.Kind == audio.FloatPCM:
-		for ch := range dst {
-			out := dst[ch][offset : offset+(end-start)]
-			for i, sample := range src[ch][start:end] {
-				out[i] = T((float64(U(sample)) - s.nativeCenter) * s.nativeScale)
-			}
-		}
-	default:
-		scale := s.nativeScale * s.outputScale
-		for ch := range dst {
-			out := dst[ch][offset : offset+(end-start)]
-			for i, sample := range src[ch][start:end] {
-				value := (float64(U(sample)) - s.nativeCenter) * scale
-				out[i] = T(roundPCM(value, s.outputScale, s.outputCenter))
-			}
-		}
-	}
-}
-
-func roundPCM(value, scale, center float64) float64 {
-	return min(max(math.Round(value), -scale), scale-1) + center
 }
 
 type decoderDuration struct {
