@@ -2,7 +2,7 @@ package audio
 
 const (
 	// WaveformPCMFrames is the number of stereo frames in each 25 ms live point.
-	WaveformPCMFrames = TapSampleRate / 40
+	WaveformPCMFrames = 48_000 / 40
 	// WaveformWindowPoints is the capacity of the eight-second live waveform.
 	WaveformWindowPoints = 8 * 40
 )
@@ -20,7 +20,7 @@ type StreamWaveForm struct {
 	peak    StereoSample
 }
 
-// AddBatch accepts consecutive samples from a PCM stream. A new capture epoch
+// AddBatch accepts consecutive samples from a PCM stream. A new stream epoch
 // clears the old waveform. Missing samples advance it through silence.
 func (w *StreamWaveForm) AddBatch(batch StreamBatch) {
 	size := uint64(len(batch.Frames))
