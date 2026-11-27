@@ -37,7 +37,7 @@ type losslessPlan struct {
 	downmix           xllDownmixPlan
 }
 
-func parseLossless(data []byte, asset assetDescriptor) (Frame, error) {
+func parseLossless(data []byte, asset assetDescriptor, headersOnly bool) (Frame, error) {
 	if len(data) < 4 || binary.BigEndian.Uint32(data) != losslessSync {
 		return Frame{}, fmt.Errorf("%w: missing XLL sync at ExSS offset", ErrInvalid)
 	}
@@ -68,13 +68,16 @@ func parseLossless(data []byte, asset assetDescriptor) (Frame, error) {
 	if scalable {
 		fixedLSBWidth = int(r.read(4))
 	}
-	if r.err != nil || size > uint64(len(data)) || size <= uint64(head) {
+	if r.err != nil || size <= uint64(head) {
 		return Frame{}, fmt.Errorf("%w: XLL common header", ErrInvalid)
 	}
-	if !zeroPadding(data[int(size):]) {
-		return Frame{}, fmt.Errorf("%w: bytes following the XLL frame", ErrUnsupported)
+	if size > uint64(len(data)) {
+		if !headersOnly {
+			return Frame{}, fmt.Errorf("%w: incomplete XLL frame", ErrInvalid)
+		}
+	} else {
+		data = data[:int(size):int(size)]
 	}
-	data = data[:int(size):int(size)]
 	maxSegmentSamples := 256
 	if asset.rate > 48000 {
 		maxSegmentSamples = 512
@@ -118,19 +121,23 @@ func parseLossless(data []byte, asset assetDescriptor) (Frame, error) {
 	if err != nil {
 		return Frame{}, precision.wrap(err)
 	}
-	navigationSize, payloadEnd, err := checkNavigation(data[pos:], segments, setCount, sizeWidth)
-	if err != nil {
-		return Frame{}, precision.wrap(err)
-	}
-	return Frame{
+	frame := Frame{
 		Fmt: pcmFormat(asset.rate, asset.depth, layout), Samples: segments * samplesPerSegment,
 		XLL: data, CoreDependent: dependent,
 		lossless: losslessPlan{
 			sets: sets, precision: precision, channelMask: gotMask, samplesPerSegment: samplesPerSegment,
-			sizeWidth: sizeWidth, navigation: data[pos : pos+navigationSize-2],
-			segmentBytes: data[pos+navigationSize : pos+payloadEnd], bandCRC: bandCRC, scalable: scalable, fixedLSBWidth: fixedLSBWidth,
+			sizeWidth: sizeWidth, bandCRC: bandCRC, scalable: scalable, fixedLSBWidth: fixedLSBWidth,
 		},
-	}, nil
+	}
+	if !headersOnly {
+		navigationSize, payloadEnd, err := checkNavigation(data[pos:], segments, setCount, sizeWidth)
+		if err != nil {
+			return Frame{}, precision.wrap(err)
+		}
+		frame.lossless.navigation = data[pos : pos+navigationSize-2]
+		frame.lossless.segmentBytes = data[pos+navigationSize : pos+payloadEnd]
+	}
+	return frame, nil
 }
 
 func parseLosslessSet(data []byte, asset assetDescriptor, maskWidth, lowerHierChannels int) (losslessSet, int, error) {

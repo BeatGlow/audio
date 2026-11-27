@@ -118,10 +118,10 @@ func readXLLDownmixCoefficient(r *bitReader) (int64, error) {
 	return gain, nil
 }
 
-func (d *xllDownmixPlan) restore(speakers *[32][]int32, pcmBits int) error {
+func (d *xllDownmixPlan) restore(speakers *[32][]int32, pcmBits int) {
 	// Reverse the matrix at the declared channel-set precision. Rounding the
 	// promoted samples would let the matrix change their zero padding bits.
-	limit := int64(1) << (pcmBits - int(d.shift) - 1)
+	limit := int64(1) << (pcmBits - 1)
 	for target, speaker := range d.targets[:d.targetCount] {
 		for i := range speakers[speaker] {
 			sample := int64(speakers[speaker][i] >> d.shift)
@@ -129,11 +129,7 @@ func (d *xllDownmixPlan) restore(speakers *[32][]int32, pcmBits int) error {
 				coefficient := d.coefficients[target][source]
 				sample -= (int64(speakers[input][i]>>d.shift)*int64(coefficient) + (1 << 14)) >> 15
 			}
-			if sample < -limit || sample >= limit {
-				return fmt.Errorf("%w: XLL inverse downmix exceeds PCM precision", ErrInvalid)
-			}
-			speakers[speaker][i] = int32(sample) << d.shift
+			speakers[speaker][i] = int32(max(-limit, min(limit-1, sample<<d.shift)))
 		}
 	}
-	return nil
 }

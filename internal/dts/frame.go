@@ -33,23 +33,51 @@ type Frame struct {
 	XLL           []byte
 	CoreDependent bool
 	lossless      losslessPlan
+	asset         assetDescriptor
 }
 
 // ParsePacket inspects a packet containing exactly one DTS access unit.
 func ParsePacket(packet []byte) (Frame, error) {
 	frame, size, err := ParseFrame(packet)
+	return exactPacket(frame, size, err, len(packet))
+}
+
+func exactPacket(frame Frame, size int, err error, length int) (Frame, error) {
 	if err != nil {
 		return Frame{}, err
 	}
-	if size != len(packet) {
+	if size != length {
 		return Frame{}, fmt.Errorf("%w: extra bytes after access unit", ErrInvalid)
 	}
 	return frame, nil
 }
 
+func parseDecoderPacket(packet []byte) (Frame, error) {
+	frame, size, err := parseAccessUnit(packet)
+	return exactPacket(frame, size, err, len(packet))
+}
+
 // ParseFrame inspects the first access unit in data and returns its byte length.
 // When a complete Core frame ends at the end of data, it is classified as Core.
 func ParseFrame(data []byte) (Frame, int, error) {
+	f, size, err := parseAccessUnit(data)
+	if err != nil || len(f.XLL) == 0 {
+		return f, size, err
+	}
+	if f.asset.syncAt != 0 || f.asset.delay != 0 {
+		return Frame{}, 0, fmt.Errorf("%w: XLL packet requires decoder buffering", ErrUnsupported)
+	}
+	xll, err := f.parseXLL(f.XLL, false)
+	if err != nil {
+		return Frame{}, 0, err
+	}
+	if err := validateXLLPending(f.XLL[len(xll.XLL):]); err != nil {
+		return Frame{}, 0, err
+	}
+	return xll, size, nil
+}
+
+func parseAccessUnit(data []byte) (Frame, int, error) {
 	if len(data) < 4 {
 		return Frame{}, 0, io.ErrUnexpectedEOF
 	}

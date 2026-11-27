@@ -12,18 +12,21 @@ import (
 
 // Decoder reconstructs PCM from a supported DTS Core or XLL stream.
 type Decoder struct {
-	core    *coreDecoder
-	xllCore *fixedCoreDecoder
-	format  pcmformat.Format
-	samples []int32
-	lsbs    []int32
-	planes  [8][]int32
+	core       *coreDecoder
+	xllCore    *fixedCoreDecoder
+	format     pcmformat.Format
+	samples    []int32
+	lsbs       []int32
+	planes     [8][]int32
+	xllPending []byte
+	xllDelay   uint32
+	xllStarted bool
 }
 
 // NewDecoder inspects the first packet of a DTS stream. Pass the first
 // packet to Decode to reconstruct its samples.
 func NewDecoder(packet []byte) (*Decoder, error) {
-	f, err := ParsePacket(packet)
+	f, err := parseDecoderPacket(packet)
 	if err != nil {
 		return nil, err
 	}
@@ -32,6 +35,14 @@ func NewDecoder(packet []byte) (*Decoder, error) {
 			return nil, err
 		}
 		return &Decoder{format: coreOutputFormat(f), core: new(coreDecoder)}, nil
+	}
+	delay := f.asset.delay
+	if f.asset.syncAt < 0 {
+		return nil, fmt.Errorf("%w: first XLL packet has no synchronization point", ErrUnsupported)
+	}
+	f, err = f.parseXLL(f.XLL[f.asset.syncAt:], delay != 0)
+	if err != nil {
+		return nil, err
 	}
 	if err = f.decodeProfile(); err != nil {
 		return nil, err
@@ -45,7 +56,7 @@ func NewDecoder(packet []byte) (*Decoder, error) {
 			return nil, err
 		}
 	}
-	return &Decoder{format: f.Fmt}, nil
+	return &Decoder{format: f.Fmt, xllDelay: delay}, nil
 }
 
 // PCMFormat returns the rate, sample encoding and speaker order for Decode.
@@ -54,7 +65,7 @@ func (d *Decoder) PCMFormat() pcmformat.Format { return d.format.Clone() }
 // Decode reconstructs one DTS packet. The PCM planes are borrowed until the
 // next Decode call and use the order reported by PCMFormat.
 func (d *Decoder) Decode(packet []byte) (codecpcm.Block, error) {
-	f, err := ParsePacket(packet)
+	f, err := parseDecoderPacket(packet)
 	if err != nil {
 		return codecpcm.Block{}, err
 	}
@@ -64,13 +75,10 @@ func (d *Decoder) Decode(packet []byte) (codecpcm.Block, error) {
 		}
 		return d.core.decode(f)
 	}
-	if !d.format.Equal(f.Fmt) {
-		return codecpcm.Block{}, f.lossless.precision.wrap(fmt.Errorf("%w: XLL PCM format changed", ErrUnsupported))
+	if len(f.XLL) == 0 {
+		return codecpcm.Block{}, fmt.Errorf("%w: XLL stream changed to Core", ErrUnsupported)
 	}
-	if err = f.decodeProfile(); err != nil {
-		return codecpcm.Block{}, err
-	}
-	return d.decodeXLL(&f)
+	return d.decodeXLLPacket(f)
 }
 
 func (f *Frame) decodeProfile() error {
@@ -156,9 +164,7 @@ func (d *Decoder) decodeXLL(f *Frame) (codecpcm.Block, error) {
 		return codecpcm.Block{}, err
 	}
 	if !leadIn {
-		if err := plan.downmix.restore(&speakers, f.Fmt.Encoding.Bits); err != nil {
-			return codecpcm.Block{}, err
-		}
+		plan.downmix.restore(&speakers, f.Fmt.Encoding.Bits)
 	}
 	if corePresent {
 		if d.xllCore == nil {

@@ -373,6 +373,10 @@ func (set xllLinearSet) segment(pcm [6][]int32, seg int, reuse bool) []byte {
 }
 
 func xllVectorExSS(xll []byte) []byte {
+	return xllVectorExSSWithSync(xll, 0, 0)
+}
+
+func xllVectorExSSWithSync(xll []byte, syncOffset, delay int) []byte {
 	var asset xllVectorBits
 	asset.put(9, 0)  // Descriptor size, filled below.
 	asset.put(6, 0)  // Asset index 0; no asset type, language, or text.
@@ -387,9 +391,17 @@ func xllVectorExSS(xll []byte) []byte {
 	asset.put(5, 0)  // No remaps, DRC or dialnorm.
 	asset.put(2, 1)  // XLL-only coding mode.
 	asset.put(16, len(xll)-1)
-	asset.put(1, 1)  // XLL starts in this access unit.
-	asset.put(26, 0) // No peak buffer, delay or sync offset.
-	asset.put(5, 0)  // Stream ID, secondary decoder, DRC rev2.
+	if syncOffset < 0 {
+		asset.put(1, 0)
+	} else {
+		asset.put(1, 1)
+		asset.put(4, 1) // 16 KiB smoothing buffer.
+		delayWidth := max(1, bits.Len(uint(delay)))
+		asset.put(5, delayWidth-1)
+		asset.put(delayWidth, delay)
+		asset.put(16, syncOffset)
+	}
+	asset.put(5, 0) // Stream ID, secondary decoder, DRC rev2.
 	xllTestSetBits(asset.data, 0, 9, len(asset.data)-1)
 	var exss xllVectorBits
 	exss.put(32, 0x64582025)

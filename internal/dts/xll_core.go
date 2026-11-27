@@ -6,6 +6,7 @@ import (
 	"math/bits"
 	"slices"
 
+	"github.com/BeatGlow/audio/internal/codecpcm"
 	"github.com/BeatGlow/audio/internal/pcmformat"
 )
 
@@ -26,19 +27,7 @@ func (d *Decoder) addResidualCore(f *Frame, states []xllSetDecoder, speakers *[3
 	if len(f.Core) == 0 {
 		return false, false, nil
 	}
-	core, err := residualCoreFrame(f)
-	if err != nil {
-		if !f.CoreDependent {
-			return false, false, nil
-		}
-		return false, false, err
-	}
-	continued := d.xllCore != nil && d.xllCore.format.RateHz == core.Fmt.RateHz &&
-		slices.Equal(d.xllCore.format.Layout, core.Fmt.Layout)
-	if continued {
-		*next = *d.xllCore
-	}
-	block, err := next.decode(core)
+	block, continued, err := d.decodeCompatibleCore(f, next)
 	if err != nil {
 		if !f.CoreDependent {
 			return false, false, nil
@@ -49,10 +38,24 @@ func (d *Decoder) addResidualCore(f *Frame, states []xllSetDecoder, speakers *[3
 		return true, false, nil
 	}
 	leadIn = !continued
-	if err := combineCoreResidual(f, states, speakers, core.Fmt.Layout, block.Int32, leadIn); err != nil {
+	if err := combineCoreResidual(f, states, speakers, next.format.Layout, block.Int32, leadIn); err != nil {
 		return false, false, err
 	}
 	return true, leadIn, nil
+}
+
+func (d *Decoder) decodeCompatibleCore(f *Frame, next *fixedCoreDecoder) (codecpcm.Block, bool, error) {
+	core, err := residualCoreFrame(f)
+	if err != nil {
+		return codecpcm.Block{}, false, err
+	}
+	continued := d.xllCore != nil && d.xllCore.format.RateHz == core.Fmt.RateHz &&
+		slices.Equal(d.xllCore.format.Layout, core.Fmt.Layout)
+	if continued {
+		*next = *d.xllCore
+	}
+	block, err := next.decode(core)
+	return block, continued, err
 }
 
 func combineCoreResidual(f *Frame, states []xllSetDecoder, speakers *[32][]int32, coreLayout pcmformat.ChannelLayout, corePCM [][]int32, leadIn bool) error {

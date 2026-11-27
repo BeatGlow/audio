@@ -112,6 +112,38 @@ func TestIndependentXLLDownmixWithUnsupportedScaleDifference(t *testing.T) {
 	}
 }
 
+func TestXLLScaledDownmixClipsAtOutputPrecision(t *testing.T) {
+	var source [6][]int32
+	for ch := range source {
+		source[ch] = make([]int32, 512)
+	}
+	source[0][0], source[0][1] = 30000, -30000
+	source[4][0], source[4][1] = -30000, 30000
+	front := xllLinearSet{
+		mask: 0x27, channels: []int{2, 0, 1, 3}, bits: 18, storage: 24, entropy: 18,
+		hierarchical: true, lsbs: []xllVectorLSB{{width: 2}, {width: 2}, {width: 2}, {width: 2}},
+	}
+	surround := xllLinearSet{
+		mask: 0x18, channels: []int{4, 5}, bits: 18, storage: 24, entropy: 18,
+		hierarchical: true, downmixApplied: true, lsbs: []xllVectorLSB{{width: 2}, {width: 2}},
+		downmix: []int{0x1d9, 0, 0, 0x1d9, 0x1d9, 0, 0x1d9, 0, 0, 0x1d9, 0, 0},
+	}
+	packet := xllLinearVector(source, []xllLinearSet{front, surround}, 0)
+	decoder, err := dts.NewDecoder(packet)
+	if err != nil {
+		t.Fatal(err)
+	}
+	block, err := decoder.Decode(packet)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, want := range []int32{1<<23 - 1, -1 << 23} {
+		if got := block.Int32[0][i]; got != want {
+			t.Errorf("front left sample %d = %d, want %d", i, got, want)
+		}
+	}
+}
+
 func TestXLLPrimaryCompatibilityMatrixPreservesFullPCM(t *testing.T) {
 	var source [6][]int32
 	for ch := range source {

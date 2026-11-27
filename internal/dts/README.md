@@ -52,9 +52,10 @@ require additional implementation.
 
 The parser handles big-endian 16-bit Core packing and an ExSS with one
 active presentation and one directly mapped asset in substream zero.
-The XLL access unit must start at the asset's declared XLL location and
-fit within that packet. Asset remaps, replacement channel sets, and
-cross-packet smoothing require additional parsing.
+The decoder uses the declared XLL sync offset and initial delay to assemble
+frames across packets. It emits Core audio or silence during the initial
+delay and requires the initial XLL channel headers to determine the output
+format. Asset remaps and replacement channel sets require additional parsing.
 For DTS:X carriers with the observed standard trailer marker, the validated
 NAVI extent bounds the compatible channel-based bed. The decoder ignores the
 separate trailer and does not render its spatial audio.
