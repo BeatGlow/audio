@@ -29,8 +29,12 @@ I/O. For plain sources and sinks, the caller must unblock any pending I/O.
 - `pcm.NewRawSource`, `pcm.NewRawReadSeeker`, and `pcm.NewRawSink` handle
   interleaved raw PCM.
 - `synth.NewTone` generates mono PCM and supports phase-aligned time seeks.
+  `synth.Sine[T]` creates voices that can start, change pitch, and stop on
+  scheduled output frames.
 - `codec.OpenBlocks` pulls native decoder blocks. `pcm.SourceFromDecoder` bridges
   them to a typed source at the decoded rate and channel layout.
+- `driver.OpenPlayback` opens a float32 sink on the default output using
+  CoreAudio on macOS or ALSA on Linux AMD64 and ARM64.
 - On Linux, `alsa.OpenPlayback[int16]` and `alsa.OpenPlayback[float32]` open typed
   playback streams. Build the sources with the opened sink's negotiated format.
   Use `alsa.Card.Devices` to discover devices.
