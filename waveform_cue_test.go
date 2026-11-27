@@ -51,6 +51,49 @@ FILE "audio/side two.FLAC" WAVE
 	}
 }
 
+func TestWaveFormsCUESwitchesFLACBetweenPregapAndTrackStart(t *testing.T) {
+	library := fstest.MapFS{
+		"disc.cue": {Data: []byte(`FILE "one.flac" WAVE
+  TRACK 01 AUDIO
+    INDEX 01 00:00:00
+  TRACK 02 AUDIO
+    INDEX 00 00:00:01
+FILE "two.flac" WAVE
+    INDEX 01 00:00:01
+`)},
+		"one.flac": {Data: cueTestFLAC(t, []int32{4096, 8192})},
+		"two.flac": {Data: cueTestFLAC(t, []int32{30000, 16384, 20000, 24576})},
+	}
+	waveforms, err := audio.WaveFormsCUE(t.Context(), library, "disc.cue")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, want := range [][2]float32{{0.125, 0.25}, {0.5, 0.75}} {
+		points := waveforms[i+1]
+		if len(points) != audio.WaveformPoints {
+			t.Fatalf("track %d returned %d waveform points", i+1, len(points))
+		}
+		first, last := points[0], points[len(points)-1]
+		if first != [2]float32{want[0], want[0]} || last != [2]float32{want[1], want[1]} {
+			t.Fatalf("track %d has endpoint peaks %v and %v, want %v", i+1, first, last, want)
+		}
+	}
+}
+
+func TestWaveFormCUEOpensUTF8FLACNameFromWindows1252Sheet(t *testing.T) {
+	library := fstest.MapFS{
+		"disc.cue":           {Data: []byte("FILE \"artist\x92s disc.flac\" WAVE\n  TRACK 01 AUDIO\n    INDEX 01 00:00:00\n")},
+		"artist’s disc.flac": {Data: cueTestFLAC(t, []int32{4096, 8192})},
+	}
+	points, err := audio.WaveFormCUE(t.Context(), library, "disc.cue", 1)
+	if err != nil || len(points) != audio.WaveformPoints {
+		t.Fatalf("legacy sheet returned %d points: %v", len(points), err)
+	}
+	if points[0] != [2]float32{0.125, 0.125} || points[len(points)-1] != [2]float32{0.25, 0.25} {
+		t.Fatalf("legacy sheet measured the wrong samples: got %v through %v", points[0], points[len(points)-1])
+	}
+}
+
 func TestWaveFormCUERejectsMissingOrOutOfOrderTrackBounds(t *testing.T) {
 	library := fstest.MapFS{
 		"bad.cue": {Data: []byte(`FILE "side.flac" WAVE

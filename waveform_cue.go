@@ -10,6 +10,7 @@ import (
 	"path"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/BeatGlow/audio/codec/flac"
 )
@@ -165,7 +166,11 @@ func readCUE(ctx context.Context, source io.Reader) ([]cueTrack, error) {
 				return nil, invalid()
 			}
 			fileID++
-			current = nil
+			// A pregap can be indexed in the previous file. Preserve its
+			// pending track until INDEX 01 assigns the actual source.
+			if current != nil && current.start >= 0 {
+				current = nil
+			}
 		case "TRACK":
 			if name == "" || len(fields) != 3 {
 				return nil, invalid()
@@ -175,7 +180,7 @@ func readCUE(ctx context.Context, source io.Reader) ([]cueTrack, error) {
 				return nil, invalid()
 			}
 			seen[number] = true
-			tracks = append(tracks, cueTrack{name, fileID, number, strings.EqualFold(fields[2], "AUDIO"), -1})
+			tracks = append(tracks, cueTrack{number: number, audio: strings.EqualFold(fields[2], "AUDIO"), start: -1})
 			current = &tracks[len(tracks)-1]
 		case "INDEX":
 			if len(fields) < 2 || current == nil {
@@ -187,6 +192,7 @@ func readCUE(ctx context.Context, source io.Reader) ([]cueTrack, error) {
 			if len(fields) != 3 || current.start >= 0 {
 				return nil, invalid()
 			}
+			current.name, current.fileID = name, fileID
 			current.start = cueSector(fields[2])
 			if current.start < 0 {
 				return nil, invalid()
@@ -236,6 +242,34 @@ func cueSector(value string) int64 {
 	return int64((minutes*60+seconds)*75 + frames)
 }
 
+// cueReferenceName accepts UTF-8 and the Windows-1252 filenames used by
+// older CUE writers. Only bytes 0x80–0x9f differ from their Unicode values.
+// See https://www.unicode.org/Public/MAPPINGS/VENDORS/MICSFT/WINDOWS/CP1252.TXT.
+func cueReferenceName(name string) string {
+	if utf8.ValidString(name) {
+		return name
+	}
+	windows1252 := [...]rune{
+		0x20ac, 0, 0x201a, 0x0192, 0x201e, 0x2026, 0x2020, 0x2021,
+		0x02c6, 0x2030, 0x0160, 0x2039, 0x0152, 0, 0x017d, 0,
+		0, 0x2018, 0x2019, 0x201c, 0x201d, 0x2022, 0x2013, 0x2014,
+		0x02dc, 0x2122, 0x0161, 0x203a, 0x0153, 0, 0x017e, 0x0178,
+	}
+	var decoded strings.Builder
+	decoded.Grow(len(name))
+	for i := range len(name) {
+		symbol := rune(name[i])
+		if symbol >= 0x80 && symbol <= 0x9f {
+			symbol = windows1252[symbol-0x80]
+			if symbol == 0 {
+				return name
+			}
+		}
+		decoded.WriteRune(symbol)
+	}
+	return decoded.String()
+}
+
 type cueWaveformFile struct {
 	input     fs.File
 	cursor    waveformCursor
@@ -245,7 +279,7 @@ type cueWaveformFile struct {
 }
 
 func openCUEWaveform(ctx context.Context, library fs.FS, sheetPath, fileName string) (*cueWaveformFile, error) {
-	name := strings.ReplaceAll(fileName, "\\", "/")
+	name := strings.ReplaceAll(cueReferenceName(fileName), "\\", "/")
 	filePath := path.Join(path.Dir(sheetPath), name)
 	if path.IsAbs(name) || strings.Contains(name, ":") || !fs.ValidPath(filePath) || !strings.EqualFold(path.Ext(name), ".flac") {
 		return nil, fmt.Errorf("%w: invalid FLAC path %q", ErrCUETrack, fileName)
