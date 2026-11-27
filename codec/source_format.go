@@ -47,9 +47,10 @@ const (
 )
 
 type audioFileHeader struct {
-	kind   audioFileFormat
-	format SourceFormat
-	offset int64 // Audio frame offset for ADTS with a leading tag.
+	kind        audioFileFormat
+	format      SourceFormat
+	offset      int64 // Audio frame offset for ADTS with a leading tag.
+	trackOffset int64 // Selected MP4 track box offset, when known.
 }
 
 // ReadSourceFormat reads audio headers without decoding samples or closing r.
@@ -163,8 +164,8 @@ func detectAudioFile(file io.ReaderAt, size int64) (audioFileHeader, error) {
 		// The metadata probe scans a bounded run of boxes. The decoder
 		// checks the actual track codec, including in fragmented files.
 		kind = audioFileMP4
-		if format := inspectMP4Audio(file, size); format.Codec != "" {
-			return audioFileHeader{kind: kind, format: format}, nil
+		if format, trackOffset := inspectMP4Audio(file, size); format.Codec != "" {
+			return audioFileHeader{kind: kind, format: format, trackOffset: trackOffset}, nil
 		}
 	}
 	offset := int64(0)

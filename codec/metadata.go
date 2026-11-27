@@ -26,7 +26,9 @@ type SourceTag struct {
 	Qualifier string
 	Values    []string
 	Language  string
-	Scope     TagScope
+	// Locale is the native locale indicator when the format stores one.
+	Locale uint32
+	Scope  TagScope
 }
 
 // ArtworkRole identifies how the source classified an image.
@@ -147,6 +149,7 @@ func (m Metadata) SourceTags() []SourceTag {
 		tags[i] = SourceTag{
 			Namespace: entry.Namespace, Name: entry.Name, Qualifier: entry.Qualifier,
 			Values: slices.Clone(entry.Values), Language: entry.Language, Scope: publicTagScope(entry.Scope),
+			Locale: entry.Locale,
 		}
 	}
 	return tags

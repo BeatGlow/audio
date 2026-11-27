@@ -52,7 +52,9 @@ provides a float32 callback.
 changing the file position or decoding PCM. MP3 reads leading ID3v2 tags.
 FLAC reads Vorbis comments and picture blocks. WAVE reads RIFF INFO and
 embedded ID3, and AIFF reads native text and embedded ID3. Both chunk-based
-readers can report tags after the audio data. Use the shared `audio/tag`
+readers can report tags after the audio data. AAC and ALAC share the MP4
+reader for file and selected-track metadata, including iTunes and keyed
+QuickTime tags and embedded covers. Use the shared `audio/tag`
 keys for normalized lookups, or `SourceTags` for the original field names
 and values. `Artwork.Open` reads the original encoded image. Keep the input
 open for any file artwork readers.

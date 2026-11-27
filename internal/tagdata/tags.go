@@ -25,6 +25,7 @@ type SourceTag struct {
 	Qualifier string
 	Values    []string
 	Language  string
+	Locale    uint32
 	Scope     Scope
 }
 

@@ -9,6 +9,7 @@ import (
 	"github.com/BeatGlow/audio/codec/wave"
 	"github.com/BeatGlow/audio/internal/aiff"
 	flacformat "github.com/BeatGlow/audio/internal/flac"
+	"github.com/BeatGlow/audio/internal/m4a/box"
 	"github.com/BeatGlow/audio/internal/tagdata"
 )
 
@@ -43,6 +44,8 @@ func ReadMetadata(ctx context.Context, src io.ReaderAt, size int64) (Metadata, e
 				result, err = wave.ReadTags(source, size)
 			case audioFileAIFF, audioFileAIFC:
 				result, err = aiff.ReadTags(source, size)
+			case audioFileMP4:
+				result, err = box.ReadTags(source, size, header.trackOffset)
 			case audioFileUnknown:
 				err = ErrUnsupportedFormat
 			}
