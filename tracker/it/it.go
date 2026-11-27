@@ -60,7 +60,7 @@ func Load(r io.Reader) (*Module, error) {
 	return Parse(data)
 }
 
-// Parse validates IT sample-mode orders, packed patterns and uncompressed PCM.
+// Parse validates IT sample-mode orders, packed patterns and PCM.
 func Parse(data []byte) (*Module, error) {
 	if len(data) > module.MaxFileSize {
 		return nil, errors.New("IT file exceeds 256 MiB")
@@ -149,8 +149,8 @@ func readSample(data []byte, offset int64, budget *int64) (Sample, error) {
 		return Sample{}, errors.New("invalid sample signature")
 	}
 	s := Sample{
-		Name: module.Name(h[20:46]), Filename: module.Name(h[4:16]), GlobalVolume: h[16], Flags: h[17],
-		Volume: h[18], Convert: h[46], Pan: h[47], Length: module.U32(h[48:]),
+		Name: module.Name(h[20:46]), Filename: module.Name(h[4:16]), GlobalVolume: h[17], Flags: h[18],
+		Volume: h[19], Convert: h[46], Pan: h[47], Length: module.U32(h[48:]),
 		LoopStart: module.U32(h[52:]), LoopEnd: module.U32(h[56:]), C5Speed: module.U32(h[60:]),
 		SustainStart: module.U32(h[64:]), SustainEnd: module.U32(h[68:]), DataOffset: module.U32(h[72:]),
 		VibratoSpeed: h[76], VibratoDepth: h[77], VibratoRate: h[78], VibratoType: h[79],
@@ -161,8 +161,8 @@ func readSample(data []byte, offset int64, budget *int64) (Sample, error) {
 	if s.Flags&1 == 0 || s.Length == 0 {
 		return s, nil
 	}
-	if s.Flags&8 != 0 || s.Convert&^7 != 0 {
-		return s, errors.New("sample encoding is outside the uncompressed IT PCM profile")
+	if s.Convert&^7 != 0 {
+		return s, errors.New("unsupported IT PCM sample conversion flags")
 	}
 	if s.C5Speed == 0 || s.DataOffset == 0 {
 		return s, errors.New("invalid PCM rate or offset")
@@ -180,7 +180,11 @@ func readSample(data []byte, offset int64, budget *int64) (Sample, error) {
 	if err := module.ReservePCM(budget, s.Length*int64(planes)); err != nil {
 		return s, err
 	}
-	s.PCM, err = module.PCM(data, s.DataOffset, s.Length, planes, width, s.Convert&1 != 0, s.Convert&4 != 0, s.Convert&2 != 0)
+	if s.Flags&8 != 0 {
+		s.PCM, err = compressedPCM(data, s.DataOffset, s.Length, planes, width, s.Convert&1 != 0, s.Convert&4 != 0)
+	} else {
+		s.PCM, err = module.PCM(data, s.DataOffset, s.Length, planes, width, s.Convert&1 != 0, s.Convert&4 != 0, s.Convert&2 != 0)
+	}
 	return s, err
 }
 
@@ -273,9 +277,12 @@ func readPattern(data []byte, offset int64) (Pattern, error) {
 func (c Cell) has(field uint8) bool { return c.Mask&(field|field<<4) != 0 }
 
 type channelState struct {
-	selected uint8
-	volume   uint8
-	pan      float64
+	selected, sampleVolume                          uint8
+	volume                                          int
+	pan                                             float64
+	period, target                                  float64
+	activeRate                                      int64
+	pitch, porta, offset, volumeSlide, columnVolume uint8
 }
 
 // Replay implements the IT PCM sample-mode profile.
@@ -313,11 +320,9 @@ func NewReplay[T audio.Sample](m *Module) (*Replay[T], tracker.ReplayConfig[T], 
 		if err != nil {
 			return nil, config, fmt.Errorf("IT sample %d: %w", i+1, err)
 		}
-		var envelope synth.Envelope
-		if sustain != nil {
-			// Let a released voice leave its sustain loop and play the remaining PCM.
-			envelope = synth.PointEnvelope{Points: []synth.EnvelopePoint{{Value: 1}}}
-		}
+		// Key-off leaves the sustain loop without stopping sample-mode PCM.
+		// A normal loop continues until a cut, a new note, or the song ends.
+		envelope := synth.PointEnvelope{Points: []synth.EnvelopePoint{{Value: 1}}}
 		voice, err := module.Instrument[T](sample.PCM, int(sample.C5Speed), loop, sustain, envelope)
 		if err != nil {
 			return nil, config, fmt.Errorf("IT sample %d: %w", i+1, err)
@@ -338,18 +343,21 @@ func (r *Replay[T]) Reset() error {
 	return nil
 }
 
-// StepTick applies IT sample-mode notes, direct volume, pan and timing.
+// StepTick applies IT sample-mode row commands and later-tick slides.
 func (r *Replay[T]) StepTick(ctx *tracker.TickContext) error {
 	pos := ctx.Position()
-	if pos.Tick != 0 {
-		return nil
-	}
 	pattern := r.module.Orders[r.orders[pos.Order]]
 	for ch, cell := range r.module.Patterns[pattern][pos.Row] {
 		if cell.Mask == 0 || r.module.ChannelPan[ch]&128 != 0 {
 			continue
 		}
-		if err := r.playCell(ctx, ch, cell); err != nil {
+		var err error
+		if pos.Tick == 0 {
+			err = r.playCell(ctx, ch, cell)
+		} else {
+			err = r.slide(ctx, ch, cell)
+		}
+		if err != nil {
 			return fmt.Errorf("IT pattern %d row %d channel %d: %w", pattern, pos.Row, ch, err)
 		}
 	}
@@ -359,18 +367,21 @@ func (r *Replay[T]) StepTick(ctx *tracker.TickContext) error {
 func (r *Replay[T]) playCell(ctx *tracker.TickContext, index int, cell Cell) error {
 	ch := tracker.ChannelID(index)
 	state := &r.channels[index]
+	noteOn := cell.has(1) && cell.Note < 120
+	volumeCommand, volumeParam := cell.volumeEffect()
+	tonePorta := cell.has(8) && cell.Command == 7 || volumeCommand == 7
 	instrumentChange := cell.has(2) && cell.Instrument != 0
-	if instrumentChange {
+	if instrumentChange && (!tonePorta || state.period == 0) {
 		state.selected = cell.Instrument
 	}
 	var sample *Sample
 	if state.selected != 0 && int(state.selected) <= len(r.module.Samples) {
 		sample = &r.module.Samples[state.selected-1]
 	}
-	noteOn := cell.has(1) && cell.Note < 120
 	gainChange, panChange := instrumentChange, false
-	if sample != nil && (instrumentChange || noteOn) {
-		state.volume = sample.Volume
+	if sample != nil && (instrumentChange || noteOn && !tonePorta) {
+		state.volume = int(sample.Volume)
+		state.sampleVolume = sample.GlobalVolume
 		if sample.Pan&128 != 0 {
 			state.pan = float64(sample.Pan&127)/32 - 1
 			panChange = true
@@ -379,61 +390,215 @@ func (r *Replay[T]) playCell(ctx *tracker.TickContext, index int, cell Cell) err
 	if cell.has(4) {
 		switch {
 		case cell.Volume <= 64:
-			state.volume, gainChange = cell.Volume, true
+			state.volume, gainChange = int(cell.Volume), true
 		case cell.Volume >= 128 && cell.Volume <= 192:
 			state.pan, panChange = float64(int(cell.Volume)-160)/32, true
+		case volumeCommand == 4:
+			module.Remember(&state.columnVolume, volumeParam)
+		case volumeCommand != 0:
+			r.rememberPitch(state, volumeCommand, volumeParam)
 		default:
 			return fmt.Errorf("unsupported volume-column command %02X", cell.Volume)
 		}
 	}
 	if cell.has(8) {
-		switch cell.Command {
-		case 0:
-		case 1:
-			if cell.Param != 0 {
-				if err := ctx.SetSpeed(int(cell.Param)); err != nil {
-					return err
-				}
-			}
-		case 20:
-			if cell.Param < 32 {
-				return fmt.Errorf("unsupported tempo command T%02X", cell.Param)
-			}
-			if err := ctx.SetTickDuration(2.5 / float64(cell.Param)); err != nil {
-				return err
-			}
-		default:
-			return fmt.Errorf("unsupported command %02X %02X", cell.Command, cell.Param)
+		if err := r.rowEffect(ctx, state, cell); err != nil {
+			return err
 		}
 	}
 	if cell.has(1) {
-		switch cell.Note {
-		case 254:
+		switch {
+		case cell.Note == 254:
+			state.period = 0
 			return module.Emit(ctx, ch, synth.CutAt(ctx.Frame()))
-		case 255:
+		case cell.Note == 255:
 			return module.Emit(ctx, ch, synth.ReleaseAt(ctx.Frame()))
-		default:
-			if !noteOn {
-				return fmt.Errorf("unsupported special note %02X", cell.Note)
-			}
+		case !noteOn:
+			return fmt.Errorf("unsupported special note %02X", cell.Note)
 		}
 	}
 	pan := state.pan * float64(r.module.Separation) / 128
-	if panChange && !noteOn {
+	if r.module.Flags&1 == 0 {
+		pan = 0
+	}
+	if noteOn && tonePorta && state.period != 0 {
+		state.target = r.notePeriod(cell.Note, state.activeRate)
+	} else if noteOn {
+		if sample == nil || sample.PCM.Samples() == 0 {
+			state.period = 0
+			return module.Emit(ctx, ch, synth.CutAt(ctx.Frame()))
+		}
+		state.activeRate = sample.C5Speed
+		state.period = r.notePeriod(cell.Note, sample.C5Speed)
+		var offset int64
+		if cell.has(8) && cell.Command == 15 {
+			offset = int64(state.offset) * 256
+		}
+		if offset >= int64(sample.PCM.Samples()) {
+			return module.Emit(ctx, ch, synth.CutAt(ctx.Frame()))
+		}
+		return module.TriggerAtOffset(ctx, ch, tracker.InstrumentID(state.selected),
+			r.sourceRate(state.period), r.gain(index), pan, offset)
+	}
+	if panChange {
 		if err := module.Emit(ctx, ch, synth.SetPanAt(ctx.Frame(), pan)); err != nil {
 			return err
 		}
 	}
-	if sample == nil || sample.PCM.Samples() == 0 {
-		return nil
-	}
-	gain := float64(state.volume) * float64(sample.GlobalVolume) * float64(r.module.ChannelVolume[index]) * float64(r.module.GlobalVolume) / (64 * 64 * 64 * 128)
-	if noteOn {
-		hz := float64(sample.C5Speed) * math.Exp2(float64(int(cell.Note)-60)/12)
-		return module.Trigger(ctx, ch, tracker.InstrumentID(state.selected), hz, gain, pan)
-	}
 	if gainChange {
-		return module.Emit(ctx, ch, synth.SetGainAt(ctx.Frame(), gain))
+		return module.Emit(ctx, ch, synth.SetGainAt(ctx.Frame(), r.gain(index)))
 	}
 	return nil
+}
+
+func (r *Replay[T]) rowEffect(ctx *tracker.TickContext, state *channelState, cell Cell) error {
+	switch cell.Command {
+	case 0:
+	case 1:
+		if cell.Param != 0 {
+			return ctx.SetSpeed(int(cell.Param))
+		}
+	case 2:
+		order, ok := module.ResolveOrder(r.orders, int(cell.Param))
+		if !ok {
+			ctx.EndSong()
+			return nil
+		}
+		return ctx.JumpOrder(order)
+	case 3:
+		if cell.Param >= 200 {
+			return ctx.BreakPattern(0)
+		}
+		return ctx.BreakPattern(int(cell.Param))
+	case 4:
+		module.Remember(&state.volumeSlide, cell.Param)
+		up, down := state.volumeSlide>>4, state.volumeSlide&15
+		if up == 15 && down > 0 && down < 15 || down == 15 && up > 0 && up < 15 {
+			return fmt.Errorf("unsupported fine volume slide D%02X", state.volumeSlide)
+		}
+	case 5, 6:
+		r.rememberPitch(state, cell.Command, cell.Param)
+		if state.pitch >= 0xe0 {
+			return fmt.Errorf("unsupported fine pitch slide %c%02X", 'A'+cell.Command-1, state.pitch)
+		}
+	case 7:
+		r.rememberPitch(state, cell.Command, cell.Param)
+	case 15:
+		module.Remember(&state.offset, cell.Param)
+	case 20:
+		if cell.Param < 32 {
+			return fmt.Errorf("unsupported tempo command T%02X", cell.Param)
+		}
+		return ctx.SetTickDuration(2.5 / float64(cell.Param))
+	default:
+		return fmt.Errorf("unsupported command %02X %02X", cell.Command, cell.Param)
+	}
+	return nil
+}
+
+func (r *Replay[T]) rememberPitch(state *channelState, command, param uint8) {
+	if command == 7 && r.module.Flags&32 != 0 {
+		module.Remember(&state.porta, param)
+	} else {
+		module.Remember(&state.pitch, param)
+	}
+}
+
+func (c Cell) volumeEffect() (command, param uint8) {
+	if !c.has(4) {
+		return 0, 0
+	}
+	switch v := c.Volume; {
+	case v >= 85 && v <= 94:
+		return 4, v - 85
+	case v >= 95 && v <= 104:
+		return 4, v - 95
+	case v >= 105 && v <= 114:
+		return 5, (v - 105) * 4
+	case v >= 115 && v <= 124:
+		return 6, (v - 115) * 4
+	case v >= 193 && v <= 202:
+		speeds := [10]uint8{0, 1, 4, 8, 16, 32, 64, 96, 128, 255}
+		return 7, speeds[v-193]
+	default:
+		return 0, 0
+	}
+}
+
+func (r *Replay[T]) slide(ctx *tracker.TickContext, index int, cell Cell) error {
+	state := &r.channels[index]
+	ch := tracker.ChannelID(index)
+	volume, period := state.volume, state.period
+	column, _ := cell.volumeEffect()
+	if column == 4 {
+		delta := int(state.columnVolume)
+		if cell.Volume >= 95 {
+			delta = -delta
+		}
+		state.volume = max(0, min(64, state.volume+delta))
+	} else {
+		r.slidePitch(state, column)
+	}
+	if cell.has(8) {
+		if cell.Command == 4 {
+			up, down := int(state.volumeSlide>>4), int(state.volumeSlide&15)
+			if up == 0 || down == 0 {
+				state.volume = max(0, min(64, state.volume+up-down))
+			}
+		} else {
+			r.slidePitch(state, cell.Command)
+		}
+	}
+	if volume != state.volume {
+		if err := module.Emit(ctx, ch, synth.SetGainAt(ctx.Frame(), r.gain(index))); err != nil {
+			return err
+		}
+	}
+	if period != state.period {
+		return module.SetSourceRate(ctx, ch, r.sourceRate(state.period))
+	}
+	return nil
+}
+
+func (r *Replay[T]) slidePitch(state *channelState, command uint8) {
+	if state.period == 0 {
+		return
+	}
+	switch command {
+	case 5:
+		state.period += float64(state.pitch) * 4
+	case 6:
+		state.period = max(1, state.period-float64(state.pitch)*4)
+	case 7:
+		if state.target != 0 {
+			param := state.pitch
+			if r.module.Flags&32 != 0 {
+				param = state.porta
+			}
+			state.period = module.ApproachPeriod(state.period, state.target, float64(param)*4)
+		}
+	}
+}
+
+const periodClock = 1712 * 8363
+
+func (r *Replay[T]) notePeriod(note uint8, sourceRate int64) float64 {
+	semitones := float64(int(note) - 60)
+	if r.module.Flags&8 != 0 {
+		return max(1, 4608-semitones*64-768*math.Log2(float64(sourceRate)/8363))
+	}
+	return periodClock / (float64(sourceRate) * math.Exp2(semitones/12))
+}
+
+func (r *Replay[T]) sourceRate(period float64) float64 {
+	if r.module.Flags&8 != 0 {
+		return 8363 * math.Exp2((4608-period)/768)
+	}
+	return periodClock / period
+}
+
+func (r *Replay[T]) gain(index int) float64 {
+	state := &r.channels[index]
+	return float64(state.volume) * float64(state.sampleVolume) * float64(r.module.ChannelVolume[index]) *
+		float64(r.module.GlobalVolume) / (64 * 64 * 64 * 128)
 }

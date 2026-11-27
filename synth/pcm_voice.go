@@ -24,6 +24,7 @@ type pcmVoice[T audio.Sample] struct {
 
 	active, held, reverse bool
 	cursor, step          float64
+	firstEnd              int64
 	gain, pan             float64
 	fade                  voiceFade
 }
@@ -58,6 +59,10 @@ func (v *pcmVoice[T]) Schedule(event VoiceEvent) error {
 	case Trigger:
 		if !v.validOffset(c.OffsetSourceFrame) || !inRange(c.Gain, 0, 1) || !positiveFinite(v.pitchStep(c.Pitch)) {
 			return errors.New("invalid PCM trigger offset, gain, or pitch")
+		}
+	case PCMFirstPass:
+		if c.EndSourceFrame <= 0 || c.EndSourceFrame > int64(len(v.samples[0])) {
+			return errors.New("PCM first pass end is outside the clip")
 		}
 	case Retrigger:
 		if !v.validOffset(c.OffsetSourceFrame) {
@@ -139,10 +144,16 @@ func (v *pcmVoice[T]) apply(control Control) {
 	case Trigger:
 		v.cursor, v.step, v.gain = float64(c.OffsetSourceFrame), v.pitchStep(c.Pitch), c.Gain
 		v.fade = voiceFade{}
+		v.firstEnd = 0
 		v.noteOn()
+	case PCMFirstPass:
+		if float64(c.EndSourceFrame) > v.cursor {
+			v.firstEnd = c.EndSourceFrame
+		}
 	case Retrigger:
 		if v.active {
 			v.cursor, v.reverse, v.active = float64(c.OffsetSourceFrame), false, true
+			v.firstEnd = 0
 			if c.ResetEnvelope {
 				v.noteOn()
 			}
@@ -247,12 +258,16 @@ func (v *pcmVoice[T]) encode(value float64) T {
 	return T(value)
 }
 
-func (v *pcmVoice[T]) currentLoop() *SampleLoop {
-	loop := v.loop
+func (v *pcmVoice[T]) configuredLoop() *SampleLoop {
 	if v.held && v.sustain != nil {
-		loop = v.sustain
+		return v.sustain
 	}
-	if loop == nil || v.cursor >= float64(loop.EndFrame) {
+	return v.loop
+}
+
+func (v *pcmVoice[T]) currentLoop() *SampleLoop {
+	loop := v.configuredLoop()
+	if v.firstEnd != 0 || loop == nil || v.cursor >= float64(loop.EndFrame) {
 		return nil
 	}
 	return loop
@@ -261,7 +276,12 @@ func (v *pcmVoice[T]) currentLoop() *SampleLoop {
 func (v *pcmVoice[T]) interpolate(loop *SampleLoop) (left, right float64) {
 	i := int(v.cursor)
 	next := min(i+1, len(v.samples[0])-1)
-	if loop != nil && loop.Mode == LoopForward && int64(i+1) == loop.EndFrame {
+	if v.firstEnd != 0 && int64(i+1) == v.firstEnd {
+		next = i
+		if loop := v.configuredLoop(); loop != nil {
+			next = int(loop.StartFrame)
+		}
+	} else if loop != nil && loop.Mode == LoopForward && int64(i+1) == loop.EndFrame {
 		next = int(loop.StartFrame)
 	}
 	fraction := v.cursor - float64(i)
@@ -276,6 +296,21 @@ func (v *pcmVoice[T]) interpolate(loop *SampleLoop) (left, right float64) {
 
 func (v *pcmVoice[T]) advance(step float64, loop *SampleLoop) {
 	next := v.cursor + step
+	if v.firstEnd != 0 {
+		if next < float64(v.firstEnd) {
+			v.cursor = next
+			return
+		}
+		step = next - float64(v.firstEnd)
+		v.firstEnd = 0
+		loop = v.configuredLoop()
+		if loop == nil {
+			v.active = false
+			return
+		}
+		v.cursor = float64(loop.StartFrame)
+		next = v.cursor + step
+	}
 	if loop == nil || next < float64(loop.StartFrame) {
 		v.cursor = next
 		v.active = next < float64(len(v.samples[0]))

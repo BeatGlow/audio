@@ -57,6 +57,26 @@ func (s *Sum[T]) Add(src [][]T, frames int) {
 	}
 }
 
+// Scale attenuates the first frames of each accumulated plane before clipping.
+// The caller provides a gain between zero and one.
+func (s *Sum[T]) Scale(gain float64, frames int) {
+	if s.floats != nil {
+		for start := 0; start < len(s.floats); start += s.frames {
+			plane := s.floats[start : start+frames]
+			for i := range plane {
+				plane[i] *= gain
+			}
+		}
+		return
+	}
+	for start := 0; start < len(s.ints); start += s.frames {
+		plane := s.ints[start : start+frames]
+		for i := range plane {
+			plane[i] = int64(math.Round(float64(plane[i]) * gain))
+		}
+	}
+}
+
 // Render clips the accumulated block into the first frames of dst.
 func (s *Sum[T]) Render(dst [][]T, frames int) {
 	if s.floats != nil {

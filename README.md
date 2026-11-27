@@ -36,7 +36,9 @@ I/O. For plain sources and sinks, the caller must unblock any pending I/O.
 - `synth.NewSequencer` plays overlapping tracks of notes and rests for a
   fixed duration. Give the score enough time for any release tails.
 - `tracker.NewReplayPlayer` plays a tick-based replay with scheduled synth
-  voices, tempo changes, and order and row transitions.
+  voices, tempo changes, and order and row transitions. Its player implements
+  `audio.Source[T]`, `audio.TimeSeeker`, and `audio.BlockSizeHint`. Forward seeks
+  advance the current replay. Backward seeks rebuild replay state from the start.
 - `tracker/mod`, `tracker/xm`, `tracker/s3m`, and `tracker/it` load native
   tracker modules and build typed PCM replays. See the
   [module replay demo](internal/test/tracker/module-replay/README.md) for

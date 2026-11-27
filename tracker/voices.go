@@ -144,7 +144,9 @@ func (p *Player[T]) cutAll() error {
 }
 
 func (p *Player[T]) renderBlock(dst audio.Buffer[T], start, frames int) error {
-	p.mix.Reset()
+	if dst != nil {
+		p.mix.Reset()
+	}
 	for i, slot := range p.slots {
 		if slot.voice == nil {
 			continue
@@ -154,13 +156,21 @@ func (p *Player[T]) renderBlock(dst audio.Buffer[T], start, frames int) error {
 		if err != nil && !eof {
 			return fmt.Errorf("read tracker voice %d: %w", slot.id, err)
 		}
-		p.mix.Add(p.input, n)
+		if dst != nil {
+			p.mix.Add(p.input, n)
+		}
 		if eof || !slot.voice.Active() {
 			p.retire(i)
 		}
 	}
+	if dst == nil {
+		return nil
+	}
 	for ch, plane := range dst {
 		p.writeView[ch] = plane[start : start+frames : start+frames]
+	}
+	if gain := p.config.MixGain; gain != 0 && gain < 1 {
+		p.mix.Scale(gain, frames)
 	}
 	p.mix.Render(p.writeView, frames)
 	return nil

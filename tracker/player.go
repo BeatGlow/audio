@@ -7,8 +7,10 @@ import (
 	"maps"
 	"math"
 	"slices"
+	"time"
 
 	"github.com/BeatGlow/audio"
+	"github.com/BeatGlow/audio/internal/pcmformat"
 	"github.com/BeatGlow/audio/internal/pcmmix"
 	"github.com/BeatGlow/audio/synth"
 )
@@ -16,7 +18,7 @@ import (
 const mixBlockFrames = 256
 
 // Player renders a replay in its negotiated PCM format. Its caller serializes
-// reads and Restart.
+// reads, seeks, and restarts.
 type Player[T audio.Sample] struct {
 	format      audio.PCMFormat
 	replay      Replay
@@ -54,6 +56,9 @@ func NewReplayPlayer[T audio.Sample](
 	if config.Channels <= 0 || uint64(config.Channels) > uint64(math.MaxUint32)+1 ||
 		config.VoiceLimit <= 0 || uint64(config.VoiceLimit) > math.MaxUint32 || config.RepeatCount < 0 {
 		return nil, errors.New("invalid tracker channel, voice, or repeat count")
+	}
+	if !(config.MixGain >= 0 && config.MixGain <= 1) {
+		return nil, errors.New("tracker mix gain must be between zero and one")
 	}
 	for _, rows := range config.OrderRows {
 		if rows <= 0 {
@@ -98,6 +103,41 @@ func NewReplayPlayer[T audio.Sample](
 // PCMFormat returns the format used for the player's entire lifetime.
 func (p *Player[T]) PCMFormat() audio.PCMFormat { return p.format.Clone() }
 
+// PreferredBlockFrames reports the number of frames in the internal mix block.
+func (p *Player[T]) PreferredBlockFrames() int { return mixBlockFrames }
+
+// SeekTime positions the player at or immediately before at. Forward seeks
+// advance the current replay and voices. Backward seeks replay from the start.
+// Seeking beyond the end returns the actual end time and io.EOF.
+func (p *Player[T]) SeekTime(at time.Duration) (time.Duration, error) {
+	if p.tick.active {
+		return 0, errors.New("cannot seek a tracker player during StepTick")
+	}
+	target, ok := pcmformat.FrameAt(at, p.format.RateHz)
+	if !ok {
+		return 0, errors.New("invalid tracker seek time")
+	}
+	if target < p.frame || p.failure != nil {
+		if err := p.Restart(); err != nil {
+			return p.frameTime(), err
+		}
+	}
+	if target == p.frame {
+		return p.frameTime(), nil
+	}
+	_, err := p.readFrames(nil, target-p.frame)
+	if errors.Is(err, io.EOF) && p.frame == target {
+		err = nil
+	}
+	return p.frameTime(), err
+}
+
+func (p *Player[T]) frameTime() time.Duration {
+	// A seek only advances as far as a valid time.Duration target.
+	at, _ := pcmformat.TimeAtFrame(p.frame, p.format.RateHz)
+	return at
+}
+
 // Position returns the tick containing the next frame to render. At EOF it
 // retains the final rendered tick.
 func (p *Player[T]) Position() Position { return p.position }
@@ -129,22 +169,26 @@ func (p *Player[T]) resetPassTiming() {
 
 // ReadFrames renders whole or partial ticks. The final call can return PCM
 // together with io.EOF. Restart is required to render again after a replay
-// or voice error.
+// or voice error. SeekTime can also reset and replay after an error.
 func (p *Player[T]) ReadFrames(dst audio.Buffer[T]) (int, error) {
 	if p.tick.active {
 		return 0, errors.New("cannot read a tracker player during StepTick")
 	}
+	if p.failure == nil && !p.finished && len(dst) != len(p.format.Layout) {
+		return 0, fmt.Errorf("%w: tracker buffer has wrong channel count", audio.ErrPCMFormat)
+	}
+	n, err := p.readFrames(dst, int64(dst.Samples()))
+	return int(n), err
+}
+
+func (p *Player[T]) readFrames(dst audio.Buffer[T], total int64) (int64, error) {
 	if p.failure != nil {
 		return 0, p.failure
 	}
 	if p.finished {
 		return 0, io.EOF
 	}
-	if len(dst) != len(p.format.Layout) {
-		return 0, fmt.Errorf("%w: tracker buffer has wrong channel count", audio.ErrPCMFormat)
-	}
-	total := dst.Samples()
-	written := 0
+	var written int64
 	for written < total {
 		if p.frame == p.tickEnd {
 			if err := p.beginTick(); err != nil {
@@ -152,13 +196,13 @@ func (p *Player[T]) ReadFrames(dst audio.Buffer[T]) (int, error) {
 				return written, err
 			}
 		}
-		block := int(min(int64(min(total-written, mixBlockFrames)), p.tickEnd-p.frame))
-		if err := p.renderBlock(dst, written, block); err != nil {
+		block := int(min(total-written, mixBlockFrames, p.tickEnd-p.frame))
+		if err := p.renderBlock(dst, int(written), block); err != nil {
 			p.failure = err
 			return written, err
 		}
 		p.frame += int64(block)
-		written += block
+		written += int64(block)
 		if p.frame == p.tickEnd {
 			if err := p.finishTick(); err != nil {
 				p.failure = err

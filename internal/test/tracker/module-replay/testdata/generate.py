@@ -137,7 +137,7 @@ def make_it():
     sample_offset, pattern_offset, wave_offset = 208, 288, 464
     tables = bytes((254, 0, 255)) + u32(sample_offset) + u32(pattern_offset)
     sample = bytearray(80)
-    sample[:20] = b"IMPS" + name(b"REED.RAW", 12) + bytes((64, 0x11, 46, 0))
+    sample[:20] = b"IMPS" + name(b"REED.RAW", 12) + bytes((0, 64, 0x11, 46))
     sample[20:48] = name(b"Impulse reed", 26) + bytes((1, 0))
     sample[48:76] = pack("<7I", LEN, LOOP, LEN, 16726, 0, 0, wave_offset)
     cells = [b"\0"] * 64
@@ -149,7 +149,7 @@ def make_it():
         else:
             cells[index * 4] = bytes((0x81, 0x07, 48+key, 1, pan, 0))
         previous = key
-    cells[60] = bytes((0x81, 1, 255, 0))
+    cells[60] = bytes((0x81, 1, 254, 0))
     packed = b"".join(cells)
     data = (header + tables).ljust(sample_offset, b"\0") + sample
     data = data.ljust(pattern_offset, b"\0") + u16(len(packed)) + u16(64) + bytes(4) + packed

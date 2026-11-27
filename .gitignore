@@ -94,3 +94,15 @@
 !/internal/test/tracker/module-replay/testdata/ode-to-joy.xm
 !/internal/test/tracker/module-replay/testdata/ode-to-joy.s3m
 !/internal/test/tracker/module-replay/testdata/ode-to-joy.it
+
+!/internal/test/tracker/baseline-effects/testdata/k0w-rsnd.mod
+!/internal/test/tracker/baseline-effects/testdata/tgm-tiny_fm.xm
+!/internal/test/tracker/baseline-effects/testdata/rm-hip_-_ohne_titel.s3m
+!/internal/test/tracker/baseline-effects/testdata/dmcjingl.it
+
+!/internal/test/tracker/baseline-effects/reference/render-xmp.c
+!/internal/test/tracker/baseline-effects/reference/render-pt2.c
+!/internal/test/tracker/baseline-effects/reference/testdata/*.csv.gz
+!/internal/test/tracker/baseline-effects/reference/testdata/*.s16le
+!/internal/test/tracker/baseline-effects/EFFECTS.md
+!/internal/test/tracker/baseline-effects/reference/freeze.py

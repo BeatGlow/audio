@@ -104,9 +104,13 @@ func Loop(start, end, frames int64, pingPong bool) (*synth.SampleLoop, error) {
 }
 
 func Trigger(ctx *tracker.TickContext, channel tracker.ChannelID, instrument tracker.InstrumentID, sourceHz, gain, pan float64) error {
+	return TriggerAtOffset(ctx, channel, instrument, sourceHz, gain, pan, 0)
+}
+
+func TriggerAtOffset(ctx *tracker.TickContext, channel tracker.ChannelID, instrument tracker.InstrumentID, sourceHz, gain, pan float64, offset int64) error {
 	voice, err := ctx.StartVoice(channel, instrument, synth.Trigger{
 		Pitch: synth.Pitch{Kind: synth.PitchSampleStep, Value: sourceHz / float64(ctx.RateHz())},
-		Gain:  gain,
+		Gain:  gain, OffsetSourceFrame: offset,
 	}, tracker.CutPrior)
 	if err != nil {
 		return err
@@ -153,4 +157,54 @@ func ReservePCM(remaining *int64, values int64) error {
 	}
 	*remaining -= values
 	return nil
+}
+
+// SetSourceRate changes the sample step without moving the active cursor.
+func SetSourceRate(ctx *tracker.TickContext, channel tracker.ChannelID, sourceHz float64) error {
+	pitch := synth.Pitch{Kind: synth.PitchSampleStep, Value: sourceHz / float64(ctx.RateHz())}
+	return Emit(ctx, channel, synth.SetPitchAt(ctx.Frame(), pitch))
+}
+
+// Approach moves toward target without overshooting.
+func Approach(value, target, amount int) int {
+	if value < target {
+		return min(value+amount, target)
+	}
+	return max(value-amount, target)
+}
+
+// DecimalRow decodes a row number stored as two decimal nibbles.
+func DecimalRow(value uint8) int { return int(value>>4)*10 + int(value&15) }
+
+// SlideVolume applies the MOD/XM regular volume-slide nibbles.
+func SlideVolume(volume int, param uint8) int {
+	if up := int(param >> 4); up != 0 {
+		return min(volume+up, 64)
+	}
+	return max(volume-int(param&15), 0)
+}
+
+// ResolveOrder maps an S3M or IT jump target to the next playable order.
+func ResolveOrder(orders []int, native int) (int, bool) {
+	for i, order := range orders {
+		if order >= native {
+			return i, true
+		}
+	}
+	return 0, false
+}
+
+// Remember updates effect memory for a nonzero parameter.
+func Remember(memory *uint8, param uint8) {
+	if param != 0 {
+		*memory = param
+	}
+}
+
+// ApproachPeriod is Approach for profiles with fractional periods.
+func ApproachPeriod(value, target, amount float64) float64 {
+	if value < target {
+		return min(value+amount, target)
+	}
+	return max(value-amount, target)
 }

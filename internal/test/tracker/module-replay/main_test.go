@@ -76,9 +76,9 @@ func TestNativeModuleData(t *testing.T) {
 		}
 		reused := m.Patterns[0][4][0]
 		if !slices.Equal(m.PlayableOrders, []int{1}) || reused.Mask != 0x34 || reused.Note != 52 ||
-			reused.Instrument != 1 || reused.Volume != 139 || m.Patterns[0][60][0].Note != 255 ||
+			reused.Instrument != 1 || reused.Volume != 139 || m.Patterns[0][60][0].Note != 254 ||
 			m.Samples[0].C5Speed != 16726 || m.Samples[0].LoopEnd != 2048 {
-			t.Fatal("IT native order, packed reuse, key-off or sample metadata changed")
+			t.Fatal("IT native order, packed reuse, note cut or sample metadata changed")
 		}
 	})
 }
@@ -234,7 +234,7 @@ func TestModuleReplayWAVCoverage(t *testing.T) {
 			}
 			boundary := start + note*480*48
 			if i == 0 {
-				boundary = int(math.Round(float64(note*4*6) * 14188 * 48000 / 709378.92))
+				boundary = int(math.Round(float64(note*4*6) * 14188 * 48000 / 709379.0))
 			}
 			if boundary > 0 {
 				jump := max(math.Abs(left[boundary]-left[boundary-1]), math.Abs(right[boundary]-right[boundary-1]))

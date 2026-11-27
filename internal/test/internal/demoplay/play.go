@@ -6,6 +6,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"io"
+	"math"
 	"os"
 
 	"github.com/BeatGlow/audio"
@@ -37,22 +38,22 @@ func Run(ctx context.Context, path string, phrase Phrase) (err error) {
 	if err != nil {
 		return err
 	}
-	if err := render(ctx, voice, device, frames); err != nil {
+	if err := render(ctx, voice, device, frames, blockSize); err != nil {
 		return err
 	}
 	return device.Drain()
 }
 
-func render[T audio.Sample](ctx context.Context, source audio.Source[T], sink audio.Sink[T], frames int) error {
+func render[T audio.Sample](ctx context.Context, source audio.Source[T], sink audio.Sink[T], frames, readSize int) error {
 	buffer := make(audio.Buffer[T], len(source.PCMFormat().Layout))
 	for i := range buffer {
-		buffer[i] = make([]T, blockSize)
+		buffer[i] = make([]T, readSize)
 	}
 	for left := frames; left > 0; {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		block := min(left, blockSize)
+		block := min(left, readSize)
 		for i := range buffer {
 			buffer[i] = buffer[i][:block]
 		}
@@ -86,8 +87,16 @@ func writeWAV(ctx context.Context, path string, phrase Phrase) (err error) {
 
 // RenderWAV writes a bounded synth phrase as stereo 16-bit PCM.
 func RenderWAV(ctx context.Context, output io.Writer, phrase Phrase) error {
+	return RenderWAVAt(ctx, output, sampleRate, blockSize, phrase)
+}
+
+// RenderWAVAt writes stereo 16-bit PCM at the supplied rate and PCM read size.
+func RenderWAVAt(ctx context.Context, output io.Writer, rate, readSize int, phrase Phrase) error {
+	if rate <= 0 || int64(rate) > math.MaxUint32/(channels*2) || readSize <= 0 {
+		return errors.New("invalid WAV render rate or read size")
+	}
 	format := audio.PCMFormat{
-		RateHz: sampleRate, Layout: audio.ChannelLayout{audio.FrontLeft, audio.FrontRight},
+		RateHz: rate, Layout: audio.ChannelLayout{audio.FrontLeft, audio.FrontRight},
 		Encoding: audio.PCMEncoding{Kind: audio.FloatPCM, Bits: 32},
 	}
 	voice, frames, err := phrase(format)
@@ -100,19 +109,22 @@ func RenderWAV(ctx context.Context, output io.Writer, phrase Phrase) error {
 		return err
 	}
 
-	if err := writeWAVHeader(output, frames); err != nil {
+	if err := writeWAVHeader(output, frames, rate); err != nil {
 		return err
 	}
 	sink, err := pcm.NewRawSink[int16](output, source.PCMFormat(), binary.LittleEndian)
 	if err != nil {
 		return err
 	}
-	return render(ctx, source, sink, frames)
+	return render(ctx, source, sink, frames, readSize)
 }
 
-func writeWAVHeader(w io.Writer, frames int) error {
+func writeWAVHeader(w io.Writer, frames, rate int) error {
 	const bytesPerFrame = channels * 2
-	dataBytes := uint32(frames * bytesPerFrame)
+	if frames < 0 || int64(frames) > (math.MaxUint32-36)/bytesPerFrame {
+		return errors.New("PCM data exceeds the RIFF WAV length limit")
+	}
+	dataBytes := uint32(frames) * bytesPerFrame
 	header := [44]byte{}
 	le := binary.LittleEndian
 	copy(header[0:], "RIFF")
@@ -121,8 +133,8 @@ func writeWAVHeader(w io.Writer, frames int) error {
 	le.PutUint32(header[16:], 16)
 	le.PutUint16(header[20:], 1) // Integer PCM.
 	le.PutUint16(header[22:], channels)
-	le.PutUint32(header[24:], sampleRate)
-	le.PutUint32(header[28:], sampleRate*bytesPerFrame)
+	le.PutUint32(header[24:], uint32(rate))
+	le.PutUint32(header[28:], uint32(rate)*bytesPerFrame)
 	le.PutUint16(header[32:], bytesPerFrame)
 	le.PutUint16(header[34:], 16)
 	copy(header[36:], "data")
