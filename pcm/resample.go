@@ -42,7 +42,8 @@ type resampleSource[T audio.Sample] struct {
 // half its filter length in input frames, and does not append a filter tail.
 // The adapter preserves advertised media duration. Seeking is available only
 // when the rates match. The caller owns the source and must read it exclusively
-// through the adapter while resampling.
+// through the adapter while resampling. If a context-aware read is canceled,
+// the next read can resume with a fresh context and retain buffered PCM.
 func ResampleSource[T audio.Sample](source audio.Source[T], outputHz int) (audio.Source[T], error) {
 	if source == nil {
 		return nil, errors.New("PCM resampler requires a source")
@@ -117,7 +118,15 @@ func (s *resampleSource[T]) ReadFrames(dst audio.Buffer[T]) (int, error) {
 
 func (s *resampleSource[T]) readFramesContext(ctx context.Context, dst audio.Buffer[T]) (int, error) {
 	return s.readFrames(ctx, dst, func(buffer audio.Buffer[T]) (int, error) {
-		return readSource(ctx, s.source, buffer)
+		n, err := readSource(ctx, s.source, buffer)
+		if canceled := ctx.Err(); canceled != nil {
+			if n > 0 {
+				// Keep the frames without queuing this call's error.
+				return n, nil
+			}
+			return n, canceled
+		}
+		return n, err
 	})
 }
 
@@ -141,7 +150,7 @@ func (s *resampleSource[T]) readFrames(ctx context.Context, dst audio.Buffer[T],
 		s.outStart += count
 		written += count
 	}
-	return written, nil
+	return written, ctx.Err()
 }
 
 func (s *resampleSource[T]) nextOutput(readFrames func(audio.Buffer[T]) (int, error)) error {
