@@ -28,8 +28,8 @@
 !/codec/alac/NOTICE.md
 !/codec/*/UPSTREAM.md
 !/internal/m4a/UPSTREAM.md
-!/internal/aaclc/LICENSE-VisualOn
-!/internal/aaclc/NOTICE-VisualOn
+!/internal/aaclc/LICENSE-VisualOn.md
+!/internal/aaclc/NOTICE-VisualOn.md
 !/internal/aaclc/UPSTREAM.md
 !/testdata/aac-48000-fragmented.m4a
 !/testdata/aac-48000-progressive.m4a
