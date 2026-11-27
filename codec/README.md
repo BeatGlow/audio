@@ -4,6 +4,9 @@
 AIFF/AIFC, ADTS AAC-LC, progressive or fragmented AAC-LC MP4, progressive ALAC
 MP4, and Matroska/WebM carrying PCM, FLAC, AAC, or Opus. AIFF, MP4, and
 Matroska use a seekable input. All decoding runs on the caller's goroutine.
+AAC-LC in MP4 supports mono, stereo, and standard 5.1 (channel configuration 6).
+The 5.1 decoder returns float32 planes ordered front left, front right, center,
+LFE, back left, and back right.
 
 `PCMFormat` reports the sample rate, speaker order, and decoded encoding.
 `NextBlock` returns one borrowed block at a time. Read or copy its planes

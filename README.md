@@ -3,7 +3,10 @@
 Go 1.27.3 or later. The module builds with `CGO_ENABLED=0`.
 
 - `audio.Reader[T]` and `audio.Writer[T]` read and write raw PCM using the selected sample type and byte order.
-- `audio.WaveForm` produces stereo peak envelopes from supported audio files. See [audio codecs](codec/README.md) for native decoder contracts.
+- `audio.WaveForm` produces stereo peak envelopes from supported audio files,
+  including 5.1 AAC-LC in MP4. See [audio codecs](codec/README.md) for native decoder contracts.
+- `audio.WaveFormCUE` produces a stereo waveform for an individual CUE track
+  using the `INDEX 01` range in its referenced FLAC file.
 - `dsp` provides stereo spectrum analysis, decimation, and RMS power. The `purego` build tag selects scalar DSP and codec kernels.
 
 Live PCM capture via `audio.OpenTap` requires `libasound.so.2` and an ALSA capture PCM named `tap` on Linux AMD64 or ARM64. Configure it for stereo S32_LE at 48 kHz.

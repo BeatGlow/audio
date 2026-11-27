@@ -48,8 +48,8 @@ func waveformStereoMagnitude(sample StereoSample) StereoSample {
 	return StereoSample{Left: waveformMagnitude(sample.Left), Right: waveformMagnitude(sample.Right)}
 }
 
-func addMixedIntegerWaveform(wave *fileWaveform, block [][]int32, mix []StereoSample, scale, center float32) {
-	for i := range block[0] {
+func addMixedIntegerWaveform(wave *fileWaveform, block [][]int32, start, end int, mix []StereoSample, scale, center float32) {
+	for i := start; i < end; i++ {
 		var sample StereoSample
 		for channel, weights := range mix {
 			value := (float32(block[channel][i]) - center) * scale
@@ -60,8 +60,8 @@ func addMixedIntegerWaveform(wave *fileWaveform, block [][]int32, mix []StereoSa
 	}
 }
 
-func addMixedFloatWaveform[T float32 | float64](wave *fileWaveform, block [][]T, mix []StereoSample) {
-	for i := range block[0] {
+func addMixedFloatWaveform[T float32 | float64](wave *fileWaveform, block [][]T, start, end int, mix []StereoSample) {
+	for i := start; i < end; i++ {
 		var sample StereoSample
 		for channel, weights := range mix {
 			value := float32(block[channel][i])
