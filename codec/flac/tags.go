@@ -110,13 +110,13 @@ func vorbisKey(name string) tag.Key {
 	case vorbisTitle:
 		return tag.Title
 	case vorbisArtist:
-		return tag.Artist
+		return tag.Artists
 	case vorbisAlbum:
 		return tag.Album
 	case vorbisAlbumArtist:
-		return tag.AlbumArtist
+		return tag.AlbumArtists
 	default:
-		return ""
+		return tag.Unknown
 	}
 }
 

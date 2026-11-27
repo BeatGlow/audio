@@ -2,19 +2,21 @@
 package tag
 
 // Key identifies a normalized metadata field.
-type Key string
+type Key int
 
 const (
+	// Unknown marks a native field without a canonical mapping.
+	Unknown Key = iota
 	// Title identifies the title of the selected recording.
-	Title Key = "title"
-	// Artist identifies a performer credited on the selected recording.
-	Artist Key = "artist"
+	Title
+	// Artists identifies the performers credited on the selected recording.
+	Artists
 	// Album identifies the album containing the recording.
-	Album Key = "album"
-	// AlbumArtist identifies a performer credited for the album.
-	AlbumArtist Key = "album_artist"
+	Album
+	// AlbumArtists identifies the performers credited for the album.
+	AlbumArtists
 	// NowPlaying identifies a live title supplied by a stream.
-	NowPlaying Key = "now_playing"
+	NowPlaying
 	// Station identifies the station or service carrying a stream.
-	Station Key = "station"
+	Station
 )

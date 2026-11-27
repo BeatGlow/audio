@@ -218,11 +218,11 @@ func id3Key(name id3FrameID) tag.Key {
 	case id3Title, id3V22Title:
 		return tag.Title
 	case id3Artist, id3V22Artist:
-		return tag.Artist
+		return tag.Artists
 	case id3Album, id3V22Album:
 		return tag.Album
 	default:
-		return ""
+		return tag.Unknown
 	}
 }
 

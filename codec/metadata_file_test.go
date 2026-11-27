@@ -73,8 +73,9 @@ func TestReadMetadataPreservesRepeatedFLACArtistsAndOriginalNames(t *testing.T) 
 	writeString := func(buffer []byte, value string) []byte {
 		return append(binary.LittleEndian.AppendUint32(buffer, uint32(len(value))), value...)
 	}
-	comments := binary.LittleEndian.AppendUint32(writeString(nil, "fixture"), 4)
-	for _, value := range []string{"TITLE=Live", "artist=One", "ARTIST=Two", "AlbumArtist=Ensemble"} {
+	values := []string{"TITLE=Live", "artist=One", "ARTIST=Two", "AlbumArtist=Ensemble", "CUSTOM=Native value"}
+	comments := binary.LittleEndian.AppendUint32(writeString(nil, "fixture"), uint32(len(values)))
+	for _, value := range values {
 		comments = writeString(comments, value)
 	}
 	data := append([]byte("fLaC\x00\x00\x00\x22"), make([]byte, 34)...)
@@ -86,10 +87,15 @@ func TestReadMetadataPreservesRepeatedFLACArtistsAndOriginalNames(t *testing.T) 
 	}
 	if metadata.First(tag.Title) != "Live" || metadata.Album() != "" ||
 		!slices.Equal(metadata.Artists(), []string{"One", "Two"}) ||
+		!slices.Equal(metadata.Values(tag.Artists), []string{"One", "Two"}) ||
 		!slices.Equal(metadata.AlbumArtists(), []string{"Ensemble"}) {
 		t.Fatalf("metadata does not preserve the title and artist credits: %+v", metadata.SourceTags())
 	}
-	if tags := metadata.SourceTags(); len(tags) != 4 || tags[1].Name != "artist" {
+	if tags := metadata.SourceTags(); len(tags) != len(values) || tags[1].Name != "artist" ||
+		!slices.Equal(tags[4].Values, []string{"Native value"}) {
 		t.Fatalf("source tags = %+v", tags)
+	}
+	if metadata.First(tag.Unknown) != "" || len(metadata.Values(tag.Unknown)) != 0 {
+		t.Fatal("unknown keys must not return canonical metadata")
 	}
 }

@@ -60,7 +60,7 @@ type Metadata struct {
 
 // First returns the first nonempty value for key, or an empty string.
 func (m Metadata) First(key tag.Key) string {
-	if key == "" {
+	if key == tag.Unknown {
 		return ""
 	}
 	var first string
@@ -83,7 +83,7 @@ func (m Metadata) First(key tag.Key) string {
 // Values returns nonempty values at the most specific scope, in source order.
 // The returned slice belongs to the caller.
 func (m Metadata) Values(key tag.Key) []string {
-	if key == "" {
+	if key == tag.Unknown {
 		return nil
 	}
 	var values []string
@@ -110,7 +110,7 @@ func (m Metadata) Values(key tag.Key) []string {
 }
 
 func tagPriority(key tag.Key, scope tagdata.Scope) int {
-	if scope == tagdata.AlbumScope && (key == tag.Album || key == tag.AlbumArtist) {
+	if scope == tagdata.AlbumScope && (key == tag.Album || key == tag.AlbumArtists) {
 		return 4
 	}
 	switch scope {
@@ -129,13 +129,13 @@ func tagPriority(key tag.Key, scope tagdata.Scope) int {
 func (m Metadata) Title() string { return m.First(tag.Title) }
 
 // Artists returns the performers in source order.
-func (m Metadata) Artists() []string { return m.Values(tag.Artist) }
+func (m Metadata) Artists() []string { return m.Values(tag.Artists) }
 
 // Album returns the album, or an empty string.
 func (m Metadata) Album() string { return m.First(tag.Album) }
 
 // AlbumArtists returns the credited album artists in source order.
-func (m Metadata) AlbumArtists() []string { return m.Values(tag.AlbumArtist) }
+func (m Metadata) AlbumArtists() []string { return m.Values(tag.AlbumArtists) }
 
 // SourceTags returns copies of all parsed text tags, including empty values.
 func (m Metadata) SourceTags() []SourceTag {
