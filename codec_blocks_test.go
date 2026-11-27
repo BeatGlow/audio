@@ -50,7 +50,7 @@ func TestOpenBlocksReportsThePCMAvailableToPlayback(t *testing.T) {
 			}
 		}},
 		{"ALAC stereo", waveformALAC(t), streamFormat(44100, stereo, audio.SignedPCM, 16), 0, nil},
-		{"MP3 stereo", waveformMP3(t, 2, 12*1152, false), streamFormat(44100, stereo, audio.FloatPCM, 32), 0, nil},
+		{"MP3 stereo", waveformMP3Fixture(t, "mp3-left-44100.mp3"), streamFormat(44100, stereo, audio.FloatPCM, 32), 0, nil},
 		{"AAC MP4 mono", aacMP4, streamFormat(48000, mono, audio.SignedPCM, 16), 0, nil},
 		{"AAC ADTS mono", waveformADTS(t, aacMP4), streamFormat(48000, mono, audio.SignedPCM, 16), 0, nil},
 		{"Matroska surround PCM", waveformMatroskaPCM(t), streamFormat(48000, surround, audio.SignedPCM, 16), 0, func(t *testing.T, block codec.Block) {

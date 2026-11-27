@@ -6,10 +6,16 @@ import (
 	"fmt"
 	"io"
 	"math"
+	"strings"
 	"time"
 
+	mp4aac "github.com/Eyevinn/mp4ff/aac"
+	"github.com/arabian9ts/aac-go/adts"
+
+	"github.com/BeatGlow/audio/internal/aaclc"
 	"github.com/BeatGlow/audio/internal/dolby"
 	"github.com/BeatGlow/audio/internal/dts"
+	"github.com/BeatGlow/audio/internal/opus"
 	"github.com/BeatGlow/audio/internal/truehd"
 )
 
@@ -18,22 +24,17 @@ const (
 	matroskaEAC3   = "A_EAC3"
 	matroskaTrueHD = "A_TRUEHD"
 	matroskaDTS    = "A_DTS"
+	matroskaAAC    = "A_AAC"
+	matroskaOpus   = "A_OPUS"
 )
 
 func openMatroskaAudio(ctx context.Context, input *io.SectionReader) (BlockDecoder, error) {
-	decoder, err := openMatroska(ctx, input)
-	if err == nil {
-		return decoder, nil
+	packets, err := openMatroskaPackets(ctx, input, matroskaFLAC, matroskaPCMLittle, matroskaPCMBig, matroskaPCMFloat, matroskaAAC, matroskaOpus)
+	if errors.Is(err, ErrUnsupportedFormat) {
+		packets, err = openMatroskaPackets(ctx, input, matroskaAC3, matroskaEAC3, matroskaTrueHD, matroskaDTS)
 	}
-	if ctxErr := ctx.Err(); ctxErr != nil {
-		return nil, ctxErr
-	}
-	packets, packetErr := openMatroskaPackets(ctx, input, matroskaAC3, matroskaEAC3, matroskaTrueHD, matroskaDTS)
-	if errors.Is(packetErr, ErrUnsupportedFormat) {
+	if err != nil {
 		return nil, err
-	}
-	if packetErr != nil {
-		return nil, errors.Join(err, packetErr)
 	}
 	packet, err := packets.NextPacket()
 	if err == io.EOF {
@@ -42,16 +43,7 @@ func openMatroskaAudio(ctx context.Context, input *io.SectionReader) (BlockDecod
 	if err != nil {
 		return nil, err
 	}
-	var d packetPCMDecoder
-	switch packets.track.codecID {
-	case matroskaTrueHD:
-		// Matroska maps each TrueHD frame to a single access unit.
-		d = new(truehd.Decoder)
-	case matroskaDTS:
-		d, err = dts.NewDecoder(packet.data)
-	default:
-		d, err = dolby.NewDecoder(packet.data, packets.track.codecID == matroskaEAC3)
-	}
+	d, err := newMatroskaNativeDecoder(ctx, packets.track, packet.data)
 	if err != nil {
 		return nil, classifyPacketPCMError(err)
 	}
@@ -63,11 +55,70 @@ func openMatroskaAudio(ctx context.Context, input *io.SectionReader) (BlockDecod
 		return nil, err
 	}
 	format := d.PCMFormat()
+	skip := durationSamples(time.Duration(packets.track.codecDelayNs), format.RateHz)
+	if d, ok := d.(*opus.Decoder); ok && packets.track.codecDelayNs == 0 {
+		skip = d.PreSkip()
+	}
 	return &matroskaPacketPCM{
 		ctx: ctx, packets: packets, decoder: d, format: format,
 		first: first, firstPadding: packet.discardPaddingNs,
-		skip: durationSamples(time.Duration(packets.track.codecDelayNs), format.RateHz),
+		skip: skip,
 	}, nil
+}
+
+func newMatroskaNativeDecoder(ctx context.Context, track matroskaPacketTrack, firstPacket []byte) (packetPCMDecoder, error) {
+	switch {
+	case track.codecID == matroskaTrueHD:
+		// Each Matroska packet is one TrueHD access unit.
+		return new(truehd.Decoder), nil
+	case track.codecID == matroskaDTS:
+		return dts.NewDecoder(firstPacket)
+	case track.codecID == matroskaAC3 || track.codecID == matroskaEAC3:
+		return dolby.NewDecoder(firstPacket, track.codecID == matroskaEAC3)
+	case track.codecID == matroskaOpus:
+		return opus.NewDecoder(track.codecPrivate)
+	case track.codecID == matroskaAAC || strings.HasPrefix(track.codecID, matroskaAAC+"/"):
+		return newMatroskaAACDecoder(ctx, track.codecPrivate)
+	default:
+		return newMatroskaLosslessDecoder(track)
+	}
+}
+
+type matroskaAACDecoder struct {
+	aac    *aacDecoder
+	header adts.Header
+}
+
+func newMatroskaAACDecoder(ctx context.Context, asc []byte) (packetPCMDecoder, error) {
+	header, err := aacLCTransportHeader(asc)
+	if err != nil {
+		return nil, err
+	}
+	rate := mp4aac.FrequencyTable[header.SamplingFrequencyIndex]
+	if header.ChannelConfiguration == aac51Config {
+		return aaclc.NewDecoder(rate)
+	}
+	decoder, err := newAACDecoder(ctx, rate, int(header.ChannelConfiguration))
+	if err != nil {
+		return nil, err
+	}
+	return &matroskaAACDecoder{aac: decoder, header: header}, nil
+}
+
+func (d *matroskaAACDecoder) PCMFormat() PCMFormat { return d.aac.PCMFormat() }
+
+func (d *matroskaAACDecoder) Decode(packet []byte) (Block, error) {
+	if len(packet) == 0 || len(packet) > maxADTSFrame-adts.HeaderSize {
+		return Block{}, errPacketLimit
+	}
+	d.header.FrameLength = len(packet) + adts.HeaderSize
+	header, err := adts.Build(d.header)
+	if err != nil {
+		return Block{}, err
+	}
+	copy(d.aac.packet[:], header)
+	copy(d.aac.packet[adts.HeaderSize:], packet)
+	return d.aac.decodeADTS(d.aac.packet[:d.header.FrameLength])
 }
 
 type packetPCMDecoder interface {
@@ -162,11 +213,14 @@ func (d *matroskaPacketPCM) trim(block Block, discardNS int64) (Block, error) {
 	for ch, samples := range block.Float32 {
 		block.Float32[ch] = samples[start:end:end]
 	}
+	for ch, samples := range block.Float64 {
+		block.Float64[ch] = samples[start:end:end]
+	}
 	return block, nil
 }
 
 func classifyPacketPCMError(err error) error {
-	if errors.Is(err, dolby.ErrUnsupported) || errors.Is(err, truehd.ErrUnsupported) || errors.Is(err, dts.ErrUnsupported) {
+	if errors.Is(err, dolby.ErrUnsupported) || errors.Is(err, truehd.ErrUnsupported) || errors.Is(err, dts.ErrUnsupported) || errors.Is(err, opus.ErrUnsupported) {
 		return fmt.Errorf("%w: %w", ErrUnsupportedFormat, err)
 	}
 	return err

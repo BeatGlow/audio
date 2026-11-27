@@ -8,6 +8,7 @@ import (
 	"io"
 	"math"
 	"slices"
+	"strings"
 
 	"github.com/gravity-zero/mkvgo/mkv"
 	"github.com/gravity-zero/mkvgo/mkv/reader"
@@ -16,9 +17,12 @@ import (
 const matroskaFlagEnabled = 0xB9
 
 type matroskaPacketTrack struct {
-	id           uint64
-	codecID      string
-	codecDelayNs int64
+	id                   uint64
+	codecID              string
+	codecDelayNs         int64
+	rate, channels, bits int
+	codecPrivate         []byte
+	audio, private       matroskaElement
 }
 
 type matroskaPacket struct {
@@ -98,6 +102,9 @@ func selectMatroskaPacketTrack(input *matroskaPacketInput, codecs []string) (mat
 	if selected.id == 0 {
 		return matroskaPacketTrack{}, ErrUnsupportedFormat
 	}
+	if err := selected.readMetadata(input, &budget); err != nil {
+		return matroskaPacketTrack{}, err
+	}
 	return selected, nil
 }
 
@@ -113,7 +120,7 @@ func readMatroskaPacketTrack(input io.ReaderAt, entry matroskaElement, budget *i
 		}
 		pos = field.end
 		switch field.id {
-		case matroskaCodecID, mkv.IDContentEncodings, mkv.IDTrackNumber, mkv.IDTrackType, mkv.IDCodecDelay, matroskaFlagEnabled, mkv.IDFlagDefault:
+		case matroskaCodecID, mkv.IDContentEncodings, mkv.IDTrackNumber, mkv.IDTrackType, mkv.IDCodecDelay, matroskaFlagEnabled, mkv.IDFlagDefault, mkv.IDCodecPrivate, mkv.IDAudio:
 			if seen[field.id] {
 				return matroskaPacketTrack{}, false, fmt.Errorf("duplicate Matroska track field %#x", field.id)
 			}
@@ -127,14 +134,18 @@ func readMatroskaPacketTrack(input io.ReaderAt, entry matroskaElement, budget *i
 					return matroskaPacketTrack{}, false, err
 				}
 				for _, codec := range codecs {
-					if string(id[:size]) == codec {
-						track.codecID = codec
+					if value := string(id[:size]); value == codec || codec == matroskaAAC && strings.HasPrefix(value, codec+"/") {
+						track.codecID = value
 						break
 					}
 				}
 			}
 		case mkv.IDContentEncodings:
 			encoded = true
+		case mkv.IDCodecPrivate:
+			track.private = field
+		case mkv.IDAudio:
+			track.audio = field
 		case mkv.IDTrackNumber, mkv.IDTrackType, mkv.IDCodecDelay, matroskaFlagEnabled, mkv.IDFlagDefault:
 			value, err := readMatroskaPacketUint(input, field)
 			if err != nil {
@@ -164,6 +175,57 @@ func readMatroskaPacketTrack(input io.ReaderAt, entry matroskaElement, budget *i
 		track.codecDelayNs = int64(delay)
 	}
 	return track, isDefault, nil
+}
+
+func (t *matroskaPacketTrack) readMetadata(input io.ReaderAt, budget *int) error {
+	if size := t.private.end - t.private.body; size > 0 {
+		if size > maxMatroskaPacket {
+			return errPacketLimit
+		}
+		t.codecPrivate = make([]byte, size)
+		if _, err := input.ReadAt(t.codecPrivate, t.private.body); err != nil {
+			return err
+		}
+	}
+	t.rate, t.channels = 8000, 1 // Matroska defaults.
+	for pos := t.audio.body; pos < t.audio.end; {
+		field, err := readMatroskaTrackElement(input, pos, t.audio.end, budget)
+		if err != nil {
+			return err
+		}
+		pos = field.end
+		switch field.id {
+		case mkv.IDSamplingFreq:
+			value, err := readMatroskaPacketUint(input, field)
+			if err != nil {
+				return err
+			}
+			rate := math.Float64frombits(value)
+			if field.end-field.body == 4 {
+				rate = float64(math.Float32frombits(uint32(value)))
+			} else if field.end-field.body != 8 {
+				return ErrUnsupportedFormat
+			}
+			if !(rate >= 1 && rate <= float64(math.MaxInt32)) || math.Trunc(rate) != rate {
+				return ErrUnsupportedFormat
+			}
+			t.rate = int(rate)
+		case mkv.IDChannels, mkv.IDBitDepth:
+			value, err := readMatroskaPacketUint(input, field)
+			if err != nil {
+				return err
+			}
+			if value > math.MaxInt32 {
+				return ErrUnsupportedFormat
+			}
+			if field.id == mkv.IDChannels {
+				t.channels = int(value)
+			} else {
+				t.bits = int(value)
+			}
+		}
+	}
+	return nil
 }
 
 func readMatroskaPacketUint(input io.ReaderAt, field matroskaElement) (uint64, error) {

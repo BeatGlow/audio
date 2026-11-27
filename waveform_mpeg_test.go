@@ -5,18 +5,12 @@ import (
 	"encoding/binary"
 	"errors"
 	"io"
-	"math"
 	"os"
 	"path/filepath"
 	"slices"
 	"testing"
 
 	"github.com/arabian9ts/aac-go/adts"
-	waxaudio "github.com/colespringer/waxflow/audio"
-	"github.com/colespringer/waxflow/codec"
-	"github.com/colespringer/waxflow/codec/mp3"
-	"github.com/colespringer/waxflow/container"
-	"github.com/colespringer/waxflow/container/mpa"
 
 	"github.com/BeatGlow/audio"
 	nativecodec "github.com/BeatGlow/audio/codec"
@@ -43,7 +37,7 @@ func TestWaveFormDecodesCompressedLibraryTracks(t *testing.T) {
 		rate  int
 		data  []byte
 	}{
-		{"stereo MP3", audio.CodecMP3, 44_100, waveformMP3(t, 2, 12*1152, false)},
+		{"stereo MP3", audio.CodecMP3, 44_100, waveformMP3Fixture(t, "mp3-left-44100.mp3")},
 		{"fragmented M4A", audio.CodecAAC, 48_000, m4a},
 		{"progressive M4A", audio.CodecAAC, 48_000, progressive},
 		{"raw ADTS AAC", audio.CodecAAC, 48_000, rawADTS},
@@ -82,7 +76,7 @@ func TestWaveFormDecodesCompressedLibraryTracks(t *testing.T) {
 func TestCodecOpenKeepsTaggedMP3GaplessAndDistinguishesTaggedAAC(t *testing.T) {
 	const frames = 8193
 	t.Run("tagged mono MP3", func(t *testing.T) {
-		data := waveformMP3(t, 1, frames, true)
+		data := waveformMP3Fixture(t, "mp3-gapless-mono-44100.mp3")
 		source := struct{ io.Reader }{bytes.NewReader(data)}
 		decoder, err := nativecodec.Open(t.Context(), source)
 		if err != nil {
@@ -131,7 +125,7 @@ func TestCodecOpenKeepsTaggedMP3GaplessAndDistinguishesTaggedAAC(t *testing.T) {
 
 func TestCodecOpenSkipsLargeMP3ArtworkInSeekableSources(t *testing.T) {
 	const tagSize = 128 << 10
-	raw := waveformMP3(t, 2, 12*1152, false)
+	raw := waveformMP3Fixture(t, "mp3-left-44100.mp3")
 	tag := make([]byte, 10+tagSize)
 	copy(tag, "ID3\x04\x00\x00\x00\x08\x00\x00") // 128 KiB synchsafe size.
 	data := append(tag, raw...)
@@ -286,54 +280,13 @@ func TestAACDemuxerEnforcesItsSampleBudgetDuringOpen(t *testing.T) {
 	}
 }
 
-func waveformMP3(t *testing.T, channels, frames int, gapless bool) []byte {
+func waveformMP3Fixture(t *testing.T, name string) []byte {
 	t.Helper()
-	format := waxaudio.Format{Rate: 44_100, Channels: channels, Type: waxaudio.Float, BitDepth: 32}
-	encoder, err := mp3.NewEncoder(format, nil)
+	data, err := os.ReadFile(filepath.Join("testdata", name))
 	if err != nil {
 		t.Fatal(err)
 	}
-	pcm := waxaudio.Get(encoder.InputFormat(), frames)
-	defer waxaudio.Put(pcm)
-	pcm.N = frames
-	left := pcm.ChanF(0)
-	if channels == 2 {
-		clear(pcm.ChanF(1))
-	}
-	for i := range left {
-		left[i] = 0.5 * float32(math.Sin(2*math.Pi*440*float64(i)/44_100))
-	}
-	var encoded bytes.Buffer
-	emit := func(packet codec.Packet) error {
-		_, err := encoded.Write(packet.Data)
-		return err
-	}
-	var muxer *mpa.Muxer
-	if gapless {
-		muxer = mpa.NewMuxer(&encoded, &mpa.MuxerOptions{
-			Delay: encoder.Delay(),
-			Tags:  []container.Tag{{Key: "TITLE", Value: "Waveform test"}},
-		})
-		if err := muxer.Begin([]container.Track{{Codec: codec.MP3, Fmt: format, Samples: int64(frames)}}); err != nil {
-			t.Fatal(err)
-		}
-		emit = func(packet codec.Packet) error {
-			return muxer.WritePacket(container.Packet{Data: packet.Data})
-		}
-	}
-	if err := encoder.Encode(pcm, emit); err != nil {
-		t.Fatal(err)
-	}
-	trailer, err := encoder.Finish(emit)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if muxer != nil {
-		if err := muxer.End(trailer); err != nil {
-			t.Fatal(err)
-		}
-	}
-	return encoded.Bytes()
+	return data
 }
 
 func waveformADTS(t *testing.T, dataM4A []byte) []byte {

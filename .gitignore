@@ -35,6 +35,13 @@
 !/testdata/aac-48000-progressive.m4a
 !/testdata/aac-lc-51.m4a
 !/testdata/aac-lc-51.md
+!/testdata/alac-compressed-16-4609.bin
+!/testdata/alac-compressed-24-4609.bin
+!/testdata/alac-compressed-16-131072.bin
+!/testdata/alac-compressed-24-131072.bin
+!/testdata/mp3-left-44100.mp3
+!/testdata/mp3-gapless-mono-44100.mp3
+!/testdata/mp3-alac.md
 
 !/testdata/matroska-ac3.mka
 !/testdata/matroska-eac3.mka
@@ -45,6 +52,9 @@
 !/internal/dolby/testdata/tone-mono.eac3
 !/internal/dolby/testdata/tones-4.0.ac3
 !/internal/dolby/testdata/tones-5.1.ac3
+
+!/internal/opus/UPSTREAM.md
+!/internal/opus/testdata/*.opuspack
 
 !/internal/truehd/UPSTREAM.md
 !/internal/truehd/testdata/*.thd

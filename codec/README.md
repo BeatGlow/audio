@@ -2,7 +2,7 @@
 
 `codec.OpenBlocks` pulls native planar PCM from FLAC, MP3, RIFF/RF64/BW64 WAVE,
 AIFF/AIFC, ADTS AAC-LC, progressive or fragmented AAC-LC MP4, progressive ALAC
-MP4, and Matroska/WebM carrying PCM, FLAC, AAC, or Opus. AIFF, MP4, and
+MP4, and Matroska/WebM carrying PCM, FLAC, AAC-LC, or Opus. AIFF, MP4, and
 Matroska use a seekable input. All decoding runs on the caller's goroutine.
 AAC-LC in MP4 supports mono, stereo, and standard 5.1 (channel configuration 6).
 The 5.1 decoder returns float32 planes ordered front left, front right, center,
@@ -29,6 +29,10 @@ Matroska DTS-HD Master Audio supports coreless, independent XLL channel
 sets with a single frequency band. See the [DTS source and fixture notes](../internal/dts/README.md)
 for the supported coding modes and remaining Core work.
 Supported track payloads use the [MIT Matroska packet reader](https://github.com/gravity-zero/mkvgo/tree/v0.72.0).
+PCM, FLAC, AAC-LC, and single-stream Opus use the same packet path.
+Matroska HE-AAC requires SBR or parametric stereo support. See the
+[Opus source and fixture notes](../internal/opus/UPSTREAM.md) for supported
+Opus mappings and decoder provenance.
 
 `codec.Open` and the individual native codecs still expose synchronous signed
 `int32` callbacks for existing callers. `wave.Decoder.DecodeFloat` still

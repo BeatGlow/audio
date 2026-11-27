@@ -1,7 +1,6 @@
 package codec
 
 import (
-	"bytes"
 	"errors"
 	"io"
 	"math/bits"
@@ -23,71 +22,6 @@ type matroskaElement struct {
 	id        uint64
 	body, end int64
 	unknown   bool
-}
-
-// Read only element headers while looking for the first cluster. Freeze that
-// prefix and validate the track list so codec selection uses the same data.
-func inspectMatroskaHeader(stream *io.SectionReader) ([]byte, error) {
-	end, _, err := findMatroskaTracks(stream, stream.Size())
-	if err != nil {
-		return nil, err
-	}
-	prefix := make([]byte, end)
-	if _, err := stream.ReadAt(prefix, 0); err != nil {
-		return nil, err
-	}
-	end, tables, err := findMatroskaTracks(bytes.NewReader(prefix), stream.Size())
-	if err != nil || end != int64(len(prefix)) {
-		return nil, ErrUnsupportedFormat
-	}
-	budget := maxMatroskaElements
-	source := bytes.NewReader(prefix)
-	for _, tracks := range tables {
-		if err := validateMatroskaTrackTable(source, tracks, &budget); err != nil {
-			return nil, err
-		}
-	}
-	return prefix, nil
-}
-
-func validateMatroskaTrackTable(source *bytes.Reader, table matroskaElement, budget *int) error {
-	hasEntry := false
-	for offset := table.body; offset < table.end; {
-		entry, err := readMatroskaTrackElement(source, offset, table.end, budget)
-		if err != nil {
-			return err
-		}
-		offset = entry.end
-		if entry.id != matroskaTrack {
-			continue
-		}
-		hasEntry = true
-		for field := entry.body; field < entry.end; {
-			part, err := readMatroskaTrackElement(source, field, entry.end, budget)
-			if err != nil {
-				return err
-			}
-			field = part.end
-			// WaxFlow's Vorbis codebooks can expand a short setup into
-			// large tables and uninterruptible decode work.
-			const vorbis = "A_VORBIS"
-			if part.id == matroskaCodecID && part.end-part.body == int64(len(vorbis)) {
-				var name [len(vorbis)]byte
-				if _, err := source.ReadAt(name[:], part.body); err != nil {
-					return err
-				}
-				if string(name[:]) == vorbis {
-					return ErrUnsupportedFormat
-				}
-			}
-		}
-	}
-	if !hasEntry {
-		// Require an in-prefix track table so the demuxer cannot fall
-		// back to an unvalidated table pointed to by a SeekHead.
-		return ErrUnsupportedFormat
-	}
-	return nil
 }
 
 func readMatroskaTrackElement(source io.ReaderAt, offset, end int64, budget *int) (matroskaElement, error) {

@@ -5,12 +5,7 @@ import (
 	"context"
 	"encoding/binary"
 	"errors"
-	"math"
 	"testing"
-
-	waxaudio "github.com/colespringer/waxflow/audio"
-	"github.com/colespringer/waxflow/codec"
-	waxmp3 "github.com/colespringer/waxflow/codec/mp3"
 
 	"github.com/BeatGlow/audio/codec/mp3"
 )
@@ -76,7 +71,8 @@ func TestDecodeKeepsAllAudioBeforeTrailingMetadata(t *testing.T) {
 		{name: "audio resumes after a long zero gap", trailer: make([]byte, largeSize), frames: 20, resume: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			raw, frames := untaggedMP3(t, tc.frames)
+			frames := tc.frames
+			raw := untaggedMP3(frames)
 			input := append(raw, tc.trailer...)
 			if tc.resume {
 				input = append(input, raw...)
@@ -98,7 +94,8 @@ func TestDecodeKeepsAllAudioBeforeTrailingMetadata(t *testing.T) {
 }
 
 func TestDecodeStopsWithoutDeliveringAnotherBlock(t *testing.T) {
-	raw, frames := untaggedMP3(t, 4)
+	const frames = 4
+	raw := untaggedMP3(frames)
 	t.Run("cancellation stops after the first block", func(t *testing.T) {
 		ctx, cancel := context.WithCancel(t.Context())
 		defer cancel()
@@ -159,31 +156,11 @@ func (r terminalErrorReader) Read(p []byte) (int, error) {
 	return n, err
 }
 
-func untaggedMP3(t *testing.T, frameCount int) (raw []byte, frames int) {
-	t.Helper()
-	format := waxaudio.Format{Rate: 44_100, Channels: 1, Type: waxaudio.Float, BitDepth: 32}
-	encoder, err := waxmp3.NewEncoder(format, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	samples := frameCount * 1152
-	input := waxaudio.Get(encoder.InputFormat(), samples)
-	defer waxaudio.Put(input)
-	input.N = samples
-	mono := input.ChanF(0)
-	for i := range mono {
-		mono[i] = 0.5 * float32(math.Sin(2*math.Pi*440*float64(i)/44_100))
-	}
-	emit := func(packet codec.Packet) error {
-		raw = append(raw, packet.Data...)
-		frames++
-		return nil
-	}
-	if err := encoder.Encode(input, emit); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := encoder.Finish(emit); err != nil {
-		t.Fatal(err)
-	}
-	return raw, frames
+func untaggedMP3(frameCount int) []byte {
+	const frameBytes = 417
+	frame := make([]byte, frameBytes)
+	// MPEG-1 Layer III, 128 kbps, 44.1 kHz, mono, no padding. Empty
+	// granules encode silence so each frame is independently decodable.
+	copy(frame, "\xff\xfb\x90\xc0")
+	return bytes.Repeat(frame, frameCount)
 }
