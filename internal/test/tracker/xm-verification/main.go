@@ -1,0 +1,212 @@
+// Command xm-verification audits the pinned Mod Archive XM corpus.
+package main
+
+import (
+	"crypto/sha256"
+	"embed"
+	"encoding/binary"
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"math"
+	"os"
+	"path/filepath"
+	"slices"
+
+	"github.com/BeatGlow/audio"
+	"github.com/BeatGlow/audio/tracker"
+	"github.com/BeatGlow/audio/tracker/xm"
+)
+
+//go:embed corpus.json
+var manifest []byte
+
+//go:embed suite.json
+var suiteManifest []byte
+
+//go:embed reference/testdata/*
+var fixtures embed.FS
+
+type entry struct {
+	ID       int    `json:"archive_id"`
+	Fixture  int    `json:"fixture_id"`
+	Rank     int    `json:"xm_rank"`
+	Filename string `json:"filename"`
+	Checksum string `json:"sha256"`
+}
+
+type tick struct {
+	Position tracker.Position
+	Frame    int64
+}
+
+type replayTrace struct {
+	*xm.Replay[float32]
+	ticks    []tick
+	state    []xm.ChannelState
+	channels int
+}
+
+func (r *replayTrace) StepTick(ctx *tracker.TickContext) error {
+	if err := r.Replay.StepTick(ctx); err != nil {
+		return err
+	}
+	r.ticks = append(r.ticks, tick{ctx.Position(), ctx.Frame()})
+	r.state = r.AppendChannelStates(r.state)
+	return nil
+}
+
+type audit struct {
+	Ticks    []tick
+	Frames   int
+	Stop     tracker.Position
+	Terminal string
+	PCM      [32]byte
+	Samples  []float32
+	State    []xm.ChannelState
+	Channels int
+}
+
+func render(song *xm.Module, rate, block, limit int, capture bool) (audit, error) {
+	var out audit
+	native, config, err := xm.NewReplay[float32](song)
+	if err != nil {
+		return out, err
+	}
+	config.MixGain = .5
+	replay := &replayTrace{Replay: native, channels: song.Channels}
+	format := audio.PCMFormat{
+		RateHz:   rate,
+		Layout:   audio.ChannelLayout{audio.FrontLeft, audio.FrontRight},
+		Encoding: audio.PCMEncoding{Kind: audio.FloatPCM, Bits: 32},
+	}
+	player, err := tracker.NewReplayPlayer(format, replay, config)
+	if err != nil {
+		return out, err
+	}
+
+	left, right := make([]float32, block), make([]float32, block)
+	scratch := make([]byte, block*8)
+	digest := sha256.New()
+	out.Terminal = "duration bound"
+	for out.Frames < limit {
+		next := min(block, limit-out.Frames)
+		n, err := player.ReadFrames(audio.Buffer[float32]{left[:next], right[:next]})
+		for frame := range n {
+			if capture {
+				out.Samples = append(out.Samples, left[frame], right[frame])
+			}
+			binary.LittleEndian.PutUint32(scratch[frame*8:], math.Float32bits(left[frame]))
+			binary.LittleEndian.PutUint32(scratch[frame*8+4:], math.Float32bits(right[frame]))
+		}
+		_, _ = digest.Write(scratch[:n*8])
+		out.Frames += n
+		if err != nil {
+			out.Terminal = err.Error()
+			break
+		}
+		if n == 0 {
+			return audit{}, errors.New("XM player made no progress")
+		}
+	}
+	out.Stop = player.Position()
+	out.Ticks = replay.ticks
+	out.State, out.Channels = replay.state, replay.channels
+	copy(out.PCM[:], digest.Sum(nil))
+	return out, nil
+}
+
+func verifyEntry(dir string, seconds int, item entry, refs references) error {
+	fileName, id, rank := fmt.Sprintf("%d.xm", item.ID), item.ID, item.Rank
+	if item.Fixture != 0 {
+		fileName, id, rank = item.Filename, item.Fixture, item.Fixture
+	}
+	path := filepath.Join(dir, fileName)
+	file, err := os.Open(path)
+	if err != nil {
+		return err
+	}
+	raw, err := io.ReadAll(io.LimitReader(file, (256<<20)+1))
+	if closeErr := file.Close(); closeErr != nil {
+		err = errors.Join(err, closeErr)
+	}
+	if err != nil {
+		return err
+	}
+	if got := fmt.Sprintf("%x", sha256.Sum256(raw)); got != item.Checksum {
+		return fmt.Errorf("%s: archive SHA-256 is %s, expected %s", item.Filename, got, item.Checksum)
+	}
+	song, err := xm.Parse(raw)
+	fmt.Printf("%2d %s\n", rank, item.Filename)
+	if err != nil {
+		fmt.Printf("    parse stopped: %v\n", err)
+		return nil
+	}
+	for _, rate := range []int{44100, 48000} {
+		short, err := render(song, rate, 113, seconds*rate, refs != (references{}))
+		if err != nil {
+			return fmt.Errorf("%s at %d Hz: %w", item.Filename, rate, err)
+		}
+		long, err := render(song, rate, 1024, seconds*rate, false)
+		if err != nil {
+			return fmt.Errorf("%s at %d Hz: %w", item.Filename, rate, err)
+		}
+		if short.Frames != long.Frames || short.Stop != long.Stop || short.Terminal != long.Terminal ||
+			short.PCM != long.PCM || !slices.Equal(short.Ticks, long.Ticks) || !slices.Equal(short.State, long.State) {
+			return fmt.Errorf("%s at %d Hz: PCM or terminal trace changes with read size", item.Filename, rate)
+		}
+		fmt.Printf("    %5d Hz %8d frames %5d ticks: %s\n", rate, short.Frames, len(short.Ticks), short.Terminal)
+		if err := refs.compare(id, rate, short); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func run(dir string, seconds int, refs references, data []byte) error {
+	var corpus struct {
+		Modules []entry `json:"modules"`
+	}
+	if err := json.Unmarshal(data, &corpus); err != nil {
+		return err
+	}
+	fmt.Println(xm.Profile)
+	var failures error
+	for _, item := range corpus.Modules {
+		failures = errors.Join(failures, verifyEntry(dir, seconds, item, refs))
+	}
+	return failures
+}
+
+func main() {
+	dir := flag.String("corpus", "", "directory containing <archive_id>.xm downloads")
+	suite := flag.String("suite", "", "directory containing the named OpenMPT XM validation fixtures")
+	seconds := flag.Int("seconds", 130, "stop playback after this many seconds")
+	demo := flag.String("demo-out", "", "write the Korobeiniki WAV demo at both rates")
+	var refs references
+	flag.StringVar(&refs.fastTracker, "ft2", "", "directory containing FastTracker 2 clone captures")
+	flag.StringVar(&refs.libxmp, "libxmp", "", "directory containing libxmp FastTracker 2-mode captures")
+	flag.StringVar(&refs.openMPT, "openmpt", "", "directory containing OpenMPT linear-mixer captures")
+	flag.Parse()
+	if (*dir != "" && *suite != "") || (*dir == "" && *suite == "" && *demo == "") || *seconds < 1 || *seconds > 180 {
+		fmt.Fprintln(os.Stderr, "provide -corpus, -suite, or -demo-out, and a -seconds value from 1 to 180")
+		os.Exit(2)
+	}
+	input, data := *dir, manifest
+	if *suite != "" {
+		input, data = *suite, suiteManifest
+	}
+	var err error
+	if input != "" {
+		err = run(input, *seconds, refs, data)
+	}
+	if err == nil && *demo != "" {
+		err = renderDemo(*demo)
+	}
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+}

@@ -1,0 +1,47 @@
+{
+  "source": "https://wiki.openmpt.org/Development:_Test_Cases/XM",
+  "modules": [
+    {
+      "fixture_id": 1,
+      "filename": "NoteOffFadeNoEnv.xm",
+      "sha256": "b373d1297dc67ade70443805fec33bf493cbb2342715b5cb5eaa1ecd598197d9",
+      "source": "https://resources.openmpt.org/player_tests/xm/NoteOffFadeNoEnv.xm"
+    },
+    {
+      "fixture_id": 2,
+      "filename": "OffsetRange.xm",
+      "sha256": "23922409e6bc884d96626460962144d2ed42332e613ea6594da6a322de59dcc1",
+      "source": "https://resources.openmpt.org/player_tests/xm/OffsetRange.xm"
+    },
+    {
+      "fixture_id": 3,
+      "filename": "OffsetWithoutNote.xm",
+      "sha256": "242df1af06d6d89ac37e6ff419f4a911a26dbc1828d1ae4b48574dea189a4e8c",
+      "source": "https://resources.openmpt.org/player_tests/xm/OffsetWithoutNote.xm"
+    },
+    {
+      "fixture_id": 4,
+      "filename": "Porta-Pickup.xm",
+      "sha256": "86cd7a80a9bd0fed943c4db7f5778bb771c76c8898d11e2df91787c78d3beac7",
+      "source": "https://resources.openmpt.org/player_tests/xm/Porta-Pickup.xm"
+    },
+    {
+      "fixture_id": 5,
+      "filename": "TonePortamentoMemory.xm",
+      "sha256": "f727615bdb11109425edd2a7613bd50af3636b1132ecba388e174e309f422fdd",
+      "source": "https://resources.openmpt.org/player_tests/xm/TonePortamentoMemory.xm"
+    },
+    {
+      "fixture_id": 6,
+      "filename": "pathead.xm",
+      "sha256": "900955c89128c3174cb8f513e79c812c12de9ceae9c36ccd6aa5658ab8524d88",
+      "source": "https://resources.openmpt.org/player_tests/xm/pathead.xm"
+    },
+    {
+      "fixture_id": 7,
+      "filename": "porta-offset.xm",
+      "sha256": "9bff06169d6e6a66f1df9e547ffd05fe3d6b801b9db4320ac0c05fd99c167600",
+      "source": "https://resources.openmpt.org/player_tests/xm/porta-offset.xm"
+    }
+  ]
+}

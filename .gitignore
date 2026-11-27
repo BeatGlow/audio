@@ -117,3 +117,15 @@
 !/internal/test/tracker/mod-verification/reference/testdata/calibration-44100.s16le
 !/internal/test/tracker/mod-verification/reference/testdata/calibration-48000.s16le
 !/internal/test/tracker/mod-verification/reference/testdata/ode-to-joy-effects.mod
+
+!/internal/test/tracker/xm-verification/corpus.json
+!/internal/test/tracker/xm-verification/suite.json
+!/internal/test/tracker/xm-verification/reference/generate-fixtures.py
+!/internal/test/tracker/xm-verification/reference/ft2-audit.patch
+!/internal/test/tracker/xm-verification/reference/testdata/calibration.xm
+!/internal/test/tracker/xm-verification/reference/testdata/korobeiniki.xm
+!/internal/test/tracker/xm-verification/reference/testdata/baseline-check.xm
+!/internal/test/tracker/xm-verification/reference/testdata/calibration-44100.s16le
+!/internal/test/tracker/xm-verification/reference/testdata/calibration-48000.s16le
+!/internal/test/tracker/xm-verification/reference/testdata/baseline-check-44100.csv
+!/internal/test/tracker/xm-verification/reference/testdata/baseline-check-48000.csv

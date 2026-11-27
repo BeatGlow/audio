@@ -1,16 +1,15 @@
-package main
+package verify
 
 import (
 	"encoding/binary"
 	"fmt"
+	"io"
 	"math"
 	"os"
 	"path/filepath"
 )
 
-// These are the existing Phase 6A MOD PCM bounds. Keep them fixed across
-// the audit corpus so an outlier remains a diagnostic instead of widening
-// the gate.
+// Fixed corpus bounds make outliers visible at the same scale.
 const (
 	maxRMS         = .025
 	maxPeak        = .30
@@ -18,7 +17,7 @@ const (
 	quietRMS       = .01
 )
 
-type pcmComparison struct {
+type PCMComparison struct {
 	Frames, Windows, Failed int
 	FirstFailed             int
 	RMS, Peak, Correlation  float64
@@ -58,10 +57,10 @@ func (s deviations) exceedsLimit() bool {
 	return s.rms() > maxRMS || s.peak > maxPeak || audible && s.correlation() < minCorrelation
 }
 
-// comparePCM compares the complete supported prefix in quarter-second windows.
+// ComparePCM compares the complete supported prefix in quarter-second windows.
 // delay is a fixed mixer alignment and is applied only to PCM.
-func comparePCM(dir string, id, rate, delay int, got []float32) (pcmComparison, error) {
-	result := pcmComparison{FirstFailed: -1}
+func ComparePCM(dir string, id, rate, delay int, got []float32) (PCMComparison, error) {
+	result := PCMComparison{FirstFailed: -1}
 	if len(got) == 0 {
 		return result, nil
 	}
@@ -70,11 +69,11 @@ func comparePCM(dir string, id, rate, delay int, got []float32) (pcmComparison, 
 	if err != nil {
 		return result, err
 	}
-	return compareSamples(raw, name, rate, delay, got)
+	return CompareSamples(raw, name, rate, delay, got)
 }
 
-func compareSamples(raw []byte, name string, rate, delay int, got []float32) (pcmComparison, error) {
-	result := pcmComparison{FirstFailed: -1}
+func CompareSamples(raw []byte, name string, rate, delay int, got []float32) (PCMComparison, error) {
+	result := PCMComparison{FirstFailed: -1}
 	if len(raw)%4 != 0 {
 		return result, fmt.Errorf("%s: reference does not contain whole stereo S16LE frames", name)
 	}
@@ -105,4 +104,17 @@ func compareSamples(raw []byte, name string, rate, delay int, got []float32) (pc
 	}
 	result.RMS, result.Peak, result.Correlation = entire.rms(), entire.peak, entire.correlation()
 	return result, nil
+}
+
+func PrintPCM(out io.Writer, pcm PCMComparison, rate int) error {
+	if pcm.Frames == 0 {
+		_, err := fmt.Fprintln(out, "    PCM: no playable frames before deferred command")
+		return err
+	}
+	summary := "all windows within bounds"
+	if pcm.Failed > 0 {
+		summary = fmt.Sprintf("%d/%d windows exceed bounds, first at %.3f s", pcm.Failed, pcm.Windows, float64(pcm.FirstFailed)/float64(rate))
+	}
+	_, err := fmt.Fprintf(out, "    PCM: RMS error %.5f, peak error %.5f, correlation %.4f (%s)\n", pcm.RMS, pcm.Peak, pcm.Correlation, summary)
+	return err
 }

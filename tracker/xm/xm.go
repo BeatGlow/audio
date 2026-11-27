@@ -341,10 +341,11 @@ func pointEnvelope(e Envelope) (synth.Envelope, error) {
 }
 
 type channelState struct {
-	instrument, note                     uint8
+	instrument, note, sample             uint8
 	volume                               int
 	relative, fineTune                   int8
 	period, target                       int
+	volumeEnvelope                       bool
 	up, down, porta, offset, volumeSlide uint8
 }
 
@@ -383,7 +384,14 @@ func NewReplay[T audio.Sample](m *Module) (*Replay[T], tracker.ReplayConfig[T], 
 			if sample.PCM.Samples() == 0 {
 				continue
 			}
-			voice, err := module.Instrument[T](sample.PCM, sampleRate, clipLoop(sample), nil, envelope)
+			voice, err := synth.NewPCMInstrument[T](synth.PCMInstrumentConfig[float64]{
+				Samples: sample.PCM, RootHz: 440, Loop: clipLoop(sample),
+				Envelope: envelope, PanLaw: synth.PCMSquareRootPan,
+				Format: audio.PCMFormat{
+					RateHz: sampleRate, Layout: audio.ChannelLayout{audio.Mono},
+					Encoding: audio.PCMEncoding{Kind: audio.FloatPCM, Bits: 64},
+				},
+			})
 			if err != nil {
 				return nil, config, fmt.Errorf("XM instrument %d sample %d: %w", i+1, s, err)
 			}
@@ -467,7 +475,11 @@ func (r *Replay[T]) playCell(ctx *tracker.TickContext, index int, cell Cell) err
 	case 2:
 		module.Remember(&state.down, cell.Param)
 	case 3:
-		module.Remember(&state.porta, cell.Param)
+		// The volume column supplies the shared memory when both columns
+		// contain tone portamento. Both still slide on later ticks.
+		if cell.Volume>>4 != 0xf {
+			module.Remember(&state.porta, cell.Param)
+		}
 	case 9:
 		if noteOn && !tonePorta && sample != nil && sample.PCM.Samples() > 0 {
 			module.Remember(&state.offset, cell.Param)
@@ -512,6 +524,9 @@ func (r *Replay[T]) playCell(ctx *tracker.TickContext, index int, cell Cell) err
 		return fmt.Errorf("unsupported command %02X %02X", cell.Effect, cell.Param)
 	}
 	if cell.Note == 97 {
+		if !state.volumeEnvelope {
+			state.volume = 0
+		}
 		return module.Emit(ctx, ch, synth.ReleaseAt(ctx.Frame()))
 	}
 	gain := float64(state.volume) / 64
@@ -524,7 +539,8 @@ func (r *Replay[T]) playCell(ctx *tracker.TickContext, index int, cell Cell) err
 			state.period = 0
 			return module.Emit(ctx, ch, synth.CutAt(ctx.Frame()))
 		}
-		state.relative, state.fineTune = sample.RelativeNote, sample.FineTune
+		state.volumeEnvelope = r.module.Instruments[state.instrument-1].Volume.Flags&1 != 0
+		state.relative, state.fineTune, state.sample = sample.RelativeNote, sample.FineTune, slot
 		state.period = r.notePeriod(cell.Note, state.relative, state.fineTune)
 		var offset int64
 		if cell.Effect == 9 {
@@ -586,7 +602,12 @@ func (r *Replay[T]) slide(ctx *tracker.TickContext, index int, cell Cell) error 
 func (r *Replay[T]) notePeriod(note uint8, relative, fineTune int8) int {
 	key := int(note) - 49 + int(relative)
 	if r.module.Flags&1 != 0 {
-		return max(1, 4608-key*64-(int(fineTune)>>1))
+		return max(1, 4608-key*64-(int(fineTune)>>3)*4)
+	}
+	// This index uses the same finetune quantization as linear periods.
+	index := (int(note)-1+int(relative))*16 + (int(fineTune) >> 3) + 16
+	if index >= 0 && index < len(amigaPeriods) {
+		return max(1, int(amigaPeriods[index]))
 	}
 	semitones := float64(key) + float64(fineTune)/128
 	return max(1, int(math.Round(1712*math.Exp2(-semitones/12))))

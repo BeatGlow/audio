@@ -14,6 +14,7 @@ type pcmVoice[T audio.Sample] struct {
 	samples          audio.Buffer[float64]
 	sourceRate       int
 	rootHz           float64
+	panLaw           PCMPanLaw
 	loop, sustain    *SampleLoop
 	half, offset     float64
 
@@ -211,8 +212,9 @@ func (v *pcmVoice[T]) render(dst audio.Buffer[T], start, end int) {
 		if len(dst) == 1 {
 			dst[0][i] = v.encode(gain * (0.5*left + 0.5*right))
 		} else {
-			dst[v.left][i] = v.encode(gain * left * (1 - max(0, pan)))
-			dst[1-v.left][i] = v.encode(gain * right * (1 + min(0, pan)))
+			leftPan, rightPan := v.panLaw.gains(pan)
+			dst[v.left][i] = v.encode(gain * left * leftPan)
+			dst[1-v.left][i] = v.encode(gain * right * rightPan)
 		}
 		v.advance(step, loop)
 		if v.fade.remain > 0 {
@@ -228,6 +230,13 @@ func (v *pcmVoice[T]) render(dst audio.Buffer[T], start, end int) {
 			plane[j] = T(v.offset)
 		}
 	}
+}
+
+func (law PCMPanLaw) gains(pan float64) (left, right float64) {
+	if law == PCMSquareRootPan {
+		return math.Sqrt((1 - pan) / 2), math.Sqrt((1 + pan) / 2)
+	}
+	return 1 - max(0, pan), 1 + min(0, pan)
 }
 
 func (v *pcmVoice[T]) modulation(frame int64) (level, pan, step float64) {

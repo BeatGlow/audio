@@ -1,4 +1,4 @@
-package main
+package verify
 
 import (
 	"encoding/csv"
@@ -9,12 +9,12 @@ import (
 	"strconv"
 )
 
-type rowAnchor struct {
+type RowAnchor struct {
 	Frame      int64
 	Order, Row int
 }
 
-func openMPTRows(dir string, id, rate int, actual []tick) (string, error) {
+func OpenMPTRows(dir string, id, rate int, actual []RowAnchor) (string, error) {
 	if len(actual) == 0 {
 		return "no playable rows", nil
 	}
@@ -32,22 +32,22 @@ func openMPTRows(dir string, id, rate int, actual []tick) (string, error) {
 	if len(header) != 6 || header[0] != "frame" || header[3] != "row" {
 		return "", fmt.Errorf("%s: invalid OpenMPT row trace", path)
 	}
-	var prior rowAnchor
+	var prior RowAnchor
 	var havePrior bool
-	next := func() (rowAnchor, error) {
+	next := func() (RowAnchor, error) {
 		for {
 			record, err := reader.Read()
 			if err != nil {
-				return rowAnchor{}, err
+				return RowAnchor{}, err
 			}
 			frame, e1 := strconv.ParseInt(record[0], 10, 64)
 			order, e2 := strconv.Atoi(record[1])
 			row, e3 := strconv.Atoi(record[3])
 			if e1 != nil || e2 != nil || e3 != nil {
-				return rowAnchor{}, fmt.Errorf("%s: non-integer OpenMPT row", path)
+				return RowAnchor{}, fmt.Errorf("%s: non-integer OpenMPT row", path)
 			}
 			if !havePrior || prior.Order != order || prior.Row != row {
-				prior = rowAnchor{frame, order, row}
+				prior = RowAnchor{frame, order, row}
 				havePrior = true
 				return prior, nil
 			}
@@ -58,9 +58,6 @@ func openMPTRows(dir string, id, rate int, actual []tick) (string, error) {
 	var maxDrift int64
 	var firstDrift string
 	for _, t := range actual {
-		if t.Position.Tick != 0 {
-			continue
-		}
 		ref, err := next()
 		if err == io.EOF {
 			return fmt.Sprintf("reference ended after %d comparable rows", compared), nil
@@ -68,9 +65,9 @@ func openMPTRows(dir string, id, rate int, actual []tick) (string, error) {
 		if err != nil {
 			return "", err
 		}
-		if t.Position.Order != ref.Order || t.Position.Row != ref.Row {
-			return fmt.Sprintf("first row-flow difference after %d rows: reference order %d row %d at %d, BeatGlow %+v at %d",
-				compared, ref.Order, ref.Row, ref.Frame, t.Position, t.Frame), nil
+		if t.Order != ref.Order || t.Row != ref.Row {
+			return fmt.Sprintf("first row-flow difference after %d rows: reference order %d row %d at %d, BeatGlow order %d row %d at %d",
+				compared, ref.Order, ref.Row, ref.Frame, t.Order, t.Row, t.Frame), nil
 		}
 		drift := t.Frame - ref.Frame
 		if drift != 0 && firstDrift == "" {

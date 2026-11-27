@@ -23,6 +23,16 @@ type SampleLoop struct {
 	Mode       LoopMode
 }
 
+// PCMPanLaw determines the left and right gains of stereo PCM output.
+type PCMPanLaw uint8
+
+const (
+	// PCMLinearBalance keeps the favored channel at unity gain.
+	PCMLinearBalance PCMPanLaw = iota
+	// PCMSquareRootPan distributes constant power across the two channels.
+	PCMSquareRootPan
+)
+
 // PCMInstrumentConfig describes a pitched PCM clip. Envelope controls volume,
 // PanEnvelope adds to the channel pan, and PitchEnvelope offsets pitch in
 // semitones. A nil volume envelope releases the voice immediately.
@@ -32,6 +42,7 @@ type PCMInstrumentConfig[Stored audio.Sample] struct {
 	RootHz        float64
 	Envelope      Envelope
 	PanEnvelope   Envelope
+	PanLaw        PCMPanLaw
 	PitchEnvelope Envelope
 	Loop          *SampleLoop
 	SustainLoop   *SampleLoop
@@ -43,6 +54,7 @@ type PCMInstrument[T, Stored audio.Sample] struct {
 	sourceRate int
 	left       int
 	rootHz     float64
+	panLaw     PCMPanLaw
 	envelopes  [envelopeCount]Envelope
 	loop       *SampleLoop
 	sustain    *SampleLoop
@@ -61,6 +73,9 @@ func NewPCMInstrument[T, Stored audio.Sample](
 	}
 	if !(config.RootHz > 0) || math.IsInf(config.RootHz, 0) {
 		return nil, errors.New("PCM instrument root frequency must be finite and positive")
+	}
+	if config.PanLaw > PCMSquareRootPan {
+		return nil, errors.New("invalid PCM panning law")
 	}
 	frames := config.Samples.Samples()
 	if frames == 0 || config.Samples.Channels() != len(config.Format.Layout) {
@@ -93,7 +108,7 @@ func NewPCMInstrument[T, Stored audio.Sample](
 		}
 	}
 	return &PCMInstrument[T, Stored]{
-		samples: samples, sourceRate: config.Format.RateHz, left: left, rootHz: config.RootHz,
+		samples: samples, sourceRate: config.Format.RateHz, left: left, rootHz: config.RootHz, panLaw: config.PanLaw,
 		envelopes: [envelopeCount]Envelope{config.Envelope, config.PanEnvelope, config.PitchEnvelope},
 		loop:      loop, sustain: sustain,
 	}, nil
@@ -130,7 +145,7 @@ func (i *PCMInstrument[T, Stored]) NewVoice(format audio.PCMFormat) (Voice[T], e
 	}
 	v := &pcmVoice[T]{
 		format: format.Clone(), left: left, sourceLeft: i.left, samples: i.samples,
-		sourceRate: i.sourceRate, rootHz: i.rootHz, loop: i.loop, sustain: i.sustain,
+		sourceRate: i.sourceRate, rootHz: i.rootHz, panLaw: i.panLaw, loop: i.loop, sustain: i.sustain,
 	}
 	v.half, v.offset = pcmLevels(format.Encoding)
 	for target, envelope := range i.envelopes {
