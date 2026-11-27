@@ -31,6 +31,14 @@
 !/testdata/aac-48000-fragmented.m4a
 !/testdata/aac-48000-progressive.m4a
 
+!/testdata/matroska-ac3.mka
+!/testdata/matroska-eac3.mka
+!/testdata/matroska-dolby.md
+!/internal/dolby/PROVENANCE.md
+!/internal/dolby/testdata/tone-mono.eac3
+!/internal/dolby/testdata/tones-4.0.ac3
+!/internal/dolby/testdata/tones-5.1.ac3
+
 # !Makefile
 
 # ...even if they are in subdirectories
