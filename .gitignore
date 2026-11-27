@@ -40,7 +40,6 @@
 !/internal/dolby/testdata/tones-4.0.ac3
 !/internal/dolby/testdata/tones-5.1.ac3
 
-!/internal/truehd/NOTICE
 !/internal/truehd/UPSTREAM.md
 !/internal/truehd/testdata/*.thd
 !/internal/truehd/testdata/generate_71.py
