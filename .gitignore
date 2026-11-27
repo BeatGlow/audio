@@ -55,6 +55,7 @@
 !/testdata/matroska-truehd-51.mka
 !/testdata/matroska-dts-xll-51.mka
 !/testdata/matroska-dts-core-51.mka
+!/testdata/matroska-dts-core-vq-adpcm-51.mka
 !/testdata/matroska-dolby.md
 !/internal/dolby/PROVENANCE.md
 !/internal/dolby/testdata/tone-mono.eac3
@@ -76,6 +77,9 @@
 !/internal/dts/testdata/*.wav
 !/internal/dts/CORE.md
 !/internal/dts/testdata/core-*-nfe.f32le
+!/internal/dts/testdata/core-51.f32le
+!/internal/dts/tables/adpcm-q13.bin
+!/internal/dts/tables/hf-vq-q4.bin
 
 # !Makefile
 

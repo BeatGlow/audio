@@ -64,18 +64,27 @@ func TestMatroskaCorelessDTSHDProducesNativePCMAndWaveform(t *testing.T) {
 }
 
 func TestMatroskaDTSCoreSurroundProducesCompleteWaveform(t *testing.T) {
-	data, err := os.ReadFile("testdata/matroska-dts-core-51.mka")
-	if err != nil {
-		t.Fatal(err)
-	}
-	points, err := audio.WaveForm(t.Context(), bytes.NewReader(data), int64(len(data)))
-	if err != nil || len(points) != audio.WaveformPoints {
-		t.Fatalf("waveform returned %d points: %v", len(points), err)
-	}
-	for section, region := range [][][2]float32{points[:len(points)/2], points[len(points)/2:]} {
-		peaks := dolbyPeaks(region)
-		if peaks[0] < 0.1 || peaks[1] < 0.1 || peaks[0] > 1 || peaks[1] > 1 {
-			t.Fatalf("waveform half %d has unexpected stereo peaks %v", section, peaks)
-		}
+	for _, tc := range []struct {
+		name, file string
+	}{
+		{"scalar subbands", "matroska-dts-core-51.mka"},
+		{"vector quantization and prediction", "matroska-dts-core-vq-adpcm-51.mka"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			data, err := os.ReadFile("testdata/" + tc.file)
+			if err != nil {
+				t.Fatal(err)
+			}
+			points, err := audio.WaveForm(t.Context(), bytes.NewReader(data), int64(len(data)))
+			if err != nil || len(points) != audio.WaveformPoints {
+				t.Fatalf("waveform returned %d points: %v", len(points), err)
+			}
+			for section, region := range [][][2]float32{points[:len(points)/2], points[len(points)/2:]} {
+				peaks := dolbyPeaks(region)
+				if peaks[0] < 0.1 || peaks[1] < 0.1 || peaks[0] > 1 || peaks[1] > 1 {
+					t.Fatalf("waveform half %d has unexpected stereo peaks %v", section, peaks)
+				}
+			}
+		})
 	}
 }

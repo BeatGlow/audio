@@ -26,7 +26,7 @@ in one frame all use fewer bits.
 failure.
 
 `Decoder` reconstructs independent, single-band channel sets at a common
-sample rate using linear or straight Rice coding, fixed and adaptive
+sample rate using linear, Rice or hybrid Rice coding, fixed and adaptive
 prediction, and pairwise channel decorrelation (§8.5). It reads segment
 entries in channel-set order and keeps the coding parameters separate for each set
 (§8.4.2–8.4.3). For a scalable band it joins the predicted MSBs and
@@ -36,7 +36,7 @@ signed PCM in speaker order. A single applied hierarchical matrix can
 restore earlier channel sets with the same unpadded precision and uniform
 positive scales. Advisory non-primary matrices leave the PCM untouched.
 Core-dependent PCM, other applied matrix profiles, high-frequency bands,
-band CRCs, and hybrid Rice require additional implementation.
+and band CRCs require additional implementation.
 
 The parser handles big-endian 16-bit Core packing and an ExSS with one
 active presentation and one directly mapped asset in substream zero.

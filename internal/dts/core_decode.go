@@ -15,16 +15,18 @@ const (
 )
 
 type coreDecoder struct {
-	qmf     [maxCorePrimary]coreQMF
-	lfe     coreLFE
-	samples []float32
-	planes  [maxCoreChannels][]float32
+	qmf       [maxCorePrimary]coreQMF
+	predictor corePredictorHistory
+	lfe       coreLFE
+	samples   []float32
+	planes    [maxCoreChannels][]float32
 }
 
 type coreCoding struct {
 	subframes      int
 	syncEveryBlock bool
 	perfect        bool
+	keepPrediction bool
 	timestamp      bool
 	auxiliary      bool
 	channels       int
@@ -36,6 +38,7 @@ type coreCoding struct {
 
 type coreChannelCoding struct {
 	bands          int
+	scalarBands    int
 	allocationBook uint32
 	scaleBook      uint32
 	transientBook  uint32
@@ -77,7 +80,7 @@ func readCoreCoding(f Frame) (bitReader, coreCoding, error) {
 	extension := r.flag()
 	syncEveryBlock := r.flag()
 	lfe := r.read(2)
-	r.skip(1) // HFLAG affects ADPCM history only.
+	keepPrediction := r.flag()
 	if crc {
 		r.skip(16)
 	}
@@ -102,6 +105,7 @@ func readCoreCoding(f Frame) (bitReader, coreCoding, error) {
 		subframes:      int(r.read(4)) + 1,
 		syncEveryBlock: syncEveryBlock,
 		perfect:        perfect,
+		keepPrediction: keepPrediction,
 		timestamp:      timestamp,
 		auxiliary:      aux,
 		channels:       int(r.read(3)) + 1,
@@ -138,14 +142,8 @@ func readCoreCoding(f Frame) (bitReader, coreCoding, error) {
 			return r, coreCoding{}, fmt.Errorf("%w: DTS Core subband count %d", ErrInvalid, channels[i].bands)
 		}
 	}
-	for _, channel := range channels {
-		vqStart := int(r.read(5)) + 1
-		if r.err != nil {
-			return r, coreCoding{}, r.err
-		}
-		if vqStart < channel.bands {
-			return r, coreCoding{}, fmt.Errorf("%w: DTS Core high-frequency VQ", ErrUnsupported)
-		}
+	for i := range channels {
+		channels[i].scalarBands = min(int(r.read(5))+1, channels[i].bands)
 	}
 	joint := r.read(3 * coding.channels)
 	if joint != 0 {
@@ -206,6 +204,7 @@ var coreBlockCodes = [...]struct{ levels, bits int }{
 
 type coreChannelScalars struct {
 	allocation [coreSubbands]int
+	prediction [coreSubbands][4]int16
 	scales     [coreSubbands]float64
 	transition [coreSubbands]int
 	afterScale [coreSubbands]float64
@@ -233,13 +232,19 @@ func readCoreTransition(r *bitReader, book uint32) int {
 
 func readCoreSubframe(r *bitReader, channels []coreChannelCoding, groups int) ([maxCorePrimary]coreChannelScalars, error) {
 	var result [maxCorePrimary]coreChannelScalars
-	for _, channel := range channels {
-		if r.read(channel.bands) != 0 { // PMODE, one flag per active band.
-			return result, fmt.Errorf("%w: DTS Core ADPCM prediction", ErrUnsupported)
+	var predictionMask [maxCorePrimary]uint32
+	for ch, channel := range channels {
+		predictionMask[ch] = r.read(channel.bands)
+	}
+	for ch, channel := range channels {
+		for band := range channel.bands {
+			if predictionMask[ch]&(1<<(channel.bands-band-1)) != 0 {
+				result[ch].prediction[band] = corePredictionTaps(int(r.read(12)))
+			}
 		}
 	}
 	for ch, channel := range channels {
-		for i := range channel.bands {
+		for i := range channel.scalarBands {
 			index, err := readCoreAllocation(r, channel.allocationBook)
 			if err != nil {
 				return result, err
@@ -252,7 +257,7 @@ func readCoreSubframe(r *bitReader, channels []coreChannelCoding, groups int) ([
 	}
 	if groups > 1 {
 		for ch, channel := range channels {
-			for band, index := range result[ch].allocation[:channel.bands] {
+			for band, index := range result[ch].allocation[:channel.scalarBands] {
 				if index == 0 {
 					continue
 				}
@@ -266,7 +271,7 @@ func readCoreSubframe(r *bitReader, channels []coreChannelCoding, groups int) ([
 	}
 	for ch, channel := range channels {
 		previousScale := 0
-		for band, index := range result[ch].allocation[:channel.bands] {
+		for band, index := range result[ch].allocation[:channel.scalarBands] {
 			if index == 0 {
 				continue
 			}
@@ -287,6 +292,13 @@ func readCoreSubframe(r *bitReader, channels []coreChannelCoding, groups int) ([
 				result[ch].afterScale[band] = float64(afterScale) * step
 			}
 		}
+		for band := channel.scalarBands; band < channel.bands; band++ {
+			scale, err := readCoreScale(r, channel.scaleBook, &previousScale)
+			if err != nil {
+				return result, err
+			}
+			result[ch].scales[band] = float64(scale) / 16
+		}
 	}
 	return result, r.err
 }
@@ -296,7 +308,7 @@ type coreScalars struct {
 	lfe     [maxCoreBlocks * coreSubbands / lfeInterpolation]float64
 }
 
-func parseCoreScalars(r bitReader, coding coreCoding, frames int, output *coreScalars) error {
+func parseCoreScalars(r bitReader, coding coreCoding, frames int, output *coreScalars, history *corePredictorHistory) error {
 	channels := coding.channel[:coding.channels]
 	blocks := 0
 	for range coding.subframes {
@@ -313,6 +325,16 @@ func parseCoreScalars(r bitReader, coding coreCoding, frames int, output *coreSc
 		if err != nil {
 			return err
 		}
+		firstBlock := blocks
+		for ch, channel := range channels {
+			for band := channel.scalarBands; band < channel.bands; band++ {
+				vector := int(r.read(10)) * 32
+				scale := scalars[ch].scales[band]
+				for i := range 8 * groups {
+					output.primary[ch][blocks+i][band] = float64(int8(coreHFVectors[vector+i])) * scale
+				}
+			}
+		}
 		if coding.lfe {
 			start := blocks * coreSubbands / lfeInterpolation
 			end := (blocks + 8*groups) * coreSubbands / lfeInterpolation
@@ -324,7 +346,7 @@ func parseCoreScalars(r bitReader, coding coreCoding, frames int, output *coreSc
 		// Core audio arrays (Table 5-29), followed by the DSYNC word.
 		for group := range groups {
 			for ch, channel := range channels {
-				for band, index := range scalars[ch].allocation[:channel.bands] {
+				for band, index := range scalars[ch].allocation[:channel.scalarBands] {
 					if index == 0 {
 						continue
 					}
@@ -382,6 +404,9 @@ func parseCoreScalars(r bitReader, coding coreCoding, frames int, output *coreSc
 				}
 			}
 		}
+		for ch, channel := range channels {
+			history[ch].restore(output.primary[ch][firstBlock:blocks], &scalars[ch].prediction, channel.bands)
+		}
 	}
 	if blocks*coreSubbands != frames {
 		return fmt.Errorf("%w: Core frame sample count mismatch", ErrInvalid)
@@ -410,9 +435,14 @@ func (d *coreDecoder) decode(f Frame) (codecpcm.Block, error) {
 		return codecpcm.Block{}, err
 	}
 	var scalars coreScalars
-	if err := parseCoreScalars(r, coding, f.Samples, &scalars); err != nil {
+	history := d.predictor
+	if !coding.keepPrediction {
+		history = corePredictorHistory{}
+	}
+	if err := parseCoreScalars(r, coding, f.Samples, &scalars, &history); err != nil {
 		return codecpcm.Block{}, err
 	}
+	d.predictor = history
 	channels := len(f.Fmt.Layout)
 	size := channels * f.Samples
 	d.samples = slices.Grow(d.samples[:0], size)[:size]

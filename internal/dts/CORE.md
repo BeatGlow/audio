@@ -1,4 +1,4 @@
-# DTS Core scalar reconstruction
+# DTS Core reconstruction
 
 The DTS Core reader uses [ETSI TS 102 114 V1.6.1 (2019-08)](https://www.etsi.org/deliver/etsi_ts/102100_102199/102114/01.06.01_60/ts_102114v010601p.pdf).
 Tables 5-1 and 5-21 describe the headers, Table 5-28 describes the subframe
@@ -6,18 +6,20 @@ fields, and Table 5-29 describes the audio data arrays. The synthesis
 filterbank follows §C.3.6. Its floating output uses a gain of
 √2 / 65,536 to match the scale of the reference PCM.
 
-The scalar decoder supports normal Core packets with up to five primary
+The decoder supports normal Core packets with up to five primary
 channels and optional 64× LFE interpolation. It uses either reconstruction
 filter, linear or Huffman allocation, linear or differential scale indices,
 transient scale changes, Huffman-coded quanta, block-coded quanta and signed
-scalar quanta (NFE).
+scalar quanta (NFE), high-frequency vector quantization and four-tap
+ADPCM. The predictor retains the latest subband samples across frames when
+HFLAG is set.
 The decoder labels channels using the
 primary audio modes in Table 5-4 and keeps separate synthesis history for
 each channel across packets. It returns normalized Float32 PCM.
 The optional timestamp and auxiliary data in Table 5-30 are bounded
 by the packet size and skipped during PCM reconstruction.
-High-frequency VQ, ADPCM, channel and frequency extensions, sum/difference
-coding and 128× LFE interpolation remain unsupported.
+Channel and frequency extensions, sum/difference coding and 128× LFE
+interpolation remain unsupported.
 Core-dependent XLL needs exact integer Core reconstruction and remains
 unsupported.
 
@@ -44,8 +46,21 @@ Annex C.3.7 defines the phase and history lookup. The signed LFE samples
 and scale index come from Table 5-29. The LFE gain combines the table's
 `0.035` quantizer step and the conversion from signed 24-bit units to
 normalized Float32 PCM.
-Annex D.10 does not include the numerical values for the two omitted
-codebooks. FFmpeg is an external fixture generator and validation tool.
+Annex D.10 describes the dimensions and scaling of the two vector codebooks.
+The bundled numerical values were extracted from the MIT-licensed
+[OxideAV DTS table file](https://github.com/OxideAV/oxideav-dts/blob/08ba76f53a02f054a656024a8a3e7b9c7cf498f7/src/d10_tables.rs)
+and checked against a [second published copy](https://github.com/harletty/harletty-bridge/blob/69a31ac010d18bb6a9dbdb1095f2f85e1e95ff9d/dca/src/dcadec/tables.rs).
+The files store vectors in
+bitstream index order. The SHA-256 of the 4,096 × 4 little-endian Q13
+ADPCM table is
+`af49bd47e92dfb1abd153c27c2bfe275c2211d86efe58163962c0219ae033a74`.
+The SHA-256 of the 1,024 × 32 signed Q4 high-frequency VQ table is
+`f3d250515534f941e263a78437de0cda183da5f5262fc058a913ab11c93d45a0`.
+FFmpeg is an external fixture generator and validation tool.
+
+The public-domain `core-51.dts` fixture exercises both codebooks across
+six packets. Its reference is FFmpeg's interleaved Float32 PCM. The
+waveform fixture remuxes those packets into Matroska without re-encoding.
 
 ## Synthetic reference
 
