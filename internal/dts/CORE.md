@@ -8,7 +8,7 @@ filterbank follows §C.3.6. Its floating output uses a gain of
 
 The scalar decoder supports normal Core packets with up to five primary
 channels and optional 64× LFE interpolation. It uses non-perfect
-reconstruction, linear allocation, linear or differential scale indices,
+reconstruction, linear or Huffman allocation, linear or differential scale indices,
 transient scale changes, block-coded quanta and signed scalar quanta (NFE).
 The decoder labels channels using the
 primary audio modes in Table 5-4 and keeps separate synthesis history for
@@ -94,3 +94,12 @@ THUFF table from ETSI Annex D.5.2. Each packet assigns transient modes
 Each four-sample block code packs digits
 `(sample + group + band + 2*half + packet) % 3`, with zero-based indices.
 The PCM reference comes from the same FFmpeg decode command.
+
+The allocation fixture encodes five 512-sample mono packets, one per
+BHUFF table from ETSI Annex D.5.6. Each band's allocation index is
+`1 + band % 12` and its scale index is `80 + band % 7`. The first seven
+allocations use block codes with digits
+`(sample + group + band + half + packet) % levels`. The remaining
+allocations use signed values `(sample + group + band + packet) % 9 - 4`.
+Indices are zero-based. FFmpeg decodes the packets to the same PCM bytes
+when the allocation indices are stored as fixed-width five-bit fields.
