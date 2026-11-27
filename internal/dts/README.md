@@ -1,4 +1,4 @@
-# DTS inspection and coreless XLL decoding
+# DTS Core and XLL decoding
 
 The decoder implementation is covered by the [MIT license](LICENSE.md).
 
@@ -35,9 +35,19 @@ Samples are promoted to the asset precision and returned as right-justified
 signed PCM in speaker order. A single applied hierarchical matrix can
 restore earlier channel sets with the same PCM precision and uniform positive
 scales. An applied matrix for scalable channel sets uses their declared PCM
-precision before promoting the restored samples to the asset precision. Advisory non-primary matrices leave the PCM untouched.
-Core-dependent PCM, other applied matrix profiles, high-frequency bands,
-and band CRCs require additional implementation.
+precision before promoting the restored samples to the asset precision.
+Advisory non-primary matrices leave the PCM untouched.
+
+For Core-dependent XLL, the decoder reconstructs signed integer Core PCM
+at the same sample rate and frame length. It applies the inverse downmix
+gain to the relevant Core speakers, rounds onto the scalable MSB grid,
+and adds the residual before reversing the embedded channel downmix.
+The initial residual packet uses Core PCM at the channel-set precision
+to establish filter history. Independent packets carrying Core also
+advance this history.
+
+Other applied matrix profiles, high-frequency XLL bands, and band CRCs
+require additional implementation.
 
 The parser handles big-endian 16-bit Core packing and an ExSS with one
 active presentation and one directly mapped asset in substream zero.
@@ -67,6 +77,14 @@ The coreless stream has 1,024 silent lead-in samples and 2,048 reference
 samples per channel. The test compares each decoded sample against the
 corresponding 24-bit WAV sample for all six channels. The root waveform fixture
 remuxes the same public-domain coreless payload into Matroska without re-encoding.
+The 7.1 residual waveform fixture remuxes `xll-71-residual.dts`. The
+decoder test compares all of its PCM against the signed 24-bit hash from
+FFmpeg in bit-exact mode. The synthetic `xll-core-scalable-18.dts`
+fixture has two access units with 18-bit XLL channel sets and a 24-bit
+asset. It pairs the 5.1 tone Core, signalled at 48 kHz, with linear XLL
+residuals, variable-length LSB splits, and an applied hierarchical matrix.
+Its reference also comes from FFmpeg in bit-exact mode.
+
 The precision tests modify declared bit depths in memory and recalculate
 the affected header checksums on these same fixtures.
 

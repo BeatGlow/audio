@@ -2,8 +2,10 @@ package dts_test
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"encoding/binary"
 	"errors"
+	"fmt"
 	"testing"
 
 	"github.com/BeatGlow/audio/internal/dts"
@@ -58,14 +60,67 @@ func TestDTSXLLReconstructsPublicDomainPCMExactly(t *testing.T) {
 	}
 }
 
-func TestDTSXLLDoesNotDecodeAResidualWithoutCoreSynthesis(t *testing.T) {
-	data := readFixture(t, "xll-71-residual.dts")
-	f, size, err := dts.ParseFrame(data)
-	if err != nil || !f.CoreDependent {
-		t.Fatalf("expected a valid Core-dependent XLL frame, got %+v, %v", f.Fmt, err)
-	}
-	if _, err := dts.NewDecoder(data[:size]); !errors.Is(err, dts.ErrUnsupported) {
-		t.Fatalf("got %v, want unsupported", err)
+func TestDTSXLLReconstructsCoreDependentPCMExactly(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		layout    pcmformat.ChannelLayout
+		frames    int
+		reference string
+	}{
+		{
+			name: "xll-71-residual", frames: 3072,
+			layout: pcmformat.ChannelLayout{pcmformat.FrontLeft, pcmformat.FrontRight, pcmformat.FrontCenter,
+				pcmformat.LFE, pcmformat.BackLeft, pcmformat.BackRight, pcmformat.SideLeft, pcmformat.SideRight},
+			reference: "31d80a6b3959d891e44ac3da25a63ee133fd61c5337caa53c6ac4ee46bdd13fc",
+		},
+		{
+			name: "xll-core-scalable-18", frames: 1024,
+			layout: pcmformat.ChannelLayout{pcmformat.FrontLeft, pcmformat.FrontRight, pcmformat.FrontCenter,
+				pcmformat.LFE, pcmformat.SideLeft, pcmformat.SideRight},
+			reference: "52fdbe91f877b3f218601a347dbbd57f9bf1eab916cb5cd690c16fecf1f99bf6",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			data := readFixture(t, tc.name+".dts")
+			first, size, err := dts.ParseFrame(data)
+			if err != nil || !first.CoreDependent {
+				t.Fatalf("expected a Core-dependent XLL packet: %v", err)
+			}
+			decoder, err := dts.NewDecoder(data[:size])
+			if err != nil {
+				t.Fatal(err)
+			}
+			wantFormat := pcmformat.Format{
+				RateHz: 48000, Encoding: pcmformat.Encoding{Kind: pcmformat.SignedPCM, Bits: 24},
+				Layout: tc.layout,
+			}
+			if got := decoder.PCMFormat(); !got.Equal(wantFormat) {
+				t.Fatalf("format = %+v, want %+v", got, wantFormat)
+			}
+			wantSize := tc.frames * len(tc.layout) * 3
+			pcm := make([]byte, 0, wantSize)
+			for len(data) > 0 {
+				_, size, err := dts.ParseFrame(data)
+				if err != nil {
+					t.Fatal(err)
+				}
+				block, err := decoder.Decode(data[:size])
+				if err != nil || block.Frames() != 512 || len(block.Int32) != len(tc.layout) {
+					t.Fatalf("decoded %d frames in %d planes: %v", block.Frames(), len(block.Int32), err)
+				}
+				for n := range block.Frames() {
+					for _, plane := range block.Int32 {
+						v := plane[n]
+						pcm = append(pcm, byte(v), byte(v>>8), byte(v>>16))
+					}
+				}
+				data = data[size:]
+			}
+			// The FFmpeg bit-exact references include the Core lead-in.
+			if got := fmt.Sprintf("%x", sha256.Sum256(pcm)); len(pcm) != wantSize || got != tc.reference {
+				t.Fatalf("decoded %d bytes with SHA-256 %s, want %d bytes with SHA-256 %s", len(pcm), got, wantSize, tc.reference)
+			}
+		})
 	}
 }
 

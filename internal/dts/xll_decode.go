@@ -13,6 +13,7 @@ import (
 // Decoder reconstructs PCM from a supported DTS Core or XLL stream.
 type Decoder struct {
 	core    *coreDecoder
+	xllCore *fixedCoreDecoder
 	format  pcmformat.Format
 	samples []int32
 	lsbs    []int32
@@ -34,6 +35,15 @@ func NewDecoder(packet []byte) (*Decoder, error) {
 	}
 	if err = f.decodeProfile(); err != nil {
 		return nil, err
+	}
+	if f.CoreDependent {
+		core, err := residualCoreFrame(&f)
+		if err != nil {
+			return nil, err
+		}
+		if _, _, err := readCoreCoding(core); err != nil {
+			return nil, err
+		}
 	}
 	return &Decoder{format: f.Fmt}, nil
 }
@@ -65,9 +75,6 @@ func (d *Decoder) Decode(packet []byte) (codecpcm.Block, error) {
 
 func (f *Frame) decodeProfile() error {
 	plan := &f.lossless
-	if f.CoreDependent {
-		return plan.precision.wrap(fmt.Errorf("%w: XLL residual requires bit-exact DTS Core PCM", ErrUnsupported))
-	}
 	if plan.precision.setCount == 0 {
 		return fmt.Errorf("%w: packet does not contain XLL channel sets", ErrUnsupported)
 	}
@@ -143,8 +150,23 @@ func (d *Decoder) decodeXLL(f *Frame) (codecpcm.Block, error) {
 			return codecpcm.Block{}, fmt.Errorf("XLL channel set %d: %w", i, err)
 		}
 	}
-	if err := plan.downmix.restore(&speakers, f.Fmt.Encoding.Bits); err != nil {
+	var coreState fixedCoreDecoder
+	corePresent, leadIn, err := d.addResidualCore(f, states[:len(sets)], &speakers, &coreState)
+	if err != nil {
 		return codecpcm.Block{}, err
+	}
+	if !leadIn {
+		if err := plan.downmix.restore(&speakers, f.Fmt.Encoding.Bits); err != nil {
+			return codecpcm.Block{}, err
+		}
+	}
+	if corePresent {
+		if d.xllCore == nil {
+			d.xllCore = new(fixedCoreDecoder)
+		}
+		*d.xllCore = coreState
+	} else {
+		d.xllCore = nil
 	}
 	for i, speaker := range f.Fmt.Layout {
 		if speaker == pcmformat.Mono {
@@ -194,26 +216,30 @@ func (s *xllSetDecoder) restorePCM(set *losslessSet, assetBits int, scalable boo
 	for i, output := range s.planes {
 		channel := s.band.original[i]
 		params := s.band.scalable[channel]
+		residual := set.residual&(1<<channel) != 0
 		for n, value := range output {
+			var pcm int64
 			if scalable {
 				// The LSBs use original channel order. Assembling both
 				// parts yields a sample at the set's declared precision.
-				pcm := int64(value) << params.shift
+				pcm = int64(value) << params.shift
 				if params.width != 0 {
 					pcm += int64(s.lsbs[channel][n]) << params.adjust
 				}
-				if pcm < -pcmLimit || pcm >= pcmLimit {
-					return fmt.Errorf("%w: scalable XLL sample exceeds its PCM resolution", ErrInvalid)
+			} else {
+				if !residual && (value < -storedLimit || value >= storedLimit) {
+					return fmt.Errorf("%w: XLL PCM exceeds its storage width", ErrInvalid)
 				}
-				output[n] = int32(pcm) << promote
-				continue
+				pcm = int64(value >> padding)
 			}
-			if value < -storedLimit || value >= storedLimit {
-				return fmt.Errorf("%w: XLL PCM exceeds its storage width", ErrInvalid)
+			if !residual && (pcm < -pcmLimit || pcm >= pcmLimit) {
+				return fmt.Errorf("%w: XLL sample exceeds its PCM resolution", ErrInvalid)
 			}
-			// Remove the set's storage padding, then align its full-scale
-			// range to the shared, right-justified PCM output precision.
-			output[n] = (value >> padding) << promote
+			// A residual can exceed the PCM range before Core is added.
+			if pcm < int64(math.MinInt32)>>promote || pcm > int64(math.MaxInt32)>>promote {
+				return fmt.Errorf("%w: XLL residual exceeds intermediate precision", ErrInvalid)
+			}
+			output[n] = int32(pcm) << promote
 		}
 		original[channel] = output
 	}

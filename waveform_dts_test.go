@@ -88,3 +88,17 @@ func TestMatroskaDTSCoreSurroundProducesCompleteWaveform(t *testing.T) {
 		})
 	}
 }
+
+func TestMatroskaDTSHDCombinesCoreAndResidualForWaveform(t *testing.T) {
+	data, err := os.ReadFile("testdata/matroska-dts-xll-residual-71.mka")
+	if err != nil {
+		t.Fatal(err)
+	}
+	points, err := audio.WaveForm(t.Context(), bytes.NewReader(data), int64(len(data)))
+	if err != nil || len(points) != audio.WaveformPoints {
+		t.Fatalf("waveform returned %d points: %v", len(points), err)
+	}
+	if peak := dolbyPeaks(points[len(points)/2:]); peak[0] < 0.5 || peak[1] < 0.5 {
+		t.Fatalf("the decoded reference bed produced weak stereo peaks %v", peak)
+	}
+}

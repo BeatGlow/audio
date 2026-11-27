@@ -15,6 +15,7 @@ type xllDownmixPlan struct {
 	targets      [maxMappedAssetChannels]int
 	sources      [maxMappedAssetChannels]int
 	coefficients [maxMappedAssetChannels][maxMappedAssetChannels]int32
+	coreGain     [32]int32
 	targetCount  int
 	sourceCount  int
 	shift        uint
@@ -78,6 +79,7 @@ func (d *xllDownmixPlan) configure(lower []losslessSet, set *losslessSet) error 
 		}
 		commonScale = code
 		inverseScale := int64(xllInverseScaleQ16[index-xllInverseScaleFirst])
+		d.coreGain[d.targets[target]] = int32(inverseScale)
 		for source := range d.sourceCount {
 			coefficient, err := readXLLDownmixCoefficient(&r)
 			if err != nil {

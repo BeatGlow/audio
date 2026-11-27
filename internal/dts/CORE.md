@@ -20,8 +20,20 @@ The optional timestamp and auxiliary data in Table 5-30 are bounded
 by the packet size and skipped during PCM reconstruction.
 Channel and frequency extensions, sum/difference coding and 128× LFE
 interpolation remain unsupported.
-Core-dependent XLL needs exact integer Core reconstruction and remains
-unsupported.
+Core-dependent XLL uses a separate signed 24-bit Core synthesis path.
+Both paths share Core packet parsing. The integer path supports 64× LFE
+interpolation and XLL at the Core sample rate.
+
+The integer synthesizer uses Q23 cosine tables and separately rounds
+the two Q21 filter contributions before overlap. The Q21 non-perfect
+filter uses the 2019 D.8 taps. The fixed perfect filter uses the 2019 D.8
+perfect-reconstruction column and four one-step tap corrections
+established by synthetic impulse tests. The integer cosine and reciprocal
+weight corrections were likewise established from synthetic inputs
+compared with FFmpeg's bit-exact PCM. The 64× fixed LFE filter uses a Q23
+impulse response measured with a saturated negative synthetic sample.
+Its 512 little-endian signed int32 taps have SHA-256
+`ab12a0b2df2b222c9a229f0e25f700d5bea67c40529547aca72dabe816465b22`.
 
 The scale-factor Huffman rows SA129 through SE129 and the six-bit RMS table
 adapt the MIT-licensed [OxideAV DTS transcription at 5d4dbfcc](https://github.com/OxideAV/oxideav-dts/tree/5d4dbfcced057348e1b45e80afbc7cd9cd00a5ae)

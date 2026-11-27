@@ -15,7 +15,7 @@ var xllSampleRates = [16]int{
 type losslessSet struct {
 	channels     int
 	hierarchical bool
-	dependent    bool
+	residual     uint32
 	mask         uint32
 	pcmBits      int
 	storage      int
@@ -105,7 +105,7 @@ func parseLossless(data []byte, asset assetDescriptor) (Frame, error) {
 		pos += n
 		gotMask |= set.mask
 		totalChannels += set.channels
-		dependent = dependent || set.dependent
+		dependent = dependent || set.residual != 0
 		if set.hierarchical {
 			lowerHierChannels += set.channels
 		}
@@ -199,7 +199,7 @@ func parseLosslessSet(data []byte, asset assetDescriptor, maskWidth, lowerHierCh
 		return set, 0, fmt.Errorf("%w: inconsistent XLL speaker mask %#x", ErrInvalid, mask)
 	}
 	// A zero bit marks channels whose residual must be added to lossy PCM.
-	set.dependent = independent != (1<<channels)-1
+	set.residual = ((1 << channels) - 1) &^ independent
 	set.hierarchical, set.mask, set.band = hierarchical, mask, r
 	return set, size, nil
 }

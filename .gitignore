@@ -54,6 +54,7 @@
 !/testdata/matroska-eac3-71.mka
 !/testdata/matroska-truehd-51.mka
 !/testdata/matroska-dts-xll-51.mka
+!/testdata/matroska-dts-xll-residual-71.mka
 !/testdata/matroska-dts-core-51.mka
 !/testdata/matroska-dts-core-vq-adpcm-51.mka
 !/testdata/matroska-dolby.md
@@ -80,6 +81,7 @@
 !/internal/dts/testdata/core-51.f32le
 !/internal/dts/tables/adpcm-q13.bin
 !/internal/dts/tables/hf-vq-q4.bin
+!/internal/dts/tables/lfe-fixed-q23.bin
 
 # !Makefile
 

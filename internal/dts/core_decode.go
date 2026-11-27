@@ -230,7 +230,7 @@ func readCoreTransition(r *bitReader, book uint32) int {
 	return 0 // Each table spans all three-bit prefixes.
 }
 
-func readCoreSubframe(r *bitReader, channels []coreChannelCoding, groups int) ([maxCorePrimary]coreChannelScalars, error) {
+func readCoreSubframe(r *bitReader, channels []coreChannelCoding, groups int, fixed bool) ([maxCorePrimary]coreChannelScalars, error) {
 	var result [maxCorePrimary]coreChannelScalars
 	var predictionMask [maxCorePrimary]uint32
 	for ch, channel := range channels {
@@ -279,17 +279,13 @@ func readCoreSubframe(r *bitReader, channels []coreChannelCoding, groups int) ([
 			if err != nil {
 				return result, err
 			}
-			step := float64(coreLossyStep[index]) / (1 << 22)
-			if index <= len(channel.sampleBooks) && channel.sampleBooks[index-1] != nil {
-				step *= channel.adjustment[index-1]
-			}
-			result[ch].scales[band] = float64(scale) * step
+			result[ch].scales[band] = coreBandScale(channel, index, scale, fixed)
 			if result[ch].transition[band] != 0 {
 				afterScale, err := readCoreScale(r, channel.scaleBook, &previousScale)
 				if err != nil {
 					return result, err
 				}
-				result[ch].afterScale[band] = float64(afterScale) * step
+				result[ch].afterScale[band] = coreBandScale(channel, index, afterScale, fixed)
 			}
 		}
 		for band := channel.scalarBands; band < channel.bands; band++ {
@@ -297,7 +293,11 @@ func readCoreSubframe(r *bitReader, channels []coreChannelCoding, groups int) ([
 			if err != nil {
 				return result, err
 			}
-			result[ch].scales[band] = float64(scale) / 16
+			if fixed {
+				result[ch].scales[band] = float64(scale)
+			} else {
+				result[ch].scales[band] = float64(scale) / 16
+			}
 		}
 	}
 	return result, r.err
@@ -308,7 +308,7 @@ type coreScalars struct {
 	lfe     [maxCoreBlocks * coreSubbands / lfeInterpolation]float64
 }
 
-func parseCoreScalars(r bitReader, coding coreCoding, frames int, output *coreScalars, history *corePredictorHistory) error {
+func parseCoreScalars(r bitReader, coding coreCoding, frames int, output *coreScalars, history *corePredictorHistory, fixed bool) error {
 	channels := coding.channel[:coding.channels]
 	blocks := 0
 	for range coding.subframes {
@@ -321,7 +321,7 @@ func parseCoreScalars(r bitReader, coding coreCoding, frames int, output *coreSc
 		if partial != 0 || blocks+8*groups > frames/coreSubbands || blocks+8*groups > maxCoreBlocks {
 			return fmt.Errorf("%w: DTS Core subframe sample count", ErrInvalid)
 		}
-		scalars, err := readCoreSubframe(&r, channels, groups)
+		scalars, err := readCoreSubframe(&r, channels, groups, fixed)
 		if err != nil {
 			return err
 		}
@@ -331,14 +331,22 @@ func parseCoreScalars(r bitReader, coding coreCoding, frames int, output *coreSc
 				vector := int(r.read(10)) * 32
 				scale := scalars[ch].scales[band]
 				for i := range 8 * groups {
-					output.primary[ch][blocks+i][band] = float64(int8(coreHFVectors[vector+i])) * scale
+					value := float64(int8(coreHFVectors[vector+i])) * scale
+					if fixed {
+						value = float64((int64(value) + 8) >> 4)
+					}
+					output.primary[ch][blocks+i][band] = value
 				}
 			}
 		}
 		if coding.lfe {
 			start := blocks * coreSubbands / lfeInterpolation
 			end := (blocks + 8*groups) * coreSubbands / lfeInterpolation
-			if err := readCoreLFE(&r, output.lfe[start:end]); err != nil {
+			if fixed {
+				if err := readCoreLFEFixed(&r, output.lfe[start:end]); err != nil {
+					return err
+				}
+			} else if err := readCoreLFE(&r, output.lfe[start:end]); err != nil {
 				return err
 			}
 		}
@@ -366,7 +374,7 @@ func parseCoreScalars(r bitReader, coding coreCoding, frames int, output *coreSc
 								return fmt.Errorf("%w: DTS Core sample codeword", ErrInvalid)
 							}
 							quantum := -int(leaf) - 1 - midpoint
-							output.primary[ch][blocks+sample][band] = float64(quantum) * scale
+							output.primary[ch][blocks+sample][band] = coreScalar(quantum, scale, fixed)
 						}
 						continue
 					}
@@ -376,7 +384,7 @@ func parseCoreScalars(r bitReader, coding coreCoding, frames int, output *coreSc
 							code := int(r.read(book.bits))
 							for sample := range 4 {
 								quantum := code%book.levels - book.levels/2
-								output.primary[ch][blocks+half*4+sample][band] = float64(quantum) * scale
+								output.primary[ch][blocks+half*4+sample][band] = coreScalar(quantum, scale, fixed)
 								code /= book.levels
 							}
 							if code != 0 {
@@ -389,7 +397,7 @@ func parseCoreScalars(r bitReader, coding coreCoding, frames int, output *coreSc
 					for sample := range 8 {
 						raw := r.read(width)
 						signed := int32(raw) << (32 - width) >> (32 - width)
-						output.primary[ch][blocks+sample][band] = float64(signed) * scale
+						output.primary[ch][blocks+sample][band] = coreScalar(int(signed), scale, fixed)
 					}
 				}
 			}
@@ -405,7 +413,11 @@ func parseCoreScalars(r bitReader, coding coreCoding, frames int, output *coreSc
 			}
 		}
 		for ch, channel := range channels {
-			history[ch].restore(output.primary[ch][firstBlock:blocks], &scalars[ch].prediction, channel.bands)
+			if fixed {
+				restoreCoreADPCMFixed(&history[ch], output.primary[ch][firstBlock:blocks], &scalars[ch].prediction, channel.bands)
+			} else {
+				history[ch].restore(output.primary[ch][firstBlock:blocks], &scalars[ch].prediction, channel.bands)
+			}
 		}
 	}
 	if blocks*coreSubbands != frames {
@@ -439,7 +451,7 @@ func (d *coreDecoder) decode(f Frame) (codecpcm.Block, error) {
 	if !coding.keepPrediction {
 		history = corePredictorHistory{}
 	}
-	if err := parseCoreScalars(r, coding, f.Samples, &scalars, &history); err != nil {
+	if err := parseCoreScalars(r, coding, f.Samples, &scalars, &history, false); err != nil {
 		return codecpcm.Block{}, err
 	}
 	d.predictor = history
