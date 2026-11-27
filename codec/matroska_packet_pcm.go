@@ -9,10 +9,6 @@ import (
 	"strings"
 	"time"
 
-	mp4aac "github.com/Eyevinn/mp4ff/aac"
-	"github.com/arabian9ts/aac-go/adts"
-
-	"github.com/BeatGlow/audio/internal/aaclc"
 	"github.com/BeatGlow/audio/internal/dolby"
 	"github.com/BeatGlow/audio/internal/dts"
 	"github.com/BeatGlow/audio/internal/opus"
@@ -65,7 +61,7 @@ func openMatroskaAudio(ctx context.Context, input *io.SectionReader) (BlockDecod
 // openMatroskaPacketPCM primes a decoder from a packet already read from the
 // container. Its errors describe the packet's codec data.
 func openMatroskaPacketPCM(ctx context.Context, packets *matroskaPacketCursor, packet matroskaPacket) (*matroskaPacketPCM, error) {
-	d, err := newMatroskaNativeDecoder(ctx, packets.track, packet.data)
+	d, err := newMatroskaNativeDecoder(packets.track, packet.data)
 	if err != nil {
 		return nil, classifyPacketPCMError(err)
 	}
@@ -85,7 +81,7 @@ func openMatroskaPacketPCM(ctx context.Context, packets *matroskaPacketCursor, p
 	}, nil
 }
 
-func newMatroskaNativeDecoder(ctx context.Context, track matroskaPacketTrack, firstPacket []byte) (packetPCMDecoder, error) {
+func newMatroskaNativeDecoder(track matroskaPacketTrack, firstPacket []byte) (packetPCMDecoder, error) {
 	switch {
 	case track.codecID == matroskaTrueHD:
 		// Each Matroska packet is one TrueHD access unit.
@@ -97,47 +93,10 @@ func newMatroskaNativeDecoder(ctx context.Context, track matroskaPacketTrack, fi
 	case track.codecID == matroskaOpus:
 		return opus.NewDecoder(track.codecPrivate)
 	case track.codecID == matroskaAAC || strings.HasPrefix(track.codecID, matroskaAAC+"/"):
-		return newMatroskaAACDecoder(ctx, track.codecPrivate)
+		return newMatroskaAACDecoder(track)
 	default:
 		return newMatroskaLosslessDecoder(track)
 	}
-}
-
-type matroskaAACDecoder struct {
-	aac    *aacDecoder
-	header adts.Header
-}
-
-func newMatroskaAACDecoder(ctx context.Context, asc []byte) (packetPCMDecoder, error) {
-	header, err := aacLCTransportHeader(asc)
-	if err != nil {
-		return nil, err
-	}
-	rate := mp4aac.FrequencyTable[header.SamplingFrequencyIndex]
-	if header.ChannelConfiguration == aac51Config {
-		return aaclc.NewDecoder(rate)
-	}
-	decoder, err := newAACDecoder(ctx, rate, int(header.ChannelConfiguration))
-	if err != nil {
-		return nil, err
-	}
-	return &matroskaAACDecoder{aac: decoder, header: header}, nil
-}
-
-func (d *matroskaAACDecoder) PCMFormat() PCMFormat { return d.aac.PCMFormat() }
-
-func (d *matroskaAACDecoder) Decode(packet []byte) (Block, error) {
-	if len(packet) == 0 || len(packet) > maxADTSFrame-adts.HeaderSize {
-		return Block{}, errPacketLimit
-	}
-	d.header.FrameLength = len(packet) + adts.HeaderSize
-	header, err := adts.Build(d.header)
-	if err != nil {
-		return Block{}, err
-	}
-	copy(d.aac.packet[:], header)
-	copy(d.aac.packet[adts.HeaderSize:], packet)
-	return d.aac.decodeADTS(d.aac.packet[:d.header.FrameLength])
 }
 
 type packetPCMDecoder interface {
