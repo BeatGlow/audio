@@ -28,4 +28,10 @@
 // example, open a hardware sink with the same cancellable context passed to
 // the mixer, or close a caller-owned pipe on cancellation. Drain a playback
 // sink when you want already accepted frames to finish playing.
+//
+// # Analyzing live PCM
+//
+// Feed caller-owned 48 kHz stereo PCM to [StreamWaveForm] for peak points and
+// to [History] for sample windows. The runnable [StreamBatch] example shows
+// how to keep the capture frame count across drops and reset it on restart.
 package audio
