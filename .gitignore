@@ -33,11 +33,17 @@
 
 !/testdata/matroska-ac3.mka
 !/testdata/matroska-eac3.mka
+!/testdata/matroska-truehd-51.mka
 !/testdata/matroska-dolby.md
 !/internal/dolby/PROVENANCE.md
 !/internal/dolby/testdata/tone-mono.eac3
 !/internal/dolby/testdata/tones-4.0.ac3
 !/internal/dolby/testdata/tones-5.1.ac3
+
+!/internal/truehd/NOTICE
+!/internal/truehd/UPSTREAM.md
+!/internal/truehd/testdata/*.thd
+!/internal/truehd/testdata/generate_71.py
 
 # !Makefile
 
