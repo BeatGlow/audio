@@ -1,0 +1,99 @@
+package dts_test
+
+import (
+	"crypto/sha256"
+	"errors"
+	"fmt"
+	"testing"
+
+	"github.com/BeatGlow/audio/internal/dts"
+	"github.com/BeatGlow/audio/internal/pcmformat"
+)
+
+// xllMatrixVector emits four lower channels and two independent surrounds.
+// The stored PCM and coefficient words are chosen independently of the decoder.
+func xllMatrixVector(applied bool, scale int) ([]byte, [6][]int32) {
+	var stored [6][]int32
+	for ch := range stored {
+		stored[ch] = make([]int32, 512)
+		for i := range stored[ch] {
+			stored[ch][i] = int32(13*(ch+1)*(i%35-17) + 9*(i/22) - 11*ch)
+		}
+	}
+	front := xllLinearSet{
+		mask: 0x27, channels: []int{2, 0, 1, 3}, bits: 24, storage: 24, entropy: 15,
+		common: true, hierarchical: true,
+	}
+	rest := xllLinearSet{
+		mask: 0x18, channels: []int{4, 5}, bits: 24, storage: 24, entropy: 15,
+		hierarchical: true, downmixApplied: applied,
+		// Destination order C, L, R, LFE. Each row is one scale
+		// followed by signed coefficients for Ls and Rs.
+		downmix: []int{
+			0x1d9, 0x1d9, 0,
+			0x1d9, 0x1c9, 0x0b5,
+			scale, 0, 0x1d9,
+			0x1d9, 0, 0,
+		},
+	}
+	return xllLinearVector(stored, []xllLinearSet{front, rest}, 0), stored
+}
+
+func TestIndependentXLLDownmixRestoresOriginalPCM(t *testing.T) {
+	wantFormat := pcmformat.Format{
+		RateHz: 48000, Encoding: pcmformat.Encoding{Kind: pcmformat.SignedPCM, Bits: 24},
+		Layout: pcmformat.ChannelLayout{pcmformat.FrontLeft, pcmformat.FrontRight, pcmformat.FrontCenter, pcmformat.LFE, pcmformat.SideLeft, pcmformat.SideRight},
+	}
+	for _, tc := range []struct {
+		name    string
+		applied bool
+	}{
+		{"reverses applied matrix", true},
+		{"keeps source samples when matrix is advisory", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			packet, stored := xllMatrixVector(tc.applied, 0x1d9)
+			decoder, err := dts.NewDecoder(packet)
+			if err != nil {
+				t.Fatalf("open hierarchical XLL: %v", err)
+			}
+			if got := decoder.PCMFormat(); !got.Equal(wantFormat) {
+				t.Fatalf("format = %+v, want %+v", got, wantFormat)
+			}
+			block, err := decoder.Decode(packet)
+			if err != nil || block.Frames() != 512 || len(block.Int32) != len(stored) {
+				t.Fatalf("decode returned %d frames, %d planes, %v", block.Frames(), len(block.Int32), err)
+			}
+			if !tc.applied {
+				for ch, plane := range block.Int32 {
+					for i, got := range plane {
+						if want := stored[ch][i]; got != want {
+							t.Fatalf("speaker %s sample %d = %d, want %d", wantFormat.Layout[ch], i, got, want)
+						}
+					}
+				}
+				return
+			}
+			// The independently generated oracle encodes the same public
+			// packet as FFmpeg 9.0.2 s24le, in FL FR FC LFE SL SR order.
+			const referenceDigest = "aabde0b0ff998245b9e1479ae691d8ca6ad0e92ea8c8ca1197bfc626f138ae5a"
+			pcm := make([]byte, 0, block.Frames()*len(stored)*3)
+			for i := range block.Frames() {
+				for _, plane := range block.Int32 {
+					v := plane[i]
+					pcm = append(pcm, byte(v), byte(v>>8), byte(v>>16))
+				}
+			}
+			if got := fmt.Sprintf("%x", sha256.Sum256(pcm)); got != referenceDigest {
+				t.Fatalf("six restored 24-bit planes have SHA-256 %s, want %s", got, referenceDigest)
+			}
+		})
+	}
+}
+
+func TestIndependentXLLDownmixWithUnsupportedScaleDifference(t *testing.T) {
+	packet, _ := xllMatrixVector(true, 0x1f1)
+	if _, err := dts.NewDecoder(packet); !errors.Is(err, dts.ErrUnsupported) {
+		t.Fatalf("open applied hierarchical XLL with differing scales: %v, want unsupported", err)
+	}
+}

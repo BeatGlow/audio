@@ -1,7 +1,6 @@
 package dts_test
 
 import (
-	"errors"
 	"math/bits"
 	"testing"
 
@@ -60,7 +59,7 @@ func TestIndependentXLLSetsReconstructEverySpeakerAtAssetPrecision(t *testing.T)
 	}
 }
 
-func TestIndependentXLLSetsStillRequireEmbeddedDownmixReconstruction(t *testing.T) {
+func TestIndependentXLLSetsKeepReferenceSurroundSilence(t *testing.T) {
 	// The second public-domain 7.1 access unit has all-independent
 	// residual flags, scalable LSBs, and an applied hierarchical downmix.
 	packet := readFixture(t, "xll-71-residual.dts")[1140:2280]
@@ -68,8 +67,20 @@ func TestIndependentXLLSetsStillRequireEmbeddedDownmixReconstruction(t *testing.
 	if err != nil || frame.CoreDependent {
 		t.Fatalf("expected an independent multi-set frame, got %+v, %v", frame.XLLPrecision(), err)
 	}
-	if _, err := dts.NewDecoder(packet); !errors.Is(err, dts.ErrUnsupported) {
-		t.Fatalf("open scalable channel sets with downmix: got %v, want unsupported", err)
+	decoder, err := dts.NewDecoder(packet)
+	if err != nil {
+		t.Fatal(err)
+	}
+	block, err := decoder.Decode(packet)
+	if err != nil || block.Frames() != 512 || len(block.Int32) != 8 {
+		t.Fatalf("surround PCM has %d frames in %d channels: %v", block.Frames(), len(block.Int32), err)
+	}
+	for ch, plane := range block.Int32 {
+		for i, sample := range plane {
+			if sample != 0 {
+				t.Fatalf("silence on channel %d, frame %d decoded as %d", ch, i, sample)
+			}
+		}
 	}
 }
 
@@ -137,6 +148,9 @@ type xllLinearSet struct {
 	permutation                  []int
 	lsbs                         []xllVectorLSB
 	badExtent                    bool
+	hierarchical                 bool
+	downmixApplied               bool
+	downmix                      []int
 }
 
 func (set xllLinearSet) header() []byte {
@@ -148,9 +162,25 @@ func (set xllLinearSet) header() []byte {
 	data.put(5, set.storage-1)
 	data.put(4, 12) // 48 kHz.
 	data.put(4, 0)  // No interpolation or replacement.
-	data.put(1, 1)  // Primary set.
-	data.put(2, 0)  // No downmix matrix or hierarchy.
-	data.put(1, 1)  // Use the predefined speaker mask.
+	if len(set.downmix) == 0 {
+		data.put(2, 2) // Primary set without a downmix matrix.
+	} else {
+		data.put(2, 1) // Non-primary set with a downmix matrix.
+		if set.downmixApplied {
+			data.put(1, 1)
+		} else {
+			data.put(1, 0)
+		}
+	}
+	if set.hierarchical {
+		data.put(1, 1)
+	} else {
+		data.put(1, 0)
+	}
+	for _, coefficient := range set.downmix {
+		data.put(9, coefficient)
+	}
+	data.put(1, 1) // Use the predefined speaker mask.
 	data.put(6, set.mask)
 	if set.permutation == nil {
 		data.put(1, 0)
