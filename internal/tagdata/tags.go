@@ -6,16 +6,17 @@ import (
 	"io"
 )
 
-// Key identifies a canonical metadata field.
-type Key string
+// Key classifies the meaning identified by a format's tag parser.
+type Key uint8
 
 const (
-	Title       Key = "title"
-	Artist      Key = "artist"
-	Album       Key = "album"
-	AlbumArtist Key = "album_artist"
-	NowPlaying  Key = "now_playing"
-	Station     Key = "station"
+	Unmapped Key = iota
+	Title
+	Artist
+	Album
+	AlbumArtist
+	NowPlaying
+	Station
 )
 
 // Scope identifies the part of a source described by a tag.

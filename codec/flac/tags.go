@@ -115,7 +115,7 @@ func vorbisKey(name string) tagdata.Key {
 	case vorbisAlbumArtist:
 		return tagdata.AlbumArtist
 	default:
-		return ""
+		return tagdata.Unmapped
 	}
 }
 

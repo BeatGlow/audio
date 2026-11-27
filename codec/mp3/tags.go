@@ -221,7 +221,7 @@ func id3Key(name id3FrameID) tagdata.Key {
 	case id3Album, id3V22Album:
 		return tagdata.Album
 	default:
-		return ""
+		return tagdata.Unmapped
 	}
 }
 
