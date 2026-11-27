@@ -15,6 +15,17 @@ const (
 	maxMetadataBlocks = 4096
 )
 
+type vorbisField string
+
+const (
+	vorbisTitle       vorbisField = "TITLE"
+	vorbisArtist      vorbisField = "ARTIST"
+	vorbisAlbum       vorbisField = "ALBUM"
+	vorbisAlbumArtist vorbisField = "ALBUMARTIST"
+)
+
+const vorbisNamespace = "vorbis"
+
 // ReadTags reads the leading FLAC metadata blocks through a bounded view.
 // The returned pictures refer to the encoded bytes in source.
 func ReadTags(source io.ReaderAt, size int64) (tagdata.Result, error) {
@@ -86,7 +97,7 @@ func readComments(block *io.SectionReader, result *tagdata.Result) error {
 			continue
 		}
 		result.Texts = append(result.Texts, tagdata.Text{
-			SourceTag: tagdata.SourceTag{Namespace: "vorbis", Name: name, Values: []string{value}},
+			SourceTag: tagdata.SourceTag{Namespace: vorbisNamespace, Name: name, Values: []string{value}},
 			Key:       vorbisKey(name),
 		})
 	}
@@ -94,14 +105,14 @@ func readComments(block *io.SectionReader, result *tagdata.Result) error {
 }
 
 func vorbisKey(name string) tagdata.Key {
-	switch strings.ToUpper(name) {
-	case "TITLE":
+	switch vorbisField(strings.ToUpper(name)) {
+	case vorbisTitle:
 		return tagdata.Title
-	case "ARTIST":
+	case vorbisArtist:
 		return tagdata.Artist
-	case "ALBUM":
+	case vorbisAlbum:
 		return tagdata.Album
-	case "ALBUMARTIST":
+	case vorbisAlbumArtist:
 		return tagdata.AlbumArtist
 	default:
 		return ""

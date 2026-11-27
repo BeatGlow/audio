@@ -6,6 +6,7 @@ import (
 
 	"github.com/BeatGlow/audio/codec/flac"
 	"github.com/BeatGlow/audio/codec/mp3"
+	flacformat "github.com/BeatGlow/audio/internal/flac"
 	"github.com/BeatGlow/audio/internal/tagdata"
 )
 
@@ -27,9 +28,9 @@ func ReadMetadata(ctx context.Context, src io.ReaderAt, size int64) (Metadata, e
 	var result tagdata.Result
 	var err error
 	switch {
-	case string(prefix[:]) == "fLaC":
+	case string(prefix[:]) == flacformat.Signature:
 		result, err = flac.ReadTags(source, size)
-	case string(prefix[:3]) == "ID3":
+	case string(prefix[:len(mp3.ID3Signature)]) == mp3.ID3Signature:
 		result, err = mp3.ReadTags(source, size)
 	default:
 		var header audioFileHeader

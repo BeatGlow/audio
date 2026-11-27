@@ -2,13 +2,16 @@ package mp3
 
 import "io"
 
+// ID3Signature identifies a leading ID3v2 tag.
+const ID3Signature = "ID3"
+
 // ID3HeaderSize is the length of an ID3v2 header.
 const ID3HeaderSize = 10
 
 // ID3v2Size reports the bytes occupied by an ID3v2 tag, including its header
 // and any ID3v2.4 footer.
 func ID3v2Size(header []byte) (size int64, ok bool) {
-	if len(header) < ID3HeaderSize || string(header[:3]) != "ID3" {
+	if len(header) < ID3HeaderSize || string(header[:len(ID3Signature)]) != ID3Signature {
 		return 0, false
 	}
 	for _, b := range header[6:ID3HeaderSize] {

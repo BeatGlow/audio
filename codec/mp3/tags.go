@@ -18,21 +18,45 @@ const (
 	maxPictureHead = 64 << 10
 )
 
+type id3FrameID string
+
+const (
+	id3Title       id3FrameID = "TIT2"
+	id3Artist      id3FrameID = "TPE1"
+	id3Album       id3FrameID = "TALB"
+	id3UserText    id3FrameID = "TXXX"
+	id3PictureID   id3FrameID = "APIC"
+	id3V22Title    id3FrameID = "TT2"
+	id3V22Artist   id3FrameID = "TP1"
+	id3V22Album    id3FrameID = "TAL"
+	id3V22UserText id3FrameID = "TXX"
+	id3V22Picture  id3FrameID = "PIC"
+)
+
+const (
+	id3Namespace  = "id3"
+	id3TextPrefix = 'T'
+	id3PictureJPG = "JPG"
+	id3PicturePNG = "PNG"
+	mimeJPEG      = "image/jpeg"
+	mimePNG       = "image/png"
+)
+
 // ReadTags parses leading ID3v2 metadata. Ordinary APIC frames retain a
 // reference to the input so callers can load the encoded image on demand.
 func ReadTags(source io.ReaderAt, size int64) (tagdata.Result, error) {
 	var result tagdata.Result
 	var header [ID3HeaderSize]byte
-	if size < 3 {
+	if size < int64(len(ID3Signature)) {
 		return result, nil
 	}
-	if _, err := source.ReadAt(header[:3], 0); err != nil {
+	if _, err := source.ReadAt(header[:len(ID3Signature)], 0); err != nil {
 		return result, err
 	}
-	if string(header[:3]) != "ID3" {
+	if string(header[:len(ID3Signature)]) != ID3Signature {
 		return result, nil
 	}
-	if _, err := source.ReadAt(header[3:], 3); err != nil {
+	if _, err := source.ReadAt(header[len(ID3Signature):], int64(len(ID3Signature))); err != nil {
 		return result, err
 	}
 	tagSize, valid := ID3v2Size(header[:])
@@ -106,11 +130,11 @@ func ReadTags(source io.ReaderAt, size int64) (tagdata.Result, error) {
 	return result, nil
 }
 
-func id3Frame(header [10]byte, version byte, allUnsynchronized bool) (name string, size int64, supported, unsync bool, extra int64) {
+func id3Frame(header [10]byte, version byte, allUnsynchronized bool) (name id3FrameID, size int64, supported, unsync bool, extra int64) {
 	if version == 2 {
-		return string(header[:3]), int64(binary.BigEndian.Uint32(header[2:6]) & 0xffffff), true, false, 0
+		return id3FrameID(header[:3]), int64(binary.BigEndian.Uint32(header[2:6]) & 0xffffff), true, false, 0
 	}
-	name = string(header[:4])
+	name = id3FrameID(header[:4])
 	if version == 3 {
 		if header[9]&0x20 != 0 {
 			extra++
@@ -141,9 +165,9 @@ func synchsafe(value []byte) (int64, bool) {
 	return size, true
 }
 
-func readID3Frame(result *tagdata.Result, source io.ReaderAt, at, size int64, name string, unsync bool) error {
-	picture := name == "APIC" || name == "PIC"
-	if !picture && name[0] != 'T' {
+func readID3Frame(result *tagdata.Result, source io.ReaderAt, at, size int64, name id3FrameID, unsync bool) error {
+	picture := name == id3PictureID || name == id3V22Picture
+	if !picture && name[0] != id3TextPrefix {
 		return nil
 	}
 	readSize := size
@@ -171,8 +195,8 @@ func readID3Frame(result *tagdata.Result, source io.ReaderAt, at, size int64, na
 		}
 		return nil
 	}
-	tag := tagdata.SourceTag{Namespace: "id3", Name: name}
-	if name == "TXXX" || name == "TXX" {
+	tag := tagdata.SourceTag{Namespace: id3Namespace, Name: string(name)}
+	if name == id3UserText || name == id3V22UserText {
 		description, rest, _ := cutID3Text(body, encoding)
 		tag.Qualifier, body = id3Text(description, encoding), rest
 	}
@@ -188,31 +212,31 @@ func readID3Frame(result *tagdata.Result, source io.ReaderAt, at, size int64, na
 	return nil
 }
 
-func id3Key(name string) tagdata.Key {
+func id3Key(name id3FrameID) tagdata.Key {
 	switch name {
-	case "TIT2", "TT2":
+	case id3Title, id3V22Title:
 		return tagdata.Title
-	case "TPE1", "TP1":
+	case id3Artist, id3V22Artist:
 		return tagdata.Artist
-	case "TALB", "TAL":
+	case id3Album, id3V22Album:
 		return tagdata.Album
 	default:
 		return ""
 	}
 }
 
-func id3Picture(source io.ReaderAt, at, size int64, name string, encoding byte, body []byte) (tagdata.Artwork, bool) {
+func id3Picture(source io.ReaderAt, at, size int64, name id3FrameID, encoding byte, body []byte) (tagdata.Artwork, bool) {
 	var mime string
 	whole := len(body)
-	if name == "PIC" {
+	if name == id3V22Picture {
 		if len(body) < 3 {
 			return tagdata.Artwork{}, false
 		}
 		switch string(body[:3]) {
-		case "JPG":
-			mime = "image/jpeg"
-		case "PNG":
-			mime = "image/png"
+		case id3PictureJPG:
+			mime = mimeJPEG
+		case id3PicturePNG:
+			mime = mimePNG
 		}
 		body = body[3:]
 	} else {
