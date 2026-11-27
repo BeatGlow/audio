@@ -166,13 +166,12 @@ func readCoreCoding(f Frame) (bitReader, coreCoding, error) {
 
 	// For the ten allocation classes that can select a book, a Huffman
 	// selector has an adjustment index after the selector array (Table 5-27).
-	selectorWidths := [...]int{1, 2, 2, 2, 2, 3, 3, 3, 3, 3}
-	for i, width := range selectorWidths {
+	for i, width := range coreQuantSelectorWidths {
 		for ch := range channels {
 			channels[ch].selectors[i] = r.read(width)
 		}
 	}
-	for i, width := range selectorWidths {
+	for i, width := range coreQuantSelectorWidths {
 		for _, channel := range channels {
 			if channel.selectors[i] != (1<<width)-1 {
 				r.skip(2)
@@ -180,6 +179,14 @@ func readCoreCoding(f Frame) (bitReader, coreCoding, error) {
 		}
 	}
 	return r, coding, r.err
+}
+
+var coreQuantSelectorWidths = [...]int{1, 2, 2, 2, 2, 3, 3, 3, 3, 3}
+
+// ETSI TS 102 114, Annex C.2.1 and Annex D.6, define four signed
+// quantization indices packed as digits, with the first sample least significant.
+var coreBlockCodes = [...]struct{ levels, bits int }{
+	{3, 7}, {5, 10}, {7, 12}, {9, 13}, {13, 15}, {17, 17}, {25, 19},
 }
 
 type coreChannelScalars struct {
@@ -200,8 +207,11 @@ func readCoreSubframe(r *bitReader, channels []coreChannelCoding, groups int) ([
 			if index >= len(coreLossyStep) {
 				return result, fmt.Errorf("%w: DTS Core allocation index %d", ErrInvalid, index)
 			}
-			if index > 0 && index <= len(channel.selectors) && (index < 8 || channel.selectors[index-1] != 7) {
-				return result, fmt.Errorf("%w: DTS Core entropy-coded scalar samples", ErrUnsupported)
+			if index > 0 && index <= len(channel.selectors) {
+				maxSelector := (uint32(1) << coreQuantSelectorWidths[index-1]) - 1
+				if channel.selectors[index-1] != maxSelector {
+					return result, fmt.Errorf("%w: DTS Core entropy-coded scalar samples", ErrUnsupported)
+				}
 			}
 			result[ch].allocation[i] = index
 		}
@@ -261,19 +271,34 @@ func parseCoreScalars(r bitReader, coding coreCoding, frames int, output *coreSc
 			}
 		}
 
-		// Core audio arrays (Table 5-29). NFE transmits 8 two's-complement
-		// scalars per allocated band, then the DSYNC word.
+		// Core audio arrays (Table 5-29), followed by the DSYNC word.
 		for group := range groups {
 			for ch, channel := range channels {
 				for band, index := range scalars[ch].allocation[:channel.bands] {
 					if index == 0 {
 						continue
 					}
+					scale := scalars[ch].scales[band]
+					if index <= len(coreBlockCodes) {
+						book := coreBlockCodes[index-1]
+						for half := range 2 {
+							code := int(r.read(book.bits))
+							for sample := range 4 {
+								quantum := code%book.levels - book.levels/2
+								output.primary[ch][blocks+half*4+sample][band] = float64(quantum) * scale
+								code /= book.levels
+							}
+							if code != 0 {
+								return fmt.Errorf("%w: DTS Core block code out of range", ErrInvalid)
+							}
+						}
+						continue
+					}
 					width := index - 3
 					for sample := range 8 {
 						raw := r.read(width)
 						signed := int32(raw) << (32 - width) >> (32 - width)
-						output.primary[ch][blocks+sample][band] = float64(signed) * scalars[ch].scales[band]
+						output.primary[ch][blocks+sample][band] = float64(signed) * scale
 					}
 				}
 			}
