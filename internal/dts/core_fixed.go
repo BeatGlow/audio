@@ -9,7 +9,7 @@ import (
 )
 
 type fixedQMFConstants struct {
-	cos16  [16][16]int64
+	cos16  [8][16]int64
 	cos8   [8][8]int64
 	post16 [16]int64
 	post8  [8]int64
@@ -24,6 +24,9 @@ var fixedQMF = func() fixedQMFConstants {
 		c.post16[k] = q23(.5 / math.Cos(angle/2))
 		c.gain[0][k] = q23(.125 / math.Cos(angle/4))
 		c.gain[1][k] = q23(-.125 / math.Sin(angle/4))
+	}
+	for k := range c.cos16 {
+		angle := float64(2*k+1) * math.Pi / 32
 		for i := range 16 {
 			c.cos16[k][i] = q23(math.Cos(float64(i) * angle))
 		}
@@ -92,9 +95,16 @@ func modulateCoreFixed(source *[coreSubbands]int32, out *[coreSubbands]int32) {
 			ev += adjacent[i] * weights[i]
 			od += adjacent[i+1] * weights[i+1]
 		}
-		a := roundCoreQ23((roundCoreQ23(ev) + roundCoreQ23(od)) * fixedQMF.post16[k])
+		// The reflected DCT-III phase negates the odd sum after
+		// rounding. This matters when that sum is exactly halfway.
+		ev, od = roundCoreQ23(ev), roundCoreQ23(od)
+		reflected := 15 - k
+		a := roundCoreQ23((ev + od) * fixedQMF.post16[k])
+		reverse := roundCoreQ23((ev - od) * fixedQMF.post16[reflected])
 		out[k] = int32(roundCoreQ23((a+b[k])*fixedQMF.gain[0][k]) << shift)
 		out[31-k] = int32(roundCoreQ23((a-b[k])*fixedQMF.gain[1][k]) << shift)
+		out[reflected] = int32(roundCoreQ23((reverse+b[reflected])*fixedQMF.gain[0][reflected]) << shift)
+		out[31-reflected] = int32(roundCoreQ23((reverse-b[reflected])*fixedQMF.gain[1][reflected]) << shift)
 	}
 }
 
