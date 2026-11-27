@@ -31,6 +31,8 @@
 !/internal/aaclc/LICENSE-VisualOn
 !/internal/aaclc/NOTICE-VisualOn
 !/internal/aaclc/UPSTREAM.md
+!/internal/heaac/NOTICE.md
+!/internal/heaac/UPSTREAM.md
 !/testdata/aac-48000-fragmented.m4a
 !/testdata/aac-48000-progressive.m4a
 !/testdata/aac-lc-51.m4a
@@ -44,6 +46,9 @@
 !/testdata/mp3-alac.md
 
 !/testdata/matroska-ac3.mka
+!/testdata/matroska-aac-*.mka
+!/testdata/matroska-aac-*.f32le
+!/testdata/matroska-aac.md
 !/testdata/matroska-eac3.mka
 !/testdata/matroska-truehd-51.mka
 !/testdata/matroska-dts-xll-51.mka
