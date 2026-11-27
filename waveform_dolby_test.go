@@ -66,6 +66,23 @@ func TestMatroskaDolbyKeepsSpeakerOrderAndFeedsTheWaveform(t *testing.T) {
 	}
 }
 
+func TestMatroskaEAC3DependentSubstreamProducesCompleteWaveform(t *testing.T) {
+	data, err := os.ReadFile("testdata/matroska-eac3-71.mka")
+	if err != nil {
+		t.Fatal(err)
+	}
+	points, err := audio.WaveForm(t.Context(), bytes.NewReader(data), int64(len(data)))
+	if err != nil || len(points) != audio.WaveformPoints {
+		t.Fatalf("waveform returned %d points: %v", len(points), err)
+	}
+	for section, region := range [][][2]float32{points[:len(points)/2], points[len(points)/2:]} {
+		peaks := dolbyPeaks(region)
+		if peaks[0] < 0.15 || peaks[1] < 0.15 || peaks[0] > 1 || peaks[1] > 1 {
+			t.Fatalf("waveform half %d has unexpected stereo peaks %v", section, peaks)
+		}
+	}
+}
+
 func dolbyPeaks(wave [][2]float32) [2]float32 {
 	var peak [2]float32
 	for _, point := range wave {

@@ -14,9 +14,10 @@ exact seeking through `FrameSeeker`. The caller owns and closes the input.
 
 Matroska can also carry AC-3 or E-AC-3. The Dolby decoder publishes planar
 float32 at the sample rate and speaker layout signaled by the first syncframe.
-E-AC-3 support covers a single independent program up to 5.1 at 32, 44.1,
-or 48 kHz. Dependent substreams, reduced rates, and enhanced coupling return
-an unsupported-format error. See the [Dolby source notice](../internal/dolby/PROVENANCE.md).
+E-AC-3 supports independent programs up to 5.1 at 32, 44.1, or 48 kHz,
+and 7.1 programs with a matching dependent rear pair or dependent replacement
+surrounds and rears. Other dependent layouts, reduced rates, and enhanced
+coupling return an unsupported-format error. See the [Dolby source notice](../internal/dolby/PROVENANCE.md).
 Supported track payloads use the [MIT Matroska packet reader](https://github.com/gravity-zero/mkvgo/tree/v0.72.0).
 
 `codec.Open` and the individual native codecs still expose synchronous signed

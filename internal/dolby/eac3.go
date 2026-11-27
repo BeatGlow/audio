@@ -54,7 +54,7 @@ func (h *header) parseEAC3(r *bitReader) error {
 		}
 	}
 	if h.strmtyp == streamDependent && r.flag() { // chanmape
-		r.skip(16)
+		h.chanmap = uint16(r.read(16))
 	}
 	if r.flag() { // mixmdate
 		if h.acmod > ModeStereo {
