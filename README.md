@@ -30,6 +30,8 @@ silent while the other sources continue.
   them to a typed source at the decoded rate and channel layout.
 - On Linux, `alsa.OpenPlayback[int16]` and `alsa.OpenPlayback[float32]` open typed
   playback streams. Build the sources with the opened sink's negotiated format.
+  The byte-oriented `alsa.Device.Read` and `alsa.Device.Write` methods return
+  `errors.ErrUnsupported`.
 - On macOS, `coreaudio.OpenPlayback` takes a mono or stereo float32 PCM format
   and queues it to the default output device.
 
