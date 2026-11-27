@@ -33,8 +33,9 @@ entries in channel-set order and keeps the coding parameters separate for each s
 channel-planar LSBs using the split and authoring adjustment in §8.6.1.
 Samples are promoted to the asset precision and returned as right-justified
 signed PCM in speaker order. A single applied hierarchical matrix can
-restore earlier channel sets with the same unpadded precision and uniform
-positive scales. Advisory non-primary matrices leave the PCM untouched.
+restore earlier channel sets with the same PCM precision and uniform positive
+scales. An applied matrix for scalable channel sets uses their declared PCM
+precision before promoting the restored samples to the asset precision. Advisory non-primary matrices leave the PCM untouched.
 Core-dependent PCM, other applied matrix profiles, high-frequency bands,
 and band CRCs require additional implementation.
 

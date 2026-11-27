@@ -17,6 +17,7 @@ type xllDownmixPlan struct {
 	coefficients [maxMappedAssetChannels][maxMappedAssetChannels]int32
 	targetCount  int
 	sourceCount  int
+	shift        uint
 }
 
 // configureDownmix prepares the single hierarchical reversal described in
@@ -33,22 +34,26 @@ func (plan *losslessPlan) configureDownmix(pcmBits int) error {
 		if !set.downmix.applied {
 			continue
 		}
-		if plan.downmix.targetCount != 0 || !set.hierarchical || set.storage != pcmBits || set.pcmBits != pcmBits {
-			return fmt.Errorf("%w: XLL applied downmix topology or precision", ErrUnsupported)
+		if plan.downmix.targetCount != 0 || !set.hierarchical {
+			return fmt.Errorf("%w: XLL applied downmix topology", ErrUnsupported)
 		}
-		if err := plan.downmix.configure(sets[:i], set, pcmBits); err != nil {
+		if !plan.scalable && set.pcmBits != pcmBits {
+			return fmt.Errorf("%w: XLL applied downmix with padded non-scalable PCM", ErrUnsupported)
+		}
+		plan.downmix.shift = uint(pcmBits - set.pcmBits)
+		if err := plan.downmix.configure(sets[:i], set); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func (d *xllDownmixPlan) configure(lower []losslessSet, set *losslessSet, pcmBits int) error {
+func (d *xllDownmixPlan) configure(lower []losslessSet, set *losslessSet) error {
 	for _, target := range lower {
 		if !target.hierarchical {
 			continue
 		}
-		if target.storage != pcmBits || target.pcmBits != pcmBits {
+		if target.pcmBits != set.pcmBits {
 			return fmt.Errorf("%w: XLL applied downmix between differing PCM precisions", ErrUnsupported)
 		}
 		d.targetCount += appendXLLMatrixSpeakers(d.targets[d.targetCount:], target.mask)
@@ -113,18 +118,20 @@ func readXLLDownmixCoefficient(r *bitReader) (int64, error) {
 }
 
 func (d *xllDownmixPlan) restore(speakers *[32][]int32, pcmBits int) error {
-	limit := int64(1) << (pcmBits - 1)
+	// Reverse the matrix at the declared channel-set precision. Rounding the
+	// promoted samples would let the matrix change their zero padding bits.
+	limit := int64(1) << (pcmBits - int(d.shift) - 1)
 	for target, speaker := range d.targets[:d.targetCount] {
 		for i := range speakers[speaker] {
-			sample := int64(speakers[speaker][i])
+			sample := int64(speakers[speaker][i] >> d.shift)
 			for source, input := range d.sources[:d.sourceCount] {
 				coefficient := d.coefficients[target][source]
-				sample -= (int64(speakers[input][i])*int64(coefficient) + (1 << 14)) >> 15
+				sample -= (int64(speakers[input][i]>>d.shift)*int64(coefficient) + (1 << 14)) >> 15
 			}
 			if sample < -limit || sample >= limit {
 				return fmt.Errorf("%w: XLL inverse downmix exceeds PCM precision", ErrInvalid)
 			}
-			speakers[speaker][i] = int32(sample)
+			speakers[speaker][i] = int32(sample) << d.shift
 		}
 	}
 	return nil

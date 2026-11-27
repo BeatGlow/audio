@@ -12,7 +12,7 @@ import (
 
 // xllMatrixVector emits four lower channels and two independent surrounds.
 // The stored PCM and coefficient words are chosen independently of the decoder.
-func xllMatrixVector(applied bool, scale int) ([]byte, [6][]int32) {
+func xllMatrixVector(applied bool, scale, precision int) ([]byte, [6][]int32) {
 	var stored [6][]int32
 	for ch := range stored {
 		stored[ch] = make([]int32, 512)
@@ -21,11 +21,11 @@ func xllMatrixVector(applied bool, scale int) ([]byte, [6][]int32) {
 		}
 	}
 	front := xllLinearSet{
-		mask: 0x27, channels: []int{2, 0, 1, 3}, bits: 24, storage: 24, entropy: 15,
+		mask: 0x27, channels: []int{2, 0, 1, 3}, bits: precision, storage: 24, entropy: 15,
 		common: true, hierarchical: true,
 	}
 	rest := xllLinearSet{
-		mask: 0x18, channels: []int{4, 5}, bits: 24, storage: 24, entropy: 15,
+		mask: 0x18, channels: []int{4, 5}, bits: precision, storage: 24, entropy: 15,
 		hierarchical: true, downmixApplied: applied,
 		// Destination order C, L, R, LFE. Each row is one scale
 		// followed by signed coefficients for Ls and Rs.
@@ -36,7 +36,19 @@ func xllMatrixVector(applied bool, scale int) ([]byte, [6][]int32) {
 			0x1d9, 0, 0,
 		},
 	}
-	return xllLinearVector(stored, []xllLinearSet{front, rest}, 0), stored
+	if precision == 24 {
+		return xllLinearVector(stored, []xllLinearSet{front, rest}, 0), stored
+	}
+	front.lsbs = []xllVectorLSB{{width: 2, salt: 2}, {width: 2}, {width: 2, salt: 1}, {width: 2, salt: 3}}
+	rest.lsbs = []xllVectorLSB{{width: 2, salt: 4}, {width: 2, salt: 5}}
+	packet := xllLinearVector(stored, []xllLinearSet{front, rest}, 0)
+	for ch, plane := range stored {
+		bits := xllVectorLSB{width: 2, salt: ch}
+		for i := range plane {
+			plane[i] = plane[i]<<2 | int32(bits.code(i))
+		}
+	}
+	return packet, stored
 }
 
 func TestIndependentXLLDownmixRestoresOriginalPCM(t *testing.T) {
@@ -45,14 +57,17 @@ func TestIndependentXLLDownmixRestoresOriginalPCM(t *testing.T) {
 		Layout: pcmformat.ChannelLayout{pcmformat.FrontLeft, pcmformat.FrontRight, pcmformat.FrontCenter, pcmformat.LFE, pcmformat.SideLeft, pcmformat.SideRight},
 	}
 	for _, tc := range []struct {
-		name    string
-		applied bool
+		name      string
+		applied   bool
+		precision int
+		digest    string
 	}{
-		{"reverses applied matrix", true},
-		{"keeps source samples when matrix is advisory", false},
+		{"reverses applied matrix", true, 24, "aabde0b0ff998245b9e1479ae691d8ca6ad0e92ea8c8ca1197bfc626f138ae5a"},
+		{"keeps source samples when matrix is advisory", false, 24, ""},
+		{"reverses matrix at 18-bit scalable precision", true, 18, "777e15cf38ebc342e395e4bb6da1186569208b2c1d3222a1c16e8bd097739235"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			packet, stored := xllMatrixVector(tc.applied, 0x1d9)
+			packet, stored := xllMatrixVector(tc.applied, 0x1d9, tc.precision)
 			decoder, err := dts.NewDecoder(packet)
 			if err != nil {
 				t.Fatalf("open hierarchical XLL: %v", err)
@@ -76,7 +91,6 @@ func TestIndependentXLLDownmixRestoresOriginalPCM(t *testing.T) {
 			}
 			// The independently generated oracle encodes the same public
 			// packet as FFmpeg 9.0.2 s24le, in FL FR FC LFE SL SR order.
-			const referenceDigest = "aabde0b0ff998245b9e1479ae691d8ca6ad0e92ea8c8ca1197bfc626f138ae5a"
 			pcm := make([]byte, 0, block.Frames()*len(stored)*3)
 			for i := range block.Frames() {
 				for _, plane := range block.Int32 {
@@ -84,15 +98,15 @@ func TestIndependentXLLDownmixRestoresOriginalPCM(t *testing.T) {
 					pcm = append(pcm, byte(v), byte(v>>8), byte(v>>16))
 				}
 			}
-			if got := fmt.Sprintf("%x", sha256.Sum256(pcm)); got != referenceDigest {
-				t.Fatalf("six restored 24-bit planes have SHA-256 %s, want %s", got, referenceDigest)
+			if got := fmt.Sprintf("%x", sha256.Sum256(pcm)); got != tc.digest {
+				t.Fatalf("six restored 24-bit planes have SHA-256 %s, want %s", got, tc.digest)
 			}
 		})
 	}
 }
 
 func TestIndependentXLLDownmixWithUnsupportedScaleDifference(t *testing.T) {
-	packet, _ := xllMatrixVector(true, 0x1f1)
+	packet, _ := xllMatrixVector(true, 0x1f1, 24)
 	if _, err := dts.NewDecoder(packet); !errors.Is(err, dts.ErrUnsupported) {
 		t.Fatalf("open applied hierarchical XLL with differing scales: %v, want unsupported", err)
 	}
