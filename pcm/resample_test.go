@@ -426,3 +426,42 @@ func TestResampleSourceReadsWithFreshContextAfterPartialCancellation(t *testing.
 		})
 	}
 }
+
+func TestResampleSourceReportsTransportFailureAfterCanceledPartialRead(t *testing.T) {
+	transport := errors.New("capture disconnected")
+	input := resampleInput[float32]{
+		format: audio.PCMFormat{RateHz: 8_000, Layout: audio.ChannelLayout{audio.Mono},
+			Encoding: audio.PCMEncoding{Kind: audio.FloatPCM, Bits: 32}},
+		data: audio.Buffer[float32]{{1, 2}}, step: 1, terminal: io.EOF,
+	}
+	for _, blockSize := range []int{1, 4} {
+		t.Run(fmt.Sprintf("first buffer of %d", blockSize), func(t *testing.T) {
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			upstream := input
+			adapted, err := pcm.ResampleSource(&canceledResampleInput{&upstream, cancel, transport}, 16_000)
+			if err != nil {
+				t.Fatal(err)
+			}
+			source, ok := adapted.(audio.ContextSource[float32])
+			if !ok {
+				t.Fatal("resampler did not preserve context-aware reads")
+			}
+
+			first := audio.Buffer[float32]{make([]float32, blockSize)}
+			n, err := source.ReadFramesContext(ctx, first)
+			if n != min(blockSize, 2) || !errors.Is(err, context.Canceled) {
+				t.Fatalf("canceled read returned (%d, %v), want partial PCM and context.Canceled", n, err)
+			}
+			fresh, stop := context.WithCancel(t.Context())
+			defer stop()
+			dst := audio.Buffer[float32]{make([]float32, 4)}
+			if remaining, err := source.ReadFramesContext(fresh, dst); remaining != 2-n || !errors.Is(err, transport) {
+				t.Fatalf("resumed read returned (%d, %v), want %d buffered frames and transport failure", remaining, err, 2-n)
+			}
+			if frames, err := source.ReadFramesContext(fresh, dst); frames != 2 || !errors.Is(err, io.EOF) {
+				t.Fatalf("read after the transport failure returned (%d, %v), want 2 frames and EOF", frames, err)
+			}
+		})
+	}
+}

@@ -118,15 +118,7 @@ func (s *resampleSource[T]) ReadFrames(dst audio.Buffer[T]) (int, error) {
 
 func (s *resampleSource[T]) readFramesContext(ctx context.Context, dst audio.Buffer[T]) (int, error) {
 	return s.readFrames(ctx, dst, func(buffer audio.Buffer[T]) (int, error) {
-		n, err := readSource(ctx, s.source, buffer)
-		if canceled := ctx.Err(); canceled != nil {
-			if n > 0 {
-				// Keep the frames without queuing this call's error.
-				return n, nil
-			}
-			return n, canceled
-		}
-		return n, err
+		return readSource(ctx, s.source, buffer)
 	})
 }
 
@@ -141,7 +133,7 @@ func (s *resampleSource[T]) readFrames(ctx context.Context, dst audio.Buffer[T],
 			return written, err
 		}
 		if s.outStart == s.outEnd {
-			if err := s.nextOutput(readFrames); err != nil {
+			if err := s.nextOutput(ctx, readFrames); err != nil {
 				return written, err
 			}
 		}
@@ -153,7 +145,7 @@ func (s *resampleSource[T]) readFrames(ctx context.Context, dst audio.Buffer[T],
 	return written, ctx.Err()
 }
 
-func (s *resampleSource[T]) nextOutput(readFrames func(audio.Buffer[T]) (int, error)) error {
+func (s *resampleSource[T]) nextOutput(ctx context.Context, readFrames func(audio.Buffer[T]) (int, error)) error {
 	s.outStart, s.outEnd = 0, 0
 	for s.outEnd == 0 {
 		if s.decimator != nil {
@@ -171,7 +163,7 @@ func (s *resampleSource[T]) nextOutput(readFrames func(audio.Buffer[T]) (int, er
 			s.outEnd = written
 		}
 		if s.outEnd == 0 {
-			if err := s.readInput(readFrames); err != nil {
+			if err := s.readInput(ctx, readFrames); err != nil {
 				return err
 			}
 		}
@@ -179,7 +171,10 @@ func (s *resampleSource[T]) nextOutput(readFrames func(audio.Buffer[T]) (int, er
 	return nil
 }
 
-func (s *resampleSource[T]) readInput(readFrames func(audio.Buffer[T]) (int, error)) error {
+func (s *resampleSource[T]) readInput(ctx context.Context, readFrames func(audio.Buffer[T]) (int, error)) error {
+	if canceled := ctx.Err(); canceled != nil {
+		return canceled
+	}
 	if s.pending != nil {
 		err := s.pending
 		if !errors.Is(err, io.EOF) {
@@ -190,6 +185,18 @@ func (s *resampleSource[T]) readInput(readFrames func(audio.Buffer[T]) (int, err
 	n, err := readFrames(s.input)
 	if n < 0 || n > resampleBlockFrames {
 		return fmt.Errorf("%w: invalid resampling source frame count %d", audio.ErrPCMFormat, n)
+	}
+	canceled := ctx.Err()
+	if canceled != nil {
+		// Ignore the interrupted read's EOF or context error. Keep any
+		// transport failure queued until the caller drains the valid PCM.
+		if errors.Is(err, canceled) || errors.Is(err, io.EOF) {
+			err = nil
+		}
+		if n == 0 {
+			s.pending = err
+			return canceled
+		}
 	}
 	if n == 0 {
 		if err == nil {
