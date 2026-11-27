@@ -59,7 +59,11 @@ tags, album-level targets, and embedded image attachments. Use the shared
 `audio/tag` keys for normalized lookups, or `SourceTags` for the original
 field names and values. `Metadata.Artwork` returns image descriptors. Call
 `Artwork.Open` to read the original encoded bytes and keep the input open
-while using those readers.
+while using those readers. When an older ID3 tag uses whole-tag
+unsynchronization, metadata scanning stops at the first image because the
+image bytes determine the positions of later frames. ID3v2.4 can skip the
+image using the frame size. An unsynchronized frame without a data length
+indicator reports a picture size of -1.
 
 `codec.OpenBlocksWithMetadata` exposes the same PCM contract with an initial
 `Metadata` snapshot and a bounded `TakeMetadataUpdates` queue. Callers can

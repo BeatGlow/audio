@@ -45,8 +45,9 @@ type Artwork struct {
 	MIMEType    string
 	Role        ArtworkRole
 	Description string
-	Size        int64
-	data        tagdata.Artwork
+	// Size is the length of the encoded image, or -1 when unknown until read.
+	Size int64
+	data tagdata.Artwork
 }
 
 // Open returns an independent reader for the original encoded image.

@@ -55,6 +55,7 @@ type Artwork struct {
 	source io.ReaderAt
 	offset int64
 	length int64
+	decode func(io.Reader) io.Reader
 }
 
 // NewArtwork records an already validated byte extent.
@@ -65,6 +66,14 @@ func NewArtwork(source io.ReaderAt, offset, size int64, mime string, role Artwor
 	}
 }
 
+// NewTransformedArtwork records a stored byte extent that is decoded on open.
+// A decoded size of -1 means it cannot be determined from the headers.
+func NewTransformedArtwork(source io.ReaderAt, offset, storedSize, decodedSize int64, mime string, role ArtworkRole, description string, decode func(io.Reader) io.Reader) Artwork {
+	artwork := NewArtwork(source, offset, storedSize, mime, role, description)
+	artwork.Size, artwork.decode = decodedSize, decode
+	return artwork
+}
+
 // Open returns an independent reader for the original encoded artwork.
 func (a Artwork) Open(ctx context.Context) (io.ReadCloser, error) {
 	if err := ctx.Err(); err != nil {
@@ -73,7 +82,11 @@ func (a Artwork) Open(ctx context.Context) (io.ReadCloser, error) {
 	if a.source == nil {
 		return nil, io.EOF
 	}
-	return io.NopCloser(io.NewSectionReader(WithReadContext(ctx, a.source), a.offset, a.length)), nil
+	var reader io.Reader = io.NewSectionReader(WithReadContext(ctx, a.source), a.offset, a.length)
+	if a.decode != nil {
+		reader = a.decode(reader)
+	}
+	return io.NopCloser(reader), nil
 }
 
 // WithReadContext checks cancellation between metadata reads. Artwork views
