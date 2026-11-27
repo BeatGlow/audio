@@ -82,7 +82,7 @@ type matroskaFLACDecoder struct {
 }
 
 func newMatroskaFLACDecoder(private []byte) (*matroskaFLACDecoder, error) {
-	// RFC 9639 §10.2 stores the FLAC marker and metadata in CodecPrivate.
+	// RFC 9639 section 10.2 stores the FLAC marker and metadata in CodecPrivate.
 	// Older muxers also wrote just the first metadata block or its body.
 	metadata, _ := bytes.CutPrefix(private, []byte(flac.Signature))
 	if len(metadata) != flac.StreamInfoSize {

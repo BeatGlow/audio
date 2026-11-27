@@ -29,9 +29,9 @@ The decoder uses the dependent substream's line-mode dynamic range data
 for the complete presentation.
 
 The program and channel mapping follow ATSC A/52:2018 Annex E Table E2.5
-and ETSI TS 102 366 V1.4.1 §§E.1.3.1 and E.2.8.
+and ETSI TS 102 366 V1.4.1 sections E.1.3.1 and E.2.8.
 [ATSC A/52](https://www.atsc.org/wp-content/uploads/2021/04/A52-2018.pdf)
-· [ETSI TS 102 366](https://www.etsi.org/deliver/etsi_ts/102300_102399/102366/01.04.01_60/ts_102366v010401p.pdf)
+and [ETSI TS 102 366](https://www.etsi.org/deliver/etsi_ts/102300_102399/102366/01.04.01_60/ts_102366v010401p.pdf)
 
 Additional programs, other dependent layouts, and enhanced coupling return
 an unsupported error. JOC streams can supply their compatibility PCM

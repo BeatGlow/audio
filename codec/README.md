@@ -32,7 +32,7 @@ The lossless decoder handles independent and Core-dependent XLL channel
 sets, including frames spread across container packets. It decodes the
 channel-based bed of supported DTS:X streams. See the [DTS source and fixture notes](../internal/dts/README.md)
 for lossless coding modes. The Core decoder also supports non-joint 6.1
-XCh and 64× LFE interpolation. See the [DTS Core fixture notes](../internal/dts/CORE.md)
+XCh and 64-fold LFE interpolation. See the [DTS Core fixture notes](../internal/dts/CORE.md)
 for the supported syntax.
 Supported track payloads use the [MIT Matroska packet reader](https://github.com/gravity-zero/mkvgo/tree/v0.72.0).
 PCM, FLAC, AAC, and single-stream Opus use the same packet path.
@@ -48,25 +48,25 @@ provides a float32 callback.
 
 ## Benchmarks
 
-These benchmarks were run in BeatGlow Player before the codecs moved to BeatGlow Audio.
-Go 1.27.3, one Go scheduler thread, seven runs per variant. The ARM64 host
-was an Apple M2 running macOS. The AMD64 host was an Intel N100 running
-Linux. Each result is the median from an in-memory five-second fixture.
-Runs use a 300 ms benchmark target, or 250 ms for WAVE.
+We ran these benchmarks in BeatGlow Player before moving the codecs to
+BeatGlow Audio. We used Go 1.27.3, one scheduler thread, and seven runs per
+variant. The ARM64 host was an Apple M2 running macOS. The AMD64 host was
+an Intel N100 running Linux. Each result is the median for a five-second
+fixture held in memory. The benchmark target was 300 ms, or 250 ms for WAVE.
 The benchmark includes opening the reader and consuming the whole input.
 It excludes playback, disk and network I/O, and waveform rendering.
 
-| Reader and fixture | ARM64 upstream → BeatGlow | AMD64 upstream → BeatGlow | Allocated bytes/op upstream → BeatGlow |
+| Reader and fixture | ARM64 upstream to BeatGlow | AMD64 upstream to BeatGlow | Allocated bytes/op upstream to BeatGlow |
 | --- | ---: | ---: | ---: |
-| [FLAC v1.5.0](flac/UPSTREAM.md), stereo 16-bit at 48 kHz | 6.472 → 3.752 ms (42% lower) | 8.810 → 6.565 ms (25% lower) | 191,048 → 75,164 |
-| [ALAC v1.0.0-rc3](alac/NOTICE.md), stereo 16-bit at 48 kHz | 8.587 → 7.199 ms (16% lower) | 14.602 → 12.628 ms (14% lower) | 173,992 → 98,088 |
-| [MP3 v0.4.0](mp3/UPSTREAM.md), stereo at 44.1 kHz, 128 kb/s | 8.845 → 8.527 ms (4% lower) | 14.285 → 13.730 ms (4% lower) | 126,505 → 65,712 |
-| MP3, mono at 22.05 kHz, 48 kb/s | 3.926 → 3.795 ms (3% lower) | 6.597 → 6.309 ms (4% lower) | 119,145 → 65,712 |
-| [WAVE v1.1.2](wave/UPSTREAM.md), stereo 16-bit at 48 kHz | 234 → 190 µs (19% lower) | 445 → 344 µs (23% lower) | 165,120 → 103,640 |
-| WAVE, 5.1 24-bit at 96 kHz | 3.307 → 2.530 ms (23% lower) | 6.674 → 4.850 ms (27% lower) | 148,760 → 87,256 |
-| WAVE, stereo float32 at 48 kHz | 496 → 429 µs (14% lower) | 1,011 → 756 µs (25% lower) | 132,360 → 70,872 |
-| [M4A v0.8.0](../internal/m4a/UPSTREAM.md), progressive AAC-LC | 11.90 → 11.77 µs (1% lower) | 23.06 → 23.32 µs (1% higher) | 81,504 → 81,464 |
-| M4A, fragmented AAC-LC | 15.71 → 16.09 µs (2% higher) | 30.26 → 31.16 µs (3% higher) | 82,688 → 82,656 |
+| [FLAC v1.5.0](flac/UPSTREAM.md), stereo 16-bit at 48 kHz | 6.472 to 3.752 ms (42% lower) | 8.810 to 6.565 ms (25% lower) | 191,048 to 75,164 |
+| [ALAC v1.0.0-rc3](alac/NOTICE.md), stereo 16-bit at 48 kHz | 8.587 to 7.199 ms (16% lower) | 14.602 to 12.628 ms (14% lower) | 173,992 to 98,088 |
+| [MP3 v0.4.0](mp3/UPSTREAM.md), stereo at 44.1 kHz, 128 kb/s | 8.845 to 8.527 ms (4% lower) | 14.285 to 13.730 ms (4% lower) | 126,505 to 65,712 |
+| MP3, mono at 22.05 kHz, 48 kb/s | 3.926 to 3.795 ms (3% lower) | 6.597 to 6.309 ms (4% lower) | 119,145 to 65,712 |
+| [WAVE v1.1.2](wave/UPSTREAM.md), stereo 16-bit at 48 kHz | 234 to 190 us (19% lower) | 445 to 344 us (23% lower) | 165,120 to 103,640 |
+| WAVE, 5.1 24-bit at 96 kHz | 3.307 to 2.530 ms (23% lower) | 6.674 to 4.850 ms (27% lower) | 148,760 to 87,256 |
+| WAVE, stereo float32 at 48 kHz | 496 to 429 us (14% lower) | 1,011 to 756 us (25% lower) | 132,360 to 70,872 |
+| [M4A v0.8.0](../internal/m4a/UPSTREAM.md), progressive AAC-LC | 11.90 to 11.77 us (1% lower) | 23.06 to 23.32 us (1% higher) | 81,504 to 81,464 |
+| M4A, fragmented AAC-LC | 15.71 to 16.09 us (2% higher) | 30.26 to 31.16 us (3% higher) | 82,688 to 82,656 |
 
 The FLAC, ALAC and AAC fixtures use seeded pink noise on one channel and an
 881 Hz tone on the other. FLAC and ALAC baselines read upstream's packed PCM
