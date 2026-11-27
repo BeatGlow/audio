@@ -3,7 +3,6 @@ package alsa
 import (
 	"fmt"
 	"os"
-	"unsafe"
 
 	"github.com/BeatGlow/audio"
 )
@@ -24,6 +23,8 @@ func (t DeviceType) String() string {
 	}
 }
 
+// Device describes an ALSA device returned by Card.Devices. For PCM playback,
+// use [OpenPlayback].
 type Device struct {
 	Type      DeviceType
 	Index     int
@@ -95,14 +96,6 @@ func (dev *Device) updateSwParams() (err error) {
 	return nil
 }
 
-func (dev *Device) bytesPerFrame() int {
-	var (
-		ss = int(dev.hwParams.Intervals[paramSampleBits-paramFirstInterval].Max) / 8
-		ch = int(dev.hwParams.Intervals[paramChannels-paramFirstInterval].Max)
-	)
-	return ss * ch
-}
-
 func (dev *Device) prepare() error {
 	bufSize := int(dev.hwParams.Intervals[paramBufferSize-paramFirstInterval].Max)
 
@@ -163,26 +156,4 @@ func (dev *Device) BufferFormat() (audio.Format, error) {
 		channels:     int(ch),
 		rate:         float64(rt),
 	}, nil
-}
-
-func (dev *Device) Read(p []byte) (n int, err error) {
-	n = len(p) / dev.bytesPerFrame()
-	x := xferI{
-		Buf:    uintptr(unsafe.Pointer(&p[0])),
-		Frames: uFrames(n),
-	}
-	_ = x
-	return
-	//return n, ioctl(dev.fd, ioctlEncodePointer(cmdRead, &x, cmdPCMReadIFrames), uintptr(unsafe.Pointer(&x)))
-}
-
-func (dev *Device) Write(p []byte) (n int, err error) {
-	n = len(p) / dev.bytesPerFrame()
-	x := xferI{
-		Buf:    uintptr(unsafe.Pointer(&p[0])),
-		Frames: uFrames(n),
-	}
-	_ = x
-	return
-	//return n, ioctl(dev.fd, ioctlEncodePointer(cmdWrite, &x, cmdPCMWriteIFrames), uintptr(unsafe.Pointer(&x)))
 }
