@@ -17,6 +17,13 @@ comes from the XLL channel sets when ExSS carries XLL. A Core may be
 present even when every XLL channel is independently coded. The XLL
 residual-type bits determine `CoreDependent`.
 
+ExSS describes the asset's maximum PCM resolution (§7.5.3.2). Each XLL
+channel set declares its own PCM resolution and storage width (§8.4.2).
+`Frame.XLLPrecision` reports those values in bitstream order, and
+`XLLPrecisionError` carries the values read before a precision or profile
+failure. Inspection accepts sets with different PCM resolutions, while
+reconstruction of those sets requires additional decoding support.
+
 `Decoder` reconstructs independent, single-set, single-band PCM using
 the linear or straight Rice coding, fixed and adaptive prediction, and
 channel permutations defined by §8.5. Its acceptance fixture is 5.1
@@ -50,6 +57,8 @@ The coreless stream has 1,024 silent lead-in samples and 2,048 reference
 samples per channel. The test compares each decoded sample against the
 corresponding 24-bit WAV sample for all six channels. The root waveform fixture
 remuxes the same public-domain coreless payload into Matroska without re-encoding.
+The precision tests modify declared bit depths in memory and recalculate
+the affected header checksums on these same fixtures.
 
 ```sh
 ffmpeg -nostdin -v error -fflags +bitexact -f dts \

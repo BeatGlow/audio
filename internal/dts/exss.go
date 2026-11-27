@@ -150,7 +150,7 @@ func parseAsset(h *bitReader, sizeWidth int) (assetDescriptor, error) {
 	if r.err != nil {
 		return assetDescriptor{}, fmt.Errorf("%w: incomplete ExSS asset metadata", ErrInvalid)
 	}
-	if asset.channels > 8 || !oneToOne {
+	if asset.channels > maxMappedAssetChannels || !oneToOne {
 		return assetDescriptor{}, fmt.Errorf("%w: ExSS channel mapping", ErrUnsupported)
 	}
 	stereo := asset.channels > 2 && r.flag()
