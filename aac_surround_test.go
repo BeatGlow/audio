@@ -2,10 +2,12 @@ package audio_test
 
 import (
 	"bytes"
+	"encoding/binary"
 	"errors"
 	"io"
 	"math"
 	"os"
+	"slices"
 	"testing"
 
 	"github.com/BeatGlow/audio"
@@ -120,4 +122,38 @@ func readAACSurroundFixture(t *testing.T) []byte {
 		t.Fatal(err)
 	}
 	return data
+}
+
+func TestWaveFormAACLC51MP4KeepsPCMWithLargeMovieMetadata(t *testing.T) {
+	data := readAACSurroundFixture(t)
+	want, err := audio.WaveForm(t.Context(), bytes.NewReader(data), int64(len(data)))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Move the movie box after mdat while keeping sample offsets intact.
+	// A free child represents valid movie-level metadata above four MiB.
+	moovStart := int(binary.BigEndian.Uint32(data[:4]))
+	moovEnd := moovStart + int(binary.BigEndian.Uint32(data[moovStart:]))
+	if string(data[moovStart+4:moovStart+8]) != "moov" {
+		t.Fatal("fixture movie box is missing")
+	}
+	const extra = 6 << 20
+	large := make([]byte, len(data)+moovEnd-moovStart+extra)
+	copy(large, data)
+	copy(large[moovStart+4:], "free")
+	movie := large[len(data):]
+	copy(movie, data[moovStart:moovEnd])
+	binary.BigEndian.PutUint32(movie, uint32(len(movie)))
+	free := movie[moovEnd-moovStart:]
+	binary.BigEndian.PutUint32(free, extra)
+	copy(free[4:], "free")
+
+	got, err := audio.WaveForm(t.Context(), bytes.NewReader(large), int64(len(large)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(got, want) {
+		t.Fatal("enlarging the MP4 metadata changed the decoded waveform")
+	}
 }

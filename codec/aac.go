@@ -24,7 +24,8 @@ const (
 	maxADTSFrame = (1 << 13) - 1
 	// Bound the work and the size of the compressed packet indexes.
 	maxPackets       = 1 << 20
-	maxMP4Box        = 4 << 20
+	maxMP4Metadata   = 8 << 20
+	maxMP4PacketRead = 4 << 20
 	aacLCADTSProfile = mp4aac.AAClc - 1
 	aac51Config      = 6
 )
@@ -226,8 +227,8 @@ func (r *mp4Input) Read(p []byte) (int, error) {
 }
 
 func openMP4AAC(ctx context.Context, stream *io.SectionReader) (*aacDecoder, error) {
-	input := &mp4Input{SectionReader: stream, remaining: 8 << 20}
-	media, err := m4a.NewReader(input, m4a.WithMaxBoxBuffer(maxMP4Box), m4a.WithMaxSamples(maxPackets))
+	input := &mp4Input{SectionReader: stream, remaining: maxMP4Metadata}
+	media, err := m4a.NewReader(input, m4a.WithMaxBoxBuffer(maxMP4Metadata), m4a.WithMaxSamples(maxPackets))
 	if errors.Is(err, m4a.ErrSampleLimit) {
 		return nil, fmt.Errorf("%w: %w", errPacketLimit, err)
 	}
@@ -268,7 +269,7 @@ func openMP4AAC(ctx context.Context, stream *io.SectionReader) (*aacDecoder, err
 		}
 	}
 	d.readPacket = func(packet []byte) ([]byte, error) {
-		input.remaining = maxMP4Box
+		input.remaining = maxMP4PacketRead
 		n, err := media.ReadFrameInto(packet[payloadOffset:])
 		if err != nil {
 			return nil, err
