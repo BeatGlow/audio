@@ -83,6 +83,11 @@ func openMatroska(ctx context.Context, stream *io.SectionReader) (*matroskaDecod
 	}
 	track := tracks[0]
 	f := track.Fmt
+	// A demuxed delay is used as a slice offset. Reject overflow before
+	// converting it to a block-relative frame index.
+	if track.Delay < 0 {
+		return nil, errors.New("matroska codec delay exceeds the frame range")
+	}
 	kind := pcmformat.SignedPCM
 	if f.Type == waxaudio.Float {
 		kind = pcmformat.FloatPCM

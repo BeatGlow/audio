@@ -50,9 +50,7 @@ func restoreLPCWide[T Sample](dst []T, coeffs []int32, shift, order int) {
 // loop (both reduce mod 2^32). The kernels run safely in place (dst aliases the
 // residual).
 //
-// order must be in [1, 4]. Order 0 (residual == samples) needs no reconstruction
-// and is handled by the caller, so it is rejected here rather than silently
-// copying.
+// restoreFixed validates the order and handles order 0 before dispatching.
 func restoreFixed32(dst []int32, order int) {
 	switch order {
 	case 1:
@@ -63,8 +61,6 @@ func restoreFixed32(dst []int32, order int) {
 		i32.Restore3(dst, dst)
 	case 4:
 		i32.Restore4(dst, dst)
-	default:
-		panic("lpc: restoreFixed32 order out of range [1,4]")
 	}
 }
 

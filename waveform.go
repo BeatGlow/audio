@@ -28,13 +28,7 @@ var ErrWaveformFormat = errors.New("unsupported waveform audio format")
 // It reads from offset zero without moving or closing stream.
 // Supported formats are FLAC, WAVE, PCM AIFF, MP3, AAC-LC in ADTS or MP4,
 // ALAC in MP4, and Matroska audio.
-func WaveForm(ctx context.Context, stream io.ReaderAt, size int64) (points [][2]float32, err error) {
-	// Malformed codec data must not terminate a waveform worker.
-	defer func() {
-		if recover() != nil {
-			points, err = nil, errors.New("invalid audio codec data")
-		}
-	}()
+func WaveForm(ctx context.Context, stream io.ReaderAt, size int64) ([][2]float32, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}

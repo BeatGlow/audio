@@ -5,32 +5,32 @@ package mp3
 // sequences (window 0, window 1, window 2 samples grouped by window
 // rather than by frequency) back into per-window contiguous order.
 //
-// grbuf is already offset to the short-block region (mirrors upstream's
-// call-site offset s->grbuf[ch] + n_long_bands*18,
-// minimp3.h:1265); the caller is responsible for that
-// offset and for gating the call on gr.nShortSfb != 0, exactly mirroring
-// the call site. scratch must have room for at least as many floats as
-// this call ends up writing (mirrors upstream reusing s->syn[0] as
-// scratch space; its contents beyond what this function writes are
-// irrelevant since the final copy-back only touches the floats actually
-// produced). gr.sfbTab[gr.nLongSfb:] mirrors the call site's
-// gr_info->sfbtab + gr_info->n_long_sfb (a zero-terminated sequence of
-// 3-tuples, one window width per short scalefactor band).
-func l3Reorder(grbuf, scratch []float32, gr *grInfo) {
-	sfb := gr.sfbTab[gr.nLongSfb:]
-	srcOff, dstOff := 0, 0
-
-	for sfb[0] != 0 {
-		length := int(sfb[0])
-		for i := range length {
-			scratch[dstOff+0] = grbuf[srcOff+i]
-			scratch[dstOff+1] = grbuf[srcOff+length+i]
-			scratch[dstOff+2] = grbuf[srcOff+2*length+i]
-			dstOff += 3
-		}
-		srcOff += 3 * length
-		sfb = sfb[3:]
+// grbuf holds the short-block region. Reject a scalefactor layout that
+// does not cover that region exactly.
+func l3Reorder(grbuf, scratch []float32, gr *grInfo) bool {
+	nLong, nShort := int(gr.nLongSfb), int(gr.nShortSfb)
+	if nLong+nShort > len(gr.sfbTab) || nShort%3 != 0 || len(scratch) < len(grbuf) {
+		return false
 	}
-
-	copy(grbuf[:dstOff], scratch[:dstOff])
+	sfb := gr.sfbTab[nLong : nLong+nShort]
+	offset := 0
+	for i := 0; i < len(sfb); i += 3 {
+		width := int(sfb[i])
+		end := offset + 3*width
+		if width == 0 || end > len(grbuf) {
+			return false
+		}
+		src, dst := grbuf[offset:end], scratch[offset:end]
+		for j := range width {
+			dst[3*j] = src[j]
+			dst[3*j+1] = src[width+j]
+			dst[3*j+2] = src[2*width+j]
+		}
+		offset = end
+	}
+	if offset != len(grbuf) {
+		return false
+	}
+	copy(grbuf, scratch[:offset])
+	return true
 }
