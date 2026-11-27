@@ -81,7 +81,9 @@ func decodeSubframeT[T Sample](br *Reader, dst []T, bps int) error {
 		if err := decodeResidual(br, dst, order); err != nil {
 			return err
 		}
-		restoreFixed(dst, order)
+		if err := restoreFixed(dst, order); err != nil {
+			return err
+		}
 		if !inRange(dst[order:], effBps) {
 			return errSubframeOutOfRange
 		}
@@ -217,15 +219,19 @@ func decodeLPC[T Sample](br *Reader, dst []T, order, bps int) error {
 // keeps the scalar RestoreFixed. Order 0 leaves the residual as the samples,
 // a no-op on both paths. The type assertion never escapes, so it does not
 // allocate.
-func restoreFixed[T Sample](dst []T, order int) {
+func restoreFixed[T Sample](dst []T, order int) error {
 	if order == 0 {
-		return
+		return nil
+	}
+	if order < 0 || order >= len(fixedCoeffs) || order > len(dst) {
+		return fmt.Errorf("subframe: invalid fixed predictor order %d for %d samples: %w", order, len(dst), ErrUnsupported)
 	}
 	if d, ok := any(dst).([]int32); ok {
 		restoreFixed32(d, order)
-		return
+	} else {
+		restoreFixedWide(dst, order)
 	}
-	restoreFixedWide(dst, order)
+	return nil
 }
 
 // restoreLPC reconstructs the subframe in place from its quantized-LPC residual.

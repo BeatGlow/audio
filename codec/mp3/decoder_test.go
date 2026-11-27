@@ -15,6 +15,36 @@ import (
 	"github.com/BeatGlow/audio/codec/mp3"
 )
 
+func TestDecodePlaysEightKilohertzMixedBlocks(t *testing.T) {
+	const frameBytes = 72
+	const frameCount = 3
+	frame := make([]byte, frameBytes)
+	copy(frame, "\xff\xe3\x18\xc0") // MPEG-2.5 Layer III, 8 kbps, 8 kHz, mono.
+	sideInfo := frame[mp3.HeaderSize:]
+	sideInfo[5] = 0x01 // Window switching.
+	sideInfo[6] = 0xa0 // Short block type and mixed block flag.
+
+	decoder, err := mp3.Open(t.Context(), bytes.NewReader(bytes.Repeat(frame, frameCount)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if format := decoder.PCMFormat(); format.RateHz != 8000 || len(format.Layout) != 1 {
+		t.Fatalf("decoded format = %+v, want 8 kHz mono", format)
+	}
+	var samples int
+	err = decoder.Decode(func(block [][]int32) {
+		for _, sample := range block[0] {
+			if sample != 0 {
+				t.Fatalf("sample %d = %d, want silence", samples, sample)
+			}
+			samples++
+		}
+	})
+	if want := frameCount * 576; err != nil || samples != want {
+		t.Fatalf("decoded %d samples, want %d: %v", samples, want, err)
+	}
+}
+
 func TestDecodeKeepsAllAudioBeforeTrailingMetadata(t *testing.T) {
 	id3v1 := make([]byte, 128)
 	copy(id3v1, "TAG")

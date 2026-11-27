@@ -1,0 +1,72 @@
+//go:build !ios
+
+package coreaudio_test
+
+import (
+	"errors"
+	"os"
+	"testing"
+
+	"github.com/BeatGlow/audio"
+	"github.com/BeatGlow/audio/driver/coreaudio"
+)
+
+func TestOpenPlaybackRejectsIncompatiblePCM(t *testing.T) {
+	for _, test := range []struct {
+		name     string
+		layout   audio.ChannelLayout
+		encoding audio.PCMEncoding
+	}{
+		{"signed encoding", audio.ChannelLayout{audio.Mono}, audio.PCMEncoding{Kind: audio.SignedPCM, Bits: 32}},
+		{"reversed stereo", audio.ChannelLayout{audio.FrontRight, audio.FrontLeft}, audio.PCMEncoding{Kind: audio.FloatPCM, Bits: 32}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			p, err := coreaudio.OpenPlayback(t.Context(), audio.PCMFormat{
+				RateHz: 48000, Layout: test.layout, Encoding: test.encoding,
+			}, coreaudio.PlaybackOptions{})
+			if p != nil || !errors.Is(err, audio.ErrPCMFormat) {
+				t.Fatalf("incompatible playback opened: playback %v, error %v", p, err)
+			}
+		})
+	}
+}
+
+func TestIdlePlaybackReportsFormatAndReleasesQueueOnClose(t *testing.T) {
+	format := audio.PCMFormat{
+		RateHz:   44100,
+		Layout:   audio.ChannelLayout{audio.FrontLeft, audio.FrontRight},
+		Encoding: audio.PCMEncoding{Kind: audio.FloatPCM, Bits: 32},
+	}
+	p, err := coreaudio.OpenPlayback(t.Context(), format, coreaudio.PlaybackOptions{BlockFrames: 64, QueueBuffers: 2})
+	if err != nil {
+		var status *coreaudio.StatusError
+		if errors.As(err, &status) && status.Status == -66680 { // kAudioQueueErr_InvalidDevice
+			t.Skipf("no default CoreAudio device: %v", err)
+		}
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := p.Close(); err != nil {
+			t.Errorf("close AudioQueue: %v", err)
+		}
+	})
+	got := p.PCMFormat()
+	if !got.Equal(format) {
+		t.Fatalf("queue input format = %+v, want %+v", got, format)
+	}
+	if got := p.PreferredBlockFrames(); got != 64 {
+		t.Fatalf("preferred block frames = %d, want 64", got)
+	}
+	if n, err := p.WriteFrames(audio.Buffer[float32]{{1}, nil}); n != 0 || !errors.Is(err, audio.ErrPCMFormat) {
+		t.Fatalf("uneven planes wrote %d frames, error %v", n, err)
+	}
+	if err := p.Drain(); err != nil {
+		t.Fatalf("drain idle playback: %v", err)
+	}
+	if err := p.Close(); err != nil {
+		t.Fatalf("close idle playback: %v", err)
+	}
+	if n, err := p.WriteFrames(audio.Buffer[float32]{{1}, {1}}); n != 0 || !errors.Is(err, os.ErrClosed) {
+		t.Fatalf("closed sink wrote %d frames, error %v", n, err)
+	}
+}

@@ -8,8 +8,8 @@ import (
 	"math"
 
 	"github.com/BeatGlow/audio/codec"
-	"github.com/BeatGlow/audio/codec/alac"
 	wav "github.com/BeatGlow/audio/codec/wave"
+	"github.com/BeatGlow/audio/internal/pcmformat"
 )
 
 const (
@@ -32,107 +32,50 @@ func WaveForm(ctx context.Context, stream io.ReaderAt, size int64) ([][2]float32
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	stream = waveformContextReader{ctx: ctx, ReaderAt: stream}
-	header, err := detectAudioFile(stream, size)
-	if err := ctx.Err(); err != nil {
-		return nil, err
-	}
+	decoder, err := codec.OpenBlocks(ctx, io.NewSectionReader(stream, 0, size))
 	if err != nil {
-		return nil, err
-	}
-	wave := fileWaveform{framesPerBin: 1}
-	input := io.NewSectionReader(stream, 0, size)
-	switch header.kind {
-	case audioFileFLAC, audioFileWAV, audioFileMP3:
-		err = measureCodec(ctx, input, &wave)
-	case audioFileAIFF, audioFileAIFC:
-		err = measureAIFF(ctx, stream, size, header.kind == audioFileAIFC, &wave)
-	case audioFileADTS:
-		err = measureADTS(ctx, io.NewSectionReader(stream, header.offset, size-header.offset), &wave)
-	case audioFileMP4:
-		if header.format.Codec == CodecAAC {
-			err = measureMP4AAC(ctx, input, &wave)
-		} else {
-			// The ALAC decoder can locate a track beyond the source format
-			// probe's metadata budget.
-			err = measureCodec(ctx, input, &wave)
-			if header.format.Codec == "" && errors.Is(err, codec.ErrUnsupportedFormat) {
-				err = measureMP4AAC(ctx, input, &wave)
-			}
+		switch {
+		case errors.Is(err, codec.ErrUnsupportedFormat), errors.Is(err, wav.ErrUnsupported), errors.Is(err, wav.ErrInvalidHeader):
+			return nil, fmt.Errorf("%w: %w", ErrWaveformFormat, err)
+		case errors.Is(err, io.EOF):
+			return nil, io.ErrUnexpectedEOF
+		default:
+			return nil, err
 		}
-	case audioFileMatroska:
-		err = measureMatroska(ctx, input, &wave)
-	default:
-		return nil, ErrWaveformFormat
+	}
+	defer func() { _ = decoder.Close() }()
+	wave := fileWaveform{framesPerBin: 1}
+	format := decoder.PCMFormat()
+	mix := waveformMix(format.Layout)
+	scale := float32(math.Ldexp(1, 1-format.Encoding.Bits))
+	var center float32
+	if format.Encoding.Kind == pcmformat.UnsignedPCM {
+		center = float32(math.Ldexp(1, format.Encoding.Bits-1))
+	}
+	for {
+		block, err := decoder.NextBlock()
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			return nil, err
+		}
+		switch {
+		case block.Int32 != nil:
+			addMixedIntegerWaveform(&wave, block.Int32, mix, scale, center)
+		case block.Float32 != nil:
+			addMixedFloatWaveform(&wave, block.Float32, mix)
+		case block.Float64 != nil:
+			addMixedFloatWaveform(&wave, block.Float64, mix)
+		}
 	}
 	if err := ctx.Err(); err != nil {
-		return nil, err
-	}
-	if err != nil {
 		return nil, err
 	}
 	if wave.frames == 0 {
 		return nil, io.ErrUnexpectedEOF
 	}
 	return wave.points(), nil
-}
-
-func measureCodec(ctx context.Context, input io.Reader, wave *fileWaveform) (err error) {
-	// Keep a decoder panic from terminating the waveform worker.
-	defer func() {
-		if recover() != nil {
-			err = errors.New("invalid audio codec data")
-		}
-	}()
-	decoder, err := codec.Open(ctx, input)
-	if err != nil {
-		switch {
-		case errors.Is(err, codec.ErrUnsupportedFormat), errors.Is(err, wav.ErrUnsupported), errors.Is(err, wav.ErrInvalidHeader):
-			return fmt.Errorf("%w: %w", ErrWaveformFormat, err)
-		case errors.Is(err, io.EOF):
-			return io.ErrUnexpectedEOF
-		default:
-			return err
-		}
-	}
-	channels, _ := decoder.Format()
-	var mix []StereoSample
-	switch decoder := decoder.(type) {
-	case *wav.Decoder:
-		mask := decoder.ChannelMask()
-		if decoder.FloatPCM() {
-			mix := waveformMix(channels, mask, false)
-			return decoder.DecodeFloat(func(block [][]float32) {
-				addMixedFloatWaveform(wave, block, mix)
-			})
-		}
-		if mask != 0 && channels != 1 && (channels != 2 || mask != waveFL|waveFR) {
-			mix = waveformMix(channels, mask, false)
-		}
-	case *alac.Decoder:
-		switch channels {
-		case 4:
-			// ALAC orders these planes as left, right, center, rear center.
-			mix = waveformMix(channels, waveFL|waveFR|waveFC|waveBC, false)
-		case 7:
-			// ALAC puts the rear center after the left and right surrounds.
-			mix = waveformMix(channels, 0, false)
-			mix[4], mix[5], mix[6] = mix[5], mix[6], mix[4]
-		}
-	}
-	return measureDecodedWaveform(decoder, mix, wave)
-}
-
-type waveformContextReader struct {
-	ctx context.Context
-	io.ReaderAt
-}
-
-func (r waveformContextReader) ReadAt(p []byte, offset int64) (int, error) {
-	if err := r.ctx.Err(); err != nil {
-		return 0, err
-	}
-	return r.ReaderAt.ReadAt(p, offset)
 }
 
 // Coalesce adjacent bins when the buffer fills. This keeps memory bounded

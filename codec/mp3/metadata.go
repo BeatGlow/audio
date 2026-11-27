@@ -120,6 +120,7 @@ func (d *Decoder) applyMetadata(frame decodedFrame) bool {
 			d.remainingSamples = max(d.remainingSamples-d.headTrim-tailTrim, 0)
 		}
 	}
+	d.frameCount, d.countKnown = d.remainingSamples, true
 	return true
 }
 

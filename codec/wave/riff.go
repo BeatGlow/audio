@@ -49,6 +49,7 @@ type streamFormat struct {
 	channels    int
 	sampleRate  int
 	bits        int
+	validBits   int
 	frameSize   int
 	channelMask uint32
 }
@@ -227,6 +228,15 @@ func parseFormat(b []byte) (streamFormat, error) {
 	f.sampleRate = int(rate)
 	switch f.tag {
 	case pcmTag:
+		f.validBits = f.bits
+		if binary.LittleEndian.Uint16(b[:2]) == extensibleTag {
+			if valid := int(binary.LittleEndian.Uint16(b[18:20])); valid != 0 {
+				if valid > f.bits {
+					return streamFormat{}, ErrInvalidHeader
+				}
+				f.validBits = valid
+			}
+		}
 		switch f.bits {
 		case 8, 16, 24, 32:
 		default:

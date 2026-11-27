@@ -8,6 +8,9 @@ import (
 	"errors"
 	"io"
 	"math"
+
+	"github.com/BeatGlow/audio/internal/codecpcm"
+	"github.com/BeatGlow/audio/internal/pcmformat"
 )
 
 const (
@@ -21,6 +24,17 @@ type Decoder struct {
 	reader    *bufio.Reader
 	format    streamFormat
 	remaining int64
+	dataBytes int64
+	dataStart int64
+	seeker    io.Seeker
+	input     *contextReader
+	raw       [blockSize]byte
+	integer   []int32
+	float32   []float32
+	float64   []float64
+	intPlanes [maxChannels][]int32
+	f32Planes [maxChannels][]float32
+	f64Planes [maxChannels][]float64
 }
 
 // Open reads WAVE metadata and stops at the audio data. The caller owns r
@@ -44,7 +58,13 @@ func Open(ctx context.Context, r io.Reader) (*Decoder, error) {
 	if remaining >= 0 && remaining%int64(format.frameSize) != 0 {
 		return nil, io.ErrUnexpectedEOF
 	}
-	return &Decoder{ctx: ctx, reader: stream, format: format, remaining: remaining}, nil
+	d := &Decoder{ctx: ctx, reader: stream, format: format, remaining: remaining, dataBytes: remaining, input: input}
+	if seeker, ok := r.(io.Seeker); ok {
+		if position, err := seeker.Seek(0, io.SeekCurrent); err == nil {
+			d.seeker, d.dataStart = seeker, position-int64(stream.Buffered())
+		}
+	}
+	return d, nil
 }
 
 // Format reports the channel count and the decoded sample depth. IEEE float
@@ -70,110 +90,242 @@ func (d *Decoder) ChannelMask() uint32 { return d.format.channelMask }
 // FloatPCM reports whether the source stores IEEE floating-point samples.
 func (d *Decoder) FloatPCM() bool { return d.format.tag == floatTag }
 
+// PCMFormat reports the native representation, sample rate, and layout.
+// Companded G.711 expands to signed 16-bit samples.
+func (d *Decoder) PCMFormat() pcmformat.Format {
+	f := d.format
+	kind := pcmformat.SignedPCM
+	_, depth := d.Format()
+	switch {
+	case d.FloatPCM():
+		kind, depth = pcmformat.FloatPCM, f.bits
+	case f.tag == pcmTag:
+		depth = f.validBits
+		if f.bits == 8 {
+			kind = pcmformat.UnsignedPCM
+		}
+	}
+	return pcmformat.Format{
+		RateHz: f.sampleRate, Layout: codecpcm.Layout(f.channels, f.channelMask),
+		Encoding: pcmformat.Encoding{Kind: kind, Bits: depth},
+	}
+}
+
+// FrameCount reports the number of frames in a sized audio chunk.
+func (d *Decoder) FrameCount() (int64, bool) {
+	return d.dataBytes / int64(d.format.frameSize), d.dataBytes >= 0
+}
+
+// CanSeek reports whether exact frame seeks are available.
+func (d *Decoder) CanSeek() bool { return d.seeker != nil && d.dataBytes >= 0 }
+
+// SeekFrame sets the position in a sized audio chunk on a seekable reader.
+func (d *Decoder) SeekFrame(frame int64) error {
+	if err := d.ctx.Err(); err != nil {
+		return err
+	}
+	count, _ := d.FrameCount()
+	if !d.CanSeek() || frame < 0 || frame > count {
+		return errors.New("invalid WAVE frame seek")
+	}
+	offset := frame * int64(d.format.frameSize)
+	if _, err := d.seeker.Seek(d.dataStart+offset, io.SeekStart); err != nil {
+		return err
+	}
+	d.input.emptyRead = 0
+	d.reader.Reset(d.input)
+	d.remaining = d.dataBytes - offset
+	return nil
+}
+
+// Close releases the decoder and leaves the input open.
+func (d *Decoder) Close() error { return nil }
+
+// NextBlock returns a borrowed block without changing representation.
+func (d *Decoder) NextBlock() (codecpcm.Block, error) {
+	src, frames, err := d.readBlock()
+	if err != nil {
+		return codecpcm.Block{}, err
+	}
+	f := d.format
+	capacity := d.capacity()
+	if d.FloatPCM() {
+		if f.bits == 32 {
+			planes := d.float32Block(frames)
+			for ch, dst := range planes {
+				for i := range dst {
+					offset := ch*4 + i*f.frameSize
+					dst[i] = math.Float32frombits(binary.LittleEndian.Uint32(src[offset:]))
+				}
+			}
+			return codecpcm.Block{Float32: planes}, nil
+		}
+		if d.float64 == nil {
+			d.float64 = make([]float64, capacity*f.channels)
+		}
+		planes := codecpcm.Planes(d.f64Planes[:f.channels], d.float64, frames, capacity)
+		for ch, dst := range planes {
+			for i := range dst {
+				offset := ch*8 + i*f.frameSize
+				dst[i] = math.Float64frombits(binary.LittleEndian.Uint64(src[offset:]))
+			}
+		}
+		return codecpcm.Block{Float64: planes}, nil
+	}
+	planes := d.integerBlock(frames)
+	switch {
+	case f.tag == pcmTag && f.bits == 16 && f.channels == 2:
+		stereo16(planes[0], planes[1], src)
+	default:
+		d.unpack(planes, src)
+	}
+	if f.tag == pcmTag && f.validBits != f.bits {
+		for _, plane := range planes {
+			for i := range plane {
+				plane[i] >>= f.bits - f.validBits
+			}
+		}
+	}
+	return codecpcm.Block{Int32: planes}, nil
+}
+
+func (d *Decoder) integerBlock(frames int) [][]int32 {
+	capacity := d.capacity()
+	channels := d.format.channels
+	if d.integer == nil {
+		d.integer = make([]int32, capacity*channels)
+	}
+	return codecpcm.Planes(d.intPlanes[:channels], d.integer, frames, capacity)
+}
+
+func (d *Decoder) float32Block(frames int) [][]float32 {
+	capacity := d.capacity()
+	channels := d.format.channels
+	if d.float32 == nil {
+		d.float32 = make([]float32, capacity*channels)
+	}
+	return codecpcm.Planes(d.f32Planes[:channels], d.float32, frames, capacity)
+}
+
 // Decode calls consume synchronously for each block of signed PCM. Slices are
 // read-only and valid only during the call. Floating-point samples outside
 // [-1, 1] saturate, and NaN maps to zero.
 func (d *Decoder) Decode(consume func(channels [][]int32)) error {
-	f := d.format
-	capacity := blockSize / f.frameSize
-	samples := make([]int32, capacity*f.channels)
-	var planes [maxChannels][]int32
-	return d.readBlocks(func(src []byte, frames int) {
-		block := channelBlock(planes[:f.channels], samples, frames, capacity)
-		if f.tag == pcmTag && f.bits == 16 && f.channels == 2 {
-			stereo16(block[0], block[1], src)
-		} else {
-			d.unpack(block, src)
+	for {
+		block, err := d.NextBlock()
+		if err == io.EOF {
+			return nil
 		}
-		consume(block)
-	})
+		if err != nil {
+			return err
+		}
+		planes := block.Int32
+		switch {
+		case block.Float32 != nil:
+			planes = d.integerBlock(block.Frames())
+			for ch, src := range block.Float32 {
+				for i, value := range src {
+					planes[ch][i] = signedFloat(float64(value))
+				}
+			}
+		case block.Float64 != nil:
+			planes = d.integerBlock(block.Frames())
+			for ch, src := range block.Float64 {
+				for i, value := range src {
+					planes[ch][i] = signedFloat(value)
+				}
+			}
+		case d.format.tag == pcmTag:
+			shift := d.format.bits - d.format.validBits
+			if d.format.bits == 8 || shift != 0 {
+				for _, plane := range planes {
+					for i, value := range plane {
+						value <<= shift
+						if d.format.bits == 8 {
+							value -= 128
+						}
+						plane[i] = value
+					}
+				}
+			}
+		}
+		consume(planes)
+	}
 }
 
-// DecodeFloat calls consume synchronously with IEEE float samples before
-// saturation. Use it for floating-point sources when levels outside [-1, 1]
-// must reach a mixer unchanged. Float64 input is narrowed to float32.
-// The slices are read-only and valid only during the call.
+// DecodeFloat calls consume with IEEE float samples before saturation.
+// Float64 input is narrowed to float32. The slices are borrowed for the call.
 func (d *Decoder) DecodeFloat(consume func(channels [][]float32)) error {
 	if !d.FloatPCM() {
 		return ErrUnsupported
 	}
-	f := d.format
-	width := f.bits / 8
-	capacity := blockSize / f.frameSize
-	samples := make([]float32, capacity*f.channels)
-	var planes [maxChannels][]float32
-	return d.readBlocks(func(src []byte, frames int) {
-		block := channelBlock(planes[:f.channels], samples, frames, capacity)
-		if width == 4 {
-			for ch, dst := range block {
-				for i := range dst {
-					offset := ch*width + i*f.frameSize
-					dst[i] = math.Float32frombits(binary.LittleEndian.Uint32(src[offset:]))
-				}
-			}
-		} else {
-			for ch, dst := range block {
-				for i := range dst {
-					offset := ch*width + i*f.frameSize
-					dst[i] = float32(math.Float64frombits(binary.LittleEndian.Uint64(src[offset:])))
+	for {
+		block, err := d.NextBlock()
+		if err == io.EOF {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		planes := block.Float32
+		if planes == nil {
+			planes = d.float32Block(block.Frames())
+			for ch, src := range block.Float64 {
+				for i, value := range src {
+					planes[ch][i] = float32(value)
 				}
 			}
 		}
-		consume(block)
-	})
-}
-
-func channelBlock[T int32 | float32](planes [][]T, samples []T, frames, capacity int) [][]T {
-	for ch := range planes {
-		start := ch * capacity
-		planes[ch] = samples[start : start+frames : start+frames]
+		consume(planes)
 	}
-	return planes
 }
 
-func (d *Decoder) readBlocks(consume func([]byte, int)) error {
-	stride := d.format.frameSize
-	var buffer [blockSize]byte
-	blockBytes := len(buffer)
+func (d *Decoder) capacity() int {
+	blockBytes := len(d.raw)
 	if d.format.bits == 24 {
 		// Reserve one byte for the last overlapping 24-bit sample load.
 		blockBytes--
 	}
-	block := buffer[:blockBytes/stride*stride]
-	for d.remaining != 0 {
-		if err := d.ctx.Err(); err != nil {
-			return err
-		}
-		target := block
-		if d.remaining > 0 {
-			target = target[:min(d.remaining, int64(len(target)))]
-		}
-		n, err := io.ReadFull(d.reader, target)
-		if ctxErr := d.ctx.Err(); ctxErr != nil {
-			return ctxErr
-		}
-		if d.remaining > 0 {
-			if errors.Is(err, io.EOF) {
-				return io.ErrUnexpectedEOF
-			}
-			if err != nil {
-				return err
-			}
-			d.remaining -= int64(n)
-		} else if err != nil && !errors.Is(err, io.EOF) && !errors.Is(err, io.ErrUnexpectedEOF) {
-			return err
-		}
-		if n%stride != 0 {
-			return io.ErrUnexpectedEOF
-		}
-		if n != 0 {
-			consume(target[:n], n/stride)
+	return blockBytes / d.format.frameSize
+}
+
+func (d *Decoder) readBlock() ([]byte, int, error) {
+	if err := d.ctx.Err(); err != nil {
+		return nil, 0, err
+	}
+	if d.remaining == 0 {
+		return nil, 0, io.EOF
+	}
+	stride := d.format.frameSize
+	target := d.raw[:d.capacity()*stride]
+	if d.remaining > 0 {
+		target = target[:min(d.remaining, int64(len(target)))]
+	}
+	n, err := io.ReadFull(d.reader, target)
+	if ctxErr := d.ctx.Err(); ctxErr != nil {
+		return nil, 0, ctxErr
+	}
+	if d.remaining > 0 {
+		if errors.Is(err, io.EOF) {
+			return nil, 0, io.ErrUnexpectedEOF
 		}
 		if err != nil {
-			break
+			return nil, 0, err
 		}
+		d.remaining -= int64(n)
+	} else if err != nil {
+		if !errors.Is(err, io.EOF) && !errors.Is(err, io.ErrUnexpectedEOF) {
+			return nil, 0, err
+		}
+		d.remaining = 0
 	}
-	return d.ctx.Err()
+	if n%stride != 0 {
+		return nil, 0, io.ErrUnexpectedEOF
+	}
+	if n == 0 {
+		return nil, 0, io.EOF
+	}
+	return target[:n], n / stride, nil
 }
 
 func (d *Decoder) unpack(block [][]int32, src []byte) {
@@ -184,8 +336,6 @@ func (d *Decoder) unpack(block [][]int32, src []byte) {
 		switch format.tag {
 		case pcmTag:
 			unpackPCM(dst, input, format.frameSize, width)
-		case floatTag:
-			unpackSignedFloat(dst, input, format.frameSize, width)
 		case aLawTag:
 			unpackCompanded(dst, input, format.frameSize, &aLawTable)
 		case muLawTag:
@@ -198,7 +348,7 @@ func unpackPCM(dst []int32, src []byte, stride, width int) {
 	switch width {
 	case 1:
 		for i := range dst {
-			dst[i] = int32(src[i*stride]) - 128
+			dst[i] = int32(src[i*stride])
 		}
 	case 2:
 		for i := range dst {
@@ -214,20 +364,6 @@ func unpackPCM(dst []int32, src []byte, stride, width int) {
 		for i := range dst {
 			dst[i] = int32(binary.LittleEndian.Uint32(src[i*stride:])) // #nosec G115 -- signed PCM bit pattern.
 		}
-	}
-}
-
-func unpackSignedFloat(dst []int32, src []byte, stride, width int) {
-	if width == 4 {
-		for i := range dst {
-			value := math.Float32frombits(binary.LittleEndian.Uint32(src[i*stride:]))
-			dst[i] = signedFloat(float64(value))
-		}
-		return
-	}
-	for i := range dst {
-		value := math.Float64frombits(binary.LittleEndian.Uint64(src[i*stride:]))
-		dst[i] = signedFloat(value)
 	}
 }
 

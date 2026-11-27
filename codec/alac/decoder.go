@@ -9,6 +9,8 @@ import (
 
 	"github.com/BeatGlow/audio/internal/alac"
 	"github.com/BeatGlow/audio/internal/alac/mp4"
+	"github.com/BeatGlow/audio/internal/codecpcm"
+	"github.com/BeatGlow/audio/internal/pcmformat"
 )
 
 // MaxPacketSize is the maximum compressed packet size accepted for waveform decoding.
@@ -21,6 +23,8 @@ type Decoder struct {
 	decoder *packetDecoder
 	samples []mp4.SampleInfo
 	packet  []byte
+	next    int
+	block   [maxChannels][]int32
 }
 
 // ErrSeekRequired means the source cannot seek to MP4 metadata and packets.
@@ -62,41 +66,85 @@ func (d *Decoder) Format() (channels, bitsPerSample int) {
 	return int(config.NumChannels), int(config.BitDepth)
 }
 
+// PCMFormat reports the native sample rate, ordered channels and depth.
+func (d *Decoder) PCMFormat() pcmformat.Format {
+	channels, depth := d.Format()
+	layout := codecpcm.Layout(channels, 0)
+	switch channels {
+	case 4:
+		layout[2], layout[3] = pcmformat.FrontCenter, pcmformat.BackCenter
+	case 7:
+		layout[4], layout[5], layout[6] = pcmformat.SideLeft, pcmformat.SideRight, pcmformat.BackCenter
+	case 8:
+		layout[4], layout[5] = pcmformat.SideLeft, pcmformat.SideRight
+		layout[6], layout[7] = codecpcm.FrontLeftOfCenter, codecpcm.FrontRightOfCenter
+	}
+	return pcmformat.Format{
+		RateHz: int(d.decoder.config.SampleRate), Layout: layout,
+		Encoding: pcmformat.Encoding{Kind: pcmformat.SignedPCM, Bits: depth},
+	}
+}
+
+// Close releases the decoder and leaves the input open.
+func (d *Decoder) Close() error { return nil }
+
+// NextBlock returns the next ALAC packet as borrowed signed PCM planes.
+func (d *Decoder) NextBlock() (codecpcm.Block, error) {
+	if err := d.ctx.Err(); err != nil {
+		return codecpcm.Block{}, err
+	}
+	if d.next == len(d.samples) {
+		return codecpcm.Block{}, io.EOF
+	}
+	idx := d.next
+	sample := d.samples[idx]
+	size := int(sample.Size) // The MP4 reader rejects sizes above MaxPacketSize.
+	need := size + alac.Padding
+	if cap(d.packet) < need {
+		d.packet = make([]byte, need)
+	}
+	packet := d.packet[:need]
+	if _, err := d.reader.Seek(int64(sample.Offset), io.SeekStart); err != nil {
+		return codecpcm.Block{}, fmt.Errorf("seek ALAC packet %d: %w", idx, err)
+	}
+	if _, err := io.ReadFull(d.reader, packet[:size]); err != nil {
+		if err == io.EOF {
+			err = io.ErrUnexpectedEOF
+		}
+		return codecpcm.Block{}, fmt.Errorf("read ALAC packet %d: %w", idx, err)
+	}
+	clear(packet[size:])
+	n, err := d.decoder.decode(packet, size)
+	if err != nil {
+		return codecpcm.Block{}, fmt.Errorf("decode ALAC packet %d: %w", idx, err)
+	}
+	if err := d.ctx.Err(); err != nil {
+		return codecpcm.Block{}, err
+	}
+	if n == 0 {
+		return codecpcm.Block{}, fmt.Errorf("decode ALAC packet %d: %w: empty PCM frame", idx, ErrDecode)
+	}
+	channels, _ := d.Format()
+	for ch := range channels {
+		d.block[ch] = d.decoder.channels[ch][:n:n]
+	}
+	d.next++
+	return codecpcm.Block{Int32: d.block[:channels:channels]}, nil
+}
+
 // Decode delivers one block of signed, right-justified PCM at a time. The
 // channel slices are decoder-owned and may only be read during consume.
 func (d *Decoder) Decode(consume func([][]int32)) error {
-	channels, _ := d.Format()
-	var block [maxChannels][]int32
-	for idx, sample := range d.samples {
-		if err := d.ctx.Err(); err != nil {
-			return err
+	for {
+		block, err := d.NextBlock()
+		if err == io.EOF {
+			return nil
 		}
-		size := int(sample.Size) // The MP4 reader rejects sizes above MaxPacketSize.
-		need := size + alac.Padding
-		if cap(d.packet) < need {
-			d.packet = make([]byte, need)
-		}
-		packet := d.packet[:need]
-		if _, err := d.reader.Seek(int64(sample.Offset), io.SeekStart); err != nil {
-			return fmt.Errorf("seek ALAC packet %d: %w", idx, err)
-		}
-		if _, err := io.ReadFull(d.reader, packet[:size]); err != nil {
-			return fmt.Errorf("read ALAC packet %d: %w", idx, err)
-		}
-		clear(packet[size:])
-		n, err := d.decoder.decode(packet, size)
 		if err != nil {
-			return fmt.Errorf("decode ALAC packet %d: %w", idx, err)
-		}
-		if err := d.ctx.Err(); err != nil {
 			return err
 		}
-		for ch := range channels {
-			block[ch] = d.decoder.channels[ch][:n:n]
-		}
-		consume(block[:channels:channels])
+		consume(block.Int32)
 	}
-	return d.ctx.Err()
 }
 
 type contextReader struct {

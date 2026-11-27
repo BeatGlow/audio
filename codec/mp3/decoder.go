@@ -9,7 +9,9 @@ import (
 	"io"
 	"math"
 
+	"github.com/BeatGlow/audio/internal/codecpcm"
 	core "github.com/BeatGlow/audio/internal/mp3"
+	"github.com/BeatGlow/audio/internal/pcmformat"
 )
 
 const (
@@ -49,7 +51,11 @@ type Decoder struct {
 	core                       core.Decoder
 	native                     [maxSamplesPerFrame * maxChannels]float32
 	pcm                        [maxChannels][maxSamplesPerFrame]int32
-	block                      [maxChannels][]int32
+	planes                     [maxChannels][maxSamplesPerFrame]float32
+	block                      [maxChannels][]float32
+	pending                    bool
+	frameCount                 int64
+	countKnown                 bool
 	channels, sampleRate       int
 	frames                     int
 	headTrim, remainingSamples int64
@@ -83,6 +89,7 @@ func Open(ctx context.Context, source io.Reader) (*Decoder, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
+	d.pending = true
 	return d, nil
 }
 
@@ -91,28 +98,60 @@ func (d *Decoder) Format() (channels, bitsPerSample int) {
 	return d.channels, pcmDepth
 }
 
-// Decode passes each block to consume synchronously. The channel slices are
-// read-only and valid for the duration of the call.
+// PCMFormat reports the native floating-point sample rate and layout.
+func (d *Decoder) PCMFormat() pcmformat.Format {
+	return pcmformat.Format{
+		RateHz: d.sampleRate, Layout: codecpcm.Layout(d.channels, 0),
+		Encoding: pcmformat.Encoding{Kind: pcmformat.FloatPCM, Bits: 32},
+	}
+}
+
+// FrameCount reports the sample count when the Xing or VBRI header supplies
+// one, with known encoder delay and padding removed.
+func (d *Decoder) FrameCount() (int64, bool) { return d.frameCount, d.countKnown }
+
+// Close releases the decoder and leaves the input open.
+func (d *Decoder) Close() error { return nil }
+
+// NextBlock returns a borrowed planar block at native float32 precision.
+func (d *Decoder) NextBlock() (codecpcm.Block, error) {
+	if err := d.ctx.Err(); err != nil {
+		return codecpcm.Block{}, err
+	}
+	if !d.pending {
+		if err := d.nextBlock(); err != nil {
+			return codecpcm.Block{}, err
+		}
+	}
+	d.pending = false
+	return codecpcm.Block{Float32: d.block[:d.channels:d.channels]}, nil
+}
+
+// Decode passes each signed 32-bit block to consume synchronously. The
+// channel slices are read-only and valid for the duration of the call.
 func (d *Decoder) Decode(consume func([][]int32)) error {
+	var planes [maxChannels][]int32
 	for {
-		if err := d.ctx.Err(); err != nil {
-			return err
-		}
-		if len(d.block[0]) != 0 {
-			consume(d.block[:d.channels:d.channels])
-		}
-		err := d.nextBlock()
+		block, err := d.NextBlock()
 		if err == io.EOF {
 			return nil
 		}
 		if err != nil {
 			return err
 		}
+		for ch, src := range block.Float32 {
+			dst := d.pcm[ch][:len(src):len(src)]
+			for i, value := range src {
+				dst[i] = normalizedPCM(value)
+			}
+			planes[ch] = dst
+		}
+		consume(planes[:d.channels:d.channels])
 	}
 }
 
 func (d *Decoder) nextBlock() error {
-	d.block = [maxChannels][]int32{}
+	d.block = [maxChannels][]float32{}
 	for {
 		if err := d.ctx.Err(); err != nil {
 			return err
@@ -270,20 +309,18 @@ func (d *Decoder) convertBlock(samples int) bool {
 		return false
 	}
 	input := d.native[first*int64(d.channels) : (first+count)*int64(d.channels)]
-	left := d.pcm[0][:count:count]
+	left := d.planes[0][:count:count]
 	d.block[0] = left
 	if d.channels == 1 {
-		for i := range left {
-			left[i] = normalizedPCM(input[i])
-		}
+		copy(left, input)
 		return true
 	}
-	right := d.pcm[1][:count:count]
+	right := d.planes[1][:count:count]
 	d.block[1] = right
 	input = input[:2*len(left)]
 	for i := range left {
-		left[i] = normalizedPCM(input[2*i])
-		right[i] = normalizedPCM(input[2*i+1])
+		left[i] = input[2*i]
+		right[i] = input[2*i+1]
 	}
 	return true
 }

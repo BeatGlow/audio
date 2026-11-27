@@ -8,7 +8,9 @@ import (
 	"errors"
 	"io"
 
+	"github.com/BeatGlow/audio/internal/codecpcm"
 	core "github.com/BeatGlow/audio/internal/flac"
+	"github.com/BeatGlow/audio/internal/pcmformat"
 )
 
 const (
@@ -24,6 +26,7 @@ type Decoder struct {
 	reader  *core.Reader
 	info    core.StreamInfo
 	samples uint64
+	decoded uint64
 	frame   core.Frame
 }
 
@@ -69,39 +72,59 @@ func (d *Decoder) Format() (channels, bitsPerSample int) {
 	return d.info.Channels, d.info.BitDepth
 }
 
-// Decode calls consume synchronously for each verified block. The outer
-// slice holds channels, each with one signed int32 per sample. The slices are
-// read-only and valid until consume returns. Decode checks the context between
-// blocks and source reads.
+// PCMFormat reports the native sample rate, ordered channels and depth.
+func (d *Decoder) PCMFormat() pcmformat.Format {
+	return pcmformat.Format{
+		RateHz: d.info.SampleRate, Layout: codecpcm.Layout(d.info.Channels, 0),
+		Encoding: pcmformat.Encoding{Kind: pcmformat.SignedPCM, Bits: d.info.BitDepth},
+	}
+}
+
+// FrameCount reports the STREAMINFO count when present.
+func (d *Decoder) FrameCount() (int64, bool) { return int64(d.samples), d.samples != 0 }
+
+// Close releases the decoder and leaves the input open.
+func (d *Decoder) Close() error { return nil }
+
+// NextBlock reads the next verified frame into borrowed channel planes.
+func (d *Decoder) NextBlock() (codecpcm.Block, error) {
+	if err := d.source.ctx.Err(); err != nil {
+		return codecpcm.Block{}, err
+	}
+	err := core.Decode(d.reader, d.info, &d.frame)
+	if ctxErr := d.source.ctx.Err(); ctxErr != nil {
+		return codecpcm.Block{}, ctxErr
+	}
+	if errors.Is(err, io.EOF) && d.samples != 0 && d.decoded != d.samples {
+		return codecpcm.Block{}, io.ErrUnexpectedEOF
+	}
+	if err != nil {
+		return codecpcm.Block{}, err
+	}
+	frame := &d.frame
+	if len(frame.Channels) != d.info.Channels || frame.BitsPerSample != d.info.BitDepth || frame.SampleRate != d.info.SampleRate {
+		return codecpcm.Block{}, errors.New("FLAC frame format disagrees with STREAMINFO")
+	}
+	d.decoded += uint64(frame.BlockSize)
+	if d.samples != 0 && d.decoded > d.samples {
+		return codecpcm.Block{}, io.ErrUnexpectedEOF
+	}
+	d.source.remaining = frameLimit
+	return codecpcm.Block{Int32: frame.Channels}, nil
+}
+
+// Decode calls consume synchronously for each verified block. The signed
+// channel slices are read-only and valid until consume returns.
 func (d *Decoder) Decode(consume func(channels [][]int32)) error {
-	var decoded uint64
 	for {
-		if err := d.source.ctx.Err(); err != nil {
-			return err
-		}
-		err := core.Decode(d.reader, d.info, &d.frame)
-		if ctxErr := d.source.ctx.Err(); ctxErr != nil {
-			return ctxErr
-		}
+		block, err := d.NextBlock()
 		if errors.Is(err, io.EOF) {
-			if d.samples != 0 && decoded != d.samples {
-				return io.ErrUnexpectedEOF
-			}
 			return nil
 		}
 		if err != nil {
 			return err
 		}
-		frame := &d.frame
-		if len(frame.Channels) != d.info.Channels || frame.BitsPerSample != d.info.BitDepth || frame.SampleRate != d.info.SampleRate {
-			return errors.New("FLAC frame format disagrees with STREAMINFO")
-		}
-		decoded += uint64(frame.BlockSize)
-		if d.samples != 0 && decoded > d.samples {
-			return io.ErrUnexpectedEOF
-		}
-		consume(frame.Channels)
-		d.source.remaining = frameLimit
+		consume(block.Int32)
 	}
 }
 

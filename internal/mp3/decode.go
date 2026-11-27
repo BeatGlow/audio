@@ -26,10 +26,10 @@ func l3ChangeSign(grbuf []float32) {
 //
 // gr is the two (or one, for mono) grInfo values for this granule; d.header
 // is the current frame header (== the hdr slice, already copied in). The
-// n_long_bands and aa_bands derivations match the pin exactly, including the
+// Long-band and antialias counts follow the upstream transform, including the
 // short-block reorder that borrows s.syn as scratch before mp3dSynthGranule
 // overwrites it.
-func l3Decode(d *Decoder, s *mp3Scratch, gr []grInfo, nch int, mainBS *bits.Reader) {
+func l3Decode(d *Decoder, s *mp3Scratch, gr []grInfo, nch int, mainBS *bits.Reader) bool {
 	hdr := d.header[:]
 
 	for ch := range nch {
@@ -67,13 +67,16 @@ func l3Decode(d *Decoder, s *mp3Scratch, gr []grInfo, nch int, mainBS *bits.Read
 
 		if gi.nShortSfb != 0 {
 			aaBands = nLongBands - 1
-			l3Reorder(s.grbuf[576*ch+nLongBands*18:576*ch+576], s.syn[:], gi)
+			if !l3Reorder(s.grbuf[576*ch+nLongBands*18:576*ch+576], s.syn[:], gi) {
+				return false
+			}
 		}
 
 		l3Antialias(s.grbuf[576*ch:576*ch+576], aaBands)
 		l3ImdctGr(s.grbuf[576*ch:576*ch+576], d.mdctOverlap[ch][:], gi.blockType, nLongBands)
 		l3ChangeSign(s.grbuf[576*ch : 576*ch+576])
 	}
+	return true
 }
 
 // DecodeFrame mirrors upstream mp3dec_decode_frame (minimp3.h:1713-1806).
@@ -176,7 +179,10 @@ func (d *Decoder) DecodeFrame(mp3 []byte, pcm []float32, info *FrameInfo, isTrai
 		for igr := range nGranules {
 			clear(s.grbuf[:])
 			base := igr * info.Channels
-			l3Decode(d, s, s.grInfo[base:base+info.Channels], info.Channels, &mainBS)
+			if !l3Decode(d, s, s.grInfo[base:base+info.Channels], info.Channels, &mainBS) {
+				d.initState()
+				return 0
+			}
 			mp3dSynthGranule(d.qmfState[:], s.grbuf[:], 18, info.Channels, pcm[576*info.Channels*igr:], s.syn[:])
 		}
 	}
