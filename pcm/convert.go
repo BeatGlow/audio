@@ -1,6 +1,7 @@
 package pcm
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"math"
@@ -45,16 +46,26 @@ func ConvertSource[To, From audio.Sample](source audio.Source[From], encoding au
 		format: format,
 		pcm:    newPCMConversion(input, encoding),
 	}
-	return preserveSourceCapabilities(adapter, source), nil
+	return preserveSourceCapabilities(adapter, source, true), nil
 }
 
 func (s *encodingSource[To, From]) PCMFormat() audio.PCMFormat { return s.format.Clone() }
 
 func (s *encodingSource[To, From]) ReadFrames(dst audio.Buffer[To]) (int, error) {
+	return s.readFrames(dst, s.input.source.ReadFrames)
+}
+
+func (s *encodingSource[To, From]) readFramesContext(ctx context.Context, dst audio.Buffer[To]) (int, error) {
+	return s.readFrames(dst, func(buffer audio.Buffer[From]) (int, error) {
+		return readSource(ctx, s.input.source, buffer)
+	})
+}
+
+func (s *encodingSource[To, From]) readFrames(dst audio.Buffer[To], readFrames func(audio.Buffer[From]) (int, error)) (int, error) {
 	if dst.Channels() != len(s.format.Layout) {
 		return 0, fmt.Errorf("%w: PCM conversion buffer has wrong channel count", audio.ErrPCMFormat)
 	}
-	n, err := s.input.read(dst.Samples())
+	n, err := s.input.read(dst.Samples(), readFrames)
 	if n > 0 {
 		for ch, plane := range dst {
 			copyPCM[To, From](plane[:n], s.input.planes[ch][:n], s.pcm)

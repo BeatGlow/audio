@@ -1,4 +1,3 @@
-// Package audio ...
 package audio
 
 // Format describes the audio format.

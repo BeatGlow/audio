@@ -1,6 +1,7 @@
 package pcm
 
 import (
+	"context"
 	"errors"
 
 	"github.com/BeatGlow/audio"
@@ -25,7 +26,7 @@ func newSourceRead[T audio.Sample](source audio.Source[T], channels int) sourceR
 	}
 }
 
-func (r *sourceRead[T]) read(frames int) (int, error) {
+func (r *sourceRead[T]) read(frames int, readFrames func(audio.Buffer[T]) (int, error)) (int, error) {
 	if frames == 0 {
 		return 0, nil
 	}
@@ -34,16 +35,63 @@ func (r *sourceRead[T]) read(frames int) (int, error) {
 		start := ch * r.stride
 		r.planes[ch] = r.data[start : start+frames : start+frames]
 	}
-	n, err := r.source.ReadFrames(r.planes)
+	n, err := readFrames(r.planes)
 	if n < 0 || n > frames {
 		return 0, errors.New("invalid PCM source frame count")
 	}
 	return n, err
 }
 
-func preserveSourceCapabilities[T, U audio.Sample](adapted audio.Source[T], upstream audio.Source[U]) audio.Source[T] {
+func readSource[T audio.Sample](ctx context.Context, source audio.Source[T], dst audio.Buffer[T]) (int, error) {
+	if err := ctx.Err(); err != nil {
+		return 0, err
+	}
+	if source, ok := source.(audio.ContextSource[T]); ok {
+		return source.ReadFramesContext(ctx, dst)
+	}
+	return source.ReadFrames(dst)
+}
+
+type sourceAdapter[T audio.Sample] interface {
+	audio.Source[T]
+	readFramesContext(context.Context, audio.Buffer[T]) (int, error)
+}
+
+type contextAdapter[T audio.Sample] struct {
+	sourceAdapter[T]
+}
+
+func (s contextAdapter[T]) ReadFramesContext(ctx context.Context, dst audio.Buffer[T]) (int, error) {
+	return s.readFramesContext(ctx, dst)
+}
+
+func preserveSourceCapabilities[T, U audio.Sample](adapted sourceAdapter[T], upstream audio.Source[U], retainSeek bool) audio.Source[T] {
 	seeker, seeks := upstream.(audio.TimeSeeker)
 	duration, reports := upstream.(audio.DurationSource)
+	seeks = seeks && retainSeek
+	if _, contextual := upstream.(audio.ContextSource[U]); contextual {
+		contextual := contextAdapter[T]{adapted}
+		switch {
+		case seeks && reports:
+			return struct {
+				audio.ContextSource[T]
+				audio.TimeSeeker
+				audio.DurationSource
+			}{contextual, seeker, duration}
+		case seeks:
+			return struct {
+				audio.ContextSource[T]
+				audio.TimeSeeker
+			}{contextual, seeker}
+		case reports:
+			return struct {
+				audio.ContextSource[T]
+				audio.DurationSource
+			}{contextual, duration}
+		default:
+			return contextual
+		}
+	}
 	switch {
 	case seeks && reports:
 		return struct {

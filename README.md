@@ -21,7 +21,10 @@ right-justified values in `int32`.
 `audio.NewMixer(sink, sources...)` checks that each source matches the sink's
 format, then mixes with reusable buffers in `Run(ctx)`. The sink can suggest a
 block size. Short I/O is handled in frames, and an exhausted source becomes
-silent while the other sources continue.
+silent while the other sources continue. A canceled run returns the context
+error even if its final read reports EOF. Live sources and sinks can implement
+`audio.ContextSource` and `audio.ContextSink` so cancellation interrupts pending
+I/O. For plain sources and sinks, the caller must unblock any pending I/O.
 
 - `pcm.NewRawSource`, `pcm.NewRawReadSeeker`, and `pcm.NewRawSink` handle
   interleaved raw PCM.

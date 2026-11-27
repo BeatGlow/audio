@@ -117,10 +117,11 @@ func (m *blockMixer[T]) Run(ctx context.Context) error {
 			return err
 		}
 	}
-	return nil
+	return ctx.Err()
 }
 
 func (m *blockMixer[T]) readBlock(ctx context.Context, source Source[T]) (int, error) {
+	contextual, interruptible := source.(ContextSource[T])
 	for filled := 0; ; {
 		if err := ctx.Err(); err != nil {
 			return filled, err
@@ -128,7 +129,16 @@ func (m *blockMixer[T]) readBlock(ctx context.Context, source Source[T]) (int, e
 		for ch := range m.readView {
 			m.readView[ch] = m.input[ch][filled:]
 		}
-		n, err := source.ReadFrames(m.readView)
+		var n int
+		var err error
+		if interruptible {
+			n, err = contextual.ReadFramesContext(ctx, m.readView)
+		} else {
+			n, err = source.ReadFrames(m.readView)
+		}
+		if canceled := ctx.Err(); canceled != nil {
+			return filled, canceled
+		}
 		if n < 0 || n > m.frames-filled {
 			return filled, errors.New("invalid PCM source frame count")
 		}
@@ -182,6 +192,7 @@ func (m *blockMixer[T]) render(frames int) {
 }
 
 func (m *blockMixer[T]) writeBlock(ctx context.Context, frames int) error {
+	contextual, interruptible := m.sink.(ContextSink[T])
 	for written := 0; written < frames; {
 		if err := ctx.Err(); err != nil {
 			return err
@@ -189,7 +200,16 @@ func (m *blockMixer[T]) writeBlock(ctx context.Context, frames int) error {
 		for ch := range m.writeView {
 			m.writeView[ch] = m.output[ch][written:frames:frames]
 		}
-		n, err := m.sink.WriteFrames(m.writeView)
+		var n int
+		var err error
+		if interruptible {
+			n, err = contextual.WriteFramesContext(ctx, m.writeView)
+		} else {
+			n, err = m.sink.WriteFrames(m.writeView)
+		}
+		if canceled := ctx.Err(); canceled != nil {
+			return canceled
+		}
 		if n < 0 || n > frames-written {
 			return errors.New("invalid PCM sink frame count")
 		}
