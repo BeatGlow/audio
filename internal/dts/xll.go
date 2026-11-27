@@ -33,6 +33,7 @@ type losslessPlan struct {
 	segmentBytes      []byte
 	bandCRC           uint32
 	scalable          bool
+	fixedLSBWidth     int
 }
 
 func parseLossless(data []byte, asset assetDescriptor) (Frame, error) {
@@ -62,8 +63,9 @@ func parseLossless(data []byte, asset assetDescriptor) (Frame, error) {
 	bandCRC := r.read(2)
 	scalable := r.flag()
 	maskWidth := int(r.read(5)) + 1
+	fixedLSBWidth := 0
 	if scalable {
-		r.skip(4)
+		fixedLSBWidth = int(r.read(4))
 	}
 	if r.err != nil || size > uint64(len(data)) || size <= uint64(head) {
 		return Frame{}, fmt.Errorf("%w: XLL common header", ErrInvalid)
@@ -84,7 +86,6 @@ func parseLossless(data []byte, asset assetDescriptor) (Frame, error) {
 	gotMask := uint32(0)
 	dependent := false
 	totalChannels, lowerHierChannels := 0, 0
-	maxDepth := 0
 	precision := xllPrecision{assetBits: asset.depth, setCount: setCount}
 	pos := head
 	var sets [maxMappedAssetChannels]losslessSet
@@ -104,7 +105,6 @@ func parseLossless(data []byte, asset assetDescriptor) (Frame, error) {
 		gotMask |= set.mask
 		totalChannels += set.channels
 		dependent = dependent || set.dependent
-		maxDepth = max(maxDepth, set.pcmBits)
 		if set.hierarchical {
 			lowerHierChannels += set.channels
 		}
@@ -112,9 +112,6 @@ func parseLossless(data []byte, asset assetDescriptor) (Frame, error) {
 	}
 	if totalChannels != asset.channels {
 		return Frame{}, precision.wrap(fmt.Errorf("%w: ExSS and XLL channel counts disagree", ErrInvalid))
-	}
-	if maxDepth != asset.depth {
-		return Frame{}, precision.wrap(fmt.Errorf("%w: ExSS maximum PCM depth differs from XLL", ErrInvalid))
 	}
 	layout, err := layoutFromMask(gotMask)
 	if err != nil {
@@ -130,7 +127,7 @@ func parseLossless(data []byte, asset assetDescriptor) (Frame, error) {
 		lossless: losslessPlan{
 			sets: sets, precision: precision, channelMask: gotMask, samplesPerSegment: samplesPerSegment,
 			sizeWidth: sizeWidth, navigation: data[pos : pos+navigationSize-2],
-			segmentBytes: data[pos+navigationSize:], bandCRC: bandCRC, scalable: scalable,
+			segmentBytes: data[pos+navigationSize:], bandCRC: bandCRC, scalable: scalable, fixedLSBWidth: fixedLSBWidth,
 		},
 	}, nil
 }
