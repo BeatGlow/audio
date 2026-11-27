@@ -12,9 +12,8 @@ import (
 	mp4aac "github.com/Eyevinn/mp4ff/aac"
 	aac "github.com/arabian9ts/aac-go"
 	"github.com/arabian9ts/aac-go/adts"
-	waxaudio "github.com/colespringer/waxflow/audio"
-	waxaac "github.com/colespringer/waxflow/codec/aac"
 
+	"github.com/BeatGlow/audio/internal/aaclc"
 	"github.com/BeatGlow/audio/internal/codecpcm"
 	"github.com/BeatGlow/audio/internal/m4a"
 	"github.com/BeatGlow/audio/internal/pcmformat"
@@ -33,17 +32,16 @@ const (
 var errPacketLimit = errors.New("audio exceeds the compressed packet limit")
 
 type aacDecoder struct {
-	ctx            context.Context
-	decoder        *aac.Decoder
-	surround       *waxaac.Decoder
-	format         PCMFormat
-	planes         [][]int32
-	surroundPlanes [6][]float32
-	readPacket     func([]byte) ([]byte, error)
-	packet         [maxADTSFrame]byte
-	skip           int64
-	remaining      int64
-	count          int64
+	ctx        context.Context
+	decoder    *aac.Decoder
+	surround   *aaclc.Decoder
+	format     PCMFormat
+	planes     [][]int32
+	readPacket func([]byte) ([]byte, error)
+	packet     [maxADTSFrame]byte
+	skip       int64
+	remaining  int64
+	count      int64
 }
 
 func newAACDecoder(ctx context.Context, rate, channels int) (*aacDecoder, error) {
@@ -58,26 +56,12 @@ func newAACDecoder(ctx context.Context, rate, channels int) (*aacDecoder, error)
 }
 
 func newAAC51Decoder(ctx context.Context, rate int) (*aacDecoder, error) {
-	config := waxaac.Config{
-		ObjectType: mp4aac.AAClc, SampleRate: rate,
-		ChannelConfig: aac51Config, Channels: 6, FrameLength: aac.SamplesPerFrame,
-	}
-	format, err := config.Format()
+	decoder, err := aaclc.NewDecoder(rate)
 	if err != nil {
 		return nil, err
 	}
-	decoder, err := waxaac.NewDecoder(config, format)
-	if err != nil {
-		return nil, err
-	}
-	// WaxFlow reorders AAC's center-first bitstream into WAVE speaker order.
 	return &aacDecoder{
-		ctx: ctx, surround: decoder, remaining: -1, count: -1,
-		format: PCMFormat{
-			RateHz:   rate,
-			Layout:   pcmformat.ChannelLayout{pcmformat.FrontLeft, pcmformat.FrontRight, pcmformat.FrontCenter, pcmformat.LFE, pcmformat.BackLeft, pcmformat.BackRight},
-			Encoding: pcmformat.Encoding{Kind: pcmformat.FloatPCM, Bits: 32},
-		},
+		ctx: ctx, surround: decoder, remaining: -1, count: -1, format: decoder.PCMFormat(),
 	}, nil
 }
 
@@ -138,12 +122,7 @@ func parseADTS(data []byte) (adts.Header, error) {
 
 func (d *aacDecoder) PCMFormat() PCMFormat { return d.format.Clone() }
 
-func (d *aacDecoder) Close() error {
-	if d.surround != nil {
-		d.surround.Release()
-	}
-	return nil
-}
+func (d *aacDecoder) Close() error { return nil }
 
 func (d *aacDecoder) FrameCount() (int64, bool) { return d.count, d.count >= 0 }
 
@@ -201,22 +180,22 @@ func (d *aacDecoder) decodeADTS(packet []byte) (Block, error) {
 }
 
 func (d *aacDecoder) decodeSurround(packet []byte) (Block, error) {
-	var block Block
-	err := d.surround.Decode(packet, func(pcm *waxaudio.Buffer) error {
-		if err := d.ctx.Err(); err != nil {
-			return err
-		}
-		first, frames := d.presentationRange(pcm.N)
-		if frames > 0 {
-			end := first + frames
-			for ch := range d.surroundPlanes {
-				d.surroundPlanes[ch] = pcm.ChanF(ch)[first:end:end]
-			}
-			block.Float32 = d.surroundPlanes[:]
-		}
-		return nil
-	})
-	return block, err
+	block, err := d.surround.Decode(packet)
+	if err != nil {
+		return Block{}, err
+	}
+	if err := d.ctx.Err(); err != nil {
+		return Block{}, err
+	}
+	first, frames := d.presentationRange(block.Frames())
+	if frames == 0 {
+		return Block{}, nil
+	}
+	end := first + frames
+	for ch, plane := range block.Float32 {
+		block.Float32[ch] = plane[first:end:end]
+	}
+	return block, nil
 }
 
 func (d *aacDecoder) presentationRange(samples int) (first, frames int) {
