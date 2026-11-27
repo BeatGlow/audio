@@ -18,7 +18,9 @@ present even when every XLL channel is independently coded. The XLL
 residual-type bits determine `CoreDependent`.
 
 ExSS describes the asset's maximum PCM resolution (§7.5.3.2). Each XLL
-channel set declares its own PCM resolution and storage width (§8.4.2).
+channel set declares its own PCM resolution and storage width (§8.3.2).
+The asset declaration remains the output precision when the channel sets
+in one frame all use fewer bits.
 `Frame.XLLPrecision` reports those values in bitstream order, and
 `XLLPrecisionError` carries the values read before a precision or profile
 failure.
@@ -27,11 +29,13 @@ failure.
 sample rate using linear or straight Rice coding, fixed and adaptive
 prediction, and channel permutations (§8.5). It reads segment entries in
 channel-set order and keeps the coding parameters separate for each set
-(§8.4.2–8.4.3). It removes each set's storage padding and promotes its
-samples to the declared asset precision. The resulting signed PCM planes
-are right-justified and ordered by speaker. Core-dependent PCM, downmix
-matrices, high-frequency bands, scalable LSBs, band CRCs, hybrid Rice, and
-nonzero pairwise decorrelation coefficients require additional implementation.
+(§8.4.2–8.4.3). For a scalable band it joins the predicted MSBs and
+channel-planar LSBs, using the variable or unadjusted fixed split and
+the authoring adjustment specified in §8.6.1. It promotes samples from
+each set's own precision to the declared asset precision and returns
+right-justified signed PCM in speaker order. Core-dependent PCM, downmix
+matrices, high-frequency bands, band CRCs, hybrid Rice, and nonzero pairwise
+decorrelation coefficients require additional implementation.
 
 The parser handles big-endian 16-bit Core packing and an ExSS with one
 active presentation and one directly mapped asset in substream zero.
@@ -71,6 +75,9 @@ They follow the two-primary-set layout described in §8.6.2.1 and encode
 24-bit L/R alongside C/Ls/Rs/LFE at 16- or 20-bit precision. The four
 segments exercise interleaving and per-set coding state, and every decoded
 sample is compared with the source plane at the shared output precision.
+`xll_scalable_test.go` uses those packet builders to verify nonzero fixed,
+variable, and authoring-adjusted LSBs alongside permuted MSBs. The oracle
+checks each 24-bit or 18-bit channel at the declared 24-bit asset precision.
 
 ## Core reconstruction
 
