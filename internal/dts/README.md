@@ -21,16 +21,17 @@ ExSS describes the asset's maximum PCM resolution (§7.5.3.2). Each XLL
 channel set declares its own PCM resolution and storage width (§8.4.2).
 `Frame.XLLPrecision` reports those values in bitstream order, and
 `XLLPrecisionError` carries the values read before a precision or profile
-failure. Inspection accepts sets with different PCM resolutions, while
-reconstruction of those sets requires additional decoding support.
+failure.
 
-`Decoder` reconstructs independent, single-set, single-band PCM using
-the linear or straight Rice coding, fixed and adaptive prediction, and
-channel permutations defined by §8.5. Its acceptance fixture is 5.1
-48 kHz 24-bit. The decoder returns signed, right-justified planes in PCM
-speaker order. Core-dependent PCM, multi-set reconstruction, high-frequency
-bands, scalable LSBs, band CRCs, hybrid Rice, and nonzero pairwise
-decorrelation coefficients require additional implementation.
+`Decoder` reconstructs independent, single-band channel sets at a common
+sample rate using linear or straight Rice coding, fixed and adaptive
+prediction, and channel permutations (§8.5). It reads segment entries in
+channel-set order and keeps the coding parameters separate for each set
+(§8.4.2–8.4.3). It removes each set's storage padding and promotes its
+samples to the declared asset precision. The resulting signed PCM planes
+are right-justified and ordered by speaker. Core-dependent PCM, downmix
+matrices, high-frequency bands, scalable LSBs, band CRCs, hybrid Rice, and
+nonzero pairwise decorrelation coefficients require additional implementation.
 
 The parser handles big-endian 16-bit Core packing and an ExSS with one
 active presentation and one directly mapped asset in substream zero.
@@ -40,7 +41,7 @@ cross-packet smoothing require additional parsing.
 
 ## Public-domain fixtures
 
-All fixtures come from the [dcadec-samples public-domain corpus](https://github.com/foo86/dcadec-samples/tree/8665d5718888f2b9192516f86014cc3642ed653a).
+The following fixtures come from the [dcadec-samples public-domain corpus](https://github.com/foo86/dcadec-samples/tree/8665d5718888f2b9192516f86014cc3642ed653a).
 The DTS files are the unmodified payloads of the upstream DTS-HD
 `STRMDATA` chunks. The WAVs are copied unchanged from its `reference/`
 directory. The corpus's [public-domain notice](https://github.com/foo86/dcadec-samples/blob/8665d5718888f2b9192516f86014cc3642ed653a/README)
@@ -64,6 +65,12 @@ the affected header checksums on these same fixtures.
 ffmpeg -nostdin -v error -fflags +bitexact -f dts \
   -i internal/dts/testdata/xll-51.dts -c:a copy -fflags +bitexact testdata/matroska-dts-xll-51.mka
 ```
+
+`xll_multiset_test.go` generates synthetic 48 kHz 5.1 fixtures from test PCM.
+They follow the two-primary-set layout described in §8.6.2.1 and encode
+24-bit L/R alongside C/Ls/Rs/LFE at 16- or 20-bit precision. The four
+segments exercise interleaving and per-set coding state, and every decoded
+sample is compared with the source plane at the shared output precision.
 
 ## Core reconstruction
 

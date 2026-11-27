@@ -24,9 +24,9 @@ type losslessSet struct {
 }
 
 type losslessPlan struct {
-	firstSet          losslessSet
+	sets              [maxMappedAssetChannels]losslessSet
 	precision         xllPrecision
-	mixedPrecision    bool
+	channelMask       uint32
 	samplesPerSegment int
 	sizeWidth         int
 	navigation        []byte
@@ -84,10 +84,10 @@ func parseLossless(data []byte, asset assetDescriptor) (Frame, error) {
 	gotMask := uint32(0)
 	dependent := false
 	totalChannels, lowerHierChannels := 0, 0
-	minDepth, maxDepth := asset.depth, 0
+	maxDepth := 0
 	precision := xllPrecision{assetBits: asset.depth, setCount: setCount}
 	pos := head
-	var firstSet losslessSet
+	var sets [maxMappedAssetChannels]losslessSet
 	for index := range setCount {
 		set, n, err := parseLosslessSet(data[pos:], asset, maskWidth, lowerHierChannels)
 		if set.pcmBits != 0 {
@@ -104,13 +104,11 @@ func parseLossless(data []byte, asset assetDescriptor) (Frame, error) {
 		gotMask |= set.mask
 		totalChannels += set.channels
 		dependent = dependent || set.dependent
-		minDepth, maxDepth = min(minDepth, set.pcmBits), max(maxDepth, set.pcmBits)
+		maxDepth = max(maxDepth, set.pcmBits)
 		if set.hierarchical {
 			lowerHierChannels += set.channels
 		}
-		if index == 0 {
-			firstSet = set
-		}
+		sets[index] = set
 	}
 	if totalChannels != asset.channels {
 		return Frame{}, precision.wrap(fmt.Errorf("%w: ExSS and XLL channel counts disagree", ErrInvalid))
@@ -130,7 +128,7 @@ func parseLossless(data []byte, asset assetDescriptor) (Frame, error) {
 		Fmt: pcmFormat(asset.rate, asset.depth, layout), Samples: segments * samplesPerSegment,
 		XLL: data, CoreDependent: dependent,
 		lossless: losslessPlan{
-			firstSet: firstSet, precision: precision, mixedPrecision: minDepth != maxDepth, samplesPerSegment: samplesPerSegment,
+			sets: sets, precision: precision, channelMask: gotMask, samplesPerSegment: samplesPerSegment,
 			sizeWidth: sizeWidth, navigation: data[pos : pos+navigationSize-2],
 			segmentBytes: data[pos+navigationSize:], bandCRC: bandCRC, scalable: scalable,
 		},
