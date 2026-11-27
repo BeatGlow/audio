@@ -1,9 +1,5 @@
 github.com/Eyevinn/mp4ff v0.46.0 h1:A8oJA4A3C9fDbX38jEw/26utjNdvmRmrO37tVI5pDk0=
 github.com/Eyevinn/mp4ff v0.46.0/go.mod h1:hJNUUqOBryLAzUW9wpCJyw2HaI+TCd2rUPhafoS5lgg=
-github.com/arabian9ts/aac-go v0.1.0 h1:e298pHWu+Xcv6VPU2hmS1UTmOq5C9KHD38eQcJR4K8c=
-github.com/arabian9ts/aac-go v0.1.0/go.mod h1:nQwjBOjeee+zm6JSmEd9yk1uUoyYFrvhJXYnWDsNXpU=
-github.com/colespringer/waxflow v0.0.0-20261125185801-61e9861812d2 h1:MdSbDRqLDrLNo5tKz+5pvj2vRoSvC734oH2ttH1HbyQ=
-github.com/colespringer/waxflow v0.0.0-20261125185801-61e9861812d2/go.mod h1:8mAo9F494kAckHAdJRd6xQa3xJsjOYhy+6C096s1ans=
 github.com/ebitengine/purego v0.11.0 h1:jhp/D+Nyv7UUW8HAcmcjt2N2rYrYi9m3SL21k0Ua/NI=
 github.com/ebitengine/purego v0.11.0/go.mod h1:DCHPP08djqhNSoTfImcnHYQRZmd0qhakvrozqaEYhGQ=
 github.com/go-test/deep v1.1.0 h1:WOcxcdHcvdgThNXjw0t76K42FXTU7HpNQWHpA2HHNlg=

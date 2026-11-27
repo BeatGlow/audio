@@ -5,6 +5,7 @@ AIFF/AIFC, ADTS AAC-LC, progressive or fragmented AAC-LC MP4, progressive ALAC
 MP4, and Matroska/WebM carrying PCM, FLAC, AAC, or Opus. AIFF, MP4, and
 Matroska use a seekable input. All decoding runs on the caller's goroutine.
 AAC-LC in MP4 supports mono, stereo, and standard 5.1 (channel configuration 6).
+ADTS and mono or stereo MP4 AAC-LC return signed PCM with 16 valid bits.
 The 5.1 decoder returns float32 planes ordered front left, front right, center,
 LFE, back left, and back right. Its in-tree decoder uses BeatGlow PCM types.
 The [source notice](../internal/aaclc/UPSTREAM.md) records its MIT decoder
@@ -26,12 +27,20 @@ coupling return an unsupported-format error. See the [Dolby source notice](../in
 Matroska TrueHD uses the same packet reader and returns signed 24-bit PCM
 in native speaker order, with fixture coverage from mono through 7.1. See the [TrueHD source notice](../internal/truehd/UPSTREAM.md)
 for the supported FBA syntax and synthetic fixture sources.
-Matroska DTS-HD Master Audio supports coreless, independent XLL channel
-sets with a single frequency band. See the [DTS source and fixture notes](../internal/dts/README.md)
-for the supported lossless coding modes. The Core decoder supports scalar
-quantization with up to 5.1 channels, including 64× LFE interpolation. See
-the [DTS Core fixture notes](../internal/dts/CORE.md) for the supported syntax.
+Matroska DTS supports Core audio and single-band DTS-HD Master Audio.
+The lossless decoder handles independent and Core-dependent XLL channel
+sets, including frames spread across container packets. It decodes the
+channel-based bed of supported DTS:X streams. See the [DTS source and fixture notes](../internal/dts/README.md)
+for lossless coding modes. The Core decoder also supports non-joint 6.1
+XCh and 64× LFE interpolation. See the [DTS Core fixture notes](../internal/dts/CORE.md)
+for the supported syntax.
 Supported track payloads use the [MIT Matroska packet reader](https://github.com/gravity-zero/mkvgo/tree/v0.72.0).
+PCM, FLAC, AAC, and single-stream Opus use the same packet path.
+Matroska AAC publishes planar float32. The decoder supports AAC-LC and
+HE-AAC v1/v2, including downsampled SBR and in-band parametric stereo on
+a declared stereo presentation. See the [AAC source and fixture notes](../internal/heaac/UPSTREAM.md)
+for the supported ASC and frame syntax. See the [Opus source and fixture notes](../internal/opus/UPSTREAM.md)
+for supported Opus mappings and decoder provenance.
 
 `codec.Open` and the individual native codecs still expose synchronous signed
 `int32` callbacks for existing callers. `wave.Decoder.DecodeFloat` still

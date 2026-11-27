@@ -6,10 +6,12 @@ import (
 	"fmt"
 	"io"
 	"math"
+	"strings"
 	"time"
 
 	"github.com/BeatGlow/audio/internal/dolby"
 	"github.com/BeatGlow/audio/internal/dts"
+	"github.com/BeatGlow/audio/internal/opus"
 	"github.com/BeatGlow/audio/internal/truehd"
 )
 
@@ -18,22 +20,16 @@ const (
 	matroskaEAC3   = "A_EAC3"
 	matroskaTrueHD = "A_TRUEHD"
 	matroskaDTS    = "A_DTS"
+	matroskaAAC    = "A_AAC"
+	matroskaOpus   = "A_OPUS"
 )
 
 func openMatroskaAudio(ctx context.Context, input *io.SectionReader) (BlockDecoder, error) {
-	decoder, legacyErr := openMatroska(ctx, input)
-	if legacyErr == nil {
-		return decoder, nil
-	}
-	if ctxErr := ctx.Err(); ctxErr != nil {
-		return nil, ctxErr
-	}
-	packetInput, tracks, err := openMatroskaPacketTracks(ctx, input, matroskaAC3, matroskaEAC3, matroskaTrueHD, matroskaDTS)
-	if errors.Is(err, ErrUnsupportedFormat) {
-		return nil, legacyErr
-	}
+	packetInput, tracks, err := openMatroskaPacketTracks(ctx, input,
+		matroskaFLAC, matroskaPCMLittle, matroskaPCMBig, matroskaPCMFloat, matroskaAAC, matroskaOpus,
+		matroskaAC3, matroskaEAC3, matroskaTrueHD, matroskaDTS)
 	if err != nil {
-		return nil, errors.Join(legacyErr, err)
+		return nil, err
 	}
 	var firstCodecErr error
 	for _, track := range tracks {
@@ -65,17 +61,7 @@ func openMatroskaAudio(ctx context.Context, input *io.SectionReader) (BlockDecod
 // openMatroskaPacketPCM primes a decoder from a packet already read from the
 // container. Its errors describe the packet's codec data.
 func openMatroskaPacketPCM(ctx context.Context, packets *matroskaPacketCursor, packet matroskaPacket) (*matroskaPacketPCM, error) {
-	var d packetPCMDecoder
-	var err error
-	switch packets.track.codecID {
-	case matroskaTrueHD:
-		// Matroska maps each TrueHD frame to a single access unit.
-		d = new(truehd.Decoder)
-	case matroskaDTS:
-		d, err = dts.NewDecoder(packet.data)
-	default:
-		d, err = dolby.NewDecoder(packet.data, packets.track.codecID == matroskaEAC3)
-	}
+	d, err := newMatroskaNativeDecoder(packets.track, packet.data)
 	if err != nil {
 		return nil, classifyPacketPCMError(err)
 	}
@@ -84,11 +70,33 @@ func openMatroskaPacketPCM(ctx context.Context, packets *matroskaPacketCursor, p
 		return nil, classifyPacketPCMError(err)
 	}
 	format := d.PCMFormat()
+	skip := durationSamples(time.Duration(packets.track.codecDelayNs), format.RateHz)
+	if d, ok := d.(*opus.Decoder); ok && packets.track.codecDelayNs == 0 {
+		skip = d.PreSkip()
+	}
 	return &matroskaPacketPCM{
 		ctx: ctx, packets: packets, decoder: d, format: format,
 		first: first, firstPadding: packet.discardPaddingNs,
-		skip: durationSamples(time.Duration(packets.track.codecDelayNs), format.RateHz),
+		skip: skip,
 	}, nil
+}
+
+func newMatroskaNativeDecoder(track matroskaPacketTrack, firstPacket []byte) (packetPCMDecoder, error) {
+	switch {
+	case track.codecID == matroskaTrueHD:
+		// Each Matroska packet is one TrueHD access unit.
+		return new(truehd.Decoder), nil
+	case track.codecID == matroskaDTS:
+		return dts.NewDecoder(firstPacket)
+	case track.codecID == matroskaAC3 || track.codecID == matroskaEAC3:
+		return dolby.NewDecoder(firstPacket, track.codecID == matroskaEAC3)
+	case track.codecID == matroskaOpus:
+		return opus.NewDecoder(track.codecPrivate)
+	case track.codecID == matroskaAAC || strings.HasPrefix(track.codecID, matroskaAAC+"/"):
+		return newMatroskaAACDecoder(track)
+	default:
+		return newMatroskaLosslessDecoder(track)
+	}
 }
 
 type packetPCMDecoder interface {
@@ -183,11 +191,14 @@ func (d *matroskaPacketPCM) trim(block Block, discardNS int64) (Block, error) {
 	for ch, samples := range block.Float32 {
 		block.Float32[ch] = samples[start:end:end]
 	}
+	for ch, samples := range block.Float64 {
+		block.Float64[ch] = samples[start:end:end]
+	}
 	return block, nil
 }
 
 func classifyPacketPCMError(err error) error {
-	if errors.Is(err, dolby.ErrUnsupported) || errors.Is(err, truehd.ErrUnsupported) || errors.Is(err, dts.ErrUnsupported) {
+	if errors.Is(err, dolby.ErrUnsupported) || errors.Is(err, truehd.ErrUnsupported) || errors.Is(err, dts.ErrUnsupported) || errors.Is(err, opus.ErrUnsupported) {
 		return fmt.Errorf("%w: %w", ErrUnsupportedFormat, err)
 	}
 	return err

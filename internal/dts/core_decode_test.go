@@ -16,6 +16,9 @@ func TestDTSCoreScalarPCMMatchesReferenceAcrossPackets(t *testing.T) {
 	t.Run("mono", func(t *testing.T) {
 		checkDTSCoreScalarReference(t, "core-mono-nfe", 48000, 512, 3072, pcmformat.ChannelLayout{pcmformat.Mono})
 	})
+	t.Run("perfect reconstruction filter", func(t *testing.T) {
+		checkDTSCoreScalarReference(t, "core-perfect-fir", 48000, 512, 3072, pcmformat.ChannelLayout{pcmformat.Mono})
+	})
 	t.Run("stereo", func(t *testing.T) {
 		checkDTSCoreScalarReference(t, "core-stereo-nfe", 24000, 512, 3072, pcmformat.ChannelLayout{pcmformat.FrontLeft, pcmformat.FrontRight})
 	})
@@ -100,15 +103,11 @@ func checkDTSCoreScalarReference(t *testing.T, fixture string, rate, packetSampl
 	}
 }
 
-func TestDTSCoreRejectsPacketThatRequiresMissingCodebooks(t *testing.T) {
-	encoded := readFixture(t, "core-51.dts")
-	_, size, err := dts.ParseFrame(encoded)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := dts.NewDecoder(encoded[:size]); !errors.Is(err, dts.ErrUnsupported) {
-		t.Fatalf("Core with high-frequency VQ returned %v, want unsupported", err)
-	}
+func TestDTSCoreVectorQuantizationAndPredictionMatchReference(t *testing.T) {
+	checkDTSCoreScalarReference(t, "core-51", 48000, 512, 3072, pcmformat.ChannelLayout{
+		pcmformat.FrontLeft, pcmformat.FrontRight, pcmformat.FrontCenter,
+		pcmformat.LFE, pcmformat.SideLeft, pcmformat.SideRight,
+	})
 }
 
 func TestDTSCoreRejectsOutOfRangeBlockCode(t *testing.T) {

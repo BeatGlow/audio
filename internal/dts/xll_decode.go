@@ -12,17 +12,21 @@ import (
 
 // Decoder reconstructs PCM from a supported DTS Core or XLL stream.
 type Decoder struct {
-	core    *coreDecoder
-	format  pcmformat.Format
-	samples []int32
-	lsbs    []int32
-	planes  [8][]int32
+	core       *coreDecoder
+	xllCore    *fixedCoreDecoder
+	format     pcmformat.Format
+	samples    []int32
+	lsbs       []int32
+	planes     [8][]int32
+	xllPending []byte
+	xllDelay   uint32
+	xllStarted bool
 }
 
 // NewDecoder inspects the first packet of a DTS stream. Pass the first
 // packet to Decode to reconstruct its samples.
 func NewDecoder(packet []byte) (*Decoder, error) {
-	f, err := ParsePacket(packet)
+	f, err := parseDecoderPacket(packet)
 	if err != nil {
 		return nil, err
 	}
@@ -32,10 +36,27 @@ func NewDecoder(packet []byte) (*Decoder, error) {
 		}
 		return &Decoder{format: coreOutputFormat(f), core: new(coreDecoder)}, nil
 	}
+	delay := f.asset.delay
+	if f.asset.syncAt < 0 {
+		return nil, fmt.Errorf("%w: first XLL packet has no synchronization point", ErrUnsupported)
+	}
+	f, err = f.parseXLL(f.XLL[f.asset.syncAt:], delay != 0)
+	if err != nil {
+		return nil, err
+	}
 	if err = f.decodeProfile(); err != nil {
 		return nil, err
 	}
-	return &Decoder{format: f.Fmt}, nil
+	if f.CoreDependent {
+		core, err := residualCoreFrame(&f)
+		if err != nil {
+			return nil, err
+		}
+		if _, _, err := readCoreCoding(core); err != nil {
+			return nil, err
+		}
+	}
+	return &Decoder{format: f.Fmt, xllDelay: delay}, nil
 }
 
 // PCMFormat returns the rate, sample encoding and speaker order for Decode.
@@ -44,7 +65,7 @@ func (d *Decoder) PCMFormat() pcmformat.Format { return d.format.Clone() }
 // Decode reconstructs one DTS packet. The PCM planes are borrowed until the
 // next Decode call and use the order reported by PCMFormat.
 func (d *Decoder) Decode(packet []byte) (codecpcm.Block, error) {
-	f, err := ParsePacket(packet)
+	f, err := parseDecoderPacket(packet)
 	if err != nil {
 		return codecpcm.Block{}, err
 	}
@@ -54,20 +75,14 @@ func (d *Decoder) Decode(packet []byte) (codecpcm.Block, error) {
 		}
 		return d.core.decode(f)
 	}
-	if !d.format.Equal(f.Fmt) {
-		return codecpcm.Block{}, f.lossless.precision.wrap(fmt.Errorf("%w: XLL PCM format changed", ErrUnsupported))
+	if len(f.XLL) == 0 {
+		return codecpcm.Block{}, fmt.Errorf("%w: XLL stream changed to Core", ErrUnsupported)
 	}
-	if err = f.decodeProfile(); err != nil {
-		return codecpcm.Block{}, err
-	}
-	return d.decodeXLL(&f)
+	return d.decodeXLLPacket(f)
 }
 
 func (f *Frame) decodeProfile() error {
 	plan := &f.lossless
-	if f.CoreDependent {
-		return plan.precision.wrap(fmt.Errorf("%w: XLL residual requires bit-exact DTS Core PCM", ErrUnsupported))
-	}
 	if plan.precision.setCount == 0 {
 		return fmt.Errorf("%w: packet does not contain XLL channel sets", ErrUnsupported)
 	}
@@ -143,8 +158,29 @@ func (d *Decoder) decodeXLL(f *Frame) (codecpcm.Block, error) {
 			return codecpcm.Block{}, fmt.Errorf("XLL channel set %d: %w", i, err)
 		}
 	}
-	if err := plan.downmix.restore(&speakers, f.Fmt.Encoding.Bits); err != nil {
+	var coreState fixedCoreDecoder
+	corePresent, leadIn, err := d.addResidualCore(f, states[:len(sets)], &speakers, &coreState)
+	if err != nil {
 		return codecpcm.Block{}, err
+	}
+	if !leadIn {
+		plan.downmix.restore(&speakers, f.Fmt.Encoding.Bits)
+	}
+	// Scalable samples can exceed the declared precision before inverse
+	// downmix. Preserve those values in the matrix and clip the output PCM.
+	limit := int32(1) << (f.Fmt.Encoding.Bits - 1)
+	for _, plane := range planes {
+		for i, sample := range plane {
+			plane[i] = max(-limit, min(limit-1, sample))
+		}
+	}
+	if corePresent {
+		if d.xllCore == nil {
+			d.xllCore = new(fixedCoreDecoder)
+		}
+		*d.xllCore = coreState
+	} else {
+		d.xllCore = nil
 	}
 	for i, speaker := range f.Fmt.Layout {
 		if speaker == pcmformat.Mono {
@@ -181,7 +217,6 @@ func (s *xllSetDecoder) restorePCM(set *losslessSet, assetBits int, scalable boo
 	padding := set.storage - set.pcmBits
 	promote := assetBits - set.pcmBits
 	storedLimit := int32(1) << (set.storage - 1)
-	pcmLimit := int64(1) << (set.pcmBits - 1)
 	var original [maxMappedAssetChannels][]int32
 	for i, output := range s.planes {
 		if err := inverseXLLPrediction(output, s.band.reflection[i][:s.band.adaptiveOrder[i]], s.band.fixedOrder[i]); err != nil {
@@ -194,26 +229,28 @@ func (s *xllSetDecoder) restorePCM(set *losslessSet, assetBits int, scalable boo
 	for i, output := range s.planes {
 		channel := s.band.original[i]
 		params := s.band.scalable[channel]
+		residual := set.residual&(1<<channel) != 0
 		for n, value := range output {
+			var pcm int64
 			if scalable {
 				// The LSBs use original channel order. Assembling both
 				// parts yields a sample at the set's declared precision.
-				pcm := int64(value) << params.shift
+				pcm = int64(value) << params.shift
 				if params.width != 0 {
 					pcm += int64(s.lsbs[channel][n]) << params.adjust
 				}
-				if pcm < -pcmLimit || pcm >= pcmLimit {
-					return fmt.Errorf("%w: scalable XLL sample exceeds its PCM resolution", ErrInvalid)
+			} else {
+				if !residual && (value < -storedLimit || value >= storedLimit) {
+					return fmt.Errorf("%w: XLL PCM exceeds its storage width", ErrInvalid)
 				}
-				output[n] = int32(pcm) << promote
-				continue
+				pcm = int64(value >> padding)
 			}
-			if value < -storedLimit || value >= storedLimit {
-				return fmt.Errorf("%w: XLL PCM exceeds its storage width", ErrInvalid)
+			// Intermediate samples are held at asset precision through
+			// Core and matrix reconstruction.
+			if pcm < int64(math.MinInt32)>>promote || pcm > int64(math.MaxInt32)>>promote {
+				return fmt.Errorf("%w: XLL residual exceeds intermediate precision", ErrInvalid)
 			}
-			// Remove the set's storage padding, then align its full-scale
-			// range to the shared, right-justified PCM output precision.
-			output[n] = (value >> padding) << promote
+			output[n] = int32(pcm) << promote
 		}
 		original[channel] = output
 	}
@@ -304,9 +341,10 @@ func (b *losslessBand) restorePairs(planes [][]int32) error {
 }
 
 type xllCodingParameter struct {
-	rice  bool
-	first int
-	rest  int
+	rice          bool
+	first         int
+	rest          int
+	isolatedWidth int
 }
 
 type xllSegmentCoding struct {
@@ -327,11 +365,11 @@ func (s *xllSegmentCoding) unpack(segment []byte, width, offset, count int, band
 			paramCount = 1
 		}
 		for index := range paramCount {
-			rice := r.flag()
-			if rice && !s.common && r.flag() {
-				return fmt.Errorf("%w: hybrid XLL Rice coding", ErrUnsupported)
+			p := xllCodingParameter{rice: r.flag()}
+			if p.rice && !s.common && r.flag() {
+				p.isolatedWidth = int(r.read(width)) + 1
 			}
-			s.parameters[index] = xllCodingParameter{rice: rice}
+			s.parameters[index] = p
 		}
 		for index := range paramCount {
 			p := &s.parameters[index]
@@ -361,7 +399,11 @@ func (s *xllSegmentCoding) unpack(segment []byte, width, offset, count int, band
 		p := s.parameters[index]
 		destination := plane[offset : offset+count]
 		readXLLResiduals(&r, destination[:warmup], p.first, p.rice)
-		readXLLResiduals(&r, destination[warmup:], p.rest, p.rice)
+		if p.isolatedWidth == 0 {
+			readXLLResiduals(&r, destination[warmup:], p.rest, p.rice)
+		} else if err := readXLLHybridResiduals(&r, destination[warmup:], bits.Len(uint(count-1)), p); err != nil {
+			return err
+		}
 		if r.err != nil {
 			return fmt.Errorf("%w: incomplete XLL residuals: %w", ErrInvalid, r.err)
 		}
@@ -379,6 +421,32 @@ func xllEntropyWidth(r *bitReader, bits int, rice bool) int {
 		width++
 	}
 	return width
+}
+
+// Section 8.5.2.3 lists isolated positions relative to the end of the
+// predictor warm-up. Reuse the residual buffer to mark them before decoding.
+func readXLLHybridResiduals(r *bitReader, dst []int32, locationBits int, p xllCodingParameter) error {
+	clear(dst)
+	for range r.read(locationBits) {
+		position := int(r.read(locationBits))
+		if r.err != nil {
+			return fmt.Errorf("%w: incomplete XLL hybrid Rice positions: %w", ErrInvalid, r.err)
+		}
+		if position >= len(dst) || dst[position] != 0 {
+			return fmt.Errorf("%w: invalid XLL hybrid Rice position %d", ErrInvalid, position)
+		}
+		dst[position] = 1
+	}
+	start := 0
+	for i, marker := range dst {
+		if marker != 0 {
+			readXLLResiduals(r, dst[start:i], p.rest, true)
+			dst[i] = signedResidual(r.read(p.isolatedWidth))
+			start = i + 1
+		}
+	}
+	readXLLResiduals(r, dst[start:], p.rest, true)
+	return nil
 }
 
 func readXLLResiduals(r *bitReader, dst []int32, width int, rice bool) {

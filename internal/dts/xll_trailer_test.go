@@ -68,3 +68,31 @@ func TestDTSXTrailerPreservesCompatibleBedPCM(t *testing.T) {
 		})
 	}
 }
+
+func TestXLLFrameAlignmentBytesDoNotChangePCM(t *testing.T) {
+	var source [6][]int32
+	for ch := range source {
+		source[ch] = make([]int32, 512)
+	}
+	packet := xllMultiSetVector(source, 16, 16)
+	frame, err := dts.ParsePacket(packet)
+	if err != nil {
+		t.Fatal(err)
+	}
+	xll := slices.Clone(frame.XLL)
+	xll[len(xll)-1] = 0xa7
+	packet = xllVectorExSS(xll)
+	decoder, err := dts.NewDecoder(packet)
+	if err != nil {
+		t.Fatal(err)
+	}
+	block, err := decoder.Decode(packet)
+	if err != nil || block.Frames() != 512 || len(block.Int32) != 6 {
+		t.Fatalf("decoded %d frames of %d channels: %v", block.Frames(), len(block.Int32), err)
+	}
+	for ch, plane := range block.Int32 {
+		if !slices.Equal(plane, source[ch]) {
+			t.Errorf("channel %d: alignment bytes changed silent PCM", ch)
+		}
+	}
+}

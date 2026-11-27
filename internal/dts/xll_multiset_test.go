@@ -1,12 +1,63 @@
 package dts_test
 
 import (
+	"errors"
 	"math/bits"
+	"slices"
 	"testing"
 
 	"github.com/BeatGlow/audio/internal/dts"
 	"github.com/BeatGlow/audio/internal/pcmformat"
 )
+
+func TestHybridXLLRestoresIsolatedPeaks(t *testing.T) {
+	var pcm [6][]int32
+	for ch := range pcm {
+		pcm[ch] = make([]int32, 512)
+		for i := range pcm[ch] {
+			pcm[ch][i] = int32(i * (ch + 1))
+		}
+	}
+	for seg := range 4 {
+		start := seg * 128
+		pcm[2][start+3] += 207
+		pcm[2][start+100] -= 173
+	}
+	for _, tc := range []struct {
+		name      string
+		locations []int
+		invalid   bool
+	}{
+		{"isolated positive and negative residuals", []int{3, 4, 100, 101}, false},
+		{"duplicate location", []int{3, 3, 100, 101}, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			set := xllLinearSet{mask: 0x3f, channels: []int{2, 0, 1, 4, 5, 3}, bits: 24, storage: 24, entropy: 13, hybridLocations: tc.locations}
+			packet := xllLinearVector(pcm, []xllLinearSet{set}, 0)
+			decoder, err := dts.NewDecoder(packet)
+			if err != nil {
+				t.Fatal(err)
+			}
+			block, err := decoder.Decode(packet)
+			if tc.invalid {
+				if !errors.Is(err, dts.ErrInvalid) || block.Frames() != 0 {
+					t.Fatalf("duplicate position returned %d frames and %v, want ErrInvalid", block.Frames(), err)
+				}
+				return
+			}
+			if err != nil || block.Frames() != len(pcm[0]) || len(block.Int32) != len(pcm) {
+				t.Fatalf("decoded %d frames in %d planes, %v", block.Frames(), len(block.Int32), err)
+			}
+			for ch, plane := range block.Int32 {
+				for i, got := range plane {
+					if want := pcm[ch][i]; got != want {
+						t.Fatalf("channel %d sample %d = %d, want %d", ch, i, got, want)
+					}
+				}
+			}
+		})
+	}
+}
 
 func TestIndependentXLLSetsReconstructEverySpeakerAtAssetPrecision(t *testing.T) {
 	for _, tc := range []struct {
@@ -146,11 +197,14 @@ type xllLinearSet struct {
 	channels                     []int
 	common                       bool
 	permutation                  []int
+	hybridLocations              []int
 	pairwise                     []int
+	residual                     int
 	lsbs                         []xllVectorLSB
 	badExtent                    bool
 	hierarchical                 bool
 	downmixApplied               bool
+	primaryMatrix                bool
 	downmix                      []int
 }
 
@@ -158,7 +212,8 @@ func (set xllLinearSet) header() []byte {
 	var data xllVectorBits
 	data.put(10, 0) // Channel-set header length, filled below.
 	data.put(4, len(set.channels)-1)
-	data.put(len(set.channels), (1<<len(set.channels))-1) // Original, independent PCM.
+	independent := (1 << len(set.channels)) - 1
+	data.put(len(set.channels), independent&^set.residual)
 	data.put(5, set.bits-1)
 	data.put(5, set.storage-1)
 	data.put(4, 12) // 48 kHz.
@@ -166,11 +221,18 @@ func (set xllLinearSet) header() []byte {
 	if len(set.downmix) == 0 {
 		data.put(2, 2) // Primary set without a downmix matrix.
 	} else {
-		data.put(2, 1) // Non-primary set with a downmix matrix.
+		flags := 1
+		if set.primaryMatrix {
+			flags = 3
+		}
+		data.put(2, flags)
 		if set.downmixApplied {
 			data.put(1, 1)
 		} else {
 			data.put(1, 0)
+		}
+		if set.primaryMatrix {
+			data.put(3, 1) // Primary compatibility output is Lo/Ro.
 		}
 	}
 	if set.hierarchical {
@@ -243,14 +305,25 @@ func (set xllLinearSet) segment(pcm [6][]int32, seg int, reuse bool) []byte {
 		} else {
 			data.put(1, 0)
 		}
-		data.put(parameters, 0) // Linear code in each parameter set.
+		for i := range parameters {
+			if i == 0 && set.hybridLocations != nil {
+				data.put(2, 3) // Rice and hybrid flags.
+				data.put(5, 8) // Nine bits for isolated signed codes.
+			} else {
+				data.put(1, 0) // Linear code.
+			}
+		}
 		for i := range parameters {
 			// Table 8-4 specifies five ABIT bits for multi-set 16- or
 			// 24-bit storage. No adaptive predictor warm-up is needed.
 			if seg == 0 {
 				data.put(5, 0)
 			}
-			data.put(5, set.entropy+i-1)
+			if i == 0 && set.hybridLocations != nil {
+				data.put(5, 0) // k=0, so the regular code has no binary remainder.
+			} else {
+				data.put(5, set.entropy+i-1)
+			}
 		}
 	}
 	for i, ch := range set.channels {
@@ -260,6 +333,13 @@ func (set xllLinearSet) segment(pcm [6][]int32, seg int, reuse bool) []byte {
 		width := set.entropy
 		if !set.common {
 			width += i
+		}
+		hybrid := i == 0 && set.hybridLocations != nil
+		if hybrid {
+			data.put(7, len(set.hybridLocations))
+			for _, position := range set.hybridLocations {
+				data.put(7, position)
+			}
 		}
 		for n := seg * 128; n < (seg+1)*128; n++ {
 			value := pcm[ch][n]
@@ -273,7 +353,16 @@ func (set xllLinearSet) segment(pcm [6][]int32, seg int, reuse bool) []byte {
 			if value < 0 {
 				code = -code - 1
 			}
-			data.put(width, code)
+			if !hybrid {
+				data.put(width, code)
+			} else if slices.Contains(set.hybridLocations, n-seg*128) {
+				data.put(9, code)
+			} else {
+				for range code {
+					data.put(1, 0)
+				}
+				data.put(1, 1)
+			}
 		}
 	}
 	var tail xllVectorBits
@@ -286,6 +375,10 @@ func (set xllLinearSet) segment(pcm [6][]int32, seg int, reuse bool) []byte {
 }
 
 func xllVectorExSS(xll []byte) []byte {
+	return xllVectorExSSWithSync(xll, 0, 0)
+}
+
+func xllVectorExSSWithSync(xll []byte, syncOffset, delay int) []byte {
 	var asset xllVectorBits
 	asset.put(9, 0)  // Descriptor size, filled below.
 	asset.put(6, 0)  // Asset index 0; no asset type, language, or text.
@@ -300,9 +393,17 @@ func xllVectorExSS(xll []byte) []byte {
 	asset.put(5, 0)  // No remaps, DRC or dialnorm.
 	asset.put(2, 1)  // XLL-only coding mode.
 	asset.put(16, len(xll)-1)
-	asset.put(1, 1)  // XLL starts in this access unit.
-	asset.put(26, 0) // No peak buffer, delay or sync offset.
-	asset.put(5, 0)  // Stream ID, secondary decoder, DRC rev2.
+	if syncOffset < 0 {
+		asset.put(1, 0)
+	} else {
+		asset.put(1, 1)
+		asset.put(4, 1) // 16 KiB smoothing buffer.
+		delayWidth := max(1, bits.Len(uint(delay)))
+		asset.put(5, delayWidth-1)
+		asset.put(delayWidth, delay)
+		asset.put(16, syncOffset)
+	}
+	asset.put(5, 0) // Stream ID, secondary decoder, DRC rev2.
 	xllTestSetBits(asset.data, 0, 9, len(asset.data)-1)
 	var exss xllVectorBits
 	exss.put(32, 0x64582025)

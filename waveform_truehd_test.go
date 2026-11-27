@@ -52,7 +52,12 @@ func TestMatroskaTrueHDDecodesLosslessPCMAndProducesStereoWaveform(t *testing.T)
 	if frames, hash := len(packed)/(len(want.Layout)*3), fmt.Sprintf("%x", sha256.Sum256(packed)); frames != wantFrames || hash != wantHash {
 		t.Fatalf("decoded %d frames and PCM SHA256 %s, want %d frames and %s", frames, hash, wantFrames, wantHash)
 	}
-	wave, err := audio.WaveForm(t.Context(), bytes.NewReader(data), int64(len(data)))
+	file, err := os.Open(fixture)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = file.Close() }()
+	wave, err := audio.WaveForm(t.Context(), file, int64(len(data)))
 	if err != nil || len(wave) != audio.WaveformPoints {
 		t.Fatalf("waveform returned %d points: %v", len(wave), err)
 	}

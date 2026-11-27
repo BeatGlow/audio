@@ -45,6 +45,11 @@ func NewReaderSize(r io.Reader, size int) *Reader {
 	return &Reader{src: r, buf: make([]byte, max(size, minReadBlock))}
 }
 
+// Reset empties the buffer and starts reading from src without reallocating.
+func (r *Reader) Reset(src io.Reader) {
+	*r = Reader{src: src, buf: r.buf}
+}
+
 // ByteTap receives every fully consumed source byte while installed. It is the
 // non-closure form of the tap: the frame decoder installs a reusable tap whose
 // state lives on the (heap-resident) reused frame, so decoding a frame allocates

@@ -116,6 +116,7 @@ func openSeekableBlocks(ctx context.Context, source io.ReadSeeker, start int64) 
 		}
 		return openMP4AAC(ctx, input)
 	case audioFileMatroska:
+		input = matroskaFileReadWindow(ctx, input, reader)
 		return openMatroskaAudio(ctx, input)
 	default:
 		return nil, ErrUnsupportedFormat

@@ -49,7 +49,9 @@ func parseCore(data []byte) (Frame, int, error) {
 	size := int(r.read(14)) + 1
 	mode := int(r.read(6))
 	rate := coreSampleRates[r.read(4)]
-	r.skip(15)
+	r.skip(10) // Rate, fixed bit, DYNF, TIMEF, AUXF, HDCD.
+	extensionID, extension := r.read(3), r.flag()
+	r.skip(1) // ASPF.
 	lfe := r.read(2)
 	r.skip(1)
 	if crc {
@@ -77,6 +79,18 @@ func parseCore(data []byte) (Frame, int, error) {
 	if lfe != 0 {
 		mask |= speakerLFE
 	}
+	var xch int
+	var err error
+	if extension && extensionID == 0 {
+		if mode != 9 || lfe == 0 {
+			return Frame{}, 0, fmt.Errorf("%w: XCh requires a 5.1 Core", ErrUnsupported)
+		}
+		xch, err = findCoreXCh(data[:size])
+		if err != nil {
+			return Frame{}, 0, err
+		}
+		mask |= speakerCS
+	}
 	layout, err := layoutFromMask(mask)
 	if mode == 1 {
 		// Label dual-mono channels independently of front speakers.
@@ -88,7 +102,7 @@ func parseCore(data []byte) (Frame, int, error) {
 	if err != nil {
 		return Frame{}, 0, err
 	}
-	return Frame{Core: data[:size:size], Fmt: pcmFormat(rate, depth, layout), Samples: samples}, size, nil
+	return Frame{Core: data[:size:size], Fmt: pcmFormat(rate, depth, layout), Samples: samples, coreXCh: xch}, size, nil
 }
 
 func pcmFormat(rate, depth int, layout pcmformat.ChannelLayout) pcmformat.Format {

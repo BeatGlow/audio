@@ -5,12 +5,8 @@ import (
 	"encoding/binary"
 	"testing"
 
-	waxaudio "github.com/colespringer/waxflow/audio"
-	"github.com/colespringer/waxflow/codec"
-	waxalac "github.com/colespringer/waxflow/codec/alac"
-	"github.com/colespringer/waxflow/codec/pcm"
-	"github.com/colespringer/waxflow/container"
-	"github.com/colespringer/waxflow/container/mka"
+	"github.com/gravity-zero/mkvgo/mkv"
+	"github.com/gravity-zero/mkvgo/mkv/writer"
 
 	"github.com/BeatGlow/audio"
 )
@@ -47,26 +43,24 @@ func TestWaveFormKeepsALACAndMatroskaChannelsDistinct(t *testing.T) {
 
 func waveformMatroskaPCM(t *testing.T) []byte {
 	t.Helper()
-	const channels, frames = 6, 240
-	config := pcm.Config{Encoding: pcm.SignedInt, Bits: 16}
-	codecConfig, err := config.MarshalBinary()
+	const frames = 240
+	channels, depth, rate := uint8(6), uint8(16), float64(48000)
+	var file bytes.Buffer
+	muxer, err := writer.NewStreamWriter(&file, mkv.SegmentInfo{}, []mkv.Track{{
+		ID: 1, Type: mkv.AudioTrack, Codec: "A_PCM/INT/LIT", IsDefault: true,
+		Channels: &channels, BitDepth: &depth, SampleRate: &rate,
+	}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	var file bytes.Buffer
-	muxer := mka.NewMuxer(&file, nil)
-	format := config.PCMFormat(48_000, channels, 0)
-	if err := muxer.Begin([]container.Track{{ID: 0, Codec: codec.PCM, CodecConfig: codecConfig, Fmt: format, Samples: frames}}); err != nil {
-		t.Fatal(err)
-	}
-	data := make([]byte, channels*2*frames)
+	data := make([]byte, int(channels)*2*frames)
 	for i := range frames {
-		binary.LittleEndian.PutUint16(data[(i*channels+5)*2:], 16_384)
+		binary.LittleEndian.PutUint16(data[(i*int(channels)+5)*2:], 16_384)
 	}
-	if err := muxer.WritePacket(container.Packet{Track: 0, Data: data, Dur: frames, Sync: true}); err != nil {
+	if err := muxer.WriteBlock(mkv.Block{TrackNumber: 1, Data: data, Keyframe: true}); err != nil {
 		t.Fatal(err)
 	}
-	if err := muxer.End(codec.Trailer{Samples: frames}); err != nil {
+	if err := muxer.Close(); err != nil {
 		t.Fatal(err)
 	}
 	return file.Bytes()
@@ -74,54 +68,12 @@ func waveformMatroskaPCM(t *testing.T) []byte {
 
 func waveformALAC(t *testing.T) []byte {
 	t.Helper()
-	format := waxaudio.Format{Rate: 44_100, Channels: 2, Type: waxaudio.Int, BitDepth: 16}
-	encoder, err := waxalac.NewEncoder(format, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
 	const frames = 4096
-	pcm := waxaudio.Get(encoder.InputFormat(), frames)
-	defer waxaudio.Put(pcm)
-	pcm.N = frames
-	clear(pcm.ChanI(1))
-	for i := range frames {
-		pcm.ChanI(0)[i] = 16_384
+	pcm := [][]int32{make([]int32, frames), make([]int32, frames)}
+	for i := range pcm[0] {
+		pcm[0][i] = 16_384
 	}
-	var packet []byte
-	emit := func(p codec.Packet) error {
-		packet = append(packet, p.Data...)
-		return nil
-	}
-	if err := encoder.Encode(pcm, emit); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := encoder.Finish(emit); err != nil {
-		t.Fatal(err)
-	}
-	if len(packet) == 0 {
-		t.Fatal("ALAC test encoder produced no packet")
-	}
-
-	// One progressive MP4 audio sample, in one chunk. The cookie, sample
-	// size, and chunk offset let the decoder read that one ALAC frame.
-	numbers := func(values ...uint32) []byte {
-		var data []byte
-		for _, value := range values {
-			data = binary.BigEndian.AppendUint32(data, value)
-		}
-		return data
-	}
-	box := func(kind string, parts ...[]byte) []byte {
-		payload := bytes.Join(parts, nil)
-		return append(append(numbers(uint32(len(payload)+8)), kind...), payload...)
-	}
-	ftyp := box("ftyp", []byte("M4A "), numbers(0))
-	entry := box("alac", make([]byte, 28), box("alac", numbers(0), encoder.CodecConfig()))
-	stbl := box("stbl",
-		box("stsd", numbers(0, 1), entry),
-		box("stsz", numbers(0, uint32(len(packet)), 1)),
-		box("stco", numbers(0, 1, uint32(len(ftyp)+8))),
-		box("stsc", numbers(0, 1, 1, 1, 1)))
-	moov := box("moov", box("trak", box("mdia", box("minf", stbl))))
-	return bytes.Join([][]byte{ftyp, box("mdat", packet), moov}, nil)
+	cookie, packets := alacTestPackets(t, pcm, 16, false)
+	binary.BigEndian.PutUint32(cookie[20:], 44_100)
+	return alacTestMP4(cookie, packets, false)
 }

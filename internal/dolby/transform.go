@@ -26,7 +26,6 @@ type transform struct {
 	*transformTables
 	re, im   [128]float32 // Z, z and y of the long transform
 	re2, im2 [64]float32  // of the second short one
-	x        [512]float32 // the windowed samples
 }
 
 // kbdAlpha is the alpha of the Kaiser-Bessel-derived window whose first
@@ -135,8 +134,8 @@ func (t *transform) ifft(re, im []float32, rev []uint8, stride int) {
 // out: their first half windowed, overlapped with the second half of the
 // last block's, which overlap holds and which it then takes this block's.
 func (t *transform) inverse(coef, overlap *[256]float32, short bool, out *[256]float32) {
+	// Round each window product to float32 before adding previous overlap.
 	w := &t.window
-	x := &t.x
 	if !short {
 		re, im := t.re[:], t.im[:]
 		for k := range 128 {
@@ -151,14 +150,15 @@ func (t *transform) inverse(coef, overlap *[256]float32, short bool, out *[256]f
 			im[n] = zi*t.cos1[n] + zr*t.sin1[n]
 		}
 		for n := range 64 {
-			x[2*n] = -im[64+n] * w[2*n]
-			x[2*n+1] = re[64-n-1] * w[2*n+1]
-			x[128+2*n] = -re[n] * w[128+2*n]
-			x[128+2*n+1] = im[128-n-1] * w[128+2*n+1]
-			x[256+2*n] = -re[64+n] * w[256-2*n-1]
-			x[256+2*n+1] = im[64-n-1] * w[256-2*n-2]
-			x[384+2*n] = im[n] * w[128-2*n-1]
-			x[384+2*n+1] = -re[128-n-1] * w[128-2*n-2]
+			i, j := 2*n, 128+2*n
+			out[i] = 2 * (float32(-im[64+n]*w[i]) + overlap[i])
+			out[i+1] = 2 * (float32(re[63-n]*w[i+1]) + overlap[i+1])
+			out[j] = 2 * (float32(-re[n]*w[j]) + overlap[j])
+			out[j+1] = 2 * (float32(im[127-n]*w[j+1]) + overlap[j+1])
+			overlap[i] = -re[64+n] * w[255-i]
+			overlap[i+1] = im[63-n] * w[254-i]
+			overlap[j] = im[n] * w[127-i]
+			overlap[j+1] = -re[127-n] * w[126-i]
 		}
 	} else {
 		re1, im1 := t.re[:64], t.im[:64]
@@ -183,18 +183,15 @@ func (t *transform) inverse(coef, overlap *[256]float32, short bool, out *[256]f
 			im2[n] = zi*t.cos2[n] + zr*t.sin2[n]
 		}
 		for n := range 64 {
-			x[2*n] = -im1[n] * w[2*n]
-			x[2*n+1] = re1[64-n-1] * w[2*n+1]
-			x[128+2*n] = -re1[n] * w[128+2*n]
-			x[128+2*n+1] = im1[64-n-1] * w[128+2*n+1]
-			x[256+2*n] = -re2[n] * w[256-2*n-1]
-			x[256+2*n+1] = im2[64-n-1] * w[256-2*n-2]
-			x[384+2*n] = im2[n] * w[128-2*n-1]
-			x[384+2*n+1] = -re2[64-n-1] * w[128-2*n-2]
+			i, j := 2*n, 128+2*n
+			out[i] = 2 * (float32(-im1[n]*w[i]) + overlap[i])
+			out[i+1] = 2 * (float32(re1[63-n]*w[i+1]) + overlap[i+1])
+			out[j] = 2 * (float32(-re1[n]*w[j]) + overlap[j])
+			out[j+1] = 2 * (float32(im1[63-n]*w[j+1]) + overlap[j+1])
+			overlap[i] = -re2[n] * w[255-i]
+			overlap[i+1] = im2[63-n] * w[254-i]
+			overlap[j] = im2[n] * w[127-i]
+			overlap[j+1] = -re2[63-n] * w[126-i]
 		}
-	}
-	for n := range 256 {
-		out[n] = 2 * (x[n] + overlap[n])
-		overlap[n] = x[256+n]
 	}
 }

@@ -1,4 +1,4 @@
-# DTS inspection and coreless XLL decoding
+# DTS Core and XLL decoding
 
 The decoder implementation is covered by the [MIT license](LICENSE.md).
 
@@ -26,23 +26,39 @@ in one frame all use fewer bits.
 failure.
 
 `Decoder` reconstructs independent, single-band channel sets at a common
-sample rate using linear or straight Rice coding, fixed and adaptive
+sample rate using linear, Rice or hybrid Rice coding, fixed and adaptive
 prediction, and pairwise channel decorrelation (§8.5). It reads segment
 entries in channel-set order and keeps the coding parameters separate for each set
 (§8.4.2–8.4.3). For a scalable band it joins the predicted MSBs and
 channel-planar LSBs using the split and authoring adjustment in §8.6.1.
 Samples are promoted to the asset precision and returned as right-justified
 signed PCM in speaker order. A single applied hierarchical matrix can
-restore earlier channel sets with the same unpadded precision and uniform
-positive scales. Advisory non-primary matrices leave the PCM untouched.
-Core-dependent PCM, other applied matrix profiles, high-frequency bands,
-band CRCs, and hybrid Rice require additional implementation.
+restore earlier channel sets with the same PCM precision and positive
+scales. An applied matrix for scalable channel sets uses their declared PCM
+precision before promoting the restored samples to the asset precision.
+Primary compatibility matrices and advisory non-primary matrices leave the
+full-channel PCM untouched.
+
+For Core-dependent XLL, the decoder reconstructs signed integer Core PCM
+at the same sample rate and frame length. It applies the inverse downmix
+gain to the relevant Core speakers, rounds onto the scalable MSB grid,
+and adds the residual before reversing the embedded channel downmix.
+When an applied hierarchy needs prior Core history, the initial residual
+packet uses Core PCM at the channel-set precision. A single set can
+combine its first residual with the initial Core PCM. Independent packets
+carrying Core also advance this history.
+
+Other applied matrix profiles, high-frequency XLL bands, and band CRCs
+require additional implementation.
 
 The parser handles big-endian 16-bit Core packing and an ExSS with one
 active presentation and one directly mapped asset in substream zero.
-The XLL access unit must start at the asset's declared XLL location and
-fit within that packet. Asset remaps, replacement channel sets, and
-cross-packet smoothing require additional parsing.
+The decoder uses the declared XLL sync offset and initial delay to assemble
+frames across packets. It emits Core audio or silence during the initial
+delay and requires the initial XLL channel headers to determine the output
+format. Asset remaps and replacement channel sets require additional parsing.
+The CRC-checked navigation index bounds the sample payload. Up to three
+bytes of frame alignment are accepted after the final indexed segment.
 For DTS:X carriers with the observed standard trailer marker, the validated
 NAVI extent bounds the compatible channel-based bed. The decoder ignores the
 separate trailer and does not render its spatial audio.
@@ -66,6 +82,14 @@ The coreless stream has 1,024 silent lead-in samples and 2,048 reference
 samples per channel. The test compares each decoded sample against the
 corresponding 24-bit WAV sample for all six channels. The root waveform fixture
 remuxes the same public-domain coreless payload into Matroska without re-encoding.
+The 7.1 residual waveform fixture remuxes `xll-71-residual.dts`. The
+decoder test compares all of its PCM against the signed 24-bit hash from
+FFmpeg in bit-exact mode. The synthetic `xll-core-scalable-18.dts`
+fixture has two access units with 18-bit XLL channel sets and a 24-bit
+asset. It pairs the 5.1 tone Core, signalled at 48 kHz, with linear XLL
+residuals, variable-length LSB splits, and an applied hierarchical matrix.
+Its reference also comes from FFmpeg in bit-exact mode.
+
 The precision tests modify declared bit depths in memory and recalculate
 the affected header checksums on these same fixtures.
 

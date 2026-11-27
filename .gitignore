@@ -31,17 +31,32 @@
 !/internal/aaclc/LICENSE-VisualOn.md
 !/internal/aaclc/NOTICE-VisualOn.md
 !/internal/aaclc/UPSTREAM.md
+!/internal/heaac/NOTICE.md
+!/internal/heaac/UPSTREAM.md
 !/testdata/aac-48000-fragmented.m4a
 !/testdata/aac-48000-progressive.m4a
 !/testdata/aac-lc-51.m4a
+!/testdata/aac-lc-stereo-44100.m4a
 !/testdata/aac-lc-51.md
+!/testdata/alac-compressed-16-4609.bin
+!/testdata/alac-compressed-24-4609.bin
+!/testdata/alac-compressed-16-131072.bin
+!/testdata/alac-compressed-24-131072.bin
+!/testdata/mp3-left-44100.mp3
+!/testdata/mp3-gapless-mono-44100.mp3
+!/testdata/mp3-alac.md
 
 !/testdata/matroska-ac3.mka
+!/testdata/matroska-aac-*.mka
+!/testdata/matroska-aac-*.f32le
+!/testdata/matroska-aac.md
 !/testdata/matroska-eac3.mka
 !/testdata/matroska-eac3-71.mka
 !/testdata/matroska-truehd-51.mka
 !/testdata/matroska-dts-xll-51.mka
+!/testdata/matroska-dts-xll-residual-71.mka
 !/testdata/matroska-dts-core-51.mka
+!/testdata/matroska-dts-core-vq-adpcm-51.mka
 !/testdata/matroska-dolby.md
 !/internal/dolby/PROVENANCE.md
 !/internal/dolby/testdata/tone-mono.eac3
@@ -52,6 +67,9 @@
 !/internal/dolby/testdata/tones-7.1-replacement.eac3
 !/internal/dolby/testdata/tones-7.1-replacement.s16le
 
+!/internal/opus/UPSTREAM.md
+!/internal/opus/testdata/*.opuspack
+
 !/internal/truehd/UPSTREAM.md
 !/internal/truehd/testdata/*.thd
 !/internal/truehd/testdata/generate_71.py
@@ -60,6 +78,10 @@
 !/internal/dts/testdata/*.wav
 !/internal/dts/CORE.md
 !/internal/dts/testdata/core-*-nfe.f32le
+!/internal/dts/testdata/core-51.f32le
+!/internal/dts/tables/adpcm-q13.bin
+!/internal/dts/tables/hf-vq-q4.bin
+!/internal/dts/tables/lfe-fixed-q23.bin
 
 # !Makefile
 

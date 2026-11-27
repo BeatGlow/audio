@@ -171,6 +171,9 @@ func (p *planarPCM) unpack(data []byte) Block {
 func (p *planarPCM) unpackInt(data []byte) int32 {
 	switch len(data) {
 	case 1:
+		if p.encoding.Kind == pcmformat.UnsignedPCM {
+			return int32(data[0])
+		}
 		return int32(int8(data[0]))
 	case 2:
 		return int32(int16(p.order.Uint16(data)))

@@ -1,4 +1,4 @@
-WaxFlow MP3 and Matroska audio (github.com/colespringer/waxflow, 61e9861812d2)
+WaxFlow MP3 and AAC-LC decoder source (github.com/colespringer/waxflow, 61e9861812d2)
 
 MIT License
 
@@ -35,11 +35,10 @@ https://github.com/lieff/minimp3. go-mp3 also serves as a test-only
 differential oracle per the testing policy; it is never imported by
 the public tree or the runtime pipeline.
 
-WaxFlow Matroska audio provenance
-See the pinned upstream THIRD-PARTY-NOTICES.md for the AAC, Opus, and Vorbis
-decoder provenance. The AAC package uses normative AAC, SBR, and PS numeric
-tables transcribed from copies maintained by FFmpeg.
-https://github.com/ColeSpringer/WaxFlow/blob/61e9861812d2/THIRD-PARTY-NOTICES.md
+AAC-LC 5.1 decoder provenance
+See internal/aaclc/UPSTREAM.md for the retained WaxFlow decoder code and the
+VisualOn Apache-2.0 tables. See internal/heaac/LICENSE.md and
+internal/heaac/NOTICE.md for the separate Matroska AAC-LC and HE-AAC decoder.
 
 Apache-2.0 license for github.com/hajimehoshi/go-mp3 v0.3.4 and
 github.com/arabian9ts/aac-go v0.1.0

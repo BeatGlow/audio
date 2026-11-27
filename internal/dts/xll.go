@@ -15,7 +15,7 @@ var xllSampleRates = [16]int{
 type losslessSet struct {
 	channels     int
 	hierarchical bool
-	dependent    bool
+	residual     uint32
 	mask         uint32
 	pcmBits      int
 	storage      int
@@ -37,7 +37,7 @@ type losslessPlan struct {
 	downmix           xllDownmixPlan
 }
 
-func parseLossless(data []byte, asset assetDescriptor) (Frame, error) {
+func parseLossless(data []byte, asset assetDescriptor, headersOnly bool) (Frame, error) {
 	if len(data) < 4 || binary.BigEndian.Uint32(data) != losslessSync {
 		return Frame{}, fmt.Errorf("%w: missing XLL sync at ExSS offset", ErrInvalid)
 	}
@@ -68,13 +68,16 @@ func parseLossless(data []byte, asset assetDescriptor) (Frame, error) {
 	if scalable {
 		fixedLSBWidth = int(r.read(4))
 	}
-	if r.err != nil || size > uint64(len(data)) || size <= uint64(head) {
+	if r.err != nil || size <= uint64(head) {
 		return Frame{}, fmt.Errorf("%w: XLL common header", ErrInvalid)
 	}
-	if !zeroPadding(data[int(size):]) {
-		return Frame{}, fmt.Errorf("%w: bytes following the XLL frame", ErrUnsupported)
+	if size > uint64(len(data)) {
+		if !headersOnly {
+			return Frame{}, fmt.Errorf("%w: incomplete XLL frame", ErrInvalid)
+		}
+	} else {
+		data = data[:int(size):int(size)]
 	}
-	data = data[:int(size):int(size)]
 	maxSegmentSamples := 256
 	if asset.rate > 48000 {
 		maxSegmentSamples = 512
@@ -105,7 +108,7 @@ func parseLossless(data []byte, asset assetDescriptor) (Frame, error) {
 		pos += n
 		gotMask |= set.mask
 		totalChannels += set.channels
-		dependent = dependent || set.dependent
+		dependent = dependent || set.residual != 0
 		if set.hierarchical {
 			lowerHierChannels += set.channels
 		}
@@ -118,19 +121,23 @@ func parseLossless(data []byte, asset assetDescriptor) (Frame, error) {
 	if err != nil {
 		return Frame{}, precision.wrap(err)
 	}
-	navigationSize, payloadEnd, err := checkNavigation(data[pos:], segments, setCount, sizeWidth)
-	if err != nil {
-		return Frame{}, precision.wrap(err)
-	}
-	return Frame{
+	frame := Frame{
 		Fmt: pcmFormat(asset.rate, asset.depth, layout), Samples: segments * samplesPerSegment,
 		XLL: data, CoreDependent: dependent,
 		lossless: losslessPlan{
 			sets: sets, precision: precision, channelMask: gotMask, samplesPerSegment: samplesPerSegment,
-			sizeWidth: sizeWidth, navigation: data[pos : pos+navigationSize-2],
-			segmentBytes: data[pos+navigationSize : pos+payloadEnd], bandCRC: bandCRC, scalable: scalable, fixedLSBWidth: fixedLSBWidth,
+			sizeWidth: sizeWidth, bandCRC: bandCRC, scalable: scalable, fixedLSBWidth: fixedLSBWidth,
 		},
-	}, nil
+	}
+	if !headersOnly {
+		navigationSize, payloadEnd, err := checkNavigation(data[pos:], segments, setCount, sizeWidth, len(data)%4 == 0)
+		if err != nil {
+			return Frame{}, precision.wrap(err)
+		}
+		frame.lossless.navigation = data[pos : pos+navigationSize-2]
+		frame.lossless.segmentBytes = data[pos+navigationSize : pos+payloadEnd]
+	}
+	return frame, nil
 }
 
 func parseLosslessSet(data []byte, asset assetDescriptor, maskWidth, lowerHierChannels int) (losslessSet, int, error) {
@@ -199,12 +206,12 @@ func parseLosslessSet(data []byte, asset assetDescriptor, maskWidth, lowerHierCh
 		return set, 0, fmt.Errorf("%w: inconsistent XLL speaker mask %#x", ErrInvalid, mask)
 	}
 	// A zero bit marks channels whose residual must be added to lossy PCM.
-	set.dependent = independent != (1<<channels)-1
+	set.residual = ((1 << channels) - 1) &^ independent
 	set.hierarchical, set.mask, set.band = hierarchical, mask, r
 	return set, size, nil
 }
 
-func checkNavigation(data []byte, segments, sets, width int) (header, payloadEnd int, err error) {
+func checkNavigation(data []byte, segments, sets, width int, frameAligned bool) (header, payloadEnd int, err error) {
 	// Figure 8-4 and clause 8.4.3 store one size per segment and channel
 	// set in a single band. Per-segment totals are derived from those sizes.
 	bits := segments * sets * width
@@ -222,7 +229,7 @@ func checkNavigation(data []byte, segments, sets, width int) (header, payloadEnd
 		left -= int(size)
 	}
 	end := len(data) - left
-	if r.read((8-bits%8)%8) != 0 || !validXLLTail(data[end:]) {
+	if r.read((8-bits%8)%8) != 0 || !validXLLTail(data[end:], frameAligned) {
 		return 0, 0, fmt.Errorf("%w: XLL NAVI or frame padding", ErrInvalid)
 	}
 	return head, end, nil
@@ -230,9 +237,11 @@ func checkNavigation(data []byte, segments, sets, width int) (header, payloadEnd
 
 // DTS:X carriers can append an extension inside the length declared by the
 // XLL common header. The checked NAVI sizes bound the compatible bed.
-func validXLLTail(tail []byte) bool {
-	if zeroPadding(tail) {
-		return true
+func validXLLTail(tail []byte, frameAligned bool) bool {
+	if len(tail) <= 3 {
+		// Some encoders write nonzero values in the bytes needed to
+		// align the end of the declared frame to a 32-bit boundary.
+		return frameAligned || zeroPadding(tail)
 	}
 	for range 3 {
 		if tail[0] != 0 {

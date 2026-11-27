@@ -5,14 +5,13 @@ import (
 	"context"
 	"encoding/binary"
 	"errors"
+	"fmt"
 	"math"
 	"math/rand/v2"
+	"os"
 	"slices"
 	"testing"
 
-	waxaudio "github.com/colespringer/waxflow/audio"
-	"github.com/colespringer/waxflow/codec"
-	waxalac "github.com/colespringer/waxflow/codec/alac"
 	"github.com/icza/bitio"
 
 	"github.com/BeatGlow/audio"
@@ -254,31 +253,33 @@ func alacTestPackets(t testing.TB, pcm [][]int32, depth int, compressed bool) ([
 		}
 		return cookie, packets
 	}
-	format := waxaudio.Format{Rate: 48000, Channels: len(pcm), Type: waxaudio.Int, BitDepth: depth}
-	encoder, err := waxalac.NewEncoder(format, nil)
+	data, err := os.ReadFile(fmt.Sprintf("testdata/alac-compressed-%d-%d.bin", depth, len(pcm[0])))
 	if err != nil {
 		t.Fatal(err)
 	}
+	if len(data) < 24 {
+		t.Fatal("compressed ALAC fixture is missing its magic cookie")
+	}
+	cookie, data := data[:24], data[24:]
 	var packets [][]byte
-	emit := func(packet codec.Packet) error {
-		packets = append(packets, bytes.Clone(packet.Data))
-		return nil
-	}
-	input := waxaudio.Get(encoder.InputFormat(), encoder.FrameSize())
-	defer waxaudio.Put(input)
-	for first := 0; first < len(pcm[0]); first += encoder.FrameSize() {
-		input.N = min(encoder.FrameSize(), len(pcm[0])-first)
-		for ch := range pcm {
-			copy(input.ChanI(ch), pcm[ch][first:first+input.N])
+	for len(data) != 0 {
+		if len(data) < 4 {
+			t.Fatal("compressed ALAC fixture is missing a packet length")
 		}
-		if err := encoder.Encode(input, emit); err != nil {
-			t.Fatal(err)
+		size := binary.BigEndian.Uint32(data)
+		data = data[4:]
+		if size < 3 || uint64(size) > uint64(len(data)) {
+			t.Fatal("compressed ALAC fixture has an invalid packet length")
 		}
+		packet := data[:size]
+		// Stereo element headers carry the verbatim flag in bit 22.
+		if packet[2]&0x02 != 0 {
+			t.Fatal("compressed ALAC fixture has a verbatim packet")
+		}
+		packets = append(packets, packet)
+		data = data[size:]
 	}
-	if _, err := encoder.Finish(emit); err != nil {
-		t.Fatal(err)
-	}
-	return encoder.CodecConfig(), packets
+	return cookie, packets
 }
 
 func verbatimALACTestPacket(t testing.TB, pcm [][]int32, depth, first, end int) []byte {

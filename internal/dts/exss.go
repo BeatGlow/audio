@@ -24,6 +24,9 @@ type assetDescriptor struct {
 	coreSize int
 	xllStart int
 	xllSize  int
+	samples  int
+	syncAt   int
+	delay    uint32
 }
 
 func parseExtension(data, core []byte) (Frame, int, error) {
@@ -103,19 +106,12 @@ func parseExtension(data, core []byte) (Frame, int, error) {
 		}
 		core = nested.Core
 	}
+	asset.samples = ticks * asset.rate / clock
+	if asset.samples*clock != ticks*asset.rate {
+		return Frame{}, 0, fmt.Errorf("%w: ExSS duration is not a whole PCM sample", ErrInvalid)
+	}
 	from, to := head+asset.xllStart, head+asset.xllStart+asset.xllSize
-	frame, err := parseLossless(data[from:to:to], asset)
-	if err != nil {
-		return Frame{}, 0, err
-	}
-	if frame.CoreDependent && core == nil {
-		return Frame{}, 0, fmt.Errorf("%w: XLL residual without Core audio", ErrInvalid)
-	}
-	if frame.Samples*clock != ticks*frame.Fmt.RateHz {
-		return Frame{}, 0, fmt.Errorf("%w: ExSS and XLL durations disagree", ErrInvalid)
-	}
-	frame.Core = core
-	return frame, size, nil
+	return Frame{Core: core, XLL: data[from:to:to], asset: asset}, size, nil
 }
 
 // Tables 7-5 through 7-7. The descriptor has a byte length measured from
@@ -210,16 +206,12 @@ func parseAsset(h *bitReader, sizeWidth int) (assetDescriptor, error) {
 		}
 	}
 	asset.xllSize = int(r.read(sizeWidth)) + 1
-	sync := r.flag()
-	if r.err != nil {
-		return assetDescriptor{}, fmt.Errorf("%w: incomplete ExSS XLL navigation", ErrInvalid)
+	asset.syncAt = -1
+	if r.flag() {
+		r.skip(4) // Peak bitrate smoothing buffer size.
+		asset.delay = r.read(int(r.read(5)) + 1)
+		asset.syncAt = int(r.read(sizeWidth))
 	}
-	if !sync {
-		return assetDescriptor{}, fmt.Errorf("%w: XLL requires a prior packet", ErrUnsupported)
-	}
-	r.skip(4) // Peak bitrate smoothing buffer size.
-	delay := r.read(int(r.read(5)) + 1)
-	offset := r.read(sizeWidth)
 	if mask&0x400 != 0 {
 		r.skip(16)
 	}
@@ -230,8 +222,8 @@ func parseAsset(h *bitReader, sizeWidth int) (assetDescriptor, error) {
 	if r.err != nil {
 		return assetDescriptor{}, fmt.Errorf("%w: incomplete ExSS XLL navigation", ErrInvalid)
 	}
-	if delay != 0 || offset != 0 {
-		return assetDescriptor{}, fmt.Errorf("%w: XLL buffering across packets", ErrUnsupported)
+	if asset.syncAt >= 0 && asset.syncAt > asset.xllSize-4 {
+		return assetDescriptor{}, fmt.Errorf("%w: XLL sync offset exceeds the asset", ErrInvalid)
 	}
 	return asset, nil
 }
