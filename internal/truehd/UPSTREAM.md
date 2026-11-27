@@ -2,9 +2,9 @@
 
 The Go parser and decoder adapt the Apache-2.0 `truehd` crate from
 [truehdd/truehdd at 1f626f03c565b2fe71dab4a683c6fea61165cd03](https://github.com/truehdd/truehdd/tree/1f626f03c565b2fe71dab4a683c6fea61165cd03/truehd),
-retrieved November 27, 2026. [LICENSE](LICENSE) copies the root license that
-`truehd/LICENSE` points to in the upstream tree. [NOTICE](NOTICE) copies
-`truehd/NOTICE`.
+retrieved November 27, 2026. [LICENSE.md](LICENSE.md) contains the root license that
+`truehd/LICENSE` points to in the upstream tree and preserves the upstream
+`truehd/NOTICE` attribution.
 
 The port validates FBA access-unit boundaries, major sync, presentation
 masks, substream directories, CRCs, and restart headers. It reconstructs
@@ -23,8 +23,11 @@ The port uses these source modules:
 - Huffman and checksums: `utils/{bitstream_io,crc}.rs`
 
 Supported PCM streams use a fixed rate and channel layout and carry restart
-headers at major syncs. Other restart types and block-level error protection
-return an unsupported-format error.
+headers at major syncs. TrueHD Atmos streams can carry an extra object
+substream using restart syntax C. The parser verifies its boundaries and
+restart CRC, plus the segment checksums when declared. The decoder
+reconstructs the highest channel-based presentation. Object rendering and
+block-level error protection in decoded substreams are outside this scope.
 
 ## Test fixtures
 
@@ -104,4 +107,10 @@ ffmpeg -v error -f truehd -i "$fixture_dir/48000-71.thd" \
   -c:a pcm_s24le -f s24le "$fixture_dir/ffmpeg-71.pcm"
 cmp "$fixture_dir/48000-71-wave.pcm" "$fixture_dir/ffmpeg-71.pcm"
 cmp testdata/48000-71.thd "$fixture_dir/48000-71.thd"
+cmp testdata/48000-71-objects.thd "$fixture_dir/48000-71-objects.thd"
 ```
+
+The object-bearing fixture adds a fourth substream to the same 7.1 PCM
+presentation. Its synthetic payload has syntax-C restart headers and
+alternates between checksum-protected and unprotected segments. The decode
+test compares its channel PCM to the same independent reference as 7.1.

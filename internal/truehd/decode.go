@@ -15,7 +15,9 @@ const (
 )
 
 // Decoder reconstructs the highest channel-based presentation of an FBA
-// stream using restart syntax A or B. Its zero value starts at a major sync.
+// stream, including the channel-based presentation in Atmos streams.
+// It reconstructs restart syntax A and B. Its zero value starts at a major
+// sync.
 type Decoder struct {
 	parser Parser
 	layers [maxSubstreams]channelLayer

@@ -16,6 +16,7 @@ const (
 	// MaxAccessUnitSize follows from the 12-bit length in 16-bit words.
 	MaxAccessUnitSize = 2 * 0xfff
 	maxSubstreams     = 4
+	objectSubstream   = 3
 	majorSyncFBA      = 0xf8726fba
 	majorSyncFBB      = 0xf8726fbb
 )
@@ -149,7 +150,7 @@ func parseMajorSync(data []byte) (Format, int, error) {
 	info := data[21]
 	masks := [maxSubstreams]uint8{1, info >> 2 & 3, info >> 4 & 7}
 	if info&0x80 != 0 {
-		masks[3] = 8 | (7 ^ (7 >> (data[20] & 3)))
+		masks[objectSubstream] = (1 << objectSubstream) | (7 ^ (7 >> (data[20] & 3)))
 	}
 	for _, mask := range masks {
 		if mask>>count != 0 {
@@ -205,6 +206,10 @@ func (unit *AccessUnit) parseSubstreams(data []byte, directoryStart int) error {
 		}
 		if i == 0 && substream.HasRestart && substream.Restart.SyncWord == restartSyncB {
 			return fmt.Errorf("%w: substream 0 uses restart syntax B", ErrMalformed)
+		}
+		if substream.HasRestart && substream.Restart.SyncWord == restartSyncC &&
+			(i != objectSubstream || unit.Format.PresentationMasks[objectSubstream]&(1<<objectSubstream) == 0) {
+			return fmt.Errorf("%w: restart syntax C outside the object substream", ErrMalformed)
 		}
 		unit.Substreams[i] = substream
 		start = end

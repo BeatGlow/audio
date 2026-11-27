@@ -1,4 +1,4 @@
-"""Generate a TrueHD 7.1 fixture and its independent PCM references."""
+"""Generate TrueHD 7.1 fixtures and their independent PCM references."""
 
 import argparse
 import math
@@ -49,15 +49,15 @@ def xor_bytes(data):
     return value
 
 
-def major_sync():
+def major_sync(objects):
     header = bytearray(26)
     header[:10] = bytes.fromhex("f8726fba 0007804f b752")
-    header[14:18] = bytes.fromhex("ba00 30 7c")
+    header[14:18] = bytes.fromhex("ba00 43 fc" if objects else "ba00 30 7c")
     return header + crc(0, 16, 0x2D, bits_of(header)).to_bytes(2, "big")
 
 
-def write_restart(bits, first, last, unit, seed, lossless):
-    bits.add(14, 0x31EB if first == 6 else 0x31EA)
+def write_restart(bits, syntax, first, last, unit, seed, lossless):
+    bits.add(14, syntax)
     bits.add(16, unit * FRAMES_PER_UNIT)
     bits.add(4, first)
     bits.add(4, last)
@@ -65,9 +65,9 @@ def write_restart(bits, first, last, unit, seed, lossless):
     bits.add(4, 0)  # Noise-channel shift.
     bits.add(23, seed)
     bits.add(4, 0)  # Maximum output shift.
-    bits.add(5, 24)
-    bits.add(5, 23)
-    bits.add(5, 23)
+    bits.add(5, 31 if syntax == 0x31EC else 24)
+    bits.add(5, 31 if syntax == 0x31EC else 23)
+    bits.add(5, 31 if syntax == 0x31EC else 23)
     bits.add(1, 0)  # Per-block checksum absent.
     bits.add(8, lossless)
     bits.add(16, 0)  # Timing, reserved bits and heavy DRC.
@@ -104,7 +104,8 @@ def segment(first, last, frames, restart, unit, lossless, dither, seed):
     bits.add(1, int(restart))  # Block header exists.
     if restart:
         bits.add(1, 1)  # Restart header exists.
-        write_restart(bits, first, last, unit, seed, lossless)
+        syntax = 0x31EB if first == 6 else 0x31EA
+        write_restart(bits, syntax, first, last, unit, seed, lossless)
         write_block_parameters(bits, first, last)
     for i, row in enumerate(frames):
         for channel in range(first, last + 1):
@@ -113,11 +114,27 @@ def segment(first, last, frames, restart, unit, lossless, dither, seed):
                 value -= dither[(3 * i + 1) % len(dither)]
             bits.add(24, value + (1 << 23))
     bits.add(1, 1)  # Last block in this segment.
-    data = bits.word_aligned_bytes()
+    return protect(bits.word_aligned_bytes())
+
+
+def protect(data):
     return data + bytes((xor_bytes(data) ^ 0xA9, crc(0xA2, 8, 0x63, bits_of(data))))
 
 
-def encode(samples, lut):
+def object_segment(restart, unit, protected):
+    bits = Bits()
+    bits.add(1, int(restart))
+    if restart:
+        bits.add(1, 1)
+        write_restart(bits, 0x31EC, 8, 9, unit, 0, 0)
+    # Only the boundary and checksum of this object payload are meaningful.
+    # Decoding it as audio would be an error.
+    bits.add(16, 0x7C8D)
+    data = bits.word_aligned_bytes()
+    return protect(data) if protected else data
+
+
+def encode(samples, lut, objects=False):
     encoded = bytearray()
     accum = [0, 0, 0]
     for unit in range(UNITS):
@@ -132,7 +149,7 @@ def encode(samples, lut):
             seed = ((seed << 8) ^ top ^ (top << 5)) & 0x7FFFFF
         first_frame = unit * FRAMES_PER_UNIT
         frames = samples[first_frame:first_frame + FRAMES_PER_UNIT]
-        sync = major_sync() if restart else b""
+        sync = major_sync(objects) if restart else b""
         payload = bytearray()
         directory = bytearray()
         for i, (first, last) in enumerate(RANGES):
@@ -145,6 +162,13 @@ def encode(samples, lut):
             for row in frames:
                 for channel in range(last + 1):
                     accum[i] ^= (row[channel] & 0xFFFFFF) << channel
+        if objects:
+            protected = unit % 2 == 0
+            payload += object_segment(restart, unit, protected)
+            entry = (len(payload) // 2) | (0 if restart else 0x4000)
+            if protected:
+                entry |= 0x2000
+            directory += entry.to_bytes(2, "big")
         size_words = (4 + len(sync) + len(directory) + len(payload)) // 2
         timing = (first_frame - FRAMES_PER_UNIT) & 0xFFFF
         parity = xor_bytes(struct.pack(">HH", size_words, timing) + directory)
@@ -177,6 +201,7 @@ def main():
         for frame in range(UNITS * FRAMES_PER_UNIT)
     ]
     (destination / "48000-71.thd").write_bytes(encode(samples, lut))
+    (destination / "48000-71-objects.thd").write_bytes(encode(samples, lut, objects=True))
     write_pcm(destination / "48000-71-native.pcm", samples, NATIVE_ORDER)
     write_pcm(destination / "48000-71-wave.pcm", samples, WAVE_ORDER)
 
