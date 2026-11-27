@@ -2,9 +2,9 @@
 
 The Go parser and decoder adapt the Apache-2.0 `truehd` crate from
 [truehdd/truehdd at 1f626f03c565b2fe71dab4a683c6fea61165cd03](https://github.com/truehdd/truehdd/tree/1f626f03c565b2fe71dab4a683c6fea61165cd03/truehd),
-retrieved November 27, 2026. [LICENSE](LICENSE) copies the root license that
-`truehd/LICENSE` points to in the upstream tree. [NOTICE](NOTICE) copies
-`truehd/NOTICE`.
+retrieved November 27, 2026. [LICENSE.md](LICENSE.md) contains the root license that
+`truehd/LICENSE` points to in the upstream tree and preserves the upstream
+`truehd/NOTICE` attribution.
 
 The port validates FBA access-unit boundaries, major sync, presentation
 masks, substream directories, CRCs, and restart headers. It reconstructs
