@@ -57,7 +57,7 @@ func render[T audio.Sample](ctx context.Context, source audio.Source[T], sink au
 			buffer[i] = buffer[i][:block]
 		}
 		n, err := source.ReadFrames(buffer)
-		if err != nil {
+		if err != nil && (n != left || !errors.Is(err, io.EOF)) {
 			return err
 		}
 		if n != block {

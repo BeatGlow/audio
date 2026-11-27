@@ -98,21 +98,10 @@ func phrase(format audio.PCMFormat) (audio.Source[float32], int, error) {
 	bells := []note{{c, 2}, {lowG, 2}, {c, 4}}
 	const unitMS, barMS = 200, 1600
 
-	kick808, err := kickInstrument(kickSound{
-		ms: 380, bodyHz: 49, sweepHz: 90, sweepTime: .022, decay: .14, transient: .055,
-	}, nil)
+	kicks, err := demoplay.Kicks()
 	if err != nil {
 		return nil, 0, err
 	}
-	kick909, err := kickInstrument(kickSound{
-		ms: 260, bodyHz: 59, sweepHz: 145, sweepTime: .013, decay: .068, transient: .24,
-	}, synth.PointEnvelope{
-		Points: []synth.EnvelopePoint{{Tick: 0, Value: 1}, {Tick: 4, Value: .85}},
-	})
-	if err != nil {
-		return nil, 0, err
-	}
-	kicks := [2]*synth.PCMInstrument[float32, int16]{kick808, kick909}
 	demo := &sequence{format: format}
 	total := 0
 	for index, bar := range []struct {

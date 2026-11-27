@@ -31,6 +31,10 @@ I/O. For plain sources and sinks, the caller must unblock any pending I/O.
 - `synth.NewTone` generates mono PCM and supports phase-aligned time seeks.
   `synth.Sine[T]` creates voices that can start, change pitch, and stop on
   scheduled output frames.
+- `synth.LoadPCMInstrument` decodes a clip from an audio file. Set its root
+  frequency and any envelopes or loops when loading it.
+- `synth.NewSequencer` plays overlapping tracks of notes and rests for a
+  fixed duration. Give the score enough time for any release tails.
 - `codec.OpenBlocks` pulls native decoder blocks. `pcm.SourceFromDecoder` bridges
   them to a typed source at the decoded rate and channel layout.
 - `driver.OpenPlayback` opens a float32 sink on the default output using
