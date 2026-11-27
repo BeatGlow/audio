@@ -59,81 +59,132 @@ func (d *Decoder) Decode(packet []byte) (codecpcm.Block, error) {
 	if err = f.decodeProfile(); err != nil {
 		return codecpcm.Block{}, err
 	}
-	return d.decodeXLL(f)
+	return d.decodeXLL(&f)
 }
 
-func (f Frame) decodeProfile() error {
+func (f *Frame) decodeProfile() error {
 	plan := &f.lossless
 	if f.CoreDependent {
 		return plan.precision.wrap(fmt.Errorf("%w: XLL residual requires bit-exact DTS Core PCM", ErrUnsupported))
 	}
-	if plan.mixedPrecision {
-		return plan.precision.wrap(fmt.Errorf("%w: mixed XLL channel-set PCM precisions", ErrUnsupported))
+	if plan.precision.setCount == 0 {
+		return fmt.Errorf("%w: packet does not contain XLL channel sets", ErrUnsupported)
 	}
-	if plan.precision.setCount != 1 || plan.scalable ||
-		plan.bandCRC != 0 || plan.firstSet.downmix || plan.firstSet.storage > 24 {
-		return plan.precision.wrap(fmt.Errorf("%w: XLL requires one independent, unsplit PCM channel set", ErrUnsupported))
+	if plan.scalable || plan.bandCRC != 0 {
+		return plan.precision.wrap(fmt.Errorf("%w: XLL scalable LSBs or band checksums", ErrUnsupported))
+	}
+	for _, set := range plan.sets[:plan.precision.setCount] {
+		if set.downmix || set.storage > 24 {
+			return plan.precision.wrap(fmt.Errorf("%w: XLL channel-set downmix matrix or storage width above 24 bits", ErrUnsupported))
+		}
 	}
 	return nil
 }
 
-func (d *Decoder) decodeXLL(f Frame) (codecpcm.Block, error) {
-	plan := f.lossless
-	set := plan.firstSet
-	band, err := parseLosslessBand(set.band, set.channels)
-	if err != nil {
-		return codecpcm.Block{}, err
-	}
-	length := set.channels * f.Samples
+type xllSetDecoder struct {
+	band   losslessBand
+	coding xllSegmentCoding
+	planes [][]int32
+	width  int
+}
+
+func (d *Decoder) decodeXLL(f *Frame) (codecpcm.Block, error) {
+	plan := &f.lossless
+	sets := plan.sets[:plan.precision.setCount]
+	channels := len(f.Fmt.Layout)
+	length := channels * f.Samples
 	d.samples = slices.Grow(d.samples[:0], length)[:length]
-	planes := codecpcm.Planes(d.planes[:set.channels], d.samples, f.Samples, f.Samples)
-	width := 3
-	switch {
-	case set.storage > 16:
-		width = 5
-	case set.storage > 8:
-		width = 4
+	var storage [maxMappedAssetChannels][]int32
+	planes := codecpcm.Planes(storage[:channels], d.samples, f.Samples, f.Samples)
+	var states [maxMappedAssetChannels]xllSetDecoder
+	first := 0
+	for i, set := range sets {
+		band, err := parseLosslessBand(set.band, set.channels)
+		if err != nil {
+			return codecpcm.Block{}, fmt.Errorf("XLL channel set %d: %w", i, err)
+		}
+		last := first + set.channels
+		states[i] = xllSetDecoder{band: band, planes: planes[first:last], width: xllABITWidth(set.storage, len(sets))}
+		first = last
 	}
+	// Single-band NAVI and payload entries are interleaved by segment, then
+	// by channel set. Each set can reuse its own preceding coding state.
 	navi := bitsIn(plan.navigation)
-	state := xllSegmentCoding{}
 	next := 0
 	for start := 0; start < f.Samples; start += plan.samplesPerSegment {
-		size := int(navi.read(plan.sizeWidth)) + 1
-		segment := plan.segmentBytes[next : next+size]
-		next += size
-		if err := state.unpack(segment, width, start, plan.samplesPerSegment, band, planes); err != nil {
-			return codecpcm.Block{}, err
+		for i := range sets {
+			state := &states[i]
+			size := int(navi.read(plan.sizeWidth)) + 1
+			segment := plan.segmentBytes[next : next+size]
+			next += size
+			if err := state.coding.unpack(segment, state.width, start, plan.samplesPerSegment, &state.band, state.planes); err != nil {
+				return codecpcm.Block{}, fmt.Errorf("XLL channel set %d: %w", i, err)
+			}
 		}
 	}
-	shift := set.storage - set.pcmBits
-	limit := int32(1) << (set.storage - 1)
-	var original [8][]int32
-	for i, output := range planes {
-		if err := inverseXLLPrediction(output, band.reflection[i][:band.adaptiveOrder[i]], band.fixedOrder[i]); err != nil {
-			return codecpcm.Block{}, err
+	var speakers [32][]int32
+	for i := range sets {
+		state := &states[i]
+		if err := state.restorePCM(&sets[i], f.Fmt.Encoding.Bits, &speakers); err != nil {
+			return codecpcm.Block{}, fmt.Errorf("XLL channel set %d: %w", i, err)
 		}
-		for n, value := range output {
-			if value < -limit || value >= limit {
-				return codecpcm.Block{}, fmt.Errorf("%w: XLL PCM exceeds its storage width", ErrInvalid)
-			}
-			output[n] = value >> shift
-		}
-		original[band.original[i]] = output
 	}
 	for i, speaker := range f.Fmt.Layout {
-		if set.channels == 1 {
-			planes[i] = original[0]
-			break
+		if speaker == pcmformat.Mono {
+			d.planes[i] = speakers[bits.TrailingZeros32(speakerC)]
+			continue
 		}
 		for _, desc := range speakerPositions {
 			if desc.label == speaker {
-				plane := bits.OnesCount32(set.mask & ((set.mask & desc.mask) - 1))
-				planes[i] = original[plane]
+				d.planes[i] = speakers[bits.TrailingZeros32(plan.channelMask&desc.mask)]
 				break
 			}
 		}
 	}
-	return codecpcm.Block{Int32: planes}, nil
+	return codecpcm.Block{Int32: d.planes[:channels]}, nil
+}
+
+// Table 8-4 widens the ABIT coding fields for narrower storage units when
+// the frame carries more than one channel set.
+func xllABITWidth(storage, sets int) int {
+	width := 3
+	switch {
+	case storage > 16:
+		width = 5
+	case storage > 8:
+		width = 4
+	}
+	if sets > 1 && width < 5 {
+		width++
+	}
+	return width
+}
+
+func (s *xllSetDecoder) restorePCM(set *losslessSet, assetBits int, speakers *[32][]int32) error {
+	padding := set.storage - set.pcmBits
+	promote := assetBits - set.pcmBits
+	limit := int32(1) << (set.storage - 1)
+	var original [maxMappedAssetChannels][]int32
+	for i, output := range s.planes {
+		if err := inverseXLLPrediction(output, s.band.reflection[i][:s.band.adaptiveOrder[i]], s.band.fixedOrder[i]); err != nil {
+			return err
+		}
+		for n, value := range output {
+			if value < -limit || value >= limit {
+				return fmt.Errorf("%w: XLL PCM exceeds its storage width", ErrInvalid)
+			}
+			// Remove the set's storage padding, then align its full-scale
+			// range to the shared, right-justified PCM output precision.
+			output[n] = (value >> padding) << promote
+		}
+		original[s.band.original[i]] = output
+	}
+	mask := set.mask
+	for i := range set.channels {
+		speakers[bits.TrailingZeros32(mask)] = original[i]
+		mask &= mask - 1
+	}
+	return nil
 }
 
 type losslessBand struct {
@@ -199,7 +250,7 @@ type xllSegmentCoding struct {
 // Section 8.5.2.2–3. The first segment codes the predictor warm-up
 // samples with a separate parameter. Later segments can reuse the parameters
 // of the previous segment and continue the same reconstruction.
-func (s *xllSegmentCoding) unpack(segment []byte, width, offset, count int, band losslessBand, planes [][]int32) error {
+func (s *xllSegmentCoding) unpack(segment []byte, width, offset, count int, band *losslessBand, planes [][]int32) error {
 	r := bitsIn(segment)
 	reuse := offset != 0 && r.flag()
 	if !reuse {
