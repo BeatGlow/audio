@@ -187,6 +187,11 @@ func (s *xllSetDecoder) restorePCM(set *losslessSet, assetBits int, scalable boo
 		if err := inverseXLLPrediction(output, s.band.reflection[i][:s.band.adaptiveOrder[i]], s.band.fixedOrder[i]); err != nil {
 			return err
 		}
+	}
+	if err := s.band.restorePairs(s.planes); err != nil {
+		return err
+	}
+	for i, output := range s.planes {
 		channel := s.band.original[i]
 		params := s.band.scalable[channel]
 		for n, value := range output {
@@ -222,6 +227,7 @@ func (s *xllSetDecoder) restorePCM(set *losslessSet, assetBits int, scalable boo
 
 type losslessBand struct {
 	original      [8]int
+	pairwise      [maxMappedAssetChannels / 2]int8
 	adaptiveOrder [8]int
 	fixedOrder    [8]int
 	reflection    [8][15]int8
@@ -247,9 +253,9 @@ func parseLosslessBand(set *losslessSet, plan *losslessPlan) (losslessBand, erro
 			used |= 1 << j
 			band.original[i] = j
 		}
-		for range channels / 2 {
-			if r.flag() && r.read(7) != 0 {
-				return losslessBand{}, fmt.Errorf("%w: XLL pairwise decorrelation coefficients", ErrUnsupported)
+		for i := range channels / 2 {
+			if r.flag() {
+				band.pairwise[i] = int8(signedResidual(r.read(7)))
 			}
 		}
 	}
@@ -275,6 +281,26 @@ func parseLosslessBand(set *losslessSet, plan *losslessPlan) (losslessBand, erro
 		}
 	}
 	return band, nil
+}
+
+// Apply the signed Q3 coefficients in bitstream order before restoring
+// speaker order, following the inverse operation in §8.5.5.
+func (b *losslessBand) restorePairs(planes [][]int32) error {
+	for pair, coefficient := range b.pairwise[:len(planes)/2] {
+		if coefficient == 0 {
+			continue
+		}
+		basis, target := planes[2*pair], planes[2*pair+1]
+		for n, sample := range basis {
+			correction := (int64(coefficient)*int64(sample) + 4) >> 3
+			value := int64(target[n]) + correction
+			if value < math.MinInt32 || value > math.MaxInt32 {
+				return fmt.Errorf("%w: XLL pairwise reconstruction overflow", ErrInvalid)
+			}
+			target[n] = int32(value)
+		}
+	}
+	return nil
 }
 
 type xllCodingParameter struct {
