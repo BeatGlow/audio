@@ -90,40 +90,5 @@ func arrange(
 	if !ok {
 		return nil, 0, errors.New("demo frame count is out of range")
 	}
-	return &playlist{format: format.Clone(), parts: []audio.Source[float32]{intro, player}}, int(frames), nil
-}
-
-type playlist struct {
-	format audio.PCMFormat
-	parts  []audio.Source[float32]
-	view   [2][]float32
-}
-
-func (p *playlist) PCMFormat() audio.PCMFormat { return p.format.Clone() }
-
-func (p *playlist) ReadFrames(dst audio.Buffer[float32]) (int, error) {
-	if len(dst) != len(p.format.Layout) || len(dst) > len(p.view) {
-		return 0, audio.ErrPCMFormat
-	}
-	total, written := dst.Samples(), 0
-	for written < total && len(p.parts) > 0 {
-		for ch, plane := range dst {
-			p.view[ch] = plane[written:total:total]
-		}
-		n, err := p.parts[0].ReadFrames(p.view[:len(dst)])
-		written += n
-		switch {
-		case errors.Is(err, io.EOF):
-			p.parts[0] = nil
-			p.parts = p.parts[1:]
-		case err != nil:
-			return written, err
-		case n == 0:
-			return written, io.ErrNoProgress
-		}
-	}
-	if len(p.parts) == 0 {
-		return written, io.EOF
-	}
-	return written, nil
+	return demoplay.Join(format, intro, player), int(frames), nil
 }
