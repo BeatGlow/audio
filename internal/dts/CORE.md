@@ -14,6 +14,8 @@ scalar quanta (NFE).
 The decoder labels channels using the
 primary audio modes in Table 5-4 and keeps separate synthesis history for
 each channel across packets. It returns normalized Float32 PCM.
+The optional timestamp and auxiliary data in Table 5-30 are bounded
+by the packet size and skipped during PCM reconstruction.
 High-frequency VQ, ADPCM, channel and frequency extensions, sum/difference
 coding and 128× LFE interpolation remain unsupported.
 Core-dependent XLL needs exact integer Core reconstruction and remains
@@ -95,6 +97,12 @@ THUFF table from ETSI Annex D.5.2. Each packet assigns transient modes
 Each four-sample block code packs digits
 `(sample + group + band + 2*half + packet) % 3`, with zero-based indices.
 The PCM reference comes from the same FFmpeg decode command.
+
+The auxiliary fixture adds a seven-byte auxiliary record to each packet
+of the block-code fixture. The record uses the sync word from Table 5-31,
+zero timestamp and downmix flags, and a CRC. The second packet also sets
+the Table 5-30 timestamp to `0x13524680`. FFmpeg decodes the modified stream
+to the same PCM bytes as the original.
 
 The allocation fixture encodes five 512-sample mono packets, one per
 BHUFF table from ETSI Annex D.5.6. Each band's allocation index is
