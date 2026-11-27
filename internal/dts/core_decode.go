@@ -36,7 +36,8 @@ type coreChannelCoding struct {
 	allocationBook uint32
 	scaleBook      uint32
 	transientBook  uint32
-	selectors      [10]uint32
+	sampleBooks    [10][][2]int16
+	adjustment     [10]float64
 }
 
 // Table 5-4 lists the primary channels in coded order.
@@ -171,13 +172,16 @@ func readCoreCoding(f Frame) (bitReader, coreCoding, error) {
 	// selector has an adjustment index after the selector array (Table 5-27).
 	for i, width := range coreQuantSelectorWidths {
 		for ch := range channels {
-			channels[ch].selectors[i] = r.read(width)
+			selector := r.read(width)
+			if selector < uint32(len(coreSampleTrees[i])) {
+				channels[ch].sampleBooks[i] = coreSampleTrees[i][selector]
+			}
 		}
 	}
-	for i, width := range coreQuantSelectorWidths {
-		for _, channel := range channels {
-			if channel.selectors[i] != (1<<width)-1 {
-				r.skip(2)
+	for i := range coreQuantSelectorWidths {
+		for ch := range channels {
+			if channels[ch].sampleBooks[i] != nil {
+				channels[ch].adjustment[i] = coreScaleAdjustment[r.read(2)]
 			}
 		}
 	}
@@ -185,6 +189,8 @@ func readCoreCoding(f Frame) (bitReader, coreCoding, error) {
 }
 
 var coreQuantSelectorWidths = [...]int{1, 2, 2, 2, 2, 3, 3, 3, 3, 3}
+
+var coreScaleAdjustment = [...]float64{1, 1.125, 1.25, 1.4375} // Table 5-27.
 
 // ETSI TS 102 114, Annex C.2.1 and Annex D.6, define four signed
 // quantization indices packed as digits, with the first sample least significant.
@@ -235,12 +241,6 @@ func readCoreSubframe(r *bitReader, channels []coreChannelCoding, groups int) ([
 			if index >= len(coreLossyStep) {
 				return result, fmt.Errorf("%w: DTS Core allocation index %d", ErrInvalid, index)
 			}
-			if index > 0 && index <= len(channel.selectors) {
-				maxSelector := (uint32(1) << coreQuantSelectorWidths[index-1]) - 1
-				if channel.selectors[index-1] != maxSelector {
-					return result, fmt.Errorf("%w: DTS Core entropy-coded scalar samples", ErrUnsupported)
-				}
-			}
 			result[ch].allocation[i] = index
 		}
 	}
@@ -269,6 +269,9 @@ func readCoreSubframe(r *bitReader, channels []coreChannelCoding, groups int) ([
 				return result, err
 			}
 			step := float64(coreLossyStep[index]) / (1 << 22)
+			if index <= len(channel.sampleBooks) && channel.sampleBooks[index-1] != nil {
+				step *= channel.adjustment[index-1]
+			}
 			result[ch].scales[band] = float64(scale) * step
 			if result[ch].transition[band] != 0 {
 				afterScale, err := readCoreScale(r, channel.scaleBook, &previousScale)
@@ -322,6 +325,22 @@ func parseCoreScalars(r bitReader, coding coreCoding, frames int, output *coreSc
 					scale := scalars[ch].scales[band]
 					if transition := scalars[ch].transition[band]; transition != 0 && group >= transition {
 						scale = scalars[ch].afterScale[band]
+					}
+					if index <= len(channel.sampleBooks) && channel.sampleBooks[index-1] != nil {
+						tree := channel.sampleBooks[index-1]
+						midpoint := len(tree) / 2
+						for sample := range 8 {
+							leaf := readCoreHuffmanLeaf(&r, tree)
+							if r.err != nil {
+								return r.err
+							}
+							if leaf == 0 {
+								return fmt.Errorf("%w: DTS Core sample codeword", ErrInvalid)
+							}
+							quantum := -int(leaf) - 1 - midpoint
+							output.primary[ch][blocks+sample][band] = float64(quantum) * scale
+						}
+						continue
 					}
 					if index <= len(coreBlockCodes) {
 						book := coreBlockCodes[index-1]
