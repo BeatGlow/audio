@@ -66,17 +66,15 @@ func (d *xllDownmixPlan) configure(lower []losslessSet, set *losslessSet) error 
 	// Table 8-4 places a scale and one coefficient per source in each
 	// destination column. Speaker order within each set follows its mask.
 	r := set.downmix.matrix
-	var commonScale uint32
 	for target := range d.targetCount {
 		code := r.read(9)
 		index := int(code&0xff) - 1
 		if r.err != nil || index < xllInverseScaleFirst || index >= len(xllDownmixQ15) {
 			return fmt.Errorf("%w: invalid XLL downmix scale %#x", ErrInvalid, code)
 		}
-		if code&0x100 == 0 || (target != 0 && code != commonScale) {
-			return fmt.Errorf("%w: XLL applied downmix requires uniform positive scales", ErrUnsupported)
+		if code&0x100 == 0 {
+			return fmt.Errorf("%w: XLL applied downmix requires positive scales", ErrUnsupported)
 		}
-		commonScale = code
 		inverseScale := int64(xllInverseScaleQ16[index-xllInverseScaleFirst])
 		d.coreGain[d.targets[target]] = int32(inverseScale)
 		for source := range d.sourceCount {

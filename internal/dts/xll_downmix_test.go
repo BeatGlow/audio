@@ -60,14 +60,16 @@ func TestIndependentXLLDownmixRestoresOriginalPCM(t *testing.T) {
 		name      string
 		applied   bool
 		precision int
+		scale     int
 		digest    string
 	}{
-		{"reverses applied matrix", true, 24, "aabde0b0ff998245b9e1479ae691d8ca6ad0e92ea8c8ca1197bfc626f138ae5a"},
-		{"keeps source samples when matrix is advisory", false, 24, ""},
-		{"reverses matrix at 18-bit scalable precision", true, 18, "777e15cf38ebc342e395e4bb6da1186569208b2c1d3222a1c16e8bd097739235"},
+		{"reverses applied matrix", true, 24, 0x1d9, "aabde0b0ff998245b9e1479ae691d8ca6ad0e92ea8c8ca1197bfc626f138ae5a"},
+		{"keeps source samples when matrix is advisory", false, 24, 0x1d9, ""},
+		{"reverses matrix at 18-bit scalable precision", true, 18, 0x1d9, "777e15cf38ebc342e395e4bb6da1186569208b2c1d3222a1c16e8bd097739235"},
+		{"reverses differing destination scales", true, 24, 0x1f1, "1638f036b750e5ff34a6539621382e6fb9f562af2a17e73e968b2b506bb3858c"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			packet, stored := xllMatrixVector(tc.applied, 0x1d9, tc.precision)
+			packet, stored := xllMatrixVector(tc.applied, tc.scale, tc.precision)
 			decoder, err := dts.NewDecoder(packet)
 			if err != nil {
 				t.Fatalf("open hierarchical XLL: %v", err)
@@ -105,10 +107,10 @@ func TestIndependentXLLDownmixRestoresOriginalPCM(t *testing.T) {
 	}
 }
 
-func TestIndependentXLLDownmixWithUnsupportedScaleDifference(t *testing.T) {
-	packet, _ := xllMatrixVector(true, 0x1f1, 24)
+func TestIndependentXLLDownmixRejectsNegativeScale(t *testing.T) {
+	packet, _ := xllMatrixVector(true, 0x0d9, 24)
 	if _, err := dts.NewDecoder(packet); !errors.Is(err, dts.ErrUnsupported) {
-		t.Fatalf("open applied hierarchical XLL with differing scales: %v, want unsupported", err)
+		t.Fatalf("open applied hierarchical XLL with a negative scale: %v, want unsupported", err)
 	}
 }
 
