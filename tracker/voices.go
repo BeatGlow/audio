@@ -1,0 +1,186 @@
+package tracker
+
+import (
+	"errors"
+	"fmt"
+	"io"
+	"math"
+
+	"github.com/BeatGlow/audio"
+	"github.com/BeatGlow/audio/synth"
+)
+
+type voiceSlot[T audio.Sample] struct {
+	voice   synth.Voice[T]
+	id      VoiceID
+	channel ChannelID
+	origin  int64
+}
+
+func (p *Player[T]) foregroundVoice(channel ChannelID) (VoiceID, bool) {
+	id, ok := p.foreground[channel]
+	return id, ok
+}
+
+func (p *Player[T]) voiceIndex(id VoiceID) int {
+	for i, slot := range p.slots {
+		if slot.voice != nil && slot.id == id {
+			return i
+		}
+	}
+	return -1
+}
+
+func (p *Player[T]) freeIndex() int {
+	for i, slot := range p.slots {
+		if slot.voice == nil {
+			return i
+		}
+	}
+	if len(p.slots) < p.config.VoiceLimit {
+		return len(p.slots)
+	}
+	return -1
+}
+
+func (p *Player[T]) startVoice(
+	channel ChannelID, instrument InstrumentID, trigger synth.Trigger, prior PriorVoice,
+) (VoiceID, error) {
+	if uint64(channel) >= uint64(p.config.Channels) {
+		return 0, errors.New("tracker channel is out of range")
+	}
+	patch, ok := p.config.Instruments[instrument]
+	if !ok {
+		return 0, fmt.Errorf("unknown tracker instrument %d", instrument)
+	}
+	if prior > KeepPrior {
+		return 0, errors.New("invalid tracker prior voice action")
+	}
+	if p.lastVoiceID == VoiceID(math.MaxUint32) {
+		return 0, errors.New("tracker voice ID space exhausted")
+	}
+	old := p.voiceIndex(p.foreground[channel])
+	next := p.freeIndex()
+	if old >= 0 && prior == CutPrior {
+		next = old
+	}
+	if next < 0 {
+		return 0, errors.New("tracker voice limit reached")
+	}
+
+	voice, err := patch.NewVoice(p.format.Clone())
+	if err != nil {
+		return 0, fmt.Errorf("create tracker voice: %w", err)
+	}
+	if voice == nil || !p.format.Equal(voice.PCMFormat()) {
+		return 0, fmt.Errorf("%w: tracker voice must match the player", audio.ErrPCMFormat)
+	}
+	if err := voice.Schedule(synth.VoiceEvent{Frame: 0, Control: trigger}); err != nil {
+		return 0, fmt.Errorf("trigger new tracker voice: %w", err)
+	}
+	if old >= 0 && prior != KeepPrior {
+		slot := &p.slots[old]
+		at := p.frame - slot.origin
+		event := synth.ReleaseAt(at)
+		if prior == CutPrior {
+			event = synth.CutAt(at)
+		}
+		if err := slot.voice.Schedule(event); err != nil {
+			return 0, fmt.Errorf("replace tracker voice %d: %w", slot.id, err)
+		}
+	}
+	p.lastVoiceID++
+	slot := voiceSlot[T]{voice: voice, id: p.lastVoiceID, channel: channel, origin: p.frame}
+	if next == len(p.slots) {
+		p.slots = append(p.slots, slot)
+	} else {
+		p.slots[next] = slot
+	}
+	p.foreground[channel] = slot.id
+	return slot.id, nil
+}
+
+func (p *Player[T]) emit(id VoiceID, event synth.VoiceEvent) error {
+	index := p.voiceIndex(id)
+	if index < 0 {
+		return fmt.Errorf("tracker voice %d is retired or unknown", id)
+	}
+	slot := &p.slots[index]
+	event.Frame -= slot.origin
+	if err := slot.voice.Schedule(event); err != nil {
+		return fmt.Errorf("schedule tracker voice %d: %w", id, err)
+	}
+	if _, cut := event.Control.(synth.Cut); cut {
+		p.retire(index)
+	}
+	return nil
+}
+
+func (p *Player[T]) retire(index int) {
+	slot := &p.slots[index]
+	if p.foreground[slot.channel] == slot.id {
+		delete(p.foreground, slot.channel)
+	}
+	*slot = voiceSlot[T]{}
+}
+
+func (p *Player[T]) clearVoices() {
+	clear(p.slots)
+	p.slots = p.slots[:0]
+	clear(p.foreground)
+}
+
+func (p *Player[T]) cutAll() error {
+	for _, slot := range p.slots {
+		if slot.voice == nil || p.frame-slot.origin == math.MaxInt64 {
+			continue
+		}
+		if err := slot.voice.Schedule(synth.CutAt(p.frame - slot.origin)); err != nil {
+			return fmt.Errorf("end tracker voice %d: %w", slot.id, err)
+		}
+	}
+	p.clearVoices()
+	return nil
+}
+
+func (p *Player[T]) renderBlock(dst audio.Buffer[T], start, frames int) error {
+	p.mix.Reset()
+	for i, slot := range p.slots {
+		if slot.voice == nil {
+			continue
+		}
+		n, err := p.readVoice(slot.voice, frames)
+		eof := errors.Is(err, io.EOF)
+		if err != nil && !eof {
+			return fmt.Errorf("read tracker voice %d: %w", slot.id, err)
+		}
+		p.mix.Add(p.input, n)
+		if eof || !slot.voice.Active() {
+			p.retire(i)
+		}
+	}
+	for ch, plane := range dst {
+		p.writeView[ch] = plane[start : start+frames : start+frames]
+	}
+	p.mix.Render(p.writeView, frames)
+	return nil
+}
+
+func (p *Player[T]) readVoice(voice synth.Voice[T], frames int) (int, error) {
+	for filled := 0; ; {
+		for ch, plane := range p.input {
+			p.readView[ch] = plane[filled:frames:frames]
+		}
+		n, err := voice.ReadFrames(p.readView)
+		if n < 0 || n > frames-filled {
+			return filled, errors.New("invalid tracker voice frame count")
+		}
+		filled += n
+		if err != nil || filled == frames {
+			return filled, err
+		}
+		if n == 0 {
+			return filled, io.ErrNoProgress
+		}
+	}
+}
