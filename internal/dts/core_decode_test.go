@@ -17,6 +17,9 @@ func TestDTSCoreScalarPCMMatchesReferenceAcrossPackets(t *testing.T) {
 	t.Run("stereo", func(t *testing.T) {
 		checkDTSCoreScalarReference(t, "core-stereo-nfe", 24000, 3072, pcmformat.ChannelLayout{pcmformat.FrontLeft, pcmformat.FrontRight})
 	})
+	t.Run("scale-factor codebooks", func(t *testing.T) {
+		checkDTSCoreScalarReference(t, "core-scale-books-nfe", 48000, 3072, pcmformat.ChannelLayout{pcmformat.Mono})
+	})
 	t.Run("surround with LFE", func(t *testing.T) {
 		checkDTSCoreScalarReference(t, "core-surround-nfe", 24000, 1536, pcmformat.ChannelLayout{
 			pcmformat.FrontLeft, pcmformat.FrontRight, pcmformat.FrontCenter,

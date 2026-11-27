@@ -128,7 +128,6 @@ func TestDTSPacketRejectsInconsistentLosslessPrecisionWithNumericDiagnostics(t *
 	}{
 		{"precision exceeds storage width", 24, 24, 20},
 		{"precision exceeds asset maximum", 20, 24, 24},
-		{"asset maximum absent from channel sets", 24, 20, 24},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			packet := readFixture(t, "xll-51.dts")[:68]
@@ -150,6 +149,25 @@ func TestDTSPacketRejectsInconsistentLosslessPrecisionWithNumericDiagnostics(t *
 				t.Fatalf("precision = %+v, want %d-bit asset with channel set %+v", got, tc.assetBits, want)
 			}
 		})
+	}
+}
+
+func TestDTSPacketKeepsAssetPrecisionWhenBothSetsHaveFewerBits(t *testing.T) {
+	packet := readFixture(t, "xll-71-residual.dts")[1140:2280]
+	// Match the 24-bit asset, 18-bit sets, and 24-bit storage of the
+	// inspected 7.1 carriers while preserving this packet's silent payload.
+	xllTestSetBits(packet, 8572, 5, 18-1)
+	xllTestWriteCRC(packet[1069:1092])
+	xllTestSetBits(packet, 8752, 5, 18-1)
+	xllTestWriteCRC(packet[1092:1126])
+	frame, err := dts.ParsePacket(packet)
+	if err != nil {
+		t.Fatalf("inspect lower-precision channel sets: %v", err)
+	}
+	got := frame.XLLPrecision()
+	want := []dts.XLLChannelSetPrecision{{Channels: 6, PCMBits: 18, StorageBits: 24}, {Channels: 2, PCMBits: 18, StorageBits: 24}}
+	if frame.Fmt.Encoding.Bits != 24 || len(frame.Fmt.Layout) != 8 || got.AssetBits != 24 || !slices.Equal(got.Sets, want) {
+		t.Fatalf("format = %+v, precision = %+v; want 7.1 24-bit asset carrying %+v", frame.Fmt, got, want)
 	}
 }
 

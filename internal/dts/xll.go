@@ -19,7 +19,7 @@ type losslessSet struct {
 	mask         uint32
 	pcmBits      int
 	storage      int
-	downmix      bool
+	downmix      xllDownmix
 	band         bitReader
 }
 
@@ -33,6 +33,8 @@ type losslessPlan struct {
 	segmentBytes      []byte
 	bandCRC           uint32
 	scalable          bool
+	fixedLSBWidth     int
+	downmix           xllDownmixPlan
 }
 
 func parseLossless(data []byte, asset assetDescriptor) (Frame, error) {
@@ -62,8 +64,9 @@ func parseLossless(data []byte, asset assetDescriptor) (Frame, error) {
 	bandCRC := r.read(2)
 	scalable := r.flag()
 	maskWidth := int(r.read(5)) + 1
+	fixedLSBWidth := 0
 	if scalable {
-		r.skip(4)
+		fixedLSBWidth = int(r.read(4))
 	}
 	if r.err != nil || size > uint64(len(data)) || size <= uint64(head) {
 		return Frame{}, fmt.Errorf("%w: XLL common header", ErrInvalid)
@@ -84,7 +87,6 @@ func parseLossless(data []byte, asset assetDescriptor) (Frame, error) {
 	gotMask := uint32(0)
 	dependent := false
 	totalChannels, lowerHierChannels := 0, 0
-	maxDepth := 0
 	precision := xllPrecision{assetBits: asset.depth, setCount: setCount}
 	pos := head
 	var sets [maxMappedAssetChannels]losslessSet
@@ -104,7 +106,6 @@ func parseLossless(data []byte, asset assetDescriptor) (Frame, error) {
 		gotMask |= set.mask
 		totalChannels += set.channels
 		dependent = dependent || set.dependent
-		maxDepth = max(maxDepth, set.pcmBits)
 		if set.hierarchical {
 			lowerHierChannels += set.channels
 		}
@@ -113,14 +114,11 @@ func parseLossless(data []byte, asset assetDescriptor) (Frame, error) {
 	if totalChannels != asset.channels {
 		return Frame{}, precision.wrap(fmt.Errorf("%w: ExSS and XLL channel counts disagree", ErrInvalid))
 	}
-	if maxDepth != asset.depth {
-		return Frame{}, precision.wrap(fmt.Errorf("%w: ExSS maximum PCM depth differs from XLL", ErrInvalid))
-	}
 	layout, err := layoutFromMask(gotMask)
 	if err != nil {
 		return Frame{}, precision.wrap(err)
 	}
-	navigationSize, err := checkNavigation(data[pos:], segments, setCount, sizeWidth)
+	navigationSize, payloadEnd, err := checkNavigation(data[pos:], segments, setCount, sizeWidth)
 	if err != nil {
 		return Frame{}, precision.wrap(err)
 	}
@@ -130,7 +128,7 @@ func parseLossless(data []byte, asset assetDescriptor) (Frame, error) {
 		lossless: losslessPlan{
 			sets: sets, precision: precision, channelMask: gotMask, samplesPerSegment: samplesPerSegment,
 			sizeWidth: sizeWidth, navigation: data[pos : pos+navigationSize-2],
-			segmentBytes: data[pos+navigationSize:], bandCRC: bandCRC, scalable: scalable,
+			segmentBytes: data[pos+navigationSize : pos+payloadEnd], bandCRC: bandCRC, scalable: scalable, fixedLSBWidth: fixedLSBWidth,
 		},
 	}, nil
 }
@@ -169,13 +167,15 @@ func parseLosslessSet(data []byte, asset assetDescriptor, maskWidth, lowerHierCh
 	downmix := r.flag()
 	var downmixType uint32
 	if downmix {
-		r.skip(1) // Whether the downmix was applied by the encoder.
+		set.downmix.applied = r.flag()
 		if primary {
 			downmixType = r.read(3)
 		}
 	}
 	hierarchical := r.flag()
 	if downmix {
+		set.downmix.matrix = r
+		set.downmix.primary = primary
 		coefficients := (channels + 1) * lowerHierChannels
 		if primary {
 			// Table 8-8, number of output channels for each downmix type.
@@ -200,31 +200,48 @@ func parseLosslessSet(data []byte, asset assetDescriptor, maskWidth, lowerHierCh
 	}
 	// A zero bit marks channels whose residual must be added to lossy PCM.
 	set.dependent = independent != (1<<channels)-1
-	set.hierarchical, set.mask, set.downmix, set.band = hierarchical, mask, downmix, r
+	set.hierarchical, set.mask, set.band = hierarchical, mask, r
 	return set, size, nil
 }
 
-func checkNavigation(data []byte, segments, sets, width int) (int, error) {
+func checkNavigation(data []byte, segments, sets, width int) (header, payloadEnd int, err error) {
 	// Figure 8-4 and clause 8.4.3 store one size per segment and channel
 	// set in a single band. Per-segment totals are derived from those sizes.
 	bits := segments * sets * width
 	head := (bits+7)/8 + 2
 	if head > len(data) || !checkCRC(data[:head]) {
-		return 0, fmt.Errorf("%w: XLL NAVI extent or CRC", ErrInvalid)
+		return 0, 0, fmt.Errorf("%w: XLL NAVI extent or CRC", ErrInvalid)
 	}
 	r := bitsIn(data[:head-2])
 	left := len(data) - head
 	for range segments * sets {
 		size := uint64(r.read(width)) + 1
 		if size > uint64(left) {
-			return 0, fmt.Errorf("%w: XLL NAVI segment exceeds frame", ErrInvalid)
+			return 0, 0, fmt.Errorf("%w: XLL NAVI segment exceeds frame", ErrInvalid)
 		}
 		left -= int(size)
 	}
-	if r.read((8-bits%8)%8) != 0 || !zeroPadding(data[len(data)-left:]) {
-		return 0, fmt.Errorf("%w: XLL NAVI or frame padding", ErrInvalid)
+	end := len(data) - left
+	if r.read((8-bits%8)%8) != 0 || !validXLLTail(data[end:]) {
+		return 0, 0, fmt.Errorf("%w: XLL NAVI or frame padding", ErrInvalid)
 	}
-	return head, nil
+	return head, end, nil
+}
+
+// DTS:X carriers can append an extension inside the length declared by the
+// XLL common header. The checked NAVI sizes bound the compatible bed.
+func validXLLTail(tail []byte) bool {
+	if zeroPadding(tail) {
+		return true
+	}
+	for range 3 {
+		if tail[0] != 0 {
+			break
+		}
+		tail = tail[1:]
+	}
+	const dtsXSync = 0x02000850
+	return len(tail) >= 4 && binary.BigEndian.Uint32(tail) == dtsXSync
 }
 
 func zeroPadding(data []byte) bool {

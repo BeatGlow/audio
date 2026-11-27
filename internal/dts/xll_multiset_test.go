@@ -1,7 +1,7 @@
 package dts_test
 
 import (
-	"errors"
+	"math/bits"
 	"testing"
 
 	"github.com/BeatGlow/audio/internal/dts"
@@ -59,7 +59,7 @@ func TestIndependentXLLSetsReconstructEverySpeakerAtAssetPrecision(t *testing.T)
 	}
 }
 
-func TestIndependentXLLSetsStillRequireScaledAndEmbeddedDownmixReconstruction(t *testing.T) {
+func TestIndependentXLLSetsKeepReferenceSurroundSilence(t *testing.T) {
 	// The second public-domain 7.1 access unit has all-independent
 	// residual flags, scalable LSBs, and an applied hierarchical downmix.
 	packet := readFixture(t, "xll-71-residual.dts")[1140:2280]
@@ -67,8 +67,20 @@ func TestIndependentXLLSetsStillRequireScaledAndEmbeddedDownmixReconstruction(t 
 	if err != nil || frame.CoreDependent {
 		t.Fatalf("expected an independent multi-set frame, got %+v, %v", frame.XLLPrecision(), err)
 	}
-	if _, err := dts.NewDecoder(packet); !errors.Is(err, dts.ErrUnsupported) {
-		t.Fatalf("open scalable channel sets with downmix: got %v, want unsupported", err)
+	decoder, err := dts.NewDecoder(packet)
+	if err != nil {
+		t.Fatal(err)
+	}
+	block, err := decoder.Decode(packet)
+	if err != nil || block.Frames() != 512 || len(block.Int32) != 8 {
+		t.Fatalf("surround PCM has %d frames in %d channels: %v", block.Frames(), len(block.Int32), err)
+	}
+	for ch, plane := range block.Int32 {
+		for i, sample := range plane {
+			if sample != 0 {
+				t.Fatalf("silence on channel %d, frame %d decoded as %d", ch, i, sample)
+			}
+		}
 	}
 }
 
@@ -81,10 +93,18 @@ func xllMultiSetVector(pcm [6][]int32, bits, storage int) []byte {
 		restEntropy = 17
 	}
 	rest := xllLinearSet{mask: 0x39, channels: []int{2, 4, 5, 3}, bits: bits, storage: storage, entropy: restEntropy}
+	return xllLinearVector(pcm, []xllLinearSet{front, rest}, 0)
+}
+
+func xllLinearVector(pcm [6][]int32, channelSets []xllLinearSet, fixedLSB int) []byte {
+	scalable := channelSets[0].lsbs != nil
 	var navi xllVectorBits
-	var payload []byte
+	var headers, payload []byte
+	for _, set := range channelSets {
+		headers = append(headers, set.header()...)
+	}
 	for seg := range 4 {
-		for i, set := range []xllLinearSet{front, rest} {
+		for i, set := range channelSets {
 			// Refresh the two sets' parameters in different segments so the
 			// reuse bit cannot correctly carry state between sets.
 			entry := set.segment(pcm, seg, seg != 0 && seg != i+1)
@@ -98,20 +118,26 @@ func xllMultiSetVector(pcm [6][]int32, bits, storage int) []byte {
 	common.put(8, 0)  // Common header length, filled below.
 	common.put(5, 15) // Frame size uses 16 bits.
 	common.put(16, 0) // Frame length, filled below.
-	common.put(4, 1)  // Two sets.
+	common.put(4, len(channelSets)-1)
 	common.put(4, 2)  // Four segments.
 	common.put(4, 7)  // 128 samples per segment.
 	common.put(5, 11) // Twelve bits per NAVI entry.
 	common.put(2, 0)  // No band data CRCs.
-	common.put(1, 0)  // No scalable LSBs.
-	common.put(5, 5)  // Six speaker-mask bits.
-	sets := append(front.header(), rest.header()...)
-	sets = append(sets, navi.checksum(0)...)
-	xllSize := len(common.data) + 2 + len(sets) + len(payload)
+	if scalable {
+		common.put(1, 1)
+	} else {
+		common.put(1, 0)
+	}
+	common.put(5, 5) // Six speaker-mask bits.
+	if scalable {
+		common.put(4, fixedLSB)
+	}
+	headers = append(headers, navi.checksum(0)...)
+	xllSize := len(common.data) + 2 + len(headers) + len(payload)
 	padding := (4 - xllSize%4) % 4
 	xllTestSetBits(common.data, 36, 8, len(common.data)+2-1)
 	xllTestSetBits(common.data, 49, 16, xllSize+padding-1)
-	xll := append(append(common.checksum(4), sets...), payload...)
+	xll := append(append(common.checksum(4), headers...), payload...)
 	return xllVectorExSS(append(xll, make([]byte, padding)...))
 }
 
@@ -119,6 +145,12 @@ type xllLinearSet struct {
 	mask, bits, storage, entropy int
 	channels                     []int
 	common                       bool
+	permutation                  []int
+	lsbs                         []xllVectorLSB
+	badExtent                    bool
+	hierarchical                 bool
+	downmixApplied               bool
+	downmix                      []int
 }
 
 func (set xllLinearSet) header() []byte {
@@ -130,14 +162,54 @@ func (set xllLinearSet) header() []byte {
 	data.put(5, set.storage-1)
 	data.put(4, 12) // 48 kHz.
 	data.put(4, 0)  // No interpolation or replacement.
-	data.put(1, 1)  // Primary set.
-	data.put(2, 0)  // No downmix matrix or hierarchy.
-	data.put(1, 1)  // Use the predefined speaker mask.
+	if len(set.downmix) == 0 {
+		data.put(2, 2) // Primary set without a downmix matrix.
+	} else {
+		data.put(2, 1) // Non-primary set with a downmix matrix.
+		if set.downmixApplied {
+			data.put(1, 1)
+		} else {
+			data.put(1, 0)
+		}
+	}
+	if set.hierarchical {
+		data.put(1, 1)
+	} else {
+		data.put(1, 0)
+	}
+	for _, coefficient := range set.downmix {
+		data.put(9, coefficient)
+	}
+	data.put(1, 1) // Use the predefined speaker mask.
 	data.put(6, set.mask)
-	data.put(1, 0)                       // No pairwise decorrelation.
+	if set.permutation == nil {
+		data.put(1, 0)
+	} else {
+		data.put(1, 1)
+		for _, channel := range set.permutation {
+			data.put(bits.Len(uint(len(set.channels)-1)), channel)
+		}
+		data.put(len(set.channels)/2, 0) // Permutation with zero pairwise coefficients.
+	}
 	data.put(4*len(set.channels), 0)     // No adaptive prediction.
 	data.put(2, 1)                       // First channel uses first-order prediction.
 	data.put(2*(len(set.channels)-1), 0) // Remaining channels have no prediction.
+	if set.lsbs != nil {
+		size := 0
+		for _, lsb := range set.lsbs {
+			size += 128 * lsb.width / 8
+		}
+		if set.badExtent {
+			size++
+		}
+		data.put(12, size)
+		for _, lsb := range set.lsbs {
+			data.put(4, lsb.width)
+		}
+		for _, lsb := range set.lsbs {
+			data.put(4, lsb.adjust)
+		}
+	}
 	xllTestSetBits(data.data, 0, 10, len(data.data)+2-1)
 	return data.checksum(0)
 }
@@ -170,6 +242,9 @@ func (set xllLinearSet) segment(pcm [6][]int32, seg int, reuse bool) []byte {
 		}
 	}
 	for i, ch := range set.channels {
+		if set.permutation != nil {
+			ch = set.channels[set.permutation[i]]
+		}
 		width := set.entropy
 		if !set.common {
 			width += i
@@ -179,7 +254,9 @@ func (set xllLinearSet) segment(pcm [6][]int32, seg int, reuse bool) []byte {
 			if i == 0 && n != 0 {
 				value -= pcm[ch][n-1]
 			}
-			value <<= set.storage - set.bits
+			if set.lsbs == nil {
+				value <<= set.storage - set.bits
+			}
 			code := int(value) * 2
 			if value < 0 {
 				code = -code - 1
@@ -187,7 +264,13 @@ func (set xllLinearSet) segment(pcm [6][]int32, seg int, reuse bool) []byte {
 			data.put(width, code)
 		}
 	}
-	return data.data
+	var tail xllVectorBits
+	for _, lsb := range set.lsbs {
+		for n := seg * 128; n < (seg+1)*128; n++ {
+			tail.put(lsb.width, lsb.code(n))
+		}
+	}
+	return append(data.data, tail.data...)
 }
 
 func xllVectorExSS(xll []byte) []byte {

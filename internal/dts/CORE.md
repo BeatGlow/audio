@@ -8,7 +8,7 @@ filterbank follows §C.3.6. Its floating output uses a gain of
 
 The scalar decoder supports normal Core packets with up to five primary
 channels and optional 64× LFE interpolation. It uses non-perfect
-reconstruction, linear allocation, seven-bit scale indices, zero transient
+reconstruction, linear allocation, linear or differential scale indices, zero transient
 mode and signed scalar quanta (NFE). The decoder labels channels using the
 primary audio modes in Table 5-4 and keeps separate synthesis history for
 each channel across packets. It returns normalized Float32 PCM.
@@ -17,6 +17,9 @@ coding and 128× LFE interpolation remain unsupported.
 Core-dependent XLL needs exact integer Core reconstruction and remains
 unsupported.
 
+The scale-factor Huffman rows SA129 through SE129 and the six-bit RMS table
+adapt the MIT-licensed [OxideAV DTS transcription at 5d4dbfcc](https://github.com/OxideAV/oxideav-dts/tree/5d4dbfcced057348e1b45e80afbc7cd9cd00a5ae)
+of ETSI V1.3.1 §§D.5.12 and D.1.1. See [LICENSE.md](LICENSE.md).
 The numerical arrays in core_tables.go were transcribed from the published
 rows of the ETSI document. The document SHA-256 is
 `29f9e50575e48bfe55222c5f004088af379bc9a6c65274ed975a81dca10647ba`.
@@ -68,3 +71,9 @@ ffmpeg -nostdin -v error -fflags +bitexact -f dts \
   -i internal/dts/testdata/core-surround-nfe.dts \
   -c:a copy -fflags +bitexact testdata/matroska-dts-core-51.mka
 ```
+
+The scale-book fixture takes the six mono packets and rewrites their scale
+selector and side information under ETSI Table 5-24, one packet per
+selector 0 through 5. The fixture uses the six-bit scale index corresponding
+to each original seven-bit index rounded down to the nearest even index. Its
+standalone FFmpeg PCM is saved as the reference.

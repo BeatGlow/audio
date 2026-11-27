@@ -18,7 +18,9 @@ present even when every XLL channel is independently coded. The XLL
 residual-type bits determine `CoreDependent`.
 
 ExSS describes the asset's maximum PCM resolution (§7.5.3.2). Each XLL
-channel set declares its own PCM resolution and storage width (§8.4.2).
+channel set declares its own PCM resolution and storage width (§8.3.2).
+The asset declaration remains the output precision when the channel sets
+in one frame all use fewer bits.
 `Frame.XLLPrecision` reports those values in bitstream order, and
 `XLLPrecisionError` carries the values read before a precision or profile
 failure.
@@ -27,17 +29,24 @@ failure.
 sample rate using linear or straight Rice coding, fixed and adaptive
 prediction, and channel permutations (§8.5). It reads segment entries in
 channel-set order and keeps the coding parameters separate for each set
-(§8.4.2–8.4.3). It removes each set's storage padding and promotes its
-samples to the declared asset precision. The resulting signed PCM planes
-are right-justified and ordered by speaker. Core-dependent PCM, downmix
-matrices, high-frequency bands, scalable LSBs, band CRCs, hybrid Rice, and
-nonzero pairwise decorrelation coefficients require additional implementation.
+(§8.4.2–8.4.3). For a scalable band it joins the predicted MSBs and
+channel-planar LSBs using the split and authoring adjustment in §8.6.1.
+Samples are promoted to the asset precision and returned as right-justified
+signed PCM in speaker order. A single applied hierarchical matrix can
+restore earlier channel sets with the same unpadded precision and uniform
+positive scales. Advisory non-primary matrices leave the PCM untouched.
+Core-dependent PCM, other applied matrix profiles, high-frequency bands,
+band CRCs, hybrid Rice, and nonzero pairwise decorrelation coefficients
+require additional implementation.
 
 The parser handles big-endian 16-bit Core packing and an ExSS with one
 active presentation and one directly mapped asset in substream zero.
 The XLL access unit must start at the asset's declared XLL location and
 fit within that packet. Asset remaps, replacement channel sets, and
 cross-packet smoothing require additional parsing.
+For DTS:X carriers with the observed standard trailer marker, the validated
+NAVI extent bounds the compatible channel-based bed. The decoder ignores the
+separate trailer and does not render its spatial audio.
 
 ## Public-domain fixtures
 
@@ -71,6 +80,34 @@ They follow the two-primary-set layout described in §8.6.2.1 and encode
 24-bit L/R alongside C/Ls/Rs/LFE at 16- or 20-bit precision. The four
 segments exercise interleaving and per-set coding state, and every decoded
 sample is compared with the source plane at the shared output precision.
+`xll_scalable_test.go` uses those packet builders to verify nonzero fixed,
+variable, and authoring-adjusted LSBs alongside permuted MSBs. The oracle
+checks each 24-bit or 18-bit channel at the declared 24-bit asset precision.
+
+## Hierarchical inverse downmix
+
+Applied downmix is reversed after reconstructing the channel sets and
+before publishing speaker planes. Table 8-4 and §8.6.2.4 define the matrix
+and target set order. Annex C.9 combines each signed Q15 coefficient
+with the Q16 inverse scale, and each resulting source contribution is
+rounded and subtracted separately.
+
+The two numeric columns in `xll_downmix_tables.go` were transcribed from
+Annex D.11. The 241 Q15 values packed as little-endian uint16 have SHA-256
+`d753f8567df08e20aefc005d1e8a2bc8416ff8e00777f4468a5e75da3afab523`.
+The 201 Q16 values packed as little-endian uint32 have SHA-256
+`2ecc54090b8ed588563e13ca9dc7e321b26fe14ae407767287c98d9e2a16b9b8`.
+
+`xll_downmix_test.go` builds a nonzero 24-bit 5.1 vector with
+both positive and negative coefficients and a common −3 dB scale.
+It compares every restored sample with the SHA-256 of an interleaved
+`s24le` decode of the same vector by FFmpeg 9.0.2. To reproduce the
+reference, write the DTS packet returned by
+`xllMatrixVector(true, 0x1d9)` and decode it as follows.
+
+```sh
+ffmpeg -nostdin -v error -f dts -i xll-matrix.dts -c:a pcm_s24le -f s24le xll-matrix.s24le
+```
 
 ## Core reconstruction
 

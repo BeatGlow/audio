@@ -34,6 +34,7 @@ type coreCoding struct {
 type coreChannelCoding struct {
 	bands          int
 	allocationBits int
+	scaleBook      uint32
 	selectors      [10]uint32
 }
 
@@ -143,13 +144,13 @@ func readCoreCoding(f Frame) (bitReader, coreCoding, error) {
 	if joint != 0 || transientBooks != 0 {
 		return r, coreCoding{}, fmt.Errorf("%w: DTS Core joint coding or transient codebook", ErrUnsupported)
 	}
-	for range channels {
-		book := r.read(3)
+	for i := range channels {
+		channels[i].scaleBook = r.read(3)
 		if r.err != nil {
 			return r, coreCoding{}, r.err
 		}
-		if book != 6 {
-			return r, coreCoding{}, fmt.Errorf("%w: DTS Core scale codebook", ErrUnsupported)
+		if channels[i].scaleBook == 7 {
+			return r, coreCoding{}, fmt.Errorf("%w: reserved DTS Core scale codebook", ErrInvalid)
 		}
 	}
 	for i := range channels {
@@ -215,15 +216,16 @@ func readCoreSubframe(r *bitReader, channels []coreChannelCoding, groups int) ([
 		}
 	}
 	for ch, channel := range channels {
+		previousScale := 0
 		for band, index := range result[ch].allocation[:channel.bands] {
 			if index == 0 {
 				continue
 			}
-			scale := int(r.read(7))
-			if scale >= len(coreRMS7) {
-				return result, fmt.Errorf("%w: DTS Core scale factor %d", ErrInvalid, scale)
+			scale, err := readCoreScale(r, channel.scaleBook, &previousScale)
+			if err != nil {
+				return result, err
 			}
-			result[ch].scales[band] = float64(coreRMS7[scale]) * float64(coreLossyStep[index]) / (1 << 22)
+			result[ch].scales[band] = float64(scale) * float64(coreLossyStep[index]) / (1 << 22)
 		}
 	}
 	return result, r.err
