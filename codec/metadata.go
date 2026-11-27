@@ -6,18 +6,7 @@ import (
 	"slices"
 
 	"github.com/BeatGlow/audio/internal/tagdata"
-)
-
-// TagKey identifies a normalized metadata field.
-type TagKey string
-
-const (
-	TagTitle       TagKey = "title"
-	TagArtist      TagKey = "artist"
-	TagAlbum       TagKey = "album"
-	TagAlbumArtist TagKey = "album_artist"
-	TagNowPlaying  TagKey = "now_playing"
-	TagStation     TagKey = "station"
+	"github.com/BeatGlow/audio/tag"
 )
 
 // TagScope identifies the part of the source a tag describes.
@@ -70,16 +59,15 @@ type Metadata struct {
 }
 
 // First returns the first nonempty value for key, or an empty string.
-func (m Metadata) First(key TagKey) string {
-	field := metadataField(key)
-	if field == tagdata.Unmapped {
+func (m Metadata) First(key tag.Key) string {
+	if key == "" {
 		return ""
 	}
 	var first string
 	best := -1
 	for _, tag := range m.data.Texts {
-		priority := tagPriority(field, tag.Scope)
-		if tag.Key != field || priority <= best {
+		priority := tagPriority(key, tag.Scope)
+		if tag.Key != key || priority <= best {
 			continue
 		}
 		for _, value := range tag.Values {
@@ -94,18 +82,17 @@ func (m Metadata) First(key TagKey) string {
 
 // Values returns nonempty values at the most specific scope, in source order.
 // The returned slice belongs to the caller.
-func (m Metadata) Values(key TagKey) []string {
-	field := metadataField(key)
-	if field == tagdata.Unmapped {
+func (m Metadata) Values(key tag.Key) []string {
+	if key == "" {
 		return nil
 	}
 	var values []string
 	best := -1
 	for _, tag := range m.data.Texts {
-		if tag.Key != field {
+		if tag.Key != key {
 			continue
 		}
-		priority := tagPriority(field, tag.Scope)
+		priority := tagPriority(key, tag.Scope)
 		if priority < best {
 			continue
 		}
@@ -122,27 +109,8 @@ func (m Metadata) Values(key TagKey) []string {
 	return values
 }
 
-func metadataField(key TagKey) tagdata.Key {
-	switch key {
-	case TagTitle:
-		return tagdata.Title
-	case TagArtist:
-		return tagdata.Artist
-	case TagAlbum:
-		return tagdata.Album
-	case TagAlbumArtist:
-		return tagdata.AlbumArtist
-	case TagNowPlaying:
-		return tagdata.NowPlaying
-	case TagStation:
-		return tagdata.Station
-	default:
-		return tagdata.Unmapped
-	}
-}
-
-func tagPriority(key tagdata.Key, scope tagdata.Scope) int {
-	if scope == tagdata.AlbumScope && (key == tagdata.Album || key == tagdata.AlbumArtist) {
+func tagPriority(key tag.Key, scope tagdata.Scope) int {
+	if scope == tagdata.AlbumScope && (key == tag.Album || key == tag.AlbumArtist) {
 		return 4
 	}
 	switch scope {
@@ -158,16 +126,16 @@ func tagPriority(key tagdata.Key, scope tagdata.Scope) int {
 }
 
 // Title returns the title, or an empty string.
-func (m Metadata) Title() string { return m.First(TagTitle) }
+func (m Metadata) Title() string { return m.First(tag.Title) }
 
 // Artists returns the performers in source order.
-func (m Metadata) Artists() []string { return m.Values(TagArtist) }
+func (m Metadata) Artists() []string { return m.Values(tag.Artist) }
 
 // Album returns the album, or an empty string.
-func (m Metadata) Album() string { return m.First(TagAlbum) }
+func (m Metadata) Album() string { return m.First(tag.Album) }
 
 // AlbumArtists returns the credited album artists in source order.
-func (m Metadata) AlbumArtists() []string { return m.Values(TagAlbumArtist) }
+func (m Metadata) AlbumArtists() []string { return m.Values(tag.AlbumArtist) }
 
 // SourceTags returns copies of all parsed text tags, including empty values.
 func (m Metadata) SourceTags() []SourceTag {

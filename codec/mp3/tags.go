@@ -9,6 +9,7 @@ import (
 	"unicode/utf16"
 
 	"github.com/BeatGlow/audio/internal/tagdata"
+	"github.com/BeatGlow/audio/tag"
 )
 
 const (
@@ -195,33 +196,33 @@ func readID3Frame(result *tagdata.Result, source io.ReaderAt, at, size int64, na
 		}
 		return nil
 	}
-	tag := tagdata.SourceTag{Namespace: id3Namespace, Name: string(name)}
+	field := tagdata.SourceTag{Namespace: id3Namespace, Name: string(name)}
 	if name == id3UserText || name == id3V22UserText {
 		description, rest, _ := cutID3Text(body, encoding)
-		tag.Qualifier, body = id3Text(description, encoding), rest
+		field.Qualifier, body = id3Text(description, encoding), rest
 	}
 	for {
 		value, rest, found := cutID3Text(body, encoding)
-		tag.Values = append(tag.Values, id3Text(value, encoding))
+		field.Values = append(field.Values, id3Text(value, encoding))
 		if !found || len(rest) == 0 {
 			break
 		}
 		body = rest
 	}
-	result.Texts = append(result.Texts, tagdata.Text{SourceTag: tag, Key: id3Key(name)})
+	result.Texts = append(result.Texts, tagdata.Text{SourceTag: field, Key: id3Key(name)})
 	return nil
 }
 
-func id3Key(name id3FrameID) tagdata.Key {
+func id3Key(name id3FrameID) tag.Key {
 	switch name {
 	case id3Title, id3V22Title:
-		return tagdata.Title
+		return tag.Title
 	case id3Artist, id3V22Artist:
-		return tagdata.Artist
+		return tag.Artist
 	case id3Album, id3V22Album:
-		return tagdata.Album
+		return tag.Album
 	default:
-		return tagdata.Unmapped
+		return ""
 	}
 }
 

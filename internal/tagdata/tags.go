@@ -4,19 +4,8 @@ package tagdata
 import (
 	"context"
 	"io"
-)
 
-// Key classifies the meaning identified by a format's tag parser.
-type Key uint8
-
-const (
-	Unmapped Key = iota
-	Title
-	Artist
-	Album
-	AlbumArtist
-	NowPlaying
-	Station
+	"github.com/BeatGlow/audio/tag"
 )
 
 // Scope identifies the part of a source described by a tag.
@@ -42,7 +31,7 @@ type SourceTag struct {
 // Text combines a source field with its optional canonical mapping.
 type Text struct {
 	SourceTag
-	Key Key
+	Key tag.Key
 }
 
 // ArtworkRole describes how the source identified an image.

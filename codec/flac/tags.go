@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/BeatGlow/audio/internal/tagdata"
+	"github.com/BeatGlow/audio/tag"
 )
 
 const (
@@ -104,18 +105,18 @@ func readComments(block *io.SectionReader, result *tagdata.Result) error {
 	return nil
 }
 
-func vorbisKey(name string) tagdata.Key {
+func vorbisKey(name string) tag.Key {
 	switch vorbisField(strings.ToUpper(name)) {
 	case vorbisTitle:
-		return tagdata.Title
+		return tag.Title
 	case vorbisArtist:
-		return tagdata.Artist
+		return tag.Artist
 	case vorbisAlbum:
-		return tagdata.Album
+		return tag.Album
 	case vorbisAlbumArtist:
-		return tagdata.AlbumArtist
+		return tag.AlbumArtist
 	default:
-		return tagdata.Unmapped
+		return ""
 	}
 }
 

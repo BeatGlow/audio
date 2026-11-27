@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/BeatGlow/audio/codec"
+	"github.com/BeatGlow/audio/tag"
 )
 
 func TestReadMetadataKeepsNativeFieldsAndLazyArtworkOnOpenMP3(t *testing.T) {
@@ -83,7 +84,7 @@ func TestReadMetadataPreservesRepeatedFLACArtistsAndOriginalNames(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	if metadata.Title() != "Live" || metadata.Album() != "" ||
+	if metadata.First(tag.Title) != "Live" || metadata.Album() != "" ||
 		!slices.Equal(metadata.Artists(), []string{"One", "Two"}) ||
 		!slices.Equal(metadata.AlbumArtists(), []string{"Ensemble"}) {
 		t.Fatalf("metadata does not preserve the title and artist credits: %+v", metadata.SourceTags())
