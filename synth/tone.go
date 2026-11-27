@@ -10,6 +10,8 @@ import (
 	"github.com/BeatGlow/audio/internal/pcmformat"
 )
 
+const phaseToRadians = (2 * math.Pi) / (1 << 64)
+
 // Tone generates an indefinite mono sine wave.
 type Tone[T audio.Sample] struct {
 	format audio.PCMFormat
@@ -28,18 +30,14 @@ func NewTone[T audio.Sample](format audio.PCMFormat, hz, gain float64) (*Tone[T]
 	if len(format.Layout) != 1 || !(hz > 0 && hz < float64(format.RateHz)/2) || !(gain >= 0 && gain <= 1) {
 		return nil, errors.New("invalid mono tone configuration")
 	}
-	step := uint64(math.Round(math.Ldexp(hz/float64(format.RateHz), 64)))
+	step := sineStep(hz, format.RateHz)
 	if step == 0 {
 		return nil, errors.New("tone frequency is below phase resolution")
 	}
-	t := &Tone[T]{format: format.Clone(), step: step, gain: gain}
-	if format.Encoding.Kind != audio.FloatPCM {
-		t.half = math.Ldexp(1, format.Encoding.Bits-1)
-		if format.Encoding.Kind == audio.UnsignedPCM {
-			t.offset = t.half
-		}
-	}
-	return t, nil
+	half, offset := sinePCMLevels(format.Encoding)
+	return &Tone[T]{
+		format: format.Clone(), step: step, gain: gain, half: half, offset: offset,
+	}, nil
 }
 
 // PCMFormat reports the configured tone format.
@@ -50,7 +48,6 @@ func (t *Tone[T]) ReadFrames(dst audio.Buffer[T]) (int, error) {
 	if len(dst) != 1 {
 		return 0, errors.New("tone requires one destination channel")
 	}
-	const phaseToRadians = (2 * math.Pi) / (1 << 64)
 	if t.format.Encoding.Kind == audio.FloatPCM {
 		for i := range dst[0] {
 			dst[0][i] = T(t.gain * math.Sin(float64(t.phase)*phaseToRadians))
@@ -58,8 +55,8 @@ func (t *Tone[T]) ReadFrames(dst audio.Buffer[T]) (int, error) {
 		}
 	} else {
 		for i := range dst[0] {
-			value := math.Round(t.half * t.gain * math.Sin(float64(t.phase)*phaseToRadians))
-			dst[0][i] = T(max(-t.half, min(t.half-1, value)) + t.offset)
+			value := t.half * t.gain * math.Sin(float64(t.phase)*phaseToRadians)
+			dst[0][i] = T(roundSinePCM(value, t.half, t.offset))
 			t.phase += t.step
 		}
 	}
@@ -79,4 +76,23 @@ func (t *Tone[T]) SeekTime(at time.Duration) (time.Duration, error) {
 	}
 	t.phase = uint64(frame) * t.step
 	return actual, nil
+}
+
+func sineStep(hz float64, rate int) uint64 {
+	return uint64(math.Round(math.Ldexp(hz/float64(rate), 64)))
+}
+
+func sinePCMLevels(encoding audio.PCMEncoding) (half, offset float64) {
+	if encoding.Kind == audio.FloatPCM {
+		return 0, 0
+	}
+	half = math.Ldexp(1, encoding.Bits-1)
+	if encoding.Kind == audio.UnsignedPCM {
+		offset = half
+	}
+	return half, offset
+}
+
+func roundSinePCM(value, half, offset float64) float64 {
+	return max(-half, min(half-1, math.Round(value))) + offset
 }
