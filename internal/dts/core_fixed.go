@@ -105,6 +105,7 @@ type fixedCoreDecoder struct {
 	format  pcmformat.Format
 	samples []int32
 	planes  [maxCoreChannels][]int32
+	scalars coreScalars
 }
 
 func (d *fixedCoreDecoder) decode(f Frame) (codecpcm.Block, error) {
@@ -116,8 +117,8 @@ func (d *fixedCoreDecoder) decode(f Frame) (codecpcm.Block, error) {
 	if !coding.keepPrediction {
 		history = corePredictorHistory{}
 	}
-	var scalars coreScalars
-	if err := parseCoreScalars(r, coding, f.Samples, &scalars, &history, true); err != nil {
+	scalars := &d.scalars
+	if err := parseCoreScalars(r, coding, f.Samples, scalars, &history, true); err != nil {
 		return codecpcm.Block{}, err
 	}
 	d.history = history

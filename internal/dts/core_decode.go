@@ -20,6 +20,7 @@ type coreDecoder struct {
 	lfe       coreLFE
 	samples   []float32
 	planes    [maxCoreChannels][]float32
+	scalars   coreScalars
 }
 
 type coreCoding struct {
@@ -304,12 +305,21 @@ func readCoreSubframe(r *bitReader, channels []coreChannelCoding, groups int, fi
 }
 
 type coreScalars struct {
-	primary [maxCorePrimary][maxCoreBlocks][coreSubbands]float64
+	primary [maxCorePrimary][][coreSubbands]float64
+	samples [][coreSubbands]float64
 	lfe     [maxCoreBlocks * coreSubbands / lfeInterpolation]float64
 }
 
 func parseCoreScalars(r bitReader, coding coreCoding, frames int, output *coreScalars, history *corePredictorHistory, fixed bool) error {
 	channels := coding.channel[:coding.channels]
+	blockCount := frames / coreSubbands
+	length := coding.channels * blockCount
+	output.samples = slices.Grow(output.samples[:0], length)[:length]
+	clear(output.samples)
+	for ch := range coding.channels {
+		start := ch * blockCount
+		output.primary[ch] = output.samples[start : start+blockCount]
+	}
 	blocks := 0
 	for range coding.subframes {
 		// Core subframe side information (Table 5-28).
@@ -446,12 +456,12 @@ func (d *coreDecoder) decode(f Frame) (codecpcm.Block, error) {
 	if err != nil {
 		return codecpcm.Block{}, err
 	}
-	var scalars coreScalars
+	scalars := &d.scalars
 	history := d.predictor
 	if !coding.keepPrediction {
 		history = corePredictorHistory{}
 	}
-	if err := parseCoreScalars(r, coding, f.Samples, &scalars, &history, false); err != nil {
+	if err := parseCoreScalars(r, coding, f.Samples, scalars, &history, false); err != nil {
 		return codecpcm.Block{}, err
 	}
 	d.predictor = history
