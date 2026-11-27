@@ -55,6 +55,13 @@ const (
 	matroskaTagAlbum                    = "ALBUM"
 	matroskaTagAlbumArtist              = "ALBUMARTIST"
 	matroskaTagAlbumArtistSpaced        = "ALBUM ARTIST"
+	matroskaTagGenre                    = "GENRE"
+	matroskaTagReleaseDate              = "DATE_RELEASED"
+	matroskaTagRecordingDate            = "DATE_RECORDED"
+	matroskaTagTrackNumber              = "TRACKNUMBER"
+	matroskaTagDiscNumber               = "DISCNUMBER"
+	matroskaTagPartNumber               = "PART_NUMBER"
+	matroskaDiscTarget                  = 40
 	matroskaAlbumTarget                 = 50
 	matroskaTrackTarget                 = 30
 	matroskaImagePrefix                 = "image/"
@@ -288,7 +295,7 @@ func (r *matroskaTagReader) readTag(el matroskaElement) error {
 		scope = tagdata.SelectedTrack
 	}
 	for _, field := range simple {
-		if err := r.readSimpleTag(field, scope, "", 0); err != nil {
+		if err := r.readSimpleTag(field, scope, target.level, "", 0); err != nil {
 			return err
 		}
 	}
@@ -316,7 +323,7 @@ func (r *matroskaTagReader) readTagTarget(el matroskaElement, target *matroskaTa
 	})
 }
 
-func (r *matroskaTagReader) readSimpleTag(el matroskaElement, scope tagdata.Scope, parent string, depth int) error {
+func (r *matroskaTagReader) readSimpleTag(el matroskaElement, scope tagdata.Scope, level uint64, parent string, depth int) error {
 	if depth == maxMatroskaTagDepth {
 		return errPacketLimit
 	}
@@ -348,7 +355,7 @@ func (r *matroskaTagReader) readSimpleTag(el matroskaElement, scope tagdata.Scop
 	if hasValue {
 		key := tag.Unknown
 		if parent == "" {
-			key = matroskaCanonicalTag(name, scope)
+			key = matroskaCanonicalTag(name, scope, level)
 		}
 		if bcp47 != "" {
 			language = bcp47
@@ -364,15 +371,31 @@ func (r *matroskaTagReader) readSimpleTag(el matroskaElement, scope tagdata.Scop
 		name = parent + "/" + name
 	}
 	for _, field := range nested {
-		if err := r.readSimpleTag(field, scope, name, depth+1); err != nil {
+		if err := r.readSimpleTag(field, scope, level, name, depth+1); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func matroskaCanonicalTag(name string, scope tagdata.Scope) tag.Key {
+func matroskaCanonicalTag(name string, scope tagdata.Scope, level uint64) tag.Key {
 	switch strings.ToUpper(name) {
+	case matroskaTagGenre:
+		return tag.Genres
+	case matroskaTagReleaseDate, matroskaTagRecordingDate:
+		return tag.Date
+	case matroskaTagTrackNumber:
+		return tag.TrackNumber
+	case matroskaTagDiscNumber:
+		return tag.DiscNumber
+	case matroskaTagPartNumber:
+		switch level {
+		case matroskaTrackTarget:
+			return tag.TrackNumber
+		case matroskaDiscTarget:
+			return tag.DiscNumber
+		}
+		return tag.Unknown
 	case matroskaTagTitle:
 		if scope == tagdata.AlbumScope {
 			return tag.Album

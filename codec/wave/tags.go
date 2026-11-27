@@ -19,6 +19,9 @@ const (
 	riffTitle        = "INAM"
 	riffArtist       = "IART"
 	riffProduct      = "IPRD"
+	riffGenre        = "IGNR"
+	riffDate         = "ICRD"
+	riffTrack        = "ITRK"
 	riffList         = "LIST"
 	riffInfo         = "INFO"
 	riffData         = "data"
@@ -153,6 +156,12 @@ func readTagChunk(result *tagdata.Result, block *io.SectionReader, id string, bu
 
 func riffKey(name string) tag.Key {
 	switch name {
+	case riffGenre:
+		return tag.Genres
+	case riffDate:
+		return tag.Date
+	case riffTrack:
+		return tag.TrackNumber
 	case riffTitle:
 		return tag.Title
 	case riffArtist:

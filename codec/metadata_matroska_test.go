@@ -25,13 +25,17 @@ func TestMatroskaMetadataSelectedTrackAndLazyArtwork(t *testing.T) {
 	alternate := matroskaMetadataTestTag(30, 72,
 		matroskaMetadataTestText("TITLE", "Playable track"),
 		matroskaMetadataTestText("ARTIST", "First"),
+		matroskaMetadataTestText("PART_NUMBER", "7"),
+		matroskaMetadataTestText("GENRE", "Jazz"),
+		matroskaMetadataTestText("DATE_RELEASED", "2020"),
 		matroskaMetadataTestText("ARTIST", "Second"),
 		matroskaMetadataTestText("PRODUCER", "",
 			matroskaPacketTestElement(matroskaTagLanguage, []byte("eng")),
 			matroskaPacketTestElement(matroskaTagLanguageBCP47, []byte("en-GB")),
 			matroskaMetadataTestText("SORT_WITH", "Example")),
 	)
-	tags := matroskaPacketTestElement(matroskaTags, bytes.Join([][]byte{album, primary, alternate}, nil))
+	disc := matroskaMetadataTestTag(40, 0, matroskaMetadataTestText("PART_NUMBER", "2"))
+	tags := matroskaPacketTestElement(matroskaTags, bytes.Join([][]byte{album, disc, primary, alternate}, nil))
 	var picture bytes.Buffer
 	if err := png.Encode(&picture, image.NewRGBA(image.Rect(0, 0, 2, 2))); err != nil {
 		t.Fatal(err)
@@ -83,6 +87,10 @@ func TestMatroskaMetadataSelectedTrackAndLazyArtwork(t *testing.T) {
 	meta = d.Metadata()
 	if meta.Title() != "Playable track" || !slices.Equal(meta.Artists(), []string{"First", "Second"}) {
 		t.Fatalf("playback metadata after falling back = %+v", meta.SourceTags())
+	}
+	if !slices.Equal(meta.Genres(), []string{"Jazz"}) || meta.Date() != "2020" ||
+		meta.TrackNumber() != "7" || meta.DiscNumber() != "2" {
+		t.Fatalf("release metadata = %+v", meta.SourceTags())
 	}
 	native := meta.SourceTags()
 	if !slices.ContainsFunc(native, func(field SourceTag) bool {

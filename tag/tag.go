@@ -19,4 +19,12 @@ const (
 	NowPlaying
 	// Station identifies the station or service carrying a stream.
 	Station
+	// Genres identifies musical styles listed for the recording.
+	Genres
+	// Date identifies the release or recording date as supplied by the source.
+	Date
+	// TrackNumber identifies the positive decimal position within a disc or release.
+	TrackNumber
+	// DiscNumber identifies the positive decimal position within a multi-disc release.
+	DiscNumber
 )

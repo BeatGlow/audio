@@ -1,4 +1,3 @@
-// Package codec opens native audio decoders and defines their PCM contract.
 package codec
 
 import (

@@ -26,8 +26,11 @@ func TestReadMetadataKeepsNativeFieldsAndLazyArtworkOnOpenMP3(t *testing.T) {
 	data := frame("TIT2", []byte("\x03Recording"))
 	data = append(data, frame("TPE1", []byte("\x03Lead\x00Guest"))...)
 	data = append(data, frame("TXXX", []byte("\x03Custom field\x00"))...)
+	for _, field := range [][2]string{{"TCON", "(17)Folk"}, {"TDRC", "2024-02"}, {"TRCK", "03/12"}, {"TPOS", "2/3"}} {
+		data = append(data, frame(field[0], append([]byte{3}, field[1]...))...)
+	}
 	data = append(data, frame("APIC", append([]byte("\x03image/jpeg\x00\x03Original\x00"), image...))...)
-	tag := []byte{'I', 'D', '3', 4, 0, 0, 0, 0, 0, byte(len(data))}
+	tag := []byte{'I', 'D', '3', 4, 0, 0, 0, 0, byte(len(data) >> 7), byte(len(data) & 0x7f)}
 	tag = append(append(tag, data...), audio...)
 	file := bytes.NewReader(tag)
 	if _, err := file.Seek(5, io.SeekStart); err != nil {
@@ -49,9 +52,13 @@ func TestReadMetadataKeepsNativeFieldsAndLazyArtworkOnOpenMP3(t *testing.T) {
 	if got := metadata.Artists(); !slices.Equal(got, []string{"Lead", "Guest"}) {
 		t.Errorf("artists = %v", got)
 	}
-	if raw := metadata.SourceTags(); len(raw) != 3 || raw[2].Qualifier != "Custom field" ||
+	if raw := metadata.SourceTags(); len(raw) != 7 || raw[2].Qualifier != "Custom field" ||
 		!slices.Equal(raw[2].Values, []string{""}) {
 		t.Errorf("source tags = %+v", raw)
+	}
+	if !slices.Equal(metadata.Genres(), []string{"Rock", "Folk"}) || metadata.Date() != "2024-02" ||
+		metadata.TrackNumber() != "3" || metadata.DiscNumber() != "2" || metadata.SourceTags()[5].Values[0] != "03/12" {
+		t.Fatalf("release metadata = %+v", metadata.SourceTags())
 	}
 	artwork := metadata.Artwork()
 	if len(artwork) != 1 || artwork[0].Role != codec.ArtworkFront {
@@ -94,13 +101,13 @@ func TestReadMetadataPreservesRepeatedFLACArtistsAndOriginalNames(t *testing.T) 
 	writeString := func(buffer []byte, value string) []byte {
 		return append(binary.LittleEndian.AppendUint32(buffer, uint32(len(value))), value...)
 	}
-	values := []string{"TITLE=Live", "artist=One", "ARTIST=Two", "AlbumArtist=Ensemble", "CUSTOM=Native value"}
+	values := []string{"TITLE=Live", "artist=One", "ARTIST=Two", "AlbumArtist=Ensemble", "CUSTOM=Native value", "genre=Jazz", "GENRE=Fusion", "DATE=2023", "TRACKNUMBER=0", "tracknumber=07/14", "DISCNUMBER=2"}
 	comments := binary.LittleEndian.AppendUint32(writeString(nil, "fixture"), uint32(len(values)))
 	for _, value := range values {
 		comments = writeString(comments, value)
 	}
 	data := append([]byte("fLaC\x00\x00\x00\x22"), make([]byte, 34)...)
-	data = append(data, 0x84, 0, 0, byte(len(comments)))
+	data = append(data, 0x84, 0, byte(len(comments)>>8), byte(len(comments)))
 	data = append(data, comments...)
 	metadata, err := codec.ReadMetadata(t.Context(), bytes.NewReader(data), int64(len(data)))
 	if err != nil {
@@ -111,6 +118,10 @@ func TestReadMetadataPreservesRepeatedFLACArtistsAndOriginalNames(t *testing.T) 
 		!slices.Equal(metadata.Values(tag.Artists), []string{"One", "Two"}) ||
 		!slices.Equal(metadata.AlbumArtists(), []string{"Ensemble"}) {
 		t.Fatalf("metadata does not preserve the title and artist credits: %+v", metadata.SourceTags())
+	}
+	if !slices.Equal(metadata.Values(tag.Genres), []string{"Jazz", "Fusion"}) || metadata.First(tag.Date) != "2023" ||
+		metadata.First(tag.TrackNumber) != "7" || metadata.First(tag.DiscNumber) != "2" {
+		t.Fatalf("release metadata = %+v", metadata.SourceTags())
 	}
 	if tags := metadata.SourceTags(); len(tags) != len(values) || tags[1].Name != "artist" ||
 		!slices.Equal(tags[4].Values, []string{"Native value"}) {

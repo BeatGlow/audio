@@ -27,6 +27,10 @@ const (
 	vorbisArtist      vorbisField = "ARTIST"
 	vorbisAlbum       vorbisField = "ALBUM"
 	vorbisAlbumArtist vorbisField = "ALBUMARTIST"
+	vorbisGenre       vorbisField = "GENRE"
+	vorbisDate        vorbisField = "DATE"
+	vorbisTrackNumber vorbisField = "TRACKNUMBER"
+	vorbisDiscNumber  vorbisField = "DISCNUMBER"
 )
 
 const vorbisNamespace = "vorbis"
@@ -127,6 +131,14 @@ func readComments(block *io.SectionReader, result *tagdata.Result) error {
 
 func vorbisKey(name string) tag.Key {
 	switch vorbisField(strings.ToUpper(name)) {
+	case vorbisGenre:
+		return tag.Genres
+	case vorbisDate:
+		return tag.Date
+	case vorbisTrackNumber:
+		return tag.TrackNumber
+	case vorbisDiscNumber:
+		return tag.DiscNumber
 	case vorbisTitle:
 		return tag.Title
 	case vorbisArtist:
