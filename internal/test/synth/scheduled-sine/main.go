@@ -9,7 +9,7 @@ import (
 	"os/signal"
 
 	"github.com/BeatGlow/audio"
-	"github.com/BeatGlow/audio/internal/test/synth/internal/demoplay"
+	"github.com/BeatGlow/audio/internal/test/internal/demoplay"
 	"github.com/BeatGlow/audio/synth"
 )
 

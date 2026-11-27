@@ -35,6 +35,8 @@ I/O. For plain sources and sinks, the caller must unblock any pending I/O.
   frequency and any envelopes or loops when loading it.
 - `synth.NewSequencer` plays overlapping tracks of notes and rests for a
   fixed duration. Give the score enough time for any release tails.
+- `tracker.NewReplayPlayer` plays a tick-based replay with scheduled synth
+  voices, tempo changes, and order and row transitions.
 - `codec.OpenBlocks` pulls native decoder blocks. `pcm.SourceFromDecoder` bridges
   them to a typed source at the decoded rate and channel layout.
 - `driver.OpenPlayback` opens a float32 sink on the default output using

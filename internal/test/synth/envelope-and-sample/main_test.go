@@ -5,8 +5,8 @@ import (
 	"math"
 	"testing"
 
-	"github.com/BeatGlow/audio/internal/test/synth/internal/demoplay"
-	"github.com/BeatGlow/audio/internal/test/synth/internal/demoqa"
+	"github.com/BeatGlow/audio/internal/test/internal/demoplay"
+	"github.com/BeatGlow/audio/internal/test/internal/demoqa"
 )
 
 func TestWAVDemoPlaysFrereJacquesWithBothKickSounds(t *testing.T) {
