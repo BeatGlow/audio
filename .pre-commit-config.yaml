@@ -1,46 +1,42 @@
 repos:
-  - repo: local
+  - repo: https://github.com/TekWizely/pre-commit-golang
+    rev: v1.0.0-rc.4
     hooks:
-      - id: goimports
+      - id: go-imports
         name: Check Go import grouping and formatting
-        entry: sh scripts/check-goimports.sh
-        language: system
-        types: [go]
-      - id: golangci-lint
+        args: [--hook:env:CGO_ENABLED=0, --hook:env:GOTOOLCHAIN=local, -local, github.com/BeatGlow/audio]
+      - id: go-vet-repo-mod
+        name: Vet Go packages with CGO disabled
+        files: '\.(go|s)$|^go\.(mod|sum)$'
+        args: [--hook:env:CGO_ENABLED=0, --hook:env:GOTOOLCHAIN=local, -mod=readonly]
+      - id: go-test-repo-mod
+        name: Test Go packages with CGO disabled
+        files: '\.(go|s)$|^go\.(mod|sum)$|^testdata/'
+        args: [--hook:env:CGO_ENABLED=0, --hook:env:GOTOOLCHAIN=local, -mod=readonly, -count=1]
+  - repo: https://github.com/golangci/golangci-lint
+    rev: v2.15.0
+    hooks:
+      - id: golangci-lint-full
         name: Strict Go lint with CGO disabled
         entry: env CGO_ENABLED=0 GOTOOLCHAIN=local golangci-lint run
-        language: system
-        pass_filenames: false
+        types: [file]
         files: '\.(go|s)$|^go\.(mod|sum)$|^\.golangci\.yaml$'
-      - id: go-vet
-        name: Vet Go packages with CGO disabled
-        entry: env CGO_ENABLED=0 GOTOOLCHAIN=local go vet -mod=readonly ./...
-        language: system
-        pass_filenames: false
-        files: '\.(go|s)$|^go\.(mod|sum)$'
-      - id: go-test
-        name: Test Go packages with CGO disabled
-        entry: env CGO_ENABLED=0 GOTOOLCHAIN=local go test -mod=readonly -count=1 ./...
-        language: system
-        pass_filenames: false
-        files: '\.(go|s)$|^go\.(mod|sum)$|^testdata/'
+  - repo: local
+    hooks:
       - id: go-race
         name: Race or concurrency checks with CGO disabled
         entry: env CGO_ENABLED=0 GOTOOLCHAIN=local sh scripts/check-go-race.sh
         language: system
         pass_filenames: false
         files: '\.(go|s)$|^go\.(mod|sum)$'
+  - repo: https://github.com/igorshubovych/markdownlint-cli
+    rev: v0.50.1
+    hooks:
       - id: markdownlint
-        name: Lint Markdown
-        entry: markdownlint
-        language: node
         language_version: 24.12.0
-        additional_dependencies: [markdownlint-cli@0.50.1]
-        types: [markdown]
         exclude: '(^|/)(LICENSE|NOTICE)\.md$'
+  - repo: https://github.com/adrienverge/yamllint
+    rev: v1.38.0
+    hooks:
       - id: yamllint
-        name: Lint YAML
-        entry: yamllint --strict
-        language: python
-        additional_dependencies: [yamllint==1.38.0]
-        types: [yaml]
+        args: [--strict]
