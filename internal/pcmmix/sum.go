@@ -4,13 +4,11 @@ package pcmmix
 import (
 	"math"
 
-	"golang.org/x/exp/constraints"
-
 	"github.com/BeatGlow/audio/internal/pcmformat"
 )
 
 // Sum holds one reusable mix block in the negotiated encoding.
-type Sum[T constraints.Integer | constraints.Float] struct {
+type Sum[T pcmformat.Sample] struct {
 	frames                       int
 	floats                       []float64
 	ints                         []int64
@@ -18,7 +16,7 @@ type Sum[T constraints.Integer | constraints.Float] struct {
 }
 
 // New allocates accumulation space for a validated PCM format and block size.
-func New[T constraints.Integer | constraints.Float](format pcmformat.Format, frames int) Sum[T] {
+func New[T pcmformat.Sample](format pcmformat.Format, frames int) Sum[T] {
 	s := Sum[T]{frames: frames}
 	size := len(format.Layout) * frames
 	if format.Encoding.Kind == pcmformat.FloatPCM {
