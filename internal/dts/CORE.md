@@ -1,0 +1,70 @@
+# DTS Core scalar reconstruction
+
+The DTS Core reader uses [ETSI TS 102 114 V1.6.1 (2019-08)](https://www.etsi.org/deliver/etsi_ts/102100_102199/102114/01.06.01_60/ts_102114v010601p.pdf).
+Tables 5-1 and 5-21 describe the headers, Table 5-28 describes the subframe
+fields, and Table 5-29 describes the audio data arrays. The synthesis
+filterbank follows §C.3.6. Its floating output uses a gain of
+√2 / 65,536 to match the scale of the reference PCM.
+
+The scalar decoder supports normal Core packets with up to five primary
+channels and optional 64× LFE interpolation. It uses non-perfect
+reconstruction, linear allocation, seven-bit scale indices, zero transient
+mode and signed scalar quanta (NFE). The decoder labels channels using the
+primary audio modes in Table 5-4 and keeps separate synthesis history for
+each channel across packets. It returns normalized Float32 PCM.
+High-frequency VQ, ADPCM, channel and frequency extensions, sum/difference
+coding and 128× LFE interpolation remain unsupported.
+Core-dependent XLL needs exact integer Core reconstruction and remains
+unsupported.
+
+The numerical arrays in core_tables.go were transcribed from the published
+rows of the ETSI document. The document SHA-256 is
+`29f9e50575e48bfe55222c5f004088af379bc9a6c65274ed975a81dca10647ba`.
+The Q22 lossy quantization steps use §D.2.1. The 125 valid §D.1.2 seven-bit
+scale values packed as little-endian uint32 have SHA-256
+`1c0c8b8d4e7adffbebd79354747e8937db6ecb8e6b2df141724eb2d284b88e4b`.
+The 512 §D.8 non-perfect FIR taps packed as little-endian binary64 have
+SHA-256 `55be899abd44800adde521095808e861a2f1b1aa95a73b27b0b8213a1cbd92b1`.
+The 512 §D.8 64× LFE FIR taps packed as little-endian binary64 have
+SHA-256 `9331e9897d84f2dce4a7f46b36af954e86644784ea558f01f5ba272ae3843513`.
+Annex C.3.7 defines the phase and history lookup. The signed LFE samples
+and scale index come from Table 5-29. The LFE gain combines the table's
+`0.035` quantizer step and the conversion from signed 24-bit units to
+normalized Float32 PCM.
+Annex D.10 does not include the numerical values for the two omitted
+codebooks. FFmpeg is an external fixture generator and validation tool.
+
+## Synthetic reference
+
+The mono and stereo fixtures and references contain six frames of 512 samples. The mono
+fixture has a 300 Hz tone at 48 kHz and 1,536 kb/s. The stereo fixture
+has distinct left and right tones at 440 Hz and 930 Hz, respectively,
+at 24 kHz and 768 kb/s. The PCM references contain little-endian
+binary32 samples in channel-interleaved order. FFmpeg 9.0.2 generated
+these files with the following commands.
+
+```sh
+ffmpeg -f lavfi -i 'aevalsrc=0.15*sin(2*PI*300*t):s=48000:c=mono' -frames:a 6 -c:a dca -strict -2 -b:a 1536000 -f dts core-mono-nfe.dts
+ffmpeg -i core-mono-nfe.dts -c:a pcm_f32le -f f32le core-mono-nfe.f32le
+ffmpeg -f lavfi -i 'aevalsrc=0.15*sin(2*PI*440*t)|0.15*sin(2*PI*930*t):s=24000:c=stereo' -frames:a 6 -c:a dca -strict -2 -b:a 768000 -f dts core-stereo-nfe.dts
+ffmpeg -i core-stereo-nfe.dts -c:a pcm_f32le -f f32le core-stereo-nfe.f32le
+```
+
+The 5.1 fixture contains the first three 512-sample frames of a 24 kHz,
+1,536 kb/s encode. Its channel frequencies in PCM order are 300, 500,
+700, 90, 1,100 and 1,300 Hz. Every primary band uses scalar quantization,
+and the LFE channel uses 64× interpolation.
+
+```sh
+ffmpeg -f lavfi -i 'aevalsrc=0.15*sin(2*PI*300*t)|0.15*sin(2*PI*500*t)|0.15*sin(2*PI*700*t)|0.15*sin(2*PI*90*t)|0.15*sin(2*PI*1100*t)|0.15*sin(2*PI*1300*t):s=24000:c=5.1(side)' -frames:a 3 -c:a dca -strict -2 -b:a 1536000 -f dts surround.dts
+dd if=surround.dts of=core-surround-nfe.dts bs=4096 count=3
+ffmpeg -i core-surround-nfe.dts -c:a pcm_f32le -f f32le core-surround-nfe.f32le
+```
+
+The waveform fixture remuxes the 5.1 DTS Core stream without re-encoding.
+
+```sh
+ffmpeg -nostdin -v error -fflags +bitexact -f dts \
+  -i internal/dts/testdata/core-surround-nfe.dts \
+  -c:a copy -fflags +bitexact testdata/matroska-dts-core-51.mka
+```
