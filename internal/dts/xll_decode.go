@@ -304,9 +304,10 @@ func (b *losslessBand) restorePairs(planes [][]int32) error {
 }
 
 type xllCodingParameter struct {
-	rice  bool
-	first int
-	rest  int
+	rice          bool
+	first         int
+	rest          int
+	isolatedWidth int
 }
 
 type xllSegmentCoding struct {
@@ -327,11 +328,11 @@ func (s *xllSegmentCoding) unpack(segment []byte, width, offset, count int, band
 			paramCount = 1
 		}
 		for index := range paramCount {
-			rice := r.flag()
-			if rice && !s.common && r.flag() {
-				return fmt.Errorf("%w: hybrid XLL Rice coding", ErrUnsupported)
+			p := xllCodingParameter{rice: r.flag()}
+			if p.rice && !s.common && r.flag() {
+				p.isolatedWidth = int(r.read(width)) + 1
 			}
-			s.parameters[index] = xllCodingParameter{rice: rice}
+			s.parameters[index] = p
 		}
 		for index := range paramCount {
 			p := &s.parameters[index]
@@ -361,7 +362,11 @@ func (s *xllSegmentCoding) unpack(segment []byte, width, offset, count int, band
 		p := s.parameters[index]
 		destination := plane[offset : offset+count]
 		readXLLResiduals(&r, destination[:warmup], p.first, p.rice)
-		readXLLResiduals(&r, destination[warmup:], p.rest, p.rice)
+		if p.isolatedWidth == 0 {
+			readXLLResiduals(&r, destination[warmup:], p.rest, p.rice)
+		} else if err := readXLLHybridResiduals(&r, destination[warmup:], bits.Len(uint(count-1)), p); err != nil {
+			return err
+		}
 		if r.err != nil {
 			return fmt.Errorf("%w: incomplete XLL residuals: %w", ErrInvalid, r.err)
 		}
@@ -379,6 +384,32 @@ func xllEntropyWidth(r *bitReader, bits int, rice bool) int {
 		width++
 	}
 	return width
+}
+
+// Section 8.5.2.3 lists isolated positions relative to the end of the
+// predictor warm-up. Reuse the residual buffer to mark them before decoding.
+func readXLLHybridResiduals(r *bitReader, dst []int32, locationBits int, p xllCodingParameter) error {
+	clear(dst)
+	for range r.read(locationBits) {
+		position := int(r.read(locationBits))
+		if r.err != nil {
+			return fmt.Errorf("%w: incomplete XLL hybrid Rice positions: %w", ErrInvalid, r.err)
+		}
+		if position >= len(dst) || dst[position] != 0 {
+			return fmt.Errorf("%w: invalid XLL hybrid Rice position %d", ErrInvalid, position)
+		}
+		dst[position] = 1
+	}
+	start := 0
+	for i, marker := range dst {
+		if marker != 0 {
+			readXLLResiduals(r, dst[start:i], p.rest, true)
+			dst[i] = signedResidual(r.read(p.isolatedWidth))
+			start = i + 1
+		}
+	}
+	readXLLResiduals(r, dst[start:], p.rest, true)
+	return nil
 }
 
 func readXLLResiduals(r *bitReader, dst []int32, width int, rice bool) {

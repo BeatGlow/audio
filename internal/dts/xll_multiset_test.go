@@ -1,12 +1,63 @@
 package dts_test
 
 import (
+	"errors"
 	"math/bits"
+	"slices"
 	"testing"
 
 	"github.com/BeatGlow/audio/internal/dts"
 	"github.com/BeatGlow/audio/internal/pcmformat"
 )
+
+func TestHybridXLLRestoresIsolatedPeaks(t *testing.T) {
+	var pcm [6][]int32
+	for ch := range pcm {
+		pcm[ch] = make([]int32, 512)
+		for i := range pcm[ch] {
+			pcm[ch][i] = int32(i * (ch + 1))
+		}
+	}
+	for seg := range 4 {
+		start := seg * 128
+		pcm[2][start+3] += 207
+		pcm[2][start+100] -= 173
+	}
+	for _, tc := range []struct {
+		name      string
+		locations []int
+		invalid   bool
+	}{
+		{"isolated positive and negative residuals", []int{3, 4, 100, 101}, false},
+		{"duplicate location", []int{3, 3, 100, 101}, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			set := xllLinearSet{mask: 0x3f, channels: []int{2, 0, 1, 4, 5, 3}, bits: 24, storage: 24, entropy: 13, hybridLocations: tc.locations}
+			packet := xllLinearVector(pcm, []xllLinearSet{set}, 0)
+			decoder, err := dts.NewDecoder(packet)
+			if err != nil {
+				t.Fatal(err)
+			}
+			block, err := decoder.Decode(packet)
+			if tc.invalid {
+				if !errors.Is(err, dts.ErrInvalid) || block.Frames() != 0 {
+					t.Fatalf("duplicate position returned %d frames and %v, want ErrInvalid", block.Frames(), err)
+				}
+				return
+			}
+			if err != nil || block.Frames() != len(pcm[0]) || len(block.Int32) != len(pcm) {
+				t.Fatalf("decoded %d frames in %d planes, %v", block.Frames(), len(block.Int32), err)
+			}
+			for ch, plane := range block.Int32 {
+				for i, got := range plane {
+					if want := pcm[ch][i]; got != want {
+						t.Fatalf("channel %d sample %d = %d, want %d", ch, i, got, want)
+					}
+				}
+			}
+		})
+	}
+}
 
 func TestIndependentXLLSetsReconstructEverySpeakerAtAssetPrecision(t *testing.T) {
 	for _, tc := range []struct {
@@ -146,6 +197,7 @@ type xllLinearSet struct {
 	channels                     []int
 	common                       bool
 	permutation                  []int
+	hybridLocations              []int
 	pairwise                     []int
 	lsbs                         []xllVectorLSB
 	badExtent                    bool
@@ -243,14 +295,25 @@ func (set xllLinearSet) segment(pcm [6][]int32, seg int, reuse bool) []byte {
 		} else {
 			data.put(1, 0)
 		}
-		data.put(parameters, 0) // Linear code in each parameter set.
+		for i := range parameters {
+			if i == 0 && set.hybridLocations != nil {
+				data.put(2, 3) // Rice and hybrid flags.
+				data.put(5, 8) // Nine bits for isolated signed codes.
+			} else {
+				data.put(1, 0) // Linear code.
+			}
+		}
 		for i := range parameters {
 			// Table 8-4 specifies five ABIT bits for multi-set 16- or
 			// 24-bit storage. No adaptive predictor warm-up is needed.
 			if seg == 0 {
 				data.put(5, 0)
 			}
-			data.put(5, set.entropy+i-1)
+			if i == 0 && set.hybridLocations != nil {
+				data.put(5, 0) // k=0, so the regular code has no binary remainder.
+			} else {
+				data.put(5, set.entropy+i-1)
+			}
 		}
 	}
 	for i, ch := range set.channels {
@@ -260,6 +323,13 @@ func (set xllLinearSet) segment(pcm [6][]int32, seg int, reuse bool) []byte {
 		width := set.entropy
 		if !set.common {
 			width += i
+		}
+		hybrid := i == 0 && set.hybridLocations != nil
+		if hybrid {
+			data.put(7, len(set.hybridLocations))
+			for _, position := range set.hybridLocations {
+				data.put(7, position)
+			}
 		}
 		for n := seg * 128; n < (seg+1)*128; n++ {
 			value := pcm[ch][n]
@@ -273,7 +343,16 @@ func (set xllLinearSet) segment(pcm [6][]int32, seg int, reuse bool) []byte {
 			if value < 0 {
 				code = -code - 1
 			}
-			data.put(width, code)
+			if !hybrid {
+				data.put(width, code)
+			} else if slices.Contains(set.hybridLocations, n-seg*128) {
+				data.put(9, code)
+			} else {
+				for range code {
+					data.put(1, 0)
+				}
+				data.put(1, 1)
+			}
 		}
 	}
 	var tail xllVectorBits
