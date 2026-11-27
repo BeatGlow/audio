@@ -39,7 +39,7 @@ func makeCoreModulationGain() (gain [2][16]float64) {
 	return gain
 }
 
-func (q *coreQMF) synthesize(subbands *[coreSubbands]float64, dst []float32) {
+func (q *coreQMF) synthesize(subbands *[coreSubbands]float64, dst []float32, fir *[512]float64) {
 	current := &q.history[q.current]
 	for k := range 16 {
 		a := 0.0
@@ -64,8 +64,8 @@ func (q *coreQMF) synthesize(subbands *[coreSubbands]float64, dst []float32) {
 			block := &q.history[(q.current+2*pair)%len(q.history)]
 			a, b := block[i], block[31-i]
 			tap := 64*pair + i
-			sample += (a - b) * coreNonPerfectFIR[tap]
-			pending -= (a + b) * coreNonPerfectFIR[tap+32]
+			sample += (a - b) * fir[tap]
+			pending -= (a + b) * fir[tap+32]
 		}
 		dst[i] = float32(sample * pcmGain)
 		q.pending[i] = pending

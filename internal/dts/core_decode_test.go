@@ -16,6 +16,9 @@ func TestDTSCoreScalarPCMMatchesReferenceAcrossPackets(t *testing.T) {
 	t.Run("mono", func(t *testing.T) {
 		checkDTSCoreScalarReference(t, "core-mono-nfe", 48000, 512, 3072, pcmformat.ChannelLayout{pcmformat.Mono})
 	})
+	t.Run("perfect reconstruction filter", func(t *testing.T) {
+		checkDTSCoreScalarReference(t, "core-perfect-fir", 48000, 512, 3072, pcmformat.ChannelLayout{pcmformat.Mono})
+	})
 	t.Run("stereo", func(t *testing.T) {
 		checkDTSCoreScalarReference(t, "core-stereo-nfe", 24000, 512, 3072, pcmformat.ChannelLayout{pcmformat.FrontLeft, pcmformat.FrontRight})
 	})

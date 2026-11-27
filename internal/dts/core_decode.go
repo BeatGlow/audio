@@ -24,6 +24,7 @@ type coreDecoder struct {
 type coreCoding struct {
 	subframes      int
 	syncEveryBlock bool
+	perfect        bool
 	timestamp      bool
 	auxiliary      bool
 	channels       int
@@ -91,7 +92,7 @@ func readCoreCoding(f Frame) (bitReader, coreCoding, error) {
 	if fixed {
 		return r, coreCoding{}, fmt.Errorf("%w: nonzero Core fixed bit", ErrInvalid)
 	}
-	if !normal || mode >= uint32(len(corePrimaryOrder)) || mode == 3 || rate == 31 || drc || extension || perfect || version > 7 || sum != 0 || crc {
+	if !normal || mode >= uint32(len(corePrimaryOrder)) || mode == 3 || rate == 31 || drc || extension || version > 7 || sum != 0 || crc {
 		return r, coreCoding{}, fmt.Errorf("%w: unsupported DTS Core frame profile", ErrUnsupported)
 	}
 	if lfe != 0 && lfe != 2 {
@@ -100,6 +101,7 @@ func readCoreCoding(f Frame) (bitReader, coreCoding, error) {
 	coding := coreCoding{
 		subframes:      int(r.read(4)) + 1,
 		syncEveryBlock: syncEveryBlock,
+		perfect:        perfect,
 		timestamp:      timestamp,
 		auxiliary:      aux,
 		channels:       int(r.read(3)) + 1,
@@ -415,11 +417,15 @@ func (d *coreDecoder) decode(f Frame) (codecpcm.Block, error) {
 	size := channels * f.Samples
 	d.samples = slices.Grow(d.samples[:0], size)[:size]
 	planes := codecpcm.Planes(d.planes[:channels], d.samples, f.Samples, f.Samples)
+	fir := &coreNonPerfectFIR
+	if coding.perfect {
+		fir = &corePerfectFIR
+	}
 	for ch, index := range coding.planes[:coding.channels] {
 		plane := planes[index]
 		for i := range f.Samples / coreSubbands {
 			offset := i * coreSubbands
-			d.qmf[ch].synthesize(&scalars.primary[ch][i], plane[offset:offset+coreSubbands])
+			d.qmf[ch].synthesize(&scalars.primary[ch][i], plane[offset:offset+coreSubbands], fir)
 		}
 	}
 	if coding.lfe {

@@ -7,8 +7,8 @@ filterbank follows §C.3.6. Its floating output uses a gain of
 √2 / 65,536 to match the scale of the reference PCM.
 
 The scalar decoder supports normal Core packets with up to five primary
-channels and optional 64× LFE interpolation. It uses non-perfect
-reconstruction, linear or Huffman allocation, linear or differential scale indices,
+channels and optional 64× LFE interpolation. It uses either reconstruction
+filter, linear or Huffman allocation, linear or differential scale indices,
 transient scale changes, Huffman-coded quanta, block-coded quanta and signed
 scalar quanta (NFE).
 The decoder labels channels using the
@@ -32,6 +32,12 @@ scale values packed as little-endian uint32 have SHA-256
 `1c0c8b8d4e7adffbebd79354747e8937db6ecb8e6b2df141724eb2d284b88e4b`.
 The 512 §D.8 non-perfect FIR taps packed as little-endian binary64 have
 SHA-256 `55be899abd44800adde521095808e861a2f1b1aa95a73b27b0b8213a1cbd92b1`.
+The perfect-reconstruction path uses the 512 taps in
+[ETSI V1.2.1 §D.8.1](https://www.etsi.org/deliver/etsi_ts/102100_102199/102114/01.02.01_60/ts_102114v010201p.pdf),
+which match the independent Core PCM reference. The 2019 edition prints
+different perfect-reconstruction coefficients. The 2002 taps packed
+as little-endian binary64 have SHA-256
+`252284f8b1b101f5c92a617ef3bfde2716cde9bbd7a9a9f7d2b728f250fa4cff`.
 The 512 §D.8 64× LFE FIR taps packed as little-endian binary64 have
 SHA-256 `9331e9897d84f2dce4a7f46b36af954e86644784ea558f01f5ba272ae3843513`.
 Annex C.3.7 defines the phase and history lookup. The signed LFE samples
@@ -56,6 +62,9 @@ ffmpeg -i core-mono-nfe.dts -c:a pcm_f32le -f f32le core-mono-nfe.f32le
 ffmpeg -f lavfi -i 'aevalsrc=0.15*sin(2*PI*440*t)|0.15*sin(2*PI*930*t):s=24000:c=stereo' -frames:a 6 -c:a dca -strict -2 -b:a 768000 -f dts core-stereo-nfe.dts
 ffmpeg -i core-stereo-nfe.dts -c:a pcm_f32le -f f32le core-stereo-nfe.f32le
 ```
+
+The perfect-reconstruction fixture sets FILTS on the six mono packets
+and decodes the resulting stream with the same FFmpeg command.
 
 The 5.1 fixture contains the first three 512-sample frames of a 24 kHz,
 1,536 kb/s encode. Its channel frequencies in PCM order are 300, 500,
