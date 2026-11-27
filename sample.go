@@ -5,12 +5,12 @@ import (
 	"math"
 	"reflect"
 
-	"golang.org/x/exp/constraints"
+	"github.com/BeatGlow/audio/internal/pcmformat"
 )
 
-// Sample is an audio sample, it can be any of the native Go numeric types.
+// Sample permits Go integer and floating-point types and their named forms.
 type Sample interface {
-	constraints.Integer | constraints.Float
+	pcmformat.Sample
 }
 
 // Samples represents a mono audio buffer, or a single channel.

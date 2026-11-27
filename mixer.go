@@ -7,6 +7,8 @@ import (
 	"io"
 	"math"
 	"sync/atomic"
+
+	"github.com/BeatGlow/audio/internal/pcmmix"
 )
 
 const defaultBlockFrames = 256
@@ -21,11 +23,7 @@ type blockMixer[T Sample] struct {
 	readView  Buffer[T]
 	output    Buffer[T]
 	writeView Buffer[T]
-	floatSum  []float64
-	intSum    []int64
-	midpoint  int64
-	intMin    int64
-	intMax    int64
+	mix       pcmmix.Sum[T]
 	started   atomic.Bool
 }
 
@@ -56,23 +54,13 @@ func NewMixer[T Sample](sink Sink[T], sources ...Source[T]) (Mixer[T], error) {
 	if frames > math.MaxInt/channels {
 		return nil, errors.New("mixer block is too large")
 	}
-	size := frames * channels
 	m := &blockMixer[T]{
 		sources: append([]Source[T](nil), sources...),
 		sink:    sink, format: format.Clone(), frames: frames,
 		input: planarBuffer[T](channels, frames), output: planarBuffer[T](channels, frames),
 		readView: make(Buffer[T], channels), writeView: make(Buffer[T], channels),
 	}
-	if format.Encoding.Kind == FloatPCM {
-		m.floatSum = make([]float64, size)
-	} else {
-		m.intSum = make([]int64, size)
-		half := int64(1) << (format.Encoding.Bits - 1)
-		m.intMin, m.intMax = -half, half-1
-		if format.Encoding.Kind == UnsignedPCM {
-			m.midpoint = half
-		}
-	}
+	m.mix = pcmmix.New[T](format, frames)
 	return m, nil
 }
 
@@ -95,8 +83,7 @@ func (m *blockMixer[T]) Run(ctx context.Context) error {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		clear(m.floatSum)
-		clear(m.intSum)
+		m.mix.Reset()
 		frames := 0
 		active := m.sources[:0]
 		for _, source := range m.sources {
@@ -104,7 +91,7 @@ func (m *blockMixer[T]) Run(ctx context.Context) error {
 			if err != nil && !errors.Is(err, io.EOF) {
 				return err
 			}
-			m.accumulate(n)
+			m.mix.Add(m.input, n)
 			frames = max(frames, n)
 			if err == nil {
 				active = append(active, source)
@@ -112,7 +99,7 @@ func (m *blockMixer[T]) Run(ctx context.Context) error {
 		}
 		clear(m.sources[len(active):])
 		m.sources = active
-		m.render(frames)
+		m.mix.Render(m.output, frames)
 		if err := m.writeBlock(ctx, frames); err != nil {
 			return err
 		}
@@ -148,45 +135,6 @@ func (m *blockMixer[T]) readBlock(ctx context.Context, source Source[T]) (int, e
 		}
 		if n == 0 {
 			return filled, io.ErrNoProgress
-		}
-	}
-}
-
-func (m *blockMixer[T]) accumulate(frames int) {
-	if m.floatSum != nil {
-		for ch, plane := range m.input {
-			sum := m.floatSum[ch*m.frames:][:frames]
-			for i, sample := range plane[:frames] {
-				sum[i] += float64(sample)
-			}
-		}
-		return
-	}
-	for ch, plane := range m.input {
-		sum := m.intSum[ch*m.frames:][:frames]
-		for i, sample := range plane[:frames] {
-			sum[i] += int64(sample) - m.midpoint
-		}
-	}
-}
-
-func (m *blockMixer[T]) render(frames int) {
-	if m.floatSum != nil {
-		for ch, plane := range m.output {
-			sum := m.floatSum[ch*m.frames:][:frames]
-			for i, value := range sum {
-				if math.IsNaN(value) {
-					value = 0
-				}
-				plane[i] = T(max(-1, min(1, value)))
-			}
-		}
-		return
-	}
-	for ch, plane := range m.output {
-		sum := m.intSum[ch*m.frames:][:frames]
-		for i, value := range sum {
-			plane[i] = T(max(m.intMin, min(m.intMax, value)) + m.midpoint)
 		}
 	}
 }

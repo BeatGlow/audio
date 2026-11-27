@@ -8,8 +8,6 @@ import (
 	"strconv"
 	"testing"
 
-	"golang.org/x/exp/constraints"
-
 	"github.com/BeatGlow/audio"
 )
 
@@ -1049,7 +1047,7 @@ func TestSampleBitsPerSample(t *testing.T) {
 	})
 }
 
-func testAlmostEqual[T constraints.Float](a, b T) bool {
+func testAlmostEqual[T ~float32 | ~float64](a, b T) bool {
 	const testE = 1e-6
 	return audio.Abs(a-b) < T(testE)
 }
