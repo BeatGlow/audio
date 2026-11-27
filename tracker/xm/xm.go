@@ -1,0 +1,492 @@
+// Package xm loads FastTracker 2 XM 1.04 modules and replays pitched PCM.
+package xm
+
+import (
+	"errors"
+	"fmt"
+	"io"
+	"math"
+
+	"github.com/BeatGlow/audio"
+	"github.com/BeatGlow/audio/synth"
+	"github.com/BeatGlow/audio/tracker"
+	"github.com/BeatGlow/audio/tracker/internal/module"
+)
+
+// Profile is the name of the supported playback profile.
+const Profile = "XM 1.04 PCM with keymaps and volume envelopes"
+
+const sampleRate = 8363
+
+// Cell retains the XM note, instrument, volume-column and command bytes.
+type Cell struct {
+	Note, Instrument, Volume, Effect, Param uint8
+}
+
+// Pattern stores rows in native channel order.
+type Pattern [][]Cell
+
+// Sample describes a delta-encoded mono slot. Length and loop fields are
+// measured in bytes, as in the XM header. PCM holds decoded source frames.
+type Sample struct {
+	Name                          string
+	Length, LoopStart, LoopLength int64
+	Volume, Type, Pan, Reserved   uint8
+	FineTune, RelativeNote        int8
+	PCM                           audio.Buffer[float64]
+}
+
+// EnvelopePoint is a native tick and level.
+type EnvelopePoint struct {
+	Tick, Value int
+}
+
+// Envelope preserves an instrument's native point list and loop indices.
+type Envelope struct {
+	Points                             []EnvelopePoint
+	Sustain, LoopStart, LoopEnd, Flags uint8
+}
+
+// Instrument contains the note-to-sample map and native playback metadata.
+type Instrument struct {
+	Name                                                 string
+	Type                                                 uint8
+	Keymap                                               [96]uint8
+	Volume, Pan                                          Envelope
+	VibratoType, VibratoSweep, VibratoDepth, VibratoRate uint8
+	Fadeout                                              int
+	Samples                                              []Sample
+}
+
+// Module contains an XM 1.04 song and its native timing and pitch flags.
+type Module struct {
+	Title, Tracker                                string
+	Version, Restart, Channels, Flags, Speed, BPM int
+	Orders                                        []uint8
+	Patterns                                      []Pattern
+	Instruments                                   []Instrument
+}
+
+// Load reads a module of at most 256 MiB.
+func Load(r io.Reader) (*Module, error) {
+	data, err := module.Read(r)
+	if err != nil {
+		return nil, err
+	}
+	return Parse(data)
+}
+
+// Parse validates XM 1.04 patterns, instruments and mono PCM.
+func Parse(data []byte) (*Module, error) {
+	if len(data) > module.MaxFileSize {
+		return nil, errors.New("XM file exceeds 256 MiB")
+	}
+	h, err := module.Span(data, 0, 80)
+	if err != nil {
+		return nil, err
+	}
+	if string(h[:17]) != "Extended Module: " || h[37] != 0x1a || module.U16(h[58:]) != 0x104 {
+		return nil, errors.New("XM requires a FastTracker 2 XM 1.04 header")
+	}
+	headerSize := module.U32(h[60:])
+	orderCount, storedPatterns, instrumentCount := module.U16(h[64:]), module.U16(h[70:]), module.U16(h[72:])
+	m := &Module{
+		Title: module.Name(h[17:37]), Tracker: module.Name(h[38:58]), Version: module.U16(h[58:]),
+		Restart: module.U16(h[66:]), Channels: module.U16(h[68:]), Flags: module.U16(h[74:]),
+		Speed: module.U16(h[76:]), BPM: module.U16(h[78:]),
+	}
+	if orderCount < 1 || orderCount > 256 || storedPatterns > 256 || instrumentCount > 128 ||
+		m.Channels < 1 || m.Channels > 32 || m.Speed < 1 || m.Speed > 31 || m.BPM < 32 || m.BPM > 255 ||
+		headerSize < 20+int64(orderCount) {
+		return nil, errors.New("XM header has invalid counts, size or timing")
+	}
+	songHeader, err := module.Span(data, 60, headerSize)
+	if err != nil {
+		return nil, err
+	}
+	m.Orders = append([]uint8(nil), songHeader[20:20+orderCount]...)
+	patternCount := storedPatterns
+	for _, order := range m.Orders {
+		// FastTracker permits orders referring to unwritten, empty patterns.
+		patternCount = max(patternCount, int(order)+1)
+	}
+	m.Patterns = make([]Pattern, patternCount)
+	offset := int64(60) + headerSize
+	for i := 0; i < storedPatterns; i++ {
+		pattern, next, err := readPattern(data, offset, m.Channels)
+		if err != nil {
+			return nil, fmt.Errorf("XM pattern %d: %w", i, err)
+		}
+		m.Patterns[i], offset = pattern, next
+	}
+	for i := storedPatterns; i < patternCount; i++ {
+		m.Patterns[i] = makePattern(64, m.Channels)
+	}
+	m.Instruments = make([]Instrument, instrumentCount)
+	budget := module.MaxPCMValues
+	for i := range m.Instruments {
+		instrument, next, err := readInstrument(data, offset, &budget)
+		if err != nil {
+			return nil, fmt.Errorf("XM instrument %d: %w", i+1, err)
+		}
+		m.Instruments[i], offset = instrument, next
+	}
+	return m, nil
+}
+
+func makePattern(rows, channels int) Pattern {
+	pattern := make(Pattern, rows)
+	cells := make([]Cell, rows*channels)
+	for row := range pattern {
+		pattern[row] = cells[row*channels : (row+1)*channels : (row+1)*channels]
+	}
+	return pattern
+}
+
+func readPattern(data []byte, offset int64, channels int) (Pattern, int64, error) {
+	header, err := module.Span(data, offset, 9)
+	if err != nil {
+		return nil, 0, err
+	}
+	size, rows, packed := module.U32(header), module.U16(header[5:]), module.U16(header[7:])
+	if size < 9 || header[4] != 0 || rows < 1 || rows > 256 {
+		return nil, 0, errors.New("invalid pattern header")
+	}
+	payload, err := module.Span(data, offset+size, int64(packed))
+	if err != nil {
+		return nil, 0, err
+	}
+	pattern := makePattern(rows, channels)
+	next := offset + size + int64(packed)
+	if packed == 0 {
+		return pattern, next, nil
+	}
+	for row := range pattern {
+		for ch := range pattern[row] {
+			if len(payload) == 0 {
+				return nil, 0, fmt.Errorf("row %d channel %d is missing", row, ch)
+			}
+			mask := uint8(31)
+			if payload[0]&0x80 != 0 {
+				mask = payload[0] & 0x7f
+				payload = payload[1:]
+				if mask&0x60 != 0 {
+					return nil, 0, fmt.Errorf("row %d channel %d has invalid packing bits", row, ch)
+				}
+			}
+			cell := &pattern[row][ch]
+			for i, field := range []*uint8{&cell.Note, &cell.Instrument, &cell.Volume, &cell.Effect, &cell.Param} {
+				if mask&(1<<i) == 0 {
+					continue
+				}
+				if len(payload) == 0 {
+					return nil, 0, fmt.Errorf("row %d channel %d is truncated", row, ch)
+				}
+				*field, payload = payload[0], payload[1:]
+			}
+			if cell.Note > 97 {
+				return nil, 0, fmt.Errorf("row %d channel %d has invalid note %d", row, ch, cell.Note)
+			}
+		}
+	}
+	if len(payload) != 0 {
+		return nil, 0, errors.New("unexpected bytes after the last pattern row")
+	}
+	return pattern, next, nil
+}
+
+func readInstrument(data []byte, offset int64, budget *int64) (Instrument, int64, error) {
+	var inst Instrument
+	prefix, err := module.Span(data, offset, 29)
+	if err != nil {
+		return inst, 0, err
+	}
+	size, count := module.U32(prefix), module.U16(prefix[27:])
+	if size < 29 || count > 32 {
+		return inst, 0, errors.New("invalid instrument header size or sample count")
+	}
+	h, err := module.Span(data, offset, size)
+	if err != nil {
+		return inst, 0, err
+	}
+	inst.Name, inst.Type = module.Name(h[4:26]), h[26]
+	if count == 0 {
+		return inst, offset + size, nil
+	}
+	if size < 241 {
+		return inst, 0, errors.New("truncated instrument envelope header")
+	}
+	sampleSize := module.U32(h[29:])
+	if sampleSize < 40 {
+		return inst, 0, errors.New("sample header is shorter than 40 bytes")
+	}
+	copy(inst.Keymap[:], h[33:129])
+	for key, slot := range inst.Keymap {
+		if int(slot) >= count {
+			return inst, 0, fmt.Errorf("key %d refers to missing sample %d", key+1, slot)
+		}
+	}
+	inst.Volume, err = readEnvelope(h[129:177], h[225], h[227:230], h[233])
+	if err != nil {
+		return inst, 0, fmt.Errorf("volume envelope: %w", err)
+	}
+	inst.Pan, err = readEnvelope(h[177:225], h[226], h[230:233], h[234])
+	if err != nil {
+		return inst, 0, fmt.Errorf("pan envelope: %w", err)
+	}
+	inst.VibratoType, inst.VibratoSweep, inst.VibratoDepth, inst.VibratoRate = h[235], h[236], h[237], h[238]
+	inst.Fadeout = module.U16(h[239:])
+	headers, err := module.Span(data, offset+size, int64(count)*sampleSize)
+	if err != nil {
+		return inst, 0, err
+	}
+	pcmOffset := offset + size + int64(count)*sampleSize
+	inst.Samples = make([]Sample, count)
+	for i := range inst.Samples {
+		sample, err := readSample(headers[int64(i)*sampleSize:][:40], data, pcmOffset, budget)
+		if err != nil {
+			return inst, 0, fmt.Errorf("sample %d: %w", i, err)
+		}
+		inst.Samples[i] = sample
+		pcmOffset += sample.Length
+	}
+	return inst, pcmOffset, nil
+}
+
+func readEnvelope(data []byte, count uint8, indices []byte, flags uint8) (Envelope, error) {
+	e := Envelope{Sustain: indices[0], LoopStart: indices[1], LoopEnd: indices[2], Flags: flags}
+	if count > 12 {
+		return e, errors.New("too many envelope points")
+	}
+	for i := range int(count) {
+		e.Points = append(e.Points, EnvelopePoint{Tick: module.U16(data[4*i:]), Value: module.U16(data[4*i+2:])})
+	}
+	if flags&1 != 0 {
+		if count == 0 || flags&2 != 0 && e.Sustain >= count ||
+			flags&4 != 0 && (e.LoopEnd >= count || e.LoopStart > e.LoopEnd) {
+			return e, errors.New("invalid envelope loop or sustain index")
+		}
+		for i, point := range e.Points {
+			if point.Value > 64 || (i == 0 && point.Tick != 0) || (i > 0 && point.Tick <= e.Points[i-1].Tick) {
+				return e, fmt.Errorf("invalid envelope point %d", i)
+			}
+		}
+	}
+	return e, nil
+}
+
+func readSample(h, data []byte, offset int64, budget *int64) (Sample, error) {
+	s := Sample{
+		Name: module.Name(h[18:]), Length: module.U32(h), LoopStart: module.U32(h[4:]), LoopLength: module.U32(h[8:]),
+		Volume: h[12], FineTune: int8(h[13]), Type: h[14], Pan: h[15], RelativeNote: int8(h[16]), Reserved: h[17],
+	}
+	if s.Volume > 64 || s.Type&^0x13 != 0 || s.Type&3 == 3 || s.Reserved == 0xad {
+		return s, errors.New("invalid or unsupported XM sample encoding")
+	}
+	width := int64(1)
+	if s.Type&0x10 != 0 {
+		width = 2
+	}
+	if s.Length%width != 0 || s.Type&3 != 0 &&
+		(s.LoopStart%width != 0 || s.LoopLength%width != 0 || s.LoopLength == 0 || s.LoopStart+s.LoopLength > s.Length) {
+		return s, errors.New("invalid sample length or loop")
+	}
+	if s.Length == 0 {
+		return s, nil
+	}
+	if err := module.ReservePCM(budget, s.Length/width); err != nil {
+		return s, err
+	}
+	var err error
+	s.PCM, err = module.PCM(data, offset, s.Length/width, 1, int(width), true, true, false)
+	return s, err
+}
+
+func clipLoop(s Sample) *synth.SampleLoop {
+	if s.Type&3 == 0 {
+		return nil
+	}
+	width := int64(1)
+	if s.Type&0x10 != 0 {
+		width = 2
+	}
+	loop := &synth.SampleLoop{StartFrame: s.LoopStart / width, EndFrame: (s.LoopStart + s.LoopLength) / width}
+	if s.Type&3 == 2 {
+		loop.Mode = synth.LoopPingPong
+	}
+	return loop
+}
+
+func pointEnvelope(e Envelope) (synth.Envelope, error) {
+	if e.Flags&1 == 0 {
+		return nil, nil
+	}
+	if len(e.Points) == 0 || e.Flags&2 != 0 && int(e.Sustain) >= len(e.Points) ||
+		e.Flags&4 != 0 && (int(e.LoopEnd) >= len(e.Points) || e.LoopStart > e.LoopEnd) {
+		return nil, errors.New("invalid volume envelope")
+	}
+	curve := synth.PointEnvelope{Points: make([]synth.EnvelopePoint, len(e.Points))}
+	for i, point := range e.Points {
+		curve.Points[i] = synth.EnvelopePoint{Tick: point.Tick, Value: float64(point.Value) / 64}
+	}
+	if e.Flags&2 != 0 {
+		tick := e.Points[e.Sustain].Tick
+		curve.Sustain = &synth.EnvelopeLoop{StartTick: tick, EndTick: tick}
+	}
+	if e.Flags&4 != 0 {
+		curve.Loop = &synth.EnvelopeLoop{StartTick: e.Points[e.LoopStart].Tick, EndTick: e.Points[e.LoopEnd].Tick}
+	}
+	_, err := curve.NewState(sampleRate)
+	return curve, err
+}
+
+type channelState struct {
+	instrument uint8
+	note       uint8
+	volume     uint8
+}
+
+// Replay implements the XM PCM profile.
+type Replay[T audio.Sample] struct {
+	module   *Module
+	channels []channelState
+}
+
+// NewReplay builds a typed bank of samples with their instrument envelopes.
+func NewReplay[T audio.Sample](m *Module) (*Replay[T], tracker.ReplayConfig[T], error) {
+	var config tracker.ReplayConfig[T]
+	if m == nil || len(m.Orders) == 0 || m.Channels < 1 || m.Channels > 32 || m.Speed < 1 || m.BPM < 32 {
+		return nil, config, errors.New("XM replay requires a parsed song with playable orders")
+	}
+	config.Channels, config.VoiceLimit = m.Channels, m.Channels
+	config.InitialTiming = tracker.TickTiming{SecondsPerTick: 2.5 / float64(m.BPM), TicksPerRow: m.Speed}
+	for _, order := range m.Orders {
+		if int(order) >= len(m.Patterns) || len(m.Patterns[order]) == 0 {
+			return nil, config, fmt.Errorf("XM order refers to missing pattern %d", order)
+		}
+		for _, row := range m.Patterns[order] {
+			if len(row) != m.Channels {
+				return nil, config, fmt.Errorf("XM pattern %d has a row with the wrong channel count", order)
+			}
+		}
+		config.OrderRows = append(config.OrderRows, len(m.Patterns[order]))
+	}
+	config.Instruments = make(map[tracker.InstrumentID]synth.Instrument[T])
+	for i, inst := range m.Instruments {
+		envelope, err := pointEnvelope(inst.Volume)
+		if err != nil {
+			return nil, config, fmt.Errorf("XM instrument %d: %w", i+1, err)
+		}
+		for s, sample := range inst.Samples {
+			if sample.PCM.Samples() == 0 {
+				continue
+			}
+			voice, err := module.Instrument[T](sample.PCM, sampleRate, clipLoop(sample), nil, envelope)
+			if err != nil {
+				return nil, config, fmt.Errorf("XM instrument %d sample %d: %w", i+1, s, err)
+			}
+			config.Instruments[instrumentID(uint8(i+1), uint8(s))] = voice
+		}
+	}
+	return &Replay[T]{module: m, channels: make([]channelState, m.Channels)}, config, nil
+}
+
+func instrumentID(inst, slot uint8) tracker.InstrumentID {
+	return tracker.InstrumentID(inst)<<8 | tracker.InstrumentID(slot)
+}
+
+// Reset clears channel state before a pass through the song.
+func (r *Replay[T]) Reset() error {
+	clear(r.channels)
+	return nil
+}
+
+// StepTick applies XM note, volume and timing commands.
+func (r *Replay[T]) StepTick(ctx *tracker.TickContext) error {
+	pos := ctx.Position()
+	if pos.Tick != 0 {
+		return nil
+	}
+	pattern := r.module.Orders[pos.Order]
+	for ch, cell := range r.module.Patterns[pattern][pos.Row] {
+		if err := r.playCell(ctx, ch, cell); err != nil {
+			return fmt.Errorf("XM pattern %d row %d channel %d: %w", pattern, pos.Row, ch, err)
+		}
+	}
+	return nil
+}
+
+func (r *Replay[T]) playCell(ctx *tracker.TickContext, index int, cell Cell) error {
+	state := &r.channels[index]
+	ch := tracker.ChannelID(index)
+	if cell.Instrument != 0 {
+		state.instrument = cell.Instrument
+	}
+	noteOn := cell.Note > 0 && cell.Note <= 96
+	if noteOn {
+		state.note = cell.Note
+	}
+	var sample *Sample
+	var slot uint8
+	if state.note != 0 && state.instrument != 0 && int(state.instrument) <= len(r.module.Instruments) {
+		inst := &r.module.Instruments[state.instrument-1]
+		slot = inst.Keymap[state.note-1]
+		if int(slot) < len(inst.Samples) {
+			sample = &inst.Samples[slot]
+		}
+	}
+	setVolume := cell.Instrument != 0 && sample != nil
+	if setVolume {
+		state.volume = sample.Volume
+	}
+	if cell.Volume != 0 {
+		if cell.Volume < 0x10 || cell.Volume > 0x50 {
+			return fmt.Errorf("unsupported volume-column command %02X", cell.Volume)
+		}
+		state.volume, setVolume = cell.Volume-0x10, true
+	}
+	switch cell.Effect {
+	case 0:
+		if cell.Param != 0 {
+			return fmt.Errorf("unsupported arpeggio %02X", cell.Param)
+		}
+	case 0x0c:
+		state.volume, setVolume = min(cell.Param, 64), true
+	case 0x0f:
+		if cell.Param == 0 {
+			break
+		}
+		if cell.Param < 32 {
+			if err := ctx.SetSpeed(int(cell.Param)); err != nil {
+				return err
+			}
+		} else {
+			if err := ctx.SetTickDuration(2.5 / float64(cell.Param)); err != nil {
+				return err
+			}
+		}
+	default:
+		return fmt.Errorf("unsupported command %02X %02X", cell.Effect, cell.Param)
+	}
+	if cell.Note == 97 {
+		return module.Emit(ctx, ch, synth.ReleaseAt(ctx.Frame()))
+	}
+	gain := float64(state.volume) / 64
+	if noteOn {
+		if sample == nil || sample.PCM.Samples() == 0 {
+			return module.Emit(ctx, ch, synth.CutAt(ctx.Frame()))
+		}
+		note := float64(int(cell.Note)-49+int(sample.RelativeNote)) + float64(sample.FineTune)/128
+		hz := sampleRate * math.Exp2(note/12)
+		if r.module.Flags&1 == 0 {
+			period := math.Round(1712 * math.Exp2(-note/12))
+			hz = sampleRate * 1712 / max(period, 1)
+		}
+		pan := float64(int(sample.Pan)-128) / 128
+		return module.Trigger(ctx, ch, instrumentID(state.instrument, slot), hz, gain, pan)
+	}
+	if setVolume {
+		return module.Emit(ctx, ch, synth.SetGainAt(ctx.Frame(), gain))
+	}
+	return nil
+}
