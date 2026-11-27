@@ -81,7 +81,10 @@ func readMatroskaElement(source io.ReaderAt, offset, limit int64) (matroskaEleme
 	if err != nil && !errors.Is(err, io.EOF) {
 		return matroskaElement{}, err
 	}
-	data := header[:n]
+	return parseMatroskaElement(header[:n], offset, limit)
+}
+
+func parseMatroskaElement(data []byte, offset, limit int64) (matroskaElement, error) {
 	id, idWidth := matroskaVINT(data, false)
 	if idWidth == 0 || idWidth > 4 {
 		return matroskaElement{}, io.ErrUnexpectedEOF

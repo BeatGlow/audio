@@ -12,9 +12,8 @@ type FileBox struct {
 }
 
 // ReadFileBox reads one box header bounded by its parent. It does not read
-// the payload.
-func ReadFileBox(source io.ReaderAt, start, end int64) (FileBox, error) {
-	var prefix [16]byte
+// the payload. The caller can reuse scratch across headers.
+func ReadFileBox(source io.ReaderAt, start, end int64, prefix *[16]byte) (FileBox, error) {
 	if start < 0 || start > end-8 {
 		return FileBox{}, io.ErrUnexpectedEOF
 	}

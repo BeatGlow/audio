@@ -54,10 +54,12 @@ FLAC reads Vorbis comments and picture blocks. WAVE reads RIFF INFO and
 embedded ID3, and AIFF reads native text and embedded ID3. Both chunk-based
 readers can report tags after the audio data. AAC and ALAC share the MP4
 reader for file and selected-track metadata, including iTunes and keyed
-QuickTime tags and embedded covers. Use the shared `audio/tag`
-keys for normalized lookups, or `SourceTags` for the original field names
-and values. `Artwork.Open` reads the original encoded image. Keep the input
-open for any file artwork readers.
+QuickTime tags and embedded covers. Matroska reads file and selected-track
+tags, album-level targets, and embedded image attachments. Use the shared
+`audio/tag` keys for normalized lookups, or `SourceTags` for the original
+field names and values. `Metadata.Artwork` returns image descriptors. Call
+`Artwork.Open` to read the original encoded bytes and keep the input open
+while using those readers.
 
 `codec.OpenBlocksWithMetadata` exposes the same PCM contract with an initial
 `Metadata` snapshot and a bounded `TakeMetadataUpdates` queue. Callers can

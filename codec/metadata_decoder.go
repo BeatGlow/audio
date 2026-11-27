@@ -89,12 +89,18 @@ func openMetadataFile(ctx context.Context, source io.ReadSeeker, start int64) (M
 		reader = &lockedMetadataReaderAt{source: source}
 	}
 	input := io.NewSectionReader(reader, start, end-start)
-	// The file reader reports malformed optional tags. Playback keeps any
-	// fields already collected and leaves PCM validation to the decoder.
-	metadata, _ := ReadMetadata(ctx, input, input.Size())
 	decoder, err := OpenBlocks(ctx, input)
 	if err != nil {
 		return nil, err
+	}
+	var selectedTrack uint64
+	if d, ok := decoder.(*matroskaPacketPCM); ok {
+		selectedTrack = d.packets.track.id
+	}
+	// Playback keeps any fields collected before a malformed optional tag.
+	metadata, _ := readMetadata(ctx, input, input.Size(), selectedTrack)
+	if err := ctx.Err(); err != nil {
+		return nil, errors.Join(err, decoder.Close())
 	}
 	return metadataCapabilities(&metadataDecoder{BlockDecoder: decoder, metadata: metadata}), nil
 }

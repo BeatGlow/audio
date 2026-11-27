@@ -90,7 +90,8 @@ func (r *mp4TagReader) readBox(pos, end int64) (FileBox, error) {
 		return FileBox{}, fmt.Errorf("MP4 metadata atom limit exceeded")
 	}
 	r.atoms--
-	return ReadFileBox(r.source, pos, end)
+	var scratch [16]byte
+	return ReadFileBox(r.source, pos, end, &scratch)
 }
 
 func (r *mp4TagReader) readContainer(parent FileBox, scope tagdata.Scope, selectedTrack int64) error {

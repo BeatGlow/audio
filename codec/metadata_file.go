@@ -15,8 +15,13 @@ import (
 
 // ReadMetadata reads tags and artwork descriptors without decoding PCM or
 // changing the file position. The source remains caller-owned. Keep it open
-// for any artwork readers obtained from the result.
+// for any artwork readers obtained from the result. Malformed metadata can
+// return the fields already collected alongside an error.
 func ReadMetadata(ctx context.Context, src io.ReaderAt, size int64) (Metadata, error) {
+	return readMetadata(ctx, src, size, 0)
+}
+
+func readMetadata(ctx context.Context, src io.ReaderAt, size int64, selectedTrack uint64) (Metadata, error) {
 	if err := ctx.Err(); err != nil {
 		return Metadata{}, err
 	}
@@ -46,6 +51,8 @@ func ReadMetadata(ctx context.Context, src io.ReaderAt, size int64) (Metadata, e
 				result, err = aiff.ReadTags(source, size)
 			case audioFileMP4:
 				result, err = box.ReadTags(source, size, header.trackOffset)
+			case audioFileMatroska:
+				result, err = readMatroskaTags(ctx, source, size, selectedTrack)
 			case audioFileUnknown:
 				err = ErrUnsupportedFormat
 			}

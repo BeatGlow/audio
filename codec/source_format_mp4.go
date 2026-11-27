@@ -117,9 +117,10 @@ func decodeAACDescriptor(data []byte) int {
 }
 
 func walkMediaAtoms(file io.ReaderAt, start, end int64, budget *int, visit func(mediaAtom) bool) bool {
+	var scratch [16]byte
 	for start <= end-8 && *budget > 0 {
 		(*budget)--
-		child, err := box.ReadFileBox(file, start, end)
+		child, err := box.ReadFileBox(file, start, end, &scratch)
 		if err != nil {
 			return false
 		}
