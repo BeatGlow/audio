@@ -1,3 +1,5 @@
+// BeatGlow port from truehdd's truehd crate. See LICENSE.md and UPSTREAM.md.
+
 package truehd
 
 import (

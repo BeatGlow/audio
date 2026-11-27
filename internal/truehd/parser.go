@@ -1,3 +1,5 @@
+// BeatGlow port from truehdd's truehd crate. See LICENSE.md and UPSTREAM.md.
+
 // Package truehd parses framed TrueHD (FBA) access units and reconstructs
 // channel-based PCM for the supported restart syntax and layouts.
 //
