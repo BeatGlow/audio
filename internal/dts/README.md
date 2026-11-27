@@ -1,5 +1,7 @@
 # DTS inspection and coreless XLL decoding
 
+The decoder implementation is covered by the [MIT license](LICENSE.md).
+
 The implementation uses [ETSI TS 102 114 V1.6.1 (2019-08)](https://www.etsi.org/deliver/etsi_ts/102100_102199/102114/01.06.01_60/ts_102114v010601p.pdf).
 Core framing follows §5.3.1. Extension substream and asset headers follow §7.
 XLL common, channel-set, and navigation data follow §8.3–8.4. For the NAVI
