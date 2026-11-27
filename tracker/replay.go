@@ -90,6 +90,7 @@ type TickContext struct {
 	rate       int
 	channel    ChannelID
 	scoped     bool
+	authored   []authoredChannel
 }
 
 func (ctx *TickContext) valid() bool {
