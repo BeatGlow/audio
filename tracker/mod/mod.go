@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"math"
+	"slices"
 
 	"github.com/BeatGlow/audio"
 	"github.com/BeatGlow/audio/synth"
@@ -145,6 +146,7 @@ type Replay[T audio.Sample] struct {
 	module       *Module
 	channels     [channels]channelState
 	pendingTempo uint8
+	speed, tempo uint8
 }
 
 // NewReplay builds the PCM bank and tracker configuration for a parsed module.
@@ -170,7 +172,18 @@ func NewReplay[T audio.Sample](m *Module) (*Replay[T], tracker.ReplayConfig[T], 
 		if sample.LoopLength > 2 {
 			loop = &synth.SampleLoop{StartFrame: sample.LoopStart, EndFrame: sample.LoopStart + sample.LoopLength}
 		}
-		instrument, err := module.Instrument[T](sample.PCM, 8363, loop, nil, nil)
+		pcm := sample.PCM
+		if len(pcm) != 1 {
+			return nil, config, fmt.Errorf("MOD sample %d must be mono", i+1)
+		}
+		if sample.LoopStart+sample.LoopLength <= 2 && pcm.Samples() >= 2 {
+			// ProTracker silences the first word so the eventual DMA
+			// fallback loop does not buzz. Keep parsed source PCM intact.
+			plane := slices.Clone(pcm[0])
+			clear(plane[:2])
+			pcm = audio.Buffer[float64]{plane}
+		}
+		instrument, err := module.Instrument[T](pcm, 8363, loop, nil, nil)
 		if err != nil {
 			return nil, config, fmt.Errorf("MOD sample %d: %w", i+1, err)
 		}
@@ -187,6 +200,7 @@ func tickSeconds(bpm uint8) float64 {
 func (r *Replay[T]) Reset() error {
 	clear(r.channels[:])
 	r.pendingTempo = 0
+	r.speed, r.tempo = 6, 125
 	return nil
 }
 
@@ -205,6 +219,7 @@ func (r *Replay[T]) StepTick(ctx *tracker.TickContext) error {
 		if err := ctx.SetTickDuration(tickSeconds(bpm)); err != nil {
 			return err
 		}
+		r.tempo = bpm
 	}
 	pos := ctx.Position()
 	pattern := r.module.Orders[pos.Order]
@@ -275,6 +290,7 @@ func (r *Replay[T]) playRow(ctx *tracker.TickContext, index int, cell Cell) erro
 			if err := ctx.SetSpeed(int(cell.Param)); err != nil {
 				return err
 			}
+			r.speed = cell.Param
 		default:
 			// The CIA has already reloaded the old interval for this tick.
 			r.pendingTempo = cell.Param
