@@ -1,3 +1,5 @@
+// BeatGlow port from truehdd's truehd crate. See LICENSE.md and UPSTREAM.md.
+
 package truehd
 
 // The three TrueHD residual tables each branch to short nonnegative

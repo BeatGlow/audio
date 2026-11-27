@@ -17,6 +17,7 @@ type losslessSet struct {
 	hierarchical bool
 	dependent    bool
 	mask         uint32
+	pcmBits      int
 	storage      int
 	downmix      bool
 	band         bitReader
@@ -24,7 +25,8 @@ type losslessSet struct {
 
 type losslessPlan struct {
 	firstSet          losslessSet
-	setCount          int
+	precision         xllPrecision
+	mixedPrecision    bool
 	samplesPerSegment int
 	sizeWidth         int
 	navigation        []byte
@@ -82,20 +84,27 @@ func parseLossless(data []byte, asset assetDescriptor) (Frame, error) {
 	gotMask := uint32(0)
 	dependent := false
 	totalChannels, lowerHierChannels := 0, 0
+	minDepth, maxDepth := asset.depth, 0
+	precision := xllPrecision{assetBits: asset.depth, setCount: setCount}
 	pos := head
 	var firstSet losslessSet
 	for index := range setCount {
 		set, n, err := parseLosslessSet(data[pos:], asset, maskWidth, lowerHierChannels)
+		if set.pcmBits != 0 {
+			precision.sets[index] = XLLChannelSetPrecision{Channels: set.channels, PCMBits: set.pcmBits, StorageBits: set.storage}
+			precision.parsed++
+		}
 		if err != nil {
-			return Frame{}, err
+			return Frame{}, precision.wrap(err)
 		}
 		if set.mask&gotMask != 0 || totalChannels+set.channels > asset.channels {
-			return Frame{}, fmt.Errorf("%w: overlapping or excess XLL channels", ErrInvalid)
+			return Frame{}, precision.wrap(fmt.Errorf("%w: overlapping or excess XLL channels", ErrInvalid))
 		}
 		pos += n
 		gotMask |= set.mask
 		totalChannels += set.channels
 		dependent = dependent || set.dependent
+		minDepth, maxDepth = min(minDepth, set.pcmBits), max(maxDepth, set.pcmBits)
 		if set.hierarchical {
 			lowerHierChannels += set.channels
 		}
@@ -104,21 +113,24 @@ func parseLossless(data []byte, asset assetDescriptor) (Frame, error) {
 		}
 	}
 	if totalChannels != asset.channels {
-		return Frame{}, fmt.Errorf("%w: ExSS and XLL channel counts disagree", ErrInvalid)
+		return Frame{}, precision.wrap(fmt.Errorf("%w: ExSS and XLL channel counts disagree", ErrInvalid))
+	}
+	if maxDepth != asset.depth {
+		return Frame{}, precision.wrap(fmt.Errorf("%w: ExSS maximum PCM depth differs from XLL", ErrInvalid))
 	}
 	layout, err := layoutFromMask(gotMask)
 	if err != nil {
-		return Frame{}, err
+		return Frame{}, precision.wrap(err)
 	}
 	navigationSize, err := checkNavigation(data[pos:], segments, setCount, sizeWidth)
 	if err != nil {
-		return Frame{}, err
+		return Frame{}, precision.wrap(err)
 	}
 	return Frame{
 		Fmt: pcmFormat(asset.rate, asset.depth, layout), Samples: segments * samplesPerSegment,
 		XLL: data, CoreDependent: dependent,
 		lossless: losslessPlan{
-			firstSet: firstSet, setCount: setCount, samplesPerSegment: samplesPerSegment,
+			firstSet: firstSet, precision: precision, mixedPrecision: minDepth != maxDepth, samplesPerSegment: samplesPerSegment,
 			sizeWidth: sizeWidth, navigation: data[pos : pos+navigationSize-2],
 			segmentBytes: data[pos+navigationSize:], bandCRC: bandCRC, scalable: scalable,
 		},
@@ -139,14 +151,21 @@ func parseLosslessSet(data []byte, asset assetDescriptor, maskWidth, lowerHierCh
 	channels := int(r.read(4)) + 1
 	independent := r.read(channels)
 	depth, storage := int(r.read(5))+1, int(r.read(5))+1
+	if r.err != nil {
+		return losslessSet{}, 0, fmt.Errorf("%w: incomplete XLL channel-set precision", ErrInvalid)
+	}
+	set := losslessSet{channels: channels, pcmBits: depth, storage: storage}
+	if depth > storage || depth > asset.depth {
+		return set, 0, fmt.Errorf("%w: XLL channel-set PCM depth exceeds storage or ExSS maximum", ErrInvalid)
+	}
 	rate := xllSampleRates[r.read(4)]
 	interpolation := r.read(2)
 	replacement := r.read(2)
-	if r.err != nil || depth > storage || depth != asset.depth {
-		return losslessSet{}, 0, fmt.Errorf("%w: XLL channel-set PCM depth", ErrInvalid)
+	if r.err != nil {
+		return set, 0, fmt.Errorf("%w: incomplete XLL channel-set rate or replacement", ErrInvalid)
 	}
 	if rate != asset.rate || interpolation != 0 || replacement != 0 {
-		return losslessSet{}, 0, fmt.Errorf("%w: XLL channel-set rate or replacement", ErrUnsupported)
+		return set, 0, fmt.Errorf("%w: XLL channel-set rate or replacement", ErrUnsupported)
 	}
 	primary := r.flag()
 	downmix := r.flag()
@@ -164,7 +183,7 @@ func parseLosslessSet(data []byte, asset assetDescriptor, maskWidth, lowerHierCh
 			// Table 8-8, number of output channels for each downmix type.
 			outputs := [...]int{1, 2, 2, 3, 3, 4, 4, 0}[downmixType]
 			if outputs == 0 {
-				return losslessSet{}, 0, fmt.Errorf("%w: reserved XLL downmix type", ErrInvalid)
+				return set, 0, fmt.Errorf("%w: reserved XLL downmix type", ErrInvalid)
 			}
 			coefficients = channels * outputs
 		}
@@ -173,20 +192,18 @@ func parseLosslessSet(data []byte, asset assetDescriptor, maskWidth, lowerHierCh
 	masked := r.flag()
 	mask := r.read(maskWidth)
 	if r.err != nil {
-		return losslessSet{}, 0, fmt.Errorf("%w: incomplete XLL channel-set metadata", ErrInvalid)
+		return set, 0, fmt.Errorf("%w: incomplete XLL channel-set metadata", ErrInvalid)
 	}
 	if !masked {
-		return losslessSet{}, 0, fmt.Errorf("%w: XLL angular speaker positions", ErrUnsupported)
+		return set, 0, fmt.Errorf("%w: XLL angular speaker positions", ErrUnsupported)
 	}
 	if bits.OnesCount32(mask) != channels {
-		return losslessSet{}, 0, fmt.Errorf("%w: inconsistent XLL speaker mask %#x", ErrInvalid, mask)
+		return set, 0, fmt.Errorf("%w: inconsistent XLL speaker mask %#x", ErrInvalid, mask)
 	}
 	// A zero bit marks channels whose residual must be added to lossy PCM.
-	dependent := independent != (1<<channels)-1
-	return losslessSet{
-		channels: channels, hierarchical: hierarchical, dependent: dependent, mask: mask,
-		storage: storage, downmix: downmix, band: r,
-	}, size, nil
+	set.dependent = independent != (1<<channels)-1
+	set.hierarchical, set.mask, set.downmix, set.band = hierarchical, mask, downmix, r
+	return set, size, nil
 }
 
 func checkNavigation(data []byte, segments, sets, width int) (int, error) {

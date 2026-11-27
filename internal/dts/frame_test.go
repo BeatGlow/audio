@@ -89,6 +89,70 @@ func TestDTSPacketRejectsDamageWithoutFallingBackToCore(t *testing.T) {
 	}
 }
 
+func TestDTSPacketAcceptsLowerPrecisionInOneLosslessChannelSet(t *testing.T) {
+	packet := readFixture(t, "xll-71-residual.dts")[:1140]
+	// In the 2-channel set, lower nBitResolution to 16 while keeping
+	// 24-bit sample storage and the 6-channel set's 24-bit resolution.
+	xllTestSetBits(packet, 8752, 5, 16-1)
+	xllTestWriteCRC(packet[1092:1126])
+	frame, err := dts.ParsePacket(packet)
+	if err != nil {
+		t.Fatalf("parse mixed-precision 7.1 packet: %v", err)
+	}
+	if frame.Fmt.Encoding.Bits != 24 || len(frame.Fmt.Layout) != 8 || !frame.CoreDependent {
+		t.Fatalf("mixed-precision source has format %+v, Core-dependent = %t", frame.Fmt, frame.CoreDependent)
+	}
+	want := []dts.XLLChannelSetPrecision{
+		{Channels: 6, PCMBits: 24, StorageBits: 24},
+		{Channels: 2, PCMBits: 16, StorageBits: 24},
+	}
+	checkPrecision := func(got dts.XLLPrecision) {
+		t.Helper()
+		if got.AssetBits != 24 || got.ChannelSetCount != 2 || !slices.Equal(got.Sets, want) {
+			t.Fatalf("precision = %+v, want 24-bit asset with channel sets %+v", got, want)
+		}
+	}
+	checkPrecision(frame.XLLPrecision())
+	_, err = dts.NewDecoder(packet)
+	var diagnostic *dts.XLLPrecisionError
+	if !errors.Is(err, dts.ErrUnsupported) || !errors.As(err, &diagnostic) {
+		t.Fatalf("open mixed-precision source: got %v, want unsupported", err)
+	}
+	checkPrecision(diagnostic.Precision)
+}
+
+func TestDTSPacketRejectsInconsistentLosslessPrecisionWithNumericDiagnostics(t *testing.T) {
+	for _, tc := range []struct {
+		name                            string
+		assetBits, pcmBits, storageBits int
+	}{
+		{"precision exceeds storage width", 24, 24, 20},
+		{"precision exceeds asset maximum", 20, 24, 24},
+		{"asset maximum absent from channel sets", 24, 20, 24},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			packet := readFixture(t, "xll-51.dts")[:68]
+			// Patch nuBitResolution in ExSS and nBitResolution/nBitWidth
+			// in its only channel set. Keep both header checksums valid.
+			xllTestSetBits(packet, 121, 5, tc.assetBits-1)
+			xllTestWriteCRC(packet[5:28])
+			xllTestSetBits(packet, 340, 5, tc.pcmBits-1)
+			xllTestSetBits(packet, 345, 5, tc.storageBits-1)
+			xllTestWriteCRC(packet[40:56])
+			_, err := dts.ParsePacket(packet)
+			var diagnostic *dts.XLLPrecisionError
+			if !errors.Is(err, dts.ErrInvalid) || !errors.As(err, &diagnostic) {
+				t.Fatalf("got %v, want an invalid packet with precision diagnostics", err)
+			}
+			got := diagnostic.Precision
+			want := []dts.XLLChannelSetPrecision{{Channels: 6, PCMBits: tc.pcmBits, StorageBits: tc.storageBits}}
+			if got.AssetBits != tc.assetBits || got.ChannelSetCount != 1 || !slices.Equal(got.Sets, want) {
+				t.Fatalf("precision = %+v, want %d-bit asset with channel set %+v", got, tc.assetBits, want)
+			}
+		})
+	}
+}
+
 func readFixture(t *testing.T, name string) []byte {
 	t.Helper()
 	data, err := os.ReadFile("testdata/" + name)

@@ -29,20 +29,42 @@ const (
 )
 
 func openMatroskaAudio(ctx context.Context, input *io.SectionReader) (BlockDecoder, error) {
-	packets, err := openMatroskaPackets(ctx, input, matroskaFLAC, matroskaPCMLittle, matroskaPCMBig, matroskaPCMFloat, matroskaAAC, matroskaOpus)
-	if errors.Is(err, ErrUnsupportedFormat) {
-		packets, err = openMatroskaPackets(ctx, input, matroskaAC3, matroskaEAC3, matroskaTrueHD, matroskaDTS)
-	}
+	packetInput, tracks, err := openMatroskaPacketTracks(ctx, input,
+		matroskaFLAC, matroskaPCMLittle, matroskaPCMBig, matroskaPCMFloat, matroskaAAC, matroskaOpus,
+		matroskaAC3, matroskaEAC3, matroskaTrueHD, matroskaDTS)
 	if err != nil {
 		return nil, err
 	}
-	packet, err := packets.NextPacket()
-	if err == io.EOF {
-		return nil, io.ErrUnexpectedEOF
+	var firstCodecErr error
+	for _, track := range tracks {
+		packets, err := newMatroskaPacketCursor(packetInput, track)
+		if err != nil {
+			return nil, err
+		}
+		packet, err := packets.nextPacket()
+		if err == io.EOF {
+			return nil, io.ErrUnexpectedEOF
+		}
+		if err != nil {
+			return nil, err
+		}
+		decoder, err := openMatroskaPacketPCM(ctx, packets, packet)
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			return nil, ctxErr
+		}
+		if err == nil {
+			return decoder, nil
+		}
+		if firstCodecErr == nil {
+			firstCodecErr = err
+		}
 	}
-	if err != nil {
-		return nil, err
-	}
+	return nil, firstCodecErr
+}
+
+// openMatroskaPacketPCM primes a decoder from a packet already read from the
+// container. Its errors describe the packet's codec data.
+func openMatroskaPacketPCM(ctx context.Context, packets *matroskaPacketCursor, packet matroskaPacket) (*matroskaPacketPCM, error) {
 	d, err := newMatroskaNativeDecoder(ctx, packets.track, packet.data)
 	if err != nil {
 		return nil, classifyPacketPCMError(err)
@@ -50,9 +72,6 @@ func openMatroskaAudio(ctx context.Context, input *io.SectionReader) (BlockDecod
 	first, err := d.Decode(packet.data)
 	if err != nil {
 		return nil, classifyPacketPCMError(err)
-	}
-	if err := ctx.Err(); err != nil {
-		return nil, err
 	}
 	format := d.PCMFormat()
 	skip := durationSamples(time.Duration(packets.track.codecDelayNs), format.RateHz)

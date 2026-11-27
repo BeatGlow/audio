@@ -1,5 +1,7 @@
 # DTS inspection and coreless XLL decoding
 
+The decoder implementation is covered by the [MIT license](LICENSE.md).
+
 The implementation uses [ETSI TS 102 114 V1.6.1 (2019-08)](https://www.etsi.org/deliver/etsi_ts/102100_102199/102114/01.06.01_60/ts_102114v010601p.pdf).
 Core framing follows §5.3.1. Extension substream and asset headers follow §7.
 XLL common, channel-set, and navigation data follow §8.3–8.4. For the NAVI
@@ -14,6 +16,13 @@ Core metadata describes the primary Core presentation. The lossless format
 comes from the XLL channel sets when ExSS carries XLL. A Core may be
 present even when every XLL channel is independently coded. The XLL
 residual-type bits determine `CoreDependent`.
+
+ExSS describes the asset's maximum PCM resolution (§7.5.3.2). Each XLL
+channel set declares its own PCM resolution and storage width (§8.4.2).
+`Frame.XLLPrecision` reports those values in bitstream order, and
+`XLLPrecisionError` carries the values read before a precision or profile
+failure. Inspection accepts sets with different PCM resolutions, while
+reconstruction of those sets requires additional decoding support.
 
 `Decoder` reconstructs independent, single-set, single-band PCM using
 the linear or straight Rice coding, fixed and adaptive prediction, and
@@ -48,6 +57,8 @@ The coreless stream has 1,024 silent lead-in samples and 2,048 reference
 samples per channel. The test compares each decoded sample against the
 corresponding 24-bit WAV sample for all six channels. The root waveform fixture
 remuxes the same public-domain coreless payload into Matroska without re-encoding.
+The precision tests modify declared bit depths in memory and recalculate
+the affected header checksums on these same fixtures.
 
 ```sh
 ffmpeg -nostdin -v error -fflags +bitexact -f dts \

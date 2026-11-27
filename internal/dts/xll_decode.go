@@ -41,7 +41,7 @@ func (d *Decoder) Decode(packet []byte) (codecpcm.Block, error) {
 		return codecpcm.Block{}, err
 	}
 	if !d.format.Equal(f.Fmt) {
-		return codecpcm.Block{}, fmt.Errorf("%w: XLL PCM format changed", ErrUnsupported)
+		return codecpcm.Block{}, f.lossless.precision.wrap(fmt.Errorf("%w: XLL PCM format changed", ErrUnsupported))
 	}
 	if err = f.decodeProfile(); err != nil {
 		return codecpcm.Block{}, err
@@ -50,10 +50,13 @@ func (d *Decoder) Decode(packet []byte) (codecpcm.Block, error) {
 }
 
 func (f Frame) decodeProfile() error {
-	plan := f.lossless
-	if plan.setCount != 1 || f.CoreDependent || plan.scalable ||
+	plan := &f.lossless
+	if plan.mixedPrecision {
+		return plan.precision.wrap(fmt.Errorf("%w: mixed XLL channel-set PCM precisions", ErrUnsupported))
+	}
+	if plan.precision.setCount != 1 || f.CoreDependent || plan.scalable ||
 		plan.bandCRC != 0 || plan.firstSet.downmix || plan.firstSet.storage > 24 {
-		return fmt.Errorf("%w: XLL requires one independent, unsplit PCM channel set", ErrUnsupported)
+		return plan.precision.wrap(fmt.Errorf("%w: XLL requires one independent, unsplit PCM channel set", ErrUnsupported))
 	}
 	return nil
 }
@@ -86,7 +89,7 @@ func (d *Decoder) decodeXLL(f Frame) (codecpcm.Block, error) {
 			return codecpcm.Block{}, err
 		}
 	}
-	shift := set.storage - f.Fmt.Encoding.Bits
+	shift := set.storage - set.pcmBits
 	limit := int32(1) << (set.storage - 1)
 	var original [8][]int32
 	for i, output := range planes {

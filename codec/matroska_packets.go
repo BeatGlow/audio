@@ -40,13 +40,27 @@ type matroskaPacketCursor struct {
 	err         error
 }
 
-// openMatroskaPackets selects the first enabled default audio track with a
-// supported CodecID, falling back to the first enabled matching track.
-func openMatroskaPackets(ctx context.Context, stream *io.SectionReader, codecs ...string) (*matroskaPacketCursor, error) {
+// openMatroskaPacketTracks lists enabled matching audio tracks in preference
+// order. The caller shares the packet scan budget across opening attempts.
+func openMatroskaPacketTracks(ctx context.Context, stream *io.SectionReader, codecs ...string) (*matroskaPacketInput, []matroskaPacketTrack, error) {
 	input := &matroskaPacketInput{SectionReader: io.NewSectionReader(stream, 0, stream.Size()), ctx: ctx}
 	input.resetBudget()
-	track, err := selectMatroskaPacketTrack(input, codecs)
+	tracks, err := readMatroskaPacketTracks(input, codecs)
 	if err != nil {
+		return nil, nil, err
+	}
+	input.resetBudget()
+	return input, tracks, nil
+}
+
+func newMatroskaPacketCursor(input *matroskaPacketInput, track matroskaPacketTrack) (*matroskaPacketCursor, error) {
+	if !track.framedPCM() {
+		budget := maxMatroskaElements
+		if err := track.readMetadata(input, &budget); err != nil {
+			return nil, err
+		}
+	}
+	if _, err := input.Seek(0, io.SeekStart); err != nil {
 		return nil, err
 	}
 	blocks, err := reader.NewBlockReader(input, 0)
@@ -62,25 +76,26 @@ func openMatroskaPackets(ctx context.Context, stream *io.SectionReader, codecs .
 	return &matroskaPacketCursor{input: input, blocks: blocks, track: track, blockOffset: -1}, nil
 }
 
-func selectMatroskaPacketTrack(input *matroskaPacketInput, codecs []string) (matroskaPacketTrack, error) {
+func readMatroskaPacketTracks(input *matroskaPacketInput, codecs []string) ([]matroskaPacketTrack, error) {
 	// Inspect only the bounded track headers. General metadata readers can
 	// inflate CodecPrivate or read unrelated metadata before returning Tracks.
 	_, tables, err := findMatroskaTracks(input, input.Size())
 	if err != nil {
-		if input.ctx.Err() != nil {
-			return matroskaPacketTrack{}, input.ctx.Err()
+		if ctxErr := input.ctx.Err(); ctxErr != nil {
+			return nil, ctxErr
 		}
-		return matroskaPacketTrack{}, err
+		return nil, err
 	}
 	budget := maxMatroskaElements
-	var selected matroskaPacketTrack
-	selectedDefault := false
+	// Preserve the original codec group preference, and prefer the
+	// default tracks within each group.
+	var byPreference [4][]matroskaPacketTrack
 	seen := make(map[uint64]bool)
 	for _, table := range tables {
 		for pos := table.body; pos < table.end; {
 			entry, err := readMatroskaTrackElement(input, pos, table.end, &budget)
 			if err != nil {
-				return matroskaPacketTrack{}, err
+				return nil, err
 			}
 			pos = entry.end
 			if entry.id != matroskaTrack {
@@ -88,24 +103,30 @@ func selectMatroskaPacketTrack(input *matroskaPacketInput, codecs []string) (mat
 			}
 			track, isDefault, err := readMatroskaPacketTrack(input, entry, &budget, codecs)
 			if err != nil {
-				return matroskaPacketTrack{}, err
+				return nil, err
 			}
 			if track.id == 0 || seen[track.id] {
-				return matroskaPacketTrack{}, fmt.Errorf("invalid or duplicate Matroska TrackNumber %d", track.id)
+				return nil, fmt.Errorf("invalid or duplicate Matroska TrackNumber %d", track.id)
 			}
 			seen[track.id] = true
-			if track.codecID != "" && (selected.id == 0 || isDefault && !selectedDefault) {
-				selected, selectedDefault = track, isDefault
+			if track.codecID == "" {
+				continue
 			}
+			preference := 0
+			if track.framedPCM() {
+				preference = 2
+			}
+			if !isDefault {
+				preference++
+			}
+			byPreference[preference] = append(byPreference[preference], track)
 		}
 	}
-	if selected.id == 0 {
-		return matroskaPacketTrack{}, ErrUnsupportedFormat
+	tracks := slices.Concat(byPreference[:]...)
+	if len(tracks) == 0 {
+		return nil, ErrUnsupportedFormat
 	}
-	if err := selected.readMetadata(input, &budget); err != nil {
-		return matroskaPacketTrack{}, err
-	}
-	return selected, nil
+	return tracks, nil
 }
 
 func readMatroskaPacketTrack(input io.ReaderAt, entry matroskaElement, budget *int, codecs []string) (matroskaPacketTrack, bool, error) {
@@ -177,9 +198,19 @@ func readMatroskaPacketTrack(input io.ReaderAt, entry matroskaElement, budget *i
 	return track, isDefault, nil
 }
 
+// framedPCM reports codecs whose packets identify the stream format.
+func (t matroskaPacketTrack) framedPCM() bool {
+	switch t.codecID {
+	case matroskaAC3, matroskaEAC3, matroskaTrueHD, matroskaDTS:
+		return true
+	default:
+		return false
+	}
+}
+
 func (t *matroskaPacketTrack) readMetadata(input io.ReaderAt, budget *int) error {
 	if size := t.private.end - t.private.body; size > 0 {
-		if size > maxMatroskaPacket {
+		if size > maxMatroskaHeader {
 			return errPacketLimit
 		}
 		t.codecPrivate = make([]byte, size)
@@ -246,7 +277,13 @@ func readMatroskaPacketUint(input io.ReaderAt, field matroskaElement) (uint64, e
 // until the next call. Frames from a lace share blockOffset. Signed discard
 // padding appears once per block, on the first frame for leading padding or the
 // final frame for trailing padding.
-func (c *matroskaPacketCursor) NextPacket() (packet matroskaPacket, err error) {
+func (c *matroskaPacketCursor) NextPacket() (matroskaPacket, error) {
+	c.input.resetBudget()
+	return c.nextPacket()
+}
+
+// nextPacket spends the current scan budget without resetting it.
+func (c *matroskaPacketCursor) nextPacket() (packet matroskaPacket, err error) {
 	if c.err != nil {
 		return matroskaPacket{}, c.err
 	}
@@ -254,7 +291,6 @@ func (c *matroskaPacketCursor) NextPacket() (packet matroskaPacket, err error) {
 	if err = c.input.ctx.Err(); err != nil {
 		return matroskaPacket{}, err
 	}
-	c.input.resetBudget()
 	block, err := c.blocks.Next()
 	if ctxErr := c.input.ctx.Err(); ctxErr != nil {
 		return matroskaPacket{}, ctxErr

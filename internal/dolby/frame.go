@@ -26,6 +26,7 @@ type header struct {
 	eac3                 bool
 	strmtyp, substreamid int
 	numblks              int
+	chanmap              uint16 // custom map of a dependent substream
 }
 
 // frameWords returns the size of a syncframe of frmsizecod at fscod, in
