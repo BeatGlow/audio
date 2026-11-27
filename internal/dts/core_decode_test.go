@@ -3,7 +3,9 @@ package dts_test
 import (
 	"encoding/binary"
 	"errors"
+	"io"
 	"math"
+	"slices"
 	"testing"
 
 	"github.com/BeatGlow/audio/internal/dts"
@@ -121,5 +123,42 @@ func TestDTSCoreRejectsOutOfRangeBlockCode(t *testing.T) {
 	}
 	if _, err := decoder.Decode(encoded); !errors.Is(err, dts.ErrInvalid) {
 		t.Fatalf("Core with out-of-range block code returned %v, want invalid", err)
+	}
+}
+
+func TestDTSCoreAuxiliaryMetadataPreservesPCM(t *testing.T) {
+	const packetSize = 2048
+	plain := readFixture(t, "core-block-codes.dts")
+	withMetadata := readFixture(t, "core-auxiliary.dts")
+	baseline, err := dts.NewDecoder(plain[:packetSize])
+	if err != nil {
+		t.Fatal(err)
+	}
+	decoder, err := dts.NewDecoder(withMetadata[:packetSize])
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < len(plain); i += packetSize {
+		want, err := baseline.Decode(plain[i : i+packetSize])
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := decoder.Decode(withMetadata[i : i+packetSize])
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got.Frames() != want.Frames() || !slices.Equal(got.Float32[0], want.Float32[0]) {
+			t.Fatalf("auxiliary metadata changed PCM in packet %d", i/packetSize)
+		}
+	}
+
+	// Shorten the first packet by one byte of its 7-byte auxiliary record
+	// and keep the frame-size header consistent with the shorter packet.
+	truncated := withMetadata[:110]
+	sizeWord := binary.BigEndian.Uint32(truncated[4:8])
+	const sizeMask = 0x3fff << 4
+	binary.BigEndian.PutUint32(truncated[4:8], sizeWord&^sizeMask|uint32(len(truncated)-1)<<4)
+	if _, err := decoder.Decode(truncated); !errors.Is(err, io.ErrUnexpectedEOF) {
+		t.Fatalf("truncated auxiliary record returned %v, want unexpected EOF", err)
 	}
 }

@@ -24,6 +24,8 @@ type coreDecoder struct {
 type coreCoding struct {
 	subframes      int
 	syncEveryBlock bool
+	timestamp      bool
+	auxiliary      bool
 	channels       int
 	lfe            bool
 	planes         [maxCorePrimary]int
@@ -89,7 +91,7 @@ func readCoreCoding(f Frame) (bitReader, coreCoding, error) {
 	if fixed {
 		return r, coreCoding{}, fmt.Errorf("%w: nonzero Core fixed bit", ErrInvalid)
 	}
-	if !normal || mode >= uint32(len(corePrimaryOrder)) || mode == 3 || rate == 31 || drc || timestamp || aux || extension || perfect || version > 7 || sum != 0 || crc {
+	if !normal || mode >= uint32(len(corePrimaryOrder)) || mode == 3 || rate == 31 || drc || extension || perfect || version > 7 || sum != 0 || crc {
 		return r, coreCoding{}, fmt.Errorf("%w: unsupported DTS Core frame profile", ErrUnsupported)
 	}
 	if lfe != 0 && lfe != 2 {
@@ -98,6 +100,8 @@ func readCoreCoding(f Frame) (bitReader, coreCoding, error) {
 	coding := coreCoding{
 		subframes:      int(r.read(4)) + 1,
 		syncEveryBlock: syncEveryBlock,
+		timestamp:      timestamp,
+		auxiliary:      aux,
 		channels:       int(r.read(3)) + 1,
 		lfe:            lfe != 0,
 	}
@@ -379,6 +383,21 @@ func parseCoreScalars(r bitReader, coding coreCoding, frames int, output *coreSc
 	}
 	if blocks*coreSubbands != frames {
 		return fmt.Errorf("%w: Core frame sample count mismatch", ErrInvalid)
+	}
+	// Table 5-30 places synchronization metadata after the audio arrays.
+	// The PCM path uses the original channels and skips auxiliary downmix data.
+	if coding.timestamp {
+		r.skip(32)
+	}
+	if coding.auxiliary {
+		size := int(r.read(6))
+		if r.err != nil {
+			return r.err
+		}
+		if size == 0 {
+			return fmt.Errorf("%w: empty DTS Core auxiliary data", ErrInvalid)
+		}
+		r.skip((-r.pos & 31) + size*8)
 	}
 	return r.err
 }
