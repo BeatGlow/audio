@@ -44,50 +44,81 @@ func WaveForm(ctx context.Context, stream io.ReaderAt, size int64) ([][2]float32
 		}
 	}
 	defer func() { _ = decoder.Close() }()
-	return measureWaveform(ctx, decoder, 0, -1)
+	cursor := newWaveformCursor(decoder)
+	return cursor.measure(ctx, 0, -1)
 }
 
-// measureWaveform skips the first frames and stops after count frames.
-// A negative count reads through the end of the stream.
-func measureWaveform(ctx context.Context, decoder codec.BlockDecoder, skip, count int64) ([][2]float32, error) {
-	wave := fileWaveform{framesPerBin: 1}
+// waveformCursor retains the unused part of a decoder's borrowed block
+// until the next range consumes it.
+type waveformCursor struct {
+	decoder codec.BlockDecoder
+	block   codec.Block
+	offset  int
+	frame   int64
+	mix     []StereoSample
+	scale   float32
+	center  float32
+}
+
+func newWaveformCursor(decoder codec.BlockDecoder) waveformCursor {
 	format := decoder.PCMFormat()
-	mix := waveformMix(format.Layout)
-	scale := float32(math.Ldexp(1, 1-format.Encoding.Bits))
-	var center float32
+	cursor := waveformCursor{
+		decoder: decoder,
+		mix:     waveformMix(format.Layout),
+		scale:   float32(math.Ldexp(1, 1-format.Encoding.Bits)),
+	}
 	if format.Encoding.Kind == pcmformat.UnsignedPCM {
-		center = float32(math.Ldexp(1, format.Encoding.Bits-1))
+		cursor.center = float32(math.Ldexp(1, format.Encoding.Bits-1))
+	}
+	return cursor
+}
+
+// measure advances to start and reads count frames. A negative count reads
+// through the end of the stream. Ranges must be in forward time order.
+func (c *waveformCursor) measure(ctx context.Context, start, count int64) ([][2]float32, error) {
+	wave := fileWaveform{framesPerBin: 1}
+	skip := start - c.frame
+	if skip < 0 {
+		return nil, fmt.Errorf("waveform range starts before frame %d", c.frame)
 	}
 	for count != 0 {
-		block, err := decoder.NextBlock()
-		if err == io.EOF {
-			break
-		}
-		if err != nil {
+		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		frames := int64(block.Frames())
-		if frames == 0 {
-			return nil, io.ErrNoProgress
+		if c.offset == c.block.Frames() {
+			block, err := c.decoder.NextBlock()
+			if err == io.EOF {
+				break
+			}
+			if err != nil {
+				return nil, err
+			}
+			if block.Frames() == 0 {
+				return nil, io.ErrNoProgress
+			}
+			c.block, c.offset = block, 0
 		}
-		first := min(skip, frames)
-		skip -= first
-		take := frames - first
+		available := int64(c.block.Frames() - c.offset)
+		discard := min(skip, available)
+		skip -= discard
+		take := available - discard
 		if count >= 0 {
 			take = min(take, count)
 			count -= take
 		}
+		first := c.offset + int(discard)
+		c.offset = first + int(take)
+		c.frame += discard + take
 		if take == 0 {
 			continue
 		}
-		start, end := int(first), int(first+take)
 		switch {
-		case block.Int32 != nil:
-			addMixedIntegerWaveform(&wave, block.Int32, start, end, mix, scale, center)
-		case block.Float32 != nil:
-			addMixedFloatWaveform(&wave, block.Float32, start, end, mix)
-		case block.Float64 != nil:
-			addMixedFloatWaveform(&wave, block.Float64, start, end, mix)
+		case c.block.Int32 != nil:
+			addMixedIntegerWaveform(&wave, c.block.Int32, first, c.offset, c.mix, c.scale, c.center)
+		case c.block.Float32 != nil:
+			addMixedFloatWaveform(&wave, c.block.Float32, first, c.offset, c.mix)
+		case c.block.Float64 != nil:
+			addMixedFloatWaveform(&wave, c.block.Float64, first, c.offset, c.mix)
 		}
 	}
 	if err := ctx.Err(); err != nil {

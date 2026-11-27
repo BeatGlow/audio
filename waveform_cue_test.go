@@ -3,6 +3,9 @@ package audio_test
 import (
 	"bytes"
 	"errors"
+	"io"
+	"io/fs"
+	"slices"
 	"testing"
 	"testing/fstest"
 
@@ -61,6 +64,108 @@ func TestWaveFormCUERejectsMissingOrOutOfOrderTrackBounds(t *testing.T) {
 	if len(points) != 0 || !errors.Is(err, audio.ErrCUETrack) {
 		t.Fatalf("invalid bounds returned %d points and %v", len(points), err)
 	}
+}
+
+func TestWaveFormsCUEMatchesSingleTracksWithOneOpenPerFLAC(t *testing.T) {
+	sideOne := []int32{
+		30000, 1000, 2000, 3000, 4000, -5000, -6000, 30000, 30000, -9000,
+		10000, 11000, 12000, 13000, 14000, 15000, 16000, 17000, 18000, 19000,
+	}
+	sideTwo := []int32{30000, 100, 200, 300, 400, 500}
+	library := fstest.MapFS{
+		"disc.cue": {Data: []byte(`FILE "side one.flac" WAVE
+  TRACK 01 AUDIO
+    INDEX 00 00:00:00
+    INDEX 01 00:00:01
+  TRACK 02 AUDIO
+    INDEX 01 00:00:05
+  TRACK 03 MODE1/2352
+    INDEX 01 00:00:07
+  TRACK 04 AUDIO
+    INDEX 01 00:00:09
+FILE "side two.flac" WAVE
+  TRACK 05 AUDIO
+    INDEX 01 00:00:01
+  TRACK 06 AUDIO
+    INDEX 00 00:00:02
+    INDEX 01 00:00:03
+`)},
+		"side one.flac": {Data: cueTestFLAC(t, sideOne)},
+		"side two.flac": {Data: cueTestFLAC(t, sideTwo)},
+	}
+	input := countingCUEFS{FS: library, opens: make(map[string]int)}
+	batch, err := audio.WaveFormsCUE(t.Context(), input, "disc.cue")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(batch) != 5 {
+		t.Fatalf("batch returned %d waveforms, want exactly five AUDIO tracks", len(batch))
+	}
+	if _, ok := batch[3]; ok {
+		t.Fatal("batch returned a waveform for the data track")
+	}
+	for _, name := range []string{"disc.cue", "side one.flac", "side two.flac"} {
+		if input.opens[name] != 1 {
+			t.Fatalf("batch opened %s %d times, want once", name, input.opens[name])
+		}
+	}
+	for _, tc := range []struct {
+		track, firstPeak, lastPeak int
+	}{
+		{1, 1000, 4000},
+		{2, 5000, 6000},
+		{4, 9000, 19000},
+		{5, 100, 200},
+		{6, 300, 500},
+	} {
+		points := batch[tc.track]
+		single, err := audio.WaveFormCUE(t.Context(), library, "disc.cue", tc.track)
+		if err != nil || !slices.Equal(points, single) || len(points) != audio.WaveformPoints {
+			t.Fatalf("batch track %d differs from the single waveform or is incomplete: %v", tc.track, err)
+		}
+		first, last := float32(tc.firstPeak)/32768, float32(tc.lastPeak)/32768
+		if points[0] != [2]float32{first, first} || points[len(points)-1] != [2]float32{last, last} {
+			t.Fatalf("track %d measured outside its range, with endpoints %v and %v", tc.track, points[0], points[len(points)-1])
+		}
+	}
+}
+
+func TestWaveFormsCUEReturnsAnErrorForInvalidTrackRangesAndFormat(t *testing.T) {
+	for _, tc := range []struct {
+		name, file, nextIndex string
+		want                  error
+	}{
+		{"range exceeds FLAC", "side.flac", "00:00:03", io.ErrUnexpectedEOF},
+		{"range is reversed", "side.flac", "00:00:00", audio.ErrCUETrack},
+		{"non-FLAC reference", "side.wav", "00:00:02", audio.ErrCUETrack},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			library := fstest.MapFS{
+				"disc.cue": {Data: []byte("FILE " + tc.file + " WAVE\n" +
+					"TRACK 01 AUDIO\nINDEX 01 00:00:01\n" +
+					"TRACK 02 AUDIO\nINDEX 01 " + tc.nextIndex + "\n")},
+				tc.file: {Data: cueTestFLAC(t, []int32{100, 200})},
+			}
+			points, err := audio.WaveFormsCUE(t.Context(), library, "disc.cue")
+			if points != nil || !errors.Is(err, tc.want) {
+				t.Fatalf("batch returned %d tracks and %v, want %v", len(points), err, tc.want)
+			}
+			_, err = audio.WaveFormCUE(t.Context(), library, "disc.cue", 1)
+			if !errors.Is(err, tc.want) {
+				t.Fatalf("single track error = %v, want %v", err, tc.want)
+			}
+		})
+	}
+}
+
+type countingCUEFS struct {
+	fs.FS
+	opens map[string]int
+}
+
+func (r countingCUEFS) Open(name string) (fs.File, error) {
+	r.opens[name]++
+	return r.FS.Open(name)
 }
 
 func cueTestFLAC(t *testing.T, amplitudes []int32) []byte {
