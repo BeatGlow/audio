@@ -3,7 +3,7 @@
 The Go decoding code in this directory was adapted from the `ac3/` package
 in [MixMusic v0.5.10](https://github.com/fzn0x/mixmusic/tree/86aa8928a30297b31506a920b2baf6693556b9be/ac3).
 BeatGlow uses the [upstream MIT license option](https://github.com/fzn0x/mixmusic/blob/86aa8928a30297b31506a920b2baf6693556b9be/docs/license.md)
-and retains the complete license in LICENSE.
+and retains the complete license in [LICENSE.md](LICENSE.md).
 
 The upstream package was implemented from ATSC A/52:2012 and ETSI TS 102 366
 V1.4.1. Its tests compare with a standalone FFmpeg executable. The
