@@ -1,0 +1,94 @@
+package codec_test
+
+import (
+	"bytes"
+	"context"
+	"encoding/binary"
+	"io"
+	"os"
+	"slices"
+	"testing"
+
+	"github.com/BeatGlow/audio/codec"
+)
+
+func TestReadMetadataKeepsNativeFieldsAndLazyArtworkOnOpenMP3(t *testing.T) {
+	audio, err := os.ReadFile("../testdata/mp3-left-44100.mp3")
+	if err != nil {
+		t.Fatal(err)
+	}
+	image := []byte{0xff, 0xd8, 0xff, 0xd9}
+	frame := func(name string, body []byte) []byte {
+		header := append([]byte(name), 0, 0, 0, byte(len(body)), 0, 0)
+		return append(header, body...)
+	}
+	data := frame("TIT2", []byte("\x03Recording"))
+	data = append(data, frame("TPE1", []byte("\x03Lead\x00Guest"))...)
+	data = append(data, frame("TXXX", []byte("\x03Custom field\x00"))...)
+	data = append(data, frame("APIC", append([]byte("\x03image/jpeg\x00\x03Original\x00"), image...))...)
+	tag := []byte{'I', 'D', '3', 4, 0, 0, 0, 0, 0, byte(len(data))}
+	tag = append(append(tag, data...), audio...)
+	file := bytes.NewReader(tag)
+	if _, err := file.Seek(5, io.SeekStart); err != nil {
+		t.Fatal(err)
+	}
+
+	ctx, cancel := context.WithCancel(t.Context())
+	metadata, err := codec.ReadMetadata(ctx, file, int64(len(tag)))
+	cancel()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if offset, _ := file.Seek(0, io.SeekCurrent); offset != 5 {
+		t.Fatalf("metadata scan moved the file cursor to %d", offset)
+	}
+	if got := metadata.Title(); got != "Recording" {
+		t.Errorf("title = %q", got)
+	}
+	if got := metadata.Artists(); !slices.Equal(got, []string{"Lead", "Guest"}) {
+		t.Errorf("artists = %v", got)
+	}
+	if raw := metadata.SourceTags(); len(raw) != 3 || raw[2].Qualifier != "Custom field" ||
+		!slices.Equal(raw[2].Values, []string{""}) {
+		t.Errorf("source tags = %+v", raw)
+	}
+	artwork := metadata.Artwork()
+	if len(artwork) != 1 || artwork[0].Role != codec.ArtworkFront {
+		t.Fatalf("artwork = %+v", artwork)
+	}
+	artwork[0].Size++
+	reader, err := artwork[0].Open(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = reader.Close() }()
+	got, err := io.ReadAll(reader)
+	if err != nil || !bytes.Equal(got, image) {
+		t.Fatalf("cover image = %x, %v", got, err)
+	}
+}
+
+func TestReadMetadataPreservesRepeatedFLACArtistsAndOriginalNames(t *testing.T) {
+	writeString := func(buffer []byte, value string) []byte {
+		return append(binary.LittleEndian.AppendUint32(buffer, uint32(len(value))), value...)
+	}
+	comments := binary.LittleEndian.AppendUint32(writeString(nil, "fixture"), 4)
+	for _, value := range []string{"TITLE=Live", "artist=One", "ARTIST=Two", "AlbumArtist=Ensemble"} {
+		comments = writeString(comments, value)
+	}
+	data := append([]byte("fLaC\x00\x00\x00\x22"), make([]byte, 34)...)
+	data = append(data, 0x84, 0, 0, byte(len(comments)))
+	data = append(data, comments...)
+	metadata, err := codec.ReadMetadata(t.Context(), bytes.NewReader(data), int64(len(data)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if metadata.Title() != "Live" || metadata.Album() != "" ||
+		!slices.Equal(metadata.Artists(), []string{"One", "Two"}) ||
+		!slices.Equal(metadata.AlbumArtists(), []string{"Ensemble"}) {
+		t.Fatalf("metadata does not preserve the title and artist credits: %+v", metadata.SourceTags())
+	}
+	if tags := metadata.SourceTags(); len(tags) != 4 || tags[1].Name != "artist" {
+		t.Fatalf("source tags = %+v", tags)
+	}
+}
