@@ -53,6 +53,11 @@ type Trigger struct {
 	OffsetSourceFrame int64
 }
 
+// PCMFirstPass sets the exclusive source end of a PCM trigger's first pass.
+// Schedule it immediately after Trigger at the same frame. A configured loop
+// takes over at that boundary.
+type PCMFirstPass struct{ EndSourceFrame int64 }
+
 // Retrigger restarts a sound while preserving its pitch and gain.
 type Retrigger struct {
 	OffsetSourceFrame int64
@@ -77,14 +82,15 @@ type Cut struct{}
 // Fade fades out the current note over a positive number of output frames.
 type Fade struct{ Frames int64 }
 
-func (Trigger) voiceControl()   {}
-func (Retrigger) voiceControl() {}
-func (SetPitch) voiceControl()  {}
-func (SetGain) voiceControl()   {}
-func (SetPan) voiceControl()    {}
-func (Release) voiceControl()   {}
-func (Cut) voiceControl()       {}
-func (Fade) voiceControl()      {}
+func (PCMFirstPass) voiceControl() {}
+func (Trigger) voiceControl()      {}
+func (Retrigger) voiceControl()    {}
+func (SetPitch) voiceControl()     {}
+func (SetGain) voiceControl()      {}
+func (SetPan) voiceControl()       {}
+func (Release) voiceControl()      {}
+func (Cut) voiceControl()          {}
+func (Fade) voiceControl()         {}
 
 // TriggerAt constructs a timed Trigger.
 func TriggerAt(frame int64, pitch Pitch, gain float64, offsetSourceFrame int64) VoiceEvent {

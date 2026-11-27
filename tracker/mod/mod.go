@@ -21,7 +21,7 @@ const (
 	channels   = 4
 	rows       = 64
 	slots      = 31
-	paulaClock = 3546894.6
+	paulaClock = 3546895.0
 	ciaClock   = paulaClock / 5
 )
 
@@ -142,9 +142,9 @@ func words(data []byte) int64 { return 2 * int64(binary.BigEndian.Uint16(data)) 
 
 // Replay implements the M.K. PAL CIA PCM profile.
 type Replay[T audio.Sample] struct {
-	module   *Module
-	selected [channels]uint8
-	volume   [channels]uint8
+	module       *Module
+	channels     [channels]channelState
+	pendingTempo uint8
 }
 
 // NewReplay builds the PCM bank and tracker configuration for a parsed module.
@@ -183,71 +183,195 @@ func tickSeconds(bpm uint8) float64 {
 	return (math.Floor(1773447/float64(bpm)) + 1) / ciaClock
 }
 
-// Reset clears channel state before a pass through the song.
+// Reset clears channel and timing state before a pass through the song.
 func (r *Replay[T]) Reset() error {
-	clear(r.selected[:])
-	clear(r.volume[:])
+	clear(r.channels[:])
+	r.pendingTempo = 0
 	return nil
 }
 
-// StepTick applies note triggers and the first slice's row commands.
+type channelState struct {
+	sample                     uint8
+	volume                     int
+	period, target, portaSpeed int
+	offsetMemory               uint8
+	start, end                 int64
+}
+
+// StepTick applies ProTracker 2 row commands and later-tick slides.
 func (r *Replay[T]) StepTick(ctx *tracker.TickContext) error {
-	pos := ctx.Position()
-	if pos.Tick != 0 {
-		return nil
+	if bpm := r.pendingTempo; bpm != 0 {
+		r.pendingTempo = 0
+		if err := ctx.SetTickDuration(tickSeconds(bpm)); err != nil {
+			return err
+		}
 	}
+	pos := ctx.Position()
 	pattern := r.module.Orders[pos.Order]
-	pan := [channels]float64{-1, 1, 1, -1}
 	for index, cell := range r.module.Patterns[pattern][pos.Row] {
-		ch := tracker.ChannelID(index)
-		if cell.Sample > slots {
-			return fmt.Errorf("MOD pattern %d row %d channel %d: invalid sample %d", pattern, pos.Row, index, cell.Sample)
+		var err error
+		if pos.Tick == 0 {
+			err = r.playRow(ctx, index, cell)
+		} else {
+			err = r.slide(ctx, index, cell)
 		}
-		if cell.Sample != 0 {
-			r.selected[index] = cell.Sample
-			r.volume[index] = r.module.Samples[cell.Sample-1].Volume
-		}
-		switch cell.Effect {
-		case 0:
-			if cell.Param != 0 {
-				return fmt.Errorf("MOD pattern %d row %d channel %d: unsupported arpeggio %02X", pattern, pos.Row, index, cell.Param)
-			}
-		case 0xc:
-			r.volume[index] = min(cell.Param, 64)
-		case 0xf:
-			switch {
-			case cell.Param == 0:
-				ctx.EndSong()
-			case cell.Param < 32:
-				if err := ctx.SetSpeed(int(cell.Param)); err != nil {
-					return err
-				}
-			default:
-				if err := ctx.SetTickDuration(tickSeconds(cell.Param)); err != nil {
-					return err
-				}
-			}
-		default:
-			return fmt.Errorf("MOD pattern %d row %d channel %d: unsupported command %X%02X", pattern, pos.Row, index, cell.Effect, cell.Param)
-		}
-		gain := float64(r.volume[index]) / 64
-		if slot := r.selected[index]; cell.Period != 0 && slot != 0 {
-			s := r.module.Samples[slot-1]
-			if s.PCM.Samples() == 0 {
-				if err := module.Emit(ctx, ch, synth.CutAt(ctx.Frame())); err != nil {
-					return err
-				}
-				continue
-			}
-			hz := paulaClock / float64(cell.Period) * math.Exp2(float64(s.FineTune)/96)
-			if err := module.Trigger(ctx, ch, tracker.InstrumentID(slot), hz, gain, pan[index]); err != nil {
-				return err
-			}
-		} else if cell.Sample != 0 || cell.Effect == 0xc {
-			if err := module.Emit(ctx, ch, synth.SetGainAt(ctx.Frame(), gain)); err != nil {
-				return err
-			}
+		if err != nil {
+			return fmt.Errorf("MOD pattern %d row %d channel %d: %w", pattern, pos.Row, index, err)
 		}
 	}
 	return nil
+}
+
+func (r *Replay[T]) playRow(ctx *tracker.TickContext, index int, cell Cell) error {
+	ch := tracker.ChannelID(index)
+	state := &r.channels[index]
+	if cell.Sample > slots {
+		return fmt.Errorf("invalid sample %d", cell.Sample)
+	}
+	if cell.Sample != 0 {
+		s := r.module.Samples[cell.Sample-1]
+		state.sample, state.volume, state.start, state.end = cell.Sample, int(s.Volume), 0, s.Length
+		if s.LoopStart != 0 && s.LoopLength > 2 {
+			state.end = s.LoopStart + s.LoopLength
+		}
+	}
+	switch cell.Effect {
+	case 0:
+		if cell.Param != 0 {
+			return fmt.Errorf("unsupported arpeggio %02X", cell.Param)
+		}
+	case 1, 2, 3, 0xa:
+	case 9:
+		if cell.Param != 0 {
+			state.offsetMemory = cell.Param
+		}
+		state.applyOffset()
+	case 0xb:
+		if int(cell.Param) >= int(r.module.SongLength) {
+			ctx.EndSong()
+		} else {
+			if err := ctx.JumpOrder(int(cell.Param)); err != nil {
+				return err
+			}
+			if err := ctx.BreakPattern(0); err != nil {
+				return err
+			}
+		}
+	case 0xc:
+		state.volume = min(int(cell.Param), 64)
+	case 0xd:
+		row := module.DecimalRow(cell.Param)
+		if row >= rows {
+			row = 0
+		}
+		if err := ctx.BreakPattern(row); err != nil {
+			return err
+		}
+	case 0xf:
+		switch {
+		case cell.Param == 0:
+			ctx.EndSong()
+		case cell.Param < 32:
+			if err := ctx.SetSpeed(int(cell.Param)); err != nil {
+				return err
+			}
+		default:
+			// The CIA has already reloaded the old interval for this tick.
+			r.pendingTempo = cell.Param
+		}
+	default:
+		return fmt.Errorf("unsupported command %X%02X", cell.Effect, cell.Param)
+	}
+
+	if cell.Period != 0 {
+		var fineTune int8
+		if state.sample != 0 {
+			fineTune = r.module.Samples[state.sample-1].FineTune
+		}
+		if cell.Effect == 3 {
+			state.target = portamentoTarget(int(cell.Period), fineTune)
+		} else if state.sample != 0 {
+			sample := r.module.Samples[state.sample-1]
+			state.period = tunedPeriod(int(cell.Period), fineTune)
+			if state.period == 0 || sample.PCM.Samples() == 0 || state.start >= state.end {
+				return module.Emit(ctx, ch, synth.CutAt(ctx.Frame()))
+			}
+			return state.trigger(ctx, ch, sample, cell.Effect == 9)
+		}
+	}
+	if cell.Sample != 0 || cell.Effect == 0xc {
+		return module.Emit(ctx, ch, synth.SetGainAt(ctx.Frame(), float64(state.volume)/64))
+	}
+	return nil
+}
+
+func (s *channelState) applyOffset() {
+	offset := 256 * int64(s.offsetMemory)
+	if offset < s.end-s.start {
+		s.start += offset
+	} else {
+		s.end = min(s.end, s.start+2)
+	}
+}
+
+func (s *channelState) trigger(ctx *tracker.TickContext, ch tracker.ChannelID, sample Sample, offsetCommand bool) error {
+	start, end := s.start, s.end
+	if offsetCommand {
+		// The second 9xx updates the pointer for later notes. Paula has
+		// already latched the original start and length for this trigger.
+		s.applyOffset()
+	}
+	voice, err := ctx.StartVoice(ch, tracker.InstrumentID(s.sample), synth.Trigger{
+		Pitch: synth.Pitch{Kind: synth.PitchSampleStep, Value: paulaClock / (float64(s.period) * float64(ctx.RateHz()))},
+		Gain:  float64(s.volume) / 64, OffsetSourceFrame: start,
+	}, tracker.CutPrior)
+	if err != nil {
+		return err
+	}
+	normalEnd := sample.Length
+	if sample.LoopLength > 2 {
+		normalEnd = sample.LoopStart + sample.LoopLength
+	}
+	if end != normalEnd {
+		window := synth.PCMFirstPass{EndSourceFrame: end}
+		if err := ctx.Emit(voice, synth.VoiceEvent{Frame: ctx.Frame(), Control: window}); err != nil {
+			return err
+		}
+	}
+	pan := [channels]float64{-1, 1, 1, -1}
+	return ctx.Emit(voice, synth.SetPanAt(ctx.Frame(), pan[ch]))
+}
+
+func (r *Replay[T]) slide(ctx *tracker.TickContext, index int, cell Cell) error {
+	ch := tracker.ChannelID(index)
+	state := &r.channels[index]
+	param := int(cell.Param)
+	switch cell.Effect {
+	case 1, 2:
+		if state.period == 0 || param == 0 {
+			return nil
+		}
+		if cell.Effect == 1 {
+			state.period = max((state.period-param)&0xfff, 113)
+		} else {
+			state.period = min((state.period+param)&0xfff, 856)
+		}
+	case 3:
+		if param != 0 {
+			state.portaSpeed = param
+		}
+		if state.target == 0 || state.period == 0 || state.portaSpeed == 0 {
+			return nil
+		}
+		state.period = module.Approach(state.period, state.target, state.portaSpeed)
+		if state.period == state.target {
+			state.target = 0
+		}
+	case 0xa:
+		state.volume = module.SlideVolume(state.volume, cell.Param)
+		return module.Emit(ctx, ch, synth.SetGainAt(ctx.Frame(), float64(state.volume)/64))
+	default:
+		return nil
+	}
+	return module.SetSourceRate(ctx, ch, paulaClock/float64(state.period))
 }

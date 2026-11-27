@@ -51,7 +51,7 @@ type Mixer[T Sample] interface {
 	Run(ctx context.Context) error
 }
 
-// BlockSizeHint allows a sink to suggest a preferred write size in frames.
+// BlockSizeHint suggests a preferred PCM read or write size in frames.
 type BlockSizeHint interface {
 	PreferredBlockFrames() int
 }

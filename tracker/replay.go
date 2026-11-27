@@ -43,7 +43,8 @@ type TickTiming struct {
 
 // ReplayConfig describes the shared topology and timing of a replay. OrderRows
 // gives the row count of each playable order. RepeatCount counts additional
-// passes after the first. Native pattern and cell data belong to the replay.
+// passes after the first. MixGain attenuates the summed output before clipping;
+// zero uses unity gain. Native pattern and cell data belong to the replay.
 type ReplayConfig[T audio.Sample] struct {
 	Channels      int
 	OrderRows     []int
@@ -51,6 +52,7 @@ type ReplayConfig[T audio.Sample] struct {
 	InitialTiming TickTiming
 	VoiceLimit    int
 	RepeatCount   int
+	MixGain       float64
 }
 
 // PriorVoice selects what happens to the previous foreground voice.
