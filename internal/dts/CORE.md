@@ -3,11 +3,11 @@
 The DTS Core reader uses [ETSI TS 102 114 V1.6.1 (2019-08)](https://www.etsi.org/deliver/etsi_ts/102100_102199/102114/01.06.01_60/ts_102114v010601p.pdf).
 Tables 5-1 and 5-21 describe the headers, Table 5-28 describes the subframe
 fields, and Table 5-29 describes the audio data arrays. The synthesis
-filterbank follows §C.3.6. Its floating output uses a gain of
-√2 / 65,536 to match the scale of the reference PCM.
+filterbank follows section C.3.6. The floating output uses a gain of
+`sqrt(2) / 65536` to match the reference PCM scale.
 
 The decoder supports normal Core packets with up to five primary
-channels and optional 64× LFE interpolation. It uses either reconstruction
+channels and optional 64-fold LFE interpolation. It uses either reconstruction
 filter, linear or Huffman allocation, linear or differential scale indices,
 transient scale changes, Huffman-coded quanta, block-coded quanta and signed
 scalar quanta (NFE), high-frequency vector quantization and four-tap
@@ -22,11 +22,11 @@ Tables 6-17 through 6-20 describe the XCh extension, which adds one
 center-surround channel to a 5.1 Core. The extension shares Core's
 subframe group counts and synchronization cadence and has its own
 channel coding and predictor history. Standalone PCM removes the
-center-surround contribution from the side channels under §6.1.
+center-surround contribution from the side channels under section 6.1.
 Joint subbands, other channel and frequency extensions, sum/difference
-coding and 128× LFE interpolation remain unsupported.
+coding and 128-fold LFE interpolation remain unsupported.
 Core-dependent XLL uses a separate signed 24-bit Core synthesis path.
-Both paths share Core packet parsing. The integer path supports 64× LFE
+Both paths share Core packet parsing. The integer path supports 64-fold LFE
 interpolation and XLL at the Core sample rate. It preserves the embedded
 center-surround fold for residual synthesis. The XLL matrix reverses the
 fold after adding the residual.
@@ -37,29 +37,31 @@ filter uses the 2019 D.8 taps. The fixed perfect filter uses the 2019 D.8
 perfect-reconstruction column and four one-step tap corrections
 established by synthetic impulse tests. The integer cosine and reciprocal
 weight corrections were likewise established from synthetic inputs
-compared with FFmpeg's bit-exact PCM. The 64× fixed LFE filter uses a Q23
+compared with FFmpeg's bit-exact PCM. The 64-fold fixed LFE filter uses a Q23
 impulse response measured with a saturated negative synthetic sample.
 Its 512 little-endian signed int32 taps have SHA-256
 `ab12a0b2df2b222c9a229f0e25f700d5bea67c40529547aca72dabe816465b22`.
 
 The scale-factor Huffman rows SA129 through SE129 and the six-bit RMS table
 adapt the MIT-licensed [OxideAV DTS transcription at 5d4dbfcc](https://github.com/OxideAV/oxideav-dts/tree/5d4dbfcced057348e1b45e80afbc7cd9cd00a5ae)
-of ETSI V1.3.1 §§D.5.12 and D.1.1. See [LICENSE.md](LICENSE.md).
+of ETSI V1.3.1 sections D.5.12 and D.1.1. See [LICENSE.md](LICENSE.md).
 The numerical arrays in core_tables.go were transcribed from the published
 rows of the ETSI document. The document SHA-256 is
 `29f9e50575e48bfe55222c5f004088af379bc9a6c65274ed975a81dca10647ba`.
-The Q22 lossy quantization steps use §D.2.1. The 125 valid §D.1.2 seven-bit
-scale values packed as little-endian uint32 have SHA-256
+The Q22 lossy quantization steps use section D.2.1. The 125 valid
+seven-bit scale values from section D.1.2, packed as little-endian uint32,
+have SHA-256
 `1c0c8b8d4e7adffbebd79354747e8937db6ecb8e6b2df141724eb2d284b88e4b`.
-The 512 §D.8 non-perfect FIR taps packed as little-endian binary64 have
-SHA-256 `55be899abd44800adde521095808e861a2f1b1aa95a73b27b0b8213a1cbd92b1`.
+The 512 non-perfect FIR taps from section D.8, packed as little-endian
+binary64, have SHA-256 `55be899abd44800adde521095808e861a2f1b1aa95a73b27b0b8213a1cbd92b1`.
 The perfect-reconstruction path uses the 512 taps in
-[ETSI V1.2.1 §D.8.1](https://www.etsi.org/deliver/etsi_ts/102100_102199/102114/01.02.01_60/ts_102114v010201p.pdf),
+[ETSI V1.2.1, section D.8.1](https://www.etsi.org/deliver/etsi_ts/102100_102199/102114/01.02.01_60/ts_102114v010201p.pdf),
 which match the independent Core PCM reference. The 2019 edition prints
 different perfect-reconstruction coefficients. The 2002 taps packed
 as little-endian binary64 have SHA-256
 `252284f8b1b101f5c92a617ef3bfde2716cde9bbd7a9a9f7d2b728f250fa4cff`.
-The 512 §D.8 64× LFE FIR taps packed as little-endian binary64 have
+The 512 FIR taps for 64-fold LFE interpolation from section D.8, packed as
+little-endian binary64, have
 SHA-256 `9331e9897d84f2dce4a7f46b36af954e86644784ea558f01f5ba272ae3843513`.
 Annex C.3.7 defines the phase and history lookup. The signed LFE samples
 and scale index come from Table 5-29. The LFE gain combines the table's
@@ -70,10 +72,10 @@ The bundled numerical values were extracted from the MIT-licensed
 [OxideAV DTS table file](https://github.com/OxideAV/oxideav-dts/blob/08ba76f53a02f054a656024a8a3e7b9c7cf498f7/src/d10_tables.rs)
 and checked against a [second published copy](https://github.com/harletty/harletty-bridge/blob/69a31ac010d18bb6a9dbdb1095f2f85e1e95ff9d/dca/src/dcadec/tables.rs).
 The files store vectors in
-bitstream index order. The SHA-256 of the 4,096 × 4 little-endian Q13
+bitstream index order. The SHA-256 of the 4,096-by-4 little-endian Q13
 ADPCM table is
 `af49bd47e92dfb1abd153c27c2bfe275c2211d86efe58163962c0219ae033a74`.
-The SHA-256 of the 1,024 × 32 signed Q4 high-frequency VQ table is
+The SHA-256 of the 1,024-by-32 signed Q4 high-frequency VQ table is
 `f3d250515534f941e263a78437de0cda183da5f5262fc058a913ab11c93d45a0`.
 FFmpeg is an external fixture generator and validation tool.
 
@@ -120,7 +122,7 @@ and decodes the resulting stream with the same FFmpeg command.
 The 5.1 fixture contains the first three 512-sample frames of a 24 kHz,
 1,536 kb/s encode. Its channel frequencies in PCM order are 300, 500,
 700, 90, 1,100 and 1,300 Hz. Every primary band uses scalar quantization,
-and the LFE channel uses 64× interpolation.
+and the LFE channel uses 64-fold interpolation.
 
 ```sh
 ffmpeg -f lavfi -i 'aevalsrc=0.15*sin(2*PI*300*t)|0.15*sin(2*PI*500*t)|0.15*sin(2*PI*700*t)|0.15*sin(2*PI*90*t)|0.15*sin(2*PI*1100*t)|0.15*sin(2*PI*1300*t):s=24000:c=5.1(side)' -frames:a 3 -c:a dca -strict -2 -b:a 1536000 -f dts surround.dts

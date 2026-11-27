@@ -243,7 +243,7 @@ func cueSector(value string) int64 {
 }
 
 // cueReferenceName accepts UTF-8 and the Windows-1252 filenames used by
-// older CUE writers. Only bytes 0x80–0x9f differ from their Unicode values.
+// older CUE writers. Only bytes 0x80 through 0x9f differ from their Unicode values.
 // See https://www.unicode.org/Public/MAPPINGS/VENDORS/MICSFT/WINDOWS/CP1252.TXT.
 func cueReferenceName(name string) string {
 	if utf8.ValidString(name) {

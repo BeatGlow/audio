@@ -41,7 +41,7 @@ var alacBitDepths = []uint8{
 // This converts MPEG element order (used in ALAC bitstream) to SMPTE/standard
 // PCM interleave order (L, R, C, LFE, Ls, Rs, ...).
 //
-// Index: [numChannels-1][bitstreamChannelIdx] → outputChannelIdx
+// The entry at [numChannels-1][bitstreamChannelIdx] gives outputChannelIdx.
 //
 // Bitstream order (MPEG):     Output order (SMPTE):
 //
@@ -60,12 +60,12 @@ var alacBitDepths = []uint8{
 var channelLayoutOffsets = [8][8]int{
 	{0},                      // 1ch: mono (no change)
 	{0, 1},                   // 2ch: stereo (no change)
-	{2, 0, 1},                // 3ch: C,L,R → L,R,C
-	{2, 0, 1, 3},             // 4ch: C,L,R,Cs → L,R,C,Cs
-	{2, 0, 1, 3, 4},          // 5ch: C,L,R,Ls,Rs → L,R,C,Ls,Rs
-	{2, 0, 1, 4, 5, 3},       // 6ch: C,L,R,Ls,Rs,LFE → L,R,C,LFE,Ls,Rs
-	{2, 0, 1, 4, 5, 6, 3},    // 7ch: C,L,R,Ls,Rs,Cs,LFE → L,R,C,LFE,Ls,Rs,Cs
-	{2, 6, 7, 0, 1, 4, 5, 3}, // 8ch: C,Lc,Rc,L,R,Ls,Rs,LFE → L,R,C,LFE,Ls,Rs,Lc,Rc
+	{2, 0, 1},                // 3ch: C,L,R to L,R,C
+	{2, 0, 1, 3},             // 4ch: C,L,R,Cs to L,R,C,Cs
+	{2, 0, 1, 3, 4},          // 5ch: C,L,R,Ls,Rs to L,R,C,Ls,Rs
+	{2, 0, 1, 4, 5, 3},       // 6ch: C,L,R,Ls,Rs,LFE to L,R,C,LFE,Ls,Rs
+	{2, 0, 1, 4, 5, 6, 3},    // 7ch: C,L,R,Ls,Rs,Cs,LFE to L,R,C,LFE,Ls,Rs,Cs
+	{2, 6, 7, 0, 1, 4, 5, 3}, // 8ch: C,Lc,Rc,L,R,Ls,Rs,LFE to L,R,C,LFE,Ls,Rs,Lc,Rc
 }
 
 // Bounds on the configuration a magic cookie may carry.
@@ -158,7 +158,7 @@ func (d *packetDecoder) decode(packet []byte, size int) (int, error) {
 
 		switch tag {
 		case elemSCE, elemLFE:
-			// Map bitstream channel to output position (MPEG → SMPTE order).
+			// Map bitstream channel to output position (MPEG to SMPTE order).
 			outChanIdx := offsets[chanIdx]
 			mask := uint8(1) << outChanIdx
 			if decoded&mask != 0 {
@@ -183,7 +183,7 @@ func (d *packetDecoder) decode(packet []byte, size int) (int, error) {
 				goto done
 			}
 
-			// Map bitstream channel to output position (MPEG → SMPTE order).
+			// Map bitstream channel to output position (MPEG to SMPTE order).
 			// CPE pairs always map to consecutive output positions; a pair the
 			// layout places on the last channel would write past the output.
 			outChanIdx := offsets[chanIdx]

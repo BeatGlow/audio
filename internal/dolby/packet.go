@@ -135,7 +135,7 @@ func (d *Decoder) decodePacket(packet []byte) (int, error) {
 		programBytes := h.size
 		i++
 		if d.dep != nil {
-			// ETSI TS 102 366 §E.2.8.5 applies the dependent stream's
+			// ETSI TS 102 366 section E.2.8.5 applies the dependent stream's
 			// dynamic-range words to all channels in this program.
 			dep := headers[i]
 			if err := d.decodeSubstream(d.dep, dep, packet[programBytes:programBytes+dep.size], nil, total, offset); err != nil {
