@@ -9,7 +9,8 @@ filterbank follows §C.3.6. Its floating output uses a gain of
 The scalar decoder supports normal Core packets with up to five primary
 channels and optional 64× LFE interpolation. It uses non-perfect
 reconstruction, linear or Huffman allocation, linear or differential scale indices,
-transient scale changes, block-coded quanta and signed scalar quanta (NFE).
+transient scale changes, Huffman-coded quanta, block-coded quanta and signed
+scalar quanta (NFE).
 The decoder labels channels using the
 primary audio modes in Table 5-4 and keeps separate synthesis history for
 each channel across packets. It returns normalized Float32 PCM.
@@ -103,3 +104,15 @@ allocations use block codes with digits
 allocations use signed values `(sample + group + band + packet) % 9 - 4`.
 Indices are zero-based. FFmpeg decodes the packets to the same PCM bytes
 when the allocation indices are stored as fixed-width five-bit fields.
+
+The sample codebooks come from ETSI Annex D.5. The 2019 edition omits
+the last four D65 rows and prints the D129 entry for -37 with the wrong
+sign. The missing rows and corrected sign come from [ETSI V1.2.1 (2002-12)](https://www.etsi.org/deliver/etsi_ts/102100_102199/102114/01.02.01_60/ts_102114v010201p.pdf).
+
+The sample-codebook fixture encodes seven 512-sample mono packets.
+For each allocation class, the selector is the packet index modulo the
+number of Huffman books in that class. Each subband uses allocation
+`1 + band % 10`, scale index `82 + band % 7`, and adjustment index
+`(packet + allocation - 1) % 4`. The sample index in the book's sorted
+symbol list is `(19*sample + 11*group + 7*band + 29*packet) % levels`.
+The PCM reference comes from the same FFmpeg decode command.

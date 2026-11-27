@@ -26,6 +26,9 @@ func TestDTSCoreScalarPCMMatchesReferenceAcrossPackets(t *testing.T) {
 	t.Run("Huffman bit allocation", func(t *testing.T) {
 		checkDTSCoreScalarReference(t, "core-allocation-books", 48000, 512, 2560, pcmformat.ChannelLayout{pcmformat.Mono})
 	})
+	t.Run("Huffman sample quanta", func(t *testing.T) {
+		checkDTSCoreScalarReference(t, "core-sample-books", 48000, 512, 3584, pcmformat.ChannelLayout{pcmformat.Mono})
+	})
 	t.Run("subband transients", func(t *testing.T) {
 		checkDTSCoreScalarReference(t, "core-transients", 48000, 1024, 4096, pcmformat.ChannelLayout{pcmformat.Mono})
 	})
