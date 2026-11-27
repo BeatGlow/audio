@@ -1,0 +1,126 @@
+# DTS Core scalar reconstruction
+
+The DTS Core reader uses [ETSI TS 102 114 V1.6.1 (2019-08)](https://www.etsi.org/deliver/etsi_ts/102100_102199/102114/01.06.01_60/ts_102114v010601p.pdf).
+Tables 5-1 and 5-21 describe the headers, Table 5-28 describes the subframe
+fields, and Table 5-29 describes the audio data arrays. The synthesis
+filterbank follows §C.3.6. Its floating output uses a gain of
+√2 / 65,536 to match the scale of the reference PCM.
+
+The scalar decoder supports normal Core packets with up to five primary
+channels and optional 64× LFE interpolation. It uses non-perfect
+reconstruction, linear or Huffman allocation, linear or differential scale indices,
+transient scale changes, Huffman-coded quanta, block-coded quanta and signed
+scalar quanta (NFE).
+The decoder labels channels using the
+primary audio modes in Table 5-4 and keeps separate synthesis history for
+each channel across packets. It returns normalized Float32 PCM.
+The optional timestamp and auxiliary data in Table 5-30 are bounded
+by the packet size and skipped during PCM reconstruction.
+High-frequency VQ, ADPCM, channel and frequency extensions, sum/difference
+coding and 128× LFE interpolation remain unsupported.
+Core-dependent XLL needs exact integer Core reconstruction and remains
+unsupported.
+
+The scale-factor Huffman rows SA129 through SE129 and the six-bit RMS table
+adapt the MIT-licensed [OxideAV DTS transcription at 5d4dbfcc](https://github.com/OxideAV/oxideav-dts/tree/5d4dbfcced057348e1b45e80afbc7cd9cd00a5ae)
+of ETSI V1.3.1 §§D.5.12 and D.1.1. See [LICENSE.md](LICENSE.md).
+The numerical arrays in core_tables.go were transcribed from the published
+rows of the ETSI document. The document SHA-256 is
+`29f9e50575e48bfe55222c5f004088af379bc9a6c65274ed975a81dca10647ba`.
+The Q22 lossy quantization steps use §D.2.1. The 125 valid §D.1.2 seven-bit
+scale values packed as little-endian uint32 have SHA-256
+`1c0c8b8d4e7adffbebd79354747e8937db6ecb8e6b2df141724eb2d284b88e4b`.
+The 512 §D.8 non-perfect FIR taps packed as little-endian binary64 have
+SHA-256 `55be899abd44800adde521095808e861a2f1b1aa95a73b27b0b8213a1cbd92b1`.
+The 512 §D.8 64× LFE FIR taps packed as little-endian binary64 have
+SHA-256 `9331e9897d84f2dce4a7f46b36af954e86644784ea558f01f5ba272ae3843513`.
+Annex C.3.7 defines the phase and history lookup. The signed LFE samples
+and scale index come from Table 5-29. The LFE gain combines the table's
+`0.035` quantizer step and the conversion from signed 24-bit units to
+normalized Float32 PCM.
+Annex D.10 does not include the numerical values for the two omitted
+codebooks. FFmpeg is an external fixture generator and validation tool.
+
+## Synthetic reference
+
+The mono and stereo fixtures and references contain six frames of 512 samples. The mono
+fixture has a 300 Hz tone at 48 kHz and 1,536 kb/s. The stereo fixture
+has distinct left and right tones at 440 Hz and 930 Hz, respectively,
+at 24 kHz and 768 kb/s. The PCM references contain little-endian
+binary32 samples in channel-interleaved order. FFmpeg 9.0.2 generated
+these files with the following commands.
+
+```sh
+ffmpeg -f lavfi -i 'aevalsrc=0.15*sin(2*PI*300*t):s=48000:c=mono' -frames:a 6 -c:a dca -strict -2 -b:a 1536000 -f dts core-mono-nfe.dts
+ffmpeg -i core-mono-nfe.dts -c:a pcm_f32le -f f32le core-mono-nfe.f32le
+ffmpeg -f lavfi -i 'aevalsrc=0.15*sin(2*PI*440*t)|0.15*sin(2*PI*930*t):s=24000:c=stereo' -frames:a 6 -c:a dca -strict -2 -b:a 768000 -f dts core-stereo-nfe.dts
+ffmpeg -i core-stereo-nfe.dts -c:a pcm_f32le -f f32le core-stereo-nfe.f32le
+```
+
+The 5.1 fixture contains the first three 512-sample frames of a 24 kHz,
+1,536 kb/s encode. Its channel frequencies in PCM order are 300, 500,
+700, 90, 1,100 and 1,300 Hz. Every primary band uses scalar quantization,
+and the LFE channel uses 64× interpolation.
+
+```sh
+ffmpeg -f lavfi -i 'aevalsrc=0.15*sin(2*PI*300*t)|0.15*sin(2*PI*500*t)|0.15*sin(2*PI*700*t)|0.15*sin(2*PI*90*t)|0.15*sin(2*PI*1100*t)|0.15*sin(2*PI*1300*t):s=24000:c=5.1(side)' -frames:a 3 -c:a dca -strict -2 -b:a 1536000 -f dts surround.dts
+dd if=surround.dts of=core-surround-nfe.dts bs=4096 count=3
+ffmpeg -i core-surround-nfe.dts -c:a pcm_f32le -f f32le core-surround-nfe.f32le
+```
+
+The waveform fixture remuxes the 5.1 DTS Core stream without re-encoding.
+
+```sh
+ffmpeg -nostdin -v error -fflags +bitexact -f dts \
+  -i internal/dts/testdata/core-surround-nfe.dts \
+  -c:a copy -fflags +bitexact testdata/matroska-dts-core-51.mka
+```
+
+The scale-book fixture takes the six mono packets and rewrites their scale
+selector and side information under ETSI Table 5-24, one packet per
+selector 0 through 5. The fixture uses the six-bit scale index corresponding
+to each original seven-bit index rounded down to the nearest even index. Its
+standalone FFmpeg PCM is saved as the reference.
+
+The block-code fixture starts with the mono packet header and encodes
+three 512-sample packets. Each packet allocates one of the seven block codes
+to each of the first seven subbands, with scale indices 71 through 77.
+The four sample digits in each code are
+`(5*sample + 2*packet + group + 3*half + band) % levels`, using zero-based
+indices. The PCM reference comes from FFmpeg using the same decode command
+as the mono fixture.
+
+The transient fixture encodes four 1,024-sample mono packets, one per
+THUFF table from ETSI Annex D.5.2. Each packet assigns transient modes
+0 through 3 to the first four subbands. The first scale index is
+`71 + mode`, and each nonzero mode uses `79 + mode` after the change.
+Each four-sample block code packs digits
+`(sample + group + band + 2*half + packet) % 3`, with zero-based indices.
+The PCM reference comes from the same FFmpeg decode command.
+
+The auxiliary fixture adds a seven-byte auxiliary record to each packet
+of the block-code fixture. The record uses the sync word from Table 5-31,
+zero timestamp and downmix flags, and a CRC. The second packet also sets
+the Table 5-30 timestamp to `0x13524680`. FFmpeg decodes the modified stream
+to the same PCM bytes as the original.
+
+The allocation fixture encodes five 512-sample mono packets, one per
+BHUFF table from ETSI Annex D.5.6. Each band's allocation index is
+`1 + band % 12` and its scale index is `80 + band % 7`. The first seven
+allocations use block codes with digits
+`(sample + group + band + half + packet) % levels`. The remaining
+allocations use signed values `(sample + group + band + packet) % 9 - 4`.
+Indices are zero-based. FFmpeg decodes the packets to the same PCM bytes
+when the allocation indices are stored as fixed-width five-bit fields.
+
+The sample codebooks come from ETSI Annex D.5. The 2019 edition omits
+the last four D65 rows and prints the D129 entry for -37 with the wrong
+sign. The missing rows and corrected sign come from [ETSI V1.2.1 (2002-12)](https://www.etsi.org/deliver/etsi_ts/102100_102199/102114/01.02.01_60/ts_102114v010201p.pdf).
+
+The sample-codebook fixture encodes seven 512-sample mono packets.
+For each allocation class, the selector is the packet index modulo the
+number of Huffman books in that class. Each subband uses allocation
+`1 + band % 10`, scale index `82 + band % 7`, and adjustment index
+`(packet + allocation - 1) % 4`. The sample index in the book's sorted
+symbol list is `(19*sample + 11*group + 7*band + 29*packet) % levels`.
+The PCM reference comes from the same FFmpeg decode command.

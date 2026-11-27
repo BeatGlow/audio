@@ -26,6 +26,11 @@ coupling return an unsupported-format error. See the [Dolby source notice](../in
 Matroska TrueHD uses the same packet reader and returns signed 24-bit PCM
 in native speaker order, with fixture coverage from mono through 7.1. See the [TrueHD source notice](../internal/truehd/UPSTREAM.md)
 for the supported FBA syntax and synthetic fixture sources.
+Matroska DTS-HD Master Audio supports coreless, independent XLL channel
+sets with a single frequency band. See the [DTS source and fixture notes](../internal/dts/README.md)
+for the supported lossless coding modes. The Core decoder supports scalar
+quantization with up to 5.1 channels, including 64× LFE interpolation. See
+the [DTS Core fixture notes](../internal/dts/CORE.md) for the supported syntax.
 Supported track payloads use the [MIT Matroska packet reader](https://github.com/gravity-zero/mkvgo/tree/v0.72.0).
 
 `codec.Open` and the individual native codecs still expose synchronous signed

@@ -1,0 +1,81 @@
+package audio_test
+
+import (
+	"bytes"
+	"crypto/sha256"
+	"fmt"
+	"io"
+	"os"
+	"testing"
+
+	"github.com/BeatGlow/audio"
+	"github.com/BeatGlow/audio/codec"
+)
+
+func TestMatroskaCorelessDTSHDProducesNativePCMAndWaveform(t *testing.T) {
+	data, err := os.ReadFile("testdata/matroska-dts-xll-51.mka")
+	if err != nil {
+		t.Fatal(err)
+	}
+	d, err := codec.OpenBlocks(t.Context(), bytes.NewReader(data))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = d.Close() }()
+	want := streamFormat(48000, audio.ChannelLayout{
+		audio.FrontLeft, audio.FrontRight, audio.FrontCenter,
+		audio.LFE, audio.SideLeft, audio.SideRight,
+	}, audio.SignedPCM, 24)
+	if got := d.PCMFormat(); !got.Equal(want) {
+		t.Fatalf("format = %+v, want %+v", got, want)
+	}
+
+	const pcmBytes = 3072 * 6 * 3
+	pcm := make([]byte, 0, pcmBytes)
+	for {
+		block, err := d.NextBlock()
+		if err == io.EOF {
+			break
+		}
+		if err != nil || block.Frames() == 0 || len(block.Int32) != len(want.Layout) {
+			t.Fatalf("decoded %d frames in %d planes: %v", block.Frames(), len(block.Int32), err)
+		}
+		for i := range block.Frames() {
+			for _, plane := range block.Int32 {
+				sample := plane[i]
+				pcm = append(pcm, byte(sample), byte(sample>>8), byte(sample>>16))
+			}
+		}
+	}
+	const hash = "b810c5fc80fc13ddffb660c5446382281ae3082ba1ec6d42da22999f0f9fa89e"
+	if got := fmt.Sprintf("%x", sha256.Sum256(pcm)); len(pcm) != pcmBytes || got != hash {
+		t.Fatalf("decoded %d PCM bytes (SHA256 %s), want %d bytes (SHA256 %s)", len(pcm), got, pcmBytes, hash)
+	}
+	wave, err := audio.WaveForm(t.Context(), bytes.NewReader(data), int64(len(data)))
+	if err != nil || len(wave) != audio.WaveformPoints {
+		t.Fatalf("waveform returned %d points: %v", len(wave), err)
+	}
+	if silent := dolbyPeaks(wave[:600]); silent != [2]float32{} {
+		t.Fatalf("the silent lead-in produced stereo peaks %v", silent)
+	}
+	if peak := dolbyPeaks(wave[700:]); peak != [2]float32{1, 1} {
+		t.Fatalf("the reference signal produced stereo peaks %v, want [1 1]", peak)
+	}
+}
+
+func TestMatroskaDTSCoreSurroundProducesCompleteWaveform(t *testing.T) {
+	data, err := os.ReadFile("testdata/matroska-dts-core-51.mka")
+	if err != nil {
+		t.Fatal(err)
+	}
+	points, err := audio.WaveForm(t.Context(), bytes.NewReader(data), int64(len(data)))
+	if err != nil || len(points) != audio.WaveformPoints {
+		t.Fatalf("waveform returned %d points: %v", len(points), err)
+	}
+	for section, region := range [][][2]float32{points[:len(points)/2], points[len(points)/2:]} {
+		peaks := dolbyPeaks(region)
+		if peaks[0] < 0.1 || peaks[1] < 0.1 || peaks[0] > 1 || peaks[1] > 1 {
+			t.Fatalf("waveform half %d has unexpected stereo peaks %v", section, peaks)
+		}
+	}
+}

@@ -21,10 +21,7 @@ func TestMatroskaPacketCursorSelectsAudioAndPreservesLaces(t *testing.T) {
 		matroskaPacketTestGroup(4, []byte{1, 2, 3, 4}, 0xfb),
 		matroskaPacketTestGroup(4, []byte{5, 6, 7, 8}, 0x05),
 	)
-	cursor, err := openMatroskaPackets(t.Context(), io.NewSectionReader(bytes.NewReader(data), 0, int64(len(data))), "A_EAC3", "A_AC3")
-	if err != nil {
-		t.Fatal(err)
-	}
+	cursor := matroskaPacketTestOpenCursor(t, t.Context(), io.NewSectionReader(bytes.NewReader(data), 0, int64(len(data))), "A_EAC3", "A_AC3")
 	if cursor.track.codecID != "A_AC3" || cursor.track.codecDelayNs != 1000 {
 		t.Fatalf("selected track = %+v, want default A_AC3 with 1000 ns delay", cursor.track)
 	}
@@ -90,10 +87,7 @@ func TestMatroskaPacketCursorStopsOnInvalidInput(t *testing.T) {
 			ctx, cancel := context.WithCancel(t.Context())
 			defer cancel()
 			input := &matroskaPacketTestReader{Reader: bytes.NewReader(data[:len(data)-test.cut])}
-			cursor, err := openMatroskaPackets(ctx, io.NewSectionReader(input, 0, int64(len(data))), "A_AC3")
-			if err != nil {
-				t.Fatal(err)
-			}
+			cursor := matroskaPacketTestOpenCursor(t, ctx, io.NewSectionReader(input, 0, int64(len(data))), "A_AC3")
 			if test.cancel {
 				input.cancel = cancel
 			}
@@ -105,6 +99,19 @@ func TestMatroskaPacketCursorStopsOnInvalidInput(t *testing.T) {
 			}
 		})
 	}
+}
+
+func matroskaPacketTestOpenCursor(t *testing.T, ctx context.Context, stream *io.SectionReader, codecs ...string) *matroskaPacketCursor {
+	t.Helper()
+	input, tracks, err := openMatroskaPacketTracks(ctx, stream, codecs...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cursor, err := newMatroskaPacketCursor(input, tracks[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	return cursor
 }
 
 type matroskaPacketTestReader struct {
