@@ -2,7 +2,10 @@ package truehd_test
 
 import (
 	"crypto/sha256"
+	"encoding/binary"
 	"encoding/hex"
+	"errors"
+	"slices"
 	"testing"
 
 	"github.com/BeatGlow/audio/internal/pcmformat"
@@ -79,6 +82,15 @@ func TestDecoderReconstructsNativePCMBitForBit(t *testing.T) {
 			hash: "fbfa5bac4e6a60223e704aeeb7b9284079cf8cb09c209087f6aa1c1975757017",
 		},
 		{
+			fixture: "48000-71-objects.thd", rate: 48000, frames: 800,
+			layout: pcmformat.ChannelLayout{
+				pcmformat.FrontLeft, pcmformat.FrontRight, pcmformat.FrontCenter,
+				pcmformat.LFE, pcmformat.SideLeft, pcmformat.SideRight,
+				pcmformat.BackLeft, pcmformat.BackRight,
+			},
+			hash: "fbfa5bac4e6a60223e704aeeb7b9284079cf8cb09c209087f6aa1c1975757017",
+		},
+		{
 			fixture: "96000-stereo.thd", rate: 96000, frames: 2016,
 			layout: pcmformat.ChannelLayout{pcmformat.FrontLeft, pcmformat.FrontRight},
 			hash:   "3782d860c1d165f7b0b428cd2efc25178504aab0f481b144119258b15922621f",
@@ -116,6 +128,58 @@ func TestDecoderReconstructsNativePCMBitForBit(t *testing.T) {
 			}
 			if got := hex.EncodeToString(hash.Sum(nil)); frames != tc.frames || got != tc.hash {
 				t.Fatalf("decoded %d frames and PCM SHA256 %s, want %d frames and %s", frames, got, tc.frames, tc.hash)
+			}
+		})
+	}
+}
+
+func TestDecoderChecksObjectSubstreamBoundsAndChecksums(t *testing.T) {
+	unit := firstUnit(t, fixture(t, "48000-71-objects.thd"))
+	// The generated first unit has a four-byte header, a 28-byte major
+	// sync, and four two-byte entries. The final segment ends at EOF.
+	const directoryStart = 32
+	const objectEntry = directoryStart + 6
+	const payloadStart = directoryStart + 8
+	setEntry := func(data []byte, offset int, value uint16) {
+		delta := binary.BigEndian.Uint16(data[offset:]) ^ value
+		binary.BigEndian.PutUint16(data[offset:], value)
+		// Preserve access-unit parity so the substream check is what fails.
+		delta ^= delta >> 8
+		data[0] ^= byte((delta ^ (delta >> 4)) << 4)
+	}
+	for _, tc := range []struct {
+		name   string
+		damage func([]byte)
+	}{
+		{"object segment extends past access unit", func(data []byte) {
+			entry := binary.BigEndian.Uint16(data[objectEntry:])
+			setEntry(data, objectEntry, entry|0x0fff)
+		}},
+		{"object segment checksum is invalid", func(data []byte) {
+			data[len(data)-1] ^= 1
+		}},
+		{"channel segment checksum is invalid", func(data []byte) {
+			end := payloadStart + 2*int(binary.BigEndian.Uint16(data[directoryStart:])&0x0fff)
+			data[end-1] ^= 1
+		}},
+		{"object restart is in a channel substream", func(data []byte) {
+			channelEntry := binary.BigEndian.Uint16(data[objectEntry-2:])
+			channelStart := payloadStart + 2*int(binary.BigEndian.Uint16(data[objectEntry-4:])&0x0fff)
+			objectStart := payloadStart + 2*int(channelEntry&0x0fff)
+			channel := slices.Clone(data[channelStart:objectStart])
+			object := data[objectStart:]
+			newEnd := channelStart + copy(data[channelStart:], object)
+			copy(data[newEnd:], channel)
+			setEntry(data, objectEntry-2, channelEntry&0xf000|uint16((newEnd-payloadStart)/2))
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			corrupt := slices.Clone(unit)
+			tc.damage(corrupt)
+			var decoder truehd.Decoder
+			block, err := decoder.Decode(corrupt)
+			if block.Frames() != 0 || !errors.Is(err, truehd.ErrMalformed) {
+				t.Fatalf("damaged object-bearing unit returned %d frames and %v, want malformed error", block.Frames(), err)
 			}
 		})
 	}

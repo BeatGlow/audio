@@ -5,6 +5,7 @@ import "fmt"
 const (
 	restartSyncA = 0x31ea
 	restartSyncB = 0x31eb
+	restartSyncC = 0x31ec
 )
 
 // RestartHeader records the channel and sample coding parameters in a
@@ -34,7 +35,7 @@ func parseRestartHeader(data []byte) (RestartHeader, error) {
 	const start = 2
 	r := bitReader{data: data, pos: start}
 	sync := uint16(r.read(14))
-	if sync != restartSyncA && sync != restartSyncB {
+	if sync != restartSyncA && sync != restartSyncB && sync != restartSyncC {
 		return RestartHeader{}, fmt.Errorf("%w: restart sync %#x", ErrUnsupported, sync)
 	}
 	header := RestartHeader{

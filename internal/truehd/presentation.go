@@ -13,11 +13,12 @@ import (
 // declare 3.0 as well as 4.0 for a presentation with a coded back center.
 func nativePresentation(unit AccessUnit) (uint8, pcmformat.ChannelLayout, error) {
 	masks := unit.Format.PresentationMasks
+	// Only the fourth presentation can use substream 3 and object coding.
 	top := bits.Len8(masks[0]|masks[1]|masks[2]) - 1
 	channels := int(unit.Substreams[top].Restart.MaxMatrixChannel) + 1
 	var mask uint8
 	var layout pcmformat.ChannelLayout
-	for i, candidate := range masks[:3] {
+	for i, candidate := range masks[:objectSubstream] {
 		if bits.Len8(candidate)-1 != top {
 			continue
 		}
