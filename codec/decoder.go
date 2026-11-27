@@ -38,6 +38,15 @@ var ErrUnsupportedFormat = errors.New("unsupported audio codec format")
 // can skip a larger leading ID3 tag. The caller owns r and
 // must keep it open until decoding finishes.
 func Open(ctx context.Context, r io.Reader) (Decoder, error) {
+	return openNative(ctx, r)
+}
+
+type nativeDecoder interface {
+	Decoder
+	BlockDecoder
+}
+
+func openNative(ctx context.Context, r io.Reader) (nativeDecoder, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -52,7 +61,7 @@ func Open(ctx context.Context, r io.Reader) (Decoder, error) {
 		}
 		return nil, err
 	}
-	var decoder Decoder
+	var decoder nativeDecoder
 	switch string(header) {
 	case core.Signature:
 		decoder, err = flac.Open(ctx, stream)

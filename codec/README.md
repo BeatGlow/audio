@@ -1,15 +1,20 @@
 # Audio codecs
 
-`codec.Open` recognizes FLAC, Layer III MP3, RIFF/RF64/BW64 WAVE, and ALAC
-in a progressive MP4 file. For a known codec, call its `Open` function
-directly. ALAC requires a seekable reader.
+`codec.OpenBlocks` pulls native planar PCM from FLAC, MP3, RIFF/RF64/BW64 WAVE,
+AIFF/AIFC, ADTS AAC-LC, progressive or fragmented AAC-LC MP4, progressive ALAC
+MP4, and Matroska/WebM carrying PCM, FLAC, AAC, or Opus. AIFF, MP4, and
+Matroska use a seekable input. All decoding runs on the caller's goroutine.
 
-Each decoder makes one pass over its input. `Format` reports the channel count
-and decoded sample depth. `Decode` provides borrowed, read-only planes of
-signed `int32` PCM. Copy any data needed after the callback returns.
-`wave.Decoder.DecodeFloat` gives the waveform mixer access to IEEE float samples
-before clipping. The [M4A reader](../internal/m4a/UPSTREAM.md) supplies AAC
-access units to the AAC decoder.
+`PCMFormat` reports the sample rate, speaker order, and decoded encoding.
+`NextBlock` returns one borrowed block at a time. Read or copy its planes
+before advancing, seeking, or closing the decoder. Integer PCM is
+right-justified. Float32 and float64 blocks retain native headroom and
+precision. Decoders can expose a known frame count through `FrameCounter` or
+exact seeking through `FrameSeeker`. The caller owns and closes the input.
+
+`codec.Open` and the individual native codecs still expose synchronous signed
+`int32` callbacks for existing callers. `wave.Decoder.DecodeFloat` still
+provides a float32 callback.
 
 ## Benchmarks
 

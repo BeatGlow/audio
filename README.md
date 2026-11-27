@@ -8,6 +8,31 @@ Go 1.27.3 or later. The module builds with `CGO_ENABLED=0`.
 
 Live PCM capture via `audio.OpenTap` requires `libasound.so.2` and an ALSA capture PCM named `tap` on Linux AMD64 or ARM64. Configure it for stereo S32_LE at 48 kHz.
 
+## Sources, sinks, and mixing
+
+`audio.Source[T]` and `audio.Sink[T]` exchange planar PCM and report counts in
+frames. Their `PCMFormat` specifies the rate, ordered channel layout, and
+encoding. The Go type describes storage. For example, signed 24-bit PCM uses
+right-justified values in `int32`.
+
+`audio.NewMixer(sink, sources...)` checks that each source matches the sink's
+format, then mixes with reusable buffers in `Run(ctx)`. The sink can suggest a
+block size. Short I/O is handled in frames, and an exhausted source becomes
+silent while the other sources continue.
+
+- `pcm.NewRawSource`, `pcm.NewRawReadSeeker`, and `pcm.NewRawSink` handle
+  interleaved raw PCM.
+- `synth.NewTone` generates mono PCM and supports phase-aligned time seeks.
+- `codec.OpenBlocks` pulls native decoder blocks. `pcm.SourceFromDecoder` bridges
+  them to a typed source at the decoded rate and channel layout.
+- On Linux, `alsa.OpenPlayback[int16]` and `alsa.OpenPlayback[float32]` open typed
+  playback streams. Build the sources with the opened sink's negotiated format.
+- On macOS, `coreaudio.OpenPlayback` takes a mono or stereo float32 PCM format
+  and queues it to the default output device.
+
+Drain a hardware sink to play its pending frames, then close it to release the
+device. Codec inputs and raw stream readers and writers remain caller-owned.
+
 ## Raw PCM example
 
 ```go

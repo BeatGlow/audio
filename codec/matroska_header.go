@@ -1,4 +1,4 @@
-package audio
+package codec
 
 import (
 	"bytes"
@@ -38,7 +38,7 @@ func inspectMatroskaHeader(stream *io.SectionReader) ([]byte, error) {
 	}
 	end, tables, err := findMatroskaTracks(bytes.NewReader(prefix), stream.Size())
 	if err != nil || end != int64(len(prefix)) {
-		return nil, ErrWaveformFormat
+		return nil, ErrUnsupportedFormat
 	}
 	budget := maxMatroskaElements
 	source := bytes.NewReader(prefix)
@@ -77,7 +77,7 @@ func validateMatroskaTrackTable(source *bytes.Reader, table matroskaElement, bud
 					return err
 				}
 				if string(name[:]) == vorbis {
-					return ErrWaveformFormat
+					return ErrUnsupportedFormat
 				}
 			}
 		}
@@ -85,14 +85,14 @@ func validateMatroskaTrackTable(source *bytes.Reader, table matroskaElement, bud
 	if !hasEntry {
 		// Require an in-prefix track table so the demuxer cannot fall
 		// back to an unvalidated table pointed to by a SeekHead.
-		return ErrWaveformFormat
+		return ErrUnsupportedFormat
 	}
 	return nil
 }
 
 func readMatroskaTrackElement(source io.ReaderAt, offset, end int64, budget *int) (matroskaElement, error) {
 	if *budget <= 0 {
-		return matroskaElement{}, errWaveformPacketLimit
+		return matroskaElement{}, errPacketLimit
 	}
 	(*budget)--
 	element, err := readMatroskaElement(source, offset, end)
@@ -100,7 +100,7 @@ func readMatroskaTrackElement(source io.ReaderAt, offset, end int64, budget *int
 		return matroskaElement{}, err
 	}
 	if element.unknown {
-		return matroskaElement{}, ErrWaveformFormat
+		return matroskaElement{}, ErrUnsupportedFormat
 	}
 	return element, nil
 }
@@ -108,11 +108,11 @@ func readMatroskaTrackElement(source io.ReaderAt, offset, end int64, budget *int
 func findMatroskaTracks(source io.ReaderAt, size int64) (int64, []matroskaElement, error) {
 	header, err := readMatroskaElement(source, 0, size)
 	if err != nil || header.id != matroskaEBML || header.unknown {
-		return 0, nil, ErrWaveformFormat
+		return 0, nil, ErrUnsupportedFormat
 	}
 	segment, err := readMatroskaElement(source, header.end, size)
 	if err != nil || segment.id != matroskaSegment {
-		return 0, nil, ErrWaveformFormat
+		return 0, nil, ErrUnsupportedFormat
 	}
 	var tables []matroskaElement
 	offset := segment.body
@@ -128,14 +128,14 @@ func findMatroskaTracks(source io.ReaderAt, size int64) (int64, []matroskaElemen
 			return element.body, tables, nil
 		}
 		if element.id == matroskaCluster || element.unknown {
-			return 0, nil, ErrWaveformFormat
+			return 0, nil, ErrUnsupportedFormat
 		}
 		if element.id == matroskaTracks {
 			tables = append(tables, element)
 		}
 		offset = element.end
 	}
-	return 0, nil, errors.New("matroska header exceeds the waveform limit")
+	return 0, nil, errors.New("matroska header exceeds the decode limit")
 }
 
 func readMatroskaElement(source io.ReaderAt, offset, limit int64) (matroskaElement, error) {
