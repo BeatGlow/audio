@@ -2,6 +2,7 @@
 
 ```text
 Copyright (c) 2026 Wijnand Modderman-Lenstra
+Copyright (c) 2026 Karpelès Lab Inc.
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
