@@ -27,15 +27,15 @@ failure.
 
 `Decoder` reconstructs independent, single-band channel sets at a common
 sample rate using linear or straight Rice coding, fixed and adaptive
-prediction, and channel permutations (§8.5). It reads segment entries in
-channel-set order and keeps the coding parameters separate for each set
+prediction, and pairwise channel decorrelation (§8.5). It reads segment
+entries in channel-set order and keeps the coding parameters separate for each set
 (§8.4.2–8.4.3). For a scalable band it joins the predicted MSBs and
 channel-planar LSBs, using the variable or unadjusted fixed split and
 the authoring adjustment specified in §8.6.1. It promotes samples from
 each set's own precision to the declared asset precision and returns
 right-justified signed PCM in speaker order. Core-dependent PCM, downmix
-matrices, high-frequency bands, band CRCs, hybrid Rice, and nonzero pairwise
-decorrelation coefficients require additional implementation.
+matrices, high-frequency bands, band CRCs, and hybrid Rice require additional
+implementation.
 
 The parser handles big-endian 16-bit Core packing and an ExSS with one
 active presentation and one directly mapped asset in substream zero.
@@ -78,6 +78,13 @@ sample is compared with the source plane at the shared output precision.
 `xll_scalable_test.go` uses those packet builders to verify nonzero fixed,
 variable, and authoring-adjusted LSBs alongside permuted MSBs. The oracle
 checks each 24-bit or 18-bit channel at the declared 24-bit asset precision.
+`xll_pairwise_test.go` exercises active pairs with signed coefficients,
+prediction history, a channel permutation, and both unsplit and scalable PCM.
+ETSI §8.5.5 gives the inverse operation and its order. Nonzero authored
+packets decoded with FFmpeg 9.0.2 independently confirmed a three-bit
+shift with rounding bias four. Both authored test streams also matched
+the reference PCM byte for byte across 2,560 frames each. The tests use
+the reference values directly and run without FFmpeg.
 
 ## Core reconstruction
 

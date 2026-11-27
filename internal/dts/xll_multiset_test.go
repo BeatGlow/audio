@@ -135,6 +135,7 @@ type xllLinearSet struct {
 	channels                     []int
 	common                       bool
 	permutation                  []int
+	pairwise                     []int
 	lsbs                         []xllVectorLSB
 	badExtent                    bool
 }
@@ -159,7 +160,18 @@ func (set xllLinearSet) header() []byte {
 		for _, channel := range set.permutation {
 			data.put(bits.Len(uint(len(set.channels)-1)), channel)
 		}
-		data.put(len(set.channels)/2, 0) // Permutation with zero pairwise coefficients.
+		for i := range len(set.channels) / 2 {
+			if i >= len(set.pairwise) || set.pairwise[i] == 0 {
+				data.put(1, 0)
+				continue
+			}
+			code := set.pairwise[i] * 2
+			if code < 0 {
+				code = -code - 1
+			}
+			data.put(1, 1)
+			data.put(7, code)
+		}
 	}
 	data.put(4*len(set.channels), 0)     // No adaptive prediction.
 	data.put(2, 1)                       // First channel uses first-order prediction.
