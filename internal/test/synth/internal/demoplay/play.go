@@ -1,0 +1,130 @@
+// Package demoplay plays or renders a bounded synth demo.
+package demoplay
+
+import (
+	"context"
+	"encoding/binary"
+	"errors"
+	"io"
+	"os"
+
+	"github.com/BeatGlow/audio"
+	"github.com/BeatGlow/audio/driver"
+	"github.com/BeatGlow/audio/pcm"
+)
+
+const (
+	sampleRate = 48000
+	channels   = 2
+	blockSize  = 256
+)
+
+// Phrase prepares the source and render length at the selected output format.
+type Phrase func(audio.PCMFormat) (audio.Source[float32], int, error)
+
+// Run plays a phrase on the default device or renders it to a WAV path.
+func Run(ctx context.Context, path string, phrase Phrase) (err error) {
+	if path != "" {
+		return writeWAV(ctx, path, phrase)
+	}
+
+	device, err := driver.OpenPlayback(ctx, sampleRate, channels)
+	if err != nil {
+		return err
+	}
+	defer func() { err = errors.Join(err, device.Close()) }()
+	voice, frames, err := phrase(device.PCMFormat())
+	if err != nil {
+		return err
+	}
+	if err := render(ctx, voice, device, frames); err != nil {
+		return err
+	}
+	return device.Drain()
+}
+
+func render[T audio.Sample](ctx context.Context, source audio.Source[T], sink audio.Sink[T], frames int) error {
+	buffer := make(audio.Buffer[T], len(source.PCMFormat().Layout))
+	for i := range buffer {
+		buffer[i] = make([]T, blockSize)
+	}
+	for left := frames; left > 0; {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		block := min(left, blockSize)
+		for i := range buffer {
+			buffer[i] = buffer[i][:block]
+		}
+		n, err := source.ReadFrames(buffer)
+		if err != nil {
+			return err
+		}
+		if n != block {
+			return io.ErrUnexpectedEOF
+		}
+		n, err = sink.WriteFrames(buffer)
+		if err != nil {
+			return err
+		}
+		if n != block {
+			return io.ErrShortWrite
+		}
+		left -= block
+	}
+	return nil
+}
+
+func writeWAV(ctx context.Context, path string, phrase Phrase) (err error) {
+	format := audio.PCMFormat{
+		RateHz: sampleRate, Layout: audio.ChannelLayout{audio.FrontLeft, audio.FrontRight},
+		Encoding: audio.PCMEncoding{Kind: audio.FloatPCM, Bits: 32},
+	}
+	voice, frames, err := phrase(format)
+	if err != nil {
+		return err
+	}
+	encoding := audio.PCMEncoding{Kind: audio.SignedPCM, Bits: 16}
+	source, err := pcm.ConvertSource[int16](voice, encoding)
+	if err != nil {
+		return err
+	}
+
+	file, err := os.Create(path)
+	if err != nil {
+		return err
+	}
+	defer func() { err = errors.Join(err, file.Close()) }()
+	if err := writeWAVHeader(file, frames); err != nil {
+		return err
+	}
+	sink, err := pcm.NewRawSink[int16](file, source.PCMFormat(), binary.LittleEndian)
+	if err != nil {
+		return err
+	}
+	return render(ctx, source, sink, frames)
+}
+
+func writeWAVHeader(w io.Writer, frames int) error {
+	const bytesPerFrame = channels * 2
+	dataBytes := uint32(frames * bytesPerFrame)
+	header := [44]byte{}
+	le := binary.LittleEndian
+	copy(header[0:], "RIFF")
+	le.PutUint32(header[4:], 36+dataBytes)
+	copy(header[8:], "WAVEfmt ")
+	le.PutUint32(header[16:], 16)
+	le.PutUint16(header[20:], 1) // Integer PCM.
+	le.PutUint16(header[22:], channels)
+	le.PutUint32(header[24:], sampleRate)
+	le.PutUint32(header[28:], sampleRate*bytesPerFrame)
+	le.PutUint16(header[32:], bytesPerFrame)
+	le.PutUint16(header[34:], 16)
+	copy(header[36:], "data")
+	le.PutUint32(header[40:], dataBytes)
+	n, err := w.Write(header[:])
+	if err == nil && n != len(header) {
+		return io.ErrShortWrite
+	}
+	return err
+}

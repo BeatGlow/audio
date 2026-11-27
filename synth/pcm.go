@@ -1,0 +1,150 @@
+package synth
+
+import (
+	"errors"
+	"fmt"
+	"math"
+
+	"github.com/BeatGlow/audio"
+)
+
+// LoopMode determines how a sample cursor moves at the end of a loop.
+type LoopMode uint8
+
+const (
+	LoopForward LoopMode = iota
+	LoopPingPong
+)
+
+// SampleLoop describes a half-open range of source frames.
+type SampleLoop struct {
+	StartFrame int64
+	EndFrame   int64
+	Mode       LoopMode
+}
+
+// PCMInstrumentConfig describes a pitched PCM clip. Envelope controls volume,
+// PanEnvelope adds to the channel pan, and PitchEnvelope offsets pitch in
+// semitones. A nil volume envelope releases the voice immediately.
+type PCMInstrumentConfig[Stored audio.Sample] struct {
+	Samples       audio.Buffer[Stored]
+	Format        audio.PCMFormat
+	RootHz        float64
+	Envelope      Envelope
+	PanEnvelope   Envelope
+	PitchEnvelope Envelope
+	Loop          *SampleLoop
+	SustainLoop   *SampleLoop
+}
+
+// PCMInstrument is a reusable mono or front-stereo clip.
+type PCMInstrument[T, Stored audio.Sample] struct {
+	samples    audio.Buffer[float64]
+	sourceRate int
+	left       int
+	rootHz     float64
+	envelopes  [envelopeCount]Envelope
+	loop       *SampleLoop
+	sustain    *SampleLoop
+}
+
+// NewPCMInstrument validates and copies a clip into normalized PCM.
+func NewPCMInstrument[T, Stored audio.Sample](
+	config PCMInstrumentConfig[Stored],
+) (*PCMInstrument[T, Stored], error) {
+	if err := audio.ValidatePCMFormat[Stored](config.Format); err != nil {
+		return nil, err
+	}
+	left, err := frontLeftChannel(config.Format.Layout)
+	if err != nil {
+		return nil, err
+	}
+	if !(config.RootHz > 0) || math.IsInf(config.RootHz, 0) {
+		return nil, errors.New("PCM instrument root frequency must be finite and positive")
+	}
+	frames := config.Samples.Samples()
+	if frames == 0 || config.Samples.Channels() != len(config.Format.Layout) {
+		return nil, errors.New("PCM instrument requires a nonempty clip matching its format")
+	}
+	loop, err := copySampleLoop(config.Loop, int64(frames))
+	if err != nil {
+		return nil, err
+	}
+	sustain, err := copySampleLoop(config.SustainLoop, int64(frames))
+	if err != nil {
+		return nil, err
+	}
+	half, offset := pcmLevels(config.Format.Encoding)
+	if half == 0 {
+		half = 1
+	}
+	samples := make(audio.Buffer[float64], config.Samples.Channels())
+	for ch, plane := range config.Samples {
+		if len(plane) != frames {
+			return nil, errors.New("PCM instrument clip planes must have equal lengths")
+		}
+		samples[ch] = make([]float64, frames)
+		for frame, sample := range plane {
+			level := (float64(sample) - offset) / half
+			if math.IsNaN(level) || math.IsInf(level, 0) {
+				return nil, errors.New("PCM instrument clip contains a nonfinite sample")
+			}
+			samples[ch][frame] = level
+		}
+	}
+	return &PCMInstrument[T, Stored]{
+		samples: samples, sourceRate: config.Format.RateHz, left: left, rootHz: config.RootHz,
+		envelopes: [envelopeCount]Envelope{config.Envelope, config.PanEnvelope, config.PitchEnvelope},
+		loop:      loop, sustain: sustain,
+	}, nil
+}
+
+func copySampleLoop(loop *SampleLoop, frames int64) (*SampleLoop, error) {
+	if loop == nil {
+		return nil, nil
+	}
+	if loop.StartFrame < 0 || loop.EndFrame <= loop.StartFrame || loop.EndFrame > frames ||
+		(loop.Mode != LoopForward && loop.Mode != LoopPingPong) {
+		return nil, errors.New("invalid PCM instrument sample loop")
+	}
+	copied := *loop
+	return &copied, nil
+}
+
+const (
+	volumeEnvelope = iota
+	panEnvelope
+	pitchEnvelope
+	envelopeCount
+)
+
+// NewVoice allocates independent playback and envelope state. Returned PCM
+// voices implement TickVoice. Stereo clips are averaged for mono output.
+func (i *PCMInstrument[T, Stored]) NewVoice(format audio.PCMFormat) (Voice[T], error) {
+	if err := audio.ValidatePCMFormat[T](format); err != nil {
+		return nil, err
+	}
+	left, err := frontLeftChannel(format.Layout)
+	if err != nil {
+		return nil, err
+	}
+	v := &pcmVoice[T]{
+		format: format.Clone(), left: left, sourceLeft: i.left, samples: i.samples,
+		sourceRate: i.sourceRate, rootHz: i.rootHz, loop: i.loop, sustain: i.sustain,
+	}
+	v.half, v.offset = pcmLevels(format.Encoding)
+	for target, envelope := range i.envelopes {
+		if envelope == nil {
+			continue
+		}
+		state, err := envelope.NewState(format.RateHz)
+		if err != nil {
+			return nil, fmt.Errorf("create PCM envelope: %w", err)
+		}
+		if state == nil {
+			return nil, errors.New("PCM envelope returned no state")
+		}
+		v.envelopes[target] = state
+	}
+	return v, nil
+}
