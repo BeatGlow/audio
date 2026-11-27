@@ -28,7 +28,9 @@ in native speaker order, with fixture coverage from mono through 7.1. See the [T
 for the supported FBA syntax and synthetic fixture sources.
 Matroska DTS-HD Master Audio supports coreless, independent XLL channel
 sets with a single frequency band. See the [DTS source and fixture notes](../internal/dts/README.md)
-for the supported coding modes and remaining Core work.
+for the supported lossless coding modes. The Core decoder supports scalar
+quantization with up to 5.1 channels, including 64× LFE interpolation. See
+the [DTS Core fixture notes](../internal/dts/CORE.md) for the supported syntax.
 Supported track payloads use the [MIT Matroska packet reader](https://github.com/gravity-zero/mkvgo/tree/v0.72.0).
 PCM, FLAC, AAC-LC, and single-stream Opus use the same packet path.
 Matroska HE-AAC requires SBR or parametric stereo support. See the

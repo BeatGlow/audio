@@ -48,6 +48,7 @@
 !/testdata/matroska-eac3-71.mka
 !/testdata/matroska-truehd-51.mka
 !/testdata/matroska-dts-xll-51.mka
+!/testdata/matroska-dts-core-51.mka
 !/testdata/matroska-dolby.md
 !/internal/dolby/PROVENANCE.md
 !/internal/dolby/testdata/tone-mono.eac3
@@ -67,6 +68,8 @@
 
 !/internal/dts/testdata/*.dts
 !/internal/dts/testdata/*.wav
+!/internal/dts/CORE.md
+!/internal/dts/testdata/core-*-nfe.f32le
 
 # !Makefile
 
