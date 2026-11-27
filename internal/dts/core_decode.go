@@ -10,11 +10,13 @@ import (
 
 const (
 	maxCoreBlocks   = 128
-	maxCoreChannels = 2
+	maxCorePrimary  = 5
+	maxCoreChannels = maxCorePrimary + 1
 )
 
 type coreDecoder struct {
-	qmf     [maxCoreChannels]coreQMF
+	qmf     [maxCorePrimary]coreQMF
+	lfe     coreLFE
 	samples []float32
 	planes  [maxCoreChannels][]float32
 }
@@ -23,13 +25,30 @@ type coreCoding struct {
 	subframes      int
 	syncEveryBlock bool
 	channels       int
-	channel        [maxCoreChannels]coreChannelCoding
+	lfe            bool
+	planes         [maxCorePrimary]int
+	lfePlane       int
+	channel        [maxCorePrimary]coreChannelCoding
 }
 
 type coreChannelCoding struct {
 	bands          int
 	allocationBits int
 	selectors      [10]uint32
+}
+
+// Table 5-4 lists the primary channels in coded order.
+var corePrimaryOrder = [...][maxCorePrimary]pcmformat.Channel{
+	{pcmformat.Mono},
+	{"A", "B"},
+	{pcmformat.FrontLeft, pcmformat.FrontRight},
+	{}, // Sum/difference requires an additional reconstruction step.
+	{pcmformat.FrontLeft, pcmformat.FrontRight},
+	{pcmformat.FrontCenter, pcmformat.FrontLeft, pcmformat.FrontRight},
+	{pcmformat.FrontLeft, pcmformat.FrontRight, pcmformat.BackCenter},
+	{pcmformat.FrontCenter, pcmformat.FrontLeft, pcmformat.FrontRight, pcmformat.BackCenter},
+	{pcmformat.FrontLeft, pcmformat.FrontRight, pcmformat.SideLeft, pcmformat.SideRight},
+	{pcmformat.FrontCenter, pcmformat.FrontLeft, pcmformat.FrontRight, pcmformat.SideLeft, pcmformat.SideRight},
 }
 
 // readCoreCoding reads the primary Core coding header (Tables 5-1
@@ -67,21 +86,43 @@ func readCoreCoding(f Frame) (bitReader, coreCoding, error) {
 	if fixed {
 		return r, coreCoding{}, fmt.Errorf("%w: nonzero Core fixed bit", ErrInvalid)
 	}
-	if !normal || (mode != 0 && mode != 2) || rate == 31 || drc || timestamp || aux || extension || lfe != 0 || perfect || version > 7 || sum != 0 || crc {
+	if !normal || mode >= uint32(len(corePrimaryOrder)) || mode == 3 || rate == 31 || drc || timestamp || aux || extension || perfect || version > 7 || sum != 0 || crc {
 		return r, coreCoding{}, fmt.Errorf("%w: unsupported DTS Core frame profile", ErrUnsupported)
+	}
+	if lfe != 0 && lfe != 2 {
+		return r, coreCoding{}, fmt.Errorf("%w: DTS Core LFE interpolation mode %d", ErrUnsupported, lfe)
 	}
 	coding := coreCoding{
 		subframes:      int(r.read(4)) + 1,
 		syncEveryBlock: syncEveryBlock,
 		channels:       int(r.read(3)) + 1,
+		lfe:            lfe != 0,
 	}
 	if r.err != nil {
 		return r, coreCoding{}, r.err
 	}
-	if want := 1 + int(mode)/2; coding.channels != want {
+	want := len(f.Fmt.Layout)
+	order := corePrimaryOrder[mode]
+	if coding.lfe {
+		want--
+		coding.lfePlane = slices.Index(f.Fmt.Layout, pcmformat.LFE)
+		if coding.lfePlane < 0 {
+			return r, coreCoding{}, fmt.Errorf("%w: DTS Core layout omits LFE", ErrInvalid)
+		}
+		if mode == 0 {
+			order[0] = pcmformat.FrontCenter
+		}
+	}
+	if coding.channels != want || coding.channels > maxCorePrimary {
 		return r, coreCoding{}, fmt.Errorf("%w: DTS Core primary channel count %d, want %d", ErrInvalid, coding.channels, want)
 	}
 	channels := coding.channel[:coding.channels]
+	for ch, speaker := range order[:coding.channels] {
+		coding.planes[ch] = slices.Index(f.Fmt.Layout, speaker)
+		if coding.planes[ch] < 0 {
+			return r, coreCoding{}, fmt.Errorf("%w: DTS Core layout omits %s", ErrInvalid, speaker)
+		}
+	}
 	for i := range channels {
 		channels[i].bands = int(r.read(5)) + 2
 		if channels[i].bands > coreSubbands {
@@ -145,8 +186,8 @@ type coreChannelScalars struct {
 	scales     [coreSubbands]float64
 }
 
-func readCoreSubframe(r *bitReader, channels []coreChannelCoding, groups int) ([maxCoreChannels]coreChannelScalars, error) {
-	var result [maxCoreChannels]coreChannelScalars
+func readCoreSubframe(r *bitReader, channels []coreChannelCoding, groups int) ([maxCorePrimary]coreChannelScalars, error) {
+	var result [maxCorePrimary]coreChannelScalars
 	for _, channel := range channels {
 		if r.read(channel.bands) != 0 { // PMODE, one flag per active band.
 			return result, fmt.Errorf("%w: DTS Core ADPCM prediction", ErrUnsupported)
@@ -188,12 +229,12 @@ func readCoreSubframe(r *bitReader, channels []coreChannelCoding, groups int) ([
 	return result, r.err
 }
 
-func parseCoreScalars(f Frame, output *[maxCoreChannels][maxCoreBlocks][coreSubbands]float64) error {
-	r, coding, err := readCoreCoding(f)
-	if err != nil {
-		return err
-	}
+type coreScalars struct {
+	primary [maxCorePrimary][maxCoreBlocks][coreSubbands]float64
+	lfe     [maxCoreBlocks * coreSubbands / lfeInterpolation]float64
+}
 
+func parseCoreScalars(r bitReader, coding coreCoding, frames int, output *coreScalars) error {
 	channels := coding.channel[:coding.channels]
 	blocks := 0
 	for range coding.subframes {
@@ -203,12 +244,19 @@ func parseCoreScalars(f Frame, output *[maxCoreChannels][maxCoreBlocks][coreSubb
 		if r.err != nil {
 			return r.err
 		}
-		if partial != 0 || blocks+8*groups > f.Samples/coreSubbands || blocks+8*groups > maxCoreBlocks {
+		if partial != 0 || blocks+8*groups > frames/coreSubbands || blocks+8*groups > maxCoreBlocks {
 			return fmt.Errorf("%w: DTS Core subframe sample count", ErrInvalid)
 		}
 		scalars, err := readCoreSubframe(&r, channels, groups)
 		if err != nil {
 			return err
+		}
+		if coding.lfe {
+			start := blocks * coreSubbands / lfeInterpolation
+			end := (blocks + 8*groups) * coreSubbands / lfeInterpolation
+			if err := readCoreLFE(&r, output.lfe[start:end]); err != nil {
+				return err
+			}
 		}
 
 		// Core audio arrays (Table 5-29). NFE transmits 8 two's-complement
@@ -223,7 +271,7 @@ func parseCoreScalars(f Frame, output *[maxCoreChannels][maxCoreBlocks][coreSubb
 					for sample := range 8 {
 						raw := r.read(width)
 						signed := int32(raw) << (32 - width) >> (32 - width)
-						output[ch][blocks+sample][band] = float64(signed) * scalars[ch].scales[band]
+						output.primary[ch][blocks+sample][band] = float64(signed) * scalars[ch].scales[band]
 					}
 				}
 			}
@@ -239,26 +287,35 @@ func parseCoreScalars(f Frame, output *[maxCoreChannels][maxCoreBlocks][coreSubb
 			}
 		}
 	}
-	if blocks*coreSubbands != f.Samples {
+	if blocks*coreSubbands != frames {
 		return fmt.Errorf("%w: Core frame sample count mismatch", ErrInvalid)
 	}
 	return r.err
 }
 
 func (d *coreDecoder) decode(f Frame) (codecpcm.Block, error) {
-	var bands [maxCoreChannels][maxCoreBlocks][coreSubbands]float64
-	if err := parseCoreScalars(f, &bands); err != nil {
+	r, coding, err := readCoreCoding(f)
+	if err != nil {
+		return codecpcm.Block{}, err
+	}
+	var scalars coreScalars
+	if err := parseCoreScalars(r, coding, f.Samples, &scalars); err != nil {
 		return codecpcm.Block{}, err
 	}
 	channels := len(f.Fmt.Layout)
 	size := channels * f.Samples
 	d.samples = slices.Grow(d.samples[:0], size)[:size]
 	planes := codecpcm.Planes(d.planes[:channels], d.samples, f.Samples, f.Samples)
-	for ch, plane := range planes {
+	for ch, index := range coding.planes[:coding.channels] {
+		plane := planes[index]
 		for i := range f.Samples / coreSubbands {
 			offset := i * coreSubbands
-			d.qmf[ch].synthesize(&bands[ch][i], plane[offset:offset+coreSubbands])
+			d.qmf[ch].synthesize(&scalars.primary[ch][i], plane[offset:offset+coreSubbands])
 		}
+	}
+	if coding.lfe {
+		plane := planes[coding.lfePlane]
+		d.lfe.synthesize(scalars.lfe[:f.Samples/lfeInterpolation], plane)
 	}
 	return codecpcm.Block{Float32: planes}, nil
 }

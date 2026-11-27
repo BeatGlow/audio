@@ -12,14 +12,20 @@ import (
 
 func TestDTSCoreScalarPCMMatchesReferenceAcrossPackets(t *testing.T) {
 	t.Run("mono", func(t *testing.T) {
-		checkDTSCoreScalarReference(t, "core-mono-nfe", 48000, pcmformat.ChannelLayout{pcmformat.Mono})
+		checkDTSCoreScalarReference(t, "core-mono-nfe", 48000, 3072, pcmformat.ChannelLayout{pcmformat.Mono})
 	})
 	t.Run("stereo", func(t *testing.T) {
-		checkDTSCoreScalarReference(t, "core-stereo-nfe", 24000, pcmformat.ChannelLayout{pcmformat.FrontLeft, pcmformat.FrontRight})
+		checkDTSCoreScalarReference(t, "core-stereo-nfe", 24000, 3072, pcmformat.ChannelLayout{pcmformat.FrontLeft, pcmformat.FrontRight})
+	})
+	t.Run("surround with LFE", func(t *testing.T) {
+		checkDTSCoreScalarReference(t, "core-surround-nfe", 24000, 1536, pcmformat.ChannelLayout{
+			pcmformat.FrontLeft, pcmformat.FrontRight, pcmformat.FrontCenter,
+			pcmformat.LFE, pcmformat.SideLeft, pcmformat.SideRight,
+		})
 	})
 }
 
-func checkDTSCoreScalarReference(t *testing.T, fixture string, rate int, layout pcmformat.ChannelLayout) {
+func checkDTSCoreScalarReference(t *testing.T, fixture string, rate, wantSamples int, layout pcmformat.ChannelLayout) {
 	t.Helper()
 	encoded := readFixture(t, fixture+".dts")
 	reference := readFixture(t, fixture+".f32le")
@@ -66,8 +72,8 @@ func checkDTSCoreScalarReference(t *testing.T, fixture string, rate int, layout 
 		reference = reference[block.Frames()*channels*4:]
 		encoded = encoded[size:]
 	}
-	if samples != 3072 || len(reference) != 0 {
-		t.Fatalf("decoded %d PCM samples, %d reference bytes remaining", samples, len(reference))
+	if samples != wantSamples || len(reference) != 0 {
+		t.Fatalf("decoded %d PCM samples, want %d, with %d reference bytes remaining", samples, wantSamples, len(reference))
 	}
 	for ch := range channels {
 		snr := 10 * math.Log10(signal[ch]/difference[ch])

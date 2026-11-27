@@ -35,6 +35,7 @@
 !/testdata/matroska-eac3.mka
 !/testdata/matroska-truehd-51.mka
 !/testdata/matroska-dts-xll-51.mka
+!/testdata/matroska-dts-core-51.mka
 !/testdata/matroska-dolby.md
 !/internal/dolby/PROVENANCE.md
 !/internal/dolby/testdata/tone-mono.eac3
