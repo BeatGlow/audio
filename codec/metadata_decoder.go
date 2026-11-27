@@ -182,11 +182,11 @@ func openMetadataStreamAudio(ctx context.Context, audio *countedAudio, header []
 		}
 		return decoder, decoder.BufferedInput, parsed, nil
 	case wave.Sniff(header):
-		decoder, err := wave.Open(ctx, audio)
+		decoder, parsed, err := wave.OpenWithTags(ctx, audio)
 		if err != nil {
 			return nil, nil, tags, err
 		}
-		return waveBlocks(decoder), decoder.BufferedInput, tags, nil
+		return waveBlocks(decoder), decoder.BufferedInput, parsed, nil
 	case string(header[:4]) == aiffFORM, string(header[:4]) == matroskaEBMLSignature, mp4.Sniff(header):
 		return nil, nil, tags, ErrSeekRequired
 	}

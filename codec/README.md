@@ -49,8 +49,10 @@ provides a float32 callback.
 ## Metadata and artwork
 
 `codec.ReadMetadata` reads tags through an existing `io.ReaderAt` without
-changing the file position or decoding PCM. MP3 reads leading ID3v2 tags;
-FLAC reads Vorbis comments and picture blocks. Use the shared `audio/tag`
+changing the file position or decoding PCM. MP3 reads leading ID3v2 tags.
+FLAC reads Vorbis comments and picture blocks. WAVE reads RIFF INFO and
+embedded ID3, and AIFF reads native text and embedded ID3. Both chunk-based
+readers can report tags after the audio data. Use the shared `audio/tag`
 keys for normalized lookups, or `SourceTags` for the original field names
 and values. `Artwork.Open` reads the original encoded image. Keep the input
 open for any file artwork readers.
@@ -60,6 +62,7 @@ open for any file artwork readers.
 pass this decoder to `pcm.SourceFromDecoder` and drain updates on the same
 goroutine. When a seek succeeds, the decoder publishes its snapshot at the
 new presentation frame. Duration and seek capabilities are preserved.
+Forward-only WAVE playback reports the tags before its audio data chunk.
 
 For an HTTP body, pass the parsed ICY metadata interval and optional station
 name in `codec.MetadataOptions`. The decoder strips the metadata records

@@ -7,6 +7,9 @@ import (
 	"fmt"
 	"io"
 	"math"
+
+	"github.com/BeatGlow/audio/internal/iffchunks"
+	"github.com/BeatGlow/audio/internal/tagdata"
 )
 
 // The RIFF/fmt/ds64 reader is adapted from go-wav's internal/riff package.
@@ -88,7 +91,7 @@ func SampleRateFromFormat(chunk []byte) int {
 
 // readHeader stops at the first byte of audio. It never seeks, or allocates
 // memory according to a chunk size from the file.
-func readHeader(r *bufio.Reader) (streamFormat, int64, error) {
+func readHeader(r *bufio.Reader, tags *tagdata.Result) (streamFormat, int64, error) {
 	var file [fileHeader]byte
 	if _, err := io.ReadFull(r, file[:]); err != nil {
 		return streamFormat{}, 0, err
@@ -102,6 +105,7 @@ func readHeader(r *bufio.Reader) (streamFormat, int64, error) {
 	var dataSize64 uint64
 	var haveDS64 bool
 	remaining := int64(maxHeaderBytes - fileHeader)
+	tagBytes := int64(iffchunks.MaxTagBytes)
 	var header [chunkHeader]byte
 	var payload [fullFormat]byte
 	for range maxHeaderChunks {
@@ -151,6 +155,13 @@ func readHeader(r *bufio.Reader) (streamFormat, int64, error) {
 			dataSize64 = binary.LittleEndian.Uint64(payload[8:16])
 			haveDS64 = true
 			size -= ds64Size
+		case riffList, riffID3, riffID3Lower:
+			if tags != nil && iffchunks.Reserve(&tagBytes, size) == nil {
+				if err := readStreamTags(r, tags, id, size); err != nil {
+					return streamFormat{}, 0, err
+				}
+				size = 0
+			}
 		}
 		if _, err := r.Discard(int(size)); err != nil {
 			return streamFormat{}, 0, err

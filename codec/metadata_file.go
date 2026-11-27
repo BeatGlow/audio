@@ -6,6 +6,8 @@ import (
 
 	"github.com/BeatGlow/audio/codec/flac"
 	"github.com/BeatGlow/audio/codec/mp3"
+	"github.com/BeatGlow/audio/codec/wave"
+	"github.com/BeatGlow/audio/internal/aiff"
 	flacformat "github.com/BeatGlow/audio/internal/flac"
 	"github.com/BeatGlow/audio/internal/tagdata"
 )
@@ -35,8 +37,15 @@ func ReadMetadata(ctx context.Context, src io.ReaderAt, size int64) (Metadata, e
 	default:
 		var header audioFileHeader
 		header, err = detectAudioFile(source, size)
-		if err == nil && header.kind == audioFileUnknown {
-			err = ErrUnsupportedFormat
+		if err == nil {
+			switch header.kind {
+			case audioFileWAV:
+				result, err = wave.ReadTags(source, size)
+			case audioFileAIFF, audioFileAIFC:
+				result, err = aiff.ReadTags(source, size)
+			case audioFileUnknown:
+				err = ErrUnsupportedFormat
+			}
 		}
 	}
 	if ctxErr := ctx.Err(); ctxErr != nil {
