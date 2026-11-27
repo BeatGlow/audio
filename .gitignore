@@ -88,3 +88,9 @@
 
 # ...even if they are in subdirectories
 !*/
+
+!/internal/test/tracker/module-replay/testdata/generate.py
+!/internal/test/tracker/module-replay/testdata/ode-to-joy.mod
+!/internal/test/tracker/module-replay/testdata/ode-to-joy.xm
+!/internal/test/tracker/module-replay/testdata/ode-to-joy.s3m
+!/internal/test/tracker/module-replay/testdata/ode-to-joy.it

@@ -1,4 +1,4 @@
-package main
+package authorplay
 
 import (
 	"bytes"
@@ -15,7 +15,7 @@ func TestAuthoredWAVPlaysKorobeinikiWithFMEffectsAndPCMDrums(t *testing.T) {
 	var output, trace bytes.Buffer
 	ctx := t.Context()
 	if err := demoplay.RenderWAV(ctx, &output, func(format audio.PCMFormat) (audio.Source[float32], int, error) {
-		return arrange(ctx, format, "", 220, &trace)
+		return Arrange(ctx, format, "", 220, &trace)
 	}); err != nil {
 		t.Fatal(err)
 	}
