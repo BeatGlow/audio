@@ -35,6 +35,7 @@ type coreChannelCoding struct {
 	bands          int
 	allocationBits int
 	scaleBook      uint32
+	transientBook  uint32
 	selectors      [10]uint32
 }
 
@@ -140,9 +141,11 @@ func readCoreCoding(f Frame) (bitReader, coreCoding, error) {
 		}
 	}
 	joint := r.read(3 * coding.channels)
-	transientBooks := r.read(2 * coding.channels)
-	if joint != 0 || transientBooks != 0 {
-		return r, coreCoding{}, fmt.Errorf("%w: DTS Core joint coding or transient codebook", ErrUnsupported)
+	if joint != 0 {
+		return r, coreCoding{}, fmt.Errorf("%w: DTS Core joint coding", ErrUnsupported)
+	}
+	for i := range channels {
+		channels[i].transientBook = r.read(2)
 	}
 	for i := range channels {
 		channels[i].scaleBook = r.read(3)
@@ -192,6 +195,28 @@ var coreBlockCodes = [...]struct{ levels, bits int }{
 type coreChannelScalars struct {
 	allocation [coreSubbands]int
 	scales     [coreSubbands]float64
+	transition [coreSubbands]int
+	afterScale [coreSubbands]float64
+}
+
+// Tables A4 through D4 (ETSI Annex D.5.2) have at most three bits.
+// The leading one preserves code length, including for codes with leading zeros.
+var coreTransientCodes = [4][4]uint32{
+	{0b10, 0b110, 0b1110, 0b1111},
+	{0b110, 0b1110, 0b1111, 0b10},
+	{0b1110, 0b1111, 0b10, 0b110},
+	{0b100, 0b101, 0b110, 0b111},
+}
+
+func readCoreTransition(r *bitReader, book uint32) int {
+	code := uint32(1)
+	for range 3 {
+		code = code<<1 | r.read(1)
+		if mode := slices.Index(coreTransientCodes[book][:], code); mode >= 0 {
+			return mode
+		}
+	}
+	return 0 // Each table spans all three-bit prefixes.
 }
 
 func readCoreSubframe(r *bitReader, channels []coreChannelCoding, groups int) ([maxCorePrimary]coreChannelScalars, error) {
@@ -218,10 +243,15 @@ func readCoreSubframe(r *bitReader, channels []coreChannelCoding, groups int) ([
 	}
 	if groups > 1 {
 		for ch, channel := range channels {
-			for _, index := range result[ch].allocation[:channel.bands] {
-				if index != 0 && r.flag() { // A4 codeword 0 is no transient.
-					return result, fmt.Errorf("%w: DTS Core subframe transient", ErrUnsupported)
+			for band, index := range result[ch].allocation[:channel.bands] {
+				if index == 0 {
+					continue
 				}
+				mode := readCoreTransition(r, channel.transientBook)
+				if mode >= groups {
+					return result, fmt.Errorf("%w: DTS Core transient outside subframe", ErrInvalid)
+				}
+				result[ch].transition[band] = mode
 			}
 		}
 	}
@@ -235,7 +265,15 @@ func readCoreSubframe(r *bitReader, channels []coreChannelCoding, groups int) ([
 			if err != nil {
 				return result, err
 			}
-			result[ch].scales[band] = float64(scale) * float64(coreLossyStep[index]) / (1 << 22)
+			step := float64(coreLossyStep[index]) / (1 << 22)
+			result[ch].scales[band] = float64(scale) * step
+			if result[ch].transition[band] != 0 {
+				afterScale, err := readCoreScale(r, channel.scaleBook, &previousScale)
+				if err != nil {
+					return result, err
+				}
+				result[ch].afterScale[band] = float64(afterScale) * step
+			}
 		}
 	}
 	return result, r.err
@@ -279,6 +317,9 @@ func parseCoreScalars(r bitReader, coding coreCoding, frames int, output *coreSc
 						continue
 					}
 					scale := scalars[ch].scales[band]
+					if transition := scalars[ch].transition[band]; transition != 0 && group >= transition {
+						scale = scalars[ch].afterScale[band]
+					}
 					if index <= len(coreBlockCodes) {
 						book := coreBlockCodes[index-1]
 						for half := range 2 {
