@@ -1,6 +1,7 @@
 package pcm_test
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -341,5 +342,87 @@ func TestResampleSourceResumesAfterTransientReadErrors(t *testing.T) {
 		if n, err := source.ReadFrames(dst); n != step.frames || !errors.Is(err, step.err) {
 			t.Fatalf("read produced %d frames with %v, want %d with %v", n, err, step.frames, step.err)
 		}
+	}
+}
+
+type canceledResampleInput struct {
+	*resampleInput[float32]
+	cancel context.CancelFunc
+	result error
+}
+
+func (s *canceledResampleInput) ReadFramesContext(ctx context.Context, dst audio.Buffer[float32]) (int, error) {
+	n, err := s.ReadFrames(dst)
+	if s.cancel == nil {
+		return n, err
+	}
+	s.cancel()
+	s.cancel = nil
+	if s.result != nil {
+		return n, s.result
+	}
+	return n, ctx.Err()
+}
+
+func TestResampleSourceReadsWithFreshContextAfterPartialCancellation(t *testing.T) {
+	input := resampleInput[float32]{
+		format: audio.PCMFormat{RateHz: 8_000, Layout: audio.ChannelLayout{audio.Mono},
+			Encoding: audio.PCMEncoding{Kind: audio.FloatPCM, Bits: 32}},
+		data: audio.Buffer[float32]{make([]float32, 64)}, step: 1, terminal: io.EOF,
+	}
+	for i := range input.data[0] {
+		input.data[0][i] = float32(math.Sin(float64(i) / 6))
+	}
+	reference := input
+	baseline, err := pcm.ResampleSource(&reference, 16_000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want, err := readResampled(t, baseline, 9)
+	if !errors.Is(err, io.EOF) {
+		t.Fatalf("reference read ended with %v, want EOF", err)
+	}
+
+	for _, test := range []struct {
+		name   string
+		result error
+	}{
+		{"source returns context error", nil},
+		{"source returns EOF during cancellation", io.EOF},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			first, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			upstream := input
+			adapted, err := pcm.ResampleSource(&canceledResampleInput{&upstream, cancel, test.result}, 16_000)
+			if err != nil {
+				t.Fatal(err)
+			}
+			source, ok := adapted.(audio.ContextSource[float32])
+			if !ok {
+				t.Fatal("resampler did not preserve context-aware reads")
+			}
+			dst := audio.Buffer[float32]{make([]float32, 9)}
+			n, err := source.ReadFramesContext(first, dst)
+			if n <= 0 || n >= dst.Samples() || !errors.Is(err, context.Canceled) {
+				t.Fatalf("canceled read returned (%d, %v), want partial PCM and context.Canceled", n, err)
+			}
+			got := slices.Clone(dst[0][:n])
+			fresh, stop := context.WithCancel(t.Context())
+			defer stop()
+			for {
+				n, err := source.ReadFramesContext(fresh, dst)
+				got = append(got, dst[0][:n]...)
+				if errors.Is(err, io.EOF) {
+					break
+				}
+				if n == 0 || err != nil {
+					t.Fatalf("read with a fresh context returned (%d, %v)", n, err)
+				}
+			}
+			if !slices.Equal(got, want[0]) {
+				t.Fatalf("resuming produced %d frames, want the same %d PCM frames as an uninterrupted read", len(got), len(want[0]))
+			}
+		})
 	}
 }

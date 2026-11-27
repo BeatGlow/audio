@@ -1,6 +1,7 @@
 package pcm
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"math"
@@ -75,16 +76,26 @@ func MapChannels[T audio.Sample](source audio.Source[T], output audio.ChannelLay
 		input: newSourceRead(source, inputChannels), format: format.Clone(), matrix: terms,
 		center: center, scale: scale,
 	}
-	return preserveSourceCapabilities(adapter, source), nil
+	return preserveSourceCapabilities(adapter, source, true), nil
 }
 
 func (s *channelSource[T]) PCMFormat() audio.PCMFormat { return s.format.Clone() }
 
 func (s *channelSource[T]) ReadFrames(dst audio.Buffer[T]) (int, error) {
+	return s.readFrames(dst, s.input.source.ReadFrames)
+}
+
+func (s *channelSource[T]) readFramesContext(ctx context.Context, dst audio.Buffer[T]) (int, error) {
+	return s.readFrames(dst, func(buffer audio.Buffer[T]) (int, error) {
+		return readSource(ctx, s.input.source, buffer)
+	})
+}
+
+func (s *channelSource[T]) readFrames(dst audio.Buffer[T], readFrames func(audio.Buffer[T]) (int, error)) (int, error) {
 	if dst.Channels() != len(s.format.Layout) {
 		return 0, fmt.Errorf("%w: PCM channel mapping buffer has wrong channel count", audio.ErrPCMFormat)
 	}
-	n, err := s.input.read(dst.Samples())
+	n, err := s.input.read(dst.Samples(), readFrames)
 	if n > 0 {
 		for ch, plane := range dst {
 			s.mix(plane[:n], s.matrix[ch])

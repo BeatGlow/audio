@@ -16,6 +16,9 @@ func TestWAVEMetadataReadsLeadingAndTrailingInfoWithoutChangingPCM(t *testing.T)
 	leading := append([]byte("INFO"), metadataChunk(order, "INAM", []byte("Recording\x00"))...)
 	trailing := append([]byte("INFO"), metadataChunk(order, "IART", []byte("Performer\x00"))...)
 	trailing = append(trailing, metadataChunk(order, "IPRD", []byte("Release\x00"))...)
+	trailing = append(trailing, metadataChunk(order, "IGNR", []byte("Rock\x00"))...)
+	trailing = append(trailing, metadataChunk(order, "ICRD", []byte("2026\x00"))...)
+	trailing = append(trailing, metadataChunk(order, "ITRK", []byte("4\x00"))...)
 	for _, tc := range []struct {
 		name string
 		data []byte
@@ -35,6 +38,10 @@ func TestWAVEMetadataReadsLeadingAndTrailingInfoWithoutChangingPCM(t *testing.T)
 			if metadata.Title() != "Recording" || metadata.Album() != "Release" ||
 				!slices.Equal(metadata.Artists(), []string{"Performer"}) {
 				t.Fatalf("file metadata = %+v", metadata.SourceTags())
+			}
+			if !slices.Equal(metadata.Genres(), []string{"Rock"}) || metadata.Date() != "2026" ||
+				metadata.TrackNumber() != "4" || metadata.DiscNumber() != "" {
+				t.Fatalf("release metadata = %+v", metadata.SourceTags())
 			}
 			stream, err := codec.OpenBlocksWithMetadata(t.Context(), bytes.NewBuffer(tc.data), codec.MetadataOptions{})
 			if err != nil {

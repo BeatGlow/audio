@@ -33,6 +33,15 @@ type SourceTag struct {
 type Text struct {
 	SourceTag
 	Key tag.Key
+	// Normalized is set by format readers that decode a native value.
+	Normalized []string
+}
+
+func (t Text) LookupValues() []string {
+	if t.Normalized != nil {
+		return t.Normalized
+	}
+	return t.Values
 }
 
 // ArtworkRole describes how the source identified an image.

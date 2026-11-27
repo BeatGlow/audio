@@ -21,6 +21,11 @@ func TestMP4MetadataKeepsTrackPriorityAndOpensCoverOnlyOnDemand(t *testing.T) {
 	movieTags := mp4TestMeta(slices.Concat(
 		mp4TestAtom("\xa9nam", mp4TestValue(1, 0, []byte("File title"))),
 		mp4TestAtom("\xa9ART", slices.Concat(mp4TestValue(1, 0, []byte("Artist 1")), mp4TestValue(1, 0, []byte("Artist 2")))),
+		mp4TestAtom("\xa9gen", mp4TestValue(1, 0, []byte("Electronic"))),
+		mp4TestAtom("gnre", mp4TestValue(0, 0, []byte{0, 18})),
+		mp4TestAtom("\xa9day", mp4TestValue(1, 0, []byte("2025-04-18"))),
+		mp4TestAtom("trkn", mp4TestValue(0, 0, []byte{0, 0, 0, 9, 0, 12, 0, 0})),
+		mp4TestAtom("disk", mp4TestValue(0, 0, []byte{0, 0, 0, 2, 0, 3})),
 		mp4TestAtom("covr", mp4TestValue(14, 0, image)),
 		mp4TestAtom("----", slices.Concat(
 			mp4TestAtom("data", mp4TestValueBody(1, 7, []byte("session-12"))),
@@ -49,6 +54,10 @@ func TestMP4MetadataKeepsTrackPriorityAndOpensCoverOnlyOnDemand(t *testing.T) {
 	if metadata.Title() != "Selected track title" || metadata.Album() != "Keyed album" ||
 		!slices.Equal(metadata.Artists(), []string{"Artist 1", "Artist 2"}) {
 		t.Fatalf("metadata = %+v", metadata.SourceTags())
+	}
+	if !slices.Equal(metadata.Genres(), []string{"Electronic", "Rock"}) || metadata.Date() != "2025-04-18" ||
+		metadata.TrackNumber() != "9" || metadata.DiscNumber() != "2" {
+		t.Fatalf("release metadata = %+v", metadata.SourceTags())
 	}
 	foundNative := false
 	for _, field := range metadata.SourceTags() {

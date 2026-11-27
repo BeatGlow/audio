@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"strconv"
 	"strings"
 	"unicode/utf16"
 
@@ -22,16 +23,26 @@ const (
 type id3FrameID string
 
 const (
-	id3Title       id3FrameID = "TIT2"
-	id3Artist      id3FrameID = "TPE1"
-	id3Album       id3FrameID = "TALB"
-	id3UserText    id3FrameID = "TXXX"
-	id3PictureID   id3FrameID = "APIC"
-	id3V22Title    id3FrameID = "TT2"
-	id3V22Artist   id3FrameID = "TP1"
-	id3V22Album    id3FrameID = "TAL"
-	id3V22UserText id3FrameID = "TXX"
-	id3V22Picture  id3FrameID = "PIC"
+	id3Title          id3FrameID = "TIT2"
+	id3Artist         id3FrameID = "TPE1"
+	id3Album          id3FrameID = "TALB"
+	id3UserText       id3FrameID = "TXXX"
+	id3PictureID      id3FrameID = "APIC"
+	id3Genre          id3FrameID = "TCON"
+	id3ReleaseDate    id3FrameID = "TDRL"
+	id3RecordingDate  id3FrameID = "TDRC"
+	id3Year           id3FrameID = "TYER"
+	id3TrackNumber    id3FrameID = "TRCK"
+	id3DiscNumber     id3FrameID = "TPOS"
+	id3V22Genre       id3FrameID = "TCO"
+	id3V22Year        id3FrameID = "TYE"
+	id3V22TrackNumber id3FrameID = "TRK"
+	id3V22DiscNumber  id3FrameID = "TPA"
+	id3V22Title       id3FrameID = "TT2"
+	id3V22Artist      id3FrameID = "TP1"
+	id3V22Album       id3FrameID = "TAL"
+	id3V22UserText    id3FrameID = "TXX"
+	id3V22Picture     id3FrameID = "PIC"
 )
 
 const (
@@ -219,12 +230,64 @@ func readID3TextFrame(result *tagdata.Result, source *id3TagReader, at, size int
 		}
 		body = rest
 	}
-	result.Texts = append(result.Texts, tagdata.Text{SourceTag: field, Key: id3Key(name)})
+	text := tagdata.Text{SourceTag: field, Key: id3Key(name)}
+	if text.Key == tag.Genres {
+		text.Normalized = id3GenreNames(field.Values)
+	}
+	result.Texts = append(result.Texts, text)
 	return nil
+}
+
+func id3GenreNames(values []string) []string {
+	var names []string
+	for _, value := range values {
+		for strings.HasPrefix(value, "(") {
+			if strings.HasPrefix(value, "((") {
+				value = value[1:]
+				break
+			}
+			code, rest, found := strings.Cut(value[1:], ")")
+			name := id3GenreName(code)
+			if !found || name == "" {
+				break
+			}
+			names = append(names, name)
+			value = rest
+		}
+		if value != "" {
+			if name := id3GenreName(value); name != "" {
+				value = name
+			}
+			names = append(names, value)
+		}
+	}
+	return names
+}
+
+func id3GenreName(code string) string {
+	switch code {
+	case "RX":
+		return "Remix"
+	case "CR":
+		return "Cover"
+	}
+	index, err := strconv.ParseUint(code, 10, 8)
+	if err != nil {
+		return ""
+	}
+	return tagdata.ID3GenreName(index)
 }
 
 func id3Key(name id3FrameID) tag.Key {
 	switch name {
+	case id3Genre, id3V22Genre:
+		return tag.Genres
+	case id3ReleaseDate, id3RecordingDate, id3Year, id3V22Year:
+		return tag.Date
+	case id3TrackNumber, id3V22TrackNumber:
+		return tag.TrackNumber
+	case id3DiscNumber, id3V22DiscNumber:
+		return tag.DiscNumber
 	case id3Title, id3V22Title:
 		return tag.Title
 	case id3Artist, id3V22Artist:

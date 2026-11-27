@@ -4,6 +4,7 @@ import (
 	"encoding/binary"
 	"fmt"
 	"io"
+	"strconv"
 	"strings"
 	"unicode/utf16"
 
@@ -12,37 +13,45 @@ import (
 )
 
 const (
-	movieAtom        = "moov"
-	trackAtom        = "trak"
-	mediaAtom        = "mdia"
-	userDataAtom     = "udta"
-	metadataAtom     = "meta"
-	keysAtom         = "keys"
-	itemListAtom     = "ilst"
-	dataAtom         = "data"
-	freeformAtom     = "----"
-	meanAtom         = "mean"
-	nameAtom         = "name"
-	itunesNamespace  = "itunes"
-	quickTimeUser    = "quicktime-udta"
-	itunesTitle      = "\xa9nam"
-	itunesArtists    = "\xa9ART"
-	itunesAlbum      = "\xa9alb"
-	itunesAlbumArt   = "aART"
-	itunesCover      = "covr"
-	quickTimeTitle   = "com.apple.quicktime.title"
-	quickTimeArtists = "com.apple.quicktime.artist"
-	quickTimeAlbum   = "com.apple.quicktime.album"
-	quickTimeArtwork = "com.apple.quicktime.artwork"
-	mp4ImageJPEG     = "image/jpeg"
-	mp4ImagePNG      = "image/png"
-	mp4UTF8          = 1
-	mp4UTF16         = 2
-	mp4JPEG          = 13
-	mp4PNG           = 14
-	maxTagAtoms      = 8192
-	maxTagValue      = 1 << 20
-	maxTagPayload    = 16 << 20
+	movieAtom         = "moov"
+	trackAtom         = "trak"
+	mediaAtom         = "mdia"
+	userDataAtom      = "udta"
+	metadataAtom      = "meta"
+	keysAtom          = "keys"
+	itemListAtom      = "ilst"
+	dataAtom          = "data"
+	freeformAtom      = "----"
+	meanAtom          = "mean"
+	nameAtom          = "name"
+	itunesNamespace   = "itunes"
+	quickTimeUser     = "quicktime-udta"
+	itunesTitle       = "\xa9nam"
+	itunesArtists     = "\xa9ART"
+	itunesAlbum       = "\xa9alb"
+	itunesAlbumArt    = "aART"
+	itunesCover       = "covr"
+	itunesGenre       = "\xa9gen"
+	itunesGenreLegacy = "gnre"
+	itunesDate        = "\xa9day"
+	itunesTrackNumber = "trkn"
+	itunesDiscNumber  = "disk"
+	quickTimeTitle    = "com.apple.quicktime.title"
+	quickTimeArtists  = "com.apple.quicktime.artist"
+	quickTimeAlbum    = "com.apple.quicktime.album"
+	quickTimeArtwork  = "com.apple.quicktime.artwork"
+	quickTimeGenre    = "com.apple.quicktime.genre"
+	quickTimeDate     = "com.apple.quicktime.creationdate"
+	mp4ImageJPEG      = "image/jpeg"
+	mp4ImagePNG       = "image/png"
+	mp4Implicit       = 0
+	mp4UTF8           = 1
+	mp4UTF16          = 2
+	mp4JPEG           = 13
+	mp4PNG            = 14
+	maxTagAtoms       = 8192
+	maxTagValue       = 1 << 20
+	maxTagPayload     = 16 << 20
 )
 
 // ReadTags reads file metadata and metadata on the selected audio track.
@@ -226,14 +235,14 @@ func (r *mp4TagReader) readItem(item FileBox, keys []metadataName, scope tagdata
 	}
 	key := mp4MetadataKey(native, name)
 	for _, value := range values {
-		if err := r.readValue(value, name, key, scope, native == itunesCover || name.name == quickTimeArtwork); err != nil {
+		if err := r.readValue(value, native, name, key, scope, native == itunesCover || name.name == quickTimeArtwork); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func (r *mp4TagReader) readValue(value FileBox, name metadataName, key tag.Key, scope tagdata.Scope, cover bool) error {
+func (r *mp4TagReader) readValue(value FileBox, native string, name metadataName, key tag.Key, scope tagdata.Scope, cover bool) error {
 	var head [8]byte
 	if value.End-value.Body < int64(len(head)) {
 		return io.ErrUnexpectedEOF
@@ -257,7 +266,40 @@ func (r *mp4TagReader) readValue(value FileBox, name metadataName, key tag.Key, 
 		return nil
 	}
 	var text string
+	var normalized []string
 	switch kind {
+	case mp4Implicit:
+		if native == itunesGenreLegacy {
+			var code [2]byte
+			if value.End-start != int64(len(code)) {
+				return nil
+			}
+			if _, err := r.source.ReadAt(code[:], start); err != nil {
+				return err
+			}
+			index := uint64(binary.BigEndian.Uint16(code[:]))
+			text = strconv.FormatUint(index, 10)
+			normalized = []string{""}
+			if index > 0 {
+				normalized[0] = tagdata.ID3GenreName(index - 1)
+			}
+			break
+		}
+		if key != tag.TrackNumber && key != tag.DiscNumber {
+			return nil
+		}
+		// iTunes stores a reserved uint16, the index, and the total.
+		var position [4]byte
+		if value.End-start < 2+int64(len(position)) {
+			return io.ErrUnexpectedEOF
+		}
+		if _, err := r.source.ReadAt(position[:], start+2); err != nil {
+			return err
+		}
+		text = strconv.FormatUint(uint64(binary.BigEndian.Uint16(position[:2])), 10)
+		if total := binary.BigEndian.Uint16(position[2:]); total != 0 {
+			text += "/" + strconv.FormatUint(uint64(total), 10)
+		}
 	case mp4UTF8:
 		var err error
 		text, err = r.readText(start, value.End)
@@ -277,7 +319,7 @@ func (r *mp4TagReader) readValue(value FileBox, name metadataName, key tag.Key, 
 		return nil
 	}
 	r.result.Texts = append(r.result.Texts, tagdata.Text{
-		Key: key, SourceTag: tagdata.SourceTag{
+		Key: key, Normalized: normalized, SourceTag: tagdata.SourceTag{
 			Namespace: name.namespace, Name: name.name, Scope: scope,
 			Locale: binary.BigEndian.Uint32(head[4:]), Values: []string{text},
 		},
@@ -340,6 +382,14 @@ func displayName(native string) string {
 
 func legacyTextKey(native string) tag.Key {
 	switch native {
+	case itunesGenre, itunesGenreLegacy:
+		return tag.Genres
+	case itunesDate:
+		return tag.Date
+	case itunesTrackNumber:
+		return tag.TrackNumber
+	case itunesDiscNumber:
+		return tag.DiscNumber
 	case itunesTitle:
 		return tag.Title
 	case itunesArtists:
@@ -355,6 +405,10 @@ func legacyTextKey(native string) tag.Key {
 
 func mp4MetadataKey(native string, name metadataName) tag.Key {
 	switch name.name {
+	case quickTimeGenre:
+		return tag.Genres
+	case quickTimeDate:
+		return tag.Date
 	case quickTimeTitle:
 		return tag.Title
 	case quickTimeArtists:

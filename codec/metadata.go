@@ -4,6 +4,8 @@ import (
 	"context"
 	"io"
 	"slices"
+	"strconv"
+	"strings"
 
 	"github.com/BeatGlow/audio/internal/tagdata"
 	"github.com/BeatGlow/audio/tag"
@@ -73,7 +75,8 @@ func (m Metadata) First(key tag.Key) string {
 		if tag.Key != key || priority <= best {
 			continue
 		}
-		for _, value := range tag.Values {
+		for _, value := range tag.LookupValues() {
+			value = normalizedTagValue(key, value)
 			if value != "" {
 				first, best = value, priority
 				break
@@ -99,7 +102,8 @@ func (m Metadata) Values(key tag.Key) []string {
 		if priority < best {
 			continue
 		}
-		for _, value := range tag.Values {
+		for _, value := range tag.LookupValues() {
+			value = normalizedTagValue(key, value)
 			if value == "" {
 				continue
 			}
@@ -110,6 +114,18 @@ func (m Metadata) Values(key tag.Key) []string {
 		}
 	}
 	return values
+}
+
+func normalizedTagValue(key tag.Key, value string) string {
+	if key != tag.TrackNumber && key != tag.DiscNumber {
+		return value
+	}
+	number, _, _ := strings.Cut(value, "/")
+	index, err := strconv.ParseUint(strings.TrimSpace(number), 10, 32)
+	if err != nil || index == 0 {
+		return ""
+	}
+	return strconv.FormatUint(index, 10)
 }
 
 func tagPriority(key tag.Key, scope tagdata.Scope) int {
@@ -139,6 +155,18 @@ func (m Metadata) Album() string { return m.First(tag.Album) }
 
 // AlbumArtists returns the credited album artists in source order.
 func (m Metadata) AlbumArtists() []string { return m.Values(tag.AlbumArtists) }
+
+// Genres returns the musical styles in source order.
+func (m Metadata) Genres() []string { return m.Values(tag.Genres) }
+
+// Date returns the tagged release or recording date, or an empty string.
+func (m Metadata) Date() string { return m.First(tag.Date) }
+
+// TrackNumber returns the positive decimal track number, or an empty string.
+func (m Metadata) TrackNumber() string { return m.First(tag.TrackNumber) }
+
+// DiscNumber returns the positive decimal disc number, or an empty string.
+func (m Metadata) DiscNumber() string { return m.First(tag.DiscNumber) }
 
 // SourceTags returns copies of all parsed text tags, including empty values.
 func (m Metadata) SourceTags() []SourceTag {
