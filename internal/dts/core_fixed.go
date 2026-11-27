@@ -109,7 +109,7 @@ func modulateCoreFixed(source *[coreSubbands]int32, out *[coreSubbands]int32) {
 }
 
 type fixedCoreDecoder struct {
-	qmf     [maxCorePrimary]fixedCoreWindow
+	qmf     [maxCoreCoded]fixedCoreWindow
 	lfe     fixedCoreLFE
 	history corePredictorHistory
 	format  pcmformat.Format
@@ -141,7 +141,7 @@ func (d *fixedCoreDecoder) decode(f Frame) (codecpcm.Block, error) {
 	if coding.perfect {
 		window = &coreFixedPerfectFIR
 	}
-	for ch, index := range coding.planes[:coding.channels] {
+	for ch, index := range coding.planes[:coding.codedChannels()] {
 		var input, modulated [coreSubbands]int32
 		for i := range f.Samples / coreSubbands {
 			for j, v := range scalars.primary[ch][i] {
@@ -156,5 +156,6 @@ func (d *fixedCoreDecoder) decode(f Frame) (codecpcm.Block, error) {
 			d.lfe.synthesizeValue(int32(v), planes[coding.lfePlane][i*lfeInterpolation:])
 		}
 	}
+	// Preserve the embedded center-surround fold for XLL residual synthesis.
 	return codecpcm.Block{Int32: planes}, nil
 }

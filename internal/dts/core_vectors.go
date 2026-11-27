@@ -20,7 +20,7 @@ func corePredictionTaps(vector int) [4]int16 {
 	return taps
 }
 
-type corePredictorHistory [maxCorePrimary]coreChannelHistory
+type corePredictorHistory [maxCoreCoded]coreChannelHistory
 
 type coreChannelHistory [coreSubbands][4]float64
 

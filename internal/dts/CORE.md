@@ -18,11 +18,18 @@ primary audio modes in Table 5-4 and keeps separate synthesis history for
 each channel across packets. It returns normalized Float32 PCM.
 The optional timestamp and auxiliary data in Table 5-30 are bounded
 by the packet size and skipped during PCM reconstruction.
-Channel and frequency extensions, sum/difference coding and 128× LFE
-interpolation remain unsupported.
+Tables 6-17 through 6-20 describe the XCh extension, which adds one
+center-surround channel to a 5.1 Core. The extension shares Core's
+subframe group counts and synchronization cadence and has its own
+channel coding and predictor history. Standalone PCM removes the
+center-surround contribution from the side channels under §6.1.
+Joint subbands, other channel and frequency extensions, sum/difference
+coding and 128× LFE interpolation remain unsupported.
 Core-dependent XLL uses a separate signed 24-bit Core synthesis path.
 Both paths share Core packet parsing. The integer path supports 64× LFE
-interpolation and XLL at the Core sample rate.
+interpolation and XLL at the Core sample rate. It preserves the embedded
+center-surround fold for residual synthesis. The XLL matrix reverses the
+fold after adding the residual.
 
 The integer synthesizer uses Q23 cosine tables and separately rounds
 the two Q21 filter contributions before overlap. The Q21 non-perfect
@@ -73,6 +80,23 @@ FFmpeg is an external fixture generator and validation tool.
 The public-domain `core-51.dts` fixture exercises both codebooks across
 six packets. Its reference is FFmpeg's interleaved Float32 PCM. The
 waveform fixture remuxes those packets into Matroska without re-encoding.
+
+The `xll-xch-61.dts` fixture derives from the `STRMDATA` chunk of
+`xll_xch_61_24_48_768.dtshd` in the
+[pinned public-domain dcadec-samples corpus](https://github.com/foo86/dcadec-samples/tree/8665d5718888f2b9192516f86014cc3642ed653a).
+The source file SHA-256 is
+`ab29359bd0fbb958ce730496243aa082f4e8cdbd4cf058fe59867db130d755ad`.
+The fixture clears the three-bit XCh joint index at bit offset 59
+in each packet, removes its joint side information, and pads each
+packet back to its declared length. The removed half-open bit ranges
+relative to the XCh sync word are `[328,347)`, `[328,367)`,
+`[376,418)`, `[443,460)`, `[437,454)` and `[449,466)` in packet
+order. The XLL payloads are unchanged.
+The fixture SHA-256 is
+`e2e2d9c9c1bc52080281d86d077dc80a84e5febe3d52ee1e8a2a8fb433e13a05`.
+The test compares all 3,072 seven-channel samples with interleaved
+signed 32-bit little-endian PCM from decoding that derived fixture
+with FFmpeg 9.0.2.
 
 ## Synthetic reference
 

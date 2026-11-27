@@ -32,6 +32,7 @@ type Frame struct {
 	Core          []byte
 	XLL           []byte
 	CoreDependent bool
+	coreXCh       int
 	lossless      losslessPlan
 	asset         assetDescriptor
 }
