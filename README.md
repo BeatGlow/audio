@@ -77,13 +77,12 @@ Install [pre-commit](https://pre-commit.com/) and run the following from the che
 
 ```sh
 CGO_ENABLED=0 go install golang.org/x/tools/cmd/goimports@v0.52.0
-CGO_ENABLED=0 go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.15.0
 pre-commit install
-pre-commit run --all-files
+CGO_ENABLED=0 GOTOOLCHAIN=local pre-commit run --all-files
 ```
 
-Keep the Go binary directory on `PATH` so the hooks can find both tools.
-Pre-commit sets up the Markdown and YAML linters. Forgejo Actions runs the same
+Keep the Go binary directory on `PATH` so the hooks can find `goimports`.
+Pre-commit installs the pinned Go, Markdown, and YAML hook environments. Forgejo Actions runs the same
 hooks on pull requests and pushes to `dev` and `main`, then tests scalar fallbacks and
 cross-builds for Linux and macOS.
 
