@@ -1,0 +1,89 @@
+package dts_test
+
+import (
+	"encoding/binary"
+	"errors"
+	"math"
+	"testing"
+
+	"github.com/BeatGlow/audio/internal/dts"
+	"github.com/BeatGlow/audio/internal/pcmformat"
+)
+
+func TestDTSCoreScalarPCMMatchesReferenceAcrossPackets(t *testing.T) {
+	t.Run("mono", func(t *testing.T) {
+		checkDTSCoreScalarReference(t, "core-mono-nfe", 48000, pcmformat.ChannelLayout{pcmformat.Mono})
+	})
+	t.Run("stereo", func(t *testing.T) {
+		checkDTSCoreScalarReference(t, "core-stereo-nfe", 24000, pcmformat.ChannelLayout{pcmformat.FrontLeft, pcmformat.FrontRight})
+	})
+}
+
+func checkDTSCoreScalarReference(t *testing.T, fixture string, rate int, layout pcmformat.ChannelLayout) {
+	t.Helper()
+	encoded := readFixture(t, fixture+".dts")
+	reference := readFixture(t, fixture+".f32le")
+	_, firstSize, err := dts.ParseFrame(encoded)
+	if err != nil {
+		t.Fatal(err)
+	}
+	decoder, err := dts.NewDecoder(encoded[:firstSize])
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantFormat := pcmformat.Format{
+		RateHz: rate, Layout: layout,
+		Encoding: pcmformat.Encoding{Kind: pcmformat.FloatPCM, Bits: 32},
+	}
+	if got := decoder.PCMFormat(); !got.Equal(wantFormat) {
+		t.Fatalf("format = %+v, want %+v", got, wantFormat)
+	}
+
+	var samples int
+	channels := len(layout)
+	signal, difference := make([]float64, channels), make([]float64, channels)
+	for len(encoded) > 0 {
+		_, size, err := dts.ParseFrame(encoded)
+		if err != nil {
+			t.Fatal(err)
+		}
+		block, err := decoder.Decode(encoded[:size])
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(block.Float32) != channels || block.Frames() != 512 || len(reference) < block.Frames()*channels*4 {
+			t.Fatalf("PCM has %d planes and %d samples for frame %d", len(block.Float32), block.Frames(), samples/512)
+		}
+		for ch, plane := range block.Float32 {
+			for i, sample := range plane {
+				want := float64(math.Float32frombits(binary.LittleEndian.Uint32(reference[4*(i*channels+ch):])))
+				delta := float64(sample) - want
+				signal[ch] += want * want
+				difference[ch] += delta * delta
+			}
+		}
+		samples += block.Frames()
+		reference = reference[block.Frames()*channels*4:]
+		encoded = encoded[size:]
+	}
+	if samples != 3072 || len(reference) != 0 {
+		t.Fatalf("decoded %d PCM samples, %d reference bytes remaining", samples, len(reference))
+	}
+	for ch := range channels {
+		snr := 10 * math.Log10(signal[ch]/difference[ch])
+		if math.IsNaN(snr) || snr < 100 {
+			t.Errorf("DTS Core %s PCM differs from independent reference: %.2f dB SNR, want at least 100 dB", layout[ch], snr)
+		}
+	}
+}
+
+func TestDTSCoreRejectsPacketThatRequiresMissingCodebooks(t *testing.T) {
+	encoded := readFixture(t, "core-51.dts")
+	_, size, err := dts.ParseFrame(encoded)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := dts.NewDecoder(encoded[:size]); !errors.Is(err, dts.ErrUnsupported) {
+		t.Fatalf("Core with high-frequency VQ returned %v, want unsupported", err)
+	}
+}

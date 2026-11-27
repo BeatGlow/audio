@@ -10,19 +10,26 @@ import (
 	"github.com/BeatGlow/audio/internal/pcmformat"
 )
 
-// Decoder reconstructs signed, right-justified PCM from an XLL stream.
+// Decoder reconstructs PCM from a supported DTS Core or XLL stream.
 type Decoder struct {
+	core    *coreDecoder
 	format  pcmformat.Format
 	samples []int32
 	planes  [8][]int32
 }
 
-// NewDecoder inspects the first packet of a self-contained, single-band XLL
-// stream. Pass the first packet to Decode to reconstruct its samples.
+// NewDecoder inspects the first packet of a DTS stream. Pass the first
+// packet to Decode to reconstruct its samples.
 func NewDecoder(packet []byte) (*Decoder, error) {
 	f, err := ParsePacket(packet)
 	if err != nil {
 		return nil, err
+	}
+	if len(f.XLL) == 0 && len(f.Core) != 0 {
+		if _, _, err := readCoreCoding(f); err != nil {
+			return nil, err
+		}
+		return &Decoder{format: coreOutputFormat(f), core: new(coreDecoder)}, nil
 	}
 	if err = f.decodeProfile(); err != nil {
 		return nil, err
@@ -30,15 +37,21 @@ func NewDecoder(packet []byte) (*Decoder, error) {
 	return &Decoder{format: f.Fmt}, nil
 }
 
-// PCMFormat returns the rate, integer precision and speaker order for Decode.
+// PCMFormat returns the rate, sample encoding and speaker order for Decode.
 func (d *Decoder) PCMFormat() pcmformat.Format { return d.format.Clone() }
 
-// Decode reconstructs one XLL packet. The PCM planes are borrowed until the
+// Decode reconstructs one DTS packet. The PCM planes are borrowed until the
 // next Decode call and use the order reported by PCMFormat.
 func (d *Decoder) Decode(packet []byte) (codecpcm.Block, error) {
 	f, err := ParsePacket(packet)
 	if err != nil {
 		return codecpcm.Block{}, err
+	}
+	if d.core != nil {
+		if len(f.XLL) != 0 || len(f.Core) == 0 || !d.format.Equal(coreOutputFormat(f)) {
+			return codecpcm.Block{}, fmt.Errorf("%w: DTS Core format changed", ErrUnsupported)
+		}
+		return d.core.decode(f)
 	}
 	if !d.format.Equal(f.Fmt) {
 		return codecpcm.Block{}, fmt.Errorf("%w: XLL PCM format changed", ErrUnsupported)
@@ -51,7 +64,10 @@ func (d *Decoder) Decode(packet []byte) (codecpcm.Block, error) {
 
 func (f Frame) decodeProfile() error {
 	plan := f.lossless
-	if plan.setCount != 1 || f.CoreDependent || plan.scalable ||
+	if f.CoreDependent {
+		return fmt.Errorf("%w: XLL residual requires bit-exact DTS Core PCM", ErrUnsupported)
+	}
+	if plan.setCount != 1 || plan.scalable ||
 		plan.bandCRC != 0 || plan.firstSet.downmix || plan.firstSet.storage > 24 {
 		return fmt.Errorf("%w: XLL requires one independent, unsplit PCM channel set", ErrUnsupported)
 	}

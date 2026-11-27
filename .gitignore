@@ -48,6 +48,8 @@
 
 !/internal/dts/testdata/*.dts
 !/internal/dts/testdata/*.wav
+!/internal/dts/CORE.md
+!/internal/dts/testdata/core-*-nfe.f32le
 
 # !Makefile
 
