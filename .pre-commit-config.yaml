@@ -24,7 +24,7 @@ repos:
   - repo: local
     hooks:
       - id: go-race
-        name: Race or concurrency checks with CGO disabled
+        name: Race or scheduler checks with CGO disabled
         entry: env CGO_ENABLED=0 GOTOOLCHAIN=local sh scripts/check-go-race.sh
         language: system
         pass_filenames: false
