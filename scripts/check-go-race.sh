@@ -7,7 +7,7 @@ case "$(go env GOOS)/$(go env GOARCH)" in
         exec go test -mod=readonly -race -count=1 ./...
         ;;
     *)
-        printf '%s\n' 'Go 1.27 race instrumentation requires CGO on this target; running repeated tap concurrency tests with CGO disabled.'
-        exec go test -mod=readonly -count=50 -run '^TestSharedTap' .
+        printf '%s\n' 'Go 1.27 race instrumentation requires CGO on this target; running the suite at multiple GOMAXPROCS settings with CGO disabled.'
+        exec go test -mod=readonly -count=1 -cpu=1,4 ./...
         ;;
 esac

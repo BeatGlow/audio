@@ -12,7 +12,7 @@ and writes PCM to its native channel planes.
 The codewords, bit lengths, and scalefactor-band boundaries in tables_hcb.go
 are transcribed from
 [VisualOn aacenc/src/aac_rom.c at revision a277487e051e92e99a532294eed3c673f4d879f2](https://github.com/mstorsjo/vo-aacenc/blob/a277487e051e92e99a532294eed3c673f4d879f2/aacenc/src/aac_rom.c).
-Copyright 2003–2010 VisualOn, Inc. See [LICENSE-VisualOn.md](LICENSE-VisualOn.md)
+Copyright 2003-2010 VisualOn, Inc. See [LICENSE-VisualOn.md](LICENSE-VisualOn.md)
 and [NOTICE-VisualOn.md](NOTICE-VisualOn.md) for the Apache-2.0 terms and notices.
 The transcription flattens the C multidimensional arrays in row-major order,
 unpacks the paired codeword lengths from the high and low bytes, and

@@ -39,7 +39,7 @@ func (r *bitReader) signed(n int) int {
 	return signExtend(r.read(n), n)
 }
 
-// signExtend interprets the low n bits as a signed two’s complement sample.
+// signExtend interprets the low n bits as a signed two's complement sample.
 func signExtend(v, n int) int {
 	return int(int32(v) << (32 - n) >> (32 - n))
 }

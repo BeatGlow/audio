@@ -3,9 +3,10 @@
 The decoder implementation is covered by the [MIT license](LICENSE.md).
 
 The implementation uses [ETSI TS 102 114 V1.6.1 (2019-08)](https://www.etsi.org/deliver/etsi_ts/102100_102199/102114/01.06.01_60/ts_102114v010601p.pdf).
-Core framing follows §5.3.1. Extension substream and asset headers follow §7.
-XLL common, channel-set, and navigation data follow §8.3–8.4. For the NAVI
-index, Figure 8-4 defines the stored per-set entries. Segment totals are
+Core framing follows section 5.3.1. Extension substream and asset headers
+follow section 7. XLL common, channel-set, and navigation data follow
+sections 8.3 and 8.4. Figure 8-4 defines the entries stored in the NAVI
+index for each set. Segment totals are
 derived from these entries, which the fixture NAVI checksums and payload
 sizes also confirm. Header checksums use Annex B.
 
@@ -17,8 +18,8 @@ comes from the XLL channel sets when ExSS carries XLL. A Core may be
 present even when every XLL channel is independently coded. The XLL
 residual-type bits determine `CoreDependent`.
 
-ExSS describes the asset's maximum PCM resolution (§7.5.3.2). Each XLL
-channel set declares its own PCM resolution and storage width (§8.3.2).
+ExSS describes the asset's maximum PCM resolution (section 7.5.3.2). Each XLL
+channel set declares its own PCM resolution and storage width (section 8.3.2).
 The asset declaration remains the output precision when the channel sets
 in one frame all use fewer bits.
 `Frame.XLLPrecision` reports those values in bitstream order, and
@@ -27,10 +28,10 @@ failure.
 
 `Decoder` reconstructs independent, single-band channel sets at a common
 sample rate using linear, Rice or hybrid Rice coding, fixed and adaptive
-prediction, and pairwise channel decorrelation (§8.5). It reads segment
+prediction, and pairwise channel decorrelation (section 8.5). It reads segment
 entries in channel-set order and keeps the coding parameters separate for each set
-(§8.4.2–8.4.3). For a scalable band it joins the predicted MSBs and
-channel-planar LSBs using the split and authoring adjustment in §8.6.1.
+(sections 8.4.2 and 8.4.3). For a scalable band it joins the predicted MSBs and
+channel-planar LSBs using the split and authoring adjustment in section 8.6.1.
 Samples are promoted to the asset precision and returned as right-justified
 signed PCM in speaker order. A single applied hierarchical matrix can
 restore earlier channel sets with the same PCM precision and positive
@@ -99,7 +100,7 @@ ffmpeg -nostdin -v error -fflags +bitexact -f dts \
 ```
 
 `xll_multiset_test.go` generates synthetic 48 kHz 5.1 fixtures from test PCM.
-They follow the two-primary-set layout described in §8.6.2.1 and encode
+They follow the two-primary-set layout described in section 8.6.2.1 and encode
 24-bit L/R alongside C/Ls/Rs/LFE at 16- or 20-bit precision. The four
 segments exercise interleaving and per-set coding state, and every decoded
 sample is compared with the source plane at the shared output precision.
@@ -108,7 +109,7 @@ variable, and authoring-adjusted LSBs alongside permuted MSBs. The oracle
 checks each 24-bit or 18-bit channel at the declared 24-bit asset precision.
 `xll_pairwise_test.go` exercises active pairs with signed coefficients,
 prediction history, a channel permutation, and both unsplit and scalable PCM.
-ETSI §8.5.5 gives the inverse operation and its order. Nonzero authored
+ETSI section 8.5.5 gives the inverse operation and its order. Nonzero authored
 packets decoded with FFmpeg 9.0.2 independently confirmed a three-bit
 shift with rounding bias four. Both authored test streams also matched
 the reference PCM byte for byte across 2,560 frames each. The tests use
@@ -117,7 +118,7 @@ the reference values directly and run without FFmpeg.
 ## Hierarchical inverse downmix
 
 Applied downmix is reversed after reconstructing the channel sets and
-before publishing speaker planes. Table 8-4 and §8.6.2.4 define the matrix
+before publishing speaker planes. Table 8-4 and section 8.6.2.4 define the matrix
 and target set order. Annex C.9 combines each signed Q15 coefficient
 with the Q16 inverse scale, and each resulting source contribution is
 rounded and subtracted separately.
@@ -129,7 +130,7 @@ The 201 Q16 values packed as little-endian uint32 have SHA-256
 `2ecc54090b8ed588563e13ca9dc7e321b26fe14ae407767287c98d9e2a16b9b8`.
 
 `xll_downmix_test.go` builds a nonzero 24-bit 5.1 vector with
-both positive and negative coefficients and a common −3 dB scale.
+both positive and negative coefficients and a common -3 dB scale.
 It compares every restored sample with the SHA-256 of an interleaved
 `s24le` decode of the same vector by FFmpeg 9.0.2. To reproduce the
 reference, write the DTS packet returned by

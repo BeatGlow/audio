@@ -11,8 +11,6 @@ Go 1.27.3 or later. The module builds with `CGO_ENABLED=0`.
   one forward scan per referenced FILE group.
 - `dsp` provides stereo spectrum analysis, decimation, and RMS power. The `purego` build tag selects scalar DSP and codec kernels.
 
-Live PCM capture via `audio.OpenTap` requires `libasound.so.2` and an ALSA capture PCM named `tap` on Linux AMD64 or ARM64. Configure it for stereo S32_LE at 48 kHz.
-
 ## Sources, sinks, and mixing
 
 `audio.Source[T]` and `audio.Sink[T]` exchange planar PCM and report counts in

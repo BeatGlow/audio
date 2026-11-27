@@ -20,7 +20,7 @@ The generator and independent reference decoder use MIT-licensed
 OxideAV AC-3 0.0.11 at `d6cf66663135119cf5f2da9604d5fee3909b86c4`,
 with oxideav-core 0.1.41 and Rust 1.93.0.
 [OxideAV AC-3 source](https://github.com/OxideAV/oxideav-ac3/tree/d6cf66663135119cf5f2da9604d5fee3909b86c4)
-· [OxideAV license](https://github.com/OxideAV/oxideav-ac3/blob/d6cf66663135119cf5f2da9604d5fee3909b86c4/LICENSE)
+and [OxideAV license](https://github.com/OxideAV/oxideav-ac3/blob/d6cf66663135119cf5f2da9604d5fee3909b86c4/LICENSE)
 
 - `tones-7.1-additive.eac3` uses the standard OxideAV encoder at 768 kb/s.
   Each packet contains two 1,536-byte syncframes. The stereo dependent
