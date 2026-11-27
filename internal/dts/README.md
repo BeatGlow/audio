@@ -1,0 +1,71 @@
+# DTS inspection and coreless XLL decoding
+
+The implementation uses [ETSI TS 102 114 V1.6.1 (2019-08)](https://www.etsi.org/deliver/etsi_ts/102100_102199/102114/01.06.01_60/ts_102114v010601p.pdf).
+Core framing follows §5.3.1. Extension substream and asset headers follow §7.
+XLL common, channel-set, and navigation data follow §8.3–8.4. For the NAVI
+index, Figure 8-4 defines the stored per-set entries. Segment totals are
+derived from these entries, which the fixture NAVI checksums and payload
+sizes also confirm. Header checksums use Annex B.
+
+`ParseFrame` inspects one access unit of an elementary stream.
+`ParsePacket` requires one complete access unit. Both return the declared
+sample count, the PCM speaker layout, and borrowed Core and XLL payloads.
+Core metadata describes the primary Core presentation. The lossless format
+comes from the XLL channel sets when ExSS carries XLL. A Core may be
+present even when every XLL channel is independently coded. The XLL
+residual-type bits determine `CoreDependent`.
+
+`Decoder` reconstructs independent, single-set, single-band PCM using
+the linear or straight Rice coding, fixed and adaptive prediction, and
+channel permutations defined by §8.5. Its acceptance fixture is 5.1
+48 kHz 24-bit. The decoder returns signed, right-justified planes in PCM
+speaker order. Core-dependent PCM, multi-set reconstruction, high-frequency
+bands, scalable LSBs, band CRCs, hybrid Rice, and nonzero pairwise
+decorrelation coefficients require additional implementation.
+
+The parser handles big-endian 16-bit Core packing and an ExSS with one
+active presentation and one directly mapped asset in substream zero.
+The XLL access unit must start at the asset's declared XLL location and
+fit within that packet. Asset remaps, replacement channel sets, and
+cross-packet smoothing require additional parsing.
+
+## Public-domain fixtures
+
+All fixtures come from the [dcadec-samples public-domain corpus](https://github.com/foo86/dcadec-samples/tree/8665d5718888f2b9192516f86014cc3642ed653a).
+The DTS files are the unmodified payloads of the upstream DTS-HD
+`STRMDATA` chunks. The WAVs are copied unchanged from its `reference/`
+directory. The corpus's [public-domain notice](https://github.com/foo86/dcadec-samples/blob/8665d5718888f2b9192516f86014cc3642ed653a/README)
+covers these sample files.
+
+| Local file or pattern | Upstream file or pattern |
+| --- | --- |
+| `testdata/core-51.dts` | `core_51_24_48_768_0.dtshd` |
+| `testdata/xll-51.dts` | `xll_51_24_48_none.dtshd` |
+| `testdata/xll-71-residual.dts` | `xll_71_24_48_768_0.dtshd` |
+| `testdata/xll-51-{L,R,C,LFE,Ls,Rs}.wav` | `reference/xll_51_24_48_none_{L,R,C,LFE,Ls,Rs}.wav` |
+
+The coreless stream has 1,024 silent lead-in samples and 2,048 reference
+samples per channel. The test compares each decoded sample against the
+corresponding 24-bit WAV sample for all six channels. The root waveform fixture
+remuxes the same public-domain coreless payload into Matroska without re-encoding.
+
+```sh
+ffmpeg -nostdin -v error -fflags +bitexact -f dts \
+  -i internal/dts/testdata/xll-51.dts -c:a copy -fflags +bitexact testdata/matroska-dts-xll-51.mka
+```
+
+## Core reconstruction
+
+Annex D.10 describes two codebooks without publishing the complete
+values. D.10.1 has 4,096 four-coefficient ADPCM entries in Q13. D.10.2 has
+1,024 high-frequency vectors of 32 signed elements. The printed tables for
+scalar quantization and synthesis allow a Core slice to proceed with
+explicit rejection when a packet invokes either omitted book.
+
+For full Core reconstruction, obtain both books from a source with
+documented redistribution rights. Audit their entry order and scaling and
+record source revisions, dimensions, and checksums. A permissively
+labelled package with unidentified table sources cannot establish that
+provenance. Use independently authored single-tool vectors with the
+public reference PCM to verify Core prediction, high-frequency VQ, and the
+fixed-point filter bank before relying on its samples for residual XLL.

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/BeatGlow/audio/internal/dolby"
+	"github.com/BeatGlow/audio/internal/dts"
 	"github.com/BeatGlow/audio/internal/truehd"
 )
 
@@ -16,6 +17,7 @@ const (
 	matroskaAC3    = "A_AC3"
 	matroskaEAC3   = "A_EAC3"
 	matroskaTrueHD = "A_TRUEHD"
+	matroskaDTS    = "A_DTS"
 )
 
 func openMatroskaAudio(ctx context.Context, input *io.SectionReader) (BlockDecoder, error) {
@@ -26,7 +28,7 @@ func openMatroskaAudio(ctx context.Context, input *io.SectionReader) (BlockDecod
 	if ctxErr := ctx.Err(); ctxErr != nil {
 		return nil, ctxErr
 	}
-	packets, packetErr := openMatroskaPackets(ctx, input, matroskaAC3, matroskaEAC3, matroskaTrueHD)
+	packets, packetErr := openMatroskaPackets(ctx, input, matroskaAC3, matroskaEAC3, matroskaTrueHD, matroskaDTS)
 	if errors.Is(packetErr, ErrUnsupportedFormat) {
 		return nil, err
 	}
@@ -41,14 +43,17 @@ func openMatroskaAudio(ctx context.Context, input *io.SectionReader) (BlockDecod
 		return nil, err
 	}
 	var d packetPCMDecoder
-	if packets.track.codecID == matroskaTrueHD {
+	switch packets.track.codecID {
+	case matroskaTrueHD:
 		// Matroska maps each TrueHD frame to a single access unit.
 		d = new(truehd.Decoder)
-	} else {
+	case matroskaDTS:
+		d, err = dts.NewDecoder(packet.data)
+	default:
 		d, err = dolby.NewDecoder(packet.data, packets.track.codecID == matroskaEAC3)
-		if err != nil {
-			return nil, classifyPacketPCMError(err)
-		}
+	}
+	if err != nil {
+		return nil, classifyPacketPCMError(err)
 	}
 	first, err := d.Decode(packet.data)
 	if err != nil {
@@ -161,7 +166,7 @@ func (d *matroskaPacketPCM) trim(block Block, discardNS int64) (Block, error) {
 }
 
 func classifyPacketPCMError(err error) error {
-	if errors.Is(err, dolby.ErrUnsupported) || errors.Is(err, truehd.ErrUnsupported) {
+	if errors.Is(err, dolby.ErrUnsupported) || errors.Is(err, truehd.ErrUnsupported) || errors.Is(err, dts.ErrUnsupported) {
 		return fmt.Errorf("%w: %w", ErrUnsupportedFormat, err)
 	}
 	return err
