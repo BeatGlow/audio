@@ -304,7 +304,6 @@ func (d *coreDecoder) parseBlock(blk int) error {
 	if d.spxinu {
 		d.extend()
 	}
-	d.compress()
 	return nil
 }
 

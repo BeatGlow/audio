@@ -15,3 +15,15 @@ ffmpeg -nostdin -v error -f lavfi -i "aevalsrc=${left}|${right}:s=48000:d=0.384:
 ffmpeg -nostdin -v error -f lavfi -i "aevalsrc=${left}|${right}|0|${lfe}|0|0:s=48000:d=0.480:c=5.1(side)" \
   -c:a eac3 -b:a 384k -fflags +bitexact -flags:a +bitexact testdata/matroska-eac3.mka
 ```
+
+## E-AC-3 dependent substream
+
+The 7.1 Matroska sample remuxes the three replacement-speaker packets
+documented in [the Dolby fixture notes](../internal/dolby/testdata/README.md).
+Each packet preserves the independent and dependent syncframe together.
+
+```sh
+ffmpeg -nostdin -v error -fflags +bitexact -f eac3 \
+  -i internal/dolby/testdata/tones-7.1-replacement.eac3 \
+  -c:a copy -fflags +bitexact testdata/matroska-eac3-71.mka
+```

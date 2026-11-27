@@ -56,6 +56,7 @@ type coreDecoder struct {
 	// The dynamic range gains of the block: of the program, and of Ch2 of
 	// a 1+1 stream.
 	dynrng, dynrng2 float32
+	frameGain       [6]float32
 
 	// Coupling.
 	cplinu    bool
@@ -109,7 +110,7 @@ func newCoreDecoder() *coreDecoder {
 
 // decodeFrame decodes the audio blocks of the syncframe whose bsi r read
 // last, into pcm.
-func (d *coreDecoder) decodeFrame(pcm []float32) error {
+func (d *coreDecoder) decodeFrame(pcm []float32, programGain *[6]float32) error {
 	h := &d.h
 	if h.eac3 {
 		if err := d.parseAudioFrame(); err != nil {
@@ -136,6 +137,12 @@ func (d *coreDecoder) decodeFrame(pcm []float32) error {
 		if err := d.parseBlock(blk); err != nil {
 			return fmt.Errorf("block %d: %w", blk, err)
 		}
+		d.frameGain[blk] = d.dynrng
+		gain := d.dynrng
+		if programGain != nil {
+			gain = programGain[blk]
+		}
+		d.compress(gain)
 		d.decodeBlock(pcm[MaxChannels*BlockLength*blk:])
 	}
 	return nil
