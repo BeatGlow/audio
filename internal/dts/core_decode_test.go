@@ -20,6 +20,9 @@ func TestDTSCoreScalarPCMMatchesReferenceAcrossPackets(t *testing.T) {
 	t.Run("scale-factor codebooks", func(t *testing.T) {
 		checkDTSCoreScalarReference(t, "core-scale-books-nfe", 48000, 3072, pcmformat.ChannelLayout{pcmformat.Mono})
 	})
+	t.Run("block-coded subbands", func(t *testing.T) {
+		checkDTSCoreScalarReference(t, "core-block-codes", 48000, 1536, pcmformat.ChannelLayout{pcmformat.Mono})
+	})
 	t.Run("surround with LFE", func(t *testing.T) {
 		checkDTSCoreScalarReference(t, "core-surround-nfe", 24000, 1536, pcmformat.ChannelLayout{
 			pcmformat.FrontLeft, pcmformat.FrontRight, pcmformat.FrontCenter,
@@ -94,5 +97,20 @@ func TestDTSCoreRejectsPacketThatRequiresMissingCodebooks(t *testing.T) {
 	}
 	if _, err := dts.NewDecoder(encoded[:size]); !errors.Is(err, dts.ErrUnsupported) {
 		t.Fatalf("Core with high-frequency VQ returned %v, want unsupported", err)
+	}
+}
+
+func TestDTSCoreRejectsOutOfRangeBlockCode(t *testing.T) {
+	encoded := readFixture(t, "core-block-codes.dts")[:2048]
+	// The first 7-bit base-3 code carries four samples. The code 127
+	// exceeds the 81 possible combinations and must not produce PCM.
+	const firstCode = 409
+	encoded[firstCode/8] |= 0x7f
+	decoder, err := dts.NewDecoder(encoded)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := decoder.Decode(encoded); !errors.Is(err, dts.ErrInvalid) {
+		t.Fatalf("Core with out-of-range block code returned %v, want invalid", err)
 	}
 }
