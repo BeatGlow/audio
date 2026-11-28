@@ -36,6 +36,7 @@ type Player[T audio.Sample] struct {
 	slots       []voiceSlot[T]
 	foreground  map[ChannelID]VoiceID
 	lastVoiceID VoiceID
+	clickTail   [2]float64
 
 	mix                        pcmmix.Sum[T]
 	input, readView, writeView audio.Buffer[T]

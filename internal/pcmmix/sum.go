@@ -98,3 +98,16 @@ func (s *Sum[T]) Render(dst [][]T, frames int) {
 		}
 	}
 }
+
+// AddNormalized adds a linear PCM sample to the mix before clipping.
+func (s *Sum[T]) AddNormalized(channel, frame int, value float64) {
+	index := channel*s.frames + frame
+	if s.floats != nil {
+		s.floats[index] += value
+	} else {
+		s.ints[index] += int64(math.Round(value * float64(-s.minValue)))
+	}
+}
+
+// TrackerClickDecay approximates the WAV driver's integer click-removal decay.
+const TrackerClickDecay = 4095.0 / 4096

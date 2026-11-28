@@ -6,6 +6,7 @@ import (
 	"math"
 
 	"github.com/BeatGlow/audio"
+	"github.com/BeatGlow/audio/internal/pcmmix"
 )
 
 type pcmVoice[T audio.Sample] struct {
@@ -317,8 +318,8 @@ func (v *pcmVoice[T]) render(dst audio.Buffer[T], start, end int) {
 	}
 	for i < end && v.timeline.frame+int64(i-start) < v.trackerTailEnd {
 		v.writeTrackerMix(dst, i, v.trackerTail[0], v.trackerTail[1])
-		v.trackerTail[0] *= 4095.0 / 4096
-		v.trackerTail[1] *= 4095.0 / 4096
+		v.trackerTail[0] *= pcmmix.TrackerClickDecay
+		v.trackerTail[1] *= pcmmix.TrackerClickDecay
 		i++
 	}
 	for _, plane := range dst {
@@ -558,4 +559,21 @@ func complementaryFraction(fraction float64) float64 {
 		return 0
 	}
 	return 1 - fraction
+}
+
+// TakeSampleEndTail transfers the residual at the end of the final tick to
+// the player. The mixer can continue the decay after it retires this voice.
+func (v *pcmVoice[T]) TakeSampleEndTail() [2]float64 {
+	if v.active || v.trackerTailEnd == 0 || v.timeline.frame < v.trackerTailEnd {
+		return [2]float64{}
+	}
+	left, right := v.trackerTail[0], v.trackerTail[1]
+	v.trackerTailEnd = 0
+	if len(v.format.Layout) == 1 {
+		return [2]float64{(left + right) * .5}
+	}
+	if v.left == 1 {
+		return [2]float64{right, left}
+	}
+	return [2]float64{left, right}
 }

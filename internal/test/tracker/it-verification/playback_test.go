@@ -4,8 +4,10 @@ import (
 	"math"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/BeatGlow/audio"
+	"github.com/BeatGlow/audio/tracker"
 	"github.com/BeatGlow/audio/tracker/it"
 )
 
@@ -240,6 +242,55 @@ func TestITWAVDriverCutRampUsesTheBasePitchAfterArpeggio(t *testing.T) {
 	}
 	if crossings < 19 || crossings > 21 {
 		t.Fatalf("cut ramp had %d crossings in ten base-pitch periods", crossings)
+	}
+}
+
+func TestITWAVDriverSampleEndTailSurvivesTickBoundariesAndSeeking(t *testing.T) {
+	song := constantInstrumentSong(3)
+	song.Speed = 1
+	song.Flags &^= 4
+	sample := &song.Samples[0]
+	clip := make([]float64, 512)
+	for i := range clip {
+		clip[i] = .8
+	}
+	sample.PCM = audio.Buffer[float64]{clip}
+	sample.Flags, sample.Length, sample.LoopEnd, sample.C5Speed = 1, 512, 0, 48000
+	song.Patterns[0][0][0] = it.Cell{Mask: 3, Note: 60, Instrument: 1}
+	options := it.ReplayOptions{ImpulseTrackerWAV: true}
+	out, err := render(song, 48000, 48000, 113, true, options)
+	if err != nil || out.terminal != "EOF" {
+		t.Fatalf("one-shot replay ended with %s, %v", out.terminal, err)
+	}
+	const boundary = 960
+	before, after := out.samples[2*(boundary-1)], out.samples[2*boundary]
+	if before > -.1 || math.Abs(float64(after-before)) > .001 {
+		t.Fatalf("sample-end tail changed at the tick boundary from %g to %g", before, after)
+	}
+	replay, config, err := it.NewReplayWithOptions[float32](song, options)
+	if err != nil {
+		t.Fatal(err)
+	}
+	player, err := tracker.NewReplayPlayer(audio.PCMFormat{
+		RateHz: 48000, Layout: audio.ChannelLayout{audio.FrontLeft, audio.FrontRight},
+		Encoding: audio.PCMEncoding{Kind: audio.FloatPCM, Bits: 32},
+	}, replay, config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const target = 25 * time.Millisecond
+	if at, err := player.SeekTime(target); err != nil || at != target {
+		t.Fatalf("seek reached %v, %v", at, err)
+	}
+	buffer := audio.Buffer[float32]{make([]float32, 137), make([]float32, 137)}
+	if n, err := player.ReadFrames(buffer); n != buffer.Samples() || err != nil {
+		t.Fatalf("read after seek returned %d frames, %v", n, err)
+	}
+	const firstFrame = 1200
+	for i := range buffer[0] {
+		if buffer[0][i] != out.samples[2*(firstFrame+i)] || buffer[1][i] != out.samples[2*(firstFrame+i)+1] {
+			t.Fatalf("sample-end tail changed after seek at frame %d", firstFrame+i)
+		}
 	}
 }
 
