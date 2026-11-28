@@ -291,7 +291,7 @@ func main() {
 	}
 	dir, manifest, defaultSeconds := *corpusDir, corpus, 2400
 	if *suiteDir != "" {
-		dir, manifest, defaultSeconds = *suiteDir, suite, 8
+		dir, manifest, defaultSeconds = *suiteDir, suite, 45
 	}
 	if *seconds == 0 {
 		*seconds = defaultSeconds

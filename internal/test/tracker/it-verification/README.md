@@ -45,8 +45,10 @@ clang -O2 -DAUDIODRIVER_SDL -I"$it2" reference/render-it2play.c \
 
 Use the chart's archive ID for both the input filename and the reference
 captures. For fixture captures, use the numeric fixture ID from the suite
-manifest. The audit verifies every input hash. It compares timing and
-PCM across 113- and 1024-frame reads at 44.1 and 48 kHz.
+manifest and set the capture limit to 45 seconds. Use `-seconds 8` with
+eight-second captures for a shorter check. The audit verifies every input
+hash and compares timing and PCM across 113- and 1024-frame reads at
+44.1 and 48 kHz.
 The corpus audit also stops at a jump back to a previously played row.
 This lets the 31-minute first pass of "Beyond the Network" end at its
 explicit restart. The player keeps the native restart behavior by default.
@@ -73,9 +75,13 @@ that it2play loads match its tick positions and frames. The pinned it2play
 loader rejects archive IDs 39657 and 39717. Archive ID 189056 uses channel
 numbers beyond the original 64-channel IT limit. OpenMPT renders all three.
 
-The 124 fixtures match all 248 it2play tick traces through EOF or the
-eight-second cap. At this checkpoint, 217 of those 248 PCM comparisons
-pass the waveform bounds. The chart's number-one track,
+The 124 fixtures match all 248 it2play tick traces. Of these runs, 244
+reach EOF and four reach the 45-second cap across two repeating fixtures,
+`InitialNoteMemory.it` and `LoopBreak.it`. At this checkpoint, 209 of the
+248 PCM comparisons pass the waveform bounds. With an eight-second cap,
+217 pass. The longer runs expose differences in
+`CarryCompatGxxPortaWithIns.it`, `DoubleSlideCompatGxx.it`, `JxxTicks.it`, and
+`SampleSustainAfterPorta.it`. The chart's number-one track,
 [Crossing the astral plane][astralrm], passes the native PCM gate at both
 rates. Waveform differences remain on other fixtures and chart titles.
 
