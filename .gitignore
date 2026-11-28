@@ -130,3 +130,10 @@
 !/internal/test/tracker/s3m-verification/reference/render-st3play.c
 !/internal/test/tracker/s3m-verification/reference/capture.py
 !/internal/test/tracker/s3m-verification/RESULTS.md
+
+!/internal/test/tracker/mtm-verification/corpus.json
+!/internal/test/tracker/mtm-verification/fixtures.json
+!/internal/test/tracker/mtm-verification/reference/generate-fixtures.py
+!/internal/test/tracker/mtm-verification/reference/align-captures.py
+!/internal/test/tracker/mtm-verification/reference/capture-staging.py
+!/internal/test/tracker/mtm-verification/reference/dosbox-staging-0.83.1-capture.patch

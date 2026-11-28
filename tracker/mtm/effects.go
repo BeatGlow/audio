@@ -1,0 +1,268 @@
+package mtm
+
+import (
+	"github.com/BeatGlow/audio/synth"
+	"github.com/BeatGlow/audio/tracker"
+	"github.com/BeatGlow/audio/tracker/internal/module"
+)
+
+const (
+	minPeriod = 16
+	maxPeriod = 8191
+)
+
+func (r *Replay[T]) playRow(ctx *tracker.TickContext, ch tracker.ChannelID, state *channelState, cell Cell) error {
+	extended := cell.Effect == 14
+	sub, value := cell.Param>>4, cell.Param&15
+	delay := extended && sub == 13 && value != 0
+	hadPeriod := state.period != 0
+	if !delay {
+		r.selectSample(state, cell.Sample)
+	}
+
+	offset := int64(0)
+	switch cell.Effect {
+	case 3:
+		if cell.Param != 0 {
+			state.porta = int(cell.Param)
+		}
+	case 4:
+		rememberModulation(&state.vibrato, cell.Param)
+	case 7:
+		rememberModulation(&state.tremolo, cell.Param)
+	case 9:
+		module.Remember(&state.sampleOffset, cell.Param)
+		offset = 256 * int64(state.sampleOffset)
+	case 11:
+		if int(cell.Param) >= len(r.song.Orders) {
+			ctx.EndSong()
+		} else if err := ctx.JumpOrder(int(cell.Param)); err != nil {
+			return err
+		}
+	case 12:
+		state.volume = min(int(cell.Param), 64)
+	case 13:
+		row := module.DecimalRow(cell.Param)
+		if row >= r.song.Rows {
+			row = 0
+		}
+		if err := ctx.BreakPattern(row); err != nil {
+			return err
+		}
+	case 14:
+		switch sub {
+		case 5:
+			state.finetune = int8(value)
+			if value >= 8 {
+				state.finetune -= 16
+			}
+		case 8:
+			state.pan = value
+		case 10:
+			state.volume = min(state.volume+int(value), 64)
+		case 11:
+			state.volume = max(state.volume-int(value), 0)
+		case 12:
+			if value == 0 {
+				state.volume = 0
+			}
+		case 14:
+			if err := ctx.RepeatRow(int(value)); err != nil {
+				return err
+			}
+		}
+	case 15:
+		if err := r.changeTiming(ctx, cell.Param); err != nil {
+			return err
+		}
+	}
+
+	if cell.Note != 0 && !delay {
+		if (cell.Effect == 3 || cell.Effect == 5) && hadPeriod {
+			state.target = notePeriod(cell.Note, state.finetune)
+		} else {
+			state.setNote(cell.Note)
+			if extended {
+				state.fineSlide(sub, value)
+			}
+			return r.trigger(ctx, ch, state, offset)
+		}
+	}
+	if extended {
+		state.fineSlide(sub, value)
+		if sub == 8 && r.gus == nil {
+			if err := module.Emit(ctx, ch, synth.SetPanAt(ctx.Frame(), channelPan(state.pan))); err != nil {
+				return err
+			}
+		}
+	}
+	if r.gus != nil {
+		return nil
+	}
+	return r.applyVoice(ctx, ch, state, state.period, state.volume)
+}
+
+func (r *Replay[T]) changeTiming(ctx *tracker.TickContext, value uint8) error {
+	if value == 0 {
+		return nil
+	}
+	if r.gus != nil {
+		r.clock.pending = timerReload(value)
+		return nil
+	}
+	if value < 32 {
+		if err := ctx.SetSpeed(int(value)); err != nil {
+			return err
+		}
+		if r.independentTiming {
+			return nil
+		}
+		return setOpenMPTTempo(ctx, 125)
+	}
+	if !r.independentTiming {
+		if err := ctx.SetSpeed(6); err != nil {
+			return err
+		}
+	}
+	return setOpenMPTTempo(ctx, value)
+}
+
+func setOpenMPTTempo(ctx *tracker.TickContext, bpm uint8) error {
+	// The classic OpenMPT clock discards partial frames on each tick.
+	return ctx.SetTickFrames(5 * int64(ctx.RateHz()) / (2 * int64(bpm)))
+}
+
+func (r *Replay[T]) selectSample(state *channelState, sample uint8) {
+	if sample == 0 || int(sample) > len(r.song.Samples) {
+		return
+	}
+	s := r.song.Samples[sample-1]
+	state.sample, state.volume, state.finetune = sample, min(int(s.Volume), 64), s.FineTune
+}
+
+func (s *channelState) setNote(note uint8) {
+	s.period = notePeriod(note, s.finetune)
+	s.target = 0
+	s.vibratoPhase, s.tremoloPhase = 0, 0
+}
+
+func (s *channelState) fineSlide(command, value uint8) {
+	if s.period == 0 {
+		return
+	}
+	switch command {
+	case 1:
+		s.period = max(s.period-int(value), minPeriod)
+	case 2:
+		s.period = min(s.period+int(value), maxPeriod)
+	}
+}
+
+func rememberModulation(memory *uint8, param uint8) {
+	if param&0xf0 != 0 {
+		*memory = *memory&15 | param&0xf0
+	}
+	if param&15 != 0 {
+		*memory = *memory&0xf0 | param&15
+	}
+}
+
+var sine = [...]int{
+	0, 24, 49, 74, 97, 120, 141, 161, 180, 197, 212, 224, 235, 244, 250, 253,
+	255, 253, 250, 244, 235, 224, 212, 197, 180, 161, 141, 120, 97, 74, 49, 24,
+}
+
+func modulation(phase *uint8, memory uint8, scale int) int {
+	index := *phase >> 2
+	delta := sine[index&31] * int(memory&15) >> scale
+	*phase += (memory >> 4) << 2
+	if index >= 32 {
+		return -delta
+	}
+	return delta
+}
+
+func (r *Replay[T]) advanceEffects(ctx *tracker.TickContext, ch tracker.ChannelID, state *channelState, cell Cell) error {
+	tick := ctx.Tick()
+	if tick == 0 {
+		return nil
+	}
+	if cell.Effect == 14 {
+		value := int(cell.Param & 15)
+		switch cell.Param >> 4 {
+		case 9:
+			if value > 0 && tick%value == 0 {
+				return r.trigger(ctx, ch, state, 0)
+			}
+		case 12:
+			if tick == value {
+				state.volume = 0
+			}
+		case 13:
+			if tick == value && ctx.RowRepeat() == 0 {
+				r.selectSample(state, cell.Sample)
+				if cell.Note != 0 {
+					state.setNote(cell.Note)
+					return r.trigger(ctx, ch, state, 0)
+				}
+			}
+		}
+	}
+	if state.period == 0 {
+		return nil
+	}
+	volume := state.volume
+	switch cell.Effect {
+	case 5, 6, 10:
+		state.volume = module.SlideVolume(state.volume, cell.Param)
+		volume = state.volume
+	case 7:
+		volume = min(max(state.volume+modulation(&state.tremoloPhase, state.tremolo, 6), 0), 64)
+	}
+	switch cell.Effect {
+	case 1:
+		state.period = max(state.period-int(cell.Param), minPeriod)
+	case 2:
+		state.period = min(state.period+int(cell.Param), maxPeriod)
+	case 3, 5:
+		if state.target > 0 {
+			state.period = module.Approach(state.period, state.target, state.porta)
+		}
+	}
+	period := state.period
+	switch cell.Effect {
+	case 0:
+		if cell.Param != 0 {
+			switch tick % 3 {
+			case 1:
+				period = int(float64(period)*arpeggio[cell.Param>>4] + 0.5)
+			case 2:
+				period = int(float64(period)*arpeggio[cell.Param&15] + 0.5)
+			}
+		}
+	case 4, 6:
+		period = max(minPeriod, period+modulation(&state.vibratoPhase, state.vibrato, 7))
+	}
+	return r.applyVoice(ctx, ch, state, period, volume)
+}
+
+var arpeggio = [...]float64{
+	1, .9438743126816935, .8908987181403393, .8408964152537145,
+	.7937005259840998, .7491535384383408, .7071067811865476, .6674199270850172,
+	.6299605249474366, .5946035575013605, .5612310241546865, .5297315471796477,
+	.5, .4719371563408468, .4454493590701696, .4204482076268573,
+}
+
+func (r *Replay[T]) applyVoice(ctx *tracker.TickContext, ch tracker.ChannelID, state *channelState, period, volume int) error {
+	if period == 0 {
+		return nil
+	}
+	if r.gus != nil {
+		r.gus.update(ch, period, volume, state.pan)
+		return nil
+	}
+	if err := module.SetSourceRate(ctx, ch, sourceHz(period)); err != nil {
+		return err
+	}
+	return module.Emit(ctx, ch, synth.SetGainAt(ctx.Frame(), float64(volume)/64))
+}

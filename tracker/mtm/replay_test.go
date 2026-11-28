@@ -1,0 +1,115 @@
+package mtm_test
+
+import (
+	"errors"
+	"io"
+	"math"
+	"slices"
+	"testing"
+
+	"github.com/BeatGlow/audio"
+	"github.com/BeatGlow/audio/tracker"
+	"github.com/BeatGlow/audio/tracker/mtm"
+)
+
+func TestReplaySpeedAndTempoCommandOrdering(t *testing.T) {
+	m := &mtm.Module{
+		Channels: 2, Rows: 6, Orders: []uint8{0}, Patterns: []mtm.Pattern{{1, 2}},
+		Tracks: []mtm.Track{
+			{{Effect: 15, Param: 3}, {Effect: 15, Param: 150}, {Effect: 15, Param: 3}, {Effect: 15, Param: 150}},
+			{2: {Effect: 15, Param: 150}, 3: {Effect: 15, Param: 3}},
+		},
+	}
+	for _, tc := range []struct {
+		name   string
+		timing mtm.Profile
+		rows   []int64
+	}{
+		{"Renaissance retains two old timer intervals at a command", mtm.RenaissanceGUS, []int64{0, 3317, 7987, 12902, 16097, 19046}},
+		{"OpenMPT retains both values on the command row", mtm.OpenMPT, []int64{0, 2880, 5280, 7680, 10080, 12480}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			for _, readSize := range []int{113, 1024} {
+				r, cfg, err := mtm.NewReplay[float32](m, tc.timing)
+				if err != nil {
+					t.Fatal(err)
+				}
+				trace := &rowTrace{Replay: r}
+				player, err := tracker.NewReplayPlayer(audio.PCMFormat{
+					RateHz: 48000, Layout: audio.ChannelLayout{audio.FrontLeft, audio.FrontRight},
+					Encoding: audio.PCMEncoding{Kind: audio.FloatPCM, Bits: 32},
+				}, trace, cfg)
+				if err != nil {
+					t.Fatal(err)
+				}
+				block := audio.Buffer[float32]{make([]float32, readSize), make([]float32, readSize)}
+				for frames := 0; ; {
+					n, err := player.ReadFrames(block)
+					if errors.Is(err, io.EOF) {
+						break
+					}
+					frames += n
+					if err != nil || n == 0 || frames > 50000 {
+						t.Fatalf("read size %d stopped at frame %d with %v", readSize, frames, err)
+					}
+				}
+				if !slices.Equal(trace.frames, tc.rows) {
+					t.Fatalf("row frames at read size %d = %v, want %v", readSize, trace.frames, tc.rows)
+				}
+			}
+		})
+	}
+}
+
+type rowTrace struct {
+	tracker.Replay
+	frames []int64
+}
+
+func (t *rowTrace) StepTick(ctx *tracker.TickContext) error {
+	if ctx.Tick() == 0 {
+		t.frames = append(t.frames, ctx.Frame())
+	}
+	return t.Replay.StepTick(ctx)
+}
+
+func TestRenaissanceGUSUsesIndependentPanForAReusedTrack(t *testing.T) {
+	sample := make([]float64, 1024)
+	for i := range sample {
+		if i < 256 {
+			sample[i] = -0.75
+		} else {
+			sample[i] = 0.75
+		}
+	}
+	m := &mtm.Module{
+		Channels: 2, Rows: 2, Orders: []uint8{0}, Patterns: []mtm.Pattern{{1, 1}},
+		Pan:     [32]uint8{0, 15},
+		Tracks:  []mtm.Track{{{Note: 24, Sample: 1, Effect: 9, Param: 1}}},
+		Samples: []mtm.Sample{{Bits: 16, Volume: 64, LoopStart: 512, LoopEnd: 2048, PCM: audio.Buffer[float64]{sample}}},
+	}
+	r, cfg, err := mtm.NewReplay[float32](m, mtm.RenaissanceGUS)
+	if err != nil {
+		t.Fatal(err)
+	}
+	player, err := tracker.NewReplayPlayer(audio.PCMFormat{
+		RateHz: 44100, Layout: audio.ChannelLayout{audio.FrontLeft, audio.FrontRight},
+		Encoding: audio.PCMEncoding{Kind: audio.FloatPCM, Bits: 32},
+	}, r, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	block := audio.Buffer[float32]{make([]float32, 3600), make([]float32, 3600)}
+	if n, err := player.ReadFrames(block); err != nil || n != block.Samples() {
+		t.Fatalf("ReadFrames returned %d, %v", n, err)
+	}
+	// The editor converts the sample to 8-bit before applying 901 at
+	// frame 256. The loop repeats the
+	// positive tail even after wrapping. Reusing the track must start a
+	// voice on each of the two independently panned channels.
+	for i := 600; i < block.Samples(); i++ {
+		if block[0][i] < 0.14 || block[1][i] < 0.14 || math.Abs(float64(block[0][i]-block[1][i])) > 0.0001 {
+			t.Fatalf("unexpected stereo output at %d: %.6f %.6f", i, block[0][i], block[1][i])
+		}
+	}
+}

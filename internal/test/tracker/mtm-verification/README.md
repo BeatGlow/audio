@@ -1,0 +1,107 @@
+# MultiTracker verification
+
+The default MTM replay runs the Renaissance row effects and a 32-voice
+Gravis UltraSound mix. The OpenMPT timing mode uses a software PCM mix and
+matches OpenMPT's speed and tempo policy. Both run through the shared Go
+tracker clock and player.
+
+## Input modules
+
+[corpus.json](corpus.json) pins the ten highest-download MTMs from the 2026-11-28
+[Mod Archive format-filtered catalog](https://modarchive.org/index.php?request=view_searchbox).
+The overall chart does not contain all ten entries. The snapshot enumerated
+415 MTMs, ranked by download count descending and archive ID ascending.
+Download each source under its archive ID, such as `40680.mtm`. The verifier
+checks the file signature and SHA-256 before rendering.
+
+[fixtures.json](fixtures.json) pins the output of
+[generate-fixtures.py](reference/generate-fixtures.py). The generated modules
+use original PCM and the traditional round Frere Jacques.
+
+| Fixture | Behavior checked |
+| --- | --- |
+| `timing.mtm` | F03, F06, F7D and F96. The original editor uses the last channel's Fxx command and retains the first two timer intervals on a speed or tempo change. OpenMPT keeps paired speed and tempo independent on the command row. |
+| `reuse-offset-loops.mtm` | A single track drives two channels and is reused in another pattern. The 8- and 16-bit sample starts exercise 9xx bytes, 900, loop wrap, volume cut and retrigger. |
+| `frere-jacques.mtm` | Arpeggio, pitch slides, portamento, vibrato, combined pitch and gain commands, tremolo, panning, sample offset, volume slide, pattern break and jump. The accompaniment also exercises E1, E2, E5, E8, E9, EA, EB, EC, ED and EE. |
+| `bad-track-reference.mtm`, `short-sample.mtm` | The parser rejects a nonexistent track and truncated sample data. |
+| Go parser tests | An eight-row header with 64 encoded cells per track, reusable track references, unsigned sample encoding, signed finetune and bounds checks. |
+
+The original editor's command list reserves 8xx and E0x, E3x, E4x, E6x, E7x
+and EFx. E8x sets panning with a four-bit value. The timing fixture tests
+simultaneous Fxx commands in both channel orders.
+
+## References and renders
+
+The native executable is Renaissance MultiTracker Module Editor 1.01b
+(`MMEDIT.EXE`, SHA-256
+`535590551628e15e2f2ac1bb1f3d36fffc3230d7868e83a3cd63692a2571ac2b`)
+from the [original archive](https://files.scene.org/view/mirrors/hornet/music/programs/trackers/mtm101b.zip).
+The capture configuration uses DOSBox Staging 0.83.1 (8888e), GUS base 240h,
+IRQ 7 and DMA 3. The editor activates 32 voices. Disable mixer effects and
+the GUS analog output filter for comparisons. QEMU runs the editor, but
+its audio-callback-driven GUS timer produced markedly different timing
+on the same fixture.
+
+In the editor, GF1 timer 1 advances effects every 20.08 ms. Timer 2 advances
+rows after 16 interrupts. Its count is `ceil(2930 / BPM)` in 320 microsecond
+units. A speed command derives BPM from integer division of 750 by the
+speed. The GF1 trace showed that the first two timer 2 intervals on a command
+row retain the previous count. The editor converts 16-bit slots to 8-bit GUS
+voices, so its byte offsets count the converted samples. The file parser
+preserves the original 16-bit PCM for software playback.
+
+The OpenMPT reference is libopenmpt 0.8.10+r25841.pkg. Use the shared
+[reference renderer](../mod-verification/reference/render-openmpt.c)
+with linear interpolation, gain 0 mB, no dither, stereo S16LE and playback
+stopping at the end of the first pass. Name reference pairs
+`<archive ID>.mtm-<rate>.csv` and `<archive ID>.mtm-<rate>.raw`.
+For the generated suite, use the fixture's basename in place of the ID.
+Run at 44.1 and 48 kHz.
+
+```sh
+python3 internal/test/tracker/mtm-verification/reference/generate-fixtures.py "$fixtures"
+CGO_ENABLED=0 go run ./internal/test/tracker/mtm-verification \
+    -modules "$modules" -fixtures "$fixtures" -openmpt "$openmpt" -demo "$preview"
+```
+
+The Go audit compares exact PCM digests and tick traces at read sizes 113
+and 1024. Each pass ends at EOF or the first return to a previously played
+order and row. The latter lets the audit compare one traversal of a song
+loop, as in `aw_tragc.mtm`. The command prints reference duration, row
+progression and PCM error. The preview command renders `FALL1.MTM` and the
+Frere Jacques companion at both rates with short edge fades.
+
+### Capture the original editor
+
+Use [capture-staging.py](reference/capture-staging.py) with the pinned DOSBox
+Staging executable, original `MMEDIT.EXE`, and the 87-byte `MMEDIT.CFG` from
+the original setup utility. Select Gravis UltraSound, port 240h, IRQ 7,
+and leave the module and sample directories blank. The resulting config
+SHA-256 is
+`c44cd411a668820719f002d8f6ed8ea579fd3f30c6ce97dca2e84407010f928b`.
+
+The [reference patch](reference/dosbox-staging-0.83.1-capture.patch) adds
+optional taps before the SDL output and before GF1 resampling. It also logs
+timer and register writes when requested. Apply the zero-context patch with
+`git apply --unidiff-zero` to the DOSBox Staging v0.83.1 source archive
+(SHA-256 `14c3703369e56125a425aea8ebb1a425823df58f9769f3e48b1b8ebbf2c6cf09`).
+The emulator and its patch are separate verification tools under the
+upstream GPL-2.0-or-later license.
+
+For the Apple Silicon Meson build, create the absent
+`resources/shaders/misc` directory in the reference source and place the
+build directory deep enough that Meson's bundle resources stay under
+the task directory. The reference build uses the normal CPU core, the
+SDL dummy backend, and disables the dynamic core. With the instrumented
+binary, pass `--instrumented` and use `--trace-io` for focused register
+probes and `--gf1` for the direct chip stream. The automation uses the
+emulator's loopback API to enter playback keys and sample screen positions.
+
+For a measured comparison, render Go output with `-go-pcm "$go_pcm"`.
+Then run [align-captures.py](reference/align-captures.py) on the
+instrumented capture directories and pass its output as `-native`.
+Alignment uses the first sample above -54 dBFS and retains the observed
+first-pass endpoint. The editor's screen sampler can miss rows under load.
+Use register timestamps for exact timing claims and treat screen timestamps
+as approximate. Emulator mix and resampling differences can affect PCM
+even when order flow agrees.

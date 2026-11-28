@@ -183,6 +183,19 @@ func (ctx *TickContext) SetTickDuration(seconds float64) error {
 	return nil
 }
 
+// SetTickFrames sets this tick's duration to an exact number of output
+// frames. The duration carries forward until another timing change.
+func (ctx *TickContext) SetTickFrames(frames int64) error {
+	if !ctx.valid() {
+		return errTickContext
+	}
+	if frames <= 0 || frames >= 1<<32 {
+		return errors.New("tracker tick must contain between 1 and 4294967295 frames")
+	}
+	ctx.state.length = fixedTick(uint64(frames) << 32)
+	return nil
+}
+
 // SetSpeed changes the tick limit of this row and subsequent rows.
 func (ctx *TickContext) SetSpeed(ticksPerRow int) error {
 	if !ctx.valid() {

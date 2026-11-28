@@ -1,0 +1,112 @@
+--- a/meson.build
++++ b/meson.build
+@@ -1160,0 +1161,2 @@
++subdir('src/libs/riffcpp')
++
+--- a/src/dos/meson.build
++++ b/src/dos/meson.build
+@@ -28,0 +29,2 @@
++    'mount.cpp',
++
+@@ -67,0 +70 @@
++        asio_dep,
+--- a/src/misc/meson.build
++++ b/src/misc/meson.build
+@@ -11,4 +10,0 @@
+-    'host_locale.cpp',
+-    'host_locale_macos.cpp',
+-    'host_locale_posix.cpp',
+-    'host_locale_win32.cpp',
+@@ -16 +11,0 @@
+-    'iso_locale_codes.cpp',
+--- a/src/midi/meson.build
++++ b/src/midi/meson.build
+@@ -6,0 +7,2 @@
++    'midi_synth.cpp',
++
+--- a/src/hardware/meson.build
++++ b/src/hardware/meson.build
+@@ -91 +91 @@
+-        libriffcpp,
++        libriffcpp_dep,
+--- a/src/libs/riffcpp/meson.build
++++ b/src/libs/riffcpp/meson.build
+@@ -4 +4 @@
+-
++)
+@@ -8 +8 @@
+-libriffcpp_dep = declare_dependency(link_with: libriffcpp)
++libriffcpp_dep = declare_dependency(link_with: libriffcpp, include_directories: include_directories('.'))
+--- a/src/dosbox_config.h.in
++++ b/src/dosbox_config.h.in
+@@ -15 +15,2 @@
+-#define DOSBOX_VERSION "@version@"
++#define DOSBOX_VERSION "0.83.1-instrumented"
++#define DOSBOX_VERSION_SHORT "0.83.1"
+--- a/src/gui/render/shader.cpp
++++ b/src/gui/render/shader.cpp
+@@ -230,0 +231,4 @@
++
++#if !C_OPENGL
++bool Shader::BuildShaderProgram(const std::string&) { return false; }
++#endif
+--- a/src/audio/mixer.cpp
++++ b/src/audio/mixer.cpp
+@@ -4,0 +5,2 @@
++#include <cstdio>
++#include <cstdlib>
+@@ -2497,0 +2500,14 @@
++	// Optional pre-SDL PCM tap for the MTM verification run.
++	static std::FILE* verification_pcm = [] {
++		const auto path = std::getenv("MTM_CAPTURE_RAW");
++		return path ? std::fopen(path, "wb") : nullptr;
++	}();
++	if (verification_pcm) {
++		static std::vector<uint16_t> pcm;
++		pcm.clear();
++		for (const auto frame : mixer.output_buffer) {
++			pcm.push_back(host_to_le16(static_cast<uint16_t>(clamp_to_int16(static_cast<int>(frame.left)))));
++			pcm.push_back(host_to_le16(static_cast<uint16_t>(clamp_to_int16(static_cast<int>(frame.right)))));
++		}
++		std::fwrite(pcm.data(), sizeof(uint16_t), pcm.size(), verification_pcm);
++	}
+--- a/src/hardware/audio/gus.cpp
++++ b/src/hardware/audio/gus.cpp
+@@ -4,0 +5,2 @@
++#include <cstdio>
++#include <cstdlib>
+@@ -491,0 +494,13 @@
++		}
++	}
++	// Optional GF1 PCM tap before any resampling or mixer queuing.
++	static auto* pcm = [] {
++		const auto path = std::getenv("MTM_CAPTURE_GF1");
++		return path ? std::fopen(path, "wb") : nullptr;
++	}();
++	if (pcm && active_voices == 32) {
++		for (const auto& frame : rendered_frames) {
++			const auto left = static_cast<int16_t>(std::clamp(frame.left, -32768.0f, 32767.0f));
++			const auto right = static_cast<int16_t>(std::clamp(frame.right, -32768.0f, 32767.0f));
++			std::fwrite(&left, sizeof(left), 1, pcm);
++			std::fwrite(&right, sizeof(right), 1, pcm);
+@@ -1161,0 +1177,5 @@
++	static const bool trace = std::getenv("MTM_TRACE_IO") != nullptr;
++	if (trace && port - port_base != 0x307) {
++		std::fprintf(stderr, "GF1 %.6f %x %x %x %u\n", PIC_FullIndex(), unsigned(port), unsigned(voice_index),
++		             unsigned(selected_register), unsigned(val));
++	}
+--- a/src/hardware/timer.cpp
++++ b/src/hardware/timer.cpp
+@@ -4,0 +5,2 @@
++#include <cstdio>
++#include <cstdlib>
+@@ -173,0 +176,4 @@
++	static const bool trace = std::getenv("MTM_TRACE_IO") != nullptr;
++	if (trace) {
++		std::fprintf(stderr, "IRQ0 %.6f %u\n", PIC_FullIndex(), unsigned(channel_0.count));
++	}
+@@ -402,0 +409,4 @@
++		static const bool trace = std::getenv("MTM_TRACE_IO") != nullptr;
++		if (trace && channel_num == 0) {
++			std::fprintf(stderr, "PIT %.6f %u\n", PIC_FullIndex(), unsigned(channel.write_latch));
++		}
