@@ -4,7 +4,6 @@ import (
 	"math"
 	"math/bits"
 
-	"github.com/BeatGlow/audio/synth"
 	"github.com/BeatGlow/audio/tracker"
 	"github.com/BeatGlow/audio/tracker/internal/module"
 )
@@ -74,7 +73,7 @@ func (r *Replay[T]) renderTick(ctx *tracker.TickContext, index int, cell Cell) e
 			state.retrigCounter = int(state.retrig & 15)
 			state.volume = retrigVolume(state.volume, state.retrig>>4)
 			volume = state.volume
-			if err := module.Emit(ctx, ch, synth.RetriggerAt(ctx.Frame(), 0, false)); err != nil {
+			if err := r.retriggerVoice(ctx, index); err != nil {
 				return err
 			}
 		}

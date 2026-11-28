@@ -5,6 +5,8 @@ import (
 
 	"github.com/BeatGlow/audio/synth"
 	"github.com/BeatGlow/audio/tracker"
+
+	"github.com/BeatGlow/audio/tracker/internal/module"
 )
 
 const instrumentVoiceLimit = 256
@@ -123,6 +125,40 @@ func (r *Replay[T]) trigger(
 	}
 	state.voice = voice
 	return ctx.Emit(id, synth.SetPanAt(ctx.Frame(), pan))
+}
+
+func (r *Replay[T]) retriggerVoice(ctx *tracker.TickContext, channel int) error {
+	ch := tracker.ChannelID(channel)
+	if !r.options.ImpulseTrackerWAV {
+		return module.Emit(ctx, ch, synth.RetriggerAt(ctx.Frame(), 0, false))
+	}
+	state := &r.channels[channel]
+	voice := &state.voice
+	if voice.id == 0 {
+		return nil
+	}
+	// The WAV driver ramps out the old cursor while the restarted cursor
+	// ramps in. The tracker instrument and envelope state continue.
+	old := voice.id
+	frequency := r.sourceRate(state.period)
+	trigger := synth.Trigger{
+		Pitch: synth.Pitch{Kind: synth.PitchSampleStep, Value: frequency / float64(ctx.RateHz())},
+		Gain:  voice.outputGain,
+	}
+	id, err := ctx.StartVoice(ch, tracker.InstrumentID(voice.sample), trigger, tracker.KeepPrior)
+	if err != nil {
+		return err
+	}
+	if err := ctx.Emit(old, synth.VoiceEvent{Frame: ctx.Frame(), Control: synth.PCMTrackerCut{}}); err != nil {
+		return err
+	}
+	voice.id = id
+	voice.outputFrequency, voice.outputPan, voice.outputSurround = frequency, 0, false
+	voice.outputFilter = synth.PCMFilter{Cutoff: 127, Envelope: 255}
+	if voice.released {
+		return ctx.Emit(id, synth.ReleaseAt(ctx.Frame()))
+	}
+	return nil
 }
 
 func (r *Replay[T]) setVoiceInstrument(state *channelState, voice *voiceState, instrument *Instrument, note uint8, old *voiceState) {

@@ -163,6 +163,35 @@ func TestITCompatiblePortamentoCarriesTheCutVoicesLastEnvelopeTick(t *testing.T)
 	}
 }
 
+func TestITWAVDriverRampsBetweenRetriggeredSampleCursors(t *testing.T) {
+	song := constantInstrumentSong(2)
+	song.Speed = 1
+	song.Flags &^= 4
+	sample := &song.Samples[0]
+	pcm := make([]float64, 2048)
+	for i := range pcm {
+		pcm[i] = .2
+		if i < 64 {
+			pcm[i] = .8
+		}
+	}
+	sample.C5Speed = 48000
+	sample.PCM = audio.Buffer[float64]{pcm}
+	sample.Length, sample.LoopEnd = int64(len(pcm)), int64(len(pcm))
+	song.Patterns[0][0][0] = it.Cell{Mask: 3, Note: 60, Instrument: 1}
+	song.Patterns[0][1][0] = it.Cell{Mask: 8, Command: 17, Param: 1}
+	out, err := render(song, 48000, 48000, 113, true, it.ReplayOptions{ImpulseTrackerWAV: true})
+	if err != nil || out.terminal != "EOF" {
+		t.Fatalf("retrigger replay ended with %s, %v", out.terminal, err)
+	}
+	const retrigger = 960
+	before := out.samples[2*(retrigger-1)]
+	first, later := out.samples[2*retrigger], out.samples[2*(retrigger+40)]
+	if math.Abs(float64(first-before)) > .001 || later >= before-.025 {
+		t.Fatalf("retrigger ramp rendered %g before the row, then %g and %g", before, first, later)
+	}
+}
+
 func TestITWAVDriverWrapsFromALaterSustainLoopIntoTheNormalLoop(t *testing.T) {
 	song := constantInstrumentSong(2)
 	sample := &song.Samples[0]
