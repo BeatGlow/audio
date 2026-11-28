@@ -534,6 +534,34 @@ func TestITEffectPortamentoUsesTheSpeedBeforeAVolumeColumnPitchSlide(t *testing.
 	}
 }
 
+func TestITLinearPortamentoKeepsItsIntegerSlideAmount(t *testing.T) {
+	song := constantInstrumentSong(2)
+	pcm := make([]float64, 8192)
+	for i := range pcm {
+		pcm[i] = .1 + float64(i)/10000
+	}
+	sample := &song.Samples[0]
+	sample.PCM = audio.Buffer[float64]{pcm}
+	sample.Length, sample.LoopEnd, sample.C5Speed = int64(len(pcm)), int64(len(pcm)), 13344
+	song.Patterns[0][0][0] = it.Cell{Mask: 3, Note: 60, Instrument: 1}
+	song.Patterns[0][1][0] = it.Cell{Mask: 9, Note: 48, Command: 7, Param: 1}
+	options := it.ReplayOptions{ImpulseTrackerWAV: true}
+	porta, err := render(song, 48000, 48000, 113, true, options)
+	if err != nil || porta.terminal != "EOF" {
+		t.Fatalf("portamento ended with %s, %v", porta.terminal, err)
+	}
+	// G01 and E01 slide down by four units per tick, and this note
+	// stays well above the portamento target throughout the row.
+	song.Patterns[0][1][0] = it.Cell{Mask: 8, Command: 5, Param: 1}
+	slide, err := render(song, 48000, 48000, 1024, true, options)
+	if err != nil || slide.terminal != "EOF" {
+		t.Fatalf("pitch slide ended with %s, %v", slide.terminal, err)
+	}
+	if !slices.Equal(porta.samples, slide.samples) {
+		t.Error("G01 changed the slide step while crossing a linear-period boundary")
+	}
+}
+
 func TestITVolumeColumnPortamentoStillRunsWhenItSuppressesAScheduledCut(t *testing.T) {
 	song := constantInstrumentSong(2)
 	clip := make([]float64, 64)

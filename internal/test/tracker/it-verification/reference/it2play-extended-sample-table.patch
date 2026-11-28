@@ -1,0 +1,14 @@
+--- a/loaders/it.c
++++ b/loaders/it.c
+@@ -52,0 +53,5 @@
++	// Keep the complete on-disk pointer table. Only load slots the player can address.
++	const uint16_t SamplePointerCount = Song.Header.SmpNum;
++	if (Song.Header.SmpNum > MAX_SAMPLES)
++		Song.Header.SmpNum = MAX_SAMPLES;
++
+@@ -89 +94 @@
+-	mseek(m, 192 + Song.Header.OrdNum + ((Song.Header.InsNum + Song.Header.SmpNum + Song.Header.PatNum) * 4), SEEK_SET);
++	mseek(m, 192 + Song.Header.OrdNum + ((Song.Header.InsNum + SamplePointerCount + Song.Header.PatNum) * 4), SEEK_SET);
+@@ -383 +388 @@
+-	mseek(m, PtrListOffset + (Song.Header.InsNum * 4) + (Song.Header.SmpNum * 4), SEEK_SET);
++	mseek(m, PtrListOffset + (Song.Header.InsNum * 4) + (SamplePointerCount * 4), SEEK_SET);

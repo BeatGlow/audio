@@ -307,6 +307,10 @@ func (v *pcmVoice[T]) render(dst audio.Buffer[T], start, end int) {
 		left, right := v.interpolate(loop)
 		if v.filter.enabled {
 			left, right = v.filter.process(0, left), v.filter.process(1, right)
+		} else if v.mixer == PCMImpulseTracker {
+			// The WAV mixer keeps the two previous outputs even before
+			// the first filter coefficient update.
+			v.filter.older, v.filter.recent = v.filter.recent, [2]float64{left, right}
 		}
 		gain := v.gain * level * v.fade.multiplier()
 		if v.trackerCut {

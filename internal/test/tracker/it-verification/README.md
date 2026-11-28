@@ -77,20 +77,24 @@ that the pinned it2play loads match its tick positions and frames. Six pass
 its PCM bounds at both rates, including [Crossing the astral plane][astralrm].
 "Beyond the Network" still has waveform differences.
 
-The pinned loader rejects "Prelude to war" (39657) because it has 113 samples
-and the loader accepts up to 100. Archive ID 189056 uses pattern channels
-beyond the original 64-channel IT limit. OpenMPT renders both files.
+The pinned loader rejects two chart files. Apply both loader patches to a
+separate copy of it2play at the same commit with `git apply --unidiff-zero`.
+Build the capture program with that copy and write its captures to a separate
+directory. The original chart files, replay, and mixer are used unchanged.
 
-The pinned loader also rejects "The Great Strategy" (39717). Its four
-zero-length sample slots have offsets exactly at EOF. To compare this song
-with the native WAV driver, use `git apply --unidiff-zero` to apply the
-[empty-sample patch][empty-sample] to a separate copy of it2play at the same
-commit. Build the capture program with
-that copy and capture archive ID 39717 at both rates in a separate directory.
-The patch skips empty sample data reads. The module, replay, and mixer are
-identical to the standard comparison inputs. Verify the capture with
-`-corpus "$corpus" -id 39717 -it-wav-timing -it2play "$empty_sample_native" -require-it2play`.
-All 16,592 ticks and PCM windows pass at both rates with this loader patch.
+- "Prelude to war" (39657) has 113 sample slots. Slots beyond 100 are empty,
+  and the instrument maps do not reference them. The [sample-table patch][sample-table]
+  loads the first 100 slots and preserves the offsets derived from the
+  original pointer table. All 16,209 ticks and PCM windows pass at both rates.
+- "The Great Strategy" (39717) has four empty sample slots with offsets at
+  EOF. The [empty-sample patch][empty-sample] skips their data reads. All
+  16,592 ticks and PCM windows pass at both rates.
+
+For each capture, run the verifier with
+`-corpus "$corpus" -id "$id" -it-wav-timing -it2play "$patched_native" -require-it2play`.
+Archive ID 189056 uses 71 pattern channels. OpenMPT renders it and matches
+BeatGlow's row timing at both rates. The OpenMPT waveform comparison still
+differs, and the native 64-channel reference cannot render the original file.
 
 All 248 runs of the 124 fixtures match it2play's tick traces and pass
 the strict native PCM bounds. Of these runs, 244 reach EOF and four
@@ -101,5 +105,6 @@ and stops earlier on both `LoopBreak.it` runs.
 [chart]: https://modarchive.org/index.php?query=tophits&request=view_chart
 [astralrm]: https://modarchive.org/index.php?request=view_by_moduleid&query=34143
 [empty-sample]: reference/it2play-empty-sample.patch
+[sample-table]: reference/it2play-extended-sample-table.patch
 [suite]: https://wiki.openmpt.org/Development:_Test_Cases/IT
 [it2play]: https://github.com/8bitbubsy/it2play/tree/dbbfdd00ffc1fa90095c682ec1b1f76945f3ed62

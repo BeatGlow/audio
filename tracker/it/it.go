@@ -958,11 +958,13 @@ func (r *Replay[T]) slidePorta(state *channelState, speed uint8) {
 	if !state.hasPitch || !state.hasTarget || speed == 0 {
 		return
 	}
-	step := module.ApproachPeriod(state.period, state.target, float64(speed)*4)
+	amount := float64(speed) * 4
+	step := module.ApproachPeriod(state.period, state.target, amount)
 	if step == state.target {
 		state.period, state.hasTarget = step, false
 	} else {
-		r.shiftPitch(state, step-state.period)
+		// Preserve the complete integer step for the native slide table.
+		r.shiftPitch(state, math.Copysign(amount, state.target-state.period))
 	}
 }
 
