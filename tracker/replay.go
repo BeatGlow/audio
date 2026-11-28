@@ -66,6 +66,7 @@ const (
 
 type tickHost interface {
 	foregroundVoice(ChannelID) (VoiceID, bool)
+	voicePresent(VoiceID) bool
 	startVoice(ChannelID, InstrumentID, synth.Trigger, PriorVoice) (VoiceID, error)
 	emit(VoiceID, synth.VoiceEvent) error
 }
@@ -135,6 +136,11 @@ func (ctx *TickContext) ForegroundVoice(channel ChannelID) (VoiceID, bool) {
 	return ctx.state.host.foregroundVoice(channel)
 }
 
+// VoicePresent reports whether a foreground or detached voice is still playing.
+func (ctx *TickContext) VoicePresent(voice VoiceID) bool {
+	return ctx.valid() && ctx.state.host.voicePresent(voice)
+}
+
 // StartVoice installs a new foreground voice at this tick's first frame.
 func (ctx *TickContext) StartVoice(
 	channel ChannelID, instrument InstrumentID, trigger synth.Trigger, prior PriorVoice,
@@ -178,6 +184,19 @@ func (ctx *TickContext) SetSpeed(ticksPerRow int) error {
 		return errors.New("tracker speed must be positive")
 	}
 	ctx.state.speed = ticksPerRow
+	return nil
+}
+
+// ExtendRow sets the number of extra ticks for this row. The next row
+// starts at the normal speed.
+func (ctx *TickContext) ExtendRow(extraTicks int) error {
+	if !ctx.valid() {
+		return errTickContext
+	}
+	if extraTicks < 0 {
+		return errors.New("tracker extra row ticks must be nonnegative")
+	}
+	ctx.state.flow.extraTicks = extraTicks
 	return nil
 }
 

@@ -16,6 +16,7 @@ type pcmVoice[T audio.Sample] struct {
 	rootHz           float64
 	loop, sustain    *SampleLoop
 	half, offset     float64
+	mixer            PCMMixer
 
 	timeline             voiceTimeline
 	envelopes            [envelopeCount]EnvelopeState
@@ -27,6 +28,8 @@ type pcmVoice[T audio.Sample] struct {
 	firstEnd              int64
 	gain, pan             float64
 	fade                  voiceFade
+	filter                pcmFilterState
+	surround              bool
 }
 
 type scheduledTick struct{ end int64 }
@@ -84,7 +87,11 @@ func (v *pcmVoice[T]) Schedule(event VoiceEvent) error {
 		if c.Frames <= 0 {
 			return errors.New("PCM voice fade requires a positive frame count")
 		}
-	case Release, Cut:
+	case PCMFilter:
+		if c.Cutoff > 127 || c.Resonance > 127 {
+			return errors.New("PCM filter cutoff and resonance must be in [0, 127]")
+		}
+	case Release, Cut, PCMSurround:
 	default:
 		return fmt.Errorf("unsupported PCM voice control %T", event.Control)
 	}
@@ -164,6 +171,10 @@ func (v *pcmVoice[T]) apply(control Control) {
 		v.gain = c.Gain
 	case SetPan:
 		v.pan = c.Pan
+	case PCMFilter:
+		v.filter.configure(c, v.format.RateHz)
+	case PCMSurround:
+		v.surround = c.Enabled
 	case Release:
 		if v.active && v.held {
 			v.held = false
@@ -207,12 +218,25 @@ func (v *pcmVoice[T]) render(dst audio.Buffer[T], start, end int) {
 		level, pan, step := v.modulation(frame)
 		loop := v.currentLoop()
 		left, right := v.interpolate(loop)
+		if v.filter.enabled {
+			left, right = v.filter.process(0, left), v.filter.process(1, right)
+		}
 		gain := v.gain * level * v.fade.multiplier()
+		if v.mixer == PCMImpulseTracker {
+			gain = -gain
+		}
 		if len(dst) == 1 {
 			dst[0][i] = v.encode(gain * (0.5*left + 0.5*right))
 		} else {
-			dst[v.left][i] = v.encode(gain * left * (1 - max(0, pan)))
-			dst[1-v.left][i] = v.encode(gain * right * (1 + min(0, pan)))
+			if v.surround {
+				right = -right
+			}
+			leftGain, rightGain := 1-max(0, pan), 1+min(0, pan)
+			if v.mixer == PCMImpulseTracker {
+				leftGain, rightGain = .5*(1-pan), .5*(1+pan)
+			}
+			dst[v.left][i] = v.encode(gain * left * leftGain)
+			dst[1-v.left][i] = v.encode(gain * right * rightGain)
 		}
 		v.advance(step, loop)
 		if v.fade.remain > 0 {
@@ -275,6 +299,9 @@ func (v *pcmVoice[T]) currentLoop() *SampleLoop {
 
 func (v *pcmVoice[T]) interpolate(loop *SampleLoop) (left, right float64) {
 	i := int(v.cursor)
+	if v.mixer == PCMImpulseTracker {
+		return v.interpolateTracker(i, loop)
+	}
 	next := min(i+1, len(v.samples[0])-1)
 	if v.firstEnd != 0 && int64(i+1) == v.firstEnd {
 		next = i
@@ -292,6 +319,38 @@ func (v *pcmVoice[T]) interpolate(loop *SampleLoop) (left, right float64) {
 	}
 	plane = v.samples[1-v.sourceLeft]
 	return left, (1-fraction)*plane[i] + fraction*plane[next]
+}
+
+func (v *pcmVoice[T]) interpolateTracker(index int, loop *SampleLoop) (left, right float64) {
+	end := len(v.samples[0])
+	taps := [4]int{max(0, index-1), index, min(end-1, index+1), min(end-1, index+2)}
+	if loop != nil {
+		start, end := int(loop.StartFrame), int(loop.EndFrame)
+		for i := 2; i < len(taps); i++ {
+			source := index + i - 1
+			if source >= end {
+				if loop.Mode == LoopPingPong {
+					taps[i] = max(start, 2*end-source-1)
+				} else {
+					taps[i] = start + (source-end)%(end-start)
+				}
+			}
+		}
+	}
+	fraction := v.cursor - float64(index)
+	left = cubicTracker(v.samples[v.sourceLeft], taps, fraction)
+	if len(v.samples) == 1 {
+		return left, left
+	}
+	return left, cubicTracker(v.samples[1-v.sourceLeft], taps, fraction)
+}
+
+func cubicTracker(plane []float64, taps [4]int, fraction float64) float64 {
+	first, current, next, last := plane[taps[0]], plane[taps[1]], plane[taps[2]], plane[taps[3]]
+	a := last + 3*current - 3*next - first
+	b := 3*first - 6*current + 3*next
+	c := 6*next - 2*first - last - 3*current
+	return (((a*fraction+b)*fraction+c)*fraction)/6 + current
 }
 
 func (v *pcmVoice[T]) advance(step float64, loop *SampleLoop) {

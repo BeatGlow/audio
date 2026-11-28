@@ -23,6 +23,17 @@ type SampleLoop struct {
 	Mode       LoopMode
 }
 
+// PCMMixer selects interpolation and stereo gain behavior for a PCM clip.
+type PCMMixer uint8
+
+const (
+	// PCMLinear uses linear interpolation and independent stereo attenuation.
+	PCMLinear PCMMixer = iota
+	// PCMImpulseTracker uses the Impulse Tracker WAV driver's cubic interpolation,
+	// linear panning and inverted output polarity.
+	PCMImpulseTracker
+)
+
 // PCMInstrumentConfig describes a pitched PCM clip. Envelope controls volume,
 // PanEnvelope adds to the channel pan, and PitchEnvelope offsets pitch in
 // semitones. A nil volume envelope releases the voice immediately.
@@ -35,6 +46,7 @@ type PCMInstrumentConfig[Stored audio.Sample] struct {
 	PitchEnvelope Envelope
 	Loop          *SampleLoop
 	SustainLoop   *SampleLoop
+	Mixer         PCMMixer
 }
 
 // PCMInstrument is a reusable mono or front-stereo clip.
@@ -46,6 +58,7 @@ type PCMInstrument[T, Stored audio.Sample] struct {
 	envelopes  [envelopeCount]Envelope
 	loop       *SampleLoop
 	sustain    *SampleLoop
+	mixer      PCMMixer
 }
 
 // NewPCMInstrument validates and copies a clip into normalized PCM.
@@ -61,6 +74,9 @@ func NewPCMInstrument[T, Stored audio.Sample](
 	}
 	if !(config.RootHz > 0) || math.IsInf(config.RootHz, 0) {
 		return nil, errors.New("PCM instrument root frequency must be finite and positive")
+	}
+	if config.Mixer > PCMImpulseTracker {
+		return nil, errors.New("invalid PCM instrument mixer")
 	}
 	frames := config.Samples.Samples()
 	if frames == 0 || config.Samples.Channels() != len(config.Format.Layout) {
@@ -95,7 +111,7 @@ func NewPCMInstrument[T, Stored audio.Sample](
 	return &PCMInstrument[T, Stored]{
 		samples: samples, sourceRate: config.Format.RateHz, left: left, rootHz: config.RootHz,
 		envelopes: [envelopeCount]Envelope{config.Envelope, config.PanEnvelope, config.PitchEnvelope},
-		loop:      loop, sustain: sustain,
+		loop:      loop, sustain: sustain, mixer: config.Mixer,
 	}, nil
 }
 
@@ -130,7 +146,7 @@ func (i *PCMInstrument[T, Stored]) NewVoice(format audio.PCMFormat) (Voice[T], e
 	}
 	v := &pcmVoice[T]{
 		format: format.Clone(), left: left, sourceLeft: i.left, samples: i.samples,
-		sourceRate: i.sourceRate, rootHz: i.rootHz, loop: i.loop, sustain: i.sustain,
+		sourceRate: i.sourceRate, rootHz: i.rootHz, loop: i.loop, sustain: i.sustain, mixer: i.mixer,
 	}
 	v.half, v.offset = pcmLevels(format.Encoding)
 	for target, envelope := range i.envelopes {

@@ -243,7 +243,7 @@ func (p *Player[T]) beginTick() error {
 }
 
 func (p *Player[T]) finishTick() error {
-	if p.position.Tick+1 < p.tick.speed {
+	if p.position.Tick+1-p.tick.speed < p.tick.flow.extraTicks {
 		p.position.Tick++
 		return nil
 	}

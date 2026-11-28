@@ -37,6 +37,7 @@ func (c *tickClock) advance(length fixedTick) (int64, error) {
 
 type rowFlow struct {
 	jump, breakRow, loop int
+	extraTicks           int
 	end                  bool
 }
 

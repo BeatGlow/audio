@@ -22,6 +22,10 @@ func (p *Player[T]) foregroundVoice(channel ChannelID) (VoiceID, bool) {
 	return id, ok
 }
 
+func (p *Player[T]) voicePresent(id VoiceID) bool {
+	return p.voiceIndex(id) >= 0
+}
+
 func (p *Player[T]) voiceIndex(id VoiceID) int {
 	for i, slot := range p.slots {
 		if slot.voice != nil && slot.id == id {

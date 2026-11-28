@@ -1,0 +1,72 @@
+# Impulse Tracker verification
+
+The corpus pins the first ten IT files on [The Mod Archive download chart][chart]
+on 2026-11-28. They appear on chart pages two and three. The suite pins the
+124 direct IT modules published in the [OpenMPT IT test cases][suite]. The
+manifests list URLs and SHA-256 digests. Third-party modules and their PCM
+captures stay outside the repository.
+
+## Replay coverage
+
+| Controls | Effects |
+| --- | --- |
+| Speed, tempo, and order flow | A, B, C, T, S6, SB, and SE |
+| Volume and pan | D, M, N, P, V, W, X, S8, and S91 |
+| Pitch slides and modulation | E, F, G, H, I, J, K, L, R, U, Y, S3, S4, and S5 |
+| Sample cursor and note timing | O, Q, SA, SC, and SD |
+| Instrument voice actions | S70 through S7C, instrument NNA, and duplicate checks |
+| Resonant filter | Z, SF, instrument cutoff and resonance, and filter envelopes |
+| Volume column | Volume, pan, fine and regular volume slides, pitch slides, portamento, and vibrato |
+
+The player reads the old and new instrument headers, note maps, IT 2.14
+and IT 2.15 sample compression, and sample sustain and normal loop flags.
+The [playback tests](playback_test.go) exercise waveform output after
+a past-note cut and check the tick boundaries of note and row delays.
+Embedded MIDI macros can change PCM filter parameters. External MIDI
+device output is outside this PCM player.
+
+## Reference captures
+
+Use [it2play at commit dbbfdd00ffc1fa90095c682ec1b1f76945f3ed62][it2play]
+and libopenmpt 0.8.10+r25841. The it2play capture reads each tick
+directly from the port of the Impulse Tracker WAV driver. Use
+[the OpenMPT harness](../mod-verification/reference/render-openmpt.c)
+with linear interpolation, zero gain adjustment, and no ramping or dither.
+Raise its 120-second limit for full IT chart renders. The longest chart
+module runs for about 31 minutes.
+
+```sh
+clang -O2 -DAUDIODRIVER_SDL -I"$it2" reference/render-it2play.c \
+    "$it2"/*.c "$it2"/loaders/*.c "$it2"/loaders/mmcmp/*.c \
+    "$it2"/it2drivers/*.c -lm -o "$out/render-it2play"
+"$out/render-it2play" "$rate" "$seconds" "$input" "$out/$id-$rate.csv" "$out/$id-$rate.raw"
+```
+
+Use the chart's archive ID for both the input filename and the reference
+captures. For fixture captures, use the numeric fixture ID from the suite
+manifest. The audit verifies every input hash. It compares timing and
+PCM across 113- and 1024-frame reads at 44.1 and 48 kHz.
+
+```sh
+CGO_ENABLED=0 go run ./internal/test/tracker/it-verification \
+    -corpus "$corpus" -it-wav-timing -it2play "$native" -openmpt "$mpt"
+CGO_ENABLED=0 go run ./internal/test/tracker/it-verification \
+    -suite "$suite" -it-wav-timing -it2play "$suite_native" -openmpt "$suite_mpt"
+```
+
+The native WAV profile uses the Impulse Tracker tick clock, fixed-point
+sample step, cubic interpolation, and inverted mixer polarity. BeatGlow's
+usual tracker timing and linear interpolation remain the defaults.
+OpenMPT uses a different mixer and can select compatibility behavior from
+the module metadata. PCM comparison reports the rendered signals directly.
+
+At this checkpoint, the 124 fixtures all match it2play's tick positions
+and output frames through EOF or the eight-second fixture limit. PCM
+differences remain, including on chart tracks. The two modules with
+IDs 39657 and 39717 are rejected by the pinned it2play loader. Archive
+ID 189056 uses channels above the original 64-channel IT limit. OpenMPT
+renders all three.
+
+[chart]: https://modarchive.org/index.php?query=tophits&request=view_chart
+[suite]: https://wiki.openmpt.org/Development:_Test_Cases/IT
+[it2play]: https://github.com/8bitbubsy/it2play/tree/dbbfdd00ffc1fa90095c682ec1b1f76945f3ed62
