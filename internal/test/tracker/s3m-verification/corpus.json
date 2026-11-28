@@ -1,0 +1,112 @@
+[
+  {
+    "rank": 1,
+    "chart_rank": 1,
+    "chart_page": 1,
+    "archive_id": 212083,
+    "title": "UnreaL ][ / PM",
+    "filename": "2nd_pm.s3m",
+    "downloads": 336677,
+    "source": "https://api.modarchive.org/downloads.php?moduleid=212083",
+    "sha256": "b869c3e70c66010eda066452791cc3f1536bd3ad0bc01b98924c79765b03ceb2"
+  },
+  {
+    "rank": 2,
+    "chart_rank": 9,
+    "chart_page": 1,
+    "archive_id": 34654,
+    "title": "Catch that goblin!!",
+    "filename": "CTGOBLIN.S3M",
+    "downloads": 88363,
+    "source": "https://api.modarchive.org/downloads.php?moduleid=34654",
+    "sha256": "ea7e5804474740f731180e9d819df49ddb28d8deca46866c1173b6820c3e2a04"
+  },
+  {
+    "rank": 3,
+    "chart_rank": 13,
+    "chart_page": 1,
+    "archive_id": 191789,
+    "title": "aryx",
+    "filename": "aryx.s3m",
+    "downloads": 84998,
+    "source": "https://api.modarchive.org/downloads.php?moduleid=191789",
+    "sha256": "e7b5f1ba69368178c95cce2abff5eb2cf081582b9ef4386a1cc9080d3e2412ed"
+  },
+  {
+    "rank": 4,
+    "chart_rank": 15,
+    "chart_page": 1,
+    "archive_id": 55696,
+    "title": "\"Point of Departure\"",
+    "filename": "pod.s3m",
+    "downloads": 76384,
+    "source": "https://api.modarchive.org/downloads.php?moduleid=55696",
+    "sha256": "bac60d2867c77d0565b7429ae7dd89355f127872c17f11cd0c65e19cbfbfab7c"
+  },
+  {
+    "rank": 5,
+    "chart_rank": 17,
+    "chart_page": 1,
+    "archive_id": 32355,
+    "title": "Deep in her Eyes",
+    "filename": "A94FINAL.S3M",
+    "downloads": 70487,
+    "source": "https://api.modarchive.org/downloads.php?moduleid=32355",
+    "sha256": "29a615063dd3af2bd3c645ac916ab1f7fc214d2f360147ee5337ebe1593ba677"
+  },
+  {
+    "rank": 6,
+    "chart_rank": 18,
+    "chart_page": 1,
+    "archive_id": 70716,
+    "title": "Celestial Fantasia",
+    "filename": "celestial_fantasia.s3m",
+    "downloads": 65169,
+    "source": "https://api.modarchive.org/downloads.php?moduleid=70716",
+    "sha256": "97f0faa5b1e3497d944978cfd8cb93ab18606824e7e79cef46e39a2bcaa698d1"
+  },
+  {
+    "rank": 7,
+    "chart_rank": 29,
+    "chart_page": 1,
+    "archive_id": 34622,
+    "title": "\"Click\" - Necros/PM",
+    "filename": "CLICK.S3M",
+    "downloads": 56530,
+    "source": "https://api.modarchive.org/downloads.php?moduleid=34622",
+    "sha256": "4428bf1f765d84a2e737d54592499c75f1a0e8d91b46826312a5add979d84886"
+  },
+  {
+    "rank": 8,
+    "chart_rank": 30,
+    "chart_page": 1,
+    "archive_id": 54250,
+    "title": "Satellite one.",
+    "filename": "SATELL.S3M",
+    "downloads": 55854,
+    "source": "https://api.modarchive.org/downloads.php?moduleid=54250",
+    "sha256": "e987bf072b915c5e37c2aaf0f8ceaa23c9c5b0339760c328f54f6f9ffc16f5a9"
+  },
+  {
+    "rank": 9,
+    "chart_rank": 34,
+    "chart_page": 1,
+    "archive_id": 32382,
+    "title": "Aquaphobia  - 1993 / spring",
+    "filename": "AQUA.S3M",
+    "downloads": 48174,
+    "source": "https://api.modarchive.org/downloads.php?moduleid=32382",
+    "sha256": "dfeb0504d3948aa65857cc78ec1856104983c885b15850ae9e06a5517a061b2c"
+  },
+  {
+    "rank": 10,
+    "chart_rank": 35,
+    "chart_page": 1,
+    "archive_id": 212082,
+    "title": "UnreaL ][ - The 2ND Reality",
+    "filename": "2nd_skav.s3m",
+    "downloads": 47163,
+    "source": "https://api.modarchive.org/downloads.php?moduleid=212082",
+    "sha256": "02be1369df313d6c1f5c1dec8254c64a2edb7a0042bd328ff18262255f446d36"
+  }
+]

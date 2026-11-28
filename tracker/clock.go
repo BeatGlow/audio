@@ -23,10 +23,13 @@ type tickClock struct {
 	fraction uint32
 }
 
-func (c *tickClock) advance(length fixedTick) (int64, error) {
+func (c *tickClock) advance(length fixedTick, truncate bool) (int64, error) {
 	fraction, carry := bits.Add32(c.fraction, uint32(length), 0)
 	whole := int64(length>>32) + int64(carry)
 	round := int64(fraction >> 31)
+	if truncate {
+		round = 0
+	}
 	if c.whole > math.MaxInt64-whole-round {
 		return 0, errors.New("tracker frame position overflow")
 	}

@@ -165,6 +165,7 @@ func (p *Player[T]) resetPassTiming() {
 	p.tick.length = p.initialTick
 	p.tick.speed = p.config.InitialTiming.TicksPerRow
 	p.tick.flow = noFlow()
+	p.tick.rowRepeat, p.tick.rowRepeats = 0, 0
 }
 
 // ReadFrames renders whole or partial ticks. The final call can return PCM
@@ -227,7 +228,7 @@ func (p *Player[T]) beginTick() error {
 	if err != nil {
 		return fmt.Errorf("tracker replay at %+v: %w", p.position, err)
 	}
-	end, err := p.clock.advance(p.tick.length)
+	end, err := p.clock.advance(p.tick.length, p.config.InitialTiming.TruncateFrames)
 	if err != nil {
 		return err
 	}
@@ -247,6 +248,12 @@ func (p *Player[T]) finishTick() error {
 		p.position.Tick++
 		return nil
 	}
+	if p.tick.rowRepeat < p.tick.rowRepeats {
+		p.tick.rowRepeat++
+		p.position.Tick = 0
+		return nil
+	}
+	p.tick.rowRepeat, p.tick.rowRepeats = 0, 0
 	next, end, err := p.tick.flow.next(p.position, p.config.OrderRows)
 	if err != nil {
 		return fmt.Errorf("tracker flow at %+v: %w", p.position, err)
