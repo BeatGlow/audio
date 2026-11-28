@@ -162,9 +162,15 @@ func (r *Replay[T]) tickEffect(state *channelState, command uint8) {
 				speed = state.porta
 			}
 			if speed == 0 && state.target != 0 && state.period != 0 {
+				// A zero-speed portamento leaves the direction unset. A
+				// regular volume slide can still schedule its downwards
+				// target check, while a fine slide runs only at row start.
+				if state.volumeSlide>>4 != 0 && state.volumeSlide&15 != 0 {
+					return
+				}
 				if state.period > state.target {
-					state.period = state.target
-				} else if state.period < state.target && r.module.Flags&8 != 0 {
+					state.period, state.target = state.target, 0
+				} else if state.period < state.target && r.module.Flags&8 != 0 && !r.options.ImpulseTrackerWAV {
 					frequency := max(r.sourceRate(state.target), math.Round(r.sourceRate(state.period))-1)
 					state.period = r.periodForFrequency(frequency)
 				}
