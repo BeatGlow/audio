@@ -718,6 +718,10 @@ func (r *Replay[T]) playCell(ctx *tracker.TickContext, index int, cell Cell) err
 				volume := state.voice.instrumentVolume
 				r.setVoiceInstrument(state, &state.voice, instrument, state.note, &r.lastCarry)
 				state.voice.instrumentVolume = volume
+				if r.options.ImpulseTrackerWAV {
+					state.voice.outputFilter = synth.PCMFilter{Cutoff: 127, Envelope: 255}
+					return ctx.Emit(state.voice.id, synth.VoiceEvent{Frame: ctx.Frame(), Control: synth.PCMTrackerResetMix{}})
+				}
 			}
 			return nil
 		default:

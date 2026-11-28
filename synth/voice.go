@@ -96,7 +96,13 @@ type PCMSurround struct {
 // remainder of the current tracker tick.
 type PCMTrackerCut struct{}
 
+// PCMTrackerResetMix resets the WAV voice's gain ramp and filter history
+// while preserving the clip and its current playback position.
+type PCMTrackerResetMix struct{}
+
 func (PCMTrackerCut) voiceControl() {}
+
+func (PCMTrackerResetMix) voiceControl() {}
 
 func (PCMFilter) voiceControl()   {}
 func (PCMSurround) voiceControl() {}

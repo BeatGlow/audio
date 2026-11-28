@@ -75,16 +75,13 @@ that it2play loads match its tick positions and frames. The pinned it2play
 loader rejects archive IDs 39657 and 39717. Archive ID 189056 uses channel
 numbers beyond the original 64-channel IT limit. OpenMPT renders all three.
 
-The 124 fixtures match all 248 it2play tick traces. Of these runs, 244
-reach EOF and four reach the 45-second cap across two repeating fixtures,
-`InitialNoteMemory.it` and `LoopBreak.it`. At this checkpoint, 243 of the
-248 PCM comparisons pass the waveform bounds. The chart's number-one track,
+All 248 runs of the 124 fixtures match it2play's tick traces and pass
+the strict native PCM bounds. Of these runs, 244 reach EOF and four
+reach the 45-second cap across two repeating fixtures,
+`InitialNoteMemory.it` and `LoopBreak.it`. OpenMPT matches 246 row traces
+and stops earlier on both `LoopBreak.it` runs. The chart's number-one track,
 [Crossing the astral plane][astralrm], passes the native PCM gate at both
 rates. Waveform differences remain on other fixtures and chart titles.
-
-The remaining fixture differences are short transients in
-`Autovibrato-Reset.it`, `noteoff3.it`, and `SusAfterLoop.it`. The strict
-fixture gate stays open even when the tick traces match.
 
 [chart]: https://modarchive.org/index.php?query=tophits&request=view_chart
 [astralrm]: https://modarchive.org/index.php?request=view_by_moduleid&query=34143

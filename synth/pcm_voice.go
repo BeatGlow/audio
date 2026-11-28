@@ -22,6 +22,8 @@ type pcmVoice[T audio.Sample] struct {
 	trackerTailEnd int64
 	trackerCut     bool
 	trackerCutEnd  int64
+	trackerWrap    bool
+	trackerWrapEnd int64
 
 	timeline             voiceTimeline
 	envelopes            [envelopeCount]EnvelopeState
@@ -106,9 +108,9 @@ func (v *pcmVoice[T]) Schedule(event VoiceEvent) error {
 		if c.Cutoff > 127 || c.Resonance > 127 {
 			return errors.New("PCM filter cutoff and resonance must be in [0, 127]")
 		}
-	case PCMTrackerCut:
+	case PCMTrackerCut, PCMTrackerResetMix:
 		if v.mixer != PCMImpulseTracker {
-			return errors.New("tracker cut requires the Impulse Tracker WAV mixer")
+			return errors.New("tracker mixer control requires the Impulse Tracker WAV mixer")
 		}
 	case trackerClipSwap:
 		if v.mixer != PCMImpulseTracker || c.mixer != PCMImpulseTracker || c.clip.samples.Samples() == 0 {
@@ -161,13 +163,22 @@ func (v *pcmVoice[T]) ReadFrames(dst audio.Buffer[T]) (int, error) {
 			}
 			v.tickEnd = 0
 		}
+		if v.trackerWrap && v.trackerWrapEnd == 0 {
+			v.wrapReleasedSustain()
+		}
 		block := v.timeline.blockSize(frames - written)
+		if remaining := v.trackerWrapEnd - v.timeline.frame; remaining > 0 && remaining < int64(block) {
+			block = int(remaining)
+		}
 		if remaining := v.trackerCutEnd - v.timeline.frame; remaining > 0 && remaining < int64(block) {
 			block = int(remaining)
 		}
 		v.render(dst, written, written+block)
 		written += block
 		v.timeline.frame += int64(block)
+		if v.trackerWrap && v.timeline.frame >= v.trackerWrapEnd {
+			v.wrapReleasedSustain()
+		}
 		if v.trackerCutEnd != 0 && v.timeline.frame >= v.trackerCutEnd {
 			v.active = false
 		}
@@ -190,6 +201,7 @@ func (v *pcmVoice[T]) apply(control Control) {
 		if v.active {
 			v.cursor, v.reverse, v.active = float64(c.OffsetSourceFrame), false, true
 			v.firstEnd = 0
+			v.trackerWrap, v.trackerWrapEnd = false, 0
 			if c.ResetEnvelope {
 				v.noteOn()
 			}
@@ -213,7 +225,16 @@ func (v *pcmVoice[T]) apply(control Control) {
 				if v.mixer == PCMImpulseTracker && v.loop != nil {
 					start, end := float64(v.loop.StartFrame), float64(v.loop.EndFrame)
 					if v.cursor >= end {
-						v.cursor = start + math.Mod(v.cursor-start, end-start)
+						if v.loop.Mode == LoopForward {
+							// The WAV driver finishes this mix tick before
+							// folding a cursor past the new loop end.
+							v.trackerWrap = true
+							if v.trackerTickEnd > v.timeline.frame {
+								v.trackerWrapEnd = v.trackerTickEnd
+							}
+						} else {
+							v.cursor = start + math.Mod(v.cursor-start, end-start)
+						}
 					}
 					if v.loop.Mode != LoopPingPong {
 						v.reverse = false
@@ -231,6 +252,9 @@ func (v *pcmVoice[T]) apply(control Control) {
 		}
 	case Cut:
 		v.active, v.trackerTailEnd = false, 0
+	case PCMTrackerResetMix:
+		v.trackerGain = [2]int32{}
+		v.filter = pcmFilterState{}
 	case PCMTrackerCut:
 		v.trackerCut = true
 		if v.trackerCutEnd == 0 && v.trackerTickEnd > v.timeline.frame {
@@ -240,6 +264,7 @@ func (v *pcmVoice[T]) apply(control Control) {
 		if v.active {
 			v.pcmClip = c.clip
 			v.cursor, v.firstEnd, v.reverse, v.held = 0, 0, false, c.held
+			v.trackerWrap, v.trackerWrapEnd = false, 0
 		}
 	case Fade:
 		v.fade = voiceFade{gain: v.fade.multiplier(), total: c.Frames, remain: c.Frames}
@@ -247,6 +272,9 @@ func (v *pcmVoice[T]) apply(control Control) {
 		v.tickEnd = c.end
 		if v.mixer == PCMImpulseTracker {
 			v.trackerTickEnd = c.end
+			if v.trackerWrap && v.trackerWrapEnd == 0 {
+				v.trackerWrapEnd = c.end
+			}
 			if v.trackerCut && v.trackerCutEnd == 0 {
 				v.trackerCutEnd = c.end
 			}
@@ -257,6 +285,7 @@ func (v *pcmVoice[T]) apply(control Control) {
 func (v *pcmVoice[T]) noteOn() {
 	v.active, v.held, v.reverse = true, true, false
 	v.trackerCut, v.trackerCutEnd, v.trackerTailEnd = false, 0, 0
+	v.trackerWrap, v.trackerWrapEnd = false, 0
 	for _, state := range v.envelopes {
 		if state != nil {
 			state.NoteOn(v.timeline.frame)
@@ -454,7 +483,17 @@ func cubicTracker(plane []float64, taps [4]int, fraction float64) float64 {
 	return (((a*fraction+b)*fraction+c)*fraction)/6 + current
 }
 
+func (v *pcmVoice[T]) wrapReleasedSustain() {
+	start, end := float64(v.loop.StartFrame), float64(v.loop.EndFrame)
+	v.cursor = start + math.Mod(v.cursor-start, end-start)
+	v.trackerWrap, v.trackerWrapEnd = false, 0
+}
+
 func (v *pcmVoice[T]) advance(step float64, loop *SampleLoop) {
+	if v.trackerWrap {
+		v.cursor += step
+		return
+	}
 	next := v.cursor + step
 	if v.firstEnd != 0 {
 		if next < float64(v.firstEnd) {

@@ -354,6 +354,7 @@ func (r *Replay[T]) advanceCutVoices(ctx *tracker.TickContext) error {
 			}
 		}
 		if frequency > 0 {
+			frequency = r.autoVibrato(voice, &r.module.Samples[voice.sample-1], frequency)
 			delta := (uint64(math.Round(frequency)) << 16) / uint64(ctx.RateHz())
 			if err := ctx.Emit(voice.id, synth.SetPitchAt(ctx.Frame(), synth.Pitch{
 				Kind: synth.PitchSampleStep, Value: float64(max(1, delta)) / 65536,
@@ -462,12 +463,7 @@ func (r *Replay[T]) advanceVoice(ctx *tracker.TickContext, voice *voiceState, ga
 		register := r.updateWAVVolume(voice, sample, volume)
 		gain = float64(register) * float64(min(r.module.MixVolume, 128)) / (32768 * 128)
 	}
-	if sample.VibratoDepth != 0 && sample.VibratoSpeed != 0 {
-		voice.vibratoDepth = min(int(sample.VibratoDepth)<<8, voice.vibratoDepth+int(sample.VibratoRate))
-		voice.vibratoPhase += sample.VibratoSpeed
-		delta := (r.wave(sample.VibratoType&3, voice.vibratoPhase) * (voice.vibratoDepth >> 8)) >> 6
-		frequency = r.linearModulation(frequency, float64(delta))
-	}
+	frequency = r.autoVibrato(voice, sample, frequency)
 	if filter != voice.outputFilter {
 		voice.outputFilter = filter
 		if err := ctx.Emit(voice.id, synth.VoiceEvent{Frame: ctx.Frame(), Control: filter}); err != nil {
@@ -550,4 +546,14 @@ func (r *Replay[T]) updateWAVVolume(voice *voiceState, sample *Sample, envelope 
 		r.wavSlots[voice.wavSlot].volume = uint8(volume >> 8)
 	}
 	return volume
+}
+
+func (r *Replay[T]) autoVibrato(voice *voiceState, sample *Sample, frequency float64) float64 {
+	if sample.VibratoDepth != 0 && sample.VibratoSpeed != 0 {
+		voice.vibratoDepth = min(int(sample.VibratoDepth)<<8, voice.vibratoDepth+int(sample.VibratoRate))
+		voice.vibratoPhase += sample.VibratoSpeed
+		delta := (r.wave(sample.VibratoType&3, voice.vibratoPhase) * (voice.vibratoDepth >> 8)) >> 6
+		frequency = r.linearModulation(frequency, float64(delta))
+	}
+	return frequency
 }

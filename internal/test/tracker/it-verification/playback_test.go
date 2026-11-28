@@ -351,6 +351,9 @@ func TestITOldEffectsNoteOffAppliesPanWithoutReplacingSampleGain(t *testing.T) {
 	const rowFrames = 4 * 960
 	left := out.samples[2*(rowFrames-1)]
 	afterLeft, afterRight := out.samples[2*(2*rowFrames-1)], out.samples[2*(2*rowFrames-1)+1]
+	if out.samples[2*rowFrames] != 0 || out.samples[2*rowFrames+1] != 0 {
+		t.Fatal("old-effects note-off did not reset the WAV mix ramp")
+	}
 	if left > -.18 || math.Abs(float64(afterLeft)) > .001 || math.Abs(float64(afterRight-left)) > .001 {
 		t.Fatalf("note-off changed gain or missed the default pan: left %g before, L/R %g/%g after", left, afterLeft, afterRight)
 	}
@@ -454,12 +457,19 @@ func TestITVolumeColumnPortamentoStillRunsWhenItSuppressesAScheduledCut(t *testi
 	}
 }
 
-func TestITWAVDriverWrapsFromALaterSustainLoopIntoTheNormalLoop(t *testing.T) {
+func TestITWAVDriverWrapsPastTheNormalLoopEndAfterTheReleaseTick(t *testing.T) {
 	song := constantInstrumentSong(2)
 	sample := &song.Samples[0]
 	sample.Flags |= 32
-	sample.Length, sample.SustainStart, sample.SustainEnd = 8, 4, 8
-	sample.PCM = audio.Buffer[float64]{{.2, .2, .2, .2, .8, .8, .8, .8}}
+	clip := make([]float64, 2048)
+	for i := range clip {
+		clip[i] = .8
+		if i < 4 {
+			clip[i] = .2
+		}
+	}
+	sample.Length, sample.SustainStart, sample.SustainEnd = int64(len(clip)), 4, 8
+	sample.PCM = audio.Buffer[float64]{clip}
 	song.Patterns[0][0][0] = it.Cell{Mask: 3, Note: 60, Instrument: 1}
 	song.Patterns[0][1][0] = it.Cell{Mask: 1, Note: 255}
 	out, err := render(song, 48000, 48000, 113, true, it.ReplayOptions{ImpulseTrackerWAV: true})
@@ -467,8 +477,9 @@ func TestITWAVDriverWrapsFromALaterSustainLoopIntoTheNormalLoop(t *testing.T) {
 		t.Fatalf("sustain replay ended with %s, %v", out.terminal, err)
 	}
 	const releaseFrame = 4 * 960
-	before, after := out.samples[2*(releaseFrame-144)], out.samples[2*(releaseFrame+144)]
-	if before > -.3 || math.Abs(float64(after+.1)) > .001 {
-		t.Fatalf("release did not move from the sustain loop to the normal loop: %g, %g", before, after)
+	before := out.samples[2*(releaseFrame-144)]
+	during, after := out.samples[2*(releaseFrame+144)], out.samples[2*(releaseFrame+960+144)]
+	if before > -.3 || math.Abs(float64(during-before)) > .001 || math.Abs(float64(after+.1)) > .001 {
+		t.Fatalf("sustain release levels before, during, and after its tick were %g, %g, %g", before, during, after)
 	}
 }
