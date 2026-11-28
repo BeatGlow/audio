@@ -103,6 +103,14 @@ largest difference in channels 3 through 6, where the song pans and applies
 vibrato to a looped stereo sample. Preserving both sample planes in a
 diagnostic BeatGlow render did not resolve the difference.
 
+A diagnostic copy of 189056 omits the 26 events beyond channel 64. They first
+occur after 106 seconds, so they do not affect the 66 to 76 second passage
+used here. In this passage the native WAV mix wraps its signed 32-bit
+accumulator when enough loud voices overlap. Simulating that wrap offline
+reduced BeatGlow's RMS error against the native capture from .247 to .000034
+at 66 to 67 seconds. Between 70 and 75 seconds, the native comparison was
+already below .000020 RMS and the OpenMPT comparison still differed.
+
 All 248 runs of the 124 fixtures match it2play's tick traces and pass
 the strict native PCM bounds. Of these runs, 244 reach EOF and four
 reach the 45-second cap across two repeating fixtures,
