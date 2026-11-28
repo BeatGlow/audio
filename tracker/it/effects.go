@@ -160,7 +160,7 @@ func (r *Replay[T]) tickEffect(state *channelState, command uint8) {
 		state.volume = min(64, max(0, state.volume+slideDelta(state.volumeSlide, false, true)))
 		if command == 12 {
 			speed := state.effectPorta
-			if speed == 0 && state.target != 0 && state.period != 0 {
+			if speed == 0 && state.hasTarget && state.hasPitch {
 				// A zero-speed portamento leaves the direction unset. A
 				// regular volume slide can still schedule its downwards
 				// target check, while a fine slide runs only at row start.
@@ -168,7 +168,7 @@ func (r *Replay[T]) tickEffect(state *channelState, command uint8) {
 					return
 				}
 				if state.period > state.target {
-					state.period, state.target = state.target, 0
+					state.period, state.hasTarget = state.target, false
 				} else if state.period < state.target && r.module.Flags&8 != 0 && !r.options.ImpulseTrackerWAV {
 					frequency := max(r.sourceRate(state.target), math.Round(r.sourceRate(state.period))-1)
 					state.period = r.periodForFrequency(frequency)
@@ -217,7 +217,7 @@ func slideDelta(param uint8, first, fastVolume bool) int {
 }
 
 func (r *Replay[T]) finePitch(state *channelState, command uint8) {
-	if state.period == 0 || state.pitch < 0xe0 || command != 5 && command != 6 {
+	if !state.hasPitch || state.pitch < 0xe0 || command != 5 && command != 6 {
 		return
 	}
 	delta := float64(state.pitch & 15)

@@ -53,7 +53,7 @@ func (r *Replay[T]) rememberVibrato(state *channelState, speed, depth uint8) {
 func (r *Replay[T]) renderTick(ctx *tracker.TickContext, index int, cell Cell) error {
 	state := &r.channels[index]
 	ch := tracker.ChannelID(index)
-	if _, active := ctx.ForegroundVoice(ch); !active || state.period <= 0 {
+	if _, active := ctx.ForegroundVoice(ch); !active || !state.hasPitch {
 		return nil
 	}
 	command := uint8(0)

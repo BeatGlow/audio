@@ -81,7 +81,7 @@ reach the 45-second cap across two repeating fixtures,
 `InitialNoteMemory.it` and `LoopBreak.it`. OpenMPT matches 246 row traces
 and stops earlier on both `LoopBreak.it` runs. The chart's number-one track,
 [Crossing the astral plane][astralrm], passes the native PCM gate at both
-rates. Waveform differences remain on other fixtures and chart titles.
+rates. Some chart titles still have waveform differences.
 
 [chart]: https://modarchive.org/index.php?query=tophits&request=view_chart
 [astralrm]: https://modarchive.org/index.php?request=view_by_moduleid&query=34143

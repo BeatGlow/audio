@@ -108,6 +108,28 @@ func TestITWAVDriverKeepsNotesFasterThanTheOutputRateAudible(t *testing.T) {
 	}
 }
 
+func TestITHighLinearPitchStillAdvancesTheVolumeEnvelope(t *testing.T) {
+	song := constantInstrumentSong(1)
+	song.Samples[0].C5Speed = 600000
+	song.Instruments[0].VolumeEnvelope = it.Envelope{Flags: 1, Points: []it.EnvelopePoint{
+		{Tick: 0, Value: 64}, {Tick: 1, Value: 32}, {Tick: 2, Value: 0},
+	}}
+	song.Patterns[0][0][0] = it.Cell{Mask: 3, Note: 60, Instrument: 1}
+	for _, wav := range []bool{false, true} {
+		out, err := render(song, 48000, 48000, 113, true, it.ReplayOptions{ImpulseTrackerWAV: wav})
+		if err != nil || out.terminal != "EOF" {
+			t.Fatalf("high linear note ended with %s, %v (WAV profile %t)", out.terminal, err, wav)
+		}
+		const tick = 960
+		first := math.Abs(float64(out.samples[2*(tick-1)]))
+		second := math.Abs(float64(out.samples[2*(2*tick-1)]))
+		last := math.Abs(float64(out.samples[2*(4*tick-1)]))
+		if first < .05 || math.Abs(second-first/2) > .001 || last > .001 {
+			t.Errorf("high linear note rendered %g, %g, %g for full, half, and zero gain (WAV profile %t)", first, second, last, wav)
+		}
+	}
+}
+
 func TestITOutOfRangeOffsetLeavesTheNewNoteAtItsStart(t *testing.T) {
 	song := constantInstrumentSong(1)
 	song.Patterns[0][0][0] = it.Cell{Mask: 11, Note: 60, Instrument: 1, Command: 15, Param: 1}

@@ -294,6 +294,7 @@ type channelState struct {
 	volume, channelVolume                                       int
 	pan, hostPan, panMotion                                     float64
 	period, target                                              float64
+	hasPitch, hasTarget                                         bool
 	activeRate                                                  int64
 	effectPorta                                                 uint8
 	pitch, porta, offset, highOffset, volumeSlide, columnVolume uint8
@@ -699,7 +700,7 @@ func (r *Replay[T]) playCell(ctx *tracker.TickContext, index int, cell Cell) err
 		}
 		switch state.note {
 		case 254:
-			state.period = 0
+			state.hasPitch, state.hasTarget = false, false
 			return r.voiceAction(ctx, &state.voice, noteCut)
 		case 255:
 			if err := r.voiceAction(ctx, &state.voice, noteRelease); err != nil {
@@ -735,10 +736,10 @@ func (r *Replay[T]) playCell(ctx *tracker.TickContext, index int, cell Cell) err
 		pan = 0
 	}
 	portamentoNote := noteOn || r.module.Flags&4 != 0 && state.note < 120
-	if portamentoNote && tonePorta && voiceActive && state.period > 0 {
+	if portamentoNote && tonePorta && voiceActive && state.hasPitch {
 		if instrumentChange && sampleNumber != 0 && (sample == nil || sample.PCM.Samples() == 0) {
 			// A portamento to an empty sample slot stops the cursor at once.
-			state.period, state.target = 0, 0
+			state.hasPitch, state.hasTarget = false, false
 			id := state.voice.id
 			state.voice.id = 0
 			return ctx.Emit(id, synth.CutAt(ctx.Frame()))
@@ -763,17 +764,15 @@ func (r *Replay[T]) playCell(ctx *tracker.TickContext, index int, cell Cell) err
 			}
 		}
 		state.target = r.notePeriod(mappedNote, state.activeRate)
-		if state.target == state.period {
-			state.target = 0
-		}
+		state.hasTarget = state.target != state.period
 	} else if noteOn {
 		if sample == nil || sample.PCM.Samples() == 0 {
-			state.period, state.target = 0, 0
+			state.hasPitch, state.hasTarget = false, false
 			return r.trigger(ctx, index, synth.Trigger{}, instrument, sampleNumber, state.note, pan, false)
 		}
 		state.activeRate = sample.C5Speed
 		state.period = r.notePeriod(mappedNote, sample.C5Speed)
-		state.target = 0
+		state.hasPitch, state.hasTarget = true, false
 		if cell.has(8) {
 			r.finePitch(state, cell.Command)
 		}
@@ -870,7 +869,7 @@ func (r *Replay[T]) slide(ctx *tracker.TickContext, index int, cell Cell) error 
 			switch state.rowSpecial >> 4 {
 			case 0xc:
 				if column != 7 || ctx.Tick() >= r.speed+r.row.extra {
-					state.period = 0
+					state.hasPitch, state.hasTarget = false, false
 					return r.voiceAction(ctx, &state.voice, noteCut)
 				}
 			case 0xd:
@@ -891,11 +890,11 @@ func (r *Replay[T]) slide(ctx *tracker.TickContext, index int, cell Cell) error 
 		}
 		state.volume = max(0, min(64, state.volume+delta))
 	case 5:
-		if state.period > 0 {
+		if state.hasPitch {
 			r.shiftPitch(state, float64(state.pitch)*4)
 		}
 	case 6:
-		if state.period > 0 {
+		if state.hasPitch {
 			r.shiftPitch(state, -float64(state.pitch)*4)
 		}
 	case 7:
@@ -909,7 +908,7 @@ func (r *Replay[T]) slide(ctx *tracker.TickContext, index int, cell Cell) error 
 }
 
 func (r *Replay[T]) slidePitch(state *channelState, command uint8) {
-	if state.period == 0 {
+	if !state.hasPitch {
 		return
 	}
 	switch command {
@@ -934,12 +933,12 @@ func (r *Replay[T]) portaSpeed(state *channelState) uint8 {
 }
 
 func (r *Replay[T]) slidePorta(state *channelState, speed uint8) {
-	if state.period == 0 || state.target == 0 || speed == 0 {
+	if !state.hasPitch || !state.hasTarget || speed == 0 {
 		return
 	}
 	step := module.ApproachPeriod(state.period, state.target, float64(speed)*4)
 	if step == state.target {
-		state.period, state.target = step, 0
+		state.period, state.hasTarget = step, false
 	} else {
 		r.shiftPitch(state, step-state.period)
 	}
@@ -965,7 +964,11 @@ func (r *Replay[T]) periodForFrequency(frequency float64) float64 {
 }
 
 func (r *Replay[T]) shiftPitch(state *channelState, amount float64) {
-	next := max(1, state.period+amount)
+	next := state.period + amount
+	// In linear mode, fast notes can have a zero or negative period.
+	if r.module.Flags&8 == 0 {
+		next = max(1, next)
+	}
 	if r.options.ImpulseTrackerWAV {
 		frequency := r.sourceRate(next)
 		if r.module.Flags&8 != 0 {
