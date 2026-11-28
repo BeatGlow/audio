@@ -10,6 +10,7 @@ import (
 	"slices"
 
 	"github.com/BeatGlow/audio"
+	"github.com/BeatGlow/audio/pcm"
 	"github.com/BeatGlow/audio/synth"
 	"github.com/BeatGlow/audio/tracker"
 	"github.com/BeatGlow/audio/tracker/internal/module"
@@ -46,7 +47,7 @@ type Sample struct {
 	Volume     uint8
 	LoopStart  int64
 	LoopLength int64
-	PCM        audio.Buffer[float64]
+	PCM        pcm.Buffer[float64]
 }
 
 // Module contains the song header, patterns and one-based sample slots.
@@ -172,18 +173,18 @@ func NewReplay[T audio.Sample](m *Module) (*Replay[T], tracker.ReplayConfig[T], 
 		if sample.LoopLength > 2 {
 			loop = &synth.SampleLoop{StartFrame: sample.LoopStart, EndFrame: sample.LoopStart + sample.LoopLength}
 		}
-		pcm := sample.PCM
-		if len(pcm) != 1 {
+		samples := sample.PCM
+		if len(samples) != 1 {
 			return nil, config, fmt.Errorf("MOD sample %d must be mono", i+1)
 		}
-		if sample.LoopStart+sample.LoopLength <= 2 && pcm.Samples() >= 2 {
+		if sample.LoopStart+sample.LoopLength <= 2 && samples.Samples() >= 2 {
 			// ProTracker silences the first word so the eventual DMA
 			// fallback loop does not buzz. Keep parsed source PCM intact.
-			plane := slices.Clone(pcm[0])
+			plane := slices.Clone(samples[0])
 			clear(plane[:2])
-			pcm = audio.Buffer[float64]{plane}
+			samples = pcm.Buffer[float64]{plane}
 		}
-		instrument, err := module.Instrument[T](pcm, 8363, loop, nil, nil)
+		instrument, err := module.Instrument[T](samples, 8363, loop, nil, nil)
 		if err != nil {
 			return nil, config, fmt.Errorf("MOD sample %d: %w", i+1, err)
 		}

@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/BeatGlow/audio"
+	"github.com/BeatGlow/audio/pcm"
 	"github.com/BeatGlow/audio/synth"
 )
 
@@ -39,7 +39,7 @@ func TestPCMSampleLoopsKeepTheirOrderAcrossReadBoundaries(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			clip := []float32{.125, .25, .375, .5, .625}
 			instrument, err := synth.NewPCMInstrument[float32](synth.PCMInstrumentConfig[float32]{
-				Samples: audio.Buffer[float32]{clip}, Format: format, RootHz: 2,
+				Samples: pcm.Buffer[float32]{clip}, Format: format, RootHz: 2,
 				Loop: tc.loop, SustainLoop: tc.sustain, Envelope: tc.envelope,
 			})
 			if err != nil {
@@ -73,7 +73,7 @@ func TestADSRReleaseStartsAtAttackLevelAtVoiceOutputRate(t *testing.T) {
 		t.Fatal(err)
 	}
 	instrument, err := synth.NewPCMInstrument[float32](synth.PCMInstrumentConfig[float32]{
-		Samples: audio.Buffer[float32]{{1, 1}}, Format: testClipFormat(4), RootHz: 2,
+		Samples: pcm.Buffer[float32]{{1, 1}}, Format: testClipFormat(4), RootHz: 2,
 		Envelope: envelope, Loop: &synth.SampleLoop{StartFrame: 0, EndFrame: 2},
 	})
 	if err != nil {
@@ -100,7 +100,7 @@ func TestPCMVoiceAppliesTickEnvelopesAfterSameFrameControls(t *testing.T) {
 		Sustain: &synth.EnvelopeLoop{StartTick: 1, EndTick: 1},
 	}
 	instrument, err := synth.NewPCMInstrument[float32](synth.PCMInstrumentConfig[float32]{
-		Samples: audio.Buffer[float32]{{1}}, Format: format, RootHz: 2,
+		Samples: pcm.Buffer[float32]{{1}}, Format: format, RootHz: 2,
 		Envelope: curve, Loop: &synth.SampleLoop{StartFrame: 0, EndFrame: 1},
 	})
 	if err != nil {
@@ -133,7 +133,7 @@ func TestPCMVoiceAppliesTickEnvelopesAfterSameFrameControls(t *testing.T) {
 func TestPCMPitchAndPanEnvelopesUseNegotiatedOutputRate(t *testing.T) {
 	format := testClipFormat(8)
 	instrument, err := synth.NewPCMInstrument[float32](synth.PCMInstrumentConfig[float32]{
-		Samples: audio.Buffer[float32]{{0, .25, .5, .75, 1}}, Format: format, RootHz: 2,
+		Samples: pcm.Buffer[float32]{{0, .25, .5, .75, 1}}, Format: format, RootHz: 2,
 		PanEnvelope:   synth.PointEnvelope{Points: []synth.EnvelopePoint{{Value: -1}, {Tick: 1, Value: 1}}},
 		PitchEnvelope: synth.PointEnvelope{Points: []synth.EnvelopePoint{{Value: 0}, {Tick: 1, Value: 12}}},
 	})
@@ -141,7 +141,7 @@ func TestPCMPitchAndPanEnvelopesUseNegotiatedOutputRate(t *testing.T) {
 		t.Fatal(err)
 	}
 	format.RateHz = 16
-	format.Layout = audio.ChannelLayout{audio.FrontRight, audio.FrontLeft}
+	format.Layout = pcm.ChannelLayout{pcm.FrontRight, pcm.FrontLeft}
 	voice, err := instrument.NewVoice(format)
 	if err != nil {
 		t.Fatal(err)
@@ -157,17 +157,17 @@ func TestPCMPitchAndPanEnvelopesUseNegotiatedOutputRate(t *testing.T) {
 	}
 	requireSchedule(t, voice, synth.TriggerAt(0, synth.Pitch{Kind: synth.PitchHz, Value: 2}, 1, 1))
 	right, left := make([]float32, 4), make([]float32, 4)
-	n, err := voice.ReadFrames(audio.Buffer[float32]{right, left})
+	n, err := voice.ReadFrames(pcm.Buffer[float32]{right, left})
 	if n != 4 || err != nil || !slices.Equal(left, []float32{.25, .375, 0, 0}) ||
 		!slices.Equal(right, []float32{0, 0, .5, .75}) {
 		t.Fatalf("read %d with %v; left %v and right %v", n, err, left, right)
 	}
 }
 
-func testClipFormat(rate int) audio.PCMFormat {
-	return audio.PCMFormat{
-		RateHz: rate, Layout: audio.ChannelLayout{audio.Mono},
-		Encoding: audio.PCMEncoding{Kind: audio.FloatPCM, Bits: 32},
+func testClipFormat(rate int) pcm.Format {
+	return pcm.Format{
+		RateHz: rate, Layout: pcm.ChannelLayout{pcm.Mono},
+		Encoding: pcm.Encoding{Kind: pcm.FloatPCM, Bits: 32},
 	}
 }
 
@@ -180,7 +180,7 @@ func requireSchedule(t *testing.T, voice synth.Voice[float32], event synth.Voice
 
 func requirePCM(t *testing.T, voice synth.Voice[float32], dst []float32) {
 	t.Helper()
-	if n, err := voice.ReadFrames(audio.Buffer[float32]{dst}); n != len(dst) || err != nil {
+	if n, err := voice.ReadFrames(pcm.Buffer[float32]{dst}); n != len(dst) || err != nil {
 		t.Fatalf("read %d frames with %v, want %d", n, err, len(dst))
 	}
 }

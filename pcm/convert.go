@@ -5,13 +5,11 @@ import (
 	"errors"
 	"fmt"
 	"math"
-
-	"github.com/BeatGlow/audio"
 )
 
-type encodingSource[To, From audio.Sample] struct {
+type encodingSource[To, From Sample] struct {
 	input  sourceRead[From]
-	format audio.PCMFormat
+	format Format
 	pcm    pcmConversion
 }
 
@@ -24,20 +22,20 @@ type encodingSource[To, From audio.Sample] struct {
 // according to its valid bit depth. Integer output rounds to nearest, with
 // ties away from zero, saturates to the valid range, and represents NaN as
 // silence. Floating-point output is unclipped and keeps nonfinite values.
-func ConvertSource[To, From audio.Sample](source audio.Source[From], encoding audio.PCMEncoding) (audio.Source[To], error) {
+func ConvertSource[To, From Sample](source Source[From], encoding Encoding) (Source[To], error) {
 	if source == nil {
 		return nil, errors.New("PCM conversion requires a source")
 	}
 	format := source.PCMFormat().Clone()
-	if err := audio.ValidatePCMFormat[From](format); err != nil {
+	if err := ValidateFormat[From](format); err != nil {
 		return nil, err
 	}
 	input := format.Encoding
 	format.Encoding = encoding
-	if err := audio.ValidatePCMFormat[To](format); err != nil {
+	if err := ValidateFormat[To](format); err != nil {
 		return nil, err
 	}
-	if source, ok := any(source).(audio.Source[To]); ok && input == encoding {
+	if source, ok := any(source).(Source[To]); ok && input == encoding {
 		return source, nil
 	}
 
@@ -49,21 +47,21 @@ func ConvertSource[To, From audio.Sample](source audio.Source[From], encoding au
 	return preserveSourceCapabilities(adapter, source, true), nil
 }
 
-func (s *encodingSource[To, From]) PCMFormat() audio.PCMFormat { return s.format.Clone() }
+func (s *encodingSource[To, From]) PCMFormat() Format { return s.format.Clone() }
 
-func (s *encodingSource[To, From]) ReadFrames(dst audio.Buffer[To]) (int, error) {
+func (s *encodingSource[To, From]) ReadFrames(dst Buffer[To]) (int, error) {
 	return s.readFrames(dst, s.input.source.ReadFrames)
 }
 
-func (s *encodingSource[To, From]) readFramesContext(ctx context.Context, dst audio.Buffer[To]) (int, error) {
-	return s.readFrames(dst, func(buffer audio.Buffer[From]) (int, error) {
+func (s *encodingSource[To, From]) readFramesContext(ctx context.Context, dst Buffer[To]) (int, error) {
+	return s.readFrames(dst, func(buffer Buffer[From]) (int, error) {
 		return readSource(ctx, s.input.source, buffer)
 	})
 }
 
-func (s *encodingSource[To, From]) readFrames(dst audio.Buffer[To], readFrames func(audio.Buffer[From]) (int, error)) (int, error) {
+func (s *encodingSource[To, From]) readFrames(dst Buffer[To], readFrames func(Buffer[From]) (int, error)) (int, error) {
 	if dst.Channels() != len(s.format.Layout) {
-		return 0, fmt.Errorf("%w: PCM conversion buffer has wrong channel count", audio.ErrPCMFormat)
+		return 0, fmt.Errorf("%w: PCM conversion buffer has wrong channel count", ErrFormat)
 	}
 	n, err := s.input.read(dst.Samples(), readFrames)
 	if n > 0 {
@@ -75,13 +73,13 @@ func (s *encodingSource[To, From]) readFrames(dst audio.Buffer[To], readFrames f
 }
 
 type pcmConversion struct {
-	input, output             audio.PCMEncoding
+	input, output             Encoding
 	inputCenter               float64
 	scale                     float64
 	outputScale, outputCenter float64
 }
 
-func newPCMConversion(input, output audio.PCMEncoding) pcmConversion {
+func newPCMConversion(input, output Encoding) pcmConversion {
 	inputCenter, inputScale := pcmLevel(input)
 	outputCenter, outputScale := pcmLevel(output)
 	return pcmConversion{
@@ -92,7 +90,7 @@ func newPCMConversion(input, output audio.PCMEncoding) pcmConversion {
 
 // Stored is normally From. Native decoder blocks store unsigned codes in
 // int32 planes, so their converter uses From=uint32 and Stored=int32.
-func copyPCM[To, From, Stored audio.Sample](dst []To, src []Stored, c pcmConversion) {
+func copyPCM[To, From, Stored Sample](dst []To, src []Stored, c pcmConversion) {
 	switch {
 	case c.input == c.output:
 		if same, ok := any(src).([]To); ok {
@@ -102,19 +100,19 @@ func copyPCM[To, From, Stored audio.Sample](dst []To, src []Stored, c pcmConvers
 		for i, sample := range src {
 			dst[i] = To(From(sample))
 		}
-	case c.output.Kind == audio.FloatPCM && c.input.Kind == audio.FloatPCM:
+	case c.output.Kind == FloatPCM && c.input.Kind == FloatPCM:
 		for i, sample := range src {
 			dst[i] = To(sample)
 		}
-	case c.output.Kind == audio.FloatPCM && c.input.Kind == audio.SignedPCM:
+	case c.output.Kind == FloatPCM && c.input.Kind == SignedPCM:
 		for i, sample := range src {
 			dst[i] = To(float64(From(sample)) * c.scale)
 		}
-	case c.output.Kind == audio.FloatPCM:
+	case c.output.Kind == FloatPCM:
 		for i, sample := range src {
 			dst[i] = To((float64(From(sample)) - c.inputCenter) * c.scale)
 		}
-	case c.input.Kind == audio.FloatPCM:
+	case c.input.Kind == FloatPCM:
 		for i, sample := range src {
 			dst[i] = To(roundPCM(float64(sample)*c.scale, c.outputScale, c.outputCenter))
 		}
@@ -126,12 +124,12 @@ func copyPCM[To, From, Stored audio.Sample](dst []To, src []Stored, c pcmConvers
 	}
 }
 
-func pcmLevel(encoding audio.PCMEncoding) (center, scale float64) {
-	if encoding.Kind == audio.FloatPCM {
+func pcmLevel(encoding Encoding) (center, scale float64) {
+	if encoding.Kind == FloatPCM {
 		return 0, 1
 	}
 	scale = math.Ldexp(1, encoding.Bits-1)
-	if encoding.Kind == audio.UnsignedPCM {
+	if encoding.Kind == UnsignedPCM {
 		center = scale
 	}
 	return center, scale

@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	"github.com/BeatGlow/audio/internal/dts"
-	"github.com/BeatGlow/audio/internal/pcmformat"
+	"github.com/BeatGlow/audio/pcm"
 )
 
 func TestXLLRestoresNonzeroScalableLSBsInSpeakerOrder(t *testing.T) {
@@ -39,7 +39,7 @@ func TestXLLRestoresNonzeroScalableLSBsInSpeakerOrder(t *testing.T) {
 				t.Fatalf("open scalable XLL: %v", err)
 			}
 			format := decoder.PCMFormat()
-			if format.Encoding != (pcmformat.Encoding{Kind: pcmformat.SignedPCM, Bits: 24}) || format.RateHz != 48000 {
+			if format.Encoding != (pcm.Encoding{Kind: pcm.SignedPCM, Bits: 24}) || format.RateHz != 48000 {
 				t.Fatalf("format = %+v, want 24-bit 48 kHz PCM", format)
 			}
 			for range 2 {

@@ -9,13 +9,12 @@ import (
 	"math"
 	"time"
 
-	"github.com/BeatGlow/audio"
 	"github.com/BeatGlow/audio/internal/pcmformat"
 )
 
-type rawSource[T audio.Sample] struct {
+type rawSource[T Sample] struct {
 	reader io.Reader
-	format audio.PCMFormat
+	format Format
 	order  binary.ByteOrder
 	width  int
 	little bool
@@ -25,11 +24,11 @@ type rawSource[T audio.Sample] struct {
 
 // NewRawSource opens interleaved PCM at the reader's current position. Integer
 // samples occupy 8, 16, 24, or 32 bits. The caller owns the reader.
-func NewRawSource[T audio.Sample](r io.Reader, format audio.PCMFormat, order binary.ByteOrder) (audio.Source[T], error) {
+func NewRawSource[T Sample](r io.Reader, format Format, order binary.ByteOrder) (Source[T], error) {
 	return newRawSource[T](r, format, order)
 }
 
-func newRawSource[T audio.Sample](r io.Reader, format audio.PCMFormat, order binary.ByteOrder) (*rawSource[T], error) {
+func newRawSource[T Sample](r io.Reader, format Format, order binary.ByteOrder) (*rawSource[T], error) {
 	if r == nil || order == nil {
 		return nil, errors.New("raw PCM requires a reader and byte order")
 	}
@@ -40,26 +39,26 @@ func newRawSource[T audio.Sample](r io.Reader, format audio.PCMFormat, order bin
 	return &rawSource[T]{reader: r, format: format.Clone(), order: order, width: width, little: order.Uint16([]byte{1, 0}) == 1, stride: stride}, nil
 }
 
-func rawGeometry[T audio.Sample](format audio.PCMFormat) (width, stride int, err error) {
-	if err := audio.ValidatePCMFormat[T](format); err != nil {
+func rawGeometry[T Sample](format Format) (width, stride int, err error) {
+	if err := ValidateFormat[T](format); err != nil {
 		return 0, 0, err
 	}
 	bits := format.Encoding.Bits
-	if format.Encoding.Kind != audio.FloatPCM && bits != 8 && bits != 16 && bits != 24 && bits != 32 {
-		return 0, 0, fmt.Errorf("%w: unsupported raw PCM bit depth %d", audio.ErrPCMFormat, bits)
+	if format.Encoding.Kind != FloatPCM && bits != 8 && bits != 16 && bits != 24 && bits != 32 {
+		return 0, 0, fmt.Errorf("%w: unsupported raw PCM bit depth %d", ErrFormat, bits)
 	}
 	width = bits / 8
 	if len(format.Layout) > math.MaxInt/width {
-		return 0, 0, fmt.Errorf("%w: raw PCM frame too large", audio.ErrPCMFormat)
+		return 0, 0, fmt.Errorf("%w: raw PCM frame too large", ErrFormat)
 	}
 	return width, len(format.Layout) * width, nil
 }
 
-func (s *rawSource[T]) PCMFormat() audio.PCMFormat { return s.format.Clone() }
+func (s *rawSource[T]) PCMFormat() Format { return s.format.Clone() }
 
-func (s *rawSource[T]) ReadFrames(dst audio.Buffer[T]) (int, error) {
+func (s *rawSource[T]) ReadFrames(dst Buffer[T]) (int, error) {
 	if dst.Channels() != len(s.format.Layout) {
-		return 0, fmt.Errorf("%w: raw PCM buffer has wrong channel count", audio.ErrPCMFormat)
+		return 0, fmt.Errorf("%w: raw PCM buffer has wrong channel count", ErrFormat)
 	}
 	frames := dst.Samples()
 	if frames == 0 {
@@ -88,7 +87,7 @@ func (s *rawSource[T]) ReadFrames(dst audio.Buffer[T]) (int, error) {
 
 func (s *rawSource[T]) decode(sample []byte) T {
 	encoding := s.format.Encoding
-	if encoding.Kind == audio.FloatPCM {
+	if encoding.Kind == FloatPCM {
 		if len(sample) == 4 {
 			return T(math.Float32frombits(s.order.Uint32(sample)))
 		}
@@ -109,14 +108,14 @@ func (s *rawSource[T]) decode(sample []byte) T {
 	default:
 		value = s.order.Uint32(sample)
 	}
-	if encoding.Kind == audio.SignedPCM {
+	if encoding.Kind == SignedPCM {
 		shift := 32 - encoding.Bits
 		return T(int32(value<<shift) >> shift)
 	}
 	return T(value)
 }
 
-type seekableRawSource[T audio.Sample] struct {
+type seekableRawSource[T Sample] struct {
 	*rawSource[T]
 	seeker io.ReadSeeker
 	start  int64
@@ -125,10 +124,10 @@ type seekableRawSource[T audio.Sample] struct {
 
 // NewRawReadSeeker opens raw PCM with time seeking and a known duration. Time
 // zero corresponds to the reader's position when opened.
-func NewRawReadSeeker[T audio.Sample](r io.ReadSeeker, format audio.PCMFormat, order binary.ByteOrder) (interface {
-	audio.Source[T]
-	audio.TimeSeeker
-	audio.DurationSource
+func NewRawReadSeeker[T Sample](r io.ReadSeeker, format Format, order binary.ByteOrder) (interface {
+	Source[T]
+	TimeSeeker
+	DurationSource
 }, error) {
 	source, err := newRawSource[T](r, format, order)
 	if err != nil {

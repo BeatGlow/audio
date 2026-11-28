@@ -7,7 +7,7 @@ import (
 	"slices"
 
 	"github.com/BeatGlow/audio/internal/codecpcm"
-	"github.com/BeatGlow/audio/internal/pcmformat"
+	"github.com/BeatGlow/audio/pcm"
 )
 
 // Table 7-7 permits a peak-rate smoothing buffer up to 240 KiB.
@@ -120,7 +120,7 @@ func (d *Decoder) decodeXLLDelay(unit *Frame) (codecpcm.Block, error) {
 	}
 	for ch, speaker := range d.format.Layout {
 		coreIndex := slices.Index(next.format.Layout, speaker)
-		if coreIndex < 0 && speaker == pcmformat.FrontCenter && slices.Equal(next.format.Layout, []pcmformat.Channel{pcmformat.Mono}) {
+		if coreIndex < 0 && speaker == pcm.FrontCenter && slices.Equal(next.format.Layout, []pcm.Channel{pcm.Mono}) {
 			coreIndex = 0
 		}
 		if coreIndex < 0 {

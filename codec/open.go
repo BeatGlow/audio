@@ -79,10 +79,11 @@ func Open(ctx context.Context, r io.Reader, options ...Option) (Decoder, error) 
 	fallback := func(ctx context.Context, r io.Reader) (audiocodec.BlockDecoder, error) {
 		return openTracker(ctx, r, opts.rate, opts.resample)
 	}
-	decoder, err := audiocodec.OpenWithMetadata(ctx, r, opts.metadata, fallback)
+	native, err := audiocodec.OpenWithMetadata(ctx, r, opts.metadata, fallback)
 	if err != nil {
 		return nil, err
 	}
+	decoder := wrapNativeDecoder(native)
 	if actual := decoder.PCMFormat().RateHz; opts.rate != 0 && actual != opts.rate {
 		if opts.resample {
 			converted, err := resampleDecoder(ctx, decoder, opts.rate)
@@ -98,25 +99,11 @@ func Open(ctx context.Context, r io.Reader, options ...Option) (Decoder, error) 
 	return decoder, nil
 }
 
-type (
-	Artwork        = audiocodec.Artwork
-	ArtworkRole    = audiocodec.ArtworkRole
-	Metadata       = audiocodec.Metadata
-	MetadataUpdate = audiocodec.MetadataUpdate
-	SourceFormat   = audiocodec.SourceFormat
-	SourceTag      = audiocodec.SourceTag
-	TagScope       = audiocodec.TagScope
-)
-
-const (
-	ArtworkOther   = audiocodec.ArtworkOther
-	ArtworkFront   = audiocodec.ArtworkFront
-	ArtworkBack    = audiocodec.ArtworkBack
-	TagScopeFile   = audiocodec.TagScopeFile
-	TagScopeTrack  = audiocodec.TagScopeTrack
-	TagScopeAlbum  = audiocodec.TagScopeAlbum
-	TagScopeStream = audiocodec.TagScopeStream
-)
+// SourceFormat describes the codec and sample rate found in an audio header.
+type SourceFormat struct {
+	Codec        string
+	SampleRateHz int
+}
 
 const (
 	CodecFLAC = audiocodec.CodecFLAC
@@ -128,11 +115,12 @@ const (
 
 // ReadMetadata reads file tags and artwork without decoding PCM.
 func ReadMetadata(ctx context.Context, src io.ReaderAt, size int64) (Metadata, error) {
-	return audiocodec.ReadMetadata(ctx, src, size)
+	metadata, err := audiocodec.ReadMetadata(ctx, src, size)
+	return Metadata{metadata}, err
 }
 
 // ReadSourceFormat inspects the file header and restores a seekable input's
 // position. It consumes up to 64 KiB from a sequential input.
 func ReadSourceFormat(r io.Reader) SourceFormat {
-	return audiocodec.ReadSourceFormat(r)
+	return SourceFormat(audiocodec.ReadSourceFormat(r))
 }

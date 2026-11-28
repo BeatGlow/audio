@@ -17,9 +17,9 @@ import (
 )
 
 func TestOpenReportsThePCMAvailableToPlayback(t *testing.T) {
-	stereo := audio.ChannelLayout{audio.FrontLeft, audio.FrontRight}
-	mono := audio.ChannelLayout{audio.Mono}
-	surround := audio.ChannelLayout{audio.FrontLeft, audio.FrontRight, audio.FrontCenter, audio.LFE, audio.BackLeft, audio.BackRight}
+	stereo := pcm.ChannelLayout{pcm.FrontLeft, pcm.FrontRight}
+	mono := pcm.ChannelLayout{pcm.Mono}
+	surround := pcm.ChannelLayout{pcm.FrontLeft, pcm.FrontRight, pcm.FrontCenter, pcm.LFE, pcm.BackLeft, pcm.BackRight}
 	aacMP4, err := os.ReadFile("testdata/aac-48000-fragmented.m4a")
 	if err != nil {
 		t.Fatal(err)
@@ -30,30 +30,30 @@ func TestOpenReportsThePCMAvailableToPlayback(t *testing.T) {
 	for _, tc := range []struct {
 		name   string
 		data   []byte
-		format audio.PCMFormat
+		format pcm.Format
 		frames int64
 		check  func(*testing.T, codec.Block)
 	}{
-		{"FLAC mono", waveformFLAC(t), streamFormat(16000, mono, audio.SignedPCM, 16), 16384, func(t *testing.T, block codec.Block) {
+		{"FLAC mono", waveformFLAC(t), streamFormat(16000, mono, pcm.SignedPCM, 16), 16384, func(t *testing.T, block codec.Block) {
 			if block.Int32[0][0] != 8192 {
 				t.Fatal("FLAC lost its right-justified sample")
 			}
 		}},
-		{"WAVE float64", extensibleStereoWAVE(f64, 3, 3), streamFormat(48000, stereo, audio.FloatPCM, 64), 1, func(t *testing.T, block codec.Block) {
+		{"WAVE float64", extensibleStereoWAVE(f64, 3, 3), streamFormat(48000, stereo, pcm.FloatPCM, 64), 1, func(t *testing.T, block codec.Block) {
 			if block.Float64[0][0] != precise || block.Float64[1][0] != -2 {
 				t.Fatal("WAVE narrowed or clipped native float64 PCM")
 			}
 		}},
-		{"AIFC float64", blockAIFC(precise, -2), streamFormat(48000, stereo, audio.FloatPCM, 64), 1, func(t *testing.T, block codec.Block) {
+		{"AIFC float64", blockAIFC(precise, -2), streamFormat(48000, stereo, pcm.FloatPCM, 64), 1, func(t *testing.T, block codec.Block) {
 			if block.Float64[0][0] != precise || block.Float64[1][0] != -2 {
 				t.Fatal("AIFC narrowed or clipped native float64 PCM")
 			}
 		}},
-		{"ALAC stereo", waveformALAC(t), streamFormat(44100, stereo, audio.SignedPCM, 16), 0, nil},
-		{"MP3 stereo", waveformMP3Fixture(t, "mp3-left-44100.mp3"), streamFormat(44100, stereo, audio.FloatPCM, 32), 0, nil},
-		{"AAC MP4 mono", aacMP4, streamFormat(48000, mono, audio.SignedPCM, 16), 0, nil},
-		{"AAC ADTS mono", waveformADTS(t, aacMP4), streamFormat(48000, mono, audio.SignedPCM, 16), 0, nil},
-		{"Matroska surround PCM", waveformMatroskaPCM(t), streamFormat(48000, surround, audio.SignedPCM, 16), 0, func(t *testing.T, block codec.Block) {
+		{"ALAC stereo", waveformALAC(t), streamFormat(44100, stereo, pcm.SignedPCM, 16), 0, nil},
+		{"MP3 stereo", waveformMP3Fixture(t, "mp3-left-44100.mp3"), streamFormat(44100, stereo, pcm.FloatPCM, 32), 0, nil},
+		{"AAC MP4 mono", aacMP4, streamFormat(48000, mono, pcm.SignedPCM, 16), 0, nil},
+		{"AAC ADTS mono", waveformADTS(t, aacMP4), streamFormat(48000, mono, pcm.SignedPCM, 16), 0, nil},
+		{"Matroska surround PCM", waveformMatroskaPCM(t), streamFormat(48000, surround, pcm.SignedPCM, 16), 0, func(t *testing.T, block codec.Block) {
 			if block.Int32[0][0] != 0 || block.Int32[5][0] != 16384 {
 				t.Fatal("Matroska rear-right signal moved to another speaker")
 			}
@@ -102,29 +102,29 @@ func TestDecoderSourcePreservesPendingFramesAndSeeksAtNativeRate(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = decoder.Close() })
-	source, err := pcm.SourceFromDecoder[float64](decoder, audio.PCMEncoding{Kind: audio.FloatPCM, Bits: 64})
+	source, err := pcm.SourceFromDecoder[float64](decoder, pcm.Encoding{Kind: pcm.FloatPCM, Bits: 64})
 	if err != nil {
 		t.Fatal(err)
 	}
-	wantFormat := streamFormat(48000, audio.ChannelLayout{audio.Mono}, audio.FloatPCM, 64)
+	wantFormat := streamFormat(48000, pcm.ChannelLayout{pcm.Mono}, pcm.FloatPCM, 64)
 	if got := source.PCMFormat(); !got.Equal(wantFormat) {
 		t.Fatalf("source format = %+v, want %+v", got, wantFormat)
 	}
-	out := audio.Buffer[float64]{make(audio.Samples[float64], 2)}
+	out := pcm.Buffer[float64]{make(audio.Samples[float64], 2)}
 	if n, err := source.ReadFrames(out); n != 2 || err != nil || !slices.Equal(out[0], []float64{-1, 0}) {
 		t.Fatalf("first read = %v, %d frames, %v", out, n, err)
 	}
 	if n, err := source.ReadFrames(out); n != 2 || err != nil || !slices.Equal(out[0], []float64{127.0 / 128, -0.75}) {
 		t.Fatalf("second read = %v, %d frames, %v", out, n, err)
 	}
-	seeker, ok := source.(audio.TimeSeeker)
+	seeker, ok := source.(pcm.TimeSeeker)
 	if !ok {
 		t.Fatal("seekable WAVE did not expose its exact timeline")
 	}
 	if actual, err := seeker.SeekTime(45 * time.Microsecond); actual != 41667*time.Nanosecond || err != nil {
 		t.Fatalf("seek returned %v, %v", actual, err)
 	}
-	duration, known := source.(audio.DurationSource).Duration()
+	duration, known := source.(pcm.DurationSource).Duration()
 	if !known || duration != 104167*time.Nanosecond {
 		t.Fatalf("duration = %v, %v", duration, known)
 	}
@@ -143,8 +143,8 @@ func TestDecoderSourcePreservesPendingFramesAndSeeksAtNativeRate(t *testing.T) {
 	}
 }
 
-func streamFormat(rate int, layout audio.ChannelLayout, kind audio.PCMKind, depth int) audio.PCMFormat {
-	return audio.PCMFormat{RateHz: rate, Layout: layout, Encoding: audio.PCMEncoding{Kind: kind, Bits: depth}}
+func streamFormat(rate int, layout pcm.ChannelLayout, kind pcm.Kind, depth int) pcm.Format {
+	return pcm.Format{RateHz: rate, Layout: layout, Encoding: pcm.Encoding{Kind: kind, Bits: depth}}
 }
 
 func blockAIFC(left, right float64) []byte {
@@ -173,14 +173,14 @@ func BenchmarkReadyDecoderSource(b *testing.B) {
 	}
 	data := alacTestWAV(samples, 16)
 	b.Run("native signed 16-bit", func(b *testing.B) {
-		benchmarkReadyDecoderRead[int16](b, data, audio.PCMEncoding{Kind: audio.SignedPCM, Bits: 16})
+		benchmarkReadyDecoderRead[int16](b, data, pcm.Encoding{Kind: pcm.SignedPCM, Bits: 16})
 	})
 	b.Run("float32 conversion", func(b *testing.B) {
-		benchmarkReadyDecoderRead[float32](b, data, audio.PCMEncoding{Kind: audio.FloatPCM, Bits: 32})
+		benchmarkReadyDecoderRead[float32](b, data, pcm.Encoding{Kind: pcm.FloatPCM, Bits: 32})
 	})
 }
 
-func benchmarkReadyDecoderRead[T audio.Sample](b *testing.B, data []byte, encoding audio.PCMEncoding) {
+func benchmarkReadyDecoderRead[T audio.Sample](b *testing.B, data []byte, encoding pcm.Encoding) {
 	const frames = 512
 	decoder, err := codec.Open(b.Context(), bytes.NewReader(data))
 	if err != nil {
@@ -191,8 +191,8 @@ func benchmarkReadyDecoderRead[T audio.Sample](b *testing.B, data []byte, encodi
 	if err != nil {
 		b.Fatal(err)
 	}
-	seeker := source.(audio.TimeSeeker)
-	out := audio.Buffer[T]{make(audio.Samples[T], frames), make(audio.Samples[T], frames)}
+	seeker := source.(pcm.TimeSeeker)
+	out := pcm.Buffer[T]{make(audio.Samples[T], frames), make(audio.Samples[T], frames)}
 	if _, err := source.ReadFrames(out); err != nil {
 		b.Fatal(err)
 	}

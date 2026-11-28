@@ -5,21 +5,21 @@ import (
 	"testing"
 	"time"
 
-	"github.com/BeatGlow/audio"
+	"github.com/BeatGlow/audio/pcm"
 	"github.com/BeatGlow/audio/synth"
 )
 
 func TestToneCanSeekToTheSamePhaseAsContinuousPCM(t *testing.T) {
-	format := audio.PCMFormat{
-		RateHz: 48000, Layout: audio.ChannelLayout{audio.Mono},
-		Encoding: audio.PCMEncoding{Kind: audio.SignedPCM, Bits: 24},
+	format := pcm.Format{
+		RateHz: 48000, Layout: pcm.ChannelLayout{pcm.Mono},
+		Encoding: pcm.Encoding{Kind: pcm.SignedPCM, Bits: 24},
 	}
 	tone, err := synth.NewTone[int32](format, 441, 0.5)
 	if err != nil {
 		t.Fatal(err)
 	}
 	continuous := make([]int32, 960)
-	if _, err := tone.ReadFrames(audio.Buffer[int32]{continuous}); err != nil {
+	if _, err := tone.ReadFrames(pcm.Buffer[int32]{continuous}); err != nil {
 		t.Fatal(err)
 	}
 	at, err := tone.SeekTime(10 * time.Millisecond)
@@ -27,7 +27,7 @@ func TestToneCanSeekToTheSamePhaseAsContinuousPCM(t *testing.T) {
 		t.Fatalf("seek landed at %v, %v", at, err)
 	}
 	rewound := make([]int32, 480)
-	if _, err := tone.ReadFrames(audio.Buffer[int32]{rewound}); err != nil {
+	if _, err := tone.ReadFrames(pcm.Buffer[int32]{rewound}); err != nil {
 		t.Fatal(err)
 	}
 	if !slices.Equal(continuous[480:], rewound) || rewound[1] == rewound[2] {

@@ -3,9 +3,9 @@ package dsp
 import (
 	"math"
 
-	"github.com/BeatGlow/audio"
 	"github.com/BeatGlow/audio/dsp/fourier"
 	"github.com/BeatGlow/audio/dsp/window"
+	"github.com/BeatGlow/audio/internal/pcmformat"
 )
 
 // SQNR is the signal-to-quantization-noise ratio.
@@ -20,7 +20,7 @@ type FrequencyPower struct {
 	Magnitude float64
 }
 
-type FrequencyPowerCalculator[T audio.Sample] struct {
+type FrequencyPowerCalculator[T pcmformat.Sample] struct {
 	// SampleRate in samples per second.
 	SampleRate int
 
@@ -28,11 +28,11 @@ type FrequencyPowerCalculator[T audio.Sample] struct {
 	Window window.Window
 
 	// buffer gets dynamically allocated
-	samples audio.Samples[float64]
+	samples []float64
 	complex []complex128
 }
 
-func NewFrequencyPowerCalculator[T audio.Sample](sampleRate int, window window.Window) *FrequencyPowerCalculator[T] {
+func NewFrequencyPowerCalculator[T pcmformat.Sample](sampleRate int, window window.Window) *FrequencyPowerCalculator[T] {
 	return &FrequencyPowerCalculator[T]{
 		SampleRate: sampleRate,
 		Window:     window,
@@ -41,14 +41,14 @@ func NewFrequencyPowerCalculator[T audio.Sample](sampleRate int, window window.W
 
 // Apply applies a Fast Fourier Transform (FFT) on a slice of float64 `data`,
 // with sample rate `sampleRate`. It returns a slice of FrequencyPower.
-func (c *FrequencyPowerCalculator[T]) Apply(dst []FrequencyPower, samples audio.Samples[T]) []FrequencyPower {
+func (c *FrequencyPowerCalculator[T]) Apply(dst []FrequencyPower, samples []T) []FrequencyPower {
 	var length = len(samples)
 	if dst == nil {
 		dst = make([]FrequencyPower, (length/2)-1)
 	}
 
 	// Convert samples to floats.
-	c.samples = samples.ToFloat(c.samples)
+	c.samples = pcmformat.NormalizeSamples(c.samples, samples)
 
 	// Apply a window function to the values.
 	if c.Window != nil {
@@ -56,7 +56,12 @@ func (c *FrequencyPowerCalculator[T]) Apply(dst []FrequencyPower, samples audio.
 	}
 
 	// Convert samples to complex.
-	c.complex = c.samples.ToComplex(c.complex)
+	if c.complex == nil {
+		c.complex = make([]complex128, length)
+	}
+	for i, sample := range c.samples {
+		c.complex[i] = complex(sample, 0)
+	}
 
 	// apply a fast Fourier transform on the data; exclude index 0, no 0Hz-freq results
 	spectrum := fourier.FFT(c.complex)

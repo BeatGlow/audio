@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/BeatGlow/audio"
+	"github.com/BeatGlow/audio/pcm"
 	"github.com/BeatGlow/audio/synth"
 )
 
@@ -43,16 +44,16 @@ func TestSequencerOverlapsTracksAndKeepsReleaseThroughRests(t *testing.T) {
 
 func TestSequencerSilentScoresAndExclusiveEndAtOutputRate(t *testing.T) {
 	for _, rate := range []int{44100, 48000} {
-		format := audio.PCMFormat{
-			RateHz: rate, Layout: audio.ChannelLayout{audio.Mono},
-			Encoding: audio.PCMEncoding{Kind: audio.UnsignedPCM, Bits: 8},
+		format := pcm.Format{
+			RateHz: rate, Layout: pcm.ChannelLayout{pcm.Mono},
+			Encoding: pcm.Encoding{Kind: pcm.UnsignedPCM, Bits: 8},
 		}
 		seq, err := synth.NewSequencer[uint8](format, time.Millisecond)
 		if err != nil {
 			t.Fatal(err)
 		}
 		buf := make([]uint8, 50)
-		n, err := seq.ReadFrames(audio.Buffer[uint8]{buf})
+		n, err := seq.ReadFrames(pcm.Buffer[uint8]{buf})
 		if n != rate/1000 || !errors.Is(err, io.EOF) {
 			t.Fatalf("at %d Hz got %d frames with %v", rate, n, err)
 		}
@@ -80,24 +81,24 @@ func TestSequencerClipsLikeAudioMixer(t *testing.T) {
 		compareMixes(t, testClipFormat(8), []float32{.75, .75, -.125}, float32(1))
 	})
 	t.Run("unsigned midpoint", func(t *testing.T) {
-		compareMixes(t, audio.PCMFormat{
-			RateHz: 8, Layout: audio.ChannelLayout{audio.Mono},
-			Encoding: audio.PCMEncoding{Kind: audio.UnsignedPCM, Bits: 8},
+		compareMixes(t, pcm.Format{
+			RateHz: 8, Layout: pcm.ChannelLayout{pcm.Mono},
+			Encoding: pcm.Encoding{Kind: pcm.UnsignedPCM, Bits: 8},
 		}, []uint8{228, 228, 128}, uint8(255))
 	})
 	t.Run("signed lower limit", func(t *testing.T) {
-		compareMixes(t, audio.PCMFormat{
-			RateHz: 8, Layout: audio.ChannelLayout{audio.Mono},
-			Encoding: audio.PCMEncoding{Kind: audio.SignedPCM, Bits: 16},
+		compareMixes(t, pcm.Format{
+			RateHz: 8, Layout: pcm.ChannelLayout{pcm.Mono},
+			Encoding: pcm.Encoding{Kind: pcm.SignedPCM, Bits: 16},
 		}, []int16{-26000, -26000, 1000}, int16(-32768))
 	})
 }
 
-func compareMixes[T audio.Sample](t *testing.T, format audio.PCMFormat, values []T, clipped T) {
+func compareMixes[T audio.Sample](t *testing.T, format pcm.Format, values []T, clipped T) {
 	t.Helper()
 	const duration = 250 * time.Millisecond
 	tracks := make([]synth.Track[T], 0, len(values))
-	sources := make([]audio.Source[T], 0, len(values))
+	sources := make([]pcm.Source[T], 0, len(values))
 	for _, value := range values {
 		instrument := constantClip(t, format, value, nil)
 		tracks = append(tracks, synth.Track[T]{Instrument: instrument, Notes: []synth.Note{
@@ -131,11 +132,11 @@ func compareMixes[T audio.Sample](t *testing.T, format audio.PCMFormat, values [
 }
 
 func constantClip[T audio.Sample](
-	t *testing.T, format audio.PCMFormat, value T, envelope synth.Envelope,
+	t *testing.T, format pcm.Format, value T, envelope synth.Envelope,
 ) *synth.PCMInstrument[T, T] {
 	t.Helper()
 	instrument, err := synth.NewPCMInstrument[T](synth.PCMInstrumentConfig[T]{
-		Samples: audio.Buffer[T]{{value}}, Format: format, RootHz: 2,
+		Samples: pcm.Buffer[T]{{value}}, Format: format, RootHz: 2,
 		Loop: &synth.SampleLoop{StartFrame: 0, EndFrame: 1}, Envelope: envelope,
 	})
 	if err != nil {
@@ -149,7 +150,7 @@ func readScore[T audio.Sample](t *testing.T, seq *synth.Sequencer[T], size int) 
 	var got []T
 	block := make([]T, size)
 	for {
-		n, err := seq.ReadFrames(audio.Buffer[T]{block})
+		n, err := seq.ReadFrames(pcm.Buffer[T]{block})
 		got = append(got, block[:n]...)
 		if errors.Is(err, io.EOF) {
 			break
@@ -158,19 +159,19 @@ func readScore[T audio.Sample](t *testing.T, seq *synth.Sequencer[T], size int) 
 			t.Fatalf("read %d frames with %v", n, err)
 		}
 	}
-	if n, err := seq.ReadFrames(audio.Buffer[T]{block}); n != 0 || !errors.Is(err, io.EOF) {
+	if n, err := seq.ReadFrames(pcm.Buffer[T]{block}); n != 0 || !errors.Is(err, io.EOF) {
 		t.Fatalf("after score end read %d with %v", n, err)
 	}
 	return got
 }
 
 type ioLimitedVoice[T audio.Sample] struct {
-	audio.Source[T]
+	pcm.Source[T]
 	frames int
 }
 
-func (s ioLimitedVoice[T]) ReadFrames(out audio.Buffer[T]) (int, error) {
-	n, err := s.Source.ReadFrames(audio.Buffer[T]{out[0][:s.frames]})
+func (s ioLimitedVoice[T]) ReadFrames(out pcm.Buffer[T]) (int, error) {
+	n, err := s.Source.ReadFrames(pcm.Buffer[T]{out[0][:s.frames]})
 	if err != nil {
 		return n, err
 	}
@@ -178,13 +179,13 @@ func (s ioLimitedVoice[T]) ReadFrames(out audio.Buffer[T]) (int, error) {
 }
 
 type collectMix[T audio.Sample] struct {
-	format audio.PCMFormat
+	format pcm.Format
 	pcm    []T
 }
 
-func (s *collectMix[T]) PCMFormat() audio.PCMFormat { return s.format }
+func (s *collectMix[T]) PCMFormat() pcm.Format { return s.format }
 
-func (s *collectMix[T]) WriteFrames(in audio.Buffer[T]) (int, error) {
+func (s *collectMix[T]) WriteFrames(in pcm.Buffer[T]) (int, error) {
 	s.pcm = append(s.pcm, in[0]...)
 	return len(in[0]), nil
 }

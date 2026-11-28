@@ -7,24 +7,24 @@ import (
 	"os"
 	"testing"
 
-	"github.com/BeatGlow/audio"
 	"github.com/BeatGlow/audio/driver/coreaudio"
+	"github.com/BeatGlow/audio/pcm"
 )
 
 func TestOpenPlaybackRejectsIncompatiblePCM(t *testing.T) {
 	for _, test := range []struct {
 		name     string
-		layout   audio.ChannelLayout
-		encoding audio.PCMEncoding
+		layout   pcm.ChannelLayout
+		encoding pcm.Encoding
 	}{
-		{"signed encoding", audio.ChannelLayout{audio.Mono}, audio.PCMEncoding{Kind: audio.SignedPCM, Bits: 32}},
-		{"reversed stereo", audio.ChannelLayout{audio.FrontRight, audio.FrontLeft}, audio.PCMEncoding{Kind: audio.FloatPCM, Bits: 32}},
+		{"signed encoding", pcm.ChannelLayout{pcm.Mono}, pcm.Encoding{Kind: pcm.SignedPCM, Bits: 32}},
+		{"reversed stereo", pcm.ChannelLayout{pcm.FrontRight, pcm.FrontLeft}, pcm.Encoding{Kind: pcm.FloatPCM, Bits: 32}},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			p, err := coreaudio.OpenPlayback(t.Context(), audio.PCMFormat{
+			p, err := coreaudio.OpenPlayback(t.Context(), pcm.Format{
 				RateHz: 48000, Layout: test.layout, Encoding: test.encoding,
 			}, coreaudio.PlaybackOptions{})
-			if p != nil || !errors.Is(err, audio.ErrPCMFormat) {
+			if p != nil || !errors.Is(err, pcm.ErrFormat) {
 				t.Fatalf("incompatible playback opened: playback %v, error %v", p, err)
 			}
 		})
@@ -32,10 +32,10 @@ func TestOpenPlaybackRejectsIncompatiblePCM(t *testing.T) {
 }
 
 func TestIdlePlaybackReportsFormatAndReleasesQueueOnClose(t *testing.T) {
-	format := audio.PCMFormat{
+	format := pcm.Format{
 		RateHz:   44100,
-		Layout:   audio.ChannelLayout{audio.FrontLeft, audio.FrontRight},
-		Encoding: audio.PCMEncoding{Kind: audio.FloatPCM, Bits: 32},
+		Layout:   pcm.ChannelLayout{pcm.FrontLeft, pcm.FrontRight},
+		Encoding: pcm.Encoding{Kind: pcm.FloatPCM, Bits: 32},
 	}
 	p, err := coreaudio.OpenPlayback(t.Context(), format, coreaudio.PlaybackOptions{BlockFrames: 64, QueueBuffers: 2})
 	if err != nil {
@@ -57,7 +57,7 @@ func TestIdlePlaybackReportsFormatAndReleasesQueueOnClose(t *testing.T) {
 	if got := p.PreferredBlockFrames(); got != 64 {
 		t.Fatalf("preferred block frames = %d, want 64", got)
 	}
-	if n, err := p.WriteFrames(audio.Buffer[float32]{{1}, nil}); n != 0 || !errors.Is(err, audio.ErrPCMFormat) {
+	if n, err := p.WriteFrames(pcm.Buffer[float32]{{1}, nil}); n != 0 || !errors.Is(err, pcm.ErrFormat) {
 		t.Fatalf("uneven planes wrote %d frames, error %v", n, err)
 	}
 	if err := p.Drain(); err != nil {
@@ -66,7 +66,7 @@ func TestIdlePlaybackReportsFormatAndReleasesQueueOnClose(t *testing.T) {
 	if err := p.Close(); err != nil {
 		t.Fatalf("close idle playback: %v", err)
 	}
-	if n, err := p.WriteFrames(audio.Buffer[float32]{{1}, {1}}); n != 0 || !errors.Is(err, os.ErrClosed) {
+	if n, err := p.WriteFrames(pcm.Buffer[float32]{{1}, {1}}); n != 0 || !errors.Is(err, os.ErrClosed) {
 		t.Fatalf("closed sink wrote %d frames, error %v", n, err)
 	}
 }

@@ -5,17 +5,17 @@ package driver
 import (
 	"context"
 
-	"github.com/BeatGlow/audio"
 	"github.com/BeatGlow/audio/driver/coreaudio"
+	"github.com/BeatGlow/audio/pcm"
 )
 
 func openPlayback(ctx context.Context, rateHz, channels int) (Playback, error) {
-	layout := audio.ChannelLayout{audio.Mono}
+	layout := pcm.ChannelLayout{pcm.Mono}
 	if channels == 2 {
-		layout = audio.ChannelLayout{audio.FrontLeft, audio.FrontRight}
+		layout = pcm.ChannelLayout{pcm.FrontLeft, pcm.FrontRight}
 	}
-	device, err := coreaudio.OpenPlayback(ctx, audio.PCMFormat{
-		RateHz: rateHz, Layout: layout, Encoding: audio.PCMEncoding{Kind: audio.FloatPCM, Bits: 32},
+	device, err := coreaudio.OpenPlayback(ctx, pcm.Format{
+		RateHz: rateHz, Layout: layout, Encoding: pcm.Encoding{Kind: pcm.FloatPCM, Bits: 32},
 	}, coreaudio.PlaybackOptions{})
 	if err != nil {
 		return nil, err

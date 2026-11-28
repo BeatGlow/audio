@@ -10,9 +10,9 @@ import (
 	"os"
 	"testing"
 
-	"github.com/BeatGlow/audio"
 	"github.com/BeatGlow/audio/codec"
 	"github.com/BeatGlow/audio/internal/heaac/adts"
+	"github.com/BeatGlow/audio/pcm"
 )
 
 func TestStandaloneAACPreservesSignedPCMAndPresentation(t *testing.T) {
@@ -30,8 +30,8 @@ func TestStandaloneAACPreservesSignedPCMAndPresentation(t *testing.T) {
 	stereo := fixture("aac-lc-stereo-44100.m4a")
 	raw := waveformADTS(t, stereo)
 	crcRaw := withADTSCRC(t, raw)
-	mono := audio.ChannelLayout{audio.Mono}
-	pair := audio.ChannelLayout{audio.FrontLeft, audio.FrontRight}
+	mono := pcm.ChannelLayout{pcm.Mono}
+	pair := pcm.ChannelLayout{pcm.FrontLeft, pcm.FrontRight}
 	const silence = "baa77244f2efc19264c8a09f7c9b0cf7de2287f972d7d8c9095e81d8f3000ce4"
 	const fullStereo = "4fd9009e658f71ebf855f9206dec430e56ea740777636336b4f203f3238ce65a"
 	// Hashes were recorded through codec.Open at revision acb2e17,
@@ -39,7 +39,7 @@ func TestStandaloneAACPreservesSignedPCMAndPresentation(t *testing.T) {
 	for _, tc := range []struct {
 		name   string
 		data   []byte
-		layout audio.ChannelLayout
+		layout pcm.ChannelLayout
 		rate   int
 		frames int64
 		known  bool
@@ -57,7 +57,7 @@ func TestStandaloneAACPreservesSignedPCMAndPresentation(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer func() { _ = d.Close() }()
-			want := streamFormat(tc.rate, tc.layout, audio.SignedPCM, 16)
+			want := streamFormat(tc.rate, tc.layout, pcm.SignedPCM, 16)
 			if got := d.PCMFormat(); !got.Equal(want) {
 				t.Fatalf("format = %+v, want %+v", got, want)
 			}

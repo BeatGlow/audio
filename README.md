@@ -13,8 +13,8 @@ Go 1.27.3 or later. The module builds with `CGO_ENABLED=0`.
 
 ## Sources, sinks, and mixing
 
-`audio.Source[T]` and `audio.Sink[T]` exchange planar PCM and report counts in
-frames. Their `PCMFormat` specifies the rate, ordered channel layout, and
+`pcm.Source[T]` and `pcm.Sink[T]` exchange planar PCM and report counts in
+frames. The `pcm.Format` returned by `PCMFormat()` specifies the rate, ordered channel layout, and
 encoding. The Go type describes storage. For example, signed 24-bit PCM uses
 right-justified values in `int32`.
 
@@ -23,7 +23,7 @@ format, then mixes with reusable buffers in `Run(ctx)`. The sink can suggest a
 block size. Short I/O is handled in frames, and an exhausted source becomes
 silent while the other sources continue. A canceled run returns the context
 error even if its final read reports EOF. Live sources and sinks can implement
-`audio.ContextSource` and `audio.ContextSink` so cancellation interrupts pending
+`pcm.ContextSource` and `pcm.ContextSink` so cancellation interrupts pending
 I/O. For plain sources and sinks, the caller must unblock any pending I/O.
 
 - `pcm.NewRawSource`, `pcm.NewRawReadSeeker`, and `pcm.NewRawSink` handle
@@ -37,7 +37,7 @@ I/O. For plain sources and sinks, the caller must unblock any pending I/O.
   fixed duration. Give the score enough time for any release tails.
 - `tracker.NewReplayPlayer` plays a tick-based replay with scheduled synth
   voices, tempo changes, and order and row transitions. Its player implements
-  `audio.Source[T]`, `audio.TimeSeeker`, and `audio.BlockSizeHint`. Forward seeks
+  `pcm.Source[T]`, `pcm.TimeSeeker`, and `pcm.BlockSizeHint`. Forward seeks
   advance the current replay. Backward seeks rebuild replay state from the start.
 - `tracker/mod`, `tracker/xm`, `tracker/s3m`, and `tracker/it` load native
   tracker modules and build typed PCM replays. See the
@@ -73,7 +73,7 @@ int16 sink. The two rows of the matrix each copy the mono input to one output
 plane in the sink's channel order.
 
 ```go
-func playMono(ctx context.Context, sink audio.Sink[int16], source audio.Source[float32]) error {
+func playMono(ctx context.Context, sink pcm.Sink[int16], source pcm.Source[float32]) error {
     target := sink.PCMFormat()
     rated, err := pcm.ResampleSource(source, target.RateHz)
     if err != nil {

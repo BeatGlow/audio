@@ -8,17 +8,18 @@ import (
 
 	"github.com/BeatGlow/audio"
 	"github.com/BeatGlow/audio/codec"
+	"github.com/BeatGlow/audio/pcm"
 )
 
 func TestMatroskaDolbyKeepsSpeakerOrderAndFeedsTheWaveform(t *testing.T) {
 	for _, tc := range []struct {
 		fixture string
-		layout  audio.ChannelLayout
+		layout  pcm.ChannelLayout
 		frames  int
 		lfeTone bool
 	}{
-		{"matroska-ac3.mka", audio.ChannelLayout{audio.FrontLeft, audio.FrontRight}, 18176, false},
-		{"matroska-eac3.mka", audio.ChannelLayout{audio.FrontLeft, audio.FrontRight, audio.FrontCenter, audio.LFE, audio.SideLeft, audio.SideRight}, 22784, true},
+		{"matroska-ac3.mka", pcm.ChannelLayout{pcm.FrontLeft, pcm.FrontRight}, 18176, false},
+		{"matroska-eac3.mka", pcm.ChannelLayout{pcm.FrontLeft, pcm.FrontRight, pcm.FrontCenter, pcm.LFE, pcm.SideLeft, pcm.SideRight}, 22784, true},
 	} {
 		t.Run(tc.fixture, func(t *testing.T) {
 			data, err := os.ReadFile("testdata/" + tc.fixture)
@@ -30,7 +31,7 @@ func TestMatroskaDolbyKeepsSpeakerOrderAndFeedsTheWaveform(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer func() { _ = d.Close() }()
-			want := streamFormat(48000, tc.layout, audio.FloatPCM, 32)
+			want := streamFormat(48000, tc.layout, pcm.FloatPCM, 32)
 			if got := d.PCMFormat(); !got.Equal(want) {
 				t.Fatalf("format = %+v, want %+v", got, want)
 			}

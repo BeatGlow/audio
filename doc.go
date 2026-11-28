@@ -9,22 +9,22 @@
 // Use codec.Open in [github.com/BeatGlow/audio/codec] for encoded audio.
 // Each returned block borrows the decoder's channel planes. Read or copy them
 // before advancing, seeking, or closing the decoder. pcm.SourceFromDecoder
-// bridges the decoder to a typed [Source]. For a stereo peak preview, use
+// bridges the decoder to a typed pcm.Source. For a stereo peak preview, use
 // [WaveForm] on a seekable file or [WaveFormCUE] for a track in a CUE sheet.
 //
 // # Playing through a negotiated sink
 //
-// Open the sink first and read its [PCMFormat]. For example, to play a mono
+// Open the sink first and read its pcm.Format. For example, to play a mono
 // float32 source on a negotiated stereo int16 sink, call pcm.ResampleSource
 // with the sink rate, pcm.MapChannels with the sink layout and the matrix
 // [][]float64{{1}, {1}}, then pcm.ConvertSource[int16] with the sink encoding.
-// Pass the converted source and the sink to [NewMixer]. A [Sink] may accept a
+// Pass the converted source and the sink to [NewMixer]. A pcm.Sink may accept a
 // short write and may access the channel planes only during that call.
 //
-// For live playback, use [ContextSource] and [ContextSink] for pending I/O
+// For live playback, use pcm.ContextSource and pcm.ContextSink for pending I/O
 // that must stop on cancellation. The rate, layout, and encoding adapters
-// carry through a source's context-aware reads. When an endpoint uses plain [Source] or
-// [Sink] methods, the caller must arrange to unblock the transport. For
+// carry through a source's context-aware reads. When an endpoint uses plain pcm.Source or
+// pcm.Sink methods, the caller must arrange to unblock the transport. For
 // example, open a hardware sink with the same cancellable context passed to
 // the mixer, or close a caller-owned pipe on cancellation. Drain a playback
 // sink when you want already accepted frames to finish playing.

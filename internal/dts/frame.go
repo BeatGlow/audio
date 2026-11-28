@@ -8,7 +8,7 @@ import (
 	"fmt"
 	"io"
 
-	"github.com/BeatGlow/audio/internal/pcmformat"
+	"github.com/BeatGlow/audio/pcm"
 )
 
 const (
@@ -27,7 +27,7 @@ var (
 // Fmt describes the nominal PCM format in BeatGlow's conventional speaker
 // order. CoreDependent identifies an XLL frame whose samples require Core PCM.
 type Frame struct {
-	Fmt           pcmformat.Format
+	Fmt           pcm.Format
 	Samples       int
 	Core          []byte
 	XLL           []byte

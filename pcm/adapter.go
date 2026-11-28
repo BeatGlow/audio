@@ -3,30 +3,28 @@ package pcm
 import (
 	"context"
 	"errors"
-
-	"github.com/BeatGlow/audio"
 )
 
-type sourceRead[T audio.Sample] struct {
-	source audio.Source[T]
-	planes audio.Buffer[T]
+type sourceRead[T Sample] struct {
+	source Source[T]
+	planes Buffer[T]
 	data   []T
 	stride int
 }
 
-func newSourceRead[T audio.Sample](source audio.Source[T], channels int) sourceRead[T] {
+func newSourceRead[T Sample](source Source[T], channels int) sourceRead[T] {
 	const blockFrames = 1024
 	const blockSamples = 8192
 	frames := max(1, min(blockFrames, blockSamples/channels))
 	return sourceRead[T]{
 		source: source,
-		planes: make(audio.Buffer[T], channels),
+		planes: make(Buffer[T], channels),
 		data:   make([]T, channels*frames),
 		stride: frames,
 	}
 }
 
-func (r *sourceRead[T]) read(frames int, readFrames func(audio.Buffer[T]) (int, error)) (int, error) {
+func (r *sourceRead[T]) read(frames int, readFrames func(Buffer[T]) (int, error)) (int, error) {
 	if frames == 0 {
 		return 0, nil
 	}
@@ -42,51 +40,51 @@ func (r *sourceRead[T]) read(frames int, readFrames func(audio.Buffer[T]) (int, 
 	return n, err
 }
 
-func readSource[T audio.Sample](ctx context.Context, source audio.Source[T], dst audio.Buffer[T]) (int, error) {
+func readSource[T Sample](ctx context.Context, source Source[T], dst Buffer[T]) (int, error) {
 	if err := ctx.Err(); err != nil {
 		return 0, err
 	}
-	if source, ok := source.(audio.ContextSource[T]); ok {
+	if source, ok := source.(ContextSource[T]); ok {
 		return source.ReadFramesContext(ctx, dst)
 	}
 	return source.ReadFrames(dst)
 }
 
-type sourceAdapter[T audio.Sample] interface {
-	audio.Source[T]
-	readFramesContext(context.Context, audio.Buffer[T]) (int, error)
+type sourceAdapter[T Sample] interface {
+	Source[T]
+	readFramesContext(context.Context, Buffer[T]) (int, error)
 }
 
-type contextAdapter[T audio.Sample] struct {
+type contextAdapter[T Sample] struct {
 	sourceAdapter[T]
 }
 
-func (s contextAdapter[T]) ReadFramesContext(ctx context.Context, dst audio.Buffer[T]) (int, error) {
+func (s contextAdapter[T]) ReadFramesContext(ctx context.Context, dst Buffer[T]) (int, error) {
 	return s.readFramesContext(ctx, dst)
 }
 
-func preserveSourceCapabilities[T, U audio.Sample](adapted sourceAdapter[T], upstream audio.Source[U], retainSeek bool) audio.Source[T] {
-	seeker, seeks := upstream.(audio.TimeSeeker)
-	duration, reports := upstream.(audio.DurationSource)
+func preserveSourceCapabilities[T, U Sample](adapted sourceAdapter[T], upstream Source[U], retainSeek bool) Source[T] {
+	seeker, seeks := upstream.(TimeSeeker)
+	duration, reports := upstream.(DurationSource)
 	seeks = seeks && retainSeek
-	if _, contextual := upstream.(audio.ContextSource[U]); contextual {
+	if _, contextual := upstream.(ContextSource[U]); contextual {
 		contextual := contextAdapter[T]{adapted}
 		switch {
 		case seeks && reports:
 			return struct {
-				audio.ContextSource[T]
-				audio.TimeSeeker
-				audio.DurationSource
+				ContextSource[T]
+				TimeSeeker
+				DurationSource
 			}{contextual, seeker, duration}
 		case seeks:
 			return struct {
-				audio.ContextSource[T]
-				audio.TimeSeeker
+				ContextSource[T]
+				TimeSeeker
 			}{contextual, seeker}
 		case reports:
 			return struct {
-				audio.ContextSource[T]
-				audio.DurationSource
+				ContextSource[T]
+				DurationSource
 			}{contextual, duration}
 		default:
 			return contextual
@@ -95,19 +93,19 @@ func preserveSourceCapabilities[T, U audio.Sample](adapted sourceAdapter[T], ups
 	switch {
 	case seeks && reports:
 		return struct {
-			audio.Source[T]
-			audio.TimeSeeker
-			audio.DurationSource
+			Source[T]
+			TimeSeeker
+			DurationSource
 		}{adapted, seeker, duration}
 	case seeks:
 		return struct {
-			audio.Source[T]
-			audio.TimeSeeker
+			Source[T]
+			TimeSeeker
 		}{adapted, seeker}
 	case reports:
 		return struct {
-			audio.Source[T]
-			audio.DurationSource
+			Source[T]
+			DurationSource
 		}{adapted, duration}
 	default:
 		return adapted

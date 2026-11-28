@@ -10,23 +10,16 @@ import (
 	"github.com/BeatGlow/audio/codec/wave"
 	"github.com/BeatGlow/audio/internal/alac/mp4"
 	"github.com/BeatGlow/audio/internal/codecpcm"
-	"github.com/BeatGlow/audio/internal/pcmformat"
+	"github.com/BeatGlow/audio/pcm"
 )
-
-// PCMFormat gives the sample rate, channel order, and exact decoded encoding.
-type PCMFormat = pcmformat.Format
-
-// Block holds borrowed, read-only planar PCM. Exactly one field is populated.
-// The block remains valid until the next NextBlock, SeekFrame, or Close.
-type Block = codecpcm.Block
 
 // BlockDecoder pulls native PCM synchronously, on one goroutine at a time.
 type BlockDecoder interface {
-	PCMFormat() PCMFormat
+	PCMFormat() pcm.Format
 
 	// NextBlock returns a nonempty block or a terminal error. End of input is
 	// io.EOF. Reading and decoding happen on the caller's goroutine.
-	NextBlock() (Block, error)
+	NextBlock() (codecpcm.Block, error)
 
 	// Close releases decoder resources. The input remains caller-owned.
 	Close() error

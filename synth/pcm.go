@@ -6,6 +6,7 @@ import (
 	"math"
 
 	"github.com/BeatGlow/audio"
+	"github.com/BeatGlow/audio/pcm"
 )
 
 // LoopMode determines how a sample cursor moves at the end of a loop.
@@ -27,8 +28,8 @@ type SampleLoop struct {
 // PanEnvelope adds to the channel pan, and PitchEnvelope offsets pitch in
 // semitones. A nil volume envelope releases the voice immediately.
 type PCMInstrumentConfig[Stored audio.Sample] struct {
-	Samples       audio.Buffer[Stored]
-	Format        audio.PCMFormat
+	Samples       pcm.Buffer[Stored]
+	Format        pcm.Format
 	RootHz        float64
 	Envelope      Envelope
 	PanEnvelope   Envelope
@@ -39,7 +40,7 @@ type PCMInstrumentConfig[Stored audio.Sample] struct {
 
 // PCMInstrument is a reusable mono or front-stereo clip.
 type PCMInstrument[T, Stored audio.Sample] struct {
-	samples    audio.Buffer[float64]
+	samples    pcm.Buffer[float64]
 	sourceRate int
 	left       int
 	rootHz     float64
@@ -52,7 +53,7 @@ type PCMInstrument[T, Stored audio.Sample] struct {
 func NewPCMInstrument[T, Stored audio.Sample](
 	config PCMInstrumentConfig[Stored],
 ) (*PCMInstrument[T, Stored], error) {
-	if err := audio.ValidatePCMFormat[Stored](config.Format); err != nil {
+	if err := pcm.ValidateFormat[Stored](config.Format); err != nil {
 		return nil, err
 	}
 	left, err := frontLeftChannel(config.Format.Layout)
@@ -78,7 +79,7 @@ func NewPCMInstrument[T, Stored audio.Sample](
 	if half == 0 {
 		half = 1
 	}
-	samples := make(audio.Buffer[float64], config.Samples.Channels())
+	samples := make(pcm.Buffer[float64], config.Samples.Channels())
 	for ch, plane := range config.Samples {
 		if len(plane) != frames {
 			return nil, errors.New("PCM instrument clip planes must have equal lengths")
@@ -120,8 +121,8 @@ const (
 
 // NewVoice allocates independent playback and envelope state. Returned PCM
 // voices implement TickVoice. Stereo clips are averaged for mono output.
-func (i *PCMInstrument[T, Stored]) NewVoice(format audio.PCMFormat) (Voice[T], error) {
-	if err := audio.ValidatePCMFormat[T](format); err != nil {
+func (i *PCMInstrument[T, Stored]) NewVoice(format pcm.Format) (Voice[T], error) {
+	if err := pcm.ValidateFormat[T](format); err != nil {
 		return nil, err
 	}
 	left, err := frontLeftChannel(format.Layout)

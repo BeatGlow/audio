@@ -15,8 +15,8 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/BeatGlow/audio"
 	"github.com/BeatGlow/audio/internal/test/tracker/internal/verify"
+	"github.com/BeatGlow/audio/pcm"
 	"github.com/BeatGlow/audio/tracker"
 	"github.com/BeatGlow/audio/tracker/mtm"
 )
@@ -197,14 +197,14 @@ func compare(m *mtm.Module, locate verify.Locate, rate int, openmpt, native, goP
 		defer func() { _ = nativeRows.Close() }()
 	}
 
-	var pcm io.Writer
+	var capture io.Writer
 	if goPCM != "" {
 		file, err := os.Create(filepath.Join(goPCM, stem+".raw"))
 		if err != nil {
 			return err
 		}
 		defer func() { _ = file.Close() }()
-		pcm = file
+		capture = file
 	}
 	var raw [113 * 4]byte
 	for _, mode := range []struct {
@@ -237,15 +237,15 @@ func compare(m *mtm.Module, locate verify.Locate, rate int, openmpt, native, goP
 		factory := func() (tracker.Replay, tracker.ReplayConfig[float32], error) {
 			return mtm.NewReplay[float32](m, mode.timing)
 		}
-		first, err := verify.RenderFirstPass(factory, locate, rate, 113, 600*rate, func(block audio.Buffer[float32]) error {
-			if pcm != nil && mode.timing == mtm.RenaissanceGUS {
+		first, err := verify.RenderFirstPass(factory, locate, rate, 113, 600*rate, func(block pcm.Buffer[float32]) error {
+			if capture != nil && mode.timing == mtm.RenaissanceGUS {
 				for i := range block.Samples() {
 					for ch := range 2 {
 						value := math.Round(float64(block[ch][i]) * 32768)
 						binary.LittleEndian.PutUint16(raw[4*i+2*ch:], uint16(int16(min(max(value, -32768), 32767))))
 					}
 				}
-				if _, err := pcm.Write(raw[:4*block.Samples()]); err != nil {
+				if _, err := capture.Write(raw[:4*block.Samples()]); err != nil {
 					return err
 				}
 			}

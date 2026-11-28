@@ -6,7 +6,7 @@ import (
 	"math"
 	"time"
 
-	"github.com/BeatGlow/audio"
+	"github.com/BeatGlow/audio/pcm"
 	"github.com/BeatGlow/audio/synth"
 )
 
@@ -19,7 +19,7 @@ type preparedInstrument struct {
 	root       float64
 }
 
-func (p preparedInstrument) NewVoice(format audio.PCMFormat) (synth.Voice[float32], error) {
+func (p preparedInstrument) NewVoice(format pcm.Format) (synth.Voice[float32], error) {
 	voice, err := p.instrument.NewVoice(format)
 	if err != nil {
 		return nil, err
@@ -68,7 +68,7 @@ func (v scoreVoice) Schedule(event synth.VoiceEvent) error {
 }
 
 func leadInstruments(
-	ctx context.Context, format audio.PCMFormat, samplePath string, root float64,
+	ctx context.Context, format pcm.Format, samplePath string, root float64,
 ) ([8]synth.Instrument[float32], error) {
 	var lead [8]synth.Instrument[float32]
 	clip := make([]float32, clipRate*2/5)
@@ -85,11 +85,11 @@ func leadInstruments(
 	}
 
 	config := synth.PCMInstrumentConfig[float32]{
-		Format: audio.PCMFormat{
-			RateHz: clipRate, Layout: audio.ChannelLayout{audio.Mono},
-			Encoding: audio.PCMEncoding{Kind: audio.FloatPCM, Bits: 32},
+		Format: pcm.Format{
+			RateHz: clipRate, Layout: pcm.ChannelLayout{pcm.Mono},
+			Encoding: pcm.Encoding{Kind: pcm.FloatPCM, Bits: 32},
 		},
-		Samples: audio.Buffer[float32]{clip}, RootHz: 220,
+		Samples: pcm.Buffer[float32]{clip}, RootHz: 220,
 	}
 	var err error
 	if samplePath == "" {
@@ -116,7 +116,7 @@ func leadInstruments(
 	if err != nil {
 		return lead, err
 	}
-	config.Samples, config.RootHz = audio.Buffer[float32]{loopClip}, 200
+	config.Samples, config.RootHz = pcm.Buffer[float32]{loopClip}, 200
 	config.Envelope, err = synth.NewADSR(8*time.Millisecond, 45*time.Millisecond, .82, 40*time.Millisecond)
 	if err != nil {
 		return lead, err
@@ -170,15 +170,15 @@ func leadInstruments(
 	return lead, nil
 }
 
-func toneBed(format audio.PCMFormat) (synth.Instrument[float32], error) {
+func toneBed(format pcm.Format) (synth.Instrument[float32], error) {
 	mono := format
 	mono.RateHz = clipRate
-	mono.Layout = audio.ChannelLayout{audio.Mono}
+	mono.Layout = pcm.ChannelLayout{pcm.Mono}
 	tone, err := synth.NewTone[float32](mono, 98, .7)
 	if err != nil {
 		return nil, err
 	}
-	clip := audio.Buffer[float32]{make([]float32, clipRate/2)}
+	clip := pcm.Buffer[float32]{make([]float32, clipRate/2)}
 	if _, err := tone.ReadFrames(clip); err != nil {
 		return nil, err
 	}

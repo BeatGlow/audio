@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/BeatGlow/audio"
+	"github.com/BeatGlow/audio/pcm"
 	"github.com/BeatGlow/audio/synth"
 	"github.com/BeatGlow/audio/tracker"
 )
@@ -43,12 +44,12 @@ func Name(data []byte) string {
 
 // PCM decodes planar integer samples into normalized PCM. Delta accumulators
 // wrap at the source width and restart at each plane.
-func PCM(data []byte, offset, frames int64, channels, width int, signed, delta, bigEndian bool) (audio.Buffer[float64], error) {
+func PCM(data []byte, offset, frames int64, channels, width int, signed, delta, bigEndian bool) (pcm.Buffer[float64], error) {
 	raw, err := Span(data, offset, frames*int64(channels*width))
 	if err != nil {
 		return nil, err
 	}
-	pcm := make(audio.Buffer[float64], channels)
+	pcm := make(pcm.Buffer[float64], channels)
 	var order binary.ByteOrder = binary.LittleEndian
 	if bigEndian {
 		order = binary.BigEndian
@@ -77,14 +78,14 @@ func PCM(data []byte, offset, frames int64, channels, width int, signed, delta, 
 	return pcm, nil
 }
 
-func Instrument[T audio.Sample](pcm audio.Buffer[float64], rate int, loop, sustain *synth.SampleLoop, envelope synth.Envelope) (*synth.PCMInstrument[T, float64], error) {
-	layout := audio.ChannelLayout{audio.Mono}
-	if len(pcm) == 2 {
-		layout = audio.ChannelLayout{audio.FrontLeft, audio.FrontRight}
+func Instrument[T audio.Sample](samples pcm.Buffer[float64], rate int, loop, sustain *synth.SampleLoop, envelope synth.Envelope) (*synth.PCMInstrument[T, float64], error) {
+	layout := pcm.ChannelLayout{pcm.Mono}
+	if len(samples) == 2 {
+		layout = pcm.ChannelLayout{pcm.FrontLeft, pcm.FrontRight}
 	}
 	return synth.NewPCMInstrument[T](synth.PCMInstrumentConfig[float64]{
-		Samples:     pcm,
-		Format:      audio.PCMFormat{RateHz: rate, Layout: layout, Encoding: audio.PCMEncoding{Kind: audio.FloatPCM, Bits: 64}},
+		Samples:     samples,
+		Format:      pcm.Format{RateHz: rate, Layout: layout, Encoding: pcm.Encoding{Kind: pcm.FloatPCM, Bits: 64}},
 		RootHz:      440,
 		Loop:        loop,
 		SustainLoop: sustain,

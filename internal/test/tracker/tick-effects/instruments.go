@@ -5,8 +5,8 @@ import (
 	"math"
 	"time"
 
-	"github.com/BeatGlow/audio"
 	"github.com/BeatGlow/audio/internal/test/internal/demoplay"
+	"github.com/BeatGlow/audio/pcm"
 	"github.com/BeatGlow/audio/synth"
 	"github.com/BeatGlow/audio/tracker"
 )
@@ -29,9 +29,9 @@ const (
 func keyHz(key int) float64 { return 440 * math.Exp2(float64(key-69)/12) }
 
 func makeInstruments(ctx context.Context, path string, root float64) (map[tracker.InstrumentID]synth.Instrument[float32], error) {
-	format := audio.PCMFormat{
-		RateHz: clipRate, Layout: audio.ChannelLayout{audio.Mono},
-		Encoding: audio.PCMEncoding{Kind: audio.FloatPCM, Bits: 32},
+	format := pcm.Format{
+		RateHz: clipRate, Layout: pcm.ChannelLayout{pcm.Mono},
+		Encoding: pcm.Encoding{Kind: pcm.FloatPCM, Bits: 32},
 	}
 	clip, loopClip := make([]float32, 4800), make([]float32, 4800)
 	for i := range clip {
@@ -45,7 +45,7 @@ func makeInstruments(ctx context.Context, path string, root float64) (map[tracke
 		loopClip[i] = float32(.36 * (math.Cos(cycle) + .16*sine*sine*sine) * texture * edge)
 	}
 	bank := map[tracker.InstrumentID]synth.Instrument[float32]{instSine: synth.Sine[float32]{}}
-	config := synth.PCMInstrumentConfig[float32]{Samples: audio.Buffer[float32]{clip}, Format: format, RootHz: 220}
+	config := synth.PCMInstrumentConfig[float32]{Samples: pcm.Buffer[float32]{clip}, Format: format, RootHz: 220}
 	var err error
 	if path != "" {
 		bank[instOneShot], err = synth.LoadPCMInstrument[float32](ctx, path, synth.PCMFileOptions{
@@ -68,7 +68,7 @@ func makeInstruments(ctx context.Context, path string, root float64) (map[tracke
 	if err != nil {
 		return nil, err
 	}
-	config.Samples, config.RootHz = audio.Buffer[float32]{loopClip}, 200
+	config.Samples, config.RootHz = pcm.Buffer[float32]{loopClip}, 200
 	config.Envelope = synth.ADSR{Attack: 8 * time.Millisecond, Decay: 45 * time.Millisecond, Sustain: .79, Release: 90 * time.Millisecond}
 	forward := &synth.SampleLoop{StartFrame: 600, EndFrame: 1500, Mode: synth.LoopForward}
 	config.Loop = forward
@@ -109,7 +109,7 @@ func makeInstruments(ctx context.Context, path string, root float64) (map[tracke
 	if err != nil {
 		return nil, err
 	}
-	bed := audio.Buffer[float32]{make([]float32, clipRate/2)}
+	bed := pcm.Buffer[float32]{make([]float32, clipRate/2)}
 	if _, err := tone.ReadFrames(bed); err != nil {
 		return nil, err
 	}

@@ -11,7 +11,7 @@ import (
 
 	"github.com/BeatGlow/audio/internal/codecpcm"
 	core "github.com/BeatGlow/audio/internal/mp3"
-	"github.com/BeatGlow/audio/internal/pcmformat"
+	"github.com/BeatGlow/audio/pcm"
 )
 
 const (
@@ -99,10 +99,10 @@ func (d *Decoder) Format() (channels, bitsPerSample int) {
 }
 
 // PCMFormat reports the native floating-point sample rate and layout.
-func (d *Decoder) PCMFormat() pcmformat.Format {
-	return pcmformat.Format{
+func (d *Decoder) PCMFormat() pcm.Format {
+	return pcm.Format{
 		RateHz: d.sampleRate, Layout: codecpcm.Layout(d.channels, 0),
-		Encoding: pcmformat.Encoding{Kind: pcmformat.FloatPCM, Bits: 32},
+		Encoding: pcm.Encoding{Kind: pcm.FloatPCM, Bits: 32},
 	}
 }
 

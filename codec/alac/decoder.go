@@ -10,7 +10,7 @@ import (
 	"github.com/BeatGlow/audio/internal/alac"
 	"github.com/BeatGlow/audio/internal/alac/mp4"
 	"github.com/BeatGlow/audio/internal/codecpcm"
-	"github.com/BeatGlow/audio/internal/pcmformat"
+	"github.com/BeatGlow/audio/pcm"
 )
 
 // MaxPacketSize is the maximum compressed packet size accepted for waveform decoding.
@@ -67,21 +67,21 @@ func (d *Decoder) Format() (channels, bitsPerSample int) {
 }
 
 // PCMFormat reports the native sample rate, ordered channels and depth.
-func (d *Decoder) PCMFormat() pcmformat.Format {
+func (d *Decoder) PCMFormat() pcm.Format {
 	channels, depth := d.Format()
 	layout := codecpcm.Layout(channels, 0)
 	switch channels {
 	case 4:
-		layout[2], layout[3] = pcmformat.FrontCenter, pcmformat.BackCenter
+		layout[2], layout[3] = pcm.FrontCenter, pcm.BackCenter
 	case 7:
-		layout[4], layout[5], layout[6] = pcmformat.SideLeft, pcmformat.SideRight, pcmformat.BackCenter
+		layout[4], layout[5], layout[6] = pcm.SideLeft, pcm.SideRight, pcm.BackCenter
 	case 8:
-		layout[4], layout[5] = pcmformat.SideLeft, pcmformat.SideRight
+		layout[4], layout[5] = pcm.SideLeft, pcm.SideRight
 		layout[6], layout[7] = codecpcm.FrontLeftOfCenter, codecpcm.FrontRightOfCenter
 	}
-	return pcmformat.Format{
+	return pcm.Format{
 		RateHz: int(d.decoder.config.SampleRate), Layout: layout,
-		Encoding: pcmformat.Encoding{Kind: pcmformat.SignedPCM, Bits: depth},
+		Encoding: pcm.Encoding{Kind: pcm.SignedPCM, Bits: depth},
 	}
 }
 

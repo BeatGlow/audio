@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"io"
 
-	"github.com/BeatGlow/audio"
+	"github.com/BeatGlow/audio/pcm"
 	"github.com/BeatGlow/audio/tracker/internal/module"
 )
 
@@ -39,7 +39,7 @@ type Sample struct {
 	Volume             uint8
 	Bits               int
 	LoopStart, LoopEnd int64
-	PCM                audio.Buffer[float64]
+	PCM                pcm.Buffer[float64]
 }
 
 // Module contains the order list, reusable tracks, and sample bank.

@@ -13,6 +13,7 @@ import (
 	"github.com/BeatGlow/audio/codec/mp3"
 	"github.com/BeatGlow/audio/codec/wave"
 	"github.com/BeatGlow/audio/internal/alac/mp4"
+	"github.com/BeatGlow/audio/internal/codecpcm"
 	flacformat "github.com/BeatGlow/audio/internal/flac"
 	"github.com/BeatGlow/audio/internal/tagdata"
 	"github.com/BeatGlow/audio/tag"
@@ -284,7 +285,7 @@ func (d *metadataDecoder) TakeMetadataUpdates() []MetadataUpdate {
 	return updates
 }
 
-func (d *metadataDecoder) NextBlock() (Block, error) {
+func (d *metadataDecoder) NextBlock() (codecpcm.Block, error) {
 	block, err := d.BlockDecoder.NextBlock()
 	if d.icy != nil {
 		boundary := d.consumed

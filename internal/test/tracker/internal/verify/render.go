@@ -10,7 +10,7 @@ import (
 	"math"
 	"slices"
 
-	"github.com/BeatGlow/audio"
+	"github.com/BeatGlow/audio/pcm"
 	"github.com/BeatGlow/audio/tracker"
 )
 
@@ -65,17 +65,17 @@ func (r Result) Same(other Result) bool {
 
 // Render plays one pass, stopping at EOF or the explicit output frame bound.
 // inspect can compare each rendered block without buffering the entire song.
-func Render(factory Replay, locate Locate, rate, readSize, limit int, inspect func(audio.Buffer[float32]) error) (Result, error) {
+func Render(factory Replay, locate Locate, rate, readSize, limit int, inspect func(pcm.Buffer[float32]) error) (Result, error) {
 	return render(factory, locate, rate, readSize, limit, false, inspect)
 }
 
 // RenderFirstPass stops at EOF or after one traversal of a song loop.
 // Use it for formats without finite loops that revisit the same order and row.
-func RenderFirstPass(factory Replay, locate Locate, rate, readSize, limit int, inspect func(audio.Buffer[float32]) error) (Result, error) {
+func RenderFirstPass(factory Replay, locate Locate, rate, readSize, limit int, inspect func(pcm.Buffer[float32]) error) (Result, error) {
 	return render(factory, locate, rate, readSize, limit, true, inspect)
 }
 
-func render(factory Replay, locate Locate, rate, readSize, limit int, stopAtLoop bool, inspect func(audio.Buffer[float32]) error) (Result, error) {
+func render(factory Replay, locate Locate, rate, readSize, limit int, stopAtLoop bool, inspect func(pcm.Buffer[float32]) error) (Result, error) {
 	replay, config, err := factory()
 	if err != nil {
 		return Result{}, err
@@ -84,9 +84,9 @@ func render(factory Replay, locate Locate, rate, readSize, limit int, stopAtLoop
 	if stopAtLoop {
 		r.rows = make(map[[2]int]struct{})
 	}
-	player, err := tracker.NewReplayPlayer(audio.PCMFormat{
-		RateHz: rate, Layout: audio.ChannelLayout{audio.FrontLeft, audio.FrontRight},
-		Encoding: audio.PCMEncoding{Kind: audio.FloatPCM, Bits: 32},
+	player, err := tracker.NewReplayPlayer(pcm.Format{
+		RateHz: rate, Layout: pcm.ChannelLayout{pcm.FrontLeft, pcm.FrontRight},
+		Encoding: pcm.Encoding{Kind: pcm.FloatPCM, Bits: 32},
 	}, r, config)
 	if err != nil {
 		return Result{}, err
@@ -97,10 +97,10 @@ func render(factory Replay, locate Locate, rate, readSize, limit int, stopAtLoop
 	result := Result{}
 	for result.Frames < limit {
 		size := min(readSize, limit-result.Frames)
-		block := audio.Buffer[float32]{left[:size], right[:size]}
+		block := pcm.Buffer[float32]{left[:size], right[:size]}
 		n, readErr := player.ReadFrames(block)
 		if inspect != nil && n > 0 {
-			if err := inspect(audio.Buffer[float32]{left[:n], right[:n]}); err != nil {
+			if err := inspect(pcm.Buffer[float32]{left[:n], right[:n]}); err != nil {
 				return Result{}, err
 			}
 		}

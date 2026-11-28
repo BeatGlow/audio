@@ -9,7 +9,7 @@ import (
 
 	"github.com/BeatGlow/audio/internal/codecpcm"
 	"github.com/BeatGlow/audio/internal/flac"
-	"github.com/BeatGlow/audio/internal/pcmformat"
+	"github.com/BeatGlow/audio/pcm"
 )
 
 const (
@@ -30,19 +30,19 @@ func newMatroskaLosslessDecoder(track matroskaPacketTrack) (packetPCMDecoder, er
 	if track.rate < 1 || track.channels < 1 || track.channels > 8 {
 		return nil, fmt.Errorf("%w: invalid Matroska PCM rate or channel count", ErrUnsupportedFormat)
 	}
-	encoding := pcmformat.Encoding{Kind: pcmformat.SignedPCM, Bits: track.bits}
+	encoding := pcm.Encoding{Kind: pcm.SignedPCM, Bits: track.bits}
 	var order binary.ByteOrder = binary.LittleEndian
 	switch track.codecID {
 	case matroskaPCMFloat:
 		if track.bits != 32 && track.bits != 64 {
 			return nil, fmt.Errorf("%w: Matroska float PCM bit depth %d", ErrUnsupportedFormat, track.bits)
 		}
-		encoding.Kind = pcmformat.FloatPCM
+		encoding.Kind = pcm.FloatPCM
 	case matroskaPCMLittle, matroskaPCMBig:
 		switch track.bits {
 		case 8:
 			// The Matroska PCM mappings use unsigned sample codes at 8 bits.
-			encoding.Kind = pcmformat.UnsignedPCM
+			encoding.Kind = pcm.UnsignedPCM
 		case 16, 24, 32:
 		default:
 			return nil, fmt.Errorf("%w: Matroska integer PCM bit depth %d", ErrUnsupportedFormat, track.bits)
@@ -54,21 +54,21 @@ func newMatroskaLosslessDecoder(track matroskaPacketTrack) (packetPCMDecoder, er
 		return nil, ErrUnsupportedFormat
 	}
 	return &matroskaRawPCM{
-		format: PCMFormat{RateHz: track.rate, Layout: codecpcm.Layout(track.channels, 0), Encoding: encoding},
+		format: pcm.Format{RateHz: track.rate, Layout: codecpcm.Layout(track.channels, 0), Encoding: encoding},
 		pcm:    planarPCM{channels: track.channels, encoding: encoding, order: order},
 	}, nil
 }
 
 type matroskaRawPCM struct {
-	format PCMFormat
+	format pcm.Format
 	pcm    planarPCM
 }
 
-func (d *matroskaRawPCM) PCMFormat() PCMFormat { return d.format.Clone() }
+func (d *matroskaRawPCM) PCMFormat() pcm.Format { return d.format.Clone() }
 
-func (d *matroskaRawPCM) Decode(packet []byte) (Block, error) {
+func (d *matroskaRawPCM) Decode(packet []byte) (codecpcm.Block, error) {
 	if len(packet) == 0 || len(packet)%d.pcm.frameBytes() != 0 {
-		return Block{}, fmt.Errorf("matroska PCM packet contains a partial sample frame: %w", io.ErrUnexpectedEOF)
+		return codecpcm.Block{}, fmt.Errorf("matroska PCM packet contains a partial sample frame: %w", io.ErrUnexpectedEOF)
 	}
 	return d.pcm.unpack(packet), nil
 }
@@ -106,34 +106,34 @@ func newMatroskaFLACDecoder(private []byte) (*matroskaFLACDecoder, error) {
 	return d, nil
 }
 
-func (d *matroskaFLACDecoder) PCMFormat() PCMFormat {
-	return PCMFormat{
+func (d *matroskaFLACDecoder) PCMFormat() pcm.Format {
+	return pcm.Format{
 		RateHz: d.info.SampleRate, Layout: codecpcm.Layout(d.info.Channels, 0),
-		Encoding: pcmformat.Encoding{Kind: pcmformat.SignedPCM, Bits: d.info.BitDepth},
+		Encoding: pcm.Encoding{Kind: pcm.SignedPCM, Bits: d.info.BitDepth},
 	}
 }
 
-func (d *matroskaFLACDecoder) Decode(packet []byte) (Block, error) {
+func (d *matroskaFLACDecoder) Decode(packet []byte) (codecpcm.Block, error) {
 	d.input.Reset(packet)
 	defer d.input.Reset(nil)
 	d.reader.Reset(&d.input)
 	if err := flac.Decode(d.reader, d.info, &d.frame); err != nil {
 		switch {
 		case errors.Is(err, io.EOF):
-			return Block{}, io.ErrUnexpectedEOF
+			return codecpcm.Block{}, io.ErrUnexpectedEOF
 		case errors.Is(err, flac.ErrUnsupported):
-			return Block{}, fmt.Errorf("%w: %w", ErrUnsupportedFormat, err)
+			return codecpcm.Block{}, fmt.Errorf("%w: %w", ErrUnsupportedFormat, err)
 		default:
-			return Block{}, err
+			return codecpcm.Block{}, err
 		}
 	}
 	if _, err := d.reader.ReadBits(8); err != io.EOF {
-		return Block{}, errors.New("matroska FLAC packet has bytes following the frame")
+		return codecpcm.Block{}, errors.New("matroska FLAC packet has bytes following the frame")
 	}
 	frame := &d.frame
 	if frame.SampleRate != d.info.SampleRate || frame.BitsPerSample != d.info.BitDepth || len(frame.Channels) != d.info.Channels {
-		return Block{}, errors.New("matroska FLAC frame format disagrees with STREAMINFO")
+		return codecpcm.Block{}, errors.New("matroska FLAC frame format disagrees with STREAMINFO")
 	}
 	copy(d.planes[:], frame.Channels)
-	return Block{Int32: d.planes[:d.info.Channels]}, nil
+	return codecpcm.Block{Int32: d.planes[:d.info.Channels]}, nil
 }

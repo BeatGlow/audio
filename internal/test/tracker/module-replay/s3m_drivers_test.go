@@ -4,8 +4,8 @@ import (
 	"math"
 	"testing"
 
-	"github.com/BeatGlow/audio"
 	"github.com/BeatGlow/audio/internal/test/internal/demoqa"
+	"github.com/BeatGlow/audio/pcm"
 	"github.com/BeatGlow/audio/tracker"
 	"github.com/BeatGlow/audio/tracker/s3m"
 )
@@ -21,7 +21,7 @@ func TestS3MDriverPanUsesThePhysicalChannel(t *testing.T) {
 	m.Patterns[0] = s3m.Pattern{}
 	m.Patterns[0][0][0] = s3m.Cell{HasNote: true, Note: 0x40, Instrument: 1}
 	m.Samples[0].Flags = 1
-	m.Samples[0].PCM = audio.Buffer[float64]{{.25, -.25}}
+	m.Samples[0].PCM = pcm.Buffer[float64]{{.25, -.25}}
 	m.Samples[0].LoopStart, m.Samples[0].LoopEnd = 0, 2
 
 	for _, tc := range []struct {
@@ -43,7 +43,7 @@ func TestS3MDriverPanUsesThePhysicalChannel(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			pcm := audio.Buffer[float64]{make([]float64, 4800), make([]float64, 4800)}
+			pcm := pcm.Buffer[float64]{make([]float64, 4800), make([]float64, 4800)}
 			if n, err := player.ReadFrames(pcm); err != nil || n != 4800 {
 				t.Fatalf("ReadFrames returned %d, %v", n, err)
 			}
@@ -78,7 +78,7 @@ func TestS3MFinetuneAppliesToTheNextNote(t *testing.T) {
 	for i := range wave {
 		wave[i] = .5 * math.Sin(2*math.Pi*float64(i)/32)
 	}
-	m.Samples[0].PCM = audio.Buffer[float64]{wave}
+	m.Samples[0].PCM = pcm.Buffer[float64]{wave}
 	m.Samples[0].Flags = 1
 	m.Samples[0].LoopStart, m.Samples[0].LoopEnd = 0, int64(len(wave))
 	r, config, err := s3m.NewReplayWithClock[float64](m, s3m.GravisClock)
@@ -91,7 +91,7 @@ func TestS3MFinetuneAppliesToTheNextNote(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	pcm := audio.Buffer[float64]{make([]float64, 3*row), make([]float64, 3*row)}
+	pcm := pcm.Buffer[float64]{make([]float64, 3*row), make([]float64, 3*row)}
 	if n, err := player.ReadFrames(pcm); err != nil || n != 3*row {
 		t.Fatalf("ReadFrames returned %d, %v", n, err)
 	}

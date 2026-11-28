@@ -14,9 +14,9 @@ import (
 	"time"
 	"unsafe"
 
-	"github.com/ebitengine/purego"
+	"github.com/BeatGlow/audio/pcm"
 
-	"github.com/BeatGlow/audio"
+	"github.com/ebitengine/purego"
 )
 
 const (
@@ -112,10 +112,10 @@ type alsaPlaybackPCM struct {
 	handle uintptr
 }
 
-func openPlaybackPCM(ctx context.Context, config PlaybackConfig, encoding audio.PCMEncoding) (_ playbackPCM, _ audio.PCMFormat, _ int, err error) {
+func openPlaybackPCM(ctx context.Context, config PlaybackConfig, encoding pcm.Encoding) (_ playbackPCM, _ pcm.Format, _ int, err error) {
 	api, err := loadPlaybackAPI()
 	if err != nil {
-		return nil, audio.PCMFormat{}, 0, err
+		return nil, pcm.Format{}, 0, err
 	}
 
 	// Keep FFI output variables alive and stationary until configuration returns.
@@ -126,28 +126,28 @@ func openPlaybackPCM(ctx context.Context, config PlaybackConfig, encoding audio.
 
 	code := api.open(&handle, config.Device, pcmPlayback, pcmNonblock)
 	if code < 0 {
-		return nil, audio.PCMFormat{}, 0, fmt.Errorf("open ALSA playback PCM %q: %w", config.Device, syscall.Errno(-code))
+		return nil, pcm.Format{}, 0, fmt.Errorf("open ALSA playback PCM %q: %w", config.Device, syscall.Errno(-code))
 	}
-	pcm := &alsaPlaybackPCM{api: api, handle: handle}
+	device := &alsaPlaybackPCM{api: api, handle: handle}
 	defer func() {
 		if err != nil {
-			err = errors.Join(err, pcm.close())
+			err = errors.Join(err, device.close())
 		}
 	}()
 
 	sample := formatInt16
-	if encoding.Kind == audio.FloatPCM {
+	if encoding.Kind == pcm.FloatPCM {
 		sample = formatFloat32
 	}
-	rate, period, err := pcm.configure(ctx, config, sample)
+	rate, period, err := device.configure(ctx, config, sample)
 	if err != nil {
-		return nil, audio.PCMFormat{}, 0, fmt.Errorf("configure ALSA playback PCM %q: %w", config.Device, err)
+		return nil, pcm.Format{}, 0, fmt.Errorf("configure ALSA playback PCM %q: %w", config.Device, err)
 	}
-	layout, err := pcm.channelLayout(config.Channels)
+	layout, err := device.channelLayout(config.Channels)
 	if err != nil {
-		return nil, audio.PCMFormat{}, 0, fmt.Errorf("read ALSA playback PCM %q channel map: %w", config.Device, err)
+		return nil, pcm.Format{}, 0, fmt.Errorf("read ALSA playback PCM %q channel map: %w", config.Device, err)
 	}
-	return pcm, audio.PCMFormat{RateHz: rate, Layout: layout, Encoding: encoding}, period, nil
+	return device, pcm.Format{RateHz: rate, Layout: layout, Encoding: encoding}, period, nil
 }
 
 func (p *alsaPlaybackPCM) configure(ctx context.Context, config PlaybackConfig, sample sampleFormat) (int, int, error) {
@@ -216,14 +216,14 @@ func (p *alsaPlaybackPCM) configure(ctx context.Context, config PlaybackConfig, 
 	return int(rate), int(period), nil
 }
 
-func (p *alsaPlaybackPCM) channelLayout(channels int) (audio.ChannelLayout, error) {
+func (p *alsaPlaybackPCM) channelLayout(channels int) (pcm.ChannelLayout, error) {
 	mapping := p.api.getChmap(p.handle)
 	if mapping == nil {
 		switch channels {
 		case 1:
-			return audio.ChannelLayout{audio.Mono}, nil
+			return pcm.ChannelLayout{pcm.Mono}, nil
 		case 2:
-			return audio.ChannelLayout{audio.FrontLeft, audio.FrontRight}, nil
+			return pcm.ChannelLayout{pcm.FrontLeft, pcm.FrontRight}, nil
 		default:
 			return nil, fmt.Errorf("PCM provided no channel map for %d channels", channels)
 		}
@@ -231,22 +231,22 @@ func (p *alsaPlaybackPCM) channelLayout(channels int) (audio.ChannelLayout, erro
 	defer p.api.free(unsafe.Pointer(mapping))
 
 	// snd_pcm_chmap_t contains a count followed by that many position values.
-	positions := [...]audio.Channel{
-		2:  audio.Mono,
-		3:  audio.FrontLeft,
-		4:  audio.FrontRight,
-		5:  audio.BackLeft,
-		6:  audio.BackRight,
-		7:  audio.FrontCenter,
-		8:  audio.LFE,
-		9:  audio.SideLeft,
-		10: audio.SideRight,
-		11: audio.BackCenter,
+	positions := [...]pcm.Channel{
+		2:  pcm.Mono,
+		3:  pcm.FrontLeft,
+		4:  pcm.FrontRight,
+		5:  pcm.BackLeft,
+		6:  pcm.BackRight,
+		7:  pcm.FrontCenter,
+		8:  pcm.LFE,
+		9:  pcm.SideLeft,
+		10: pcm.SideRight,
+		11: pcm.BackCenter,
 	}
 	if int(*mapping) != channels {
 		return nil, fmt.Errorf("unsupported channel map of %d positions for %d channels", *mapping, channels)
 	}
-	layout := make(audio.ChannelLayout, channels)
+	layout := make(pcm.ChannelLayout, channels)
 	for i, position := range unsafe.Slice(mapping, channels+1)[1:] {
 		// The driver-specific flag means the low bits are not a standard position.
 		if position&(1<<17) != 0 {

@@ -4,7 +4,7 @@ import (
 	"math"
 	"testing"
 
-	"github.com/BeatGlow/audio"
+	"github.com/BeatGlow/audio/pcm"
 )
 
 func TestRenaissanceGUSStopsAfterTheTwoInterpolatedTailFrames(t *testing.T) {
@@ -26,7 +26,7 @@ func TestRenaissanceGUSStopsAfterTheTwoInterpolatedTailFrames(t *testing.T) {
 				for i := range samples {
 					samples[i] = float64(int(value)-128) / 128
 				}
-				module.Samples = append(module.Samples, Sample{Bits: 8, Volume: 60, PCM: audio.Buffer[float64]{samples}})
+				module.Samples = append(module.Samples, Sample{Bits: 8, Volume: 60, PCM: pcm.Buffer[float64]{samples}})
 			}
 			bus := newGUSBus(module)
 			state := channelState{sample: 1, volume: 60}

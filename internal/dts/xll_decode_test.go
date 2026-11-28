@@ -9,7 +9,7 @@ import (
 	"testing"
 
 	"github.com/BeatGlow/audio/internal/dts"
-	"github.com/BeatGlow/audio/internal/pcmformat"
+	"github.com/BeatGlow/audio/pcm"
 )
 
 func TestDTSXLLReconstructsPublicDomainPCMExactly(t *testing.T) {
@@ -30,15 +30,15 @@ func TestDTSXLLReconstructsPublicDomainPCMExactly(t *testing.T) {
 			t.Fatal(err)
 		}
 		format := decoder.PCMFormat()
-		pcm, err := decoder.Decode(encoded[:size])
+		block, err := decoder.Decode(encoded[:size])
 		if err != nil {
 			t.Fatal(err)
 		}
-		if format.RateHz != 48000 || format.Encoding != (pcmformat.Encoding{Kind: pcmformat.SignedPCM, Bits: 24}) ||
-			len(pcm.Int32) != len(references) || pcm.Frames() != 1024 {
-			t.Fatalf("decoded %+v, %d channels of %d samples", format, len(pcm.Int32), pcm.Frames())
+		if format.RateHz != 48000 || format.Encoding != (pcm.Encoding{Kind: pcm.SignedPCM, Bits: 24}) ||
+			len(block.Int32) != len(references) || block.Frames() != 1024 {
+			t.Fatalf("decoded %+v, %d channels of %d samples", format, len(block.Int32), block.Frames())
 		}
-		for ch, plane := range pcm.Int32 {
+		for ch, plane := range block.Int32 {
 			for i, got := range plane {
 				// The public reference starts after 1024 silent lead-in
 				// samples. The remaining two frames must match every bit.
@@ -52,7 +52,7 @@ func TestDTSXLLReconstructsPublicDomainPCMExactly(t *testing.T) {
 				}
 			}
 		}
-		samples += pcm.Frames()
+		samples += block.Frames()
 		encoded = encoded[size:]
 	}
 	if samples != 3072 {
@@ -63,20 +63,20 @@ func TestDTSXLLReconstructsPublicDomainPCMExactly(t *testing.T) {
 func TestDTSXLLReconstructsCoreDependentPCMExactly(t *testing.T) {
 	for _, tc := range []struct {
 		name      string
-		layout    pcmformat.ChannelLayout
+		layout    pcm.ChannelLayout
 		frames    int
 		reference string
 	}{
 		{
 			name: "xll-71-residual", frames: 3072,
-			layout: pcmformat.ChannelLayout{pcmformat.FrontLeft, pcmformat.FrontRight, pcmformat.FrontCenter,
-				pcmformat.LFE, pcmformat.BackLeft, pcmformat.BackRight, pcmformat.SideLeft, pcmformat.SideRight},
+			layout: pcm.ChannelLayout{pcm.FrontLeft, pcm.FrontRight, pcm.FrontCenter,
+				pcm.LFE, pcm.BackLeft, pcm.BackRight, pcm.SideLeft, pcm.SideRight},
 			reference: "31d80a6b3959d891e44ac3da25a63ee133fd61c5337caa53c6ac4ee46bdd13fc",
 		},
 		{
 			name: "xll-core-scalable-18", frames: 1024,
-			layout: pcmformat.ChannelLayout{pcmformat.FrontLeft, pcmformat.FrontRight, pcmformat.FrontCenter,
-				pcmformat.LFE, pcmformat.SideLeft, pcmformat.SideRight},
+			layout: pcm.ChannelLayout{pcm.FrontLeft, pcm.FrontRight, pcm.FrontCenter,
+				pcm.LFE, pcm.SideLeft, pcm.SideRight},
 			reference: "52fdbe91f877b3f218601a347dbbd57f9bf1eab916cb5cd690c16fecf1f99bf6",
 		},
 	} {
@@ -90,8 +90,8 @@ func TestDTSXLLReconstructsCoreDependentPCMExactly(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			wantFormat := pcmformat.Format{
-				RateHz: 48000, Encoding: pcmformat.Encoding{Kind: pcmformat.SignedPCM, Bits: 24},
+			wantFormat := pcm.Format{
+				RateHz: 48000, Encoding: pcm.Encoding{Kind: pcm.SignedPCM, Bits: 24},
 				Layout: tc.layout,
 			}
 			if got := decoder.PCMFormat(); !got.Equal(wantFormat) {

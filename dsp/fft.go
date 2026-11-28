@@ -4,12 +4,10 @@ package dsp
 import (
 	"fmt"
 	"math"
-
-	"github.com/BeatGlow/audio"
 )
 
 // Stereo holds one normalized floating-point PCM frame in left, right order.
-type Stereo = audio.Stereo
+type Stereo [2]float32
 
 // FFT computes a one-sided amplitude spectrum for each channel of stereo PCM.
 // It owns reusable work buffers. Use one FFT per concurrent caller.

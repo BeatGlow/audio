@@ -5,7 +5,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/BeatGlow/audio"
+	"github.com/BeatGlow/audio/pcm"
 	"github.com/BeatGlow/audio/synth"
 )
 
@@ -23,16 +23,16 @@ func TestAuthoredRepeatResetFailureReturnsAlreadyRenderedPCM(t *testing.T) {
 		}
 		return Volume{Gain: .5}.NewEffect()
 	})
-	format := audio.PCMFormat{
-		RateHz: 8, Layout: audio.ChannelLayout{audio.Mono},
-		Encoding: audio.PCMEncoding{Kind: audio.FloatPCM, Bits: 64},
+	format := pcm.Format{
+		RateHz: 8, Layout: pcm.ChannelLayout{pcm.Mono},
+		Encoding: pcm.Encoding{Kind: pcm.FloatPCM, Bits: 64},
 	}
 	song, err := NewSong[float64](1, Timing{BPM: 120, RowsPerBeat: 2, TicksPerRow: 1})
 	if err != nil {
 		t.Fatal(err)
 	}
 	clip, err := synth.NewPCMInstrument[float64](synth.PCMInstrumentConfig[float64]{
-		Samples: audio.Buffer[float64]{{1}}, Format: format, RootHz: 440,
+		Samples: pcm.Buffer[float64]{{1}}, Format: format, RootHz: 440,
 		Loop: &synth.SampleLoop{StartFrame: 0, EndFrame: 1},
 	})
 	if err != nil {
@@ -64,7 +64,7 @@ func TestAuthoredRepeatResetFailureReturnsAlreadyRenderedPCM(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	buffer := audio.Buffer[float64]{{-1, -1, -1, -1}}
+	buffer := pcm.Buffer[float64]{{-1, -1, -1, -1}}
 	n, err := player.ReadFrames(buffer)
 	if n != 2 || !errors.Is(err, failure) || !slices.Equal(buffer[0], []float64{.5, .5, -1, -1}) {
 		t.Fatalf("repeat reset returned %d frames with %v and PCM %v", n, err, buffer[0])

@@ -8,6 +8,7 @@ import (
 	"math"
 
 	"github.com/BeatGlow/audio"
+	"github.com/BeatGlow/audio/pcm"
 	"github.com/BeatGlow/audio/synth"
 	"github.com/BeatGlow/audio/tracker"
 	"github.com/BeatGlow/audio/tracker/internal/module"
@@ -33,7 +34,7 @@ type Sample struct {
 	Length, LoopStart, LoopLength int64
 	Volume, Type, Pan, Reserved   uint8
 	FineTune, RelativeNote        int8
-	PCM                           audio.Buffer[float64]
+	PCM                           pcm.Buffer[float64]
 }
 
 // EnvelopePoint is a native tick and level.

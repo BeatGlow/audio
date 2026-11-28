@@ -14,15 +14,15 @@ type busInstrument[T audio.Sample] struct {
 	driver Driver
 }
 
-func (i busInstrument[T]) NewVoice(format audio.PCMFormat) (synth.Voice[T], error) {
-	if err := audio.ValidatePCMFormat[T](format); err != nil {
+func (i busInstrument[T]) NewVoice(format pcm.Format) (synth.Voice[T], error) {
+	if err := pcm.ValidateFormat[T](format); err != nil {
 		return nil, err
 	}
 	if len(format.Layout) != 1 && len(format.Layout) != 2 {
-		return nil, fmt.Errorf("%w: STM requires mono or stereo output", audio.ErrPCMFormat)
+		return nil, fmt.Errorf("%w: STM requires mono or stereo output", pcm.ErrFormat)
 	}
 	input := format.Clone()
-	input.Encoding = audio.PCMEncoding{Kind: audio.FloatPCM, Bits: 64}
+	input.Encoding = pcm.Encoding{Kind: pcm.FloatPCM, Bits: 64}
 	mixer := &monoMixer{format: input, voices: i.voices, driver: i.driver}
 	output, err := pcm.ConvertSource[T](mixer, format.Encoding)
 	if err != nil {
@@ -32,7 +32,7 @@ func (i busInstrument[T]) NewVoice(format audio.PCMFormat) (synth.Voice[T], erro
 }
 
 type monoVoice[T audio.Sample] struct {
-	audio.Source[T]
+	pcm.Source[T]
 	mixer *monoMixer
 }
 
@@ -51,17 +51,17 @@ func (v *monoVoice[T]) Schedule(event synth.VoiceEvent) error {
 }
 
 type monoMixer struct {
-	format audio.PCMFormat
+	format pcm.Format
 	voices *[channels]channel
 	active bool
 	driver Driver
 }
 
-func (m *monoMixer) PCMFormat() audio.PCMFormat { return m.format.Clone() }
+func (m *monoMixer) PCMFormat() pcm.Format { return m.format.Clone() }
 
-func (m *monoMixer) ReadFrames(dst audio.Buffer[float64]) (int, error) {
+func (m *monoMixer) ReadFrames(dst pcm.Buffer[float64]) (int, error) {
 	if dst.Channels() != len(m.format.Layout) {
-		return 0, audio.ErrPCMFormat
+		return 0, pcm.ErrFormat
 	}
 	for i := range dst.Samples() {
 		value := 0.0

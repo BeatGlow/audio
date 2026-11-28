@@ -3,7 +3,7 @@ package demoplay
 import (
 	"math"
 
-	"github.com/BeatGlow/audio"
+	"github.com/BeatGlow/audio/pcm"
 	"github.com/BeatGlow/audio/synth"
 )
 
@@ -49,10 +49,10 @@ func kickInstrument(sound kickSound, volume synth.Envelope) (*synth.PCMInstrumen
 		samples[i] = int16(math.Round(32767 * attack * tail * (body + click)))
 	}
 	return synth.NewPCMInstrument[float32](synth.PCMInstrumentConfig[int16]{
-		Samples: audio.Buffer[int16]{samples}, RootHz: sound.bodyHz, Envelope: volume,
-		Format: audio.PCMFormat{
-			RateHz: kickRate, Layout: audio.ChannelLayout{audio.Mono},
-			Encoding: audio.PCMEncoding{Kind: audio.SignedPCM, Bits: 16},
+		Samples: pcm.Buffer[int16]{samples}, RootHz: sound.bodyHz, Envelope: volume,
+		Format: pcm.Format{
+			RateHz: kickRate, Layout: pcm.ChannelLayout{pcm.Mono},
+			Encoding: pcm.Encoding{Kind: pcm.SignedPCM, Bits: 16},
 		},
 	})
 }

@@ -8,8 +8,8 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/BeatGlow/audio"
 	"github.com/BeatGlow/audio/codec"
+	"github.com/BeatGlow/audio/pcm"
 )
 
 func TestOpenRendersTrackerModulesAtTheRequestedRate(t *testing.T) {
@@ -37,8 +37,8 @@ func TestOpenRendersTrackerModulesAtTheRequestedRate(t *testing.T) {
 				}
 				t.Cleanup(func() { _ = d.Close() })
 				format := d.PCMFormat()
-				if format.RateHz != rate || !slices.Equal(format.Layout, audio.ChannelLayout{audio.FrontLeft, audio.FrontRight}) ||
-					format.Encoding != (audio.PCMEncoding{Kind: audio.SignedPCM, Bits: 16}) {
+				if format.RateHz != rate || !slices.Equal(format.Layout, pcm.ChannelLayout{pcm.FrontLeft, pcm.FrontRight}) ||
+					format.Encoding != (pcm.Encoding{Kind: pcm.SignedPCM, Bits: 16}) {
 					t.Fatalf("unexpected PCM format at %d Hz: %+v", rate, format)
 				}
 				if d.Metadata().Title() == "" {

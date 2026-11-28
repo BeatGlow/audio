@@ -28,8 +28,8 @@ func TestAACLC51MP4KeepsEachSpeakerInItsOwnPlane(t *testing.T) {
 	defer func() { _ = decoder.Close() }()
 	want := pcm.Format{
 		RateHz:   48000,
-		Layout:   audio.ChannelLayout{audio.FrontLeft, audio.FrontRight, audio.FrontCenter, audio.LFE, audio.BackLeft, audio.BackRight},
-		Encoding: audio.PCMEncoding{Kind: audio.FloatPCM, Bits: 32},
+		Layout:   pcm.ChannelLayout{pcm.FrontLeft, pcm.FrontRight, pcm.FrontCenter, pcm.LFE, pcm.BackLeft, pcm.BackRight},
+		Encoding: pcm.Encoding{Kind: pcm.FloatPCM, Bits: 32},
 	}
 	if got := decoder.PCMFormat(); !got.Equal(want) {
 		t.Fatalf("decoded PCM format = %+v, want %+v", got, want)

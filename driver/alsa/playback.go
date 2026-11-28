@@ -12,7 +12,7 @@ import (
 	"sync"
 	"unsafe"
 
-	"github.com/BeatGlow/audio"
+	"github.com/BeatGlow/audio/pcm"
 )
 
 // ErrPlaybackUnsupported indicates that ALSA playback is unavailable on this platform.
@@ -46,15 +46,15 @@ type Playback[T PlaybackSample] struct {
 	ctx    context.Context
 	cancel context.CancelFunc
 	pcm    playbackPCM
-	format audio.PCMFormat
+	format pcm.Format
 	period int
 	packed []T
 }
 
 var (
-	_ audio.Sink[int16]   = (*Playback[int16])(nil)
-	_ audio.Sink[float32] = (*Playback[float32])(nil)
-	_ audio.BlockSizeHint = (*Playback[int16])(nil)
+	_ pcm.Sink[int16]   = (*Playback[int16])(nil)
+	_ pcm.Sink[float32] = (*Playback[float32])(nil)
+	_ pcm.BlockSizeHint = (*Playback[int16])(nil)
 )
 
 // OpenPlayback opens a nonblocking ALSA playback PCM. The context governs both
@@ -83,9 +83,9 @@ func OpenPlayback[T PlaybackSample](ctx context.Context, config PlaybackConfig) 
 		config.PeriodFrames = max(1, config.RateHz/100)
 	}
 
-	encoding := audio.PCMEncoding{Kind: audio.SignedPCM, Bits: 16}
+	encoding := pcm.Encoding{Kind: pcm.SignedPCM, Bits: 16}
 	if reflect.TypeFor[T]().Kind() == reflect.Float32 {
-		encoding = audio.PCMEncoding{Kind: audio.FloatPCM, Bits: 32}
+		encoding = pcm.Encoding{Kind: pcm.FloatPCM, Bits: 32}
 	}
 	pcm, format, period, err := openPlaybackPCM(ctx, config, encoding)
 	if err != nil {
@@ -97,7 +97,7 @@ func OpenPlayback[T PlaybackSample](ctx context.Context, config PlaybackConfig) 
 	return newPlayback[T](ctx, pcm, format, period), nil
 }
 
-func newPlayback[T PlaybackSample](ctx context.Context, pcm playbackPCM, format audio.PCMFormat, period int) *Playback[T] {
+func newPlayback[T PlaybackSample](ctx context.Context, pcm playbackPCM, format pcm.Format, period int) *Playback[T] {
 	ctx, cancel := context.WithCancel(ctx)
 	return &Playback[T]{
 		ctx:    ctx,
@@ -110,7 +110,7 @@ func newPlayback[T PlaybackSample](ctx context.Context, pcm playbackPCM, format 
 }
 
 // PCMFormat returns the rate, channel order, and encoding selected for playback.
-func (p *Playback[T]) PCMFormat() audio.PCMFormat {
+func (p *Playback[T]) PCMFormat() pcm.Format {
 	return p.format.Clone()
 }
 
@@ -121,7 +121,7 @@ func (p *Playback[T]) PreferredBlockFrames() int {
 
 // WriteFrames writes complete frames from equal-length channel slices. On
 // cancellation or device failure it returns the number accepted before the error.
-func (p *Playback[T]) WriteFrames(src audio.Buffer[T]) (int, error) {
+func (p *Playback[T]) WriteFrames(src pcm.Buffer[T]) (int, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if p.pcm == nil {

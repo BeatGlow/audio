@@ -4,6 +4,7 @@ import (
 	"fmt"
 
 	"github.com/BeatGlow/audio"
+	"github.com/BeatGlow/audio/dsp"
 )
 
 func ExampleStreamBatch() {
@@ -33,7 +34,7 @@ func ExampleStreamBatch() {
 	n := waveform.ReadLatest(peaks[:])
 	fmt.Println("Web waveform:", peaks[:n])
 
-	screen := make([]audio.Stereo, 2*framesPerBatch)
+	screen := make([]dsp.Stereo, 2*framesPerBatch)
 	_, ready := history.SnapshotConsecutive(screen)
 	fmt.Println("Consecutive screen samples after the gap:", ready)
 

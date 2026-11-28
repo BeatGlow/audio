@@ -29,13 +29,13 @@ func TestPCMAdaptersConnectADecoderToADifferentSinkFormat(t *testing.T) {
 	t.Cleanup(func() { _ = decoder.Close() })
 
 	var output bytes.Buffer
-	format := streamFormat(outputRate, audio.ChannelLayout{audio.FrontLeft, audio.FrontRight}, audio.SignedPCM, 24)
+	format := streamFormat(outputRate, pcm.ChannelLayout{pcm.FrontLeft, pcm.FrontRight}, pcm.SignedPCM, 24)
 	sink, err := pcm.NewRawSink[int32](&output, format, binary.LittleEndian)
 	if err != nil {
 		t.Fatal(err)
 	}
 	target := sink.PCMFormat()
-	source, err := pcm.SourceFromDecoder[float32](decoder, audio.PCMEncoding{Kind: audio.FloatPCM, Bits: 32})
+	source, err := pcm.SourceFromDecoder[float32](decoder, pcm.Encoding{Kind: pcm.FloatPCM, Bits: 32})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -66,7 +66,7 @@ func TestPCMAdaptersConnectADecoderToADifferentSinkFormat(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	pcmFrames := audio.Buffer[int32]{make(audio.Samples[int32], outputFrames), make(audio.Samples[int32], outputFrames)}
+	pcmFrames := pcm.Buffer[int32]{make(audio.Samples[int32], outputFrames), make(audio.Samples[int32], outputFrames)}
 	if n, err := reader.ReadFrames(pcmFrames); n != outputFrames || err != nil {
 		t.Fatalf("read %d frames from sink output: %v", n, err)
 	}
@@ -80,8 +80,8 @@ func TestPCMAdaptersConnectADecoderToADifferentSinkFormat(t *testing.T) {
 
 func TestPCMAdaptersReuseBuffersDuringStreaming(t *testing.T) {
 	const frames = 256
-	mono := streamFormat(48000, audio.ChannelLayout{audio.Mono}, audio.FloatPCM, 32)
-	target := streamFormat(44117, audio.ChannelLayout{audio.FrontLeft, audio.FrontRight}, audio.SignedPCM, 16)
+	mono := streamFormat(48000, pcm.ChannelLayout{pcm.Mono}, pcm.FloatPCM, 32)
+	target := streamFormat(44117, pcm.ChannelLayout{pcm.FrontLeft, pcm.FrontRight}, pcm.SignedPCM, 16)
 	tone, err := synth.NewTone[float32](mono, 1000, 0.5)
 	if err != nil {
 		t.Fatal(err)
@@ -102,7 +102,7 @@ func TestPCMAdaptersReuseBuffersDuringStreaming(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	block := audio.Buffer[int16]{make(audio.Samples[int16], frames), make(audio.Samples[int16], frames)}
+	block := pcm.Buffer[int16]{make(audio.Samples[int16], frames), make(audio.Samples[int16], frames)}
 	allocations := testing.AllocsPerRun(50, func() {
 		if n, err := source.ReadFrames(block); n != frames || err != nil {
 			t.Fatalf("adapter read %d frames: %v", n, err)

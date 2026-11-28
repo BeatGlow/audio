@@ -6,13 +6,11 @@ import (
 	"fmt"
 	"io"
 	"math"
-
-	"github.com/BeatGlow/audio"
 )
 
-type rawSink[T audio.Sample] struct {
+type rawSink[T Sample] struct {
 	writer io.Writer
-	format audio.PCMFormat
+	format Format
 	order  binary.ByteOrder
 	width  int
 	little bool
@@ -22,7 +20,7 @@ type rawSink[T audio.Sample] struct {
 
 // NewRawSink writes interleaved PCM in the requested byte order. Integer
 // samples occupy 8, 16, 24, or 32 bits. The caller owns the writer.
-func NewRawSink[T audio.Sample](w io.Writer, format audio.PCMFormat, order binary.ByteOrder) (audio.Sink[T], error) {
+func NewRawSink[T Sample](w io.Writer, format Format, order binary.ByteOrder) (Sink[T], error) {
 	if w == nil || order == nil {
 		return nil, errors.New("raw PCM requires a writer and byte order")
 	}
@@ -33,11 +31,11 @@ func NewRawSink[T audio.Sample](w io.Writer, format audio.PCMFormat, order binar
 	return &rawSink[T]{writer: w, format: format.Clone(), order: order, width: width, little: order.Uint16([]byte{1, 0}) == 1, stride: stride}, nil
 }
 
-func (s *rawSink[T]) PCMFormat() audio.PCMFormat { return s.format.Clone() }
+func (s *rawSink[T]) PCMFormat() Format { return s.format.Clone() }
 
-func (s *rawSink[T]) WriteFrames(src audio.Buffer[T]) (int, error) {
+func (s *rawSink[T]) WriteFrames(src Buffer[T]) (int, error) {
 	if src.Channels() != len(s.format.Layout) {
-		return 0, fmt.Errorf("%w: raw PCM buffer has wrong channel count", audio.ErrPCMFormat)
+		return 0, fmt.Errorf("%w: raw PCM buffer has wrong channel count", ErrFormat)
 	}
 	frames := min(src.Samples(), max(1, (32<<10)/s.stride))
 	if frames == 0 {
@@ -66,7 +64,7 @@ func (s *rawSink[T]) WriteFrames(src audio.Buffer[T]) (int, error) {
 
 func (s *rawSink[T]) encode(dst []byte, sample T) {
 	encoding := s.format.Encoding
-	if encoding.Kind == audio.FloatPCM {
+	if encoding.Kind == FloatPCM {
 		if len(dst) == 4 {
 			s.order.PutUint32(dst, math.Float32bits(float32(sample)))
 		} else {

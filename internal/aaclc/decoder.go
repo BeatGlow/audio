@@ -7,7 +7,7 @@ import (
 	"math"
 
 	"github.com/BeatGlow/audio/internal/codecpcm"
-	"github.com/BeatGlow/audio/internal/pcmformat"
+	"github.com/BeatGlow/audio/pcm"
 )
 
 // Syntactic element types (ISO 14496-3 Table 4.85).
@@ -83,14 +83,14 @@ func NewDecoder(rate int) (*Decoder, error) {
 }
 
 // PCMFormat returns the native float PCM format.
-func (d *Decoder) PCMFormat() pcmformat.Format {
-	return pcmformat.Format{
+func (d *Decoder) PCMFormat() pcm.Format {
+	return pcm.Format{
 		RateHz: d.rate,
-		Layout: pcmformat.ChannelLayout{
-			pcmformat.FrontLeft, pcmformat.FrontRight, pcmformat.FrontCenter, pcmformat.LFE,
-			pcmformat.BackLeft, pcmformat.BackRight,
+		Layout: pcm.ChannelLayout{
+			pcm.FrontLeft, pcm.FrontRight, pcm.FrontCenter, pcm.LFE,
+			pcm.BackLeft, pcm.BackRight,
 		},
-		Encoding: pcmformat.Encoding{Kind: pcmformat.FloatPCM, Bits: 32},
+		Encoding: pcm.Encoding{Kind: pcm.FloatPCM, Bits: 32},
 	}
 }
 

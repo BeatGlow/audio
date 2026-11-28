@@ -11,9 +11,9 @@ import (
 	"os"
 	"os/signal"
 
-	"github.com/BeatGlow/audio"
 	"github.com/BeatGlow/audio/internal/test/internal/authorplay"
 	"github.com/BeatGlow/audio/internal/test/internal/demoplay"
+	"github.com/BeatGlow/audio/pcm"
 	"github.com/BeatGlow/audio/tracker"
 	"github.com/BeatGlow/audio/tracker/it"
 	"github.com/BeatGlow/audio/tracker/mod"
@@ -29,7 +29,7 @@ type excerpt struct {
 	seconds                              int
 	gain                                 float64
 	markers                              []marker
-	open                                 func(audio.PCMFormat, []byte, float64, []marker, io.Writer) (*tracker.Player[float32], error)
+	open                                 func(pcm.Format, []byte, float64, []marker, io.Writer) (*tracker.Player[float32], error)
 }
 
 type marker struct {
@@ -62,7 +62,7 @@ func main() {
 	flag.Parse()
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
-	if err := demoplay.Run(ctx, *wav, func(format audio.PCMFormat) (audio.Source[float32], int, error) {
+	if err := demoplay.Run(ctx, *wav, func(format pcm.Format) (pcm.Source[float32], int, error) {
 		return arrange(ctx, format, *profile, *nativeOnly, *sample, *root, os.Stdout)
 	}); err != nil {
 		fmt.Fprintln(os.Stderr, err)
@@ -71,8 +71,8 @@ func main() {
 	}
 }
 
-func arrange(ctx context.Context, format audio.PCMFormat, selected string, nativeOnly bool, sample string, root float64, trace io.Writer) (audio.Source[float32], int, error) {
-	var sources []audio.Source[float32]
+func arrange(ctx context.Context, format pcm.Format, selected string, nativeOnly bool, sample string, root float64, trace io.Writer) (pcm.Source[float32], int, error) {
+	var sources []pcm.Source[float32]
 	frames := 0
 	for _, entry := range playlist {
 		if selected != "" && selected != entry.format {
@@ -110,8 +110,8 @@ func arrange(ctx context.Context, format audio.PCMFormat, selected string, nativ
 	return demoplay.Join(format, sources...), frames, nil
 }
 
-func opener[M any, R tracker.Replay](load func(io.Reader) (*M, error), newReplay func(*M) (R, tracker.ReplayConfig[float32], error)) func(audio.PCMFormat, []byte, float64, []marker, io.Writer) (*tracker.Player[float32], error) {
-	return func(format audio.PCMFormat, data []byte, gain float64, markers []marker, trace io.Writer) (*tracker.Player[float32], error) {
+func opener[M any, R tracker.Replay](load func(io.Reader) (*M, error), newReplay func(*M) (R, tracker.ReplayConfig[float32], error)) func(pcm.Format, []byte, float64, []marker, io.Writer) (*tracker.Player[float32], error) {
+	return func(format pcm.Format, data []byte, gain float64, markers []marker, trace io.Writer) (*tracker.Player[float32], error) {
 		module, err := load(bytes.NewReader(data))
 		if err != nil {
 			return nil, err

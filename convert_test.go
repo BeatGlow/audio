@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/BeatGlow/audio"
+	"github.com/BeatGlow/audio/pcm"
 )
 
 func TestConvertPCMToInt16(t *testing.T) {
@@ -50,7 +51,7 @@ func TestConvertFloatPCMToInt16RoundsAndSaturates(t *testing.T) {
 }
 
 func TestConvertFloatPreservesEachChannel(t *testing.T) {
-	channels := audio.Buffer[int16]{{-32768, 0}, {16384}}
+	channels := pcm.Buffer[int16]{{-32768, 0}, {16384}}
 	want := [][]float64{{-1, 0}, {0.5}}
 	got := channels.ToFloat(nil)
 	if !slices.EqualFunc(got, want, slices.Equal[[]float64]) {

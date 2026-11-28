@@ -8,7 +8,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/BeatGlow/audio"
+	"github.com/BeatGlow/audio/pcm"
 	"github.com/BeatGlow/audio/synth"
 	"github.com/BeatGlow/audio/tracker"
 )
@@ -141,7 +141,7 @@ func TestAuthoredEffectResetReportsTheSlotAndRecovers(t *testing.T) {
 	if err := player.Restart(); !errors.Is(err, errFactory) || !strings.Contains(err.Error(), "effect 1") {
 		t.Fatalf("restart returned %v", err)
 	}
-	if n, err := player.ReadFrames(audio.Buffer[float64]{make([]float64, 2)}); n != 0 || !errors.Is(err, errFactory) {
+	if n, err := player.ReadFrames(pcm.Buffer[float64]{make([]float64, 2)}); n != 0 || !errors.Is(err, errFactory) {
 		t.Fatalf("failed reset exposed partial state: %d, %v", n, err)
 	}
 	fail.Store(false)
@@ -156,7 +156,7 @@ func TestAuthoredEffectResetReportsTheSlotAndRecovers(t *testing.T) {
 func TestAuthoredBuiltInsDelaySlideAndRetriggerAtTheirTicks(t *testing.T) {
 	format := trackerFormat(8)
 	clip, err := synth.NewPCMInstrument[float64](synth.PCMInstrumentConfig[float64]{
-		Samples: audio.Buffer[float64]{{0, .125, .25, .375, .5, .625, .75, .875, 1}},
+		Samples: pcm.Buffer[float64]{{0, .125, .25, .375, .5, .625, .75, .875, 1}},
 		Format:  format, RootHz: 440,
 	})
 	edit(t, err)
@@ -192,7 +192,7 @@ func TestAuthoredPreviewAndSilentGainKeepTheirMeaning(t *testing.T) {
 	edit(t, preview.Schedule(synth.TriggerAt(0, synth.Pitch{Kind: synth.PitchHz, Value: 440}, .5, 0)))
 	edit(t, preview.Schedule(synth.ReleaseAt(1)))
 	clip := make([]float64, 2)
-	if n, err := preview.ReadFrames(audio.Buffer[float64]{clip}); n != 2 || err != nil || !slices.Equal(clip, []float64{.5, 0}) {
+	if n, err := preview.ReadFrames(pcm.Buffer[float64]{clip}); n != 2 || err != nil || !slices.Equal(clip, []float64{.5, 0}) {
 		t.Fatalf("preview read %d with %v and PCM %v", n, err, clip)
 	}
 	gain := 0.0
@@ -278,7 +278,7 @@ func edit(t *testing.T, err error) {
 func checkRow(t *testing.T, player *tracker.Player[float64], want float64, end bool) {
 	t.Helper()
 	block := make([]float64, 2)
-	n, err := player.ReadFrames(audio.Buffer[float64]{block})
+	n, err := player.ReadFrames(pcm.Buffer[float64]{block})
 	if n != 2 || end != errors.Is(err, io.EOF) || (!end && err != nil) || !slices.Equal(block, []float64{want, want}) {
 		t.Fatalf("row read %d with %v and PCM %v; want %g, EOF %t", n, err, block, want, end)
 	}

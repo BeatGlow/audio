@@ -5,7 +5,7 @@ import (
 	"slices"
 
 	"github.com/BeatGlow/audio/internal/codecpcm"
-	"github.com/BeatGlow/audio/internal/pcmformat"
+	"github.com/BeatGlow/audio/pcm"
 )
 
 const (
@@ -57,17 +57,17 @@ type coreChannelCoding struct {
 }
 
 // Table 5-4 lists the primary channels in coded order.
-var corePrimaryOrder = [...][maxCorePrimary]pcmformat.Channel{
-	{pcmformat.Mono},
+var corePrimaryOrder = [...][maxCorePrimary]pcm.Channel{
+	{pcm.Mono},
 	{"A", "B"},
-	{pcmformat.FrontLeft, pcmformat.FrontRight},
+	{pcm.FrontLeft, pcm.FrontRight},
 	{}, // Sum/difference requires an additional reconstruction step.
-	{pcmformat.FrontLeft, pcmformat.FrontRight},
-	{pcmformat.FrontCenter, pcmformat.FrontLeft, pcmformat.FrontRight},
-	{pcmformat.FrontLeft, pcmformat.FrontRight, pcmformat.BackCenter},
-	{pcmformat.FrontCenter, pcmformat.FrontLeft, pcmformat.FrontRight, pcmformat.BackCenter},
-	{pcmformat.FrontLeft, pcmformat.FrontRight, pcmformat.SideLeft, pcmformat.SideRight},
-	{pcmformat.FrontCenter, pcmformat.FrontLeft, pcmformat.FrontRight, pcmformat.SideLeft, pcmformat.SideRight},
+	{pcm.FrontLeft, pcm.FrontRight},
+	{pcm.FrontCenter, pcm.FrontLeft, pcm.FrontRight},
+	{pcm.FrontLeft, pcm.FrontRight, pcm.BackCenter},
+	{pcm.FrontCenter, pcm.FrontLeft, pcm.FrontRight, pcm.BackCenter},
+	{pcm.FrontLeft, pcm.FrontRight, pcm.SideLeft, pcm.SideRight},
+	{pcm.FrontCenter, pcm.FrontLeft, pcm.FrontRight, pcm.SideLeft, pcm.SideRight},
 }
 
 // readCoreCoding reads the primary Core coding header (Tables 5-1
@@ -134,12 +134,12 @@ func readCoreCoding(f Frame) (bitReader, coreCoding, error) {
 	order := corePrimaryOrder[mode]
 	if coding.lfe {
 		want--
-		coding.lfePlane = slices.Index(f.Fmt.Layout, pcmformat.LFE)
+		coding.lfePlane = slices.Index(f.Fmt.Layout, pcm.LFE)
 		if coding.lfePlane < 0 {
 			return r, coreCoding{}, fmt.Errorf("%w: DTS Core layout omits LFE", ErrInvalid)
 		}
 		if mode == 0 {
-			order[0] = pcmformat.FrontCenter
+			order[0] = pcm.FrontCenter
 		}
 	}
 	if coding.channels != want || coding.channels > maxCorePrimary {
@@ -540,8 +540,8 @@ func (d *coreDecoder) decode(f Frame) (codecpcm.Block, error) {
 	return codecpcm.Block{Float32: planes}, nil
 }
 
-func coreOutputFormat(f Frame) pcmformat.Format {
+func coreOutputFormat(f Frame) pcm.Format {
 	format := f.Fmt
-	format.Encoding = pcmformat.Encoding{Kind: pcmformat.FloatPCM, Bits: 32}
+	format.Encoding = pcm.Encoding{Kind: pcm.FloatPCM, Bits: 32}
 	return format
 }

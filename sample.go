@@ -5,12 +5,12 @@ import (
 	"math"
 	"reflect"
 
-	"github.com/BeatGlow/audio/internal/pcmformat"
+	"github.com/BeatGlow/audio/pcm"
 )
 
 // Sample permits Go integer and floating-point types and their named forms.
 type Sample interface {
-	pcmformat.Sample
+	pcm.Sample
 }
 
 // Samples represents a mono audio buffer, or a single channel.
@@ -110,35 +110,6 @@ const intSize = 32 << (^uint(0) >> 63)
 // BitsPerSample is the number of bits required to store one sample.
 func (s Samples[T]) BitsPerSample() int {
 	return int(reflect.TypeFor[T]().Size()) * 8
-}
-
-// Buffer represents a multi channel audio buffer.
-type Buffer[T Sample] [][]T
-
-// Channels is the number of channels in the buffer.
-func (b Buffer[T]) Channels() int {
-	return len(b)
-}
-
-// Samples is the number of samples per channel.
-func (b Buffer[T]) Samples() int {
-	if len(b) == 0 {
-		return 0
-	}
-
-	min := len(b[0])
-	for _, samples := range b[1:] {
-		if l := len(samples); l < min {
-			min = l
-		}
-	}
-	return min
-}
-
-// BitsPerSample is the number of bits required to store one sample.
-func (b Buffer[T]) BitsPerSample() int {
-	var zero Samples[T]
-	return zero.BitsPerSample()
 }
 
 // minOfType returns the minimum value for the given type.
@@ -347,7 +318,7 @@ func Normalize[T Sample](samples Samples[T]) {
 // Deinterleave splits interleaved samples into a multi channel buffer.
 //
 // The provided buffer dst should be nil, or adequately sized to fit channels of samples.
-func Deinterleave[T Sample](dst Buffer[T], src Samples[T], channels int) Buffer[T] {
+func Deinterleave[T Sample](dst pcm.Buffer[T], src Samples[T], channels int) pcm.Buffer[T] {
 	// Fast path
 	if channels == 0 {
 		return nil
@@ -356,7 +327,7 @@ func Deinterleave[T Sample](dst Buffer[T], src Samples[T], channels int) Buffer[
 	samples := len(src) / channels
 
 	if dst == nil {
-		dst = make(Buffer[T], channels)
+		dst = make(pcm.Buffer[T], channels)
 		for i := range channels {
 			dst[i] = make(Samples[T], samples)
 		}
@@ -376,7 +347,7 @@ func Deinterleave[T Sample](dst Buffer[T], src Samples[T], channels int) Buffer[
 // Interleave a buffer into a single samples slice.
 //
 // The provided samples dst should be nil, or adequately sized to fit channels of samples.
-func Interleave[T Sample](dst Samples[T], src Buffer[T]) Samples[T] {
+func Interleave[T Sample](dst Samples[T], src pcm.Buffer[T]) Samples[T] {
 	if len(src) == 0 {
 		return dst
 	}

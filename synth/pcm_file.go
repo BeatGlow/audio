@@ -50,7 +50,7 @@ func LoadPCMInstrument[T audio.Sample](
 			instrument, err = nil, errors.Join(err, closeErr)
 		}
 	}()
-	src, err := pcm.SourceFromDecoder[float64](decoder, audio.PCMEncoding{Kind: audio.FloatPCM, Bits: 64})
+	src, err := pcm.SourceFromDecoder[float64](decoder, pcm.Encoding{Kind: pcm.FloatPCM, Bits: 64})
 	if err != nil {
 		return nil, err
 	}
@@ -59,8 +59,8 @@ func LoadPCMInstrument[T audio.Sample](
 		return nil, err
 	}
 
-	samples := make(audio.Buffer[float64], len(format.Layout))
-	scratch := make(audio.Buffer[float64], len(format.Layout))
+	samples := make(pcm.Buffer[float64], len(format.Layout))
+	scratch := make(pcm.Buffer[float64], len(format.Layout))
 	for i := range scratch {
 		scratch[i] = make([]float64, 4096)
 	}

@@ -8,17 +8,15 @@ import (
 	"math"
 	"reflect"
 
-	"github.com/BeatGlow/audio"
 	"github.com/BeatGlow/audio/dsp"
-	"github.com/BeatGlow/audio/internal/audiocodec"
 )
 
 const resampleBlockFrames = 256
 
-type resampleSource[T audio.Sample] struct {
-	source   audio.Source[T]
-	format   audio.PCMFormat
-	input    audio.Buffer[T]
+type resampleSource[T Sample] struct {
+	source   Source[T]
+	format   Format
+	input    Buffer[T]
 	inStart  int
 	inEnd    int
 	outStart int
@@ -30,9 +28,9 @@ type resampleSource[T audio.Sample] struct {
 	stereoOut []dsp.Stereo
 
 	resampler *dsp.PlanarResampler
-	planarIn  audio.Buffer[float64]
-	inputView audio.Buffer[float64]
-	planarOut audio.Buffer[float64]
+	planarIn  Buffer[float64]
+	inputView Buffer[float64]
+	planarOut Buffer[float64]
 	scale     float64
 	center    float64
 }
@@ -47,16 +45,16 @@ type resampleSource[T audio.Sample] struct {
 // and must read it exclusively through the adapter while resampling.
 // If a context-aware read is canceled,
 // the next read can resume with a fresh context and retain buffered PCM.
-func ResampleSource[T audio.Sample](source audio.Source[T], outputHz int) (audio.Source[T], error) {
+func ResampleSource[T Sample](source Source[T], outputHz int) (Source[T], error) {
 	if source == nil {
 		return nil, errors.New("PCM resampler requires a source")
 	}
 	format := source.PCMFormat()
-	if err := audio.ValidatePCMFormat[T](format); err != nil {
+	if err := ValidateFormat[T](format); err != nil {
 		return nil, err
 	}
 	if outputHz <= 0 {
-		return nil, fmt.Errorf("%w: invalid resampling rate %d", audio.ErrPCMFormat, outputHz)
+		return nil, fmt.Errorf("%w: invalid resampling rate %d", ErrFormat, outputHz)
 	}
 	inputHz := format.RateHz
 	if inputHz == outputHz {
@@ -66,7 +64,7 @@ func ResampleSource[T audio.Sample](source audio.Source[T], outputHz int) (audio
 	format.RateHz = outputHz
 	channels := len(format.Layout)
 	if channels > math.MaxInt/(resampleBlockFrames*8) {
-		return nil, fmt.Errorf("%w: resampling block too large", audio.ErrPCMFormat)
+		return nil, fmt.Errorf("%w: resampling block too large", ErrFormat)
 	}
 
 	// Preserve 20 kHz when the lower rate is 44.1 kHz, scaling the
@@ -74,7 +72,7 @@ func ResampleSource[T audio.Sample](source audio.Source[T], outputHz int) (audio
 	lowerRate := min(inputHz, outputHz)
 	passbandHz := lowerRate/441*200 + lowerRate%441*200/441
 	s := &resampleSource[T]{source: source, format: format}
-	if inputHz > outputHz && channels == 2 && format.Encoding.Kind == audio.FloatPCM && format.Encoding.Bits == 32 {
+	if inputHz > outputHz && channels == 2 && format.Encoding.Kind == FloatPCM && format.Encoding.Bits == 32 {
 		s.decimator, _ = dsp.NewDecimator(dsp.DecimationProfile{
 			InputHz: inputHz, OutputHz: outputHz, PassbandHz: passbandHz,
 		})
@@ -85,57 +83,57 @@ func ResampleSource[T audio.Sample](source audio.Source[T], outputHz int) (audio
 	} else {
 		resampler, err := dsp.NewPlanarResampler(inputHz, outputHz, passbandHz, channels)
 		if err != nil {
-			return nil, fmt.Errorf("%w: %v", audio.ErrPCMFormat, err)
+			return nil, fmt.Errorf("%w: %v", ErrFormat, err)
 		}
 		s.resampler = resampler
 		s.planarIn = newResampleBuffer[float64](channels)
-		s.inputView = make(audio.Buffer[float64], channels)
+		s.inputView = make(Buffer[float64], channels)
 		s.planarOut = newResampleBuffer[float64](channels)
-		if format.Encoding.Kind != audio.FloatPCM {
+		if format.Encoding.Kind != FloatPCM {
 			s.scale = math.Ldexp(1, format.Encoding.Bits-1)
-			if format.Encoding.Kind == audio.UnsignedPCM {
+			if format.Encoding.Kind == UnsignedPCM {
 				s.center = s.scale
 			}
 		}
 	}
 	s.input = newResampleBuffer[T](channels)
 	adapted := preserveSourceCapabilities(s, source, false)
-	seeker, ok := source.(audiocodec.FrameSeeker)
+	seeker, ok := source.(frameSeeker)
 	if !ok {
 		return adapted, nil
 	}
 	seekable := resampleSeeker[T]{s, seeker}
-	duration, reports := adapted.(audio.DurationSource)
-	contextual, readsContext := adapted.(audio.ContextSource[T])
+	duration, reports := adapted.(DurationSource)
+	contextual, readsContext := adapted.(ContextSource[T])
 	switch {
 	case readsContext && reports:
 		return struct {
-			audio.ContextSource[T]
-			audio.DurationSource
-			audiocodec.FrameSeeker
+			ContextSource[T]
+			DurationSource
+			frameSeeker
 		}{contextual, duration, seekable}, nil
 	case readsContext:
 		return struct {
-			audio.ContextSource[T]
-			audiocodec.FrameSeeker
+			ContextSource[T]
+			frameSeeker
 		}{contextual, seekable}, nil
 	case reports:
 		return struct {
-			audio.Source[T]
-			audio.DurationSource
-			audiocodec.FrameSeeker
+			Source[T]
+			DurationSource
+			frameSeeker
 		}{adapted, duration, seekable}, nil
 	default:
 		return struct {
-			audio.Source[T]
-			audiocodec.FrameSeeker
+			Source[T]
+			frameSeeker
 		}{adapted, seekable}, nil
 	}
 }
 
-type resampleSeeker[T audio.Sample] struct {
+type resampleSeeker[T Sample] struct {
 	source *resampleSource[T]
-	native audiocodec.FrameSeeker
+	native frameSeeker
 }
 
 func (s resampleSeeker[T]) SeekFrame(frame int64) error {
@@ -153,8 +151,8 @@ func (s resampleSeeker[T]) SeekFrame(frame int64) error {
 	return nil
 }
 
-func newResampleBuffer[T audio.Sample](channels int) audio.Buffer[T] {
-	buffer := make(audio.Buffer[T], channels)
+func newResampleBuffer[T Sample](channels int) Buffer[T] {
+	buffer := make(Buffer[T], channels)
 	data := make([]T, channels*resampleBlockFrames)
 	for ch := range buffer {
 		start := ch * resampleBlockFrames
@@ -164,21 +162,21 @@ func newResampleBuffer[T audio.Sample](channels int) audio.Buffer[T] {
 	return buffer
 }
 
-func (s *resampleSource[T]) PCMFormat() audio.PCMFormat { return s.format.Clone() }
+func (s *resampleSource[T]) PCMFormat() Format { return s.format.Clone() }
 
-func (s *resampleSource[T]) ReadFrames(dst audio.Buffer[T]) (int, error) {
+func (s *resampleSource[T]) ReadFrames(dst Buffer[T]) (int, error) {
 	return s.readFrames(context.Background(), dst, s.source.ReadFrames)
 }
 
-func (s *resampleSource[T]) readFramesContext(ctx context.Context, dst audio.Buffer[T]) (int, error) {
-	return s.readFrames(ctx, dst, func(buffer audio.Buffer[T]) (int, error) {
+func (s *resampleSource[T]) readFramesContext(ctx context.Context, dst Buffer[T]) (int, error) {
+	return s.readFrames(ctx, dst, func(buffer Buffer[T]) (int, error) {
 		return readSource(ctx, s.source, buffer)
 	})
 }
 
-func (s *resampleSource[T]) readFrames(ctx context.Context, dst audio.Buffer[T], readFrames func(audio.Buffer[T]) (int, error)) (int, error) {
+func (s *resampleSource[T]) readFrames(ctx context.Context, dst Buffer[T], readFrames func(Buffer[T]) (int, error)) (int, error) {
 	if dst.Channels() != len(s.format.Layout) {
-		return 0, fmt.Errorf("%w: resampling buffer has wrong channel count", audio.ErrPCMFormat)
+		return 0, fmt.Errorf("%w: resampling buffer has wrong channel count", ErrFormat)
 	}
 	frames := dst.Samples()
 	written := 0
@@ -199,7 +197,7 @@ func (s *resampleSource[T]) readFrames(ctx context.Context, dst audio.Buffer[T],
 	return written, ctx.Err()
 }
 
-func (s *resampleSource[T]) nextOutput(ctx context.Context, readFrames func(audio.Buffer[T]) (int, error)) error {
+func (s *resampleSource[T]) nextOutput(ctx context.Context, readFrames func(Buffer[T]) (int, error)) error {
 	s.outStart, s.outEnd = 0, 0
 	for s.outEnd == 0 {
 		if s.decimator != nil {
@@ -225,7 +223,7 @@ func (s *resampleSource[T]) nextOutput(ctx context.Context, readFrames func(audi
 	return nil
 }
 
-func (s *resampleSource[T]) readInput(ctx context.Context, readFrames func(audio.Buffer[T]) (int, error)) error {
+func (s *resampleSource[T]) readInput(ctx context.Context, readFrames func(Buffer[T]) (int, error)) error {
 	if canceled := ctx.Err(); canceled != nil {
 		return canceled
 	}
@@ -238,7 +236,7 @@ func (s *resampleSource[T]) readInput(ctx context.Context, readFrames func(audio
 	}
 	n, err := readFrames(s.input)
 	if n < 0 || n > resampleBlockFrames {
-		return fmt.Errorf("%w: invalid resampling source frame count %d", audio.ErrPCMFormat, n)
+		return fmt.Errorf("%w: invalid resampling source frame count %d", ErrFormat, n)
 	}
 	canceled := ctx.Err()
 	if canceled != nil {
@@ -315,7 +313,7 @@ func retainReadFailure(err, canceled, cause error) (remaining error, changed boo
 	return err, false
 }
 
-func (s *resampleSource[T]) copyOutput(dst audio.Buffer[T], start, count int) {
+func (s *resampleSource[T]) copyOutput(dst Buffer[T], start, count int) {
 	end := start + count
 	if s.decimator != nil {
 		left, right := dst[0][start:end], dst[1][start:end]

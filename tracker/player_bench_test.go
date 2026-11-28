@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/BeatGlow/audio"
+	"github.com/BeatGlow/audio/pcm"
 	"github.com/BeatGlow/audio/synth"
 	"github.com/BeatGlow/audio/tracker"
 )
@@ -21,8 +21,8 @@ func BenchmarkPlayerReadFrames(b *testing.B) {
 		b.Run(tc.name, func(b *testing.B) {
 			const rate = 48000
 			format := trackerFormat(rate)
-			pcm, err := synth.NewPCMInstrument[float64](synth.PCMInstrumentConfig[float64]{
-				Samples: audio.Buffer[float64]{{0, .3, .1, -.2, -.25, 0}}, Format: format, RootHz: 440,
+			instrument, err := synth.NewPCMInstrument[float64](synth.PCMInstrumentConfig[float64]{
+				Samples: pcm.Buffer[float64]{{0, .3, .1, -.2, -.25, 0}}, Format: format, RootHz: 440,
 				Loop:     &synth.SampleLoop{StartFrame: 0, EndFrame: 6},
 				Envelope: synth.PointEnvelope{Points: []synth.EnvelopePoint{{Tick: 0, Value: 1}}},
 			})
@@ -53,7 +53,7 @@ func BenchmarkPlayerReadFrames(b *testing.B) {
 				Channels: 2, VoiceLimit: 2, OrderRows: []int{1 << 28},
 				InitialTiming: tracker.TickTiming{SecondsPerTick: tc.tickSeconds, TicksPerRow: 1},
 				Instruments: map[tracker.InstrumentID]synth.Instrument[float64]{
-					1: pcm,
+					1: instrument,
 					2: synth.FM[float64]{CarrierRatio: 1, ModulatorRatio: 2, ModulationIndex: .75,
 						Envelope: synth.ADSR{Attack: 5 * time.Millisecond, Sustain: .75}},
 				},
@@ -61,7 +61,7 @@ func BenchmarkPlayerReadFrames(b *testing.B) {
 			if err != nil {
 				b.Fatal(err)
 			}
-			block := audio.Buffer[float64]{make([]float64, player.PreferredBlockFrames())}
+			block := pcm.Buffer[float64]{make([]float64, player.PreferredBlockFrames())}
 			for range 8 {
 				if _, err := player.ReadFrames(block); err != nil {
 					b.Fatal(err)

@@ -8,15 +8,15 @@ import (
 	"github.com/BeatGlow/audio/pcm"
 )
 
-func adapterBenchBuffer[T audio.Sample](channels, frames int) audio.Buffer[T] {
-	result := make(audio.Buffer[T], channels)
+func adapterBenchBuffer[T audio.Sample](channels, frames int) pcm.Buffer[T] {
+	result := make(pcm.Buffer[T], channels)
 	for channel := range result {
 		result[channel] = make([]T, frames)
 	}
 	return result
 }
 
-func benchmarkPCMAdapter[To, From audio.Sample](b *testing.B, source *bufferedPCM[From], adapter audio.Source[To]) {
+func benchmarkPCMAdapter[To, From audio.Sample](b *testing.B, source *bufferedPCM[From], adapter pcm.Source[To]) {
 	b.Helper()
 	frames := source.samples.Samples()
 	dst := adapterBenchBuffer[To](len(adapter.PCMFormat().Layout), frames)
@@ -57,11 +57,11 @@ func BenchmarkPCMEncodingAdapter(b *testing.B) {
 }
 
 func BenchmarkPCMChannelAdapter(b *testing.B) {
-	stereo := audio.ChannelLayout{audio.FrontLeft, audio.FrontRight}
+	stereo := pcm.ChannelLayout{pcm.FrontLeft, pcm.FrontRight}
 	for _, size := range []int{256, 1024} {
 		for _, test := range []struct {
 			name   string
-			input  audio.ChannelLayout
+			input  pcm.ChannelLayout
 			matrix [][]float64
 		}{
 			{
@@ -70,13 +70,13 @@ func BenchmarkPCMChannelAdapter(b *testing.B) {
 			},
 			{
 				name:   "six-to-stereo",
-				input:  audio.ChannelLayout{audio.FrontLeft, audio.FrontRight, audio.FrontCenter, audio.LFE, audio.SideLeft, audio.SideRight},
+				input:  pcm.ChannelLayout{pcm.FrontLeft, pcm.FrontRight, pcm.FrontCenter, pcm.LFE, pcm.SideLeft, pcm.SideRight},
 				matrix: [][]float64{{1, 0, .707, 0, .707, 0}, {0, 1, .707, 0, 0, .707}},
 			},
 		} {
 			b.Run(test.name+"/"+strconv.Itoa(size), func(b *testing.B) {
 				source := &bufferedPCM[float32]{
-					format:  audio.PCMFormat{RateHz: 48000, Layout: test.input, Encoding: pcmF32},
+					format:  pcm.Format{RateHz: 48000, Layout: test.input, Encoding: pcmF32},
 					samples: adapterBenchBuffer[float32](len(test.input), size),
 				}
 				for ch, plane := range source.samples {

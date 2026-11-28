@@ -3,13 +3,15 @@ package audio
 import (
 	"math"
 	"sync"
+
+	"github.com/BeatGlow/audio/dsp"
 )
 
 // History stores bounded PCM windows for concurrent stream and render callers.
 // Its zero value cannot store frames.
 type History struct {
 	mu           sync.RWMutex
-	samples      []Stereo
+	samples      []dsp.Stereo
 	next         int
 	count        int
 	end          uint64
@@ -23,7 +25,7 @@ type History struct {
 // NewHistory returns a history with room for capacityFrames stereo frames.
 // A nonpositive capacity creates an empty history that cannot store frames.
 func NewHistory(capacityFrames int) *History {
-	return &History{samples: make([]Stereo, max(0, capacityFrames))}
+	return &History{samples: make([]dsp.Stereo, max(0, capacityFrames))}
 }
 
 // AddBatch copies frames using their offsets within the capture epoch. Short
@@ -77,9 +79,9 @@ func (h *History) AddBatch(batch StreamBatch) {
 	h.end = end
 }
 
-func copyStereo(dst []Stereo, frames []StereoSample) {
+func copyStereo(dst []dsp.Stereo, frames []StereoSample) {
 	for i, frame := range frames {
-		dst[i] = Stereo{frame.Left, frame.Right}
+		dst[i] = dsp.Stereo{frame.Left, frame.Right}
 	}
 }
 
@@ -117,7 +119,7 @@ func (h *History) advanceEpoch(epoch uint64) {
 }
 
 // Snapshot copies the latest complete window, including silence for short gaps.
-func (h *History) Snapshot(dst []Stereo) bool {
+func (h *History) Snapshot(dst []dsp.Stereo) bool {
 	h.mu.RLock()
 	defer h.mu.RUnlock()
 	return h.copyEndingAt(dst, h.end)
@@ -125,7 +127,7 @@ func (h *History) Snapshot(dst []Stereo) bool {
 
 // SnapshotConsecutive copies the latest complete window of real PCM. Its local
 // generation changes on every gap and capture epoch advance.
-func (h *History) SnapshotConsecutive(dst []Stereo) (generation uint64, ok bool) {
+func (h *History) SnapshotConsecutive(dst []dsp.Stereo) (generation uint64, ok bool) {
 	h.mu.RLock()
 	defer h.mu.RUnlock()
 	return h.pcmEpoch, len(dst) <= h.pcmCount && h.copyEndingAt(dst, h.end)
@@ -136,7 +138,7 @@ func (h *History) SnapshotConsecutive(dst []Stereo) (generation uint64, ok bool)
 // earliest desired boundary and gridStart is that boundary adjusted for the
 // start of the available segment. generation changes on capture restarts and
 // gaps that discard the previous history.
-func (h *History) SnapshotAt(dst []Stereo, firstEnd, hopFrames uint64) (ok bool, end, generation, gridStart uint64) {
+func (h *History) SnapshotAt(dst []dsp.Stereo, firstEnd, hopFrames uint64) (ok bool, end, generation, gridStart uint64) {
 	h.mu.RLock()
 	defer h.mu.RUnlock()
 	return h.snapshotAt(dst, firstEnd, hopFrames)
@@ -144,7 +146,7 @@ func (h *History) SnapshotAt(dst []Stereo, firstEnd, hopFrames uint64) (ok bool,
 
 // SnapshotGrowingAt uses the available PCM until the destination fills, then
 // follows the same hop grid as SnapshotAt. On success, it writes frames samples.
-func (h *History) SnapshotGrowingAt(dst []Stereo, firstEnd, hopFrames uint64) (ok bool, end, generation, gridStart uint64, frames int) {
+func (h *History) SnapshotGrowingAt(dst []dsp.Stereo, firstEnd, hopFrames uint64) (ok bool, end, generation, gridStart uint64, frames int) {
 	h.mu.RLock()
 	defer h.mu.RUnlock()
 	frames = min(h.count, len(dst))
@@ -152,7 +154,7 @@ func (h *History) SnapshotGrowingAt(dst []Stereo, firstEnd, hopFrames uint64) (o
 	return ok, end, generation, gridStart, frames
 }
 
-func (h *History) snapshotAt(dst []Stereo, firstEnd, hopFrames uint64) (bool, uint64, uint64, uint64) {
+func (h *History) snapshotAt(dst []dsp.Stereo, firstEnd, hopFrames uint64) (bool, uint64, uint64, uint64) {
 	if uint64(len(dst)) > math.MaxUint64-h.start {
 		return false, h.end, h.epoch, math.MaxUint64
 	}
@@ -164,7 +166,7 @@ func (h *History) snapshotAt(dst []Stereo, firstEnd, hopFrames uint64) (bool, ui
 	return h.copyEndingAt(dst, latest), latest, h.epoch, gridStart
 }
 
-func (h *History) copyEndingAt(dst []Stereo, end uint64) bool {
+func (h *History) copyEndingAt(dst []dsp.Stereo, end uint64) bool {
 	if len(dst) == 0 || h.count < len(dst) || end > h.end || end < uint64(len(dst)) {
 		return false
 	}

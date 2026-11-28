@@ -4,16 +4,16 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/BeatGlow/audio"
+	"github.com/BeatGlow/audio/pcm"
 	"github.com/BeatGlow/audio/tracker/internal/module"
 )
 
 // Compressed IT samples have independently coded blocks and separate planes.
-func compressedPCM(data []byte, offset, frames int64, planes, width int, signed, doubleDelta bool) (audio.Buffer[float64], error) {
+func compressedPCM(data []byte, offset, frames int64, planes, width int, signed, doubleDelta bool) (pcm.Buffer[float64], error) {
 	if _, err := module.Span(data, offset, (frames*int64(planes)+7)/8); err != nil {
 		return nil, fmt.Errorf("truncated compressed PCM: %w", err)
 	}
-	pcm := make(audio.Buffer[float64], planes)
+	pcm := make(pcm.Buffer[float64], planes)
 	blockFrames := 32768 / width
 	for channel := range pcm {
 		pcm[channel] = make([]float64, frames)

@@ -15,7 +15,7 @@ import (
 	"time"
 	"unsafe"
 
-	"github.com/BeatGlow/audio"
+	"github.com/BeatGlow/audio/pcm"
 )
 
 const (
@@ -37,7 +37,7 @@ type PlaybackOptions struct {
 // queue's input format to the format of the selected system output device.
 type Playback struct {
 	api      *nativeAPI
-	format   audio.PCMFormat
+	format   pcm.Format
 	block    int
 	ctx      context.Context
 	cancel   context.CancelCauseFunc
@@ -52,8 +52,8 @@ type Playback struct {
 }
 
 var (
-	_ audio.Sink[float32] = (*Playback)(nil)
-	_ audio.BlockSizeHint = (*Playback)(nil)
+	_ pcm.Sink[float32] = (*Playback)(nil)
+	_ pcm.BlockSizeHint = (*Playback)(nil)
 
 	nextOutputID atomic.Uintptr
 	outputs      sync.Map // uintptr callback token to *Playback
@@ -62,16 +62,16 @@ var (
 // OpenPlayback prepares a mono or stereo float32 queue for the macOS default
 // output device. Playback starts with the first nonempty write. Canceling ctx
 // aborts playback and releases the native queue.
-func OpenPlayback(ctx context.Context, format audio.PCMFormat, options PlaybackOptions) (*Playback, error) {
+func OpenPlayback(ctx context.Context, format pcm.Format, options PlaybackOptions) (*Playback, error) {
 	if err := context.Cause(ctx); err != nil {
 		return nil, err
 	}
-	if err := audio.ValidatePCMFormat[float32](format); err != nil {
+	if err := pcm.ValidateFormat[float32](format); err != nil {
 		return nil, err
 	}
-	if !slices.Equal(format.Layout, audio.ChannelLayout{audio.Mono}) &&
-		!slices.Equal(format.Layout, audio.ChannelLayout{audio.FrontLeft, audio.FrontRight}) {
-		return nil, fmt.Errorf("%w: CoreAudio playback requires mono or front-left/front-right stereo", audio.ErrPCMFormat)
+	if !slices.Equal(format.Layout, pcm.ChannelLayout{pcm.Mono}) &&
+		!slices.Equal(format.Layout, pcm.ChannelLayout{pcm.FrontLeft, pcm.FrontRight}) {
+		return nil, fmt.Errorf("%w: CoreAudio playback requires mono or front-left/front-right stereo", pcm.ErrFormat)
 	}
 	if options.BlockFrames == 0 {
 		options.BlockFrames = defaultBlockFrames
@@ -193,23 +193,23 @@ func returnOutputBuffer(id, _ uintptr, buffer *audioQueueBuffer) {
 }
 
 // PCMFormat reports the input format accepted by the AudioQueue.
-func (p *Playback) PCMFormat() audio.PCMFormat { return p.format.Clone() }
+func (p *Playback) PCMFormat() pcm.Format { return p.format.Clone() }
 
 // PreferredBlockFrames reports the capacity of one native queue buffer.
 func (p *Playback) PreferredBlockFrames() int { return p.block }
 
 // WriteFrames copies PCM to the native queue, waiting for space when needed.
-func (p *Playback) WriteFrames(src audio.Buffer[float32]) (int, error) {
+func (p *Playback) WriteFrames(src pcm.Buffer[float32]) (int, error) {
 	if err := context.Cause(p.ctx); err != nil {
 		return 0, err
 	}
 	if len(src) != len(p.format.Layout) {
-		return 0, fmt.Errorf("%w: CoreAudio received %d planes, expected %d", audio.ErrPCMFormat, len(src), len(p.format.Layout))
+		return 0, fmt.Errorf("%w: CoreAudio received %d planes, expected %d", pcm.ErrFormat, len(src), len(p.format.Layout))
 	}
 	frames := len(src[0])
 	for _, plane := range src[1:] {
 		if len(plane) != frames {
-			return 0, fmt.Errorf("%w: CoreAudio requires equal-length planes", audio.ErrPCMFormat)
+			return 0, fmt.Errorf("%w: CoreAudio requires equal-length planes", pcm.ErrFormat)
 		}
 	}
 	if frames == 0 {
@@ -230,7 +230,7 @@ func (p *Playback) WriteFrames(src audio.Buffer[float32]) (int, error) {
 	}
 }
 
-func (p *Playback) writeBlock(src audio.Buffer[float32], offset, frames int) (int, error) {
+func (p *Playback) writeBlock(src pcm.Buffer[float32], offset, frames int) (int, error) {
 	var buffer *audioQueueBuffer
 	select {
 	case <-p.ctx.Done():

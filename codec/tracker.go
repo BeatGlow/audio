@@ -8,9 +8,11 @@ import (
 	"io"
 	"strings"
 
-	"github.com/BeatGlow/audio"
+	"github.com/BeatGlow/audio/internal/audiocodec"
+	"github.com/BeatGlow/audio/internal/codecpcm"
 	"github.com/BeatGlow/audio/internal/pcmformat"
 	"github.com/BeatGlow/audio/internal/tagdata"
+	"github.com/BeatGlow/audio/pcm"
 	"github.com/BeatGlow/audio/tag"
 	"github.com/BeatGlow/audio/tracker"
 	"github.com/BeatGlow/audio/tracker/it"
@@ -23,7 +25,7 @@ import (
 
 const trackerRate = 48_000
 
-func openTracker(ctx context.Context, input io.Reader, rate int, resample bool) (BlockDecoder, error) {
+func openTracker(ctx context.Context, input io.Reader, rate int, resample bool) (audiocodec.BlockDecoder, error) {
 	reader := bufio.NewReaderSize(input, 1084)
 	prefix, err := reader.Peek(48)
 	if err != nil && !errors.Is(err, io.EOF) {
@@ -80,23 +82,23 @@ func openTracker(ctx context.Context, input io.Reader, rate int, resample bool) 
 	if rate == 0 {
 		rate = trackerRate
 	}
-	pcm := audio.PCMFormat{
-		RateHz: rate, Layout: audio.ChannelLayout{audio.FrontLeft, audio.FrontRight},
-		Encoding: audio.PCMEncoding{Kind: audio.SignedPCM, Bits: 16},
+	output := pcm.Format{
+		RateHz: rate, Layout: pcm.ChannelLayout{pcm.FrontLeft, pcm.FrontRight},
+		Encoding: pcm.Encoding{Kind: pcm.SignedPCM, Bits: 16},
 	}
 	config.StopAtOrderLoop = true
-	player, err := tracker.NewReplayPlayer(pcm, trackerContext{ctx, replay}, config)
+	player, err := tracker.NewReplayPlayer(output, trackerContext{ctx, replay}, config)
 	if err != nil && resample && rate != trackerRate {
-		pcm.RateHz = trackerRate
-		player, err = tracker.NewReplayPlayer(pcm, trackerContext{ctx, replay}, config)
+		output.RateHz = trackerRate
+		player, err = tracker.NewReplayPlayer(output, trackerContext{ctx, replay}, config)
 	}
 	if err != nil {
-		return nil, fmt.Errorf("open %s at %d Hz: %w", format, pcm.RateHz, err)
+		return nil, fmt.Errorf("open %s at %d Hz: %w", format, output.RateHz, err)
 	}
 	frames := player.PreferredBlockFrames()
 	title, _, _ := strings.Cut(string(titleHeader[titleStart:titleEnd]), "\x00")
-	return &trackerDecoder{ctx: ctx, player: player, format: pcm, kind: format, title: strings.TrimRight(title, " "),
-		buffer: audio.Buffer[int32]{make([]int32, frames), make([]int32, frames)}}, nil
+	return &trackerDecoder{ctx: ctx, player: player, format: output, kind: format, title: strings.TrimRight(title, " "),
+		buffer: pcm.Buffer[int32]{make([]int32, frames), make([]int32, frames)}}, nil
 }
 
 func loadTracker[M any, R tracker.Replay](r io.Reader, load func(io.Reader) (*M, error), newReplay func(*M) (R, tracker.ReplayConfig[int32], error)) (tracker.Replay, tracker.ReplayConfig[int32], error) {
@@ -143,14 +145,14 @@ func (r trackerContext) StepTick(tick *tracker.TickContext) error {
 type trackerDecoder struct {
 	ctx         context.Context
 	player      *tracker.Player[int32]
-	format      audio.PCMFormat
-	buffer      audio.Buffer[int32]
+	format      pcm.Format
+	buffer      pcm.Buffer[int32]
 	planes      [2][]int32
 	terminal    error
 	kind, title string
 }
 
-func (d *trackerDecoder) PCMFormat() audio.PCMFormat { return d.format.Clone() }
+func (d *trackerDecoder) PCMFormat() pcm.Format { return d.format.Clone() }
 
 func (d *trackerDecoder) MetadataTags() tagdata.Result {
 	if d.title == "" {
@@ -161,25 +163,25 @@ func (d *trackerDecoder) MetadataTags() tagdata.Result {
 	}}}
 }
 
-func (d *trackerDecoder) NextBlock() (Block, error) {
+func (d *trackerDecoder) NextBlock() (codecpcm.Block, error) {
 	if d.player == nil {
-		return Block{}, io.ErrClosedPipe
+		return codecpcm.Block{}, io.ErrClosedPipe
 	}
 	if d.terminal != nil {
-		return Block{}, d.terminal
+		return codecpcm.Block{}, d.terminal
 	}
 	if err := d.ctx.Err(); err != nil {
-		return Block{}, err
+		return codecpcm.Block{}, err
 	}
 	n, err := d.player.ReadFrames(d.buffer)
 	d.terminal = err
 	if n == 0 {
-		return Block{}, err
+		return codecpcm.Block{}, err
 	}
 	for i := range d.planes {
 		d.planes[i] = d.buffer[i][:n:n]
 	}
-	return Block{Int32: d.planes[:]}, nil
+	return codecpcm.Block{Int32: d.planes[:]}, nil
 }
 
 func (d *trackerDecoder) SeekFrame(frame int64) error {

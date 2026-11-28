@@ -10,6 +10,7 @@ import (
 
 	"github.com/BeatGlow/audio"
 	"github.com/BeatGlow/audio/codec"
+	"github.com/BeatGlow/audio/pcm"
 )
 
 func TestMatroskaCorelessDTSHDProducesNativePCMAndWaveform(t *testing.T) {
@@ -22,10 +23,10 @@ func TestMatroskaCorelessDTSHDProducesNativePCMAndWaveform(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = d.Close() }()
-	want := streamFormat(48000, audio.ChannelLayout{
-		audio.FrontLeft, audio.FrontRight, audio.FrontCenter,
-		audio.LFE, audio.SideLeft, audio.SideRight,
-	}, audio.SignedPCM, 24)
+	want := streamFormat(48000, pcm.ChannelLayout{
+		pcm.FrontLeft, pcm.FrontRight, pcm.FrontCenter,
+		pcm.LFE, pcm.SideLeft, pcm.SideRight,
+	}, pcm.SignedPCM, 24)
 	if got := d.PCMFormat(); !got.Equal(want) {
 		t.Fatalf("format = %+v, want %+v", got, want)
 	}

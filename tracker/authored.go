@@ -6,6 +6,7 @@ import (
 	"slices"
 
 	"github.com/BeatGlow/audio"
+	"github.com/BeatGlow/audio/pcm"
 	"github.com/BeatGlow/audio/synth"
 )
 
@@ -49,7 +50,7 @@ type authoredChannel struct {
 
 // NewSongPlayer snapshots an authored song and prepares an independent replay.
 // An empty order list produces no PCM. Edits apply to subsequently opened players.
-func NewSongPlayer[T audio.Sample](song *Song[T], format audio.PCMFormat) (*Player[T], error) {
+func NewSongPlayer[T audio.Sample](song *Song[T], format pcm.Format) (*Player[T], error) {
 	replay, config, err := compileSong(song, format)
 	if err != nil {
 		return nil, err
@@ -57,12 +58,12 @@ func NewSongPlayer[T audio.Sample](song *Song[T], format audio.PCMFormat) (*Play
 	return NewReplayPlayer(format, replay, config)
 }
 
-func compileSong[T audio.Sample](song *Song[T], format audio.PCMFormat) (*authoredReplay, ReplayConfig[T], error) {
+func compileSong[T audio.Sample](song *Song[T], format pcm.Format) (*authoredReplay, ReplayConfig[T], error) {
 	var config ReplayConfig[T]
 	if song == nil {
 		return nil, config, errors.New("tracker requires a song")
 	}
-	if err := audio.ValidatePCMFormat[T](format); err != nil {
+	if err := pcm.ValidateFormat[T](format); err != nil {
 		return nil, config, err
 	}
 	initial, err := song.timing.tickTiming()

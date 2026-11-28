@@ -6,7 +6,7 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/BeatGlow/audio"
+	"github.com/BeatGlow/audio/pcm"
 )
 
 // ErrPlaybackUnsupported reports that the host has no supported playback backend.
@@ -15,8 +15,8 @@ var ErrPlaybackUnsupported = errors.New("default audio playback is unsupported o
 // Playback is a device-backed float32 PCM sink. Call Drain to play queued
 // frames and Close to release the device.
 type Playback interface {
-	audio.Sink[float32]
-	audio.BlockSizeHint
+	pcm.Sink[float32]
+	pcm.BlockSizeHint
 	Drain() error
 	Close() error
 }
@@ -30,7 +30,7 @@ func OpenPlayback(ctx context.Context, rateHz, channels int) (Playback, error) {
 		return nil, err
 	}
 	if rateHz <= 0 || channels < 1 || channels > 2 {
-		return nil, fmt.Errorf("%w: playback requires a positive rate and one or two channels", audio.ErrPCMFormat)
+		return nil, fmt.Errorf("%w: playback requires a positive rate and one or two channels", pcm.ErrFormat)
 	}
 	return openPlayback(ctx, rateHz, channels)
 }

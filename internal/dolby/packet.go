@@ -7,7 +7,7 @@ import (
 	"io"
 
 	"github.com/BeatGlow/audio/internal/codecpcm"
-	"github.com/BeatGlow/audio/internal/pcmformat"
+	"github.com/BeatGlow/audio/pcm"
 )
 
 // ErrUnsupported identifies a valid feature outside the decoder's capability.
@@ -30,7 +30,7 @@ type packetLane struct {
 type Decoder struct {
 	core     *coreDecoder
 	dep      *coreDecoder
-	format   pcmformat.Format
+	format   pcm.Format
 	enhanced bool
 	mode     int
 	lfe      bool
@@ -55,7 +55,7 @@ func NewDecoder(packet []byte, enhanced bool) (*Decoder, error) {
 	}
 	d := &Decoder{
 		core: newCoreDecoder(), enhanced: enhanced, mode: h.acmod, lfe: h.lfeon,
-		format: pcmformat.Format{RateHz: h.rate, Encoding: pcmformat.Encoding{Kind: pcmformat.FloatPCM, Bits: 32}},
+		format: pcm.Format{RateHz: h.rate, Encoding: pcm.Encoding{Kind: pcm.FloatPCM, Bits: 32}},
 	}
 	d.setLayout()
 	if enhanced && len(packet) > h.size {
@@ -73,7 +73,7 @@ func NewDecoder(packet []byte, enhanced bool) (*Decoder, error) {
 }
 
 // PCMFormat reports the sample rate and order of the active speaker planes.
-func (d *Decoder) PCMFormat() pcmformat.Format { return d.format.Clone() }
+func (d *Decoder) PCMFormat() pcm.Format { return d.format.Clone() }
 
 // Decode decodes every syncframe in one packet. A decode error is terminal
 // because future packets depend on the overlap and dither state.
@@ -244,32 +244,32 @@ func readSyncframe(data []byte, enhanced bool) (header, []byte, error) {
 }
 
 func (d *Decoder) setLayout() {
-	add := func(position pcmformat.Channel, lane int) {
+	add := func(position pcm.Channel, lane int) {
 		d.lanes[len(d.format.Layout)] = packetLane{index: lane}
 		d.format.Layout = append(d.format.Layout, position)
 	}
 	if d.mode == ModeMono {
-		position := pcmformat.Mono
+		position := pcm.Mono
 		if d.lfe {
-			position = pcmformat.FrontCenter
+			position = pcm.FrontCenter
 		}
 		add(position, Center)
 	} else {
-		add(pcmformat.FrontLeft, Left)
-		add(pcmformat.FrontRight, Right)
+		add(pcm.FrontLeft, Left)
+		add(pcm.FrontRight, Right)
 		if d.mode == Mode30 || d.mode == Mode31 || d.mode == Mode32 {
-			add(pcmformat.FrontCenter, Center)
+			add(pcm.FrontCenter, Center)
 		}
 	}
 	if d.lfe {
-		add(pcmformat.LFE, LFE)
+		add(pcm.LFE, LFE)
 	}
 	switch d.mode {
 	case Mode21, Mode31:
-		add(pcmformat.BackCenter, LeftSurround)
+		add(pcm.BackCenter, LeftSurround)
 	case Mode22, Mode32:
-		add(pcmformat.SideLeft, LeftSurround)
-		add(pcmformat.SideRight, RightSurround)
+		add(pcm.SideLeft, LeftSurround)
+		add(pcm.SideRight, RightSurround)
 	}
 }
 
@@ -305,7 +305,7 @@ func (d *Decoder) setDependentLayout(ind, dep header) error {
 	default:
 		return fmt.Errorf("%w: E-AC-3 dependent channel map %#04x", ErrUnsupported, dep.chanmap)
 	}
-	d.format.Layout = append(d.format.Layout[:backLeftSlot], pcmformat.BackLeft, pcmformat.BackRight, pcmformat.SideLeft, pcmformat.SideRight)
+	d.format.Layout = append(d.format.Layout[:backLeftSlot], pcm.BackLeft, pcm.BackRight, pcm.SideLeft, pcm.SideRight)
 	d.dep, d.depMode, d.depMap = newCoreDecoder(), dep.acmod, dep.chanmap
 	return nil
 }

@@ -21,7 +21,7 @@ const (
 )
 
 // Phrase prepares the source and render length at the selected output format.
-type Phrase func(audio.PCMFormat) (audio.Source[float32], int, error)
+type Phrase func(pcm.Format) (pcm.Source[float32], int, error)
 
 // Run plays a phrase on the default device or renders it to a WAV path.
 func Run(ctx context.Context, path string, phrase Phrase) (err error) {
@@ -44,8 +44,8 @@ func Run(ctx context.Context, path string, phrase Phrase) (err error) {
 	return device.Drain()
 }
 
-func render[T audio.Sample](ctx context.Context, source audio.Source[T], sink audio.Sink[T], frames, readSize int) error {
-	buffer := make(audio.Buffer[T], len(source.PCMFormat().Layout))
+func render[T audio.Sample](ctx context.Context, source pcm.Source[T], sink pcm.Sink[T], frames, readSize int) error {
+	buffer := make(pcm.Buffer[T], len(source.PCMFormat().Layout))
 	for i := range buffer {
 		buffer[i] = make([]T, readSize)
 	}
@@ -95,15 +95,15 @@ func RenderWAVAt(ctx context.Context, output io.Writer, rate, readSize int, phra
 	if rate <= 0 || int64(rate) > math.MaxUint32/(channels*2) || readSize <= 0 {
 		return errors.New("invalid WAV render rate or read size")
 	}
-	format := audio.PCMFormat{
-		RateHz: rate, Layout: audio.ChannelLayout{audio.FrontLeft, audio.FrontRight},
-		Encoding: audio.PCMEncoding{Kind: audio.FloatPCM, Bits: 32},
+	format := pcm.Format{
+		RateHz: rate, Layout: pcm.ChannelLayout{pcm.FrontLeft, pcm.FrontRight},
+		Encoding: pcm.Encoding{Kind: pcm.FloatPCM, Bits: 32},
 	}
 	voice, frames, err := phrase(format)
 	if err != nil {
 		return err
 	}
-	encoding := audio.PCMEncoding{Kind: audio.SignedPCM, Bits: 16}
+	encoding := pcm.Encoding{Kind: pcm.SignedPCM, Bits: 16}
 	source, err := pcm.ConvertSource[int16](voice, encoding)
 	if err != nil {
 		return err

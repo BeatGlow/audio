@@ -12,7 +12,7 @@ import (
 	"strconv"
 	"testing"
 
-	"github.com/BeatGlow/audio"
+	"github.com/BeatGlow/audio/pcm"
 	"github.com/BeatGlow/audio/tracker"
 	"github.com/BeatGlow/audio/tracker/it"
 	"github.com/BeatGlow/audio/tracker/mod"
@@ -140,22 +140,22 @@ func TestArchivePCMExcerptsAgainstReference(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			format := audio.PCMFormat{RateHz: rate, Layout: audio.ChannelLayout{audio.FrontLeft, audio.FrontRight},
-				Encoding: audio.PCMEncoding{Kind: audio.FloatPCM, Bits: 32}}
+			format := pcm.Format{RateHz: rate, Layout: pcm.ChannelLayout{pcm.FrontLeft, pcm.FrontRight},
+				Encoding: pcm.Encoding{Kind: pcm.FloatPCM, Bits: 32}}
 			player, err := entry.open(format, data, entry.gain, nil, io.Discard)
 			if err != nil {
 				t.Fatal(err)
 			}
 			tc := cases[i]
-			buffer := audio.Buffer[float32]{make([]float32, 512), make([]float32, 512)}
+			buffer := pcm.Buffer[float32]{make([]float32, 512), make([]float32, 512)}
 			for left := tc.start; left > 0; {
 				n := min(left, 512)
-				if count, err := player.ReadFrames(audio.Buffer[float32]{buffer[0][:n], buffer[1][:n]}); count != n || err != nil {
+				if count, err := player.ReadFrames(pcm.Buffer[float32]{buffer[0][:n], buffer[1][:n]}); count != n || err != nil {
 					t.Fatalf("seek by reading %d/%d frames: %v", count, n, err)
 				}
 				left -= n
 			}
-			buffer = audio.Buffer[float32]{make([]float32, frames), make([]float32, frames)}
+			buffer = pcm.Buffer[float32]{make([]float32, frames), make([]float32, frames)}
 			if count, err := player.ReadFrames(buffer); count != frames || err != nil {
 				t.Fatalf("read %d/%d reference frames: %v", count, frames, err)
 			}

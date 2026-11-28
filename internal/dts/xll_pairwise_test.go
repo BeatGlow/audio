@@ -4,7 +4,7 @@ import (
 	"testing"
 
 	"github.com/BeatGlow/audio/internal/dts"
-	"github.com/BeatGlow/audio/internal/pcmformat"
+	"github.com/BeatGlow/audio/pcm"
 )
 
 func TestXLLRestoresNonzeroPairwiseChannelsBeforeJoiningLSBs(t *testing.T) {
@@ -19,9 +19,9 @@ func TestXLLRestoresNonzeroPairwiseChannelsBeforeJoiningLSBs(t *testing.T) {
 				t.Fatal(err)
 			}
 			format := decoder.PCMFormat()
-			wantFormat := pcmformat.Format{
-				RateHz: 48000, Encoding: pcmformat.Encoding{Kind: pcmformat.SignedPCM, Bits: 24},
-				Layout: pcmformat.ChannelLayout{pcmformat.FrontLeft, pcmformat.FrontRight, pcmformat.FrontCenter, pcmformat.LFE, pcmformat.SideLeft, pcmformat.SideRight},
+			wantFormat := pcm.Format{
+				RateHz: 48000, Encoding: pcm.Encoding{Kind: pcm.SignedPCM, Bits: 24},
+				Layout: pcm.ChannelLayout{pcm.FrontLeft, pcm.FrontRight, pcm.FrontCenter, pcm.LFE, pcm.SideLeft, pcm.SideRight},
 			}
 			if !format.Equal(wantFormat) {
 				t.Fatalf("format = %+v, want %+v", format, wantFormat)

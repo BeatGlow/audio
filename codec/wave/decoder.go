@@ -10,8 +10,8 @@ import (
 	"math"
 
 	"github.com/BeatGlow/audio/internal/codecpcm"
-	"github.com/BeatGlow/audio/internal/pcmformat"
 	"github.com/BeatGlow/audio/internal/tagdata"
+	"github.com/BeatGlow/audio/pcm"
 )
 
 const (
@@ -105,22 +105,22 @@ func (d *Decoder) FloatPCM() bool { return d.format.tag == floatTag }
 
 // PCMFormat reports the native representation, sample rate, and layout.
 // Companded G.711 expands to signed 16-bit samples.
-func (d *Decoder) PCMFormat() pcmformat.Format {
+func (d *Decoder) PCMFormat() pcm.Format {
 	f := d.format
-	kind := pcmformat.SignedPCM
+	kind := pcm.SignedPCM
 	_, depth := d.Format()
 	switch {
 	case d.FloatPCM():
-		kind, depth = pcmformat.FloatPCM, f.bits
+		kind, depth = pcm.FloatPCM, f.bits
 	case f.tag == pcmTag:
 		depth = f.validBits
 		if f.bits == 8 {
-			kind = pcmformat.UnsignedPCM
+			kind = pcm.UnsignedPCM
 		}
 	}
-	return pcmformat.Format{
+	return pcm.Format{
 		RateHz: f.sampleRate, Layout: codecpcm.Layout(f.channels, f.channelMask),
-		Encoding: pcmformat.Encoding{Kind: kind, Bits: depth},
+		Encoding: pcm.Encoding{Kind: kind, Bits: depth},
 	}
 }
 

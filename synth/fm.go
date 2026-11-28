@@ -6,6 +6,7 @@ import (
 	"math"
 
 	"github.com/BeatGlow/audio"
+	"github.com/BeatGlow/audio/pcm"
 )
 
 // FM is a two-operator sine instrument. The modulator adds phase to the
@@ -21,7 +22,7 @@ type FM[T audio.Sample] struct {
 // ratios must be finite and positive, and the modulation index must be
 // finite and nonnegative. Both operator frequencies must stay below Nyquist.
 // With a nil envelope, Release stops the voice immediately.
-func (f FM[T]) NewVoice(format audio.PCMFormat) (Voice[T], error) {
+func (f FM[T]) NewVoice(format pcm.Format) (Voice[T], error) {
 	if !positiveFinite(f.CarrierRatio) || !positiveFinite(f.ModulatorRatio) {
 		return nil, errors.New("FM operator ratios must be finite and positive")
 	}

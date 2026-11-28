@@ -1,16 +1,19 @@
 package synth
 
-import "github.com/BeatGlow/audio"
+import (
+	"github.com/BeatGlow/audio"
+	"github.com/BeatGlow/audio/pcm"
+)
 
 // Instrument defines a reusable sound. Each new voice has independent playback state.
 type Instrument[T audio.Sample] interface {
-	NewVoice(format audio.PCMFormat) (Voice[T], error)
+	NewVoice(format pcm.Format) (Voice[T], error)
 }
 
 // Voice renders PCM and accepts controls on its own output-frame timeline.
 // Callers serialize reads, scheduling, and activity checks.
 type Voice[T audio.Sample] interface {
-	audio.Source[T]
+	pcm.Source[T]
 
 	// Schedule validates and queues an event. Events at the same frame run in
 	// scheduling order, before that frame is rendered.

@@ -59,12 +59,12 @@ type resampleBlockReader struct {
 func newResampleReader(decoder Decoder, rate int) (resampleBlockReader, error) {
 	format := decoder.PCMFormat()
 	switch {
-	case format.Encoding.Kind == audio.SignedPCM:
+	case format.Encoding.Kind == pcm.SignedPCM:
 		return resampleReader(decoder, rate, func(planes [][]int32) Block {
 			return Block{Int32: planes}
 		})
-	case format.Encoding.Kind == audio.UnsignedPCM:
-		codes := make(audio.Buffer[int32], len(format.Layout))
+	case format.Encoding.Kind == pcm.UnsignedPCM:
+		codes := make(pcm.Buffer[int32], len(format.Layout))
 		planes := make([][]int32, len(codes))
 		for ch := range codes {
 			codes[ch] = make([]int32, resampleBlockSize)
@@ -99,7 +99,7 @@ func resampleReader[T audio.Sample](decoder Decoder, rate int, pack func([][]T) 
 	if err != nil {
 		return resampleBlockReader{}, err
 	}
-	buffer := make(audio.Buffer[T], len(native.Layout))
+	buffer := make(pcm.Buffer[T], len(native.Layout))
 	planes := make([][]T, len(buffer))
 	for ch := range buffer {
 		buffer[ch] = make([]T, resampleBlockSize)

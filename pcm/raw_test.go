@@ -9,14 +9,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/BeatGlow/audio"
 	"github.com/BeatGlow/audio/pcm"
 )
 
 func TestRawSourceKeepsPacked24BitValuesAndChannelOrder(t *testing.T) {
-	format := audio.PCMFormat{
-		RateHz: 48000, Layout: audio.ChannelLayout{audio.FrontLeft, audio.FrontRight},
-		Encoding: audio.PCMEncoding{Kind: audio.SignedPCM, Bits: 24},
+	format := pcm.Format{
+		RateHz: 48000, Layout: pcm.ChannelLayout{pcm.FrontLeft, pcm.FrontRight},
+		Encoding: pcm.Encoding{Kind: pcm.SignedPCM, Bits: 24},
 	}
 	for _, test := range []struct {
 		name  string
@@ -31,7 +30,7 @@ func TestRawSourceKeepsPacked24BitValuesAndChannelOrder(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			samples := audio.Buffer[int32]{{0, 0}, {0, 0}}
+			samples := pcm.Buffer[int32]{{0, 0}, {0, 0}}
 			n, err := source.ReadFrames(samples)
 			if n != 1 || !errors.Is(err, io.ErrUnexpectedEOF) ||
 				!slices.Equal(samples[0], []int32{-8388608, 0}) || !slices.Equal(samples[1], []int32{8388607, 0}) {
@@ -46,9 +45,9 @@ func TestRawPCMSeekUsesMediaStartAndReturnsAlignedTime(t *testing.T) {
 	if _, err := data.Seek(1, io.SeekStart); err != nil {
 		t.Fatal(err)
 	}
-	format := audio.PCMFormat{
-		RateHz: 48000, Layout: audio.ChannelLayout{audio.Mono},
-		Encoding: audio.PCMEncoding{Kind: audio.UnsignedPCM, Bits: 8},
+	format := pcm.Format{
+		RateHz: 48000, Layout: pcm.ChannelLayout{pcm.Mono},
+		Encoding: pcm.Encoding{Kind: pcm.UnsignedPCM, Bits: 8},
 	}
 	source, err := pcm.NewRawReadSeeker[uint8](data, format, binary.LittleEndian)
 	if err != nil {
@@ -62,23 +61,23 @@ func TestRawPCMSeekUsesMediaStartAndReturnsAlignedTime(t *testing.T) {
 	if err != nil || at != 41667*time.Nanosecond {
 		t.Fatalf("seek landed at %v, %v", at, err)
 	}
-	dst := audio.Buffer[uint8]{{0}}
+	dst := pcm.Buffer[uint8]{{0}}
 	if n, err := source.ReadFrames(dst); n != 1 || err != nil || dst[0][0] != 3 {
 		t.Fatalf("read %d frames, %v, %v", n, dst, err)
 	}
 }
 
 func TestRawSinkWritesPacked24BitStereo(t *testing.T) {
-	format := audio.PCMFormat{
-		RateHz: 48000, Layout: audio.ChannelLayout{audio.FrontLeft, audio.FrontRight},
-		Encoding: audio.PCMEncoding{Kind: audio.SignedPCM, Bits: 24},
+	format := pcm.Format{
+		RateHz: 48000, Layout: pcm.ChannelLayout{pcm.FrontLeft, pcm.FrontRight},
+		Encoding: pcm.Encoding{Kind: pcm.SignedPCM, Bits: 24},
 	}
 	var output bytes.Buffer
 	sink, err := pcm.NewRawSink[int32](&output, format, binary.LittleEndian)
 	if err != nil {
 		t.Fatal(err)
 	}
-	n, err := sink.WriteFrames(audio.Buffer[int32]{{-8388608, 1}, {8388607, -1}})
+	n, err := sink.WriteFrames(pcm.Buffer[int32]{{-8388608, 1}, {8388607, -1}})
 	want := []byte{0, 0, 0x80, 0xff, 0xff, 0x7f, 1, 0, 0, 0xff, 0xff, 0xff}
 	if n != 2 || err != nil || !bytes.Equal(output.Bytes(), want) {
 		t.Fatalf("wrote %d frames, % x, %v; want % x", n, output.Bytes(), err, want)

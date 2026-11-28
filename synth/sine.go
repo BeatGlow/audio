@@ -6,6 +6,7 @@ import (
 	"math"
 
 	"github.com/BeatGlow/audio"
+	"github.com/BeatGlow/audio/pcm"
 )
 
 // Sine is a reusable sine instrument. Its zero value is ready to use.
@@ -17,7 +18,7 @@ type Sine[T audio.Sample] struct{}
 // channel linearly and has no effect in mono. Release is immediate because
 // the sine voice has no envelope. Retrigger resets phase and preserves any
 // fade in progress.
-func (Sine[T]) NewVoice(format audio.PCMFormat) (Voice[T], error) {
+func (Sine[T]) NewVoice(format pcm.Format) (Voice[T], error) {
 	voice, err := newSineVoice[T](format)
 	if err != nil {
 		return nil, err
@@ -25,8 +26,8 @@ func (Sine[T]) NewVoice(format audio.PCMFormat) (Voice[T], error) {
 	return voice, nil
 }
 
-func newSineVoice[T audio.Sample](format audio.PCMFormat) (*sineVoice[T], error) {
-	if err := audio.ValidatePCMFormat[T](format); err != nil {
+func newSineVoice[T audio.Sample](format pcm.Format) (*sineVoice[T], error) {
+	if err := pcm.ValidateFormat[T](format); err != nil {
 		return nil, err
 	}
 	left, err := frontLeftChannel(format.Layout)
@@ -41,7 +42,7 @@ func newSineVoice[T audio.Sample](format audio.PCMFormat) (*sineVoice[T], error)
 }
 
 type sineVoice[T audio.Sample] struct {
-	format  audio.PCMFormat
+	format  pcm.Format
 	left    int
 	balance [2]float64
 	half    float64
@@ -70,7 +71,7 @@ func (f voiceFade) multiplier() float64 {
 	return f.gain * (float64(f.remain) / float64(f.total))
 }
 
-func (v *sineVoice[T]) PCMFormat() audio.PCMFormat { return v.format.Clone() }
+func (v *sineVoice[T]) PCMFormat() pcm.Format { return v.format.Clone() }
 
 func (v *sineVoice[T]) Active() bool { return v.active }
 
@@ -85,9 +86,9 @@ func (v *sineVoice[T]) Schedule(event VoiceEvent) error {
 	return nil
 }
 
-func (v *sineVoice[T]) ReadFrames(dst audio.Buffer[T]) (int, error) {
+func (v *sineVoice[T]) ReadFrames(dst pcm.Buffer[T]) (int, error) {
 	if dst.Channels() != len(v.format.Layout) {
-		return 0, fmt.Errorf("%w: %s buffer has wrong channel count", audio.ErrPCMFormat, v.kind())
+		return 0, fmt.Errorf("%w: %s buffer has wrong channel count", pcm.ErrFormat, v.kind())
 	}
 	frames := dst.Samples()
 	if err := v.timeline.validateRead(frames); err != nil {
@@ -227,7 +228,7 @@ func (v *sineVoice[T]) apply(control Control) {
 	}
 }
 
-func (v *sineVoice[T]) render(dst audio.Buffer[T], start, end int) {
+func (v *sineVoice[T]) render(dst pcm.Buffer[T], start, end int) {
 	i := start
 	for ; i < end && v.active; i++ {
 		frame := v.timeline.frame + int64(i-start)
@@ -265,15 +266,15 @@ func (v *sineVoice[T]) render(dst audio.Buffer[T], start, end int) {
 	}
 }
 
-func frontLeftChannel(layout audio.ChannelLayout) (int, error) {
+func frontLeftChannel(layout pcm.ChannelLayout) (int, error) {
 	switch {
 	case len(layout) == 1:
 		return 0, nil
-	case len(layout) == 2 && layout[0] == audio.FrontLeft && layout[1] == audio.FrontRight:
+	case len(layout) == 2 && layout[0] == pcm.FrontLeft && layout[1] == pcm.FrontRight:
 		return 0, nil
-	case len(layout) == 2 && layout[0] == audio.FrontRight && layout[1] == audio.FrontLeft:
+	case len(layout) == 2 && layout[0] == pcm.FrontRight && layout[1] == pcm.FrontLeft:
 		return 1, nil
 	default:
-		return 0, fmt.Errorf("%w: voice requires mono or front stereo", audio.ErrPCMFormat)
+		return 0, fmt.Errorf("%w: voice requires mono or front stereo", pcm.ErrFormat)
 	}
 }

@@ -16,16 +16,16 @@ import (
 )
 
 type resampleInput[T audio.Sample] struct {
-	format   audio.PCMFormat
-	data     audio.Buffer[T]
+	format   pcm.Format
+	data     pcm.Buffer[T]
 	step     int
 	position int
 	terminal error
 }
 
-func (s *resampleInput[T]) PCMFormat() audio.PCMFormat { return s.format }
+func (s *resampleInput[T]) PCMFormat() pcm.Format { return s.format }
 
-func (s *resampleInput[T]) ReadFrames(dst audio.Buffer[T]) (int, error) {
+func (s *resampleInput[T]) ReadFrames(dst pcm.Buffer[T]) (int, error) {
 	n := min(dst.Samples(), s.data.Samples()-s.position, s.step)
 	for ch := range dst {
 		copy(dst[ch][:n], s.data[ch][s.position:s.position+n])
@@ -37,10 +37,10 @@ func (s *resampleInput[T]) ReadFrames(dst audio.Buffer[T]) (int, error) {
 	return n, nil
 }
 
-func readResampled[T audio.Sample](t *testing.T, source audio.Source[T], block int) (audio.Buffer[T], error) {
+func readResampled[T audio.Sample](t *testing.T, source pcm.Source[T], block int) (pcm.Buffer[T], error) {
 	t.Helper()
-	planes := make(audio.Buffer[T], len(source.PCMFormat().Layout))
-	output := make(audio.Buffer[T], len(planes))
+	planes := make(pcm.Buffer[T], len(source.PCMFormat().Layout))
+	output := make(pcm.Buffer[T], len(planes))
 	for ch := range planes {
 		planes[ch] = make([]T, block)
 	}
@@ -60,7 +60,7 @@ func readResampled[T audio.Sample](t *testing.T, source audio.Source[T], block i
 
 func TestResampleSourceMaintainsExactClockAcrossReads(t *testing.T) {
 	const frames = 1303
-	data := audio.Buffer[float64]{make([]float64, frames)}
+	data := pcm.Buffer[float64]{make([]float64, frames)}
 	for i := range data[0] {
 		data[0][i] = math.Sin(float64(i) / 6)
 	}
@@ -76,8 +76,8 @@ func TestResampleSourceMaintainsExactClockAcrossReads(t *testing.T) {
 		{math.MaxInt, math.MaxInt - 2, 1303},
 	} {
 		t.Run(fmt.Sprintf("%d_to_%d", tc.input, tc.output), func(t *testing.T) {
-			format := audio.PCMFormat{RateHz: tc.input, Layout: audio.ChannelLayout{audio.Mono},
-				Encoding: audio.PCMEncoding{Kind: audio.FloatPCM, Bits: 64}}
+			format := pcm.Format{RateHz: tc.input, Layout: pcm.ChannelLayout{pcm.Mono},
+				Encoding: pcm.Encoding{Kind: pcm.FloatPCM, Bits: 64}}
 			resample := func(inBlock, outBlock int) []float64 {
 				source := &resampleInput[float64]{format: format, data: data, step: inBlock, terminal: terminal}
 				adapted, err := pcm.ResampleSource(source, tc.output)
@@ -105,13 +105,13 @@ func TestResampleSourceMaintainsExactClockAcrossReads(t *testing.T) {
 func TestResampleSourcePreservesStereoDecimatorOutput(t *testing.T) {
 	const inputHz, outputHz = 48_000, 44_100
 	src := make([]dsp.Stereo, 1025)
-	data := audio.Buffer[float32]{make([]float32, len(src)), make([]float32, len(src))}
+	data := pcm.Buffer[float32]{make([]float32, len(src)), make([]float32, len(src))}
 	for i := range src {
 		src[i] = dsp.Stereo{float32(math.Sin(float64(i) / 8)), float32(math.Cos(float64(i) / 11))}
 		data[0][i], data[1][i] = src[i][0], src[i][1]
 	}
-	format := audio.PCMFormat{RateHz: inputHz, Layout: audio.ChannelLayout{audio.FrontLeft, audio.FrontRight},
-		Encoding: audio.PCMEncoding{Kind: audio.FloatPCM, Bits: 32}}
+	format := pcm.Format{RateHz: inputHz, Layout: pcm.ChannelLayout{pcm.FrontLeft, pcm.FrontRight},
+		Encoding: pcm.Encoding{Kind: pcm.FloatPCM, Bits: 32}}
 	source := &resampleInput[float32]{format: format, data: data, step: 119, terminal: io.EOF}
 	adapted, err := pcm.ResampleSource(source, outputHz)
 	if err != nil {
@@ -140,10 +140,10 @@ func TestResampleSourcePreservesStereoDecimatorOutput(t *testing.T) {
 func TestResampleSourceRejectsAliasesWithoutMixingChannels(t *testing.T) {
 	const inputHz, outputHz, frames = 48_000, 16_000, 6144
 	const lowHz, highHz = 2000, 12_000
-	format := audio.PCMFormat{RateHz: inputHz,
-		Layout:   audio.ChannelLayout{audio.FrontLeft, audio.FrontRight, audio.FrontCenter, audio.LFE, audio.SideLeft, audio.SideRight},
-		Encoding: audio.PCMEncoding{Kind: audio.FloatPCM, Bits: 64}}
-	data := make(audio.Buffer[float64], len(format.Layout))
+	format := pcm.Format{RateHz: inputHz,
+		Layout:   pcm.ChannelLayout{pcm.FrontLeft, pcm.FrontRight, pcm.FrontCenter, pcm.LFE, pcm.SideLeft, pcm.SideRight},
+		Encoding: pcm.Encoding{Kind: pcm.FloatPCM, Bits: 64}}
+	data := make(pcm.Buffer[float64], len(format.Layout))
 	for ch := range data {
 		data[ch] = make([]float64, frames)
 	}
@@ -182,9 +182,9 @@ func TestResampleSourceRejectsAliasesWithoutMixingChannels(t *testing.T) {
 
 func TestResampleSourceKeepsRightJustifiedUnsignedPCM(t *testing.T) {
 	const frames, midpoint = 512, 1 << 23
-	format := audio.PCMFormat{RateHz: 32_000, Layout: audio.ChannelLayout{audio.FrontLeft, audio.FrontRight},
-		Encoding: audio.PCMEncoding{Kind: audio.UnsignedPCM, Bits: 24}}
-	data := audio.Buffer[uint32]{make([]uint32, frames), make([]uint32, frames)}
+	format := pcm.Format{RateHz: 32_000, Layout: pcm.ChannelLayout{pcm.FrontLeft, pcm.FrontRight},
+		Encoding: pcm.Encoding{Kind: pcm.UnsignedPCM, Bits: 24}}
+	data := pcm.Buffer[uint32]{make([]uint32, frames), make([]uint32, frames)}
 	for i := range frames {
 		data[0][i] = midpoint
 		data[1][i] = 2*midpoint - 1
@@ -221,9 +221,9 @@ func (s *durationResampleInput) SeekTime(at time.Duration) (time.Duration, error
 }
 
 func TestResampleSourceKeepsMediaDurationAndRejectsEmptyProgress(t *testing.T) {
-	format := audio.PCMFormat{RateHz: 48_000, Layout: audio.ChannelLayout{audio.Mono},
-		Encoding: audio.PCMEncoding{Kind: audio.FloatPCM, Bits: 32}}
-	source := &durationResampleInput{&resampleInput[float32]{format: format, data: audio.Buffer[float32]{{}}}}
+	format := pcm.Format{RateHz: 48_000, Layout: pcm.ChannelLayout{pcm.Mono},
+		Encoding: pcm.Encoding{Kind: pcm.FloatPCM, Bits: 32}}
+	source := &durationResampleInput{&resampleInput[float32]{format: format, data: pcm.Buffer[float32]{{}}}}
 	original, err := pcm.ResampleSource(source, format.RateHz)
 	if err != nil || original != source {
 		t.Fatalf("matching rate should preserve source identity and capabilities: %v", err)
@@ -232,29 +232,29 @@ func TestResampleSourceKeepsMediaDurationAndRejectsEmptyProgress(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	known, ok := adapted.(audio.DurationSource)
+	known, ok := adapted.(pcm.DurationSource)
 	if !ok {
 		t.Fatal("resampling lost source duration")
 	}
 	if got, known := known.Duration(); got != time.Second || !known {
 		t.Fatalf("resampled duration = %v, %v", got, known)
 	}
-	if _, ok := adapted.(audio.TimeSeeker); ok {
+	if _, ok := adapted.(pcm.TimeSeeker); ok {
 		t.Fatal("causal resampling advertised seeking without a continuous history")
 	}
-	if n, err := adapted.ReadFrames(audio.Buffer[float32]{{}}); n != 0 || err != nil {
+	if n, err := adapted.ReadFrames(pcm.Buffer[float32]{{}}); n != 0 || err != nil {
 		t.Fatalf("zero-sized read consumed source: %d, %v", n, err)
 	}
-	if n, err := adapted.ReadFrames(audio.Buffer[float32]{{0}}); n != 0 || !errors.Is(err, io.ErrNoProgress) {
+	if n, err := adapted.ReadFrames(pcm.Buffer[float32]{{0}}); n != 0 || !errors.Is(err, io.ErrNoProgress) {
 		t.Fatalf("non-progressing source produced %d frames with %v", n, err)
 	}
 }
 
-type cyclingResampleInput struct{ format audio.PCMFormat }
+type cyclingResampleInput struct{ format pcm.Format }
 
-func (s cyclingResampleInput) PCMFormat() audio.PCMFormat { return s.format }
+func (s cyclingResampleInput) PCMFormat() pcm.Format { return s.format }
 
-func (s cyclingResampleInput) ReadFrames(dst audio.Buffer[float32]) (int, error) {
+func (s cyclingResampleInput) ReadFrames(dst pcm.Buffer[float32]) (int, error) {
 	frames := dst.Samples()
 	for _, plane := range dst {
 		for i := range plane[:frames] {
@@ -276,15 +276,15 @@ func BenchmarkResampleSource(b *testing.B) {
 		{"stereo_48000_to_96000_512_frames", 96_000, 512},
 	} {
 		b.Run(tc.name, func(b *testing.B) {
-			input := cyclingResampleInput{audio.PCMFormat{
-				RateHz: 48_000, Layout: audio.ChannelLayout{audio.FrontLeft, audio.FrontRight},
-				Encoding: audio.PCMEncoding{Kind: audio.FloatPCM, Bits: 32},
+			input := cyclingResampleInput{pcm.Format{
+				RateHz: 48_000, Layout: pcm.ChannelLayout{pcm.FrontLeft, pcm.FrontRight},
+				Encoding: pcm.Encoding{Kind: pcm.FloatPCM, Bits: 32},
 			}}
 			source, err := pcm.ResampleSource(input, tc.rate)
 			if err != nil {
 				b.Fatal(err)
 			}
-			dst := audio.Buffer[float32]{make([]float32, tc.frames), make([]float32, tc.frames)}
+			dst := pcm.Buffer[float32]{make([]float32, tc.frames), make([]float32, tc.frames)}
 			b.ReportAllocs()
 			b.SetBytes(int64(dst.Samples()) * 8)
 			for b.Loop() {
@@ -298,13 +298,13 @@ func BenchmarkResampleSource(b *testing.B) {
 }
 
 type resumedResampleInput struct {
-	format audio.PCMFormat
+	format pcm.Format
 	failed error
 	reads  int
 }
 
-func (s *resumedResampleInput) PCMFormat() audio.PCMFormat { return s.format }
-func (s *resumedResampleInput) ReadFrames(dst audio.Buffer[float32]) (int, error) {
+func (s *resumedResampleInput) PCMFormat() pcm.Format { return s.format }
+func (s *resumedResampleInput) ReadFrames(dst pcm.Buffer[float32]) (int, error) {
 	s.reads++
 	switch s.reads {
 	case 1:
@@ -321,15 +321,15 @@ func (s *resumedResampleInput) ReadFrames(dst audio.Buffer[float32]) (int, error
 func TestResampleSourceResumesAfterTransientReadErrors(t *testing.T) {
 	retry := errors.New("try reading again")
 	upstream := &resumedResampleInput{
-		format: audio.PCMFormat{RateHz: 8_000, Layout: audio.ChannelLayout{audio.Mono},
-			Encoding: audio.PCMEncoding{Kind: audio.FloatPCM, Bits: 32}},
+		format: pcm.Format{RateHz: 8_000, Layout: pcm.ChannelLayout{pcm.Mono},
+			Encoding: pcm.Encoding{Kind: pcm.FloatPCM, Bits: 32}},
 		failed: retry,
 	}
 	source, err := pcm.ResampleSource(upstream, 16_000)
 	if err != nil {
 		t.Fatal(err)
 	}
-	dst := audio.Buffer[float32]{{0, 0, 0}}
+	dst := pcm.Buffer[float32]{{0, 0, 0}}
 	for _, step := range []struct {
 		frames int
 		err    error
@@ -351,7 +351,7 @@ type canceledResampleInput struct {
 	result error
 }
 
-func (s *canceledResampleInput) ReadFramesContext(ctx context.Context, dst audio.Buffer[float32]) (int, error) {
+func (s *canceledResampleInput) ReadFramesContext(ctx context.Context, dst pcm.Buffer[float32]) (int, error) {
 	n, err := s.ReadFrames(dst)
 	if s.cancel == nil {
 		return n, err
@@ -366,9 +366,9 @@ func (s *canceledResampleInput) ReadFramesContext(ctx context.Context, dst audio
 
 func TestResampleSourceReadsWithFreshContextAfterPartialCancellation(t *testing.T) {
 	input := resampleInput[float32]{
-		format: audio.PCMFormat{RateHz: 8_000, Layout: audio.ChannelLayout{audio.Mono},
-			Encoding: audio.PCMEncoding{Kind: audio.FloatPCM, Bits: 32}},
-		data: audio.Buffer[float32]{make([]float32, 64)}, step: 1, terminal: io.EOF,
+		format: pcm.Format{RateHz: 8_000, Layout: pcm.ChannelLayout{pcm.Mono},
+			Encoding: pcm.Encoding{Kind: pcm.FloatPCM, Bits: 32}},
+		data: pcm.Buffer[float32]{make([]float32, 64)}, step: 1, terminal: io.EOF,
 	}
 	for i := range input.data[0] {
 		input.data[0][i] = float32(math.Sin(float64(i) / 6))
@@ -403,11 +403,11 @@ func TestResampleSourceReadsWithFreshContextAfterPartialCancellation(t *testing.
 			if err != nil {
 				t.Fatal(err)
 			}
-			source, ok := adapted.(audio.ContextSource[float32])
+			source, ok := adapted.(pcm.ContextSource[float32])
 			if !ok {
 				t.Fatal("resampler did not preserve context-aware reads")
 			}
-			dst := audio.Buffer[float32]{make([]float32, 9)}
+			dst := pcm.Buffer[float32]{make([]float32, 9)}
 			n, err := source.ReadFramesContext(first, dst)
 			if n <= 0 || n >= dst.Samples() || !errors.Is(err, context.Canceled) {
 				t.Fatalf("canceled read returned (%d, %v), want partial PCM and context.Canceled", n, err)
@@ -435,9 +435,9 @@ func TestResampleSourceReadsWithFreshContextAfterPartialCancellation(t *testing.
 func TestResampleSourceReportsTransportFailureAfterCanceledPartialRead(t *testing.T) {
 	transport := errors.New("capture disconnected")
 	input := resampleInput[float32]{
-		format: audio.PCMFormat{RateHz: 8_000, Layout: audio.ChannelLayout{audio.Mono},
-			Encoding: audio.PCMEncoding{Kind: audio.FloatPCM, Bits: 32}},
-		data: audio.Buffer[float32]{{1, 2}}, step: 1, terminal: io.EOF,
+		format: pcm.Format{RateHz: 8_000, Layout: pcm.ChannelLayout{pcm.Mono},
+			Encoding: pcm.Encoding{Kind: pcm.FloatPCM, Bits: 32}},
+		data: pcm.Buffer[float32]{{1, 2}}, step: 1, terminal: io.EOF,
 	}
 	cause := errors.New("screen hidden")
 	for _, test := range []struct {
@@ -460,19 +460,19 @@ func TestResampleSourceReportsTransportFailureAfterCanceledPartialRead(t *testin
 			if err != nil {
 				t.Fatal(err)
 			}
-			source, ok := adapted.(audio.ContextSource[float32])
+			source, ok := adapted.(pcm.ContextSource[float32])
 			if !ok {
 				t.Fatal("resampler did not preserve context-aware reads")
 			}
 
-			first := audio.Buffer[float32]{make([]float32, blockSize)}
+			first := pcm.Buffer[float32]{make([]float32, blockSize)}
 			n, err := source.ReadFramesContext(ctx, first)
 			if n != min(blockSize, 2) || !errors.Is(err, context.Canceled) {
 				t.Fatalf("canceled read returned (%d, %v), want partial PCM and context.Canceled", n, err)
 			}
 			fresh, stop := context.WithCancel(t.Context())
 			defer stop()
-			dst := audio.Buffer[float32]{make([]float32, 4)}
+			dst := pcm.Buffer[float32]{make([]float32, 4)}
 			if remaining, err := source.ReadFramesContext(fresh, dst); remaining != 2-n || !errors.Is(err, transport) ||
 				errors.Is(err, context.Canceled) || errors.Is(err, cause) || errors.Is(err, io.EOF) {
 				t.Fatalf("resumed read returned (%d, %v), want %d buffered frames and transport failure", remaining, err, 2-n)

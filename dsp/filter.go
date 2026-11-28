@@ -1,9 +1,9 @@
 package dsp
 
-import "github.com/BeatGlow/audio"
+import "github.com/BeatGlow/audio/internal/pcmformat"
 
 // DCRemoval removes the DC component from a signal.
-func DCRemval[T audio.Sample](signal []T) {
+func DCRemval[T pcmformat.Sample](signal []T) {
 	if len(signal) == 0 {
 		return
 	}

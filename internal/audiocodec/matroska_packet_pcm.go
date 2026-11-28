@@ -9,10 +9,12 @@ import (
 	"strings"
 	"time"
 
+	"github.com/BeatGlow/audio/internal/codecpcm"
 	"github.com/BeatGlow/audio/internal/dolby"
 	"github.com/BeatGlow/audio/internal/dts"
 	"github.com/BeatGlow/audio/internal/opus"
 	"github.com/BeatGlow/audio/internal/truehd"
+	"github.com/BeatGlow/audio/pcm"
 )
 
 const (
@@ -104,43 +106,43 @@ func newMatroskaNativeDecoder(track matroskaPacketTrack, firstPacket []byte) (pa
 }
 
 type packetPCMDecoder interface {
-	PCMFormat() PCMFormat
-	Decode([]byte) (Block, error)
+	PCMFormat() pcm.Format
+	Decode([]byte) (codecpcm.Block, error)
 }
 
 type matroskaPacketPCM struct {
 	ctx          context.Context
 	packets      *matroskaPacketCursor
 	decoder      packetPCMDecoder
-	format       PCMFormat
-	first        Block
+	format       pcm.Format
+	first        codecpcm.Block
 	firstPadding int64
 	skip         int64
 	closed       bool
 }
 
-func (d *matroskaPacketPCM) PCMFormat() PCMFormat { return d.format.Clone() }
+func (d *matroskaPacketPCM) PCMFormat() pcm.Format { return d.format.Clone() }
 
 func (d *matroskaPacketPCM) Close() error {
 	d.closed = true
-	d.first = Block{}
+	d.first = codecpcm.Block{}
 	return nil
 }
 
-func (d *matroskaPacketPCM) NextBlock() (Block, error) {
+func (d *matroskaPacketPCM) NextBlock() (codecpcm.Block, error) {
 	if d.closed {
-		return Block{}, io.ErrClosedPipe
+		return codecpcm.Block{}, io.ErrClosedPipe
 	}
 	for {
 		if err := d.ctx.Err(); err != nil {
-			return Block{}, err
+			return codecpcm.Block{}, err
 		}
 		block, padding, err := d.readBlock()
 		if err != nil {
-			return Block{}, err
+			return codecpcm.Block{}, err
 		}
 		if err := d.ctx.Err(); err != nil {
-			return Block{}, err
+			return codecpcm.Block{}, err
 		}
 		block, err = d.trim(block, padding)
 		if err != nil || block.Frames() > 0 {
@@ -149,29 +151,29 @@ func (d *matroskaPacketPCM) NextBlock() (Block, error) {
 	}
 }
 
-func (d *matroskaPacketPCM) readBlock() (Block, int64, error) {
+func (d *matroskaPacketPCM) readBlock() (codecpcm.Block, int64, error) {
 	if d.first.Frames() != 0 {
 		block := d.first
-		d.first = Block{}
+		d.first = codecpcm.Block{}
 		return block, d.firstPadding, nil
 	}
 	packet, err := d.packets.NextPacket()
 	if err != nil {
-		return Block{}, 0, err
+		return codecpcm.Block{}, 0, err
 	}
 	block, err := d.decoder.Decode(packet.data)
 	return block, packet.discardPaddingNs, classifyPacketPCMError(err)
 }
 
-func (d *matroskaPacketPCM) trim(block Block, discardNS int64) (Block, error) {
+func (d *matroskaPacketPCM) trim(block codecpcm.Block, discardNS int64) (codecpcm.Block, error) {
 	if discardNS == math.MinInt64 {
-		return Block{}, errors.New("matroska discard padding exceeds the frame range")
+		return codecpcm.Block{}, errors.New("matroska discard padding exceeds the frame range")
 	}
 	duration := time.Duration(max(discardNS, -discardNS))
 	padding := durationSamples(duration, d.format.RateHz)
 	frames := int64(block.Frames())
 	if padding > frames {
-		return Block{}, errors.New("matroska discard padding exceeds the packet duration")
+		return codecpcm.Block{}, errors.New("matroska discard padding exceeds the packet duration")
 	}
 	var start int64
 	end := frames
@@ -184,7 +186,7 @@ func (d *matroskaPacketPCM) trim(block Block, discardNS int64) (Block, error) {
 	d.skip -= skip
 	start += skip
 	if start == end {
-		return Block{}, nil
+		return codecpcm.Block{}, nil
 	}
 	if start == 0 && end == frames {
 		return block, nil

@@ -6,13 +6,11 @@ import (
 	"fmt"
 	"math"
 	"slices"
-
-	"github.com/BeatGlow/audio"
 )
 
-type channelSource[T audio.Sample] struct {
+type channelSource[T Sample] struct {
 	input         sourceRead[T]
-	format        audio.PCMFormat
+	format        Format
 	matrix        [][]channelTerm
 	center, scale float64
 }
@@ -35,31 +33,31 @@ type channelTerm struct {
 // The caller owns source and must read or seek it through the adapter while
 // it is in use. An identity map returns the validated source directly.
 // Other maps retain their own copy of the layout and gains.
-func MapChannels[T audio.Sample](source audio.Source[T], output audio.ChannelLayout, matrix [][]float64) (audio.Source[T], error) {
+func MapChannels[T Sample](source Source[T], output ChannelLayout, matrix [][]float64) (Source[T], error) {
 	if source == nil {
 		return nil, errors.New("PCM channel mapping requires a source")
 	}
 	format := source.PCMFormat()
-	if err := audio.ValidatePCMFormat[T](format); err != nil {
+	if err := ValidateFormat[T](format); err != nil {
 		return nil, err
 	}
 	inputChannels := len(format.Layout)
 	identity := slices.Equal(format.Layout, output)
 	format.Layout = output
-	if err := audio.ValidatePCMFormat[T](format); err != nil {
+	if err := ValidateFormat[T](format); err != nil {
 		return nil, err
 	}
 	if len(matrix) != len(output) {
-		return nil, fmt.Errorf("%w: channel matrix needs %d rows", audio.ErrPCMFormat, len(output))
+		return nil, fmt.Errorf("%w: channel matrix needs %d rows", ErrFormat, len(output))
 	}
 	terms := make([][]channelTerm, len(matrix))
 	for row, gains := range matrix {
 		if len(gains) != inputChannels {
-			return nil, fmt.Errorf("%w: channel matrix row %d needs %d gains", audio.ErrPCMFormat, row, inputChannels)
+			return nil, fmt.Errorf("%w: channel matrix row %d needs %d gains", ErrFormat, row, inputChannels)
 		}
 		for col, gain := range gains {
 			if math.IsNaN(gain) || math.IsInf(gain, 0) {
-				return nil, fmt.Errorf("%w: channel matrix gain [%d][%d] must be finite", audio.ErrPCMFormat, row, col)
+				return nil, fmt.Errorf("%w: channel matrix gain [%d][%d] must be finite", ErrFormat, row, col)
 			}
 			if gain != 0 {
 				terms[row] = append(terms[row], channelTerm{channel: col, gain: gain})
@@ -79,21 +77,21 @@ func MapChannels[T audio.Sample](source audio.Source[T], output audio.ChannelLay
 	return preserveSourceCapabilities(adapter, source, true), nil
 }
 
-func (s *channelSource[T]) PCMFormat() audio.PCMFormat { return s.format.Clone() }
+func (s *channelSource[T]) PCMFormat() Format { return s.format.Clone() }
 
-func (s *channelSource[T]) ReadFrames(dst audio.Buffer[T]) (int, error) {
+func (s *channelSource[T]) ReadFrames(dst Buffer[T]) (int, error) {
 	return s.readFrames(dst, s.input.source.ReadFrames)
 }
 
-func (s *channelSource[T]) readFramesContext(ctx context.Context, dst audio.Buffer[T]) (int, error) {
-	return s.readFrames(dst, func(buffer audio.Buffer[T]) (int, error) {
+func (s *channelSource[T]) readFramesContext(ctx context.Context, dst Buffer[T]) (int, error) {
+	return s.readFrames(dst, func(buffer Buffer[T]) (int, error) {
 		return readSource(ctx, s.input.source, buffer)
 	})
 }
 
-func (s *channelSource[T]) readFrames(dst audio.Buffer[T], readFrames func(audio.Buffer[T]) (int, error)) (int, error) {
+func (s *channelSource[T]) readFrames(dst Buffer[T], readFrames func(Buffer[T]) (int, error)) (int, error) {
 	if dst.Channels() != len(s.format.Layout) {
-		return 0, fmt.Errorf("%w: PCM channel mapping buffer has wrong channel count", audio.ErrPCMFormat)
+		return 0, fmt.Errorf("%w: PCM channel mapping buffer has wrong channel count", ErrFormat)
 	}
 	n, err := s.input.read(dst.Samples(), readFrames)
 	if n > 0 {
@@ -112,7 +110,7 @@ func (s *channelSource[T]) mix(dst []T, terms []channelTerm) {
 		}
 	case len(terms) == 1 && terms[0].gain == 1:
 		copy(dst, s.input.planes[terms[0].channel])
-	case s.format.Encoding.Kind == audio.FloatPCM:
+	case s.format.Encoding.Kind == FloatPCM:
 		for i := range dst {
 			var sum float64
 			for _, term := range terms {

@@ -10,9 +10,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/BeatGlow/audio"
 	"github.com/BeatGlow/audio/internal/test/internal/demoplay"
 	"github.com/BeatGlow/audio/internal/test/internal/demoqa"
+	"github.com/BeatGlow/audio/pcm"
 	"github.com/BeatGlow/audio/tracker/it"
 )
 
@@ -39,8 +39,8 @@ func TestArchiveExcerptsRenderAtBothRates(t *testing.T) {
 				t.Fatalf("archive song %s SHA-256 %s, want %s", entry.file, checksum, want.sha)
 			}
 			for _, rate := range []int{44100, 48000} {
-				format := audio.PCMFormat{RateHz: rate, Layout: audio.ChannelLayout{audio.FrontLeft, audio.FrontRight},
-					Encoding: audio.PCMEncoding{Kind: audio.FloatPCM, Bits: 32}}
+				format := pcm.Format{RateHz: rate, Layout: pcm.ChannelLayout{pcm.FrontLeft, pcm.FrontRight},
+					Encoding: pcm.Encoding{Kind: pcm.FloatPCM, Bits: 32}}
 				render := func(blockSize int) ([sha256.Size]byte, string, float64, float64) {
 					var trace bytes.Buffer
 					player, err := entry.open(format, data, entry.gain, entry.markers, &trace)
@@ -65,7 +65,7 @@ func TestArchiveExcerptsRenderAtBothRates(t *testing.T) {
 	}
 }
 
-func excerptDigest(t *testing.T, source audio.Source[float32], frames, blockSize int, trace *bytes.Buffer) ([sha256.Size]byte, string, float64, float64) {
+func excerptDigest(t *testing.T, source pcm.Source[float32], frames, blockSize int, trace *bytes.Buffer) ([sha256.Size]byte, string, float64, float64) {
 	t.Helper()
 	hash := sha256.New()
 	left, right := make([]float32, blockSize), make([]float32, blockSize)
@@ -73,7 +73,7 @@ func excerptDigest(t *testing.T, source audio.Source[float32], frames, blockSize
 	var peak, squared float64
 	for remaining := frames; remaining > 0; {
 		block := min(blockSize, remaining)
-		n, err := source.ReadFrames(audio.Buffer[float32]{left[:block], right[:block]})
+		n, err := source.ReadFrames(pcm.Buffer[float32]{left[:block], right[:block]})
 		if n != block || err != nil {
 			t.Fatalf("read %d of %d frames: %v", n, block, err)
 		}
@@ -95,7 +95,7 @@ func excerptDigest(t *testing.T, source audio.Source[float32], frames, blockSize
 func TestBaselinePlaylistWAVIncludesKorobeiniki(t *testing.T) {
 	var trace, wav bytes.Buffer
 	ctx := t.Context()
-	if err := demoplay.RenderWAV(ctx, &wav, func(format audio.PCMFormat) (audio.Source[float32], int, error) {
+	if err := demoplay.RenderWAV(ctx, &wav, func(format pcm.Format) (pcm.Source[float32], int, error) {
 		return arrange(ctx, format, "", false, "", 220, &trace)
 	}); err != nil {
 		t.Fatal(err)
@@ -125,13 +125,13 @@ func TestBaselinePlaylistWAVIncludesKorobeiniki(t *testing.T) {
 }
 
 func TestSingleProfileStopsAtItsExcerptBoundary(t *testing.T) {
-	format := audio.PCMFormat{RateHz: 12000, Layout: audio.ChannelLayout{audio.FrontLeft, audio.FrontRight},
-		Encoding: audio.PCMEncoding{Kind: audio.FloatPCM, Bits: 32}}
+	format := pcm.Format{RateHz: 12000, Layout: pcm.ChannelLayout{pcm.FrontLeft, pcm.FrontRight},
+		Encoding: pcm.Encoding{Kind: pcm.FloatPCM, Bits: 32}}
 	player, frames, err := arrange(t.Context(), format, "s3m", false, "", 220, io.Discard)
 	if err != nil {
 		t.Fatal(err)
 	}
-	block := audio.Buffer[float32]{make([]float32, frames+1), make([]float32, frames+1)}
+	block := pcm.Buffer[float32]{make([]float32, frames+1), make([]float32, frames+1)}
 	if n, err := player.ReadFrames(block); n != 18*12000 || err != io.EOF {
 		t.Fatalf("read %d frames and %v, expected the 18-second excerpt and EOF", n, err)
 	}

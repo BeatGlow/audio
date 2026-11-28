@@ -6,23 +6,53 @@ import (
 	"io"
 	"time"
 
-	"github.com/BeatGlow/audio"
-	"github.com/BeatGlow/audio/internal/audiocodec"
 	"github.com/BeatGlow/audio/internal/pcmformat"
 )
 
-type decoderSource[T audio.Sample] struct {
-	decoder    audiocodec.BlockDecoder
-	native     audio.PCMEncoding
-	format     audio.PCMFormat
-	block      audiocodec.Block
+type frameSeeker interface {
+	SeekFrame(int64) error
+}
+
+type planarBlock interface {
+	~struct {
+		Int32   [][]int32
+		Float32 [][]float32
+		Float64 [][]float64
+	}
+}
+
+type decodedBlock struct {
+	Int32   [][]int32
+	Float32 [][]float32
+	Float64 [][]float64
+}
+
+func (b decodedBlock) Frames() int {
+	switch {
+	case len(b.Int32) > 0:
+		return len(b.Int32[0])
+	case len(b.Float32) > 0:
+		return len(b.Float32[0])
+	case len(b.Float64) > 0:
+		return len(b.Float64[0])
+	default:
+		return 0
+	}
+}
+
+type decoderSource[T Sample] struct {
+	nextBlock  func() (decodedBlock, error)
+	native     Encoding
+	format     Format
+	block      decodedBlock
 	start, end int
 	terminal   error
 	conversion pcmConversion
 }
 
 // SourceFromDecoder adapts a native codec cursor to caller-owned channel
-// planes, converting only the encoding. Integer PCM is scaled about its
+// planes, converting only the encoding. It accepts codec.Block and native
+// decoder blocks with the same planar fields. Integer PCM is scaled about its
 // midpoint, rounded to the nearest representable integer, and saturated.
 // Floating-point output preserves headroom and nonfinite values. NaN maps to
 // the silence code when converting to integer PCM.
@@ -30,7 +60,10 @@ type decoderSource[T audio.Sample] struct {
 // The caller owns the decoder and must keep it open and use it exclusively
 // through the source until done reading. Duration and seeking are available
 // when the decoder can report an exact frame count or seek to an exact frame.
-func SourceFromDecoder[T audio.Sample](decoder audiocodec.BlockDecoder, encoding audio.PCMEncoding) (audio.Source[T], error) {
+func SourceFromDecoder[T Sample, B planarBlock](decoder interface {
+	PCMFormat() Format
+	NextBlock() (B, error)
+}, encoding Encoding) (Source[T], error) {
 	if decoder == nil {
 		return nil, errors.New("PCM source requires a block decoder")
 	}
@@ -40,15 +73,19 @@ func SourceFromDecoder[T audio.Sample](decoder audiocodec.BlockDecoder, encoding
 	}
 	format := native.Clone()
 	format.Encoding = encoding
-	if err := audio.ValidatePCMFormat[T](format); err != nil {
+	if err := ValidateFormat[T](format); err != nil {
 		return nil, err
 	}
 	s := &decoderSource[T]{
-		decoder: decoder, native: native.Encoding, format: format,
+		nextBlock: func() (decodedBlock, error) {
+			block, err := decoder.NextBlock()
+			return decodedBlock(block), err
+		},
+		native: native.Encoding, format: format,
 		conversion: newPCMConversion(native.Encoding, encoding),
 	}
-	seeker, seekable := decoder.(audiocodec.FrameSeeker)
-	counter, counted := decoder.(audiocodec.FrameCounter)
+	seeker, seekable := decoder.(frameSeeker)
+	counter, counted := decoder.(interface{ FrameCount() (int64, bool) })
 	var frameCount int64
 	if counted {
 		frameCount, counted = counter.FrameCount()
@@ -72,27 +109,27 @@ func SourceFromDecoder[T audio.Sample](decoder audiocodec.BlockDecoder, encoding
 	}
 }
 
-func validateNativeFormat(format audio.PCMFormat) error {
+func validateNativeFormat(format Format) error {
 	switch format.Encoding.Kind {
-	case audio.SignedPCM:
-		return audio.ValidatePCMFormat[int32](format)
-	case audio.UnsignedPCM:
-		return audio.ValidatePCMFormat[uint32](format)
-	case audio.FloatPCM:
+	case SignedPCM:
+		return ValidateFormat[int32](format)
+	case UnsignedPCM:
+		return ValidateFormat[uint32](format)
+	case FloatPCM:
 		if format.Encoding.Bits == 32 {
-			return audio.ValidatePCMFormat[float32](format)
+			return ValidateFormat[float32](format)
 		}
-		return audio.ValidatePCMFormat[float64](format)
+		return ValidateFormat[float64](format)
 	default:
-		return fmt.Errorf("%w: unsupported decoder encoding %+v", audio.ErrPCMFormat, format.Encoding)
+		return fmt.Errorf("%w: unsupported decoder encoding %+v", ErrFormat, format.Encoding)
 	}
 }
 
-func (s *decoderSource[T]) PCMFormat() audio.PCMFormat { return s.format.Clone() }
+func (s *decoderSource[T]) PCMFormat() Format { return s.format.Clone() }
 
-func (s *decoderSource[T]) ReadFrames(dst audio.Buffer[T]) (int, error) {
+func (s *decoderSource[T]) ReadFrames(dst Buffer[T]) (int, error) {
 	if dst.Channels() != len(s.format.Layout) {
-		return 0, fmt.Errorf("%w: decoder PCM buffer has wrong channel count", audio.ErrPCMFormat)
+		return 0, fmt.Errorf("%w: decoder PCM buffer has wrong channel count", ErrFormat)
 	}
 	total := dst.Samples()
 	written := 0
@@ -101,7 +138,7 @@ func (s *decoderSource[T]) ReadFrames(dst audio.Buffer[T]) (int, error) {
 			if s.terminal != nil {
 				return written, s.terminal
 			}
-			block, err := s.decoder.NextBlock()
+			block, err := s.nextBlock()
 			frames := block.Frames()
 			if frames == 0 {
 				if err == nil {
@@ -111,7 +148,7 @@ func (s *decoderSource[T]) ReadFrames(dst audio.Buffer[T]) (int, error) {
 				return written, err
 			}
 			if !s.validBlock(block, frames) {
-				s.terminal = fmt.Errorf("%w: malformed decoder block", audio.ErrPCMFormat)
+				s.terminal = fmt.Errorf("%w: malformed decoder block", ErrFormat)
 				return written, s.terminal
 			}
 			s.block, s.start, s.end, s.terminal = block, 0, frames, err
@@ -124,10 +161,10 @@ func (s *decoderSource[T]) ReadFrames(dst audio.Buffer[T]) (int, error) {
 	return written, nil
 }
 
-func (s *decoderSource[T]) validBlock(block audiocodec.Block, frames int) bool {
+func (s *decoderSource[T]) validBlock(block decodedBlock, frames int) bool {
 	channels := len(s.format.Layout)
 	switch {
-	case s.native.Kind != audio.FloatPCM:
+	case s.native.Kind != FloatPCM:
 		return len(block.Float32) == 0 && len(block.Float64) == 0 && validPlanes(block.Int32, channels, frames)
 	case s.native.Bits == 32:
 		return len(block.Int32) == 0 && len(block.Float64) == 0 && validPlanes(block.Float32, channels, frames)
@@ -148,7 +185,7 @@ func validPlanes[T int32 | float32 | float64](planes [][]T, channels, frames int
 	return true
 }
 
-func (s *decoderSource[T]) copyFrames(dst audio.Buffer[T], offset, frames int) {
+func (s *decoderSource[T]) copyFrames(dst Buffer[T], offset, frames int) {
 	start, end := s.start, s.start+frames
 	for ch, plane := range dst {
 		out := plane[offset : offset+frames]
@@ -157,7 +194,7 @@ func (s *decoderSource[T]) copyFrames(dst audio.Buffer[T], offset, frames int) {
 			copyPCM[T, float32](out, s.block.Float32[ch][start:end], s.conversion)
 		case s.block.Float64 != nil:
 			copyPCM[T, float64](out, s.block.Float64[ch][start:end], s.conversion)
-		case s.native.Kind == audio.UnsignedPCM:
+		case s.native.Kind == UnsignedPCM:
 			copyPCM[T, uint32](out, s.block.Int32[ch][start:end], s.conversion)
 		default:
 			copyPCM[T, int32](out, s.block.Int32[ch][start:end], s.conversion)
@@ -174,9 +211,9 @@ func (d decoderDuration) Duration() (time.Duration, bool) {
 	return pcmformat.TimeAtFrame(d.frames, d.rate)
 }
 
-type seekableDecoderSource[T audio.Sample] struct {
+type seekableDecoderSource[T Sample] struct {
 	*decoderSource[T]
-	seeker audiocodec.FrameSeeker
+	seeker frameSeeker
 }
 
 func (s *seekableDecoderSource[T]) SeekTime(at time.Duration) (time.Duration, error) {
@@ -198,6 +235,6 @@ func (s *seekableDecoderSource[T]) SeekFrame(frame int64) error {
 	if err := s.seeker.SeekFrame(frame); err != nil {
 		return err
 	}
-	s.block, s.start, s.end, s.terminal = audiocodec.Block{}, 0, 0, nil
+	s.block, s.start, s.end, s.terminal = decodedBlock{}, 0, 0, nil
 	return nil
 }

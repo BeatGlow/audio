@@ -8,13 +8,14 @@ import (
 
 	"github.com/BeatGlow/audio"
 	"github.com/BeatGlow/audio/internal/pcmformat"
+	"github.com/BeatGlow/audio/pcm"
 )
 
 const phaseToRadians = (2 * math.Pi) / (1 << 64)
 
 // Tone generates an indefinite mono sine wave.
 type Tone[T audio.Sample] struct {
-	format audio.PCMFormat
+	format pcm.Format
 	phase  uint64
 	step   uint64
 	gain   float64
@@ -23,8 +24,8 @@ type Tone[T audio.Sample] struct {
 }
 
 // NewTone creates a mono source at hz and linear gain in [0, 1].
-func NewTone[T audio.Sample](format audio.PCMFormat, hz, gain float64) (*Tone[T], error) {
-	if err := audio.ValidatePCMFormat[T](format); err != nil {
+func NewTone[T audio.Sample](format pcm.Format, hz, gain float64) (*Tone[T], error) {
+	if err := pcm.ValidateFormat[T](format); err != nil {
 		return nil, err
 	}
 	if len(format.Layout) != 1 || !(hz > 0 && hz < float64(format.RateHz)/2) || !(gain >= 0 && gain <= 1) {
@@ -41,14 +42,14 @@ func NewTone[T audio.Sample](format audio.PCMFormat, hz, gain float64) (*Tone[T]
 }
 
 // PCMFormat reports the configured tone format.
-func (t *Tone[T]) PCMFormat() audio.PCMFormat { return t.format.Clone() }
+func (t *Tone[T]) PCMFormat() pcm.Format { return t.format.Clone() }
 
 // ReadFrames fills the caller's mono plane, maintaining phase across reads.
-func (t *Tone[T]) ReadFrames(dst audio.Buffer[T]) (int, error) {
+func (t *Tone[T]) ReadFrames(dst pcm.Buffer[T]) (int, error) {
 	if len(dst) != 1 {
 		return 0, errors.New("tone requires one destination channel")
 	}
-	if t.format.Encoding.Kind == audio.FloatPCM {
+	if t.format.Encoding.Kind == pcm.FloatPCM {
 		for i := range dst[0] {
 			dst[0][i] = T(t.gain * math.Sin(float64(t.phase)*phaseToRadians))
 			t.phase += t.step
@@ -82,12 +83,12 @@ func sineStep(hz float64, rate int) uint64 {
 	return uint64(math.Round(math.Ldexp(hz/float64(rate), 64)))
 }
 
-func pcmLevels(encoding audio.PCMEncoding) (half, offset float64) {
-	if encoding.Kind == audio.FloatPCM {
+func pcmLevels(encoding pcm.Encoding) (half, offset float64) {
+	if encoding.Kind == pcm.FloatPCM {
 		return 0, 0
 	}
 	half = math.Ldexp(1, encoding.Bits-1)
-	if encoding.Kind == audio.UnsignedPCM {
+	if encoding.Kind == pcm.UnsignedPCM {
 		offset = half
 	}
 	return half, offset

@@ -7,7 +7,10 @@ import (
 )
 
 // SourceFormat describes the codec and sample rate found in an audio header.
-type SourceFormat audiocodec.SourceFormat
+type SourceFormat struct {
+	Codec        string
+	SampleRateHz int
+}
 
 const (
 	// CodecFLAC is Free Lossless Audio Codec.

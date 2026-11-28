@@ -5,15 +5,15 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/BeatGlow/audio"
+	"github.com/BeatGlow/audio/pcm"
 	"github.com/BeatGlow/audio/synth"
 )
 
 func TestSineControlsApplyAtTheSameFramesAcrossReadSizes(t *testing.T) {
 	instrument := synth.Sine[uint8]{}
-	format := audio.PCMFormat{
-		RateHz: 8, Layout: audio.ChannelLayout{audio.FrontLeft, audio.FrontRight},
-		Encoding: audio.PCMEncoding{Kind: audio.UnsignedPCM, Bits: 8},
+	format := pcm.Format{
+		RateHz: 8, Layout: pcm.ChannelLayout{pcm.FrontLeft, pcm.FrontRight},
+		Encoding: pcm.Encoding{Kind: pcm.UnsignedPCM, Bits: 8},
 	}
 	twoHz := synth.Pitch{Kind: synth.PitchHz, Value: 2}
 	oneHz := synth.Pitch{Kind: synth.PitchHz, Value: 1}
@@ -58,7 +58,7 @@ func TestSineControlsApplyAtTheSameFramesAcrossReadSizes(t *testing.T) {
 			left, right := make([]uint8, len(wantLeft)), make([]uint8, len(wantRight))
 			for start := 0; start < len(left); start += read.size {
 				end := min(len(left), start+read.size)
-				n, err := voice.ReadFrames(audio.Buffer[uint8]{left[start:end], right[start:end]})
+				n, err := voice.ReadFrames(pcm.Buffer[uint8]{left[start:end], right[start:end]})
 				if n != end-start || err != nil {
 					t.Fatalf("read returned %d frames and %v, want %d frames", n, err, end-start)
 				}
@@ -75,9 +75,9 @@ func TestSineControlsApplyAtTheSameFramesAcrossReadSizes(t *testing.T) {
 
 func TestSineRejectsInvalidEventsWithoutChangingEitherVoice(t *testing.T) {
 	instrument := synth.Sine[float32]{}
-	format := audio.PCMFormat{
-		RateHz: 8, Layout: audio.ChannelLayout{audio.Mono},
-		Encoding: audio.PCMEncoding{Kind: audio.FloatPCM, Bits: 32},
+	format := pcm.Format{
+		RateHz: 8, Layout: pcm.ChannelLayout{pcm.Mono},
+		Encoding: pcm.Encoding{Kind: pcm.FloatPCM, Bits: 32},
 	}
 	voice, err := instrument.NewVoice(format)
 	if err != nil {
@@ -91,7 +91,7 @@ func TestSineRejectsInvalidEventsWithoutChangingEitherVoice(t *testing.T) {
 	if err := voice.Schedule(synth.TriggerAt(1, pitch, 0.5, 0)); err != nil {
 		t.Fatal(err)
 	}
-	buffer := audio.Buffer[float32]{make([]float32, 2)}
+	buffer := pcm.Buffer[float32]{make([]float32, 2)}
 	if n, err := voice.ReadFrames(buffer); n != 2 || err != nil || !voice.Active() {
 		t.Fatalf("triggered voice read %d frames with %v, active = %t", n, err, voice.Active())
 	}

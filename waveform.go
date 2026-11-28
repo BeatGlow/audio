@@ -7,9 +7,11 @@ import (
 	"io"
 	"math"
 
+	"github.com/BeatGlow/audio/pcm"
+
 	wav "github.com/BeatGlow/audio/codec/wave"
 	"github.com/BeatGlow/audio/internal/audiocodec"
-	"github.com/BeatGlow/audio/internal/pcmformat"
+	"github.com/BeatGlow/audio/internal/codecpcm"
 )
 
 const (
@@ -52,7 +54,7 @@ func WaveForm(ctx context.Context, stream io.ReaderAt, size int64) ([][2]float32
 // until the next range consumes it.
 type waveformCursor struct {
 	decoder audiocodec.BlockDecoder
-	block   audiocodec.Block
+	block   codecpcm.Block
 	offset  int
 	frame   int64
 	mix     []StereoSample
@@ -67,7 +69,7 @@ func newWaveformCursor(decoder audiocodec.BlockDecoder) waveformCursor {
 		mix:     waveformMix(format.Layout),
 		scale:   float32(math.Ldexp(1, 1-format.Encoding.Bits)),
 	}
-	if format.Encoding.Kind == pcmformat.UnsignedPCM {
+	if format.Encoding.Kind == pcm.UnsignedPCM {
 		cursor.center = float32(math.Ldexp(1, format.Encoding.Bits-1))
 	}
 	return cursor

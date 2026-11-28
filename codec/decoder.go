@@ -1,13 +1,29 @@
 package codec
 
-import (
-	"github.com/BeatGlow/audio/internal/codecpcm"
-	"github.com/BeatGlow/audio/pcm"
-)
+import "github.com/BeatGlow/audio/pcm"
 
 // Block holds borrowed, read-only planar PCM. Exactly one field holds samples.
 // A block stays valid until the next call to NextBlock, SeekFrame, or Close.
-type Block = codecpcm.Block
+// Integer samples are right-justified and retain their sign or unsigned code.
+type Block struct {
+	Int32   [][]int32
+	Float32 [][]float32
+	Float64 [][]float64
+}
+
+// Frames reports the number of frames in the block.
+func (b Block) Frames() int {
+	switch {
+	case len(b.Int32) != 0:
+		return len(b.Int32[0])
+	case len(b.Float32) != 0:
+		return len(b.Float32[0])
+	case len(b.Float64) != 0:
+		return len(b.Float64[0])
+	default:
+		return 0
+	}
+}
 
 // BlockDecoder pulls planar PCM synchronously on one goroutine at a time.
 type BlockDecoder interface {

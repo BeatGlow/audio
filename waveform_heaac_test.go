@@ -11,16 +11,17 @@ import (
 
 	"github.com/BeatGlow/audio"
 	"github.com/BeatGlow/audio/codec"
+	"github.com/BeatGlow/audio/pcm"
 )
 
 func TestMatroskaAACProducesNativePCMAndWaveforms(t *testing.T) {
-	stereo := audio.ChannelLayout{audio.FrontLeft, audio.FrontRight}
-	mono := audio.ChannelLayout{audio.Mono}
+	stereo := pcm.ChannelLayout{pcm.FrontLeft, pcm.FrontRight}
+	mono := pcm.ChannelLayout{pcm.Mono}
 	for _, tc := range []struct {
 		name     string
 		rate     int
 		frames   int
-		layout   audio.ChannelLayout
+		layout   pcm.ChannelLayout
 		maxError float64
 		rmsError float64
 		asc      string
@@ -66,7 +67,7 @@ func TestMatroskaAACProducesNativePCMAndWaveforms(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer func() { _ = d.Close() }()
-			want := streamFormat(tc.rate, tc.layout, audio.FloatPCM, 32)
+			want := streamFormat(tc.rate, tc.layout, pcm.FloatPCM, 32)
 			if got := d.PCMFormat(); !got.Equal(want) {
 				t.Fatalf("format = %+v, want %+v", got, want)
 			}
