@@ -325,6 +325,7 @@ type Replay[T audio.Sample] struct {
 	pendingJump, pendingBreak  int
 	randomA, randomB           uint16
 	tails                      []voiceState
+	wavClips                   []*synth.PCMInstrument[T, float64]
 	lastCarry                  voiceState
 	carryCut                   bool
 	options                    ReplayOptions
@@ -374,6 +375,10 @@ func NewReplayWithOptions[T audio.Sample](m *Module, options ReplayOptions) (*Re
 		config.OrderRows = append(config.OrderRows, rows)
 	}
 	config.Instruments = make(map[tracker.InstrumentID]synth.Instrument[T])
+	replay := &Replay[T]{module: m, orders: orders, options: options}
+	if options.ImpulseTrackerWAV && m.Flags&4 != 0 {
+		replay.wavClips = make([]*synth.PCMInstrument[T, float64], len(m.Samples))
+	}
 	for i, sample := range m.Samples {
 		if sample.PCM.Samples() == 0 {
 			continue
@@ -403,8 +408,10 @@ func NewReplayWithOptions[T audio.Sample](m *Module, options ReplayOptions) (*Re
 			return nil, config, fmt.Errorf("IT sample %d: %w", i+1, err)
 		}
 		config.Instruments[tracker.InstrumentID(i+1)] = voice
+		if replay.wavClips != nil {
+			replay.wavClips[i] = voice
+		}
 	}
-	replay := &Replay[T]{module: m, orders: orders, options: options}
 	if options.StopAfterLoop {
 		replay.visited = make([][4]uint64, len(orders))
 	}
@@ -736,14 +743,7 @@ func (r *Replay[T]) playCell(ctx *tracker.TickContext, index int, cell Cell) err
 				}
 			} else if instrument != nil && (r.module.Flags&32 != 0 || state.voice.instrument != instrument) {
 				state.playingInstrument = state.selected
-				released := state.voice.released
 				r.setVoiceInstrument(state, &state.voice, instrument, state.note, &r.lastCarry)
-				if released {
-					event := synth.VoiceEvent{Frame: ctx.Frame(), Control: synth.PCMRestoreSustain{}}
-					if err := ctx.Emit(state.voice.id, event); err != nil {
-						return err
-					}
-				}
 			}
 		}
 		state.target = r.notePeriod(mappedNote, state.activeRate)
@@ -764,12 +764,6 @@ func (r *Replay[T]) playCell(ctx *tracker.TickContext, index int, cell Cell) err
 		state.sample = sampleNumber
 		if instrument != nil {
 			state.playingInstrument = state.selected
-			if instrument.FilterCutoff&128 != 0 {
-				state.cutoff = instrument.FilterCutoff & 127
-			}
-			if instrument.FilterResonance&128 != 0 {
-				state.resonance = instrument.FilterResonance & 127
-			}
 		}
 		var offset int64
 		if cell.has(8) && cell.Command == 15 {

@@ -9,21 +9,18 @@ import (
 )
 
 type pcmVoice[T audio.Sample] struct {
-	format           audio.PCMFormat
-	left, sourceLeft int
-	samples          audio.Buffer[float64]
-	sourceRate       int
-	rootHz           float64
-	loop, sustain    *SampleLoop
-	half, offset     float64
-	mixer            PCMMixer
-	trackerMono      bool
-	trackerGain      [2]int32
-	trackerTail      [2]float64
-	trackerTickEnd   int64
-	trackerTailEnd   int64
-	trackerCut       bool
-	trackerCutEnd    int64
+	pcmClip
+	format         audio.PCMFormat
+	left           int
+	half, offset   float64
+	mixer          PCMMixer
+	trackerMono    bool
+	trackerGain    [2]int32
+	trackerTail    [2]float64
+	trackerTickEnd int64
+	trackerTailEnd int64
+	trackerCut     bool
+	trackerCutEnd  int64
 
 	timeline             voiceTimeline
 	envelopes            [envelopeCount]EnvelopeState
@@ -42,6 +39,14 @@ type pcmVoice[T audio.Sample] struct {
 type scheduledTick struct{ end int64 }
 
 func (scheduledTick) voiceControl() {}
+
+type trackerClipSwap struct {
+	clip  pcmClip
+	mixer PCMMixer
+	held  bool
+}
+
+func (trackerClipSwap) voiceControl() {}
 
 func (v *pcmVoice[T]) PCMFormat() audio.PCMFormat { return v.format.Clone() }
 
@@ -104,7 +109,11 @@ func (v *pcmVoice[T]) Schedule(event VoiceEvent) error {
 		if v.mixer != PCMImpulseTracker {
 			return errors.New("tracker cut requires the Impulse Tracker WAV mixer")
 		}
-	case Release, Cut, PCMSurround, PCMRestoreSustain:
+	case trackerClipSwap:
+		if v.mixer != PCMImpulseTracker || c.mixer != PCMImpulseTracker || c.clip.samples.Samples() == 0 {
+			return errors.New("tracker clip swap requires a clip and voice with the Impulse Tracker WAV mixer")
+		}
+	case Release, Cut, PCMSurround:
 	default:
 		return fmt.Errorf("unsupported PCM voice control %T", event.Control)
 	}
@@ -217,8 +226,11 @@ func (v *pcmVoice[T]) apply(control Control) {
 		v.active, v.trackerTailEnd = false, 0
 	case PCMTrackerCut:
 		v.trackerCut = true
-	case PCMRestoreSustain:
-		v.held = v.active
+	case trackerClipSwap:
+		if v.active {
+			v.pcmClip = c.clip
+			v.cursor, v.firstEnd, v.reverse, v.held = 0, 0, false, c.held
+		}
 	case Fade:
 		v.fade = voiceFade{gain: v.fade.multiplier(), total: c.Frames, remain: c.Frames}
 	case scheduledTick:

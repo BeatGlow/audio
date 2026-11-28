@@ -234,6 +234,47 @@ func TestITPortamentoToAnEmptySampleStopsThePreviousVoice(t *testing.T) {
 	}
 }
 
+func TestITWAVDriverInstrumentPortamentoKeepsTheMixRamp(t *testing.T) {
+	song := constantInstrumentSong(2)
+	song.Samples = append(song.Samples, song.Samples[0])
+	instrument := song.Instruments[0]
+	instrument.Keys[60].Sample = 2
+	song.Instruments = append(song.Instruments, instrument)
+	song.Patterns[0][0][0] = it.Cell{Mask: 3, Note: 60, Instrument: 1}
+	song.Patterns[0][1][0] = it.Cell{Mask: 11, Note: 60, Instrument: 2, Command: 7, Param: 1}
+	out, err := render(song, 48000, 48000, 113, true, it.ReplayOptions{ImpulseTrackerWAV: true})
+	if err != nil || out.terminal != "EOF" {
+		t.Fatalf("instrument portamento ended with %s, %v", out.terminal, err)
+	}
+	const rowFrames = 4 * 960
+	before, after := out.samples[2*(rowFrames-1)], out.samples[2*rowFrames]
+	if before > -.07 || math.Abs(float64(after-before)) > .001 {
+		t.Fatalf("instrument sample swap changed the mix ramp from %g to %g", before, after)
+	}
+}
+
+func TestITWAVDriverInstrumentPortamentoKeepsTheReleasedLoop(t *testing.T) {
+	song := constantInstrumentSong(3)
+	sample := &song.Samples[0]
+	sample.Flags |= 32
+	sample.Length, sample.SustainStart, sample.SustainEnd = 8, 4, 8
+	sample.PCM = audio.Buffer[float64]{{.2, .2, .2, .2, .8, .8, .8, .8}}
+	song.Instruments = append(song.Instruments, song.Instruments[0])
+	song.Patterns[0][0][0] = it.Cell{Mask: 3, Note: 60, Instrument: 1}
+	song.Patterns[0][1][0] = it.Cell{Mask: 1, Note: 255}
+	song.Patterns[0][2][0] = it.Cell{Mask: 11, Note: 60, Instrument: 2, Command: 7, Param: 1}
+	out, err := render(song, 48000, 48000, 113, true, it.ReplayOptions{ImpulseTrackerWAV: true})
+	if err != nil || out.terminal != "EOF" {
+		t.Fatalf("instrument portamento ended with %s, %v", out.terminal, err)
+	}
+	const rowFrames = 4 * 960
+	held := out.samples[2*(rowFrames-8)]
+	released, after := out.samples[2*(2*rowFrames-8)], out.samples[2*(3*rowFrames-8)]
+	if held > -.3 || math.Abs(float64(released+.1)) > .001 || math.Abs(float64(after-released)) > .001 {
+		t.Fatalf("held, released, and post-portamento sample levels were %g, %g, %g", held, released, after)
+	}
+}
+
 func TestITWAVDriverWrapsFromALaterSustainLoopIntoTheNormalLoop(t *testing.T) {
 	song := constantInstrumentSong(2)
 	sample := &song.Samples[0]

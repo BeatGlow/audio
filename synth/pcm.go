@@ -52,15 +52,19 @@ type PCMInstrumentConfig[Stored audio.Sample] struct {
 
 // PCMInstrument is a reusable mono or front-stereo clip.
 type PCMInstrument[T, Stored audio.Sample] struct {
-	samples     audio.Buffer[float64]
-	sourceRate  int
-	left        int
-	rootHz      float64
+	pcmClip
 	envelopes   [envelopeCount]Envelope
-	loop        *SampleLoop
-	sustain     *SampleLoop
 	mixer       PCMMixer
 	trackerMono bool
+}
+
+type pcmClip struct {
+	samples    audio.Buffer[float64]
+	sourceRate int
+	sourceLeft int
+	rootHz     float64
+	loop       *SampleLoop
+	sustain    *SampleLoop
 }
 
 // NewPCMInstrument validates and copies a clip into normalized PCM.
@@ -111,10 +115,22 @@ func NewPCMInstrument[T, Stored audio.Sample](
 		}
 	}
 	return &PCMInstrument[T, Stored]{
-		samples: samples, sourceRate: config.Format.RateHz, left: left, rootHz: config.RootHz,
+		pcmClip: pcmClip{
+			samples: samples, sourceRate: config.Format.RateHz, sourceLeft: left,
+			rootHz: config.RootHz, loop: loop, sustain: sustain,
+		},
 		envelopes: [envelopeCount]Envelope{config.Envelope, config.PanEnvelope, config.PitchEnvelope},
-		loop:      loop, sustain: sustain, mixer: config.Mixer, trackerMono: config.TrackerMono,
+		mixer:     config.Mixer, trackerMono: config.TrackerMono,
 	}, nil
+}
+
+// SwapTrackerClipAt starts this clip at source frame zero on an active Impulse
+// Tracker WAV voice. It preserves the voice's gain ramp, filter history,
+// and envelopes. Held selects the sustain loop when the clip provides one.
+func (i *PCMInstrument[T, Stored]) SwapTrackerClipAt(frame int64, held bool) VoiceEvent {
+	return VoiceEvent{
+		Frame: frame, Control: trackerClipSwap{clip: i.pcmClip, mixer: i.mixer, held: held},
+	}
 }
 
 func copySampleLoop(loop *SampleLoop, frames int64) (*SampleLoop, error) {
@@ -147,8 +163,8 @@ func (i *PCMInstrument[T, Stored]) NewVoice(format audio.PCMFormat) (Voice[T], e
 		return nil, err
 	}
 	v := &pcmVoice[T]{
-		format: format.Clone(), left: left, sourceLeft: i.left, samples: i.samples,
-		sourceRate: i.sourceRate, rootHz: i.rootHz, loop: i.loop, sustain: i.sustain, mixer: i.mixer, trackerMono: i.trackerMono,
+		format: format.Clone(), left: left, pcmClip: i.pcmClip,
+		mixer: i.mixer, trackerMono: i.trackerMono,
 	}
 	v.half, v.offset = pcmLevels(format.Encoding)
 	for target, envelope := range i.envelopes {

@@ -48,6 +48,17 @@ func (r *Replay[T]) trigger(
 ) error {
 	state := &r.channels[index]
 	old := &state.voice
+	if replace && instrument != nil && r.wavClips != nil {
+		// Select the new loop using the old note-off flag. Instrument
+		// initialization clears that flag without changing the mixer's loop.
+		event := r.wavClips[sample-1].SwapTrackerClipAt(ctx.Frame(), !old.released)
+		if err := ctx.Emit(old.id, event); err != nil {
+			return err
+		}
+		old.sample, old.vibratoDepth = sample, 0
+		r.setVoiceInstrument(state, old, instrument, note, &r.lastCarry)
+		return nil
+	}
 	previous := *old
 	if !ctx.VoicePresent(previous.id) || previous.instrument != instrument {
 		previous.id = 0
@@ -170,6 +181,12 @@ func (r *Replay[T]) setVoiceInstrument(state *channelState, voice *voiceState, i
 	voice.envelopes[0].held, voice.randomVolume = 64, 1
 	if instrument != nil {
 		voice.action = min(instrument.NewNoteAction, noteFade)
+		if instrument.FilterCutoff&128 != 0 {
+			state.cutoff = instrument.FilterCutoff & 127
+		}
+		if instrument.FilterResonance&128 != 0 {
+			state.resonance = instrument.FilterResonance & 127
+		}
 		volumeRand, panRand := int(int8(r.random())), int(int8(r.random()))
 		if instrument.RandomVolume != 0 {
 			sampleVolume := int(r.module.Samples[voice.sample-1].GlobalVolume) * int(instrument.GlobalVolume) / 64
