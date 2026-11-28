@@ -85,7 +85,7 @@ func TestRenaissanceGUSUsesIndependentPanForAReusedTrack(t *testing.T) {
 	m := &mtm.Module{
 		Channels: 2, Rows: 2, Orders: []uint8{0}, Patterns: []mtm.Pattern{{1, 1}},
 		Pan:     [32]uint8{0, 15},
-		Tracks:  []mtm.Track{{{Note: 24, Sample: 1, Effect: 9, Param: 1}}},
+		Tracks:  []mtm.Track{{{Note: 24, Sample: 1, Effect: 9, Param: 1}, {Note: 24, Effect: 9}}},
 		Samples: []mtm.Sample{{Bits: 16, Volume: 64, LoopStart: 512, LoopEnd: 2048, PCM: audio.Buffer[float64]{sample}}},
 	}
 	r, cfg, err := mtm.NewReplay[float32](m, mtm.RenaissanceGUS)
@@ -99,7 +99,7 @@ func TestRenaissanceGUSUsesIndependentPanForAReusedTrack(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	block := audio.Buffer[float32]{make([]float32, 3600), make([]float32, 3600)}
+	block := audio.Buffer[float32]{make([]float32, 7000), make([]float32, 7000)}
 	if n, err := player.ReadFrames(block); err != nil || n != block.Samples() {
 		t.Fatalf("ReadFrames returned %d, %v", n, err)
 	}
@@ -107,9 +107,15 @@ func TestRenaissanceGUSUsesIndependentPanForAReusedTrack(t *testing.T) {
 	// frame 256. The loop repeats the
 	// positive tail even after wrapping. Reusing the track must start a
 	// voice on each of the two independently panned channels.
-	for i := 600; i < block.Samples(); i++ {
+	for i := 600; i < 5300; i++ {
 		if block[0][i] < 0.14 || block[1][i] < 0.14 || math.Abs(float64(block[0][i]-block[1][i])) > 0.0001 {
 			t.Fatalf("unexpected stereo output at %d: %.6f %.6f", i, block[0][i], block[1][i])
+		}
+	}
+	// The next row's 900 plays the negative lead-in from frame zero.
+	for i := 6300; i < 6500; i++ {
+		if block[0][i] > -0.14 || block[1][i] > -0.14 {
+			t.Fatalf("900 reused the previous offset at %d: %.6f %.6f", i, block[0][i], block[1][i])
 		}
 	}
 }

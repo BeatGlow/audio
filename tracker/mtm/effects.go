@@ -31,8 +31,12 @@ func (r *Replay[T]) playRow(ctx *tracker.TickContext, ch tracker.ChannelID, stat
 	case 7:
 		rememberModulation(&state.tremolo, cell.Param)
 	case 9:
-		module.Remember(&state.sampleOffset, cell.Param)
-		offset = 256 * int64(state.sampleOffset)
+		if r.gus != nil {
+			offset = 256 * int64(cell.Param)
+		} else {
+			module.Remember(&state.sampleOffset, cell.Param)
+			offset = 256 * int64(state.sampleOffset)
+		}
 	case 11:
 		if int(cell.Param) >= len(r.song.Orders) {
 			ctx.EndSong()
@@ -67,7 +71,12 @@ func (r *Replay[T]) playRow(ctx *tracker.TickContext, ch tracker.ChannelID, stat
 				state.volume = 0
 			}
 		case 14:
-			if err := ctx.RepeatRow(int(value)); err != nil {
+			repeats := int(value)
+			if r.gus != nil {
+				// The native delay counts the command row among its cycles.
+				repeats = max(0, repeats-1)
+			}
+			if err := ctx.RepeatRow(repeats); err != nil {
 				return err
 			}
 		}
@@ -191,7 +200,7 @@ func (r *Replay[T]) advanceEffects(ctx *tracker.TickContext, ch tracker.ChannelI
 		value := int(cell.Param & 15)
 		switch cell.Param >> 4 {
 		case 9:
-			if value > 0 && tick%value == 0 {
+			if value > 0 && (tick == value || r.gus == nil && tick%value == 0) {
 				return r.trigger(ctx, ch, state, 0)
 			}
 		case 12:

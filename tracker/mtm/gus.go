@@ -93,8 +93,11 @@ func (b *gusBus) trigger(ch tracker.ChannelID, state *channelState, frame int64)
 	c := &b.channels[ch]
 	s := &b.bank[state.sample-1]
 	if frame >= int64(s.end) {
-		c.sample = nil
-		return
+		if !s.loop {
+			c.sample = nil
+			return
+		}
+		frame = int64(s.start) + (frame-int64(s.end))%int64(s.end-s.start)
 	}
 	c.sample = s
 	c.address = uint32(frame) << gf1.AddressFractionBits

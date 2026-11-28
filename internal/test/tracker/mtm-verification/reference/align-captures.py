@@ -41,7 +41,9 @@ def align(directory, go_dir, output):
     offset = native_onset - go_onset
     if offset < 0:
         raise ValueError(f'negative onset alignment for {directory.name}: {offset}')
-    end = min(int(last['written_frames']), native.stat().st_size // 4)
+    boundary = directory / 'rows.boundary'
+    first_pass_end = int(boundary.read_text()) if boundary.exists() else int(last['written_frames'])
+    end = min(first_pass_end, native.stat().st_size // 4)
     with native.open('rb') as reference, (output / (basename + '.raw')).open('wb') as aligned:
         reference.seek(4 * offset)
         remaining = 4 * (end - offset)

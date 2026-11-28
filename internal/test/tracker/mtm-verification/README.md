@@ -21,8 +21,8 @@ use original PCM and the traditional round Frere Jacques.
 | Fixture | Behavior checked |
 | --- | --- |
 | `timing.mtm` | F03, F06, F7D and F96. The original editor uses the last channel's Fxx command and retains the first two timer intervals on a speed or tempo change. OpenMPT keeps paired speed and tempo independent on the command row. |
-| `reuse-offset-loops.mtm` | A single track drives two channels and is reused in another pattern. The 8- and 16-bit sample starts exercise 9xx bytes, 900, loop wrap, volume cut and retrigger. |
-| `frere-jacques.mtm` | Arpeggio, pitch slides, portamento, vibrato, combined pitch and gain commands, tremolo, panning, sample offset, volume slide, pattern break and jump. The accompaniment also exercises E1, E2, E5, E8, E9, EA, EB, EC, ED and EE. |
+| `reuse-offset-loops.mtm` | A single track drives two channels and is reused in another pattern. The 8- and 16-bit sample starts exercise 9xx bytes, the editor's zero-offset 900, loop wrap, volume cut and single-tick retrigger. |
+| `frere-jacques.mtm` | Arpeggio, pitch slides, portamento, vibrato, combined pitch and gain commands, tremolo, panning, sample offset, volume slide, pattern break and jump. The accompaniment also exercises E1, E2, E5, E8, E9, EA, EB, EC, ED and EE. The editor includes the command row in the EE delay count. |
 | `bad-track-reference.mtm`, `short-sample.mtm` | The parser rejects a nonexistent track and truncated sample data. |
 | Go parser tests | An eight-row header with 64 encoded cells per track, reusable track references, unsigned sample encoding, signed finetune and bounds checks. |
 
@@ -103,5 +103,6 @@ instrumented capture directories and pass its output as `-native`.
 Alignment uses the first sample above -54 dBFS and retains the observed
 first-pass endpoint. The editor's screen sampler can miss rows under load.
 Use register timestamps for exact timing claims and treat screen timestamps
-as approximate. Emulator mix and resampling differences can affect PCM
+as approximate. Capture Deep Marble with `--follow-wrap` to retain the final
+long pattern delay after the display wraps. Emulator mix and resampling differences can affect PCM
 even when order flow agrees.

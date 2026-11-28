@@ -104,7 +104,7 @@ class Guest:
         if self.wait(lambda screen: title == screen[211:231].strip() or 'Error while loading' in screen)[211:231].strip() != title:
             raise RuntimeError(f'editor rejected {title!r}')
 
-    def trace(self, audio, output, limit, frame_bytes):
+    def trace(self, audio, output, limit, frame_bytes, follow_wrap):
         self.key(0x3f00)  # F5
         start = time.monotonic()
         seen = set()
@@ -121,6 +121,19 @@ class Guest:
                         rows.writerow((time.monotonic() - start, frames, *position))
                         log.flush()
                         if position in seen:
+                            if follow_wrap:
+                                # The editor display leads the last held note.
+                                # Capture through the next reported position.
+                                deadline = time.monotonic() + 30
+                                while time.monotonic() < deadline:
+                                    following = POSITION.search(self.screen(10, 2))
+                                    if following and tuple(map(int, following.groups())) != position:
+                                        boundary = audio.stat().st_size // frame_bytes
+                                        output.with_suffix('.boundary').write_text(f'{boundary}\n')
+                                        break
+                                    time.sleep(.009)
+                                else:
+                                    raise RuntimeError('editor stayed on the repeated row')
                             self.key(0x4200)  # F8
                             return
                         seen.add(position)
@@ -172,7 +185,7 @@ def capture(args, module, rate, take, port):
         try:
             guest = Guest(port)
             guest.load_song(title)
-            guest.trace(raw, output / 'rows.csv', args.limit, 4 if args.instrumented else 8)
+            guest.trace(raw, output / 'rows.csv', args.limit, 4 if args.instrumented else 8, args.follow_wrap)
         finally:
             process.terminate()
             process.wait(timeout=10)
@@ -192,6 +205,7 @@ def main():
     parser.add_argument('--instrumented', action='store_true')
     parser.add_argument('--trace-io', action='store_true')
     parser.add_argument('--gf1', action='store_true')
+    parser.add_argument('--follow-wrap', action='store_true')
     parser.add_argument('--takes', type=int, default=1)
     parser.add_argument('modules', type=Path, nargs='+')
     args = parser.parse_args()
