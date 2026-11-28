@@ -98,8 +98,10 @@ BeatGlow's row timing at both rates. The original 64-channel replay cannot
 render this module. In a 48 kHz diagnostic render, reducing both output gains
 by 12 dB eliminated clipping from 70 to 75 seconds. Over that passage the
 PCM RMS error was .121, with correlation .625. Switching OpenMPT from linear
-to cubic interpolation kept the error near .122. The source of the remaining
-PCM difference on this extended file is unresolved.
+to cubic interpolation kept the error near .122. Isolated renders locate the
+largest difference in channels 3 through 6, where the song pans and applies
+vibrato to a looped stereo sample. Preserving both sample planes in a
+diagnostic BeatGlow render did not resolve the difference.
 
 All 248 runs of the 124 fixtures match it2play's tick traces and pass
 the strict native PCM bounds. Of these runs, 244 reach EOF and four
