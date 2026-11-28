@@ -102,6 +102,15 @@ one onset offset for each first pass and includes both one-shots.
 FALL1.MTM still correlates around 0.93 with either capture, so this
 change explains the endpoint probe's largest discrepancy.
 
+All 58 per-frame captures preserved the first-pass row sequence from
+the regular captures. Geometric Shadows at 44.1 kHz exposed a limit of
+threshold alignment. The first GF1 start write landed 20 output frames
+apart after aligning the PCM onsets of the two captures. Aligning the
+captures on that write raised their whole-pass correlation from 0.210
+to 0.972. With the same correction, BeatGlow's correlation with the
+per-frame capture rose from 0.451 to 0.658. The earlier tables retain the
+regular captures and their original onset alignment.
+
 ## Native register and PCM checks
 
 - Both runs of the clock sweep matched the original's GF1 timer reload for
