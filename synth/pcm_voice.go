@@ -344,7 +344,7 @@ func (v *pcmVoice[T]) advance(step float64, loop *SampleLoop) {
 		return
 	}
 
-	if loop.Mode == LoopPingPongRepeatEnds {
+	if loop.Mode == LoopPingPongExclusiveEnd {
 		length := end - start
 		if v.reflectLoop != loop {
 			v.reflectLoop = loop
@@ -353,7 +353,7 @@ func (v *pcmVoice[T]) advance(step float64, loop *SampleLoop) {
 		phase := math.Mod(v.reflectPhase+step, 2*length)
 		v.reflectPhase = phase
 		if phase >= length {
-			phase = 2*length - 1 - phase
+			phase = 2*length - phase
 		}
 		v.cursor = start + min(length-1, max(0, phase))
 		return

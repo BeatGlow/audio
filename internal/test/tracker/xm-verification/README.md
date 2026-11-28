@@ -33,7 +33,7 @@ limit is 600 seconds so longer modules can reach their own endings.
 The native options cover restart-order playback, pattern loops and row
 delays, the `F00` stop tick, glissando, timed key-off, tremor, multi-note
 retrigger, instrument envelopes and fadeout, automatic vibrato, and
-bidirectional loops that repeat their endpoints. Select
+bidirectional loops with FastTracker's exclusive-end reflection. Select
 `-ft2-wav-timing` to compare the FastTracker 2 WAV clock and pitch at the
 output rate.
 
@@ -101,8 +101,9 @@ register matched at both rates.
 
 The original offline fixtures check 8- and 16-bit delta PCM, keymap
 selection, malformed input, loop rendering, sample panning, sustained
-release and EOF. The FastTracker 2 calibration at both rates uses tighter
-peak and correlation bounds of 0.10 and 0.99, with the same 0.025 RMS limit.
+release and EOF. The FastTracker 2 calibration at both rates uses RMS, peak and correlation bounds of 0.002, 0.006 and 0.9999.
+With native WAV timing enabled, the same fixture permits a peak error
+of one signed 16-bit PCM count.
 The [Phase 6A effect matrix](../baseline-effects/EFFECTS.md) lists the
 supported controls. The focused trace covers speed and tempo changes,
 pitch slides, tone portamento and shared memory, volume set and slide,

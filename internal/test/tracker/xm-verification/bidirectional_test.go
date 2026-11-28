@@ -8,7 +8,7 @@ import (
 	"github.com/BeatGlow/audio/tracker/xm"
 )
 
-func TestXMBidirectionalLoopRepeatsBothEndSamples(t *testing.T) {
+func TestXMBidirectionalLoopReflectsAtTheExclusiveEnd(t *testing.T) {
 	song, err := xm.Parse(fixture(t, "calibration.xm"))
 	if err != nil {
 		t.Fatal(err)
@@ -28,7 +28,7 @@ func TestXMBidirectionalLoopRepeatsBothEndSamples(t *testing.T) {
 	for i := 0; i < len(out.Samples); i += 2 {
 		left = append(left, out.Samples[i])
 	}
-	want := []float32{0, .125, .25, .375, .375, .25, .125, 0, 0, .125, .25, .375}
+	want := []float32{0, .125, .25, .375, .375, .375, .25, .125, 0, .125, .25, .375}
 	if !slices.Equal(left, want) {
 		t.Fatalf("left PCM at bidirectional boundaries = %v, want %v", left, want)
 	}

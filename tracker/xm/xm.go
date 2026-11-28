@@ -318,7 +318,7 @@ func clipLoop(s Sample) *synth.SampleLoop {
 	}
 	loop := &synth.SampleLoop{StartFrame: s.LoopStart / width, EndFrame: (s.LoopStart + s.LoopLength) / width}
 	if s.Type&3 == 2 {
-		loop.Mode = synth.LoopPingPongRepeatEnds
+		loop.Mode = synth.LoopPingPongExclusiveEnd
 	}
 	return loop
 }

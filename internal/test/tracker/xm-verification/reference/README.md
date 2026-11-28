@@ -5,8 +5,9 @@
 Use [commit 4618354e61711150848552b9a89bfd2855276e53][ft2]. Apply the
 [audit patch](ft2-audit.patch) to a fresh checkout and build with SDL2.
 The harness calls the clone's XM loader, tick replayer and WAV mixer
-without opening a playback device. It uses linear interpolation, no
-volume ramp, float mixing with gain 0.5, and rounds to stereo S16LE
+without opening a playback device. It sets linear interpolation in the
+active mixer, disables volume ramping, mixes floats at gain 0.5 and
+rounds to stereo S16LE
 without dither. The [BSD license](../../../../../tracker/xm/LICENSE.ft2) applies to the clone.
 The trace records the clone's actual tick start and its
 post-tick instrument, sample slot, period, pre-envelope volume and pan.

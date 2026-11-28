@@ -1,8 +1,8 @@
 diff --git a/src/ft2_main.c b/src/ft2_main.c
-index 3682819..6f5483a 100644
+index 3682819..8fa10be 100644
 --- a/src/ft2_main.c
 +++ b/src/ft2_main.c
-@@ -52,0 +53,77 @@ static void disableWasapi(void);
+@@ -52,0 +53,78 @@ static void disableWasapi(void);
 +#include "ft2_wav_renderer.h"
 +#include "mixer/ft2_mix.h"
 +
@@ -18,6 +18,7 @@ index 3682819..6f5483a 100644
 +	initializeVars();
 +	hpc_Init();
 +	config.interpolation = INTERPOLATION_LINEAR;
++	audio.interpolationType = INTERPOLATION_LINEAR;
 +	audio.volumeRampingFlag = false;
 +	audio.fMixBufferL = calloc(4096, sizeof(float));
 +	audio.fMixBufferR = calloc(4096, sizeof(float));
@@ -80,7 +81,7 @@ index 3682819..6f5483a 100644
 +	return fclose(trace) | fclose(pcm) | error;
 +}
 +
-@@ -54,0 +132,2 @@ int main(int argc, char *argv[])
+@@ -54,0 +133,2 @@ int main(int argc, char *argv[])
 +	if (argc == 7 && strcmp(argv[1], "--audit-render") == 0)
 +		return auditRender(argv);
 diff --git a/src/ft2_module_loader.c b/src/ft2_module_loader.c

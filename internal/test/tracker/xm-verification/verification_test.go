@@ -37,8 +37,19 @@ func TestXMCalibrationPCMAgainstFastTracker(t *testing.T) {
 				t.Fatal(err)
 			}
 			t.Logf("RMS %.6f peak %.6f, correlation %.6f", pcm.RMS, pcm.Peak, pcm.Correlation)
-			if pcm.Frames != rate/4 || pcm.RMS > .025 || pcm.Peak > .10 || pcm.Correlation < .99 {
+			if pcm.Frames != rate/4 || pcm.RMS > .002 || pcm.Peak > .006 || pcm.Correlation < .9999 {
 				t.Fatalf("calibration PCM differs: %+v", pcm)
+			}
+			native, err := renderWithOptions(song, rate, 113, rate/4, true, xm.ReplayOptions{FastTrackerWAV: true})
+			if err != nil {
+				t.Fatal(err)
+			}
+			match, err := verify.CompareSamples(fixture(t, name), name, rate, 0, native.Samples)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if match.Frames != rate/4 || match.Peak > 1.0/32768 {
+				t.Fatalf("native WAV mode differs by more than one signed 16-bit PCM count: %+v", match)
 			}
 		})
 	}

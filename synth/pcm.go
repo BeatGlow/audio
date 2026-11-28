@@ -14,8 +14,9 @@ type LoopMode uint8
 const (
 	LoopForward LoopMode = iota
 	LoopPingPong
-	// LoopPingPongRepeatEnds reflects the cursor and plays each boundary twice.
-	LoopPingPongRepeatEnds
+	// LoopPingPongExclusiveEnd reflects at the exclusive loop end.
+	// Linear interpolation holds the last sample through the upper turn.
+	LoopPingPongExclusiveEnd
 )
 
 // SampleLoop describes a half-open range of source frames.
@@ -121,7 +122,7 @@ func copySampleLoop(loop *SampleLoop, frames int64) (*SampleLoop, error) {
 		return nil, nil
 	}
 	if loop.StartFrame < 0 || loop.EndFrame <= loop.StartFrame || loop.EndFrame > frames ||
-		loop.Mode > LoopPingPongRepeatEnds {
+		loop.Mode > LoopPingPongExclusiveEnd {
 		return nil, errors.New("invalid PCM instrument sample loop")
 	}
 	copied := *loop
