@@ -55,16 +55,23 @@ type gusBus struct {
 
 func newGUSBus(m *Module) *gusBus {
 	bus := &gusBus{bank: make([]gusSample, len(m.Samples)), channels: make([]gusChannel, m.Channels)}
+	var previous []int16
 	for i, sample := range m.Samples {
 		frames := sample.PCM.Samples()
 		if frames == 0 {
 			continue
 		}
-		pcm16 := make([]int16, frames)
+		// The last interpolation can read the byte after this sample in
+		// GF1 RAM. The editor uploads the nonempty slots consecutively.
+		pcm16 := make([]int16, frames+1)
 		for index, value := range sample.PCM[0] {
 			// The editor uploads the complemented signed high byte.
 			pcm16[index] = ^int16(value*32768) &^ 255
 		}
+		if len(previous) != 0 {
+			previous[len(previous)-1] = pcm16[0]
+		}
+		previous = pcm16
 		s := gusSample{data: pcm16, end: uint32(frames)}
 		if loop := sample.loop(); loop != nil {
 			s.start, s.end, s.loop = uint32(loop.StartFrame), uint32(loop.EndFrame), true
@@ -133,11 +140,7 @@ func (b *gusBus) sample() st3sinc.Frame {
 		}
 		value := int(s.data[addr])
 		if v.step < gf1.AddressUnit && v.address&gf1.AddressMask != 0 {
-			next := int16(0)
-			if addr+1 < uint32(len(s.data)) {
-				next = s.data[addr+1]
-			}
-			value = gf1.Interpolate(value, int(next), v.address)
+			value = gf1.Interpolate(value, int(s.data[addr+1]), v.address)
 		}
 		if v.volume != 0 {
 			left += gf1.Attenuate(value, v.volume, v.pan.Left)

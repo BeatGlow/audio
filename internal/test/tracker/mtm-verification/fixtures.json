@@ -1,5 +1,13 @@
 [
   {
+    "filename": "adjacent-negative.mtm",
+    "sha256": "2eab071433cb82150fca6406aac6d1b5dcc52545df69c3fce8a86c2d9d493c69"
+  },
+  {
+    "filename": "adjacent-positive.mtm",
+    "sha256": "a2ee1413948a6f5d164c1cf66c5007c7e239cd6a654e83b2dc715a2ba17f8994"
+  },
+  {
     "filename": "bad-track-reference.mtm",
     "sha256": "c41eea08319c326401a0dc539ad39c3ccab12cf4d883bd778259c3838e448965",
     "reject": "missing track 3"

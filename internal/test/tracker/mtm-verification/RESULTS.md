@@ -1,6 +1,6 @@
 # Phase 7F verification results
 
-The ten ranked MTMs and thirteen native fixtures rendered at 44.1 and 48 kHz.
+The ten ranked MTMs and fifteen native fixtures rendered at 44.1 and 48 kHz.
 Within BeatGlow, the PCM digests and tick traces matched exactly at read
 sizes 113 and 1024. The malformed fixtures failed with the expected parser
 errors. The Go, lint, Apple Silicon race, and Forgejo checks passed.
@@ -43,16 +43,17 @@ uses the extended stop rule. An earlier clocked run observed all Deep
 Marble rows. It observed 2,714 and 2,712 positions for Geometric Shadows
 in order, with fast rows in the final order missing.
 
-A Geometric Shadows run sampling the display during emulated GF1 processing
-observed all 2,720 distinct positions at both rates. It also recorded a
-transient order 4, row 3 as the counters changed from order 3 to order 4.
-The next position was order 4, row 0, and row 3 appeared again in sequence.
-The additional observation is a display update, separate from note timing.
+With `--trace-position`, the emulated timer captured all 2,720 Geometric
+Shadows positions in order at both rates, followed by the return to order
+0, row 0. An earlier trace sampled during register writes and caught one
+intermediate counter update as the display changed orders.
 
 ## Focused native PCM
 
 | Fixture | Native overlap at 44.1 / 48 kHz (s) | Native correlation at 44.1 / 48 kHz |
 | --- | ---: | ---: |
+| `adjacent-negative` | 7.76 / 7.78 | 0.430 / 0.422 |
+| `adjacent-positive` | 7.76 / 7.76 | 0.478 / 0.472 |
 | `clock-sweep` | 42.18 / 42.18 | 0.998 / 0.998 |
 | `finetune-memory` | 7.76 / 7.76 | 0.997 / 0.998 |
 | `frere-jacques` | 13.32 / 13.32 | 0.983 / 0.983 |
@@ -66,6 +67,10 @@ The additional observation is a display update, separate from note timing.
 | `sample-polarity` | 7.76 / 7.76 | 0.99996 / 0.99998 |
 | `timing` | 5.55 / 5.54 | 0.998 / 0.998 |
 | `volume-sweep` | 15.63 / 15.63 | 0.99974 / 0.99899 |
+
+The adjacent-slot probes are mostly silent after the first two one-shots.
+Their short, loud endpoint tails account for a large part of the captured
+signal. The interpolation check measures the affected chip frames directly.
 
 ## Native register and PCM checks
 
@@ -81,6 +86,17 @@ The additional observation is a display update, separate from note timing.
   voice starts per rate. The chip capture showed a volume ramp before the
   first effect tick. The playback regression checks the settled level with
   an absolute tolerance of 0.01 in normalized PCM.
+- The two adjacent-slot probes changed only an unplayed sample following
+  the one-shot in GUS RAM. At both rates the original editor's GF1 capture
+  changed at the one-shot boundary. BeatGlow now reads the next uploaded
+  byte for the final two interpolated chip frames. The regression verifies
+  that the changed tail has the expected polarity and leaves the rest of
+  the one-shot's PCM intact. The Staging capture also held the endpoint
+  sample past the stop within its render batch. Checking the stop state on
+  each chip frame in a diagnostic build removed that held tail and retained
+  the boundary interpolation. The Gravis SDK describes interpolation across
+  the programmed endpoint in section 3.9.
+  [Gravis UltraSound Lowlevel ToolKit](https://www.infania.net/misc1/GUS/docs/UltraSound%20Lowlevel%20ToolKit%20v2.22%20%2821%20December%201994%29.pdf#page=46)
 - The two pitch sweeps matched all 2,016 register writes at each rate,
   covering 1,512 distinct note and finetune combinations. In the first
   615 ms of the pitch-effect fixture, all 252 paired writes at each rate
@@ -99,7 +115,7 @@ The additional observation is a display update, separate from note timing.
   frequency register. The two extra Geometric Shadows starts at each rate
   were at the start of the next pass. Aligning each song by its first note
   put the largest paired timing difference at 1.275 ms, in Winter Dreams.
-- For the thirteen native fixtures, all 3,509 paired note starts at each
+- For the thirteen earlier native fixtures, all 3,509 paired note starts at each
   rate matched sample address and effective pitch at the instant of the
   trigger, including the old pitch retained by EDx. Clock Sweep recorded
   one extra note after the first pass at each rate.

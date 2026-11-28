@@ -36,6 +36,7 @@ as `harmonics.mtm` beside the generated fixtures.
 | `finetune-memory.mtm` | E5x with an instrument writes its raw unsigned finetune. Earlier channels on the row use the preceding value and later channels use the new value. Without an instrument, E5x leaves the value alone. |
 | `instrument-memory.mtm` | Instrument-only changes restart the sample at the current pitch. EDx can restart the explicit instrument at the row boundary, then trigger on the delay tick. The new pitch takes effect on the following effect tick. |
 | `sample-polarity.mtm`, `polarity-16bit.mtm` | Constant 8- and 16-bit source samples check uploaded GF1 bytes, polarity, the attack ramp and the level before the first effect tick. |
+| `adjacent-negative.mtm`, `adjacent-positive.mtm` | An identical one-shot followed in GF1 sample RAM by an unused sample of opposite polarity. The next slot changes the one-shot's last interpolated samples. |
 | `short-patterns.mtm` | Two eight-row orders. OpenMPT skips cells encoded after row seven in the fixed 64-cell tracks. Renaissance rejects the layout when loading. |
 | `bad-track-reference.mtm`, `short-sample.mtm` | The parser rejects a nonexistent track and truncated sample data. |
 | Go parser tests | An eight-row header with 64 encoded cells per track, reusable track references, unsigned sample encoding, signed finetune and bounds checks. |

@@ -211,3 +211,50 @@ func TestRenaissanceGUSComplementsSampleAndRampsBeforeTheFirstEffectTick(t *test
 		}
 	}
 }
+
+func TestRenaissanceGUSInterpolatesThroughTheNextSampleSlot(t *testing.T) {
+	const rate = 48000
+	render := func(next byte) []float32 {
+		t.Helper()
+		samples := make([]mtm.Sample, 2)
+		for i, value := range []byte{145, next} {
+			wave := make([]float64, 256)
+			for j := range wave {
+				wave[j] = float64(int(value)-128) / 128
+			}
+			samples[i] = mtm.Sample{Bits: 8, Volume: 60, PCM: audio.Buffer[float64]{wave}}
+		}
+		m := &mtm.Module{
+			Channels: 1, Rows: 64, Orders: []uint8{0}, Patterns: []mtm.Pattern{{1}},
+			Tracks: []mtm.Track{{{Note: 24, Sample: 1}}}, Samples: samples,
+		}
+		replay, config, err := mtm.NewReplay[float32](m, mtm.RenaissanceGUS)
+		if err != nil {
+			t.Fatal(err)
+		}
+		player, err := tracker.NewReplayPlayer(audio.PCMFormat{
+			RateHz: rate, Layout: audio.ChannelLayout{audio.FrontLeft},
+			Encoding: audio.PCMEncoding{Kind: audio.FloatPCM, Bits: 32},
+		}, replay, config)
+		if err != nil {
+			t.Fatal(err)
+		}
+		pcm := make([]float32, rate/20)
+		if n, err := player.ReadFrames(audio.Buffer[float32]{pcm}); n != len(pcm) || err != nil {
+			t.Fatalf("ReadFrames returned %d, %v", n, err)
+		}
+		return pcm
+	}
+	withPositive, withNegative := render(232), render(24)
+	start, end := 28*rate/1000, 36*rate/1000
+	if !slices.Equal(withPositive[:start], withNegative[:start]) || !slices.Equal(withPositive[end:], withNegative[end:]) {
+		t.Fatal("the unplayed instrument changed samples outside the one-shot boundary")
+	}
+	var peak float32
+	for i := start; i < end; i++ {
+		peak = max(peak, withNegative[i]-withPositive[i])
+	}
+	if peak < 0.05 {
+		t.Errorf("changing the next sample slot changed the positive-going tail by %f, want at least 0.05", peak)
+	}
+}

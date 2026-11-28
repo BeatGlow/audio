@@ -165,6 +165,13 @@ def short_patterns(samples):
     return mtm('Short pattern probe', samples[:1], tracks, [(1,), (2,)], [0, 1], rows=8)
 
 
+def adjacent_sample(polarity, next_value):
+    samples = [('One shot', bytes([145]) * 256, 0, 0, 0, 60, 8),
+               ('Unused next sample', bytes([next_value]) * 256, 0, 0, 0, 60, 8)]
+    track = {0: (24, 1, 0, 0), 4: (24, 1, 0, 0)}
+    return mtm(f'Adjacent {polarity}', samples, [track], [(1,)], [0], pans=(0, 0, 0, 0))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('output', type=Path)
@@ -189,6 +196,8 @@ def main():
         'bad-track-reference.mtm': layout(samples, invalid=True),
         'frere-jacques.mtm': melody(samples),
         'short-patterns.mtm': short_patterns(samples),
+        'adjacent-positive.mtm': adjacent_sample('positive', 232),
+        'adjacent-negative.mtm': adjacent_sample('negative', 24),
     }
     fixtures['short-sample.mtm'] = fixtures['reuse-offset-loops.mtm'][:-1]
     for name, data in fixtures.items():
