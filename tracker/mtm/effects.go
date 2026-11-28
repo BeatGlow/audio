@@ -9,23 +9,22 @@ import (
 func (r *Replay[T]) playRow(ctx *tracker.TickContext, ch tracker.ChannelID, state *channelState, cell Cell) error {
 	extended := cell.Effect == 14
 	sub, value := cell.Param>>4, cell.Param&15
-	delay := extended && sub == 13 && value != 0
+	delay := r.gus != nil && extended && sub == 13 && value != 0
 	hasInstrument := cell.Sample > 0 && int(cell.Sample) <= len(r.song.Samples)
 	changedInstrument := hasInstrument && cell.Sample != state.sample
 	hadPeriod := r.hasPitch(state)
+	portamento := cell.Effect == 3 || cell.Effect == 5
 	if r.gus != nil {
 		state.native.enterRow(cell.Effect, cell.Note != 0)
-	}
-	if !delay || r.gus != nil {
 		r.selectSample(state, cell.Sample)
-	}
-	if r.gus != nil {
 		if cell.Effect != 7 {
 			state.tremoloPhase = 0
 		} else if !state.nativeTremoloActive || hasInstrument {
 			state.nativeTremoloCenter = state.volume
 		}
 		state.nativeTremoloActive = cell.Effect == 7
+	} else {
+		r.selectOpenMPTSample(state, cell, hasInstrument, portamento && hadPeriod)
 	}
 
 	offset := int64(0)
@@ -101,7 +100,7 @@ func (r *Replay[T]) playRow(ctx *tracker.TickContext, ch tracker.ChannelID, stat
 			return err
 		}
 	}
-	if r.gus != nil && (cell.Effect == 3 || cell.Effect == 5) {
+	if r.gus != nil && portamento {
 		// A portamento note sets the destination without replacing the
 		// current rate. A different instrument can restart an already
 		// pitched voice, using that current rate at the restart.
@@ -116,7 +115,7 @@ func (r *Replay[T]) playRow(ctx *tracker.TickContext, ch tracker.ChannelID, stat
 	}
 
 	if cell.Note != 0 && !delay {
-		if (cell.Effect == 3 || cell.Effect == 5) && hadPeriod {
+		if portamento && hadPeriod {
 			state.target = notePeriod(cell.Note, state.finetune)
 		} else {
 			r.setNote(state, cell.Note)
@@ -141,6 +140,15 @@ func (r *Replay[T]) playRow(ctx *tracker.TickContext, ch tracker.ChannelID, stat
 		}
 		r.gus.channels[ch].step = renaissancePitchStep(state.native.rate)
 		return nil
+	}
+	if cell.Effect == 9 && cell.Note == 0 && state.sample != 0 {
+		sample := r.song.Samples[state.sample-1]
+		offset = sample.openMPTOffset(offset)
+		if offset < int64(sample.PCM.Samples()) {
+			if err := module.Emit(ctx, ch, synth.RetriggerAt(ctx.Frame(), offset, false)); err != nil {
+				return err
+			}
+		}
 	}
 	period := state.period
 	if cell.Effect == 4 || cell.Effect == 6 {
@@ -185,6 +193,21 @@ func (r *Replay[T]) selectSample(state *channelState, sample uint8) {
 	}
 	s := r.song.Samples[sample-1]
 	state.sample, state.volume, state.finetune = sample, min(int(s.Volume), 64), r.sampleFinetune[sample-1]
+}
+
+func (r *Replay[T]) selectOpenMPTSample(state *channelState, cell Cell, hasInstrument, portamento bool) {
+	if hasInstrument {
+		state.volume = min(int(r.song.Samples[cell.Sample-1].Volume), 64)
+		state.pendingSample = cell.Sample
+	}
+	if cell.Note == 0 {
+		return
+	}
+	if !portamento && state.pendingSample != 0 {
+		state.sample = state.pendingSample
+		state.finetune = r.finetuneForSample(state.sample)
+	}
+	state.pendingSample = 0
 }
 
 func (r *Replay[T]) setNote(s *channelState, note uint8) {
@@ -258,9 +281,17 @@ func (r *Replay[T]) advanceEffects(ctx *tracker.TickContext, ch tracker.ChannelI
 	}
 	if cell.Effect == 14 {
 		value := int(cell.Param & 15)
-		switch cell.Param >> 4 {
+		command := cell.Param >> 4
+		if r.gus == nil && command == 13 {
+			// OpenMPT starts a note beside EDx immediately, then retriggers it.
+			command = 9
+		}
+		switch command {
 		case 9:
-			if value > 0 && tick == value {
+			if value > 0 && tick == value && (r.gus != nil || ctx.RowRepeat() == 0) {
+				if r.gus == nil {
+					state.pendingSample = 0
+				}
 				return r.trigger(ctx, ch, state, 0)
 			}
 		case 12:
@@ -269,26 +300,19 @@ func (r *Replay[T]) advanceEffects(ctx *tracker.TickContext, ch tracker.ChannelI
 			}
 		case 13:
 			if tick == value && ctx.RowRepeat() == 0 {
-				if r.gus != nil {
-					// This event programs the sample start using the old frequency.
-					// The next effect tick writes the newly calculated pitch.
-					step := r.gus.channels[ch].step
-					note := cell.Note
-					if note == 0 {
-						note = state.native.note
-					}
-					if note != 0 {
-						r.setNote(state, note)
-					}
-					err := r.trigger(ctx, ch, state, 0)
-					r.gus.channels[ch].step = step
-					return err
+				// Renaissance starts with the old frequency and writes the
+				// newly calculated pitch at the next effect tick.
+				step := r.gus.channels[ch].step
+				note := cell.Note
+				if note == 0 {
+					note = state.native.note
 				}
-				r.selectSample(state, cell.Sample)
-				if cell.Note != 0 {
-					r.setNote(state, cell.Note)
-					return r.trigger(ctx, ch, state, 0)
+				if note != 0 {
+					r.setNote(state, note)
 				}
+				err := r.trigger(ctx, ch, state, 0)
+				r.gus.channels[ch].step = step
+				return err
 			}
 		}
 	}

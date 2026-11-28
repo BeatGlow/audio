@@ -64,15 +64,23 @@ windows at either rate. The focused PCM regression uses a ramp to
 distinguish offsets in a 16-bit sample and a short pulse to verify a
 single retrigger.
 
-The OpenMPT comparisons still flag PCM differences in four focused
-fixtures. All four agree on the row trace and first-pass frame count.
+The OpenMPT sample-selection probe plays two constant samples of opposite
+polarity. An instrument-only row changes the gain and leaves the current
+sample playing until a note selects the pending sample. A 3xx or 5xy note
+keeps the current sample. EDx and E9x retrigger the current sample at tick
+x, and an explicit note on an EDx row sounds from tick zero. A 9xx without
+a note wraps and moves the active cursor without starting a new voice.
+With these changes `instrument-memory` drops from 0.144909 RMS to 0.000011
+at both rates, and `porta-command-memory` drops from 0.123430 to about
+0.001214. Both now have zero flagged OpenMPT windows.
+
+These focused fixtures still have OpenMPT PCM windows outside the reporting
+threshold. Both agree on the row trace and first-pass frame count.
 
 | Fixture | RMS at 44.1 / 48 kHz | Flagged windows at each rate |
 | --- | ---: | ---: |
-| `frere-jacques.mtm` | 0.08454 / 0.08444 | 37 |
-| `instrument-memory.mtm` | 0.14491 / 0.14491 | 30 |
+| `frere-jacques.mtm` | 0.08156 / 0.08153 | 28 |
 | `modulation-memory.mtm` | 0.05540 / 0.05540 | 26 |
-| `porta-command-memory.mtm` | 0.12343 / 0.12343 | 30 |
 
 The native comparison uses the direct Staging GF1 stream, with the
 19,293.75 Hz chip clock and the unused frequency bit masked. The verifier

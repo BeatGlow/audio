@@ -546,6 +546,8 @@ func TestOpenMPTPlaybackWrapsOffsetsAndRetriggersOnce(t *testing.T) {
 			{Note: 24, Sample: 1, Effect: 9, Param: 1},
 			{Note: 24, Sample: 1, Effect: 9, Param: 2},
 			{Note: 24, Sample: 2, Effect: 14, Param: 0x92},
+			{Note: 24, Sample: 1},
+			{Effect: 9, Param: 3},
 		}},
 		Samples: []mtm.Sample{
 			{Bits: 16, Volume: 60, LoopStart: 32, LoopEnd: 481, PCM: audio.Buffer[float64]{ramp}},
@@ -554,13 +556,14 @@ func TestOpenMPTPlaybackWrapsOffsetsAndRetriggersOnce(t *testing.T) {
 	}
 	// The pinned OpenMPT capture starts the ramp at source frames 32 and
 	// 64 after wrapping. The pulse plays on ticks zero and two of row two.
-	ticks := [5]int{0, 6, 12, 14, 16}
+	// An offset without a note moves the running loop to source frame 96.
+	ticks := [7]int{0, 6, 12, 14, 16, 24, 25}
 	for _, reference := range []struct {
 		rate int
-		pcm  [5]int16
+		pcm  [7]int16
 	}{
-		{44100, [5]int16{227, 419, 3060, 3070, 10}},
-		{48000, [5]int16{224, 416, 3060, 3066, 6}},
+		{44100, [7]int16{227, 419, 3060, 3070, 10, 610, 271}},
+		{48000, [7]int16{224, 416, 3060, 3066, 6, 607, 268}},
 	} {
 		replay, config, err := mtm.NewReplay[float32](song, mtm.OpenMPT)
 		if err != nil {
@@ -573,7 +576,7 @@ func TestOpenMPTPlaybackWrapsOffsetsAndRetriggersOnce(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		frames := reference.rate / 2
+		frames := reference.rate * 3 / 5
 		pcm := audio.Buffer[float32]{make([]float32, frames), make([]float32, frames)}
 		if n, err := player.ReadFrames(pcm); n != frames || err != nil {
 			t.Fatalf("%d Hz ReadFrames returned %d, %v", reference.rate, n, err)
@@ -582,6 +585,60 @@ func TestOpenMPTPlaybackWrapsOffsetsAndRetriggersOnce(t *testing.T) {
 			frame := tick*reference.rate/50 + 32
 			if got, want := float64(pcm[0][frame])*32768, float64(reference.pcm[i]); math.Abs(got-want) > 32 {
 				t.Errorf("%d Hz tick %d = %.1f, want %.1f within 32 S16 units", reference.rate, tick, got, want)
+			}
+		}
+	}
+}
+
+func TestOpenMPTKeepsThePlayingSampleUntilANoteSwitchesIt(t *testing.T) {
+	var first, second [1024]float64
+	for i := range first {
+		first[i], second[i] = 0.5, -0.25
+	}
+	song := &mtm.Module{
+		Channels: 1, Rows: 64, Orders: []uint8{0}, Patterns: []mtm.Pattern{{1}},
+		Pan: [32]uint8{7}, Tracks: []mtm.Track{{
+			{Note: 24, Sample: 1}, {Sample: 2}, {Note: 24},
+			{Note: 24, Sample: 1}, {Note: 36, Sample: 2, Effect: 3, Param: 4}, {Note: 36},
+			{Note: 24, Sample: 1}, {Note: 36, Sample: 2, Effect: 5, Param: 1}, {Note: 36},
+			{Note: 24, Sample: 1}, {Sample: 2, Effect: 14, Param: 0xd2}, {Note: 24},
+			{Note: 24, Sample: 1}, {Note: 24, Sample: 2, Effect: 14, Param: 0xd2},
+		}},
+		Samples: []mtm.Sample{
+			{Bits: 8, Volume: 60, LoopEnd: 1025, PCM: audio.Buffer[float64]{first[:]}},
+			{Bits: 8, Volume: 40, LoopEnd: 1025, PCM: audio.Buffer[float64]{second[:]}},
+		},
+	}
+	// Settled left-channel PCM from the pinned OpenMPT capture. The two
+	// samples have different signs, and an instrument change sets a new gain.
+	checks := []struct {
+		row, tick int
+		pcm       int16
+	}{
+		{0, 2, 3060}, {1, 2, 2040}, {2, 2, -1020}, {4, 2, 2040}, {5, 2, 2040},
+		{8, 2, 1784}, {10, 2, 2040}, {11, 2, 2040}, {13, 0, -1020}, {13, 2, -1020},
+	}
+	for _, rate := range []int{44100, 48000} {
+		replay, config, err := mtm.NewReplay[float32](song, mtm.OpenMPT)
+		if err != nil {
+			t.Fatal(err)
+		}
+		player, err := tracker.NewReplayPlayer(audio.PCMFormat{
+			RateHz: rate, Layout: audio.ChannelLayout{audio.FrontLeft, audio.FrontRight},
+			Encoding: audio.PCMEncoding{Kind: audio.FloatPCM, Bits: 32},
+		}, replay, config)
+		if err != nil {
+			t.Fatal(err)
+		}
+		frames := 2 * rate
+		pcm := audio.Buffer[float32]{make([]float32, frames), make([]float32, frames)}
+		if n, err := player.ReadFrames(pcm); n != frames || err != nil {
+			t.Fatalf("%d Hz ReadFrames returned %d, %v", rate, n, err)
+		}
+		for _, c := range checks {
+			frame := (c.row*6+c.tick)*rate/50 + 127
+			if got, want := float64(pcm[0][frame])*32768, float64(c.pcm); math.Abs(got-want) > 40 {
+				t.Errorf("%d Hz row %d tick %d = %.1f, want %.1f within 40 S16 units", rate, c.row, c.tick, got, want)
 			}
 		}
 	}

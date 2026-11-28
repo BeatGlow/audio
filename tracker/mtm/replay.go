@@ -40,6 +40,7 @@ type Replay[T audio.Sample] struct {
 type channelState struct {
 	native                         renaissancePitch
 	sample                         uint8
+	pendingSample                  uint8
 	volume                         int
 	pan                            uint8
 	softwarePan                    uint16
@@ -166,6 +167,14 @@ func (s Sample) frameBytes() int64 {
 	return int64(max(s.Bits/8, 1))
 }
 
+// OpenMPT wraps offsets in decoded sample frames at the loop boundary.
+func (s Sample) openMPTOffset(offset int64) int64 {
+	if loop := s.loop(); loop != nil && offset >= loop.EndFrame {
+		return loop.StartFrame + (offset-loop.StartFrame)%(loop.EndFrame-loop.StartFrame)
+	}
+	return offset
+}
+
 // Reset restores each channel's initial panning and clears effect memory.
 func (r *Replay[T]) Reset() error {
 	if r.gus != nil {
@@ -236,11 +245,7 @@ func (r *Replay[T]) trigger(ctx *tracker.TickContext, ch tracker.ChannelID, stat
 		return nil
 	}
 	sample := r.song.Samples[state.sample-1]
-	// OpenMPT interprets 9xx in decoded sample frames and wraps an offset
-	// at or past the loop end back inside the loop before triggering.
-	if loop := sample.loop(); loop != nil && offset >= loop.EndFrame {
-		offset = loop.StartFrame + (offset-loop.StartFrame)%(loop.EndFrame-loop.StartFrame)
-	}
+	offset = sample.openMPTOffset(offset)
 	if offset >= int64(sample.PCM.Samples()) {
 		return module.Emit(ctx, ch, synth.CutAt(ctx.Frame()))
 	}
