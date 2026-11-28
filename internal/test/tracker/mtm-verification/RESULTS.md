@@ -77,6 +77,31 @@ The adjacent-slot probes are mostly silent after the first two one-shots.
 Their short, loud endpoint tails account for a large part of the captured
 signal. The interpolation check measures the affected chip frames directly.
 
+### One-shot endpoint across the GF1 models
+
+The 86Box run agrees with the per-frame-stop Staging run and BeatGlow.
+Changing the next slot changes the last two sounding chip frames, then
+the voice goes silent. The table divides each tail sample by the
+one-shot's settled level to account for the mixers' different gain units.
+
+| Reference | Next byte 24 | Next byte 232 |
+| --- | --- | --- |
+| Staging with per-frame stop | -0.575, -3.464 | 2.133, 4.210 |
+| 86Box | -0.556, -3.456 | 2.171, 4.241 |
+| BeatGlow | -0.575, -3.463 | 2.133, 4.209 |
+
+The chip-frame regression requires both normalized tail samples to be
+within 0.05 of the corrected Staging capture and checks silence
+immediately after the boundary. The existing output-rate regression
+also checks that an unused slot changes PCM only near the boundary.
+
+Across both probes and both output rates, one-shot RMS error fell from
+0.0084-0.0086 to 0.0002-0.0006 with the per-frame stop capture. Stereo
+correlation rose from 0.424-0.429 to 0.989-0.999. The comparison uses
+one onset offset for each first pass and includes both one-shots.
+FALL1.MTM still correlates around 0.93 with either capture, so this
+change explains the endpoint probe's largest discrepancy.
+
 ## Native register and PCM checks
 
 - Both runs of the clock sweep matched the original's GF1 timer reload for

@@ -189,6 +189,12 @@ Staging defaults to rounding an odd frequency write up. The Gravis SDK
 specifies bit 0 as unused. This option ignores the bit while retaining the
 original editor's writes. [Gravis UltraSound Lowlevel ToolKit, section 2.6.2.2](https://dk.toastednet.org/GUS/docs/UltraSound%20Lowlevel%20ToolKit%20v2.22%20%2821%20December%201994%29.pdf#page=18)
 
+Add the optional `--per-frame-stop` flag to a clocked capture to check
+voice stops on every GF1 frame. Stock Staging can keep mixing a stopped
+voice until the end of its current render batch. Keep the two captures
+separately so this emulator difference is visible. The alternate mode
+uses the same register and timer behavior as the regular clocked capture.
+
 For a measured comparison, render Go output with `-go-pcm "$go_pcm"`.
 Then run [align-captures.py](reference/align-captures.py) on the
 instrumented capture directories and pass its output as `-native`.
