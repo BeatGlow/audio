@@ -33,6 +33,7 @@ as `harmonics.mtm` beside the generated fixtures.
 | `frere-jacques.mtm` | Arpeggio, pitch slides, portamento, vibrato, combined pitch and gain commands, tremolo, panning, sample offset, volume slide, pattern break and jump. The accompaniment also exercises E1, E2, E5, E8, E9, EA, EB, EC, ED and EE. The editor includes the command row in the EE delay count. |
 | `pitch-signed.mtm`, `pitch-sweep.mtm` | All 63 encoded notes with every raw finetune from -8 through 15. The reference is the 16-bit value written to GF1 register 1 at note start. |
 | `pitch-effects.mtm` | GF1 frequency writes for arpeggio, vibrato, tone portamento, regular slides at two octaves and fine slides. |
+| `low-slide.mtm` | Long downward slides at two pitches and alternating 20F with 502 before any 3xx sets the portamento speed. The 502 rows use the default increment of 1/256 of a period. |
 | `modulation-memory.mtm` | Vibrato phase across an empty row, a note restart, and a move to tone portamento. Tremolo holds its last volume when the command ends and preserves phase across a retrigger within the effect. A separate track exercises repeated pitch slides. |
 | `porta-target-memory.mtm`, `porta-command-memory.mtm` | GF1 frequency, gain and sample starts when 3xx and 5xy reuse a target, change instruments, or run on a channel with no pitch. |
 | `finetune-memory.mtm` | E5x with an instrument writes its raw unsigned finetune. Earlier channels on the row use the preceding value and later channels use the new value. Without an instrument, E5x leaves the value alone. |

@@ -94,12 +94,15 @@ func (p *renaissancePitch) advance(cell Cell, tick, porta int, vibrato uint8) {
 	case 2:
 		p.rate = slideRenaissanceRate(p.rate, -int(cell.Param)<<8)
 	case 3, 5:
-		if p.target > p.rate && p.rate != 0 && renaissancePeriodNumerator/p.rate <= uint32(porta)<<8 {
+		// The editor initializes portamento memory to one 1/256-period
+		// unit. A nonzero 3xx stores its parameter in whole periods.
+		delta := max(1, porta<<8)
+		if p.target > p.rate && p.rate != 0 && renaissancePeriodNumerator/p.rate <= uint32(delta) {
 			p.rate = p.target
 		} else if p.target > p.rate {
-			p.rate = min(slideRenaissanceRate(p.rate, porta<<8), p.target)
+			p.rate = min(slideRenaissanceRate(p.rate, delta), p.target)
 		} else if p.target < p.rate {
-			p.rate = max(slideRenaissanceRate(p.rate, -porta<<8), p.target)
+			p.rate = max(slideRenaissanceRate(p.rate, -delta), p.target)
 		}
 	case 4, 6:
 		p.rate = slideRenaissanceRate(p.vibratoCenter, renaissanceModulation(&p.phase, vibrato))

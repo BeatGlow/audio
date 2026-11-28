@@ -195,6 +195,27 @@ def modulation_memory(samples):
     return mtm('Modulation memory', [sample], tracks, [refs], [0], pans=(2, 13, 6, 9, 3, 12, 7))
 
 
+def low_pitch_slide(samples):
+    alternating = {
+        0: (46, 1, 12, 48),
+        **{row: (0, 0, 2, 15) for row in range(1, 6)},
+        **{row: (0, 0, 2, 15) if row % 2 else (0, 0, 5, 2) for row in range(6, 18)},
+        18: (0, 0, 12, 0),
+    }
+    sustained = {
+        0: (46, 1, 12, 48),
+        **{row: (0, 0, 2, 15) for row in range(1, 30)},
+        30: (0, 0, 12, 0),
+    }
+    lower = {
+        0: (21, 1, 12, 48),
+        **{row: (0, 0, 2, 15) for row in range(1, 35)},
+        35: (0, 0, 12, 0),
+    }
+    return mtm('Low pitch slide', samples[:1], [alternating, sustained, lower],
+               [(1, 2, 3)], [0], pans=(0, 7, 15))
+
+
 def portamento_memory(samples):
     target = [
         {0: (36, 1, 0, 0), 1: (0, 0, 3, 4), 2: (0, 1, 3, 4), 4: (0, 0, 3, 0)},
@@ -223,6 +244,7 @@ def main():
         'clock-sweep.mtm': clock_sweep(samples),
         'volume-sweep.mtm': volume_sweep(samples),
         'pitch-effects.mtm': pitch_effects(),
+        'low-slide.mtm': low_pitch_slide(samples),
         'pitch-signed.mtm': pitch_sweep(range(-8, 8)),
         'pitch-sweep.mtm': pitch_sweep((*range(8, 16), *range(8))),
         'finetune-memory.mtm': finetune_memory(samples),

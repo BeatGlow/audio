@@ -50,6 +50,24 @@ func TestRenaissancePortamentoKeepsTheDestinationAcrossNewNotes(t *testing.T) {
 	}
 }
 
+func TestRenaissancePortamentoUsesTheDefaultPeriodIncrement(t *testing.T) {
+	// Geometric Shadows, order 6, channel 8. The 502 row follows a
+	// sustained downward slide and has no prior 3xx speed or target.
+	pitch := renaissancePitch{rate: 20819}
+	for tick := 1; tick <= 6; tick++ {
+		pitch.advance(Cell{Effect: 5, Param: 2}, tick, 0, 0)
+		if want := uint32(20819 - tick); pitch.rate != want {
+			t.Fatalf("502 tick %d: rate = %d, want %d", tick, pitch.rate, want)
+		}
+	}
+	for tick := 1; tick <= 5; tick++ {
+		pitch.advance(Cell{Effect: 2, Param: 15}, tick, 0, 0)
+	}
+	if got := pitch.rate / 63; got != 291 {
+		t.Errorf("20F after 502: GF1 frequency = %d, want 291", got)
+	}
+}
+
 func TestRenaissanceGF1PitchRegisters(t *testing.T) {
 	// Frequency register writes from MultiTracker 1.01b, with 32 active voices.
 	for _, fixture := range []struct {

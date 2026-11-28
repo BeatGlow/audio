@@ -1,6 +1,6 @@
 # Phase 7F verification results
 
-The ten ranked MTMs and eighteen native fixtures rendered at 44.1 and 48 kHz.
+The ten ranked MTMs and nineteen native fixtures rendered at 44.1 and 48 kHz.
 Within BeatGlow, the PCM digests and tick traces matched exactly at read
 sizes 113 and 1024. The malformed fixtures failed with the expected parser
 errors.
@@ -44,7 +44,7 @@ digital mix. Hardware line-out remains unmeasured.
 | 10. `aw_tragc.mtm` | 1,312 | 5,785,920 | 6,297,600 | 134.28 / 134.28 | 0.754 / 0.793 |
 
 The emulator position trace covered every first-pass order and row in
-the ranked corpus and all eighteen native fixtures at both rates. This
+the ranked corpus and all nineteen native fixtures at both rates. This
 includes all 2,720 positions in Geometric Shadows and all 1,457 in Deep
 Marble. The trace samples the editor's display counters on the emulated
 clock. Use the GF1 writes to measure the timing of audible events.
@@ -60,6 +60,7 @@ clock. Use the GF1 writes to measure the timing of audible events.
 | `frere-jacques` | 13.33 / 13.33 | 0.942 / 0.938 |
 | `harmonics` | 65.43 / 65.42 | 0.731 / 0.734 |
 | `instrument-memory` | 7.76 / 7.77 | 0.929 / 0.928 |
+| `low-slide` | 7.76 / 7.76 | 0.996 / 0.996 |
 | `modulation-memory` | 7.76 / 7.77 | 0.630 / 0.663 |
 | `pitch-effects` | 7.76 / 7.76 | 0.792 / 0.705 |
 | `pitch-signed` | 7.76 / 7.76 | 0.866 / 0.868 |
@@ -119,6 +120,13 @@ signal. The interpolation check measures the affected chip frames directly.
   instrument-only portamento row leaves the active voice playing. The
   register audit paired all 3,006 gain writes and 5,292 frequency writes
   across both fixtures and both rates without a value mismatch.
+- Renaissance initializes each channel's portamento speed to one
+  1/256-period unit. A nonzero 3xx replaces it with the number of whole
+  periods in the command. The low-pitch fixture exercises 5xy before
+  any 3xx while two other channels continue downward slides. In Geometric
+  Shadows, using the initial speed cleared eight frequency-step differences
+  at each rate. The corrected replay matched all 242 internal pitch values
+  paired across both rates in the affected passage.
 - In the pitch-effect fixture, both GF1 timers expire together 253.44 ms after the
   initial row interrupt. The editor reads both pending bits and services
   timer 2. BeatGlow skips that effect tick and applies the next one on time.
