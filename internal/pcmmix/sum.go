@@ -77,6 +77,30 @@ func (s *Sum[T]) Scale(gain float64, frames int) {
 	}
 }
 
+// WrapWAVAccumulator applies the Impulse Tracker WAV mixer's signed 32-bit
+// wrap. The driver shifts the sum right by 14 before clipping to signed 16-bit
+// PCM, so the normalized accumulator spans [-4, 4).
+func (s *Sum[T]) WrapWAVAccumulator(frames int) {
+	if s.floats != nil {
+		for start := 0; start < len(s.floats); start += s.frames {
+			plane := s.floats[start : start+frames]
+			for i, value := range plane {
+				if value < -4 || value >= 4 {
+					plane[i] = value - 8*math.Floor((value+4)/8)
+				}
+			}
+		}
+		return
+	}
+	limit := -4 * s.minValue
+	for start := 0; start < len(s.ints); start += s.frames {
+		plane := s.ints[start : start+frames]
+		for i, value := range plane {
+			plane[i] = ((value + limit) & (2*limit - 1)) - limit
+		}
+	}
+}
+
 // Render clips the accumulated block into the first frames of dst.
 func (s *Sum[T]) Render(dst [][]T, frames int) {
 	if s.floats != nil {

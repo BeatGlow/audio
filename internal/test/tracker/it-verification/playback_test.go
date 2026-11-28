@@ -136,6 +136,31 @@ func TestITWAVDriverKeepsNotesFasterThanTheOutputRateAudible(t *testing.T) {
 	}
 }
 
+func TestITWAVDriverWrapsTheMixBeforeClipping(t *testing.T) {
+	song := constantInstrumentSong(1)
+	song.Flags = 1 | 8
+	song.Speed = 8
+	song.Samples[0].PCM = audio.Buffer[float64]{{.75, .75, .75, .75}}
+	negative := song.Samples[0]
+	negative.PCM = audio.Buffer[float64]{{-.75, -.75, -.75, -.75}}
+	song.Samples = append(song.Samples, negative)
+	for ch := range 12 {
+		song.ChannelVolume[ch] = 64
+		song.ChannelPan[ch] = uint8(ch/6) * 64
+		song.Patterns[0][0][ch] = it.Cell{Mask: 3, Note: 60, Instrument: uint8(ch/6) + 1}
+	}
+	for _, wav := range []bool{true, false} {
+		out, err := render(song, 48000, 48000, 113, true, it.ReplayOptions{ImpulseTrackerWAV: wav})
+		if err != nil || out.terminal != "EOF" {
+			t.Fatalf("loud mix ended with %s, %v (WAV profile %t)", out.terminal, err, wav)
+		}
+		left, right := out.samples[len(out.samples)-2], out.samples[len(out.samples)-1]
+		if left != 1 || right != -1 {
+			t.Errorf("loud mix rendered [%g, %g], want [1, -1] (WAV profile %t)", left, right, wav)
+		}
+	}
+}
+
 func TestITHighLinearPitchStillAdvancesTheVolumeEnvelope(t *testing.T) {
 	song := constantInstrumentSong(1)
 	song.Samples[0].C5Speed = 600000

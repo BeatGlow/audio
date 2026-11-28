@@ -53,6 +53,9 @@ type ReplayConfig[T audio.Sample] struct {
 	VoiceLimit    int
 	RepeatCount   int
 	MixGain       float64
+	// WrapWAVMixAccumulator reproduces the Impulse Tracker WAV mixer's
+	// signed 32-bit overflow before applying MixGain and clipping.
+	WrapWAVMixAccumulator bool
 }
 
 // PriorVoice selects what happens to the previous foreground voice.

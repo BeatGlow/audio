@@ -370,6 +370,7 @@ func NewReplayWithOptions[T audio.Sample](m *Module, options ReplayOptions) (*Re
 	}
 	if options.ImpulseTrackerWAV {
 		config.VoiceLimit += channels
+		config.WrapWAVMixAccumulator = true
 	}
 	config.InitialTiming = tracker.TickTiming{SecondsPerTick: 2.5 / float64(m.BPM), TicksPerRow: int(m.Speed)}
 	for _, order := range orders {

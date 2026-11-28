@@ -24,6 +24,8 @@ The [playback tests](playback_test.go) exercise waveform output after
 a past-note cut and check the tick boundaries of note and row delays.
 Embedded MIDI macros can change PCM filter parameters. External MIDI
 device output is outside this PCM player.
+The native S0x, S1x, and S2x commands have no additional PCM effect in the
+pinned replay profile.
 
 ## Reference captures
 
@@ -61,7 +63,8 @@ CGO_ENABLED=0 go run ./internal/test/tracker/it-verification \
 ```
 
 The native WAV profile uses the Impulse Tracker tick clock, fixed-point
-sample step, cubic interpolation, gain ramps, and inverted mixer polarity.
+sample step, cubic interpolation, gain ramps, inverted mixer polarity, and
+signed 32-bit accumulator wrap before clipping.
 The WAV driver uses the first plane of a stereo sample. BeatGlow's normal
 profile plays both planes with its usual clock and linear interpolation.
 The OpenMPT comparison aligns global polarity for the WAV profile and
@@ -100,16 +103,20 @@ by 12 dB eliminated clipping from 70 to 75 seconds. Over that passage the
 PCM RMS error was .121, with correlation .625. Switching OpenMPT from linear
 to cubic interpolation kept the error near .122. Isolated renders locate the
 largest difference in channels 3 through 6, where the song pans and applies
-vibrato to a looped stereo sample. Preserving both sample planes in a
-diagnostic BeatGlow render did not resolve the difference.
+vibrato to a looped stereo sample. At order 10, row 21, the first vibrato tick
+on channel 3 calculates 22,270 Hz in it2play and 22,250 Hz in OpenMPT. In the
+isolated 70 to 72 second passage, a diagnostic render that preserved both
+sample planes had RMS error of .124 against OpenMPT. Substituting OpenMPT's
+traced frequencies for those four channels lowered the error to .013. These
+diagnostics retain their different mixer and interpolation settings.
 
-A diagnostic copy of 189056 omits the 26 events beyond channel 64. They first
-occur after 106 seconds, so they do not affect the 66 to 76 second passage
-used here. In this passage the native WAV mix wraps its signed 32-bit
-accumulator when enough loud voices overlap. Simulating that wrap offline
-reduced BeatGlow's RMS error against the native capture from .247 to .000034
-at 66 to 67 seconds. Between 70 and 75 seconds, the native comparison was
-already below .000020 RMS and the OpenMPT comparison still differed.
+A diagnostic copy of 189056 omits the 26 events beyond channel 64. The first
+omitted event occurs after 106 seconds. BeatGlow's unmodified input matches
+all 5,513 native ticks and passes every PCM window through 106 seconds at
+both rates. The RMS error is .00002, with a peak error of .00013. This
+comparison includes the loud passage at 66 to 69 seconds where the native
+WAV accumulator wraps. It also covers the passage where the OpenMPT
+waveform differs despite matching row timing.
 
 All 248 runs of the 124 fixtures match it2play's tick traces and pass
 the strict native PCM bounds. Of these runs, 244 reach EOF and four

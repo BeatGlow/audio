@@ -190,6 +190,9 @@ func (p *Player[T]) renderBlock(dst audio.Buffer[T], start, frames int) error {
 	for ch, plane := range dst {
 		p.writeView[ch] = plane[start : start+frames : start+frames]
 	}
+	if p.config.WrapWAVMixAccumulator {
+		p.mix.WrapWAVAccumulator(frames)
+	}
 	if gain := p.config.MixGain; gain != 0 && gain < 1 {
 		p.mix.Scale(gain, frames)
 	}
