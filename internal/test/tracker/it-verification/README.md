@@ -67,23 +67,39 @@ profile plays both planes with its usual clock and linear interpolation.
 The OpenMPT comparison aligns global polarity for the WAV profile and
 reports the remaining timing and PCM differences without gain adjustment.
 Add `-require-it2play` to fail when the native timing or PCM falls outside
-the comparison limits.
+the comparison limits. The verifier checks quarter-second PCM windows
+against RMS error of .025, peak error of .30, and audible-window correlation
+of .94.
 
 All ten chart modules complete a first pass at 44.1 and 48 kHz. OpenMPT
 matches row positions and frames on all 20 chart runs. The seven titles
-that it2play loads match its tick positions and frames. The pinned it2play
-loader rejects archive IDs 39657 and 39717. Archive ID 189056 uses channel
-numbers beyond the original 64-channel IT limit. OpenMPT renders all three.
+that the pinned it2play loads match its tick positions and frames. Six pass
+its PCM bounds at both rates, including [Crossing the astral plane][astralrm].
+"Beyond the Network" still has waveform differences.
+
+The pinned loader rejects "Prelude to war" (39657) because it has 113 samples
+and the loader accepts up to 100. Archive ID 189056 uses pattern channels
+beyond the original 64-channel IT limit. OpenMPT renders both files.
+
+The pinned loader also rejects "The Great Strategy" (39717). Its four
+zero-length sample slots have offsets exactly at EOF. To compare this song
+with the native WAV driver, use `git apply --unidiff-zero` to apply the
+[empty-sample patch][empty-sample] to a separate copy of it2play at the same
+commit. Build the capture program with
+that copy and capture archive ID 39717 at both rates in a separate directory.
+The patch skips empty sample data reads. The module, replay, and mixer are
+identical to the standard comparison inputs. Verify the capture with
+`-corpus "$corpus" -id 39717 -it-wav-timing -it2play "$empty_sample_native" -require-it2play`.
+All 16,592 ticks and PCM windows pass at both rates with this loader patch.
 
 All 248 runs of the 124 fixtures match it2play's tick traces and pass
 the strict native PCM bounds. Of these runs, 244 reach EOF and four
 reach the 45-second cap across two repeating fixtures,
 `InitialNoteMemory.it` and `LoopBreak.it`. OpenMPT matches 246 row traces
-and stops earlier on both `LoopBreak.it` runs. The chart's number-one track,
-[Crossing the astral plane][astralrm], passes the native PCM gate at both
-rates. Some chart titles still have waveform differences.
+and stops earlier on both `LoopBreak.it` runs.
 
 [chart]: https://modarchive.org/index.php?query=tophits&request=view_chart
 [astralrm]: https://modarchive.org/index.php?request=view_by_moduleid&query=34143
+[empty-sample]: reference/it2play-empty-sample.patch
 [suite]: https://wiki.openmpt.org/Development:_Test_Cases/IT
 [it2play]: https://github.com/8bitbubsy/it2play/tree/dbbfdd00ffc1fa90095c682ec1b1f76945f3ed62

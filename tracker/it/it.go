@@ -644,6 +644,9 @@ func (r *Replay[T]) playCell(ctx *tracker.TickContext, index int, cell Cell) err
 		sample = &r.module.Samples[sampleNumber-1]
 	}
 	state.explicitPan = false
+	// A volume-column pan restores the host flags captured before the note
+	// was allocated, so it only consumes variation already pending.
+	skipVariation := cell.has(4) && cell.Volume >= 128 && cell.Volume <= 192 && !state.pendingVariation
 	if tonePorta && voiceActive && instrumentChange && r.module.Flags&32 != 0 && state.sample > 0 {
 		sampleNumber = state.sample
 		sample = &r.module.Samples[sampleNumber-1]
@@ -706,7 +709,8 @@ func (r *Replay[T]) playCell(ctx *tracker.TickContext, index int, cell Cell) err
 		if canReset && resetPorta {
 			instrument := &r.module.Instruments[state.selected-1]
 			state.playingInstrument = state.selected
-			r.setVoiceInstrument(state, &state.voice, instrument, state.note, &r.lastCarry, true)
+			r.setVoiceInstrument(state, &state.voice, instrument, state.note, &r.lastCarry)
+			state.pendingVariation = true
 		}
 		switch state.note {
 		case 254:
@@ -727,7 +731,10 @@ func (r *Replay[T]) playCell(ctx *tracker.TickContext, index int, cell Cell) err
 				}
 				// The old sample and its gain remain in the voice.
 				volume := state.voice.instrumentVolume
-				r.setVoiceInstrument(state, &state.voice, instrument, state.note, &r.lastCarry, false)
+				r.setVoiceInstrument(state, &state.voice, instrument, state.note, &r.lastCarry)
+				if !skipVariation {
+					r.applyInstrumentVariation(state, &state.voice)
+				}
 				state.voice.instrumentVolume = volume
 				if r.options.ImpulseTrackerWAV {
 					state.voice.outputFilter = synth.PCMFilter{Cutoff: 127, Envelope: 255}
@@ -769,12 +776,13 @@ func (r *Replay[T]) playCell(ctx *tracker.TickContext, index int, cell Cell) err
 				if err := r.trigger(ctx, index, synth.Trigger{
 					Pitch: synth.Pitch{Kind: synth.PitchSampleStep, Value: r.sourceRate(state.period) / float64(ctx.RateHz())},
 					Gain:  r.gain(index),
-				}, instrument, sampleNumber, state.note, pan, true); err != nil {
+				}, instrument, sampleNumber, state.note, pan, true, false); err != nil {
 					return err
 				}
 			} else if instrument != nil && (r.module.Flags&32 != 0 || state.voice.instrument != instrument) {
 				state.playingInstrument = state.selected
-				r.setVoiceInstrument(state, &state.voice, instrument, state.note, &r.lastCarry, true)
+				r.setVoiceInstrument(state, &state.voice, instrument, state.note, &r.lastCarry)
+				state.pendingVariation = true
 			}
 		}
 		state.target = r.notePeriod(mappedNote, state.activeRate)
@@ -782,7 +790,7 @@ func (r *Replay[T]) playCell(ctx *tracker.TickContext, index int, cell Cell) err
 	} else if noteOn {
 		if sample == nil || sample.PCM.Samples() == 0 {
 			state.hasPitch, state.hasTarget = false, false
-			return r.trigger(ctx, index, synth.Trigger{}, instrument, sampleNumber, state.note, pan, false)
+			return r.trigger(ctx, index, synth.Trigger{}, instrument, sampleNumber, state.note, pan, false, skipVariation)
 		}
 		state.activeRate = sample.C5Speed
 		state.period = r.notePeriod(mappedNote, sample.C5Speed)
@@ -803,7 +811,7 @@ func (r *Replay[T]) playCell(ctx *tracker.TickContext, index int, cell Cell) err
 		return r.trigger(ctx, index, synth.Trigger{
 			Pitch: synth.Pitch{Kind: synth.PitchSampleStep, Value: r.sourceRate(state.period) / float64(ctx.RateHz())},
 			Gain:  r.gain(index), OffsetSourceFrame: offset,
-		}, instrument, sampleNumber, state.note, pan, false)
+		}, instrument, sampleNumber, state.note, pan, false, skipVariation)
 	}
 	if cell.has(8) {
 		r.finePitch(state, cell.Command)

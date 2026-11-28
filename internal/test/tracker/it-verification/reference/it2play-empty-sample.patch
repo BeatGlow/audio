@@ -1,0 +1,5 @@
+--- a/loaders/it.c
++++ b/loaders/it.c
+@@ -302 +302 @@
+-		if (s->OffsetInFile == 0 || !(s->Flags & SMPF_ASSOCIATED_WITH_HEADER))
++		if (s->Length == 0 || s->OffsetInFile == 0 || !(s->Flags & SMPF_ASSOCIATED_WITH_HEADER))

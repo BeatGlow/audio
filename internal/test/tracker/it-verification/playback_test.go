@@ -440,6 +440,28 @@ func TestITPortamentoDefersInstrumentRandomization(t *testing.T) {
 	}
 }
 
+func TestITVolumeColumnPanDoesNotConsumeNewNoteVariation(t *testing.T) {
+	song := constantInstrumentSong(2)
+	song.Instruments[0].RandomPan = 48
+	song.ChannelVolume[0] = 0
+	song.ChannelPan[1], song.ChannelVolume[1] = 32, 64
+	song.Patterns[0][0][0] = it.Cell{Mask: 7, Note: 60, Instrument: 1, Volume: 152}
+	song.Patterns[0][1][1] = it.Cell{Mask: 3, Note: 60, Instrument: 1}
+	options := it.ReplayOptions{ImpulseTrackerWAV: true}
+	panned, err := render(song, 48000, 48000, 113, true, options)
+	if err != nil || panned.terminal != "EOF" {
+		t.Fatalf("volume-column pan replay ended with %s, %v", panned.terminal, err)
+	}
+	song.Patterns[0][0][0] = it.Cell{}
+	control, err := render(song, 48000, 48000, 113, true, options)
+	if err != nil || control.terminal != "EOF" {
+		t.Fatalf("control replay ended with %s, %v", control.terminal, err)
+	}
+	if !slices.Equal(panned.samples, control.samples) {
+		t.Error("a panned note in the muted mix consumed the next channel's random pan")
+	}
+}
+
 func TestITWAVDriverInstrumentPortamentoKeepsTheMixRamp(t *testing.T) {
 	song := constantInstrumentSong(2)
 	song.Samples = append(song.Samples, song.Samples[0])

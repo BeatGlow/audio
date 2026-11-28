@@ -52,7 +52,7 @@ type voiceState struct {
 
 func (r *Replay[T]) trigger(
 	ctx *tracker.TickContext, index int, trigger synth.Trigger,
-	instrument *Instrument, sample, note uint8, pan float64, replace bool,
+	instrument *Instrument, sample, note uint8, pan float64, replace, skipVariation bool,
 ) error {
 	state := &r.channels[index]
 	old := &state.voice
@@ -64,7 +64,8 @@ func (r *Replay[T]) trigger(
 			return err
 		}
 		old.sample, old.vibratoDepth = sample, 0
-		r.setVoiceInstrument(state, old, instrument, note, &r.lastCarry, true)
+		r.setVoiceInstrument(state, old, instrument, note, &r.lastCarry)
+		state.pendingVariation = true
 		return nil
 	}
 	previous := *old
@@ -148,7 +149,13 @@ func (r *Replay[T]) trigger(
 	if replace {
 		previous.id = 0
 	}
-	r.setVoiceInstrument(state, &voice, instrument, note, &previous, false)
+	r.setVoiceInstrument(state, &voice, instrument, note, &previous)
+	if instrument != nil {
+		state.pendingVariation = replace
+		if !replace && !skipVariation {
+			r.applyInstrumentVariation(state, &voice)
+		}
+	}
 	if instrument != nil && !state.explicitPan && r.module.Flags&1 != 0 {
 		pan = state.pan * float64(r.module.Separation) / 128
 	}
@@ -224,7 +231,7 @@ func (r *Replay[T]) occupyMixerSlot(ctx *tracker.TickContext, channel int, id tr
 	return slot
 }
 
-func (r *Replay[T]) setVoiceInstrument(state *channelState, voice *voiceState, instrument *Instrument, note uint8, old *voiceState, deferVariation bool) {
+func (r *Replay[T]) setVoiceInstrument(state *channelState, voice *voiceState, instrument *Instrument, note uint8, old *voiceState) {
 	voice.instrument, voice.note, voice.fade = instrument, note, 1024
 	voice.fading, voice.released = false, false
 	voice.envelopes = [3]envelopeState{}
@@ -241,10 +248,6 @@ func (r *Replay[T]) setVoiceInstrument(state *channelState, voice *voiceState, i
 		if !state.surround && !state.explicitPan {
 			pitchPan := (int(note) - int(instrument.PitchPanCenter)) * int(instrument.PitchPanSeparation) >> 3
 			state.pan = min(1, max(-1, state.pan+float64(pitchPan)/32))
-		}
-		state.pendingVariation = deferVariation
-		if !deferVariation {
-			r.applyInstrumentVariation(state, voice)
 		}
 		for i, env := range []*Envelope{&instrument.VolumeEnvelope, &instrument.PanEnvelope, &instrument.PitchEnvelope} {
 			if env.Flags&8 != 0 && old != nil && old.id != 0 && old.envelopes[i].point < len(env.Points) {
