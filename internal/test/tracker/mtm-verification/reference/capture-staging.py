@@ -191,6 +191,8 @@ def capture(args, module, rate, take, port):
             env['MTM_GF1_MASK_FREQ_BIT'] = '1'
         if args.fractional_gf1_clock:
             env['MTM_GF1_FRACTIONAL_CLOCK'] = '1'
+        if args.trace_position:
+            env['MTM_TRACE_POSITION'] = '1'
         if args.trace_io or args.clocked_gf1:
             env['MTM_TRACE_IO'] = '1'
     command = [
@@ -226,6 +228,8 @@ def main():
     parser.add_argument('--limit', type=float, default=600)
     parser.add_argument('--instrumented', action='store_true')
     parser.add_argument('--trace-io', action='store_true')
+    parser.add_argument('--trace-position', action='store_true',
+                        help='log display positions using the emulated clock')
     chip = parser.add_mutually_exclusive_group()
     chip.add_argument('--gf1', action='store_true')
     chip.add_argument('--clocked-gf1', action='store_true')
@@ -237,6 +241,8 @@ def main():
     args = parser.parse_args()
     if args.clocked_gf1 and not args.instrumented:
         parser.error('--clocked-gf1 requires --instrumented')
+    if args.trace_position and not args.instrumented:
+        parser.error('--trace-position requires --instrumented')
     if args.mask_frequency_bit and not args.clocked_gf1:
         parser.error('--mask-frequency-bit requires --clocked-gf1')
     if args.fractional_gf1_clock and not args.clocked_gf1:

@@ -1,6 +1,6 @@
 # Phase 7F verification results
 
-The ten ranked MTMs and thirteen playable fixtures rendered at 44.1 and 48 kHz.
+The ten ranked MTMs and thirteen native fixtures rendered at 44.1 and 48 kHz.
 Within BeatGlow, the PCM digests and tick traces matched exactly at read
 sizes 113 and 1024. The malformed fixtures failed with the expected parser
 errors. The Go, lint, Apple Silicon race, and Forgejo checks passed.
@@ -12,6 +12,10 @@ frame count at both rates. Tragically Techno returns to an earlier order.
 The verifier stops at that return after one loop traversal. The ten modules
 contain no row with a speed and tempo command together. The timing fixture
 exercises the two command orders and the OpenMPT distinction.
+The OpenMPT-only `short-patterns.mtm` fixture played all 16 rows across two
+orders. Renaissance 1.01b did not load the 8- or 32-row file in two runs
+each, and loaded the otherwise identical 64-row control in both runs.
+The ranked files all have 64 rows per pattern.
 
 The native comparison below measures stereo correlation before host
 resampling. It uses the clocked Staging capture at 19,293.75 Hz with the
@@ -38,6 +42,12 @@ Deep Marble holds its last note after the display wraps, so its capture
 uses the extended stop rule. An earlier clocked run observed all Deep
 Marble rows. It observed 2,714 and 2,712 positions for Geometric Shadows
 in order, with fast rows in the final order missing.
+
+A Geometric Shadows run sampling the display during emulated GF1 processing
+observed all 2,720 distinct positions at both rates. It also recorded a
+transient order 4, row 3 as the counters changed from order 3 to order 4.
+The next position was order 4, row 0, and row 3 appeared again in sequence.
+The additional observation is a display update, separate from note timing.
 
 ## Focused native PCM
 
@@ -135,7 +145,9 @@ starts on sample address and frequency, with timing differences reaching
 
 The editor issues GF1 note starts serially. In a controlled 16-channel
 sweep, consecutive starts were about 73 microseconds apart with the pinned
-emulated CPU. A diagnostic that delayed only BeatGlow note starts by the
+emulated CPU. At 6,000 and 24,000 emulated cycles per millisecond, the same
+register writes averaged 121 and 51 microseconds apart, respectively. A
+diagnostic that delayed only BeatGlow note starts by the
 captured per-note differences improved the 48 kHz Geometric Shadows chip
 correlation from 0.519 to 0.855 and Winter Dreams from 0.638 to 0.922. The
 diagnostic used timing from each song's reference capture. Applying one

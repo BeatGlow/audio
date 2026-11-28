@@ -3,7 +3,11 @@
 The default MTM replay runs the Renaissance row effects and a 32-voice
 Gravis UltraSound mix. The OpenMPT timing mode uses a software PCM mix and
 matches OpenMPT's speed and tempo policy. Both run through the shared Go
-tracker clock and player.
+tracker clock and player. Use the OpenMPT profile for modules with fewer
+than 64 rows per pattern. Renaissance MultiTracker 1.01b accepted the
+64-row control file and rejected the 8- and 32-row layouts tested. OpenMPT
+uses the row count from the header and reads each track in a fixed 192-byte
+stride. [OpenMPT MTM loader](https://github.com/OpenMPT/openmpt/blob/master/soundlib/Load_mtm.cpp)
 
 ## Input modules
 
@@ -15,11 +19,15 @@ Download each source under its archive ID, such as `40680.mtm`. The verifier
 checks the file signature and SHA-256 before rendering.
 
 [fixtures.json](fixtures.json) pins the output of
-[generate-fixtures.py](reference/generate-fixtures.py). The generated modules
-use original PCM and the traditional round Frere Jacques.
+[generate-fixtures.py](reference/generate-fixtures.py) and Digital Harmonics,
+the example supplied with MultiTracker 1.01b. The generated modules use
+original PCM and the traditional round Frere Jacques. Extract `HARMNICS.MTM`
+from the [editor archive](https://files.scene.org/view/mirrors/hornet/music/programs/trackers/mtm101b.zip)
+as `harmonics.mtm` beside the generated fixtures.
 
 | Fixture | Behavior checked |
 | --- | --- |
+| `harmonics.mtm` | The original example exercises 12 channels, initial panning and dense rows with several simultaneous note starts. |
 | `timing.mtm` | F03, F06, F7D and F96. The original editor uses the last channel's Fxx command and retains the first two timer intervals on a speed or tempo change. OpenMPT keeps paired speed and tempo independent on the command row. |
 | `reuse-offset-loops.mtm` | A single track drives two channels and is reused in another pattern. The 8- and 16-bit sample starts exercise 9xx bytes, the editor's zero-offset 900, loop wrap, volume cut and single-tick retrigger. |
 | `frere-jacques.mtm` | Arpeggio, pitch slides, portamento, vibrato, combined pitch and gain commands, tremolo, panning, sample offset, volume slide, pattern break and jump. The accompaniment also exercises E1, E2, E5, E8, E9, EA, EB, EC, ED and EE. The editor includes the command row in the EE delay count. |
@@ -28,6 +36,7 @@ use original PCM and the traditional round Frere Jacques.
 | `finetune-memory.mtm` | E5x with an instrument writes its raw unsigned finetune. Earlier channels on the row use the preceding value and later channels use the new value. Without an instrument, E5x leaves the value alone. |
 | `instrument-memory.mtm` | Instrument-only changes restart the sample at the current pitch. EDx can restart the explicit instrument at the row boundary, then trigger on the delay tick. The new pitch takes effect on the following effect tick. |
 | `sample-polarity.mtm`, `polarity-16bit.mtm` | Constant 8- and 16-bit source samples check uploaded GF1 bytes, polarity, the attack ramp and the level before the first effect tick. |
+| `short-patterns.mtm` | Two eight-row orders. OpenMPT skips cells encoded after row seven in the fixed 64-cell tracks. Renaissance rejects the layout when loading. |
 | `bad-track-reference.mtm`, `short-sample.mtm` | The parser rejects a nonexistent track and truncated sample data. |
 | Go parser tests | An eight-row header with 64 encoded cells per track, reusable track references, unsigned sample encoding, signed finetune and bounds checks. |
 
@@ -86,6 +95,7 @@ Run at 44.1 and 48 kHz.
 
 ```sh
 python3 internal/test/tracker/mtm-verification/reference/generate-fixtures.py "$fixtures"
+unzip -p "$mtm_archive" HARMNICS.MTM > "$fixtures/harmonics.mtm"
 CGO_ENABLED=0 go run ./internal/test/tracker/mtm-verification \
     -modules "$modules" -fixtures "$fixtures" -openmpt "$openmpt" -demo "$preview"
 ```
@@ -111,6 +121,7 @@ CGO_ENABLED=0 go run ./internal/test/tracker/mtm-verification \
 | Note and effects playback | `mtm.NewReplay` with `RenaissanceGUS` | `frere-jacques` plays a pitched lead over a looped bass and percussive one-shots. The accompaniment slides, modulates, pans and retriggers, with a pattern break at each phrase. The WAV gate checks the opening three notes. The fixtures above check effect timing, finetune, register values and flow. |
 | Track reuse, sample encodings, offsets and cut | `mtm.Parse`, `ReadFrames` | `track-reuse-and-offsets` plays the reused track at opposite pans as it switches from an 8-bit tone to a 16-bit bass and cuts. The WAV gate measures the offset tone, checks that both channels play the same samples in the sustained portion, and checks silence after the cut. The full fixture also checks reuse in another pattern. |
 | Paired speed and tempo commands | `mtm.NewReplay` with `RenaissanceGUS` and `OpenMPT` | Compare `renaissance-timing` and `openmpt-timing`. The octave changes land at different times. The WAV gate measures the notes at two points where the profiles disagree. The audit compares both profiles with the pinned references. |
+| Short patterns | `mtm.Parse`, `mtm.NewReplay` with `OpenMPT` | `short-patterns` moves up an octave at the second order after eight rows. The WAV gate checks the pitches on both sides of the order boundary. |
 | Earlier synth and tracker features | See the [module replay checklist](../module-replay/README.md#coverage-checklist) and [authored demo checklist](../author-and-play/README.md#coverage-checklist). | Korobeiniki covers FM, pitched and file-backed PCM, 808-style and 909-style one-shots, envelopes, pattern editing and sequencing. The module replay command includes the earlier native-format passages. |
 
 The WAV checks run at read sizes 113 and 1024. The two renders must match
@@ -143,6 +154,10 @@ timer expiries, IRQ status and the first 16 bytes of the sample at voice
 start. Pass `--gf1` for the direct chip stream and a second stream indexed
 by emulator time. The automation uses the
 emulator's loopback API to enter playback keys and sample screen positions.
+Add `--trace-position` to log `MTMPOS` observations in `staging.log` on the
+emulator's millisecond clock. The display draws its order and row counters
+separately. Use these observations to check position coverage, and use GF1
+register timestamps for audio event timing.
 
 Use `--clocked-gf1` for PCM comparisons. This capture advances the existing
 Staging GF1 mixer to the current emulated clock before register writes and
@@ -172,3 +187,8 @@ Use register timestamps for exact timing claims and treat screen timestamps
 as approximate. Capture Deep Marble with `--follow-wrap` to retain the final
 long pattern delay after the display wraps. Emulator mix and resampling differences can affect PCM
 even when order flow agrees.
+
+The `openmpt_only` fixture in the manifest needs OpenMPT captures at both
+rates. To repeat the Renaissance row-count check, set byte offset 32 of
+`short-patterns.mtm` to 32 and 64 in separate copies and load all three in
+the original editor. The 64-row control leaves every other byte intact.

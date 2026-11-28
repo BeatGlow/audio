@@ -3,6 +3,7 @@ package mtm_test
 import (
 	"bytes"
 	"encoding/binary"
+	"errors"
 	"slices"
 	"strings"
 	"testing"
@@ -39,6 +40,24 @@ func TestLoadReusedTracksAndPCM(t *testing.T) {
 	}
 	if m.Comments != "abc" {
 		t.Fatalf("comments = %q", m.Comments)
+	}
+}
+
+func TestShortPatternsRequireOpenMPTProfile(t *testing.T) {
+	file, _, _ := testModule()
+	m, err := mtm.Parse(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := mtm.NewReplay[float32](m, mtm.RenaissanceGUS); !errors.Is(err, mtm.ErrRenaissanceRows) {
+		t.Fatalf("Renaissance accepted an eight-row pattern, error = %v", err)
+	}
+	_, config, err := mtm.NewReplay[float32](m, mtm.OpenMPT)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(config.OrderRows, []int{8, 8}) {
+		t.Fatalf("OpenMPT order lengths = %v, want [8 8]", config.OrderRows)
 	}
 }
 

@@ -54,6 +54,11 @@
     "reject": "MTM sample 3"
   },
   {
+    "filename": "short-patterns.mtm",
+    "sha256": "874dc1d09bd9d76f6e9a1990cd0a2436e8f6e657c4208f3c57fad8f707515cde",
+    "openmpt_only": true
+  },
+  {
     "filename": "timing.mtm",
     "sha256": "4834ff886b1b1c7f819ffbc4e563f8284b2b9261f316133c7cb69d3a9e6d62c1"
   },

@@ -236,3 +236,53 @@
 +		if (trace && channel_num == 0) {
 +			std::fprintf(stderr, "PIT %.6f %u\n", PIC_FullIndex(), unsigned(channel.write_latch));
 +		}
+--- a/src/hardware/pic.cpp
++++ b/src/hardware/pic.cpp
+@@ -6,0 +7,4 @@
++#include <array>
++#include <cstdio>
++#include <cstdlib>
++#include <cstring>
+@@ -10,0 +15 @@
++#include "hardware/memory.h"
+@@ -606,0 +612,38 @@
++// Sample the editor display on the emulated millisecond clock. Wait for
++// consecutive matches because the program draws the two counters separately.
++static void CaptureMultiTrackerPosition()
++{
++	static const bool enabled = std::getenv("MTM_TRACE_POSITION") != nullptr;
++	if (!enabled) {
++		return;
++	}
++	std::array<uint8_t, 320> video = {};
++	MEM_BlockRead(0xb8000 + 160 * 10, video.data(), video.size());
++	std::array<char, 161> text = {};
++	for (size_t i = 0; i < 160; ++i) {
++		text[i] = static_cast<char>(video[2 * i]);
++	}
++	const auto* order_text = std::strstr(text.data(), "Playing Ordr:");
++	const auto* row_text = std::strstr(text.data(), "Playing Note:");
++	int order = -1;
++	int row = -1;
++	if (!order_text || !row_text || std::sscanf(order_text, "Playing Ordr:%d", &order) != 1 ||
++	    std::sscanf(row_text, "Playing Note:%d", &row) != 1) {
++		return;
++	}
++	static int candidate_order = -1;
++	static int candidate_row = -1;
++	static int previous_order = -1;
++	static int previous_row = -1;
++	if (order != candidate_order || row != candidate_row) {
++		candidate_order = order;
++		candidate_row = row;
++		return;
++	}
++	if (order != previous_order || row != previous_row) {
++		std::fprintf(stderr, "MTMPOS %.6f %d %d\n", PIC_FullIndex() - 1.0, order, row);
++		previous_order = order;
++		previous_row = row;
++	}
++}
++
+@@ -611,0 +655 @@
++	CaptureMultiTrackerPosition();

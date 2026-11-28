@@ -13,12 +13,15 @@ import (
 
 const sampleRate = 8363
 
+// ErrRenaissanceRows indicates a row count the original editor cannot load.
+var ErrRenaissanceRows = errors.New("MultiTracker Renaissance requires 64 rows per pattern; use the OpenMPT profile for shorter patterns")
+
 // Profile selects a driver and its speed and tempo policy.
 type Profile uint8
 
 const (
 	// RenaissanceGUS uses the original editor's separate row and effect
-	// timers and 32-voice Gravis UltraSound mixer.
+	// timers and 32-voice Gravis UltraSound mixer with 64-row patterns.
 	RenaissanceGUS Profile = iota
 	// OpenMPT preserves both values when the song contains a speed and
 	// tempo command on the same row, as expected by some MTM compositions.
@@ -54,6 +57,9 @@ func NewReplay[T audio.Sample](m *Module, profile Profile) (*Replay[T], tracker.
 	}
 	if profile != RenaissanceGUS && profile != OpenMPT {
 		return nil, config, fmt.Errorf("invalid MTM profile %d", profile)
+	}
+	if profile == RenaissanceGUS && m.Rows != trackRows {
+		return nil, config, ErrRenaissanceRows
 	}
 	if err := m.validateReferences(); err != nil {
 		return nil, config, err

@@ -158,6 +158,13 @@ def melody(samples):
     return mtm('Frere Jacques', samples, tracks, patterns, [0, 0, 1, 1, 2, 2, 3, 3])
 
 
+def short_patterns(samples):
+    tracks = [{0: (note, 1, 0, 0), 7: (note + 4, 1, 0, 0),
+               8: (note + 7, 1, 0, 0), 10: (note + 12, 1, 0, 0)}
+              for note in (24, 36)]
+    return mtm('Short pattern probe', samples[:1], tracks, [(1,), (2,)], [0, 1], rows=8)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('output', type=Path)
@@ -181,6 +188,7 @@ def main():
         'reuse-offset-loops.mtm': layout(samples),
         'bad-track-reference.mtm': layout(samples, invalid=True),
         'frere-jacques.mtm': melody(samples),
+        'short-patterns.mtm': short_patterns(samples),
     }
     fixtures['short-sample.mtm'] = fixtures['reuse-offset-loops.mtm'][:-1]
     for name, data in fixtures.items():

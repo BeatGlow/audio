@@ -9,7 +9,7 @@ import (
 
 func TestRenaissanceEffectShortlyAfterRowChangeUsesNewRow(t *testing.T) {
 	song := &Module{
-		Channels: 1, Rows: 26, Orders: []uint8{0}, Patterns: []Pattern{{1}},
+		Channels: 1, Rows: trackRows, Orders: []uint8{0}, Patterns: []Pattern{{1}},
 		Tracks: []Track{{
 			0:  {Note: 24, Sample: 1, Effect: 0xf, Param: 150},
 			25: {Effect: 0xa, Param: 0x10},

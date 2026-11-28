@@ -14,10 +14,10 @@ import (
 
 func TestReplaySpeedAndTempoCommandOrdering(t *testing.T) {
 	m := &mtm.Module{
-		Channels: 2, Rows: 6, Orders: []uint8{0}, Patterns: []mtm.Pattern{{1, 2}},
+		Channels: 2, Rows: 64, Orders: []uint8{0}, Patterns: []mtm.Pattern{{1, 2}},
 		Tracks: []mtm.Track{
 			{{Effect: 15, Param: 3}, {Effect: 15, Param: 150}, {Effect: 15, Param: 3}, {Effect: 15, Param: 150}},
-			{2: {Effect: 15, Param: 150}, 3: {Effect: 15, Param: 3}},
+			{2: {Effect: 15, Param: 150}, 3: {Effect: 15, Param: 3}, 5: {Effect: 13}},
 		},
 	}
 	for _, tc := range []struct {
@@ -75,7 +75,8 @@ func (t *rowTrace) StepTick(ctx *tracker.TickContext) error {
 
 func TestRenaissanceSharedIRQSkipsCoincidentEffectTick(t *testing.T) {
 	m := &mtm.Module{
-		Channels: 1, Rows: 3, Orders: []uint8{0}, Patterns: []mtm.Pattern{{}},
+		Channels: 1, Rows: 64, Orders: []uint8{0}, Patterns: []mtm.Pattern{{1}},
+		Tracks: []mtm.Track{{2: {Effect: 13}}},
 	}
 	for _, tc := range []struct {
 		rate int
@@ -130,7 +131,7 @@ func TestRenaissanceGUSUsesIndependentPanForAReusedTrack(t *testing.T) {
 		}
 	}
 	m := &mtm.Module{
-		Channels: 2, Rows: 2, Orders: []uint8{0}, Patterns: []mtm.Pattern{{1, 1}},
+		Channels: 2, Rows: 64, Orders: []uint8{0}, Patterns: []mtm.Pattern{{1, 1}},
 		Pan:     [32]uint8{0, 15},
 		Tracks:  []mtm.Track{{{Note: 24, Sample: 1, Effect: 9, Param: 1}, {Note: 24, Effect: 9}}},
 		Samples: []mtm.Sample{{Bits: 16, Volume: 64, LoopStart: 512, LoopEnd: 2048, PCM: audio.Buffer[float64]{sample}}},
@@ -176,7 +177,7 @@ func TestRenaissanceGUSComplementsSampleAndRampsBeforeTheFirstEffectTick(t *test
 		samples[i] = mtm.Sample{Bits: 8 * (i + 1), Volume: 60, PCM: audio.Buffer[float64]{pcm}}
 	}
 	m := &mtm.Module{
-		Channels: 2, Rows: 1, Orders: []uint8{0}, Patterns: []mtm.Pattern{{1, 2}},
+		Channels: 2, Rows: 64, Orders: []uint8{0}, Patterns: []mtm.Pattern{{1, 2}},
 		Pan: [32]uint8{0, 15}, Tracks: []mtm.Track{{{Note: 24, Sample: 1}}, {{Note: 24, Sample: 2}}},
 		Samples: samples,
 	}

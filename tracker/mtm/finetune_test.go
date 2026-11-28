@@ -9,7 +9,7 @@ import (
 
 func TestRenaissanceFinetuneChangesTheSampleInChannelOrder(t *testing.T) {
 	song := &Module{
-		Channels: 3, Rows: 4, Orders: []uint8{0}, Patterns: []Pattern{{1, 2, 1}},
+		Channels: 3, Rows: trackRows, Orders: []uint8{0}, Patterns: []Pattern{{1, 2, 1}},
 		Tracks: []Track{
 			{{Note: 24, Sample: 1}, {Note: 24, Sample: 1}, {Note: 24}, {Note: 24}},
 			{1: {Note: 24, Sample: 1, Effect: 14, Param: 0x5f}, 2: {Note: 24, Effect: 14, Param: 0x54}},
@@ -63,7 +63,7 @@ func TestRenaissanceFinetuneChangesTheSampleInChannelOrder(t *testing.T) {
 func TestRenaissanceDelayedInstrumentUsesPreviousNoteAtNewFinetune(t *testing.T) {
 	pcm := audio.Buffer[float64]{make([]float64, 8192)}
 	song := &Module{
-		Channels: 1, Rows: 2, Orders: []uint8{0}, Patterns: []Pattern{{1}},
+		Channels: 1, Rows: trackRows, Orders: []uint8{0}, Patterns: []Pattern{{1}},
 		Tracks:  []Track{{{Note: 24, Sample: 1}, {Sample: 2, Effect: 14, Param: 0xd2}}},
 		Samples: []Sample{{Volume: 60, PCM: pcm}, {Volume: 60, PCM: pcm, FineTune: 5}},
 	}

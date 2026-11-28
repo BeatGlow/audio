@@ -25,6 +25,8 @@ func renderPreviews(m *mtm.Module, item entry, dir string, rate int) error {
 		return preview(m, mtm.RenaissanceGUS, previewPath(dir, "frere-jacques", rate), "frere-jacques", rate, 0, 13*time.Second)
 	case item.Filename == "reuse-offset-loops.mtm":
 		return preview(m, mtm.RenaissanceGUS, previewPath(dir, "track-reuse-and-offsets", rate), "track-reuse-and-offsets", rate, 0, 1650*time.Millisecond)
+	case item.Filename == "short-patterns.mtm":
+		return preview(m, mtm.OpenMPT, previewPath(dir, "short-patterns", rate), "short-patterns", rate, 0, 1800*time.Millisecond)
 	case item.Filename == "timing.mtm":
 		if err := preview(m, mtm.RenaissanceGUS, previewPath(dir, "renaissance-timing", rate), "renaissance-timing", rate, 0, 4*time.Second); err != nil {
 			return err
@@ -119,6 +121,12 @@ func checkPreview(wav []byte, name string, rate, frames int) error {
 		if first, second := band(3.01, 0.06, low), band(3.43, 0.06, high); first < 0.07 || second < 0.07 ||
 			first < 3*band(3.01, 0.06, high) || second < 3*band(3.43, 0.06, low) {
 			return fmt.Errorf("%s preview did not play the expected octave changes", name)
+		}
+	case "short-patterns":
+		// At the default tempo the second eight-row pattern begins at 0.96 s.
+		if low, high := band(0.20, 0.12, 130.81), band(1.05, 0.12, 261.63); low < 0.07 || high < 0.07 ||
+			low < 3*band(0.20, 0.12, 261.63) || high < 3*band(1.05, 0.12, 130.81) {
+			return errors.New("short pattern preview did not advance to the second octave")
 		}
 	case "track-reuse-and-offsets":
 		// Both hard-panned channels read the same sustained offset sample.

@@ -25,11 +25,12 @@ import (
 var manifests embed.FS
 
 type entry struct {
-	Archive  int    `json:"archive_id"`
-	Rank     int    `json:"rank"`
-	Filename string `json:"filename"`
-	SHA256   string `json:"sha256"`
-	Reject   string `json:"reject"`
+	Archive     int    `json:"archive_id"`
+	Rank        int    `json:"rank"`
+	Filename    string `json:"filename"`
+	SHA256      string `json:"sha256"`
+	Reject      string `json:"reject"`
+	OpenMPTOnly bool   `json:"openmpt_only"`
 }
 
 func main() {
@@ -146,6 +147,13 @@ func audit(item entry, modules, openmpt, native, demo, goPCM string) error {
 	if err != nil {
 		return err
 	}
+	if item.OpenMPTOnly {
+		if _, _, err := mtm.NewReplay[float32](m, mtm.RenaissanceGUS); !errors.Is(err, mtm.ErrRenaissanceRows) {
+			return fmt.Errorf("row-limit error from Renaissance profile = %v, want %v", err, mtm.ErrRenaissanceRows)
+		}
+		fmt.Printf("%s requires the OpenMPT profile\n", item.Filename)
+		native, goPCM = "", ""
+	}
 	fmt.Printf("#%d %s (%d channels, %d orders)\n", item.Rank, item.Filename, m.Channels, len(m.Orders))
 	locate := func(order int) (int, int) { return order, int(m.Orders[order]) }
 	for _, rate := range []int{44100, 48000} {
@@ -155,14 +163,14 @@ func audit(item entry, modules, openmpt, native, demo, goPCM string) error {
 			}
 		}
 		stem := fmt.Sprintf("%s-%d", base, rate)
-		if err := compare(m, locate, rate, filepath.Join(openmpt, stem), native, goPCM, stem); err != nil {
+		if err := compare(m, locate, rate, filepath.Join(openmpt, stem), native, goPCM, stem, item.OpenMPTOnly); err != nil {
 			return fmt.Errorf("%d Hz: %w", rate, err)
 		}
 	}
 	return nil
 }
 
-func compare(m *mtm.Module, locate verify.Locate, rate int, openmpt, native, goPCM, stem string) error {
+func compare(m *mtm.Module, locate verify.Locate, rate int, openmpt, native, goPCM, stem string, openMPTOnly bool) error {
 	reference, refFrames, err := openRaw(openmpt + ".raw")
 	if err != nil {
 		return err
@@ -206,6 +214,9 @@ func compare(m *mtm.Module, locate verify.Locate, rate int, openmpt, native, goP
 		{"Renaissance GUS", mtm.RenaissanceGUS},
 		{"OpenMPT software", mtm.OpenMPT},
 	} {
+		if mode.timing == mtm.RenaissanceGUS && openMPTOnly {
+			continue
+		}
 		if _, err := reference.Seek(0, io.SeekStart); err != nil {
 			return err
 		}
