@@ -90,7 +90,7 @@ int main(int argc, char **argv)
 		return 1;
 	}
 	int rate = atoi(argv[1]), seconds = atoi(argv[2]), gain = atoi(argv[4]);
-	if ((rate != 44100 && rate != 48000) || seconds < 1 || seconds > 120 ||
+	if ((rate != 44100 && rate != 48000) || seconds < 1 || seconds > 900 ||
 	    (strcmp(argv[3], "linear") != 0 && strcmp(argv[3], "amiga") != 0)) {
 		fprintf(stderr, "invalid OpenMPT reference settings\n");
 		return 1;

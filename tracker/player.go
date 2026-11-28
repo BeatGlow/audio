@@ -165,6 +165,7 @@ func (p *Player[T]) resetPassTiming() {
 	p.tick.length = p.initialTick
 	p.tick.speed = p.config.InitialTiming.TicksPerRow
 	p.tick.flow = noFlow()
+	p.tick.rowDelay, p.tick.delayedRow = 0, false
 }
 
 // ReadFrames renders whole or partial ticks. The final call can return PCM
@@ -247,6 +248,13 @@ func (p *Player[T]) finishTick() error {
 		p.position.Tick++
 		return nil
 	}
+	if p.tick.rowDelay > 0 {
+		p.tick.rowDelay--
+		p.tick.delayedRow = true
+		p.position.Tick = 0
+		return nil
+	}
+	p.tick.delayedRow = false
 	next, end, err := p.tick.flow.next(p.position, p.config.OrderRows)
 	if err != nil {
 		return fmt.Errorf("tracker flow at %+v: %w", p.position, err)

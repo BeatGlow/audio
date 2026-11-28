@@ -17,6 +17,10 @@ func (r *Replay[T]) arpeggioPeriod(ch *channelState, remaining int, param uint8)
 		offset = int(param >> 4)
 	}
 
+	return r.quantizedPeriod(ch, offset)
+}
+
+func (r *Replay[T]) quantizedPeriod(ch *channelState, offset int) int {
 	// Find the nearest native note before applying the semitone offset.
 	// FastTracker's search uses an eight-octave upper bound.
 	const searchEnd = 8 * 12 * 16

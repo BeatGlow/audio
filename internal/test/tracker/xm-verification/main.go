@@ -59,19 +59,24 @@ func (r *replayTrace) StepTick(ctx *tracker.TickContext) error {
 }
 
 type audit struct {
-	Ticks    []tick
-	Frames   int
-	Stop     tracker.Position
-	Terminal string
-	PCM      [32]byte
-	Samples  []float32
-	State    []xm.ChannelState
-	Channels int
+	Ticks       []tick
+	Frames      int
+	Stop        tracker.Position
+	Terminal    string
+	PCM         [32]byte
+	Samples     []float32
+	State       []xm.ChannelState
+	Channels    int
+	NativeClock bool
 }
 
 func render(song *xm.Module, rate, block, limit int, capture bool) (audit, error) {
-	var out audit
-	native, config, err := xm.NewReplay[float32](song)
+	return renderWithOptions(song, rate, block, limit, capture, xm.ReplayOptions{})
+}
+
+func renderWithOptions(song *xm.Module, rate, block, limit int, capture bool, options xm.ReplayOptions) (audit, error) {
+	out := audit{NativeClock: options.FastTrackerWAV}
+	native, config, err := xm.NewReplayWithOptions[float32](song, options)
 	if err != nil {
 		return out, err
 	}
@@ -118,7 +123,7 @@ func render(song *xm.Module, rate, block, limit int, capture bool) (audit, error
 	return out, nil
 }
 
-func verifyEntry(dir string, seconds int, item entry, refs references) error {
+func verifyEntry(dir string, seconds int, item entry, refs references, options xm.ReplayOptions) error {
 	fileName, id, rank := fmt.Sprintf("%d.xm", item.ID), item.ID, item.Rank
 	if item.Fixture != 0 {
 		fileName, id, rank = item.Filename, item.Fixture, item.Fixture
@@ -145,11 +150,11 @@ func verifyEntry(dir string, seconds int, item entry, refs references) error {
 		return nil
 	}
 	for _, rate := range []int{44100, 48000} {
-		short, err := render(song, rate, 113, seconds*rate, refs != (references{}))
+		short, err := renderWithOptions(song, rate, 113, seconds*rate, refs != (references{}), options)
 		if err != nil {
 			return fmt.Errorf("%s at %d Hz: %w", item.Filename, rate, err)
 		}
-		long, err := render(song, rate, 1024, seconds*rate, false)
+		long, err := renderWithOptions(song, rate, 1024, seconds*rate, false, options)
 		if err != nil {
 			return fmt.Errorf("%s at %d Hz: %w", item.Filename, rate, err)
 		}
@@ -165,7 +170,7 @@ func verifyEntry(dir string, seconds int, item entry, refs references) error {
 	return nil
 }
 
-func run(dir string, seconds, archiveID int, refs references, data []byte) error {
+func run(dir string, seconds, archiveID int, refs references, data []byte, options xm.ReplayOptions) error {
 	var corpus struct {
 		Modules []entry `json:"modules"`
 	}
@@ -177,11 +182,11 @@ func run(dir string, seconds, archiveID int, refs references, data []byte) error
 	for _, item := range corpus.Modules {
 		if archiveID != 0 {
 			if item.ID == archiveID {
-				return verifyEntry(dir, seconds, item, refs)
+				return verifyEntry(dir, seconds, item, refs, options)
 			}
 			continue
 		}
-		failures = errors.Join(failures, verifyEntry(dir, seconds, item, refs))
+		failures = errors.Join(failures, verifyEntry(dir, seconds, item, refs, options))
 	}
 	if archiveID != 0 {
 		return fmt.Errorf("archive ID %d is outside the pinned XM corpus", archiveID)
@@ -193,13 +198,21 @@ func main() {
 	dir := flag.String("corpus", "", "directory containing <archive_id>.xm downloads")
 	suite := flag.String("suite", "", "directory containing the named OpenMPT XM validation fixtures")
 	archiveID := flag.Int("archive-id", 0, "only verify this archive ID in the pinned corpus")
-	seconds := flag.Int("seconds", 600, "stop playback after this many seconds")
+	seconds := flag.Int("seconds", 0, "stop playback after this many seconds (default 600 for corpus, 8 for suite)")
 	demo := flag.String("demo-out", "", "write the Korobeiniki WAV demo at both rates")
 	var refs references
+	var options xm.ReplayOptions
+	flag.BoolVar(&options.FastTrackerWAV, "ft2-wav-timing", false, "use FastTracker 2 WAV timing and pitch quantization")
 	flag.StringVar(&refs.fastTracker, "ft2", "", "directory containing FastTracker 2 clone captures")
 	flag.StringVar(&refs.libxmp, "libxmp", "", "directory containing libxmp FastTracker 2-mode captures")
 	flag.StringVar(&refs.openMPT, "openmpt", "", "directory containing OpenMPT linear-mixer captures")
 	flag.Parse()
+	if *seconds == 0 {
+		*seconds = 600
+		if *suite != "" {
+			*seconds = 8
+		}
+	}
 	if (*archiveID != 0 && *dir == "") || (*dir != "" && *suite != "") || (*dir == "" && *suite == "" && *demo == "") || *seconds < 1 || *seconds > 900 {
 		fmt.Fprintln(os.Stderr, "provide -corpus, -suite, or -demo-out, and a -seconds value from 1 to 900")
 		os.Exit(2)
@@ -210,7 +223,7 @@ func main() {
 	}
 	var err error
 	if input != "" {
-		err = run(input, *seconds, *archiveID, refs, data)
+		err = run(input, *seconds, *archiveID, refs, data, options)
 	}
 	if err == nil && *demo != "" {
 		err = renderDemo(*demo)

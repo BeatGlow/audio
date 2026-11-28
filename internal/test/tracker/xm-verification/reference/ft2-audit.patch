@@ -12,7 +12,7 @@ index 3682819..6f5483a 100644
 +static int auditRender(char **argv)
 +{
 +	const int rate = atoi(argv[2]), seconds = atoi(argv[3]);
-+	if ((rate != 44100 && rate != 48000) || seconds < 1 || seconds > 180)
++	if ((rate != 44100 && rate != 48000) || seconds < 1 || seconds > 900)
 +		return 2;
 +
 +	initializeVars();

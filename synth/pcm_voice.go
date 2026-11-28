@@ -25,6 +25,8 @@ type pcmVoice[T audio.Sample] struct {
 
 	active, held, reverse bool
 	cursor, step          float64
+	reflectPhase          float64
+	reflectLoop           *SampleLoop
 	firstEnd              int64
 	gain, pan             float64
 	fade                  voiceFade
@@ -58,7 +60,7 @@ func (v *pcmVoice[T]) Schedule(event VoiceEvent) error {
 	}
 	switch c := event.Control.(type) {
 	case Trigger:
-		if !v.validOffset(c.OffsetSourceFrame) || !inRange(c.Gain, 0, 1) || !positiveFinite(v.pitchStep(c.Pitch)) {
+		if !v.validOffset(c.OffsetSourceFrame) || !inRange(c.Gain, 0, 1) || !v.validPitch(c.Pitch) {
 			return errors.New("invalid PCM trigger offset, gain, or pitch")
 		}
 	case PCMFirstPass:
@@ -70,7 +72,7 @@ func (v *pcmVoice[T]) Schedule(event VoiceEvent) error {
 			return errors.New("PCM retrigger offset is outside the clip")
 		}
 	case SetPitch:
-		if !positiveFinite(v.pitchStep(c.Pitch)) {
+		if !v.validPitch(c.Pitch) {
 			return errors.New("invalid PCM pitch")
 		}
 	case SetGain:
@@ -91,6 +93,10 @@ func (v *pcmVoice[T]) Schedule(event VoiceEvent) error {
 	}
 	v.timeline.enqueue(event)
 	return nil
+}
+
+func (v *pcmVoice[T]) validPitch(pitch Pitch) bool {
+	return (pitch.Kind == PitchSampleStep && pitch.Value == 0) || positiveFinite(v.pitchStep(pitch))
 }
 
 func positiveFinite(value float64) bool { return value > 0 && !math.IsInf(value, 0) }
@@ -146,6 +152,7 @@ func (v *pcmVoice[T]) apply(control Control) {
 		v.cursor, v.step, v.gain = float64(c.OffsetSourceFrame), v.pitchStep(c.Pitch), c.Gain
 		v.fade = voiceFade{}
 		v.firstEnd = 0
+		v.reflectLoop = nil
 		v.noteOn()
 	case PCMFirstPass:
 		if float64(c.EndSourceFrame) > v.cursor {
@@ -155,6 +162,7 @@ func (v *pcmVoice[T]) apply(control Control) {
 		if v.active {
 			v.cursor, v.reverse, v.active = float64(c.OffsetSourceFrame), false, true
 			v.firstEnd = 0
+			v.reflectLoop = nil
 			if c.ResetEnvelope {
 				v.noteOn()
 			}
@@ -169,6 +177,7 @@ func (v *pcmVoice[T]) apply(control Control) {
 		if v.active && v.held {
 			v.held = false
 			if v.sustain != nil {
+				v.reflectLoop = nil
 				v.reverse = false
 			}
 			v.active = v.envelopes[volumeEnvelope] != nil
@@ -318,6 +327,7 @@ func (v *pcmVoice[T]) advance(step float64, loop *SampleLoop) {
 			return
 		}
 		v.cursor = float64(loop.StartFrame)
+		v.reflectLoop = nil
 		next = v.cursor + step
 	}
 	if loop == nil || next < float64(loop.StartFrame) {
@@ -331,6 +341,21 @@ func (v *pcmVoice[T]) advance(step float64, loop *SampleLoop) {
 			next = start + math.Mod(next-start, end-start)
 		}
 		v.cursor = next
+		return
+	}
+
+	if loop.Mode == LoopPingPongRepeatEnds {
+		length := end - start
+		if v.reflectLoop != loop {
+			v.reflectLoop = loop
+			v.reflectPhase = v.cursor - start
+		}
+		phase := math.Mod(v.reflectPhase+step, 2*length)
+		v.reflectPhase = phase
+		if phase >= length {
+			phase = 2*length - 1 - phase
+		}
+		v.cursor = start + min(length-1, max(0, phase))
 		return
 	}
 

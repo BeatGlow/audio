@@ -18,11 +18,11 @@ cmake --build "$ft2_build"
 "$ft2_bin" --audit-render "$rate" "$seconds" "$xm" "$out/$id-$rate.csv" "$out/$id-$rate.raw"
 ```
 
-Use 60 seconds for the archive files, except ID 167157, which needs 130
-seconds. Use eight seconds for the OpenMPT suite and substitute the
-numeric fixture IDs from the [suite manifest](../suite.json) in capture
-filenames. The independent renderer can reach EOF sooner than the
-capture limit.
+Use a 600-second cap for full archive renders. The historical Phase 7
+prefix audit used 60 seconds for the archive files except ID 167157,
+which needed 130. For the OpenMPT suite, use eight seconds and substitute
+the numeric fixture IDs from the [suite manifest](../suite.json) in
+capture filenames. The renderer stops when the track reaches EOF.
 
 ## libxmp and OpenMPT
 
@@ -35,8 +35,7 @@ panning law from the FastTracker 2 clone.
 Use [libopenmpt 0.8.10][openmpt] r25841 and the
 [MOD audit harness](../../mod-verification/reference/README.md) with
 linear interpolation, 0 mB gain, 100% separation, no volume ramping, no
-dither and no repeat. Extend its input limit to 180 seconds for the long
-capture. OpenMPT selects compatibility behavior from the XM tracker
+dither and no repeat. OpenMPT selects compatibility behavior from the XM tracker
 metadata. OpenMPT captures row starts and timing changes through its
 public playback API.
 
@@ -49,7 +48,9 @@ The verifier reports each reference's original frame drift. For event
 comparison it also recomputes cumulative frames from each tick's BPM and
 rounds to BeatGlow's nearest-frame policy. The PCM comparison uses the
 rendered timelines directly, with no gain adjustment, alignment shift or
-time stretching.
+time stretching. Enable `-ft2-wav-timing` for the FastTracker 2 WAV
+clock and integer pitch precision. In that mode the verifier compares
+against the original reference frame positions.
 
 ## Original fixtures
 

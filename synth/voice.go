@@ -65,6 +65,7 @@ type Retrigger struct {
 }
 
 // SetPitch changes the pitch without resetting the phase or sample cursor.
+// A zero sample step holds the cursor of a PCM voice.
 type SetPitch struct{ Pitch Pitch }
 
 // SetGain sets the voice's linear gain independently of its envelope.

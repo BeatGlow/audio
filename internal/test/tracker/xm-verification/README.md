@@ -25,8 +25,23 @@ PCM bounds. Full replay parity also requires behavior absent from the
 chart, including transport, extended instrument behavior and
 envelope release cases.
 
-Use `-archive-id 35280` to verify Deadlock alone. The default capture
+Use `-archive-id 35280` to verify Deadlock alone. The default corpus
 limit is 600 seconds so longer modules can reach their own endings.
+
+## Native flow, instruments and WAV timing
+
+The native options cover restart-order playback, pattern loops and row
+delays, the `F00` stop tick, glissando, timed key-off, tremor, multi-note
+retrigger, instrument envelopes and fadeout, automatic vibrato, and
+bidirectional loops that repeat their endpoints. Select
+`-ft2-wav-timing` to compare the FastTracker 2 WAV clock and pitch at the
+output rate.
+
+The verifier now pins all 81 published [OpenMPT XM fixtures][suite].
+The suite renders for eight seconds by default so that intentional
+loops run a bounded interval. It reports reference mismatches
+independently from native command coverage and read-size determinism.
+The fixtures and external captures stay local.
 
 ## Phase 7 baseline results
 
@@ -69,9 +84,10 @@ deferred command. Full-song and sample-exact compatibility remain open.
 
 ## Validation suite and offline fixtures
 
-The [suite manifest](suite.json) pins seven independent
-[OpenMPT XM fixtures][suite]. Every comparable FastTracker 2 tick and
-instrument, sample slot, period and volume register matches at both rates.
+The first seven entries in the [suite manifest](suite.json) are the
+fixtures used at the original Phase 7 checkpoint. Every comparable
+FastTracker 2 tick and instrument, sample slot, period and volume
+register matched at both rates.
 
 | Validation fixture | Ticks per rate | Outcome |
 | --- | ---: | --- |

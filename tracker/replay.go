@@ -77,6 +77,8 @@ type tickState struct {
 	channels   int
 	length     fixedTick
 	speed      int
+	rowDelay   int
+	delayedRow bool
 	flow       rowFlow
 }
 
@@ -179,6 +181,24 @@ func (ctx *TickContext) SetSpeed(ticksPerRow int) error {
 	}
 	ctx.state.speed = ticksPerRow
 	return nil
+}
+
+// DelayRow repeats the current row's ticks before resolving its flow requests.
+// A replay can use DelayedRow to skip note triggers on the repeated passes.
+func (ctx *TickContext) DelayRow(repeats int) error {
+	if !ctx.valid() {
+		return errTickContext
+	}
+	if repeats < 0 {
+		return errors.New("tracker row delay must be nonnegative")
+	}
+	ctx.state.rowDelay = repeats
+	return nil
+}
+
+// DelayedRow reports whether the row is in an additional pass from DelayRow.
+func (ctx *TickContext) DelayedRow() bool {
+	return ctx.valid() && ctx.state.delayedRow
 }
 
 // JumpOrder requests an order change after the current row finishes.

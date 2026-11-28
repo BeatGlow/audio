@@ -118,11 +118,11 @@ func compareTickTrace(input io.Reader, path string, rate int, actual audit, chec
 			}
 			maxDrift = max(maxDrift, delta, -delta)
 		}
-		if at := int64(math.Round(elapsed)); tick.Frame != at && firstNormalized == "" {
+		if at := int64(math.Round(elapsed)); !actual.NativeClock && tick.Frame != at && firstNormalized == "" {
 			firstNormalized = fmt.Sprintf("; first normalized frame differs at %+v: reference %d, BeatGlow %d", want, at, tick.Frame)
 		}
 		if checkState && firstState == "" {
-			if len(record) != 8+5*actual.Channels {
+			if len(record) < 8+5*actual.Channels {
 				return "", fmt.Errorf("%s: reference channel count disagrees with XM", path)
 			}
 			for ch, state := range actual.State[index*actual.Channels : (index+1)*actual.Channels] {
@@ -144,7 +144,7 @@ func compareTickTrace(input io.Reader, path string, rate int, actual audit, chec
 		}
 		elapsed += float64(rate) * 2.5 / float64(values[7])
 	}
-	if firstNormalized == "" {
+	if !actual.NativeClock && firstNormalized == "" {
 		firstNormalized = "; normalized frames match"
 	}
 	if checkState && firstState == "" {
