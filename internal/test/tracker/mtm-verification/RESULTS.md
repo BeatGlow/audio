@@ -199,6 +199,44 @@ tests show sensitivity to both row timing and the spacing of writes within
 a row. The native Go profile uses its own timer and schedules simultaneous
 tracker events at the same frame.
 
+## Independent GUS emulator cross-check
+
+The timing and pitch-sweep fixtures also ran in 86Box v6.0 (build 9001)
+with FreeDOS, a 33.333 MHz Intel 486DX on an ALi M1429 board, and a 1 MB
+GUS Classic at 240h, IRQ 7 and DMA 3. The editor, configuration and
+modules match the Staging run. Both editors loaded the modules through
+the file picker. Loading the pitch sweep from the DOS command line
+played only four channels in the initial 86Box test.
+
+The 86Box probe logged writes to GF1 voice control register 0 at
+stopped-to-playing transitions. Each record includes the emulated clock,
+channel, sample address and frequency register. It also logged timer
+overflows and tapped the stereo integer mix at the end of
+GUS voice polling, before board filtering or the host mixer. The 86Box
+model uses 19,293 Hz for 32 voices. The Staging capture uses the nominal
+19,293.75 Hz. [86Box v6.0 GUS source](https://github.com/86Box/86Box/blob/v6.0/src/sound/snd_gus.c)
+
+- Pitch Sweep matched all 1,008 first-pass note starts by channel,
+  sample address and frequency. Median time between consecutive voice
+  starts on a row was 65.49 microseconds in 86Box and 73.17 in the pinned
+  Staging setup.
+- Both runs produced a 20.08 ms effect timer interval in steady state.
+  The row timer used 7.68, 3.84 and 6.40 ms as the fixture changed tempo.
+  The six note starts matched addresses and frequency values. Relative to
+  the first note, the next two starts agreed within 1 microsecond. The
+  fourth started 3.84 ms earlier in 86Box, and the fifth and sixth started
+  about 1.28 ms earlier.
+- The first 7,000 chip frames of the opening note correlated at 0.99996
+  after aligning on the register write and allowing for the two chip
+  rates. With one offset for the first 5.39 seconds, correlation fell to
+  0.752. Aligning separately at each of the six logged note starts gave
+  correlations from 0.991 to 1.000 in short windows. This locates most of
+  the difference in this fixture at the note transitions. The taps report
+  mix levels on different scales.
+
+These measurements apply to the two emulated machines. A physical GF1
+register trace can resolve the timing discrepancy at the tempo changes.
+
 ## Demos
 
 The ranked WAV excerpt plays 24 seconds of FALL1.MTM starting 16 seconds

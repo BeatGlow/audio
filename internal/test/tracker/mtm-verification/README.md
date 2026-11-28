@@ -65,9 +65,8 @@ digital mix from Staging's GF1 model. Hardware parity requires additional
 captures from the same editor on a DOS PC with a physical GF1 card, such
 as a GUS Classic. A stereo line-out capture also includes the card's DAC
 and analog filter. Keep those measurements separate from the digital mix.
-86Box's GF1 implementation is an additional software cross-check. Its
-accuracy on the verification fixtures has yet to be measured.
-[86Box GUS source](https://github.com/86Box/86Box/blob/master/src/sound/snd_gus.c)
+The [86Box cross-check](RESULTS.md#independent-gus-emulator-cross-check)
+uses the same editor and fixtures on a separate emulated DOS PC.
 
 In the editor, GF1 timer 1 advances effects every 20.08 ms. Timer 2 advances
 rows after 16 interrupts. Its count is `ceil(2930 / BPM)` in 320 microsecond
