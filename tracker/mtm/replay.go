@@ -3,7 +3,6 @@ package mtm
 import (
 	"errors"
 	"fmt"
-	"math"
 
 	"github.com/BeatGlow/audio"
 	"github.com/BeatGlow/audio/synth"
@@ -217,15 +216,6 @@ func (r *Replay[T]) StepTick(ctx *tracker.TickContext) error {
 		return r.clock.schedule(ctx)
 	}
 	return nil
-}
-
-func notePeriod(note uint8, finetune int8) int {
-	keys := float64(int(note)-24) + float64(finetune)/8
-	return int(math.Round(428 * math.Exp2(-keys/12)))
-}
-
-func sourceHz(period int) float64 {
-	return 428 * sampleRate / float64(max(period, 1))
 }
 
 func softwareBalance(pan uint16) (balance, gain float64) {

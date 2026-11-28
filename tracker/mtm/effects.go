@@ -6,11 +6,6 @@ import (
 	"github.com/BeatGlow/audio/tracker/internal/module"
 )
 
-const (
-	minPeriod = 16
-	maxPeriod = 8191
-)
-
 func (r *Replay[T]) playRow(ctx *tracker.TickContext, ch tracker.ChannelID, state *channelState, cell Cell) error {
 	extended := cell.Effect == 14
 	sub, value := cell.Param>>4, cell.Param&15
@@ -220,9 +215,9 @@ func (r *Replay[T]) fineSlide(s *channelState, command, param uint8) {
 	value := param & 15
 	switch command {
 	case 1:
-		s.period = max(s.period-int(value), minPeriod)
+		s.period = max(s.period-periodScale*int(value), minPeriod)
 	case 2:
-		s.period = min(s.period+int(value), maxPeriod)
+		s.period = min(s.period+periodScale*int(value), maxPeriod)
 	}
 }
 
@@ -325,12 +320,12 @@ func (r *Replay[T]) advanceEffects(ctx *tracker.TickContext, ch tracker.ChannelI
 
 	switch cell.Effect {
 	case 1:
-		state.period = max(state.period-int(cell.Param), minPeriod)
+		state.period = max(state.period-periodScale*int(cell.Param), minPeriod)
 	case 2:
-		state.period = min(state.period+int(cell.Param), maxPeriod)
+		state.period = min(state.period+periodScale*int(cell.Param), maxPeriod)
 	case 3, 5:
 		if state.target > 0 {
-			state.period = module.Approach(state.period, state.target, state.porta)
+			state.period = module.Approach(state.period, state.target, periodScale*state.porta)
 		}
 	}
 	period := state.period
@@ -345,7 +340,7 @@ func (r *Replay[T]) advanceEffects(ctx *tracker.TickContext, ch tracker.ChannelI
 			}
 		}
 	case 4, 6:
-		period = max(minPeriod, period+modulation(&state.vibratoPhase, state.vibrato, 7))
+		period = max(minPeriod, period+periodScale*modulation(&state.vibratoPhase, state.vibrato, 7))
 	}
 	return r.applyVoice(ctx, ch, state, period, volume)
 }

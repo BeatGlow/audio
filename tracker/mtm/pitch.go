@@ -1,5 +1,35 @@
 package mtm
 
+// OpenMPT plays MTM with the FastTracker 2 Amiga period table, in quarter
+// MOD period units. The table is indexed in eighths of a semitone.
+var openMPTPeriods = [...]int{
+	907, 900, 894, 887, 881, 875, 868, 862, 856, 850, 844, 838, 832, 826, 820, 814,
+	808, 802, 796, 791, 785, 779, 774, 768, 762, 757, 752, 746, 741, 736, 730, 725,
+	720, 715, 709, 704, 699, 694, 689, 684, 678, 675, 670, 665, 660, 655, 651, 646,
+	640, 636, 632, 628, 623, 619, 614, 610, 604, 601, 597, 592, 588, 584, 580, 575,
+	570, 567, 563, 559, 555, 551, 547, 543, 538, 535, 532, 528, 524, 520, 516, 513,
+	508, 505, 502, 498, 494, 491, 487, 484, 480, 477, 474, 470, 467, 463, 460, 457,
+	453, 450, 447, 443, 440, 437, 434, 431,
+}
+
+const (
+	minPeriod   = 64
+	maxPeriod   = 32767
+	periodScale = 4
+)
+
+func notePeriod(note uint8, finetune int8) int {
+	key := int(note) + 24
+	index := min(max((key%12)*8+int(finetune)+8, 0), len(openMPTPeriods)-1)
+	return (openMPTPeriods[index] << 5) >> (key / 12)
+}
+
+func sourceHz(period int) float64 {
+	const frequencyScale = 16 // OpenMPT retains four fractional bits.
+	period = min(max(period, minPeriod), maxPeriod)
+	return float64(sampleRate*1712*frequencyScale/period) / frequencyScale
+}
+
 // Renaissance stores pitch as a rate that it divides by 63 before writing
 // the GF1 frequency register. It applies finetune before shifting by octave.
 var renaissanceRates = [...]uint32{

@@ -361,3 +361,50 @@ func TestOpenMPTSoftwareMixUsesLinearPanAndReferenceLevel(t *testing.T) {
 		}
 	}
 }
+
+func TestOpenMPTPlaybackKeepsFinetunedPitchThroughSlides(t *testing.T) {
+	wave := make([]float64, 1024)
+	for i := range wave {
+		wave[i] = math.Round(100*math.Sin(float64(i)*2*math.Pi/64)) / 128
+	}
+	song := &mtm.Module{
+		Channels: 1, Rows: 64, Orders: []uint8{0}, Patterns: []mtm.Pattern{{1}},
+		Pan: [32]uint8{7}, Tracks: []mtm.Track{{
+			{Note: 50, Sample: 1}, {Effect: 1, Param: 7}, {Effect: 14, Param: 0x25},
+		}},
+		Samples: []mtm.Sample{{Bits: 8, FineTune: -3, Volume: 60, LoopEnd: 1025, PCM: audio.Buffer[float64]{wave}}},
+	}
+	// Left-channel S16 PCM from libopenmpt 0.8.10+r25841, with linear
+	// interpolation and ramping and dither disabled. Sample each row.
+	positions := [6]int{411, 1200, 4231, 7101, 9705, 13843}
+	for _, reference := range []struct {
+		rate int
+		pcm  [6]int16
+	}{
+		{44100, [6]int16{3676, -3830, 4242, -2629, 4727, -2606}},
+		{48000, [6]int16{-2183, 3340, -4451, 1985, -4701, 3253}},
+	} {
+		replay, config, err := mtm.NewReplay[float32](song, mtm.OpenMPT)
+		if err != nil {
+			t.Fatal(err)
+		}
+		player, err := tracker.NewReplayPlayer(audio.PCMFormat{
+			RateHz: reference.rate, Layout: audio.ChannelLayout{audio.FrontLeft, audio.FrontRight},
+			Encoding: audio.PCMEncoding{Kind: audio.FloatPCM, Bits: 32},
+		}, replay, config)
+		if err != nil {
+			t.Fatal(err)
+		}
+		frames := positions[len(positions)-1] + 1
+		pcm := audio.Buffer[float32]{make([]float32, frames), make([]float32, frames)}
+		if n, err := player.ReadFrames(pcm); n != frames || err != nil {
+			t.Fatalf("%d Hz ReadFrames returned %d, %v", reference.rate, n, err)
+		}
+		for i, frame := range positions {
+			// Allow for OpenMPT's fixed-point interpolation rounding.
+			if got, want := float64(pcm[0][frame])*32768, float64(reference.pcm[i]); math.Abs(got-want) > 40 {
+				t.Errorf("%d Hz frame %d = %.1f, want %.1f within 40 S16 units", reference.rate, frame, got, want)
+			}
+		}
+	}
+}

@@ -24,6 +24,27 @@ to 0.013 at both rates. FALL1.MTM improved from about 0.217 to 0.030. The
 Renaissance profile's PCM digests were identical before and after this
 software mixing change.
 
+Switching from rounded whole MOD periods to OpenMPT's quarter-period
+table reduced the PCM error on all ten songs at both rates. RMS errors
+below use the linear OpenMPT capture and the full first pass at 48 kHz.
+
+| File | Rounded periods | Table periods |
+| --- | ---: | ---: |
+| `FALL1.MTM` | 0.02998 | 0.00336 |
+| `_1MARBLE.MTM` | 0.04353 | 0.00872 |
+| `FALL3.MTM` | 0.02366 | 0.00849 |
+| `geomshad.mtm` | 0.07914 | 0.02215 |
+| `FALL2.MTM` | 0.03056 | 0.00608 |
+| `FALL5.MTM` | 0.03933 | 0.00435 |
+| `AW_WINTR.MTM` | 0.13045 | 0.02174 |
+| `FALL6.MTM` | 0.02529 | 0.00464 |
+| `FALL7.MTM` | 0.02885 | 0.00437 |
+| `aw_tragc.mtm` | 0.10469 | 0.00081 |
+
+Geometric Shadows and Winter Dreams retain the largest RMS differences.
+The finetuned slide regression compares rendered samples with the pinned
+OpenMPT build at both rates, with a tolerance of 40 S16 units per sample.
+
 The native comparison uses the direct Staging GF1 stream, with the
 19,293.75 Hz chip clock and the unused frequency bit masked. The verifier
 resamples the reference stream to 44.1 or 48 kHz and aligns each run once
