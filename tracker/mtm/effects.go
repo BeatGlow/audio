@@ -260,7 +260,7 @@ func (r *Replay[T]) advanceEffects(ctx *tracker.TickContext, ch tracker.ChannelI
 		value := int(cell.Param & 15)
 		switch cell.Param >> 4 {
 		case 9:
-			if value > 0 && (tick == value || r.gus == nil && tick%value == 0) {
+			if value > 0 && tick == value {
 				return r.trigger(ctx, ch, state, 0)
 			}
 		case 12:

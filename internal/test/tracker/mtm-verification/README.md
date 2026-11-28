@@ -30,7 +30,7 @@ as `harmonics.mtm` beside the generated fixtures.
 | `harmonics.mtm` | The original example exercises 12 channels, initial panning and dense rows with several simultaneous note starts. |
 | `timing.mtm` | F03, F06, F7D and F96. The original editor uses the last channel's Fxx command and retains the first two timer intervals on a speed or tempo change. OpenMPT keeps paired speed and tempo independent on the command row. |
 | `clock-sweep.mtm` | All 255 nonzero Fxx values on rows with alternating octave notes. Compare row progression and the resulting PCM at both rates. |
-| `reuse-offset-loops.mtm` | A single track drives two channels and is reused in another pattern. The 8- and 16-bit sample starts exercise 9xx bytes, the editor's zero-offset 900, loop wrap, volume cut and single-tick retrigger. |
+| `reuse-offset-loops.mtm` | A single track drives two channels and is reused in another pattern. Sample starts exercise Renaissance's byte offsets and zero-offset 900, OpenMPT's decoded-frame offsets and 900 memory, loop wrap, volume cut and single-tick retrigger. |
 | `frere-jacques.mtm` | Arpeggio, pitch slides, portamento, vibrato, combined pitch and gain commands, tremolo, panning, sample offset, volume slide, pattern break and jump. The accompaniment also exercises E1, E2, E5, E8, E9, EA, EB, EC, ED and EE. The editor includes the command row in the EE delay count. |
 | `pan-sweep.mtm` | All sixteen E8x balance positions on one sustained sample at two volume levels. Check the settled stereo levels and the first-pass row trace. |
 | `volume-sweep.mtm` | All 65 Cxx volume values with a constant source level. Check the settled gain and the initial ramp. |

@@ -227,15 +227,19 @@ func softwareBalance(pan uint16) (balance, gain float64) {
 	return (right - left) / gain, gain
 }
 
-func (r *Replay[T]) trigger(ctx *tracker.TickContext, ch tracker.ChannelID, state *channelState, offsetBytes int64) error {
+func (r *Replay[T]) trigger(ctx *tracker.TickContext, ch tracker.ChannelID, state *channelState, offset int64) error {
 	if state.sample == 0 || !r.hasPitch(state) {
 		return nil
 	}
-	sample := r.song.Samples[state.sample-1]
-	offset := offsetBytes / sample.frameBytes()
 	if r.gus != nil {
-		r.gus.trigger(ch, state, offsetBytes)
+		r.gus.trigger(ch, state, offset)
 		return nil
+	}
+	sample := r.song.Samples[state.sample-1]
+	// OpenMPT interprets 9xx in decoded sample frames and wraps an offset
+	// at or past the loop end back inside the loop before triggering.
+	if loop := sample.loop(); loop != nil && offset >= loop.EndFrame {
+		offset = loop.StartFrame + (offset-loop.StartFrame)%(loop.EndFrame-loop.StartFrame)
 	}
 	if offset >= int64(sample.PCM.Samples()) {
 		return module.Emit(ctx, ch, synth.CutAt(ctx.Frame()))

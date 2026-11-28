@@ -530,3 +530,59 @@ func TestOpenMPTFinetuneChangesTheSharedSampleUntilRestart(t *testing.T) {
 		}
 	}
 }
+
+func TestOpenMPTPlaybackWrapsOffsetsAndRetriggersOnce(t *testing.T) {
+	ramp := make([]float64, 512)
+	for i := range ramp {
+		ramp[i] = float64(i) / 1024
+	}
+	pulse := make([]float64, 64)
+	for i := range pulse {
+		pulse[i] = 0.5
+	}
+	song := &mtm.Module{
+		Channels: 1, Rows: 64, Orders: []uint8{0}, Patterns: []mtm.Pattern{{1}},
+		Pan: [32]uint8{7}, Tracks: []mtm.Track{{
+			{Note: 24, Sample: 1, Effect: 9, Param: 1},
+			{Note: 24, Sample: 1, Effect: 9, Param: 2},
+			{Note: 24, Sample: 2, Effect: 14, Param: 0x92},
+		}},
+		Samples: []mtm.Sample{
+			{Bits: 16, Volume: 60, LoopStart: 32, LoopEnd: 481, PCM: audio.Buffer[float64]{ramp}},
+			{Bits: 8, Volume: 60, PCM: audio.Buffer[float64]{pulse}},
+		},
+	}
+	// The pinned OpenMPT capture starts the ramp at source frames 32 and
+	// 64 after wrapping. The pulse plays on ticks zero and two of row two.
+	ticks := [5]int{0, 6, 12, 14, 16}
+	for _, reference := range []struct {
+		rate int
+		pcm  [5]int16
+	}{
+		{44100, [5]int16{227, 419, 3060, 3070, 10}},
+		{48000, [5]int16{224, 416, 3060, 3066, 6}},
+	} {
+		replay, config, err := mtm.NewReplay[float32](song, mtm.OpenMPT)
+		if err != nil {
+			t.Fatal(err)
+		}
+		player, err := tracker.NewReplayPlayer(audio.PCMFormat{
+			RateHz: reference.rate, Layout: audio.ChannelLayout{audio.FrontLeft, audio.FrontRight},
+			Encoding: audio.PCMEncoding{Kind: audio.FloatPCM, Bits: 32},
+		}, replay, config)
+		if err != nil {
+			t.Fatal(err)
+		}
+		frames := reference.rate / 2
+		pcm := audio.Buffer[float32]{make([]float32, frames), make([]float32, frames)}
+		if n, err := player.ReadFrames(pcm); n != frames || err != nil {
+			t.Fatalf("%d Hz ReadFrames returned %d, %v", reference.rate, n, err)
+		}
+		for i, tick := range ticks {
+			frame := tick*reference.rate/50 + 32
+			if got, want := float64(pcm[0][frame])*32768, float64(reference.pcm[i]); math.Abs(got-want) > 32 {
+				t.Errorf("%d Hz tick %d = %.1f, want %.1f within 32 S16 units", reference.rate, tick, got, want)
+			}
+		}
+	}
+}

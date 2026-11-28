@@ -45,9 +45,9 @@ The vibrato probe measured a base period of 762, and periods of 753, 751,
 757 and 766 on the last four ticks of the 493 row. The first two ticks of
 the following 400 row both used 773. Geometric Shadows and Winter Dreams
 had no remaining quarter-second windows outside the reporting threshold at
-either rate. FALL3 and FALL6 still have windows above that threshold. The
-finetuned slide and vibrato regressions compare rendered samples with the
-pinned OpenMPT build at both rates within 40 and 64 S16 units, respectively.
+either rate. The finetuned slide and vibrato regressions compare rendered
+samples with the pinned OpenMPT build at both rates within 40 and 64 S16
+units, respectively.
 
 For E5x, the OpenMPT fixture matches when a note updates the selected
 sample's unsigned finetune. Later channels selecting that sample pick up
@@ -55,6 +55,24 @@ the change. An instrument without a note leaves its tuning alone in this
 profile. The fixture's RMS error dropped from 0.257323 to 0.000012 at both
 rates. The regression checks stereo samples within 32 S16 units and
 requires a restart to reproduce the opening PCM exactly.
+
+OpenMPT's 9xx counts decoded sample frames. It wraps an offset at or after
+the sample's loop end into the loop, and E9x retriggers only on tick x.
+The software `reuse-offset-loops` fixture dropped from 0.025694 RMS to
+0.000007 at both rates. All ten ranked songs now have no flagged PCM
+windows at either rate. The focused PCM regression uses a ramp to
+distinguish offsets in a 16-bit sample and a short pulse to verify a
+single retrigger.
+
+The OpenMPT comparisons still flag PCM differences in four focused
+fixtures. All four agree on the row trace and first-pass frame count.
+
+| Fixture | RMS at 44.1 / 48 kHz | Flagged windows at each rate |
+| --- | ---: | ---: |
+| `frere-jacques.mtm` | 0.08454 / 0.08444 | 37 |
+| `instrument-memory.mtm` | 0.14491 / 0.14491 | 30 |
+| `modulation-memory.mtm` | 0.05540 / 0.05540 | 26 |
+| `porta-command-memory.mtm` | 0.12343 / 0.12343 | 30 |
 
 The native comparison uses the direct Staging GF1 stream, with the
 19,293.75 Hz chip clock and the unused frequency bit masked. The verifier
