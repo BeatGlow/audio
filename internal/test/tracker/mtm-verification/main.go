@@ -14,7 +14,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"time"
 
 	"github.com/BeatGlow/audio"
 	"github.com/BeatGlow/audio/internal/test/tracker/internal/verify"
@@ -39,13 +38,20 @@ func main() {
 	openmpt := flag.String("openmpt", "", "directory containing OpenMPT CSV and S16LE captures")
 	native := flag.String("native", "", "directory containing aligned MultiTracker stereo S16LE captures")
 	demo := flag.String("demo", "", "directory for ranked playable WAV excerpts")
+	output := flag.String("out", "", "write the ranked 48 kHz WAV to this path without running the audit")
 	goPCM := flag.String("go-pcm", "", "directory for first-pass Go stereo S16LE captures")
 	flag.Parse()
-	if *modules == "" || *openmpt == "" {
+	if *modules == "" || (*output == "" && *openmpt == "") {
 		flag.Usage()
 		os.Exit(2)
 	}
-	if err := run(*modules, *fixtures, *openmpt, *native, *demo, *goPCM); err != nil {
+	var err error
+	if *output != "" {
+		err = renderRankOne(*modules, *output)
+	} else {
+		err = run(*modules, *fixtures, *openmpt, *native, *demo, *goPCM)
+	}
+	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
@@ -64,12 +70,8 @@ func run(modules, fixtures, openmpt, native, demo, goPCM string) error {
 		if source.dir == "" {
 			continue
 		}
-		data, err := manifests.ReadFile(source.filename)
+		entries, err := readEntries(source.filename)
 		if err != nil {
-			return err
-		}
-		var entries []entry
-		if err := json.Unmarshal(data, &entries); err != nil {
 			return err
 		}
 		for _, item := range entries {
@@ -81,17 +83,57 @@ func run(modules, fixtures, openmpt, native, demo, goPCM string) error {
 	return errors.Join(failures...)
 }
 
-func audit(item entry, modules, openmpt, native, demo, goPCM string) error {
+func readEntries(name string) ([]entry, error) {
+	data, err := manifests.ReadFile(name)
+	if err != nil {
+		return nil, err
+	}
+	var entries []entry
+	err = json.Unmarshal(data, &entries)
+	return entries, err
+}
+
+func renderRankOne(modules, path string) error {
+	entries, err := readEntries("corpus.json")
+	if err != nil {
+		return err
+	}
+	for _, item := range entries {
+		if item.Rank != 1 {
+			continue
+		}
+		data, _, err := readModule(item, modules)
+		if err != nil {
+			return err
+		}
+		m, err := mtm.Parse(data)
+		if err != nil {
+			return err
+		}
+		return rankedPreview(m, path, 48000)
+	}
+	return errors.New("corpus manifest is missing rank one")
+}
+
+func readModule(item entry, modules string) ([]byte, string, error) {
 	base := item.Filename
 	if item.Archive != 0 {
 		base = fmt.Sprintf("%d.mtm", item.Archive)
 	}
 	data, err := os.ReadFile(filepath.Join(modules, base))
 	if err != nil {
-		return err
+		return nil, base, err
 	}
 	if actual := fmt.Sprintf("%x", sha256.Sum256(data)); actual != item.SHA256 {
-		return fmt.Errorf("source SHA-256 %s, want %s", actual, item.SHA256)
+		return nil, base, fmt.Errorf("source SHA-256 %s, want %s", actual, item.SHA256)
+	}
+	return data, base, nil
+}
+
+func audit(item entry, modules, openmpt, native, demo, goPCM string) error {
+	data, base, err := readModule(item, modules)
+	if err != nil {
+		return err
 	}
 	m, err := mtm.Parse(data)
 	if item.Reject != "" {
@@ -108,15 +150,8 @@ func audit(item entry, modules, openmpt, native, demo, goPCM string) error {
 	locate := func(order int) (int, int) { return order, int(m.Orders[order]) }
 	for _, rate := range []int{44100, 48000} {
 		if demo != "" {
-			switch {
-			case item.Rank == 1:
-				if err := preview(m, demo, "one-must-fall-1", rate, 16*time.Second, 24*time.Second); err != nil {
-					return err
-				}
-			case item.Filename == "frere-jacques.mtm":
-				if err := preview(m, demo, "frere-jacques", rate, 0, 13*time.Second); err != nil {
-					return err
-				}
+			if err := renderPreviews(m, item, demo, rate); err != nil {
+				return err
 			}
 		}
 		stem := fmt.Sprintf("%s-%d", base, rate)

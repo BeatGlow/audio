@@ -95,7 +95,26 @@ and 1024. Each pass ends at EOF or the first return to a previously played
 order and row. The latter lets the audit compare one traversal of a song
 loop, as in `aw_tragc.mtm`. The command prints reference duration, row
 progression and PCM error. The preview command renders `FALL1.MTM` and the
-Frere Jacques companion at both rates with short edge fades.
+companions at both rates with short edge fades. To play the ranked excerpt
+without preparing the references, render it directly to a WAV.
+
+```sh
+CGO_ENABLED=0 go run ./internal/test/tracker/mtm-verification \
+    -modules "$modules" -out "$preview/one-must-fall-1.wav"
+```
+
+### Demo coverage
+
+| Feature | Public API | Passage and check |
+| --- | --- | --- |
+| Ranked multichannel playback and seeking | `mtm.Parse`, `mtm.NewReplay`, `tracker.NewReplayPlayer`, `SeekTime`, `ReadFrames` | `one-must-fall-1` plays a 24-second section starting 16 seconds into the first ranked track. The WAV gate checks stereo signal and clipping. The audit checks the first pass and reference row progression. |
+| Note and effects playback | `mtm.NewReplay` with `RenaissanceGUS` | `frere-jacques` plays a pitched lead over a looped bass and percussive one-shots. The accompaniment slides, modulates, pans and retriggers, with a pattern break at each phrase. The WAV gate checks the opening three notes. The fixtures above check effect timing, finetune, register values and flow. |
+| Track reuse, sample encodings, offsets and cut | `mtm.Parse`, `ReadFrames` | `track-reuse-and-offsets` plays the reused track at opposite pans as it switches from an 8-bit tone to a 16-bit bass and cuts. The WAV gate measures the offset tone, checks that both channels play the same samples in the sustained portion, and checks silence after the cut. The full fixture also checks reuse in another pattern. |
+| Paired speed and tempo commands | `mtm.NewReplay` with `RenaissanceGUS` and `OpenMPT` | Compare `renaissance-timing` and `openmpt-timing`. The octave changes land at different times. The WAV gate measures the notes at two points where the profiles disagree. The audit compares both profiles with the pinned references. |
+| Earlier synth and tracker features | See the [module replay checklist](../module-replay/README.md#coverage-checklist) and [authored demo checklist](../author-and-play/README.md#coverage-checklist). | Korobeiniki covers FM, pitched and file-backed PCM, 808-style and 909-style one-shots, envelopes, pattern editing and sequencing. The module replay command includes the earlier native-format passages. |
+
+The WAV checks run at read sizes 113 and 1024. The two renders must match
+byte for byte at each sample rate.
 
 ### Capture the original editor
 

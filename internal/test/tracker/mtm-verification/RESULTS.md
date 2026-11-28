@@ -102,6 +102,8 @@ investigate in the later passages.
 ## Demos
 
 The ranked WAV excerpt plays 24 seconds of FALL1.MTM starting 16 seconds
-into the Go render. The companion plays 13 seconds of Frere Jacques.
-The verifier checks both sample rates and read sizes, rejects silent or
-clipped outputs, and checks the first three melody notes in the companion.
+into the Go render. Frere Jacques plays 13 seconds. The two timing previews
+play the same input through the Renaissance and OpenMPT profiles. The
+track-reuse preview plays the offset tones and note cut. The verifier checks
+both rates and read sizes, checks for clipping, and measures pitches, stereo
+sample agreement and silence at the specified points.

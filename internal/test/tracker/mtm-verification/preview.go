@@ -17,9 +17,34 @@ import (
 	"github.com/BeatGlow/audio/tracker/mtm"
 )
 
-func preview(m *mtm.Module, dir, name string, rate int, start, duration time.Duration) error {
+func renderPreviews(m *mtm.Module, item entry, dir string, rate int) error {
+	switch {
+	case item.Rank == 1:
+		return rankedPreview(m, previewPath(dir, "one-must-fall-1", rate), rate)
+	case item.Filename == "frere-jacques.mtm":
+		return preview(m, mtm.RenaissanceGUS, previewPath(dir, "frere-jacques", rate), "frere-jacques", rate, 0, 13*time.Second)
+	case item.Filename == "reuse-offset-loops.mtm":
+		return preview(m, mtm.RenaissanceGUS, previewPath(dir, "track-reuse-and-offsets", rate), "track-reuse-and-offsets", rate, 0, 1650*time.Millisecond)
+	case item.Filename == "timing.mtm":
+		if err := preview(m, mtm.RenaissanceGUS, previewPath(dir, "renaissance-timing", rate), "renaissance-timing", rate, 0, 4*time.Second); err != nil {
+			return err
+		}
+		return preview(m, mtm.OpenMPT, previewPath(dir, "openmpt-timing", rate), "openmpt-timing", rate, 0, 4*time.Second)
+	}
+	return nil
+}
+
+func previewPath(dir, name string, rate int) string {
+	return filepath.Join(dir, fmt.Sprintf("%s-%d.wav", name, rate))
+}
+
+func rankedPreview(m *mtm.Module, path string, rate int) error {
+	return preview(m, mtm.RenaissanceGUS, path, "one-must-fall-1", rate, 16*time.Second, 24*time.Second)
+}
+
+func preview(m *mtm.Module, profile mtm.Profile, path, name string, rate int, start, duration time.Duration) error {
 	phrase := func(format audio.PCMFormat) (audio.Source[float32], int, error) {
-		replay, config, err := mtm.NewReplay[float32](m, mtm.RenaissanceGUS)
+		replay, config, err := mtm.NewReplay[float32](m, profile)
 		if err != nil {
 			return nil, 0, err
 		}
@@ -48,10 +73,10 @@ func preview(m *mtm.Module, dir, name string, rate int, start, duration time.Dur
 	if err := checkPreview(first.Bytes(), name, rate, frames); err != nil {
 		return err
 	}
-	if err := os.MkdirAll(dir, 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return err
 	}
-	return os.WriteFile(filepath.Join(dir, fmt.Sprintf("%s-%d.wav", name, rate)), first.Bytes(), 0o644)
+	return os.WriteFile(path, first.Bytes(), 0o644)
 }
 
 func checkPreview(wav []byte, name string, rate, frames int) error {
@@ -59,24 +84,55 @@ func checkPreview(wav []byte, name string, rate, frames int) error {
 	if err != nil {
 		return err
 	}
-	for _, channel := range [][]float64{left, right} {
+	timing := name == "renaissance-timing" || name == "openmpt-timing"
+	for index, channel := range [][]float64{left, right} {
 		var peak, energy float64
 		for _, value := range channel {
 			peak = max(peak, math.Abs(value))
 			energy += value * value
 		}
-		if peak >= 32767.0/32768 || energy/float64(frames) < 0.0001 {
+		if peak >= 32767.0/32768 || (index == 0 || !timing) && energy/float64(frames) < 0.0001 {
 			return fmt.Errorf("%s preview channel is silent or clipped", name)
 		}
 	}
-	if name == "frere-jacques" {
+	band := func(start, seconds, hz float64) float64 {
+		begin := int(start * float64(rate))
+		end := begin + int(seconds*float64(rate))
+		return demoqa.BandLevel(left[begin:end], hz, rate)
+	}
+	switch name {
+	case "frere-jacques":
 		for _, note := range []struct{ start, hz float64 }{
 			{0.055, 261.63}, {0.41, 293.67}, {0.75, 329.63},
 		} {
-			start := int(note.start * float64(rate))
-			end := start + int(0.17*float64(rate))
-			if level := demoqa.BandLevel(left[start:end], note.hz, rate); level < 0.03 {
+			if level := band(note.start, 0.17, note.hz); level < 0.03 {
 				return fmt.Errorf("expected melody note %.2f Hz near %.3f sec, got level %.4f", note.hz, note.start, level)
+			}
+		}
+	case "renaissance-timing", "openmpt-timing":
+		low, high := 130.81, 261.63
+		if name == "renaissance-timing" {
+			low, high = high, low
+		}
+		// The paired Fxx commands put the octave changes at different
+		// times even though both profiles read the same note cells.
+		if first, second := band(3.01, 0.06, low), band(3.43, 0.06, high); first < 0.07 || second < 0.07 ||
+			first < 3*band(3.01, 0.06, high) || second < 3*band(3.43, 0.06, low) {
+			return fmt.Errorf("%s preview did not play the expected octave changes", name)
+		}
+	case "track-reuse-and-offsets":
+		// Both hard-panned channels read the same sustained offset sample.
+		for i := rate * 14 / 100; i < rate*21/100; i++ {
+			if math.Abs(left[i]-right[i]) > 0.001 {
+				return errors.New("reused track produced different offset samples on left and right")
+			}
+		}
+		if level := band(0.14, 0.07, 130.81); level < 0.10 {
+			return fmt.Errorf("reused track lost its offset tone, got level %.4f", level)
+		}
+		for i := rate * 155 / 100; i < rate*161/100; i++ {
+			if math.Abs(left[i])+math.Abs(right[i]) > 0.001 {
+				return errors.New("reused track kept playing after the note cut")
 			}
 		}
 	}
