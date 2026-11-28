@@ -143,14 +143,14 @@ func (r trackerContext) StepTick(tick *tracker.TickContext) error {
 type trackerDecoder struct {
 	ctx         context.Context
 	player      *tracker.Player[int32]
-	format      PCMFormat
+	format      audio.PCMFormat
 	buffer      audio.Buffer[int32]
 	planes      [2][]int32
 	terminal    error
 	kind, title string
 }
 
-func (d *trackerDecoder) PCMFormat() PCMFormat { return d.format.Clone() }
+func (d *trackerDecoder) PCMFormat() audio.PCMFormat { return d.format.Clone() }
 
 func (d *trackerDecoder) MetadataTags() tagdata.Result {
 	if d.title == "" {

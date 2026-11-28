@@ -9,24 +9,6 @@ import (
 	"github.com/BeatGlow/audio/internal/audiocodec"
 )
 
-// BlockDecoder pulls borrowed planar PCM on the caller's goroutine.
-type BlockDecoder = audiocodec.BlockDecoder
-
-// Decoder provides PCM blocks, metadata snapshots, and metadata updates.
-type Decoder = audiocodec.Decoder
-
-// Block contains the borrowed PCM planes for one read.
-type Block = audiocodec.Block
-
-// PCMFormat describes the output rate, channel order, and PCM encoding.
-type PCMFormat = audiocodec.PCMFormat
-
-// FrameCounter and FrameSeeker describe optional block decoder capabilities.
-type (
-	FrameCounter = audiocodec.FrameCounter
-	FrameSeeker  = audiocodec.FrameSeeker
-)
-
 // ErrUnsupportedFormat means no decoder recognizes the input.
 var ErrUnsupportedFormat = audiocodec.ErrUnsupportedFormat
 
@@ -94,7 +76,7 @@ func Open(ctx context.Context, r io.Reader, options ...Option) (Decoder, error) 
 			return nil, err
 		}
 	}
-	fallback := func(ctx context.Context, r io.Reader) (BlockDecoder, error) {
+	fallback := func(ctx context.Context, r io.Reader) (audiocodec.BlockDecoder, error) {
 		return openTracker(ctx, r, opts.rate, opts.resample)
 	}
 	decoder, err := audiocodec.OpenWithMetadata(ctx, r, opts.metadata, fallback)

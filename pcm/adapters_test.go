@@ -106,8 +106,8 @@ type unsignedBlock struct {
 	block codec.Block
 }
 
-func (*unsignedBlock) PCMFormat() codec.PCMFormat { return monoPCM(pcmU32) }
-func (*unsignedBlock) Close() error               { return nil }
+func (*unsignedBlock) PCMFormat() pcm.Format { return monoPCM(pcmU32) }
+func (*unsignedBlock) Close() error          { return nil }
 func (s *unsignedBlock) NextBlock() (codec.Block, error) {
 	block := s.block
 	s.block = codec.Block{}

@@ -121,7 +121,7 @@ type resampledDecoder struct {
 	ctx       context.Context
 	native    Decoder
 	read      func() (Block, error)
-	format    PCMFormat
+	format    pcm.Format
 	inputRate int
 	frames    int64
 	terminal  error
@@ -130,8 +130,8 @@ type resampledDecoder struct {
 	updates   []MetadataUpdate
 }
 
-func (d *resampledDecoder) PCMFormat() PCMFormat { return d.format.Clone() }
-func (d *resampledDecoder) Metadata() Metadata   { return d.metadata }
+func (d *resampledDecoder) PCMFormat() pcm.Format { return d.format.Clone() }
+func (d *resampledDecoder) Metadata() Metadata    { return d.metadata }
 
 func (d *resampledDecoder) TakeMetadataUpdates() []MetadataUpdate {
 	updates := d.updates

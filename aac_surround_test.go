@@ -12,6 +12,7 @@ import (
 
 	"github.com/BeatGlow/audio"
 	"github.com/BeatGlow/audio/codec"
+	"github.com/BeatGlow/audio/pcm"
 )
 
 // This clip plays one speaker at a time for 160 ms, in WAVE order.
@@ -25,7 +26,7 @@ func TestAACLC51MP4KeepsEachSpeakerInItsOwnPlane(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = decoder.Close() }()
-	want := codec.PCMFormat{
+	want := pcm.Format{
 		RateHz:   48000,
 		Layout:   audio.ChannelLayout{audio.FrontLeft, audio.FrontRight, audio.FrontCenter, audio.LFE, audio.BackLeft, audio.BackRight},
 		Encoding: audio.PCMEncoding{Kind: audio.FloatPCM, Bits: 32},

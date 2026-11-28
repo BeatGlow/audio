@@ -11,7 +11,8 @@ LFE, back left, and back right. Its in-tree decoder uses BeatGlow PCM types.
 The [source notice](../internal/aaclc/UPSTREAM.md) records its MIT decoder
 source and Apache-2.0 codebooks.
 
-`PCMFormat` reports the sample rate, speaker order, and decoded encoding.
+`PCMFormat()` returns a `pcm.Format` with the sample rate, speaker order,
+and decoded encoding.
 `NextBlock` returns one borrowed block at a time. Read or copy its planes
 before advancing, seeking, or closing the decoder. Integer PCM is
 right-justified. Float32 and float64 blocks retain native headroom and
