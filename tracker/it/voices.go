@@ -62,10 +62,12 @@ func (r *Replay[T]) trigger(
 		}
 	}
 	prior := tracker.CutPrior
-	if r.options.ImpulseTrackerWAV {
+	// Portamento replaces the sample in its current slot. Only a new
+	// note keeps the old sample cursor for the WAV driver's cut ramp.
+	if r.options.ImpulseTrackerWAV && !replace {
 		prior = tracker.KeepPrior
 	}
-	if r.options.ImpulseTrackerWAV && ctx.VoicePresent(old.id) && (replace || old.action == noteCut) {
+	if r.options.ImpulseTrackerWAV && !replace && ctx.VoicePresent(old.id) && old.action == noteCut {
 		if err := r.voiceAction(ctx, old, noteCut); err != nil {
 			return err
 		}

@@ -192,6 +192,27 @@ func TestITWAVDriverRampsBetweenRetriggeredSampleCursors(t *testing.T) {
 	}
 }
 
+func TestITWAVDriverPortamentoReplacesThePreviousSampleCursor(t *testing.T) {
+	song := constantInstrumentSong(2)
+	song.Speed = 1
+	song.Flags &^= 4
+	replacement := song.Samples[0]
+	replacement.PCM = audio.Buffer[float64]{{-.2, -.2, -.2, -.2}}
+	song.Samples = append(song.Samples, replacement)
+	song.Patterns[0][0][0] = it.Cell{Mask: 3, Note: 60, Instrument: 1}
+	song.Patterns[0][1][0] = it.Cell{Mask: 11, Note: 60, Instrument: 2, Command: 7, Param: 1}
+	out, err := render(song, 48000, 48000, 113, true, it.ReplayOptions{ImpulseTrackerWAV: true})
+	if err != nil || out.terminal != "EOF" {
+		t.Fatalf("portamento replay ended with %s, %v", out.terminal, err)
+	}
+	const replacementFrame = 960
+	before := out.samples[2*(replacementFrame-1)]
+	first, later := out.samples[2*replacementFrame], out.samples[2*(replacementFrame+40)]
+	if before > -.07 || math.Abs(float64(first)) > .001 || later < .01 {
+		t.Fatalf("sample replacement rendered %g before the row, then %g and %g", before, first, later)
+	}
+}
+
 func TestITWAVDriverWrapsFromALaterSustainLoopIntoTheNormalLoop(t *testing.T) {
 	song := constantInstrumentSong(2)
 	sample := &song.Samples[0]

@@ -74,10 +74,17 @@ loader rejects archive IDs 39657 and 39717. Archive ID 189056 uses channel
 numbers beyond the original 64-channel IT limit. OpenMPT renders all three.
 
 The 124 fixtures match all 248 it2play tick traces through EOF or the
-eight-second cap. At this checkpoint, 211 of those 248 PCM comparisons
+eight-second cap. At this checkpoint, 217 of those 248 PCM comparisons
 pass the waveform bounds. The chart's number-one track,
 [Crossing the astral plane][astralrm], passes the native PCM gate at both
 rates. Waveform differences remain on other fixtures and chart titles.
+
+The remaining fixture differences include instrument-mode sample changes
+under portamento, filter macros that read the voice's current or previous
+volume, empty instrument slots, and note cut and note delay interactions.
+`SampleSustainAfterPortaInstrMode.it`, `GlobalVolume-Macro.it`,
+`emptyslot.it`, `SCx-Reset.it`, and `tickdelay.it` are examples. The strict
+fixture gate stays open even when the tick traces match.
 
 [chart]: https://modarchive.org/index.php?query=tophits&request=view_chart
 [astralrm]: https://modarchive.org/index.php?request=view_by_moduleid&query=34143
