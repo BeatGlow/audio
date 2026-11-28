@@ -165,7 +165,7 @@ func verifyEntry(dir string, seconds int, item entry, refs references) error {
 	return nil
 }
 
-func run(dir string, seconds int, refs references, data []byte) error {
+func run(dir string, seconds, archiveID int, refs references, data []byte) error {
 	var corpus struct {
 		Modules []entry `json:"modules"`
 	}
@@ -175,7 +175,16 @@ func run(dir string, seconds int, refs references, data []byte) error {
 	fmt.Println(xm.Profile)
 	var failures error
 	for _, item := range corpus.Modules {
+		if archiveID != 0 {
+			if item.ID == archiveID {
+				return verifyEntry(dir, seconds, item, refs)
+			}
+			continue
+		}
 		failures = errors.Join(failures, verifyEntry(dir, seconds, item, refs))
+	}
+	if archiveID != 0 {
+		return fmt.Errorf("archive ID %d is outside the pinned XM corpus", archiveID)
 	}
 	return failures
 }
@@ -183,15 +192,16 @@ func run(dir string, seconds int, refs references, data []byte) error {
 func main() {
 	dir := flag.String("corpus", "", "directory containing <archive_id>.xm downloads")
 	suite := flag.String("suite", "", "directory containing the named OpenMPT XM validation fixtures")
-	seconds := flag.Int("seconds", 130, "stop playback after this many seconds")
+	archiveID := flag.Int("archive-id", 0, "only verify this archive ID in the pinned corpus")
+	seconds := flag.Int("seconds", 600, "stop playback after this many seconds")
 	demo := flag.String("demo-out", "", "write the Korobeiniki WAV demo at both rates")
 	var refs references
 	flag.StringVar(&refs.fastTracker, "ft2", "", "directory containing FastTracker 2 clone captures")
 	flag.StringVar(&refs.libxmp, "libxmp", "", "directory containing libxmp FastTracker 2-mode captures")
 	flag.StringVar(&refs.openMPT, "openmpt", "", "directory containing OpenMPT linear-mixer captures")
 	flag.Parse()
-	if (*dir != "" && *suite != "") || (*dir == "" && *suite == "" && *demo == "") || *seconds < 1 || *seconds > 180 {
-		fmt.Fprintln(os.Stderr, "provide -corpus, -suite, or -demo-out, and a -seconds value from 1 to 180")
+	if (*archiveID != 0 && *dir == "") || (*dir != "" && *suite != "") || (*dir == "" && *suite == "" && *demo == "") || *seconds < 1 || *seconds > 900 {
+		fmt.Fprintln(os.Stderr, "provide -corpus, -suite, or -demo-out, and a -seconds value from 1 to 900")
 		os.Exit(2)
 	}
 	input, data := *dir, manifest
@@ -200,7 +210,7 @@ func main() {
 	}
 	var err error
 	if input != "" {
-		err = run(input, *seconds, refs, data)
+		err = run(input, *seconds, *archiveID, refs, data)
 	}
 	if err == nil && *demo != "" {
 		err = renderDemo(*demo)

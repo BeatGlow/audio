@@ -1,0 +1,48 @@
+package main
+
+import (
+	"slices"
+	"testing"
+
+	"github.com/BeatGlow/audio/tracker/xm"
+)
+
+func TestXMNoteDelayRetriggerAndCutUseTheirNativeTicks(t *testing.T) {
+	song, err := xm.Parse(fixture(t, "calibration.xm"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	song.Patterns[0] = song.Patterns[0][:3]
+	for _, row := range song.Patterns[0] {
+		clear(row)
+	}
+	song.Patterns[0][0][0] = xm.Cell{Note: 49, Instrument: 1, Volume: 0xc0, Effect: 0x0e, Param: 0xd2}
+	song.Patterns[0][1][0] = xm.Cell{Effect: 0x0e, Param: 0x93}
+	song.Patterns[0][2][0] = xm.Cell{Effect: 0x0e, Param: 0xc1}
+	got, err := render(song, 48000, 113, 48000, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Terminal != "EOF" {
+		t.Fatalf("XM did not execute all note timing effects: %s", got.Terminal)
+	}
+	const tick = 960
+	delay, retrigger, cut := 2*tick, (song.Speed+3)*tick, (2*song.Speed+1)*tick
+	for _, sample := range got.Samples[:2*delay] {
+		if sample != 0 {
+			t.Fatal("delayed note started early")
+		}
+	}
+	first := got.Samples[2*delay : 2*(delay+64)]
+	if first[2] == 0 || first[3] != 0 {
+		t.Fatal("delayed trigger did not play with its volume-column pan")
+	}
+	if !slices.Equal(first, got.Samples[2*retrigger:2*(retrigger+64)]) {
+		t.Fatal("retrigger did not restart the sample at its first frame")
+	}
+	for _, sample := range got.Samples[2*cut:] {
+		if sample != 0 {
+			t.Fatal("note cut left the voice audible")
+		}
+	}
+}

@@ -7,7 +7,31 @@ panning, forward loops and tick-based volume envelopes. The
 the chart and file checksums, archive IDs, native headers, tracker names
 and published licenses. The archive files and their PCM captures stay local.
 
-## Corpus results
+## End-to-end playback checkpoint
+
+All ten pinned modules reach EOF in BeatGlow at both sample rates. The
+verifier confirms identical per-rate PCM and replay traces with 113- and
+1024-frame reads. This checkpoint adds direct panning and slides,
+arpeggio, vibrato and tremolo, fine slides, combined portamento or
+vibrato with volume slide, global volume, and delayed notes, cuts and
+retriggers. Effect letters with no operation in FastTracker 2 retain
+that behavior.
+
+`DEADLOCK.XM` renders for about 4 minutes and 19 seconds. All 14,520
+ticks per rate match the FastTracker 2 clone's normalized positions and
+channel registers. OpenMPT agrees on all 4,704 rows. At 48 kHz the
+clone ends 2,074 frames earlier, and the audio falls outside the fixed
+PCM bounds. Full replay parity also requires behavior absent from the
+chart, including transport, extended instrument behavior and
+envelope release cases.
+
+Use `-archive-id 35280` to verify Deadlock alone. The default capture
+limit is 600 seconds so longer modules can reach their own endings.
+
+## Phase 7 baseline results
+
+These measurements capture the scope at the end of Phase 7, before the
+end-to-end playback checkpoint.
 
 All ten files parsed as XM 1.04. At both rates, 113- and 1024-frame reads
 produced identical PCM and trace data. The 7,810 comparable ticks per rate
