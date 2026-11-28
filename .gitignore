@@ -95,6 +95,13 @@
 !/internal/test/tracker/module-replay/testdata/ode-to-joy.s3m
 !/internal/test/tracker/module-replay/testdata/ode-to-joy.it
 
+!/internal/test/tracker/stm-verification/corpus.json
+!/internal/test/tracker/stm-verification/suite.json
+!/internal/test/tracker/stm-verification/RESULTS.md
+!/internal/test/tracker/stm-verification/reference/render-st2play.c
+!/internal/test/tracker/stm-verification/reference/generate-fixtures.py
+!/internal/test/tracker/stm-verification/reference/capture.py
+
 !/internal/test/tracker/baseline-effects/testdata/k0w-rsnd.mod
 !/internal/test/tracker/baseline-effects/testdata/tgm-tiny_fm.xm
 !/internal/test/tracker/baseline-effects/testdata/rm-hip_-_ohne_titel.s3m

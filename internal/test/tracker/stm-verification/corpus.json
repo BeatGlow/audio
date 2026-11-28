@@ -1,0 +1,102 @@
+[
+  {
+    "archive_id": 155865,
+    "title": "The White Tiger",
+    "filename": "tiger.stm",
+    "downloads": 7579,
+    "module": "https://modarchive.org/module.php?155865",
+    "source": "https://api.modarchive.org/downloads.php?moduleid=155865",
+    "rank": 1,
+    "sha256": "1c1b8b409baf1fa34554998827fa474a97977a01f2dd59f004846a9690787654"
+  },
+  {
+    "archive_id": 55576,
+    "title": "Fracture in space-PM",
+    "filename": "pm_fract.stm",
+    "downloads": 6731,
+    "module": "https://modarchive.org/module.php?55576",
+    "source": "https://api.modarchive.org/downloads.php?moduleid=55576",
+    "rank": 2,
+    "sha256": "7956887ffdd92598866c42dac5486605142105584590ef69b5afa68c0a45b566"
+  },
+  {
+    "archive_id": 180379,
+    "title": "Georythmics-PM",
+    "filename": "georythm.stm",
+    "downloads": 4774,
+    "module": "https://modarchive.org/module.php?180379",
+    "source": "https://api.modarchive.org/downloads.php?moduleid=180379",
+    "rank": 3,
+    "sha256": "5269bc295208ac63f59a3db7a911ea40240500b9a01319837943962c5c5b8c83"
+  },
+  {
+    "archive_id": 35354,
+    "title": "I have a dream",
+    "filename": "DREAM1.STM",
+    "downloads": 4348,
+    "module": "https://modarchive.org/module.php?35354",
+    "source": "https://api.modarchive.org/downloads.php?moduleid=35354",
+    "rank": 4,
+    "sha256": "2eb4eebe1267645fd52d50f0aed457805f2551eb4867578a6365d64b0fec4e2f"
+  },
+  {
+    "archive_id": 34827,
+    "title": "--B-a-b-A--2--",
+    "filename": "baba2.stm",
+    "downloads": 4084,
+    "module": "https://modarchive.org/module.php?34827",
+    "source": "https://api.modarchive.org/downloads.php?moduleid=34827",
+    "rank": 5,
+    "sha256": "f7e89740976d9432c18613b6b7db63ccae88642336c2ff98f034805af089a7be"
+  },
+  {
+    "archive_id": 44386,
+    "title": "Information -Raw mix",
+    "filename": "INFO.STM",
+    "downloads": 3982,
+    "module": "https://modarchive.org/module.php?44386",
+    "source": "https://api.modarchive.org/downloads.php?moduleid=44386",
+    "rank": 6,
+    "sha256": "0f1f9c55319bbc2e97ef2f085eb69cfe58f81f1614dd23920dbe812d476f87e2"
+  },
+  {
+    "archive_id": 35316,
+    "title": "digital beat",
+    "filename": "DIGITAL.STM",
+    "downloads": 3930,
+    "module": "https://modarchive.org/module.php?35316",
+    "source": "https://api.modarchive.org/downloads.php?moduleid=35316",
+    "rank": 7,
+    "sha256": "ad2f5f2ed132f45d9eb2ea2efca7f8926384a19b0287833bf1e719483e09204b"
+  },
+  {
+    "archive_id": 155863,
+    "title": "Kingdom Of Knowledge",
+    "filename": "kingdom.stm",
+    "downloads": 3860,
+    "module": "https://modarchive.org/module.php?155863",
+    "source": "https://api.modarchive.org/downloads.php?moduleid=155863",
+    "rank": 8,
+    "sha256": "a681e5e296a6cbbece3e85d7f484fa2688c2259eddb2ab68d349e38d1f7a1fa4"
+  },
+  {
+    "archive_id": 180373,
+    "title": "Future Brain",
+    "filename": "future_brain.stm",
+    "downloads": 3843,
+    "module": "https://modarchive.org/module.php?180373",
+    "source": "https://api.modarchive.org/downloads.php?moduleid=180373",
+    "rank": 9,
+    "sha256": "abf0ba1f3b2a2090b03a7baddd618391d36cba625bf80eb456e52667b271df90"
+  },
+  {
+    "archive_id": 155871,
+    "title": "Neanderthal fun",
+    "filename": "caveman.stm",
+    "downloads": 3601,
+    "module": "https://modarchive.org/module.php?155871",
+    "source": "https://api.modarchive.org/downloads.php?moduleid=155871",
+    "rank": 10,
+    "sha256": "df4448cccc5152efdefd84c3722e12e4d81db306180a1e1fd735148682667b14"
+  }
+]
