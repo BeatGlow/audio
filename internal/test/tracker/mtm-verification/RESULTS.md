@@ -28,22 +28,26 @@ Switching from rounded whole MOD periods to OpenMPT's quarter-period
 table reduced the PCM error on all ten songs at both rates. RMS errors
 below use the linear OpenMPT capture and the full first pass at 48 kHz.
 
-| File | Rounded periods | Table periods |
-| --- | ---: | ---: |
-| `FALL1.MTM` | 0.02998 | 0.00336 |
-| `_1MARBLE.MTM` | 0.04353 | 0.00872 |
-| `FALL3.MTM` | 0.02366 | 0.00849 |
-| `geomshad.mtm` | 0.07914 | 0.02215 |
-| `FALL2.MTM` | 0.03056 | 0.00608 |
-| `FALL5.MTM` | 0.03933 | 0.00435 |
-| `AW_WINTR.MTM` | 0.13045 | 0.02174 |
-| `FALL6.MTM` | 0.02529 | 0.00464 |
-| `FALL7.MTM` | 0.02885 | 0.00437 |
-| `aw_tragc.mtm` | 0.10469 | 0.00081 |
+| File | Rounded periods | Table periods | Table periods and vibrato |
+| --- | ---: | ---: | ---: |
+| `FALL1.MTM` | 0.02998 | 0.00336 | 0.00336 |
+| `_1MARBLE.MTM` | 0.04353 | 0.00872 | 0.00008 |
+| `FALL3.MTM` | 0.02366 | 0.00849 | 0.00611 |
+| `geomshad.mtm` | 0.07914 | 0.02215 | 0.00064 |
+| `FALL2.MTM` | 0.03056 | 0.00608 | 0.00332 |
+| `FALL5.MTM` | 0.03933 | 0.00435 | 0.00145 |
+| `AW_WINTR.MTM` | 0.13045 | 0.02174 | 0.00129 |
+| `FALL6.MTM` | 0.02529 | 0.00464 | 0.00380 |
+| `FALL7.MTM` | 0.02885 | 0.00437 | 0.00437 |
+| `aw_tragc.mtm` | 0.10469 | 0.00081 | 0.00081 |
 
-Geometric Shadows and Winter Dreams retain the largest RMS differences.
-The finetuned slide regression compares rendered samples with the pinned
-OpenMPT build at both rates, with a tolerance of 40 S16 units per sample.
+The vibrato probe measured a base period of 762, and periods of 753, 751,
+757 and 766 on the last four ticks of the 493 row. The first two ticks of
+the following 400 row both used 773. Geometric Shadows and Winter Dreams
+had no remaining quarter-second windows outside the reporting threshold at
+either rate. FALL3 and FALL6 still have windows above that threshold. The
+finetuned slide and vibrato regressions compare rendered samples with the
+pinned OpenMPT build at both rates within 40 and 64 S16 units, respectively.
 
 The native comparison uses the direct Staging GF1 stream, with the
 19,293.75 Hz chip clock and the unused frequency bit masked. The verifier
@@ -68,7 +72,11 @@ The emulator position trace covered every first-pass order and row in
 the ranked corpus and all twenty native fixtures at both rates. This
 includes all 2,720 positions in Geometric Shadows and all 1,457 in Deep
 Marble. The trace samples the editor's display counters on the emulated
-clock. Use the GF1 writes to measure the timing of audible events.
+clock. In the per-frame-stop rerun, the maximum display-row delta ranged
+from 633 to 736 frames across the ranked comparisons. The displayed
+endpoint yielded first-pass lengths between 17.5 ms shorter and 125.7 ms
+longer in BeatGlow. The capture detects the stop through screen polling.
+Use the GF1 writes to measure the timing of audible events.
 
 ## Focused native PCM
 

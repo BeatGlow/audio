@@ -107,6 +107,10 @@ table step per eighth of a semitone. Slides use quarter MOD periods. The
 period-to-frequency division retains four fractional bits before conversion
 to the shared synth rate. The playback regression checks PCM before and
 after regular and fine slides on a negatively finetuned note.
+Vibrato samples a 64-step sine at the stored phase and applies the signed
+delta in quarter periods. On the first tick of 4xy or 6xy it uses the current
+phase. Later ticks advance the phase after sampling it. Test captures cover
+4xy, parameter memory, 6xy, a row without vibrato, and a fresh note.
 [OpenMPT MTM loader](https://github.com/OpenMPT/openmpt/blob/master/soundlib/Load_mtm.cpp)
 [OpenMPT panning implementation](https://github.com/OpenMPT/openmpt/blob/master/soundlib/Snd_fx.cpp)
 

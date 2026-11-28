@@ -140,7 +140,11 @@ func (r *Replay[T]) playRow(ctx *tracker.TickContext, ch tracker.ChannelID, stat
 		r.gus.channels[ch].step = renaissancePitchStep(state.native.rate)
 		return nil
 	}
-	return r.applyVoice(ctx, ch, state, state.period, state.volume)
+	period := state.period
+	if cell.Effect == 4 || cell.Effect == 6 {
+		period = state.openMPTVibrato(false)
+	}
+	return r.applyVoice(ctx, ch, state, period, state.volume)
 }
 
 func (r *Replay[T]) changeTiming(ctx *tracker.TickContext, value uint8) error {
@@ -340,7 +344,7 @@ func (r *Replay[T]) advanceEffects(ctx *tracker.TickContext, ch tracker.ChannelI
 			}
 		}
 	case 4, 6:
-		period = max(minPeriod, period+periodScale*modulation(&state.vibratoPhase, state.vibrato, 7))
+		period = state.openMPTVibrato(true)
 	}
 	return r.applyVoice(ctx, ch, state, period, volume)
 }

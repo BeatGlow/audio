@@ -30,6 +30,25 @@ func sourceHz(period int) float64 {
 	return float64(sampleRate*1712*frequencyScale/period) / frequencyScale
 }
 
+var openMPTSine = [...]int{
+	0, 12, 25, 37, 49, 60, 71, 81, 90, 98, 106, 112, 117, 122, 125, 126,
+	127, 126, 125, 122, 117, 112, 106, 98, 90, 81, 71, 60, 49, 37, 25, 12,
+	0, -12, -25, -37, -49, -60, -71, -81, -90, -98, -106, -112, -117, -122, -125, -126,
+	-127, -126, -125, -122, -117, -112, -106, -98, -90, -81, -71, -60, -49, -37, -25, -12,
+}
+
+func (s *channelState) openMPTVibrato(advance bool) int {
+	if s.period == 0 {
+		return 0
+	}
+	// Tick zero uses the current phase. Later ticks sample it before advancing.
+	level := openMPTSine[s.vibratoPhase&63]
+	if advance {
+		s.vibratoPhase += s.vibrato >> 4
+	}
+	return s.period - level*int(s.vibrato&15)/32
+}
+
 // Renaissance stores pitch as a rate that it divides by 63 before writing
 // the GF1 frequency register. It applies finetune before shifting by octave.
 var renaissanceRates = [...]uint32{

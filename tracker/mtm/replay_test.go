@@ -408,3 +408,56 @@ func TestOpenMPTPlaybackKeepsFinetunedPitchThroughSlides(t *testing.T) {
 		}
 	}
 }
+
+func TestOpenMPTVibratoMatchesReferenceAcrossRows(t *testing.T) {
+	wave := make([]float64, 1024)
+	for i := range wave {
+		wave[i] = math.Round(100*math.Sin(float64(i)*2*math.Pi/64)) / 128
+	}
+	song := &mtm.Module{
+		Channels: 1, Rows: 64, Orders: []uint8{0}, Patterns: []mtm.Pattern{{1}},
+		Pan: [32]uint8{7}, Tracks: []mtm.Track{{
+			0: {Note: 38, Sample: 1},
+			1: {Effect: 4, Param: 0x93},
+			2: {Effect: 4},
+			3: {Effect: 6, Param: 1},
+			5: {Effect: 4, Param: 0x91},
+			6: {Note: 38, Sample: 1, Effect: 4},
+		}},
+		Samples: []mtm.Sample{{Bits: 8, Volume: 60, LoopEnd: 1025, PCM: audio.Buffer[float64]{wave}}},
+	}
+	// Left-channel S16 PCM from pinned OpenMPT with linear interpolation,
+	// including the first tick of continued vibrato and vibrato plus slide.
+	ticks := [9]int{9, 11, 12, 13, 18, 21, 26, 31, 39}
+	for _, reference := range []struct {
+		rate int
+		pcm  [9]int16
+	}{
+		{44100, [9]int16{-4737, -3372, 1267, 4781, -3053, 4524, 556, -3429, 399}},
+		{48000, [9]int16{-4590, -1631, 3033, 4281, -1247, 4460, 2321, -4260, 2354}},
+	} {
+		replay, config, err := mtm.NewReplay[float32](song, mtm.OpenMPT)
+		if err != nil {
+			t.Fatal(err)
+		}
+		player, err := tracker.NewReplayPlayer(audio.PCMFormat{
+			RateHz: reference.rate, Layout: audio.ChannelLayout{audio.FrontLeft, audio.FrontRight},
+			Encoding: audio.PCMEncoding{Kind: audio.FloatPCM, Bits: 32},
+		}, replay, config)
+		if err != nil {
+			t.Fatal(err)
+		}
+		frames := reference.rate
+		pcm := audio.Buffer[float32]{make([]float32, frames), make([]float32, frames)}
+		if n, err := player.ReadFrames(pcm); n != frames || err != nil {
+			t.Fatalf("%d Hz ReadFrames returned %d, %v", reference.rate, n, err)
+		}
+		for i, tick := range ticks {
+			frame := tick*reference.rate/50 + 127
+			const tolerance = 64 // Allow about 0.2% of full scale for PCM mixing and interpolation.
+			if got, want := float64(pcm[0][frame])*32768, float64(reference.pcm[i]); math.Abs(got-want) > tolerance {
+				t.Errorf("%d Hz tick %d = %.1f, want %.1f within %d S16 units", reference.rate, tick, got, want, tolerance)
+			}
+		}
+	}
+}
