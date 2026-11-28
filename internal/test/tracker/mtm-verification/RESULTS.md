@@ -95,6 +95,13 @@ largest difference between BeatGlow and Staging falls from 0.192 to
 volume conversion. The regression checks each normalized gain against
 the documented attenuation curve within 0.05.
 
+With the documented pan offsets in the capture and each measured note
+start applied to the diagnostic render, whole first-pass chip PCM
+correlated at 0.996 and 0.999 for FALL1, 0.984 at both rates for Geometric
+Shadows, and 0.997 and 0.998 for Winter Dreams. The six runs use the same
+first-voice-write alignment as the timing comparison below. They still
+use Staging's timer and mixer.
+
 ### One-shot endpoint across the GF1 models
 
 The 86Box run agrees with the per-frame-stop Staging run and BeatGlow.
@@ -266,19 +273,21 @@ Both versions started from the first GF1 voice write. The second applied
 the original editor's measured delay to each matched note start before
 generating the chip frames. The mix code was identical between versions.
 
-| Chip frames compared | Simultaneous starts | Captured note timing |
-| --- | ---: | ---: |
-| Whole first pass | 0.546-0.936 | 0.901-0.978 |
-| First 2 ms after any note start | 0.474-0.951 | 0.526-0.982 |
-| 2 to 20 ms after any note start | 0.523-0.922 | 0.891-0.976 |
-| More than 20 ms after any note start | 0.549-0.943 | 0.903-0.979 |
+| Chip frames compared | Simultaneous starts | Rounded note delays | Exact captured chip frames |
+| --- | ---: | ---: | ---: |
+| Whole first pass | 0.546-0.936 | 0.901-0.978 | 0.976-0.994 |
+| First 2 ms after any note start | 0.474-0.951 | 0.526-0.982 | 0.942-0.990 |
+| 2 to 20 ms after any note start | 0.523-0.922 | 0.891-0.976 | 0.968-0.995 |
+| More than 20 ms after any note start | 0.549-0.943 | 0.903-0.979 | 0.976-0.994 |
 
-These ranges are stereo correlations across twenty comparisons. All
-twenty improved in each window. The differences continue into the
-sustained waveform because each note retains its initial phase offset.
-The diagnostic takes its delays from the reference songs. BeatGlow's
-normal Renaissance profile still schedules simultaneous tracker events
-at one frame.
+These ranges are stereo correlations across twenty comparisons. A note
+start mapped to the first chip frame affected by its register write.
+Using the captured chip-frame index improved all twenty comparisons
+in every window over rounding the relative delays. The differences
+continue into the sustained waveform because each note retains its
+initial phase offset. The diagnostic takes its timing from the reference
+songs. BeatGlow's normal Renaissance profile still schedules simultaneous
+tracker events at one frame.
 
 ## Independent GUS emulator cross-check
 
@@ -321,8 +330,12 @@ model uses 19,293 Hz for 32 voices. The Staging capture uses the nominal
   the difference in this fixture at the note transitions. The taps report
   mix levels on different scales.
 
-These measurements apply to the two emulated machines. A physical GF1
-register trace can resolve the timing discrepancy at the tempo changes.
+These measurements apply to the two emulated machines. To resolve the
+timing discrepancy, run the same editor, configuration and fixtures on a
+DOS PC with a GF1-based GUS Classic. Capture the ISA register writes and
+IRQ timestamps for the tempo changes. For digital mixer parity, sample the
+GF1-to-DAC signal before the board's analog stage. Record stereo line-out
+separately for comparison with the complete card output.
 
 ## Demos
 
