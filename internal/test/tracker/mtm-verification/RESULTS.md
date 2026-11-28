@@ -94,10 +94,18 @@ The additional observation is a display update, separate from note timing.
   2,582.32 ms after the first note. At 48 kHz BeatGlow writes the same
   levels at 2,562.56 and 2,582.35 ms. The earlier scheduler let output
   alignment move the interrupt back into the preceding row.
-- In the first 82 seconds of FALL1.MTM, 1,961 Go note starts paired with
-  editor register writes at each rate. Every frequency register, sample
-  start and sample end matched. The largest timing difference between
-  paired note starts was 0.69 ms after aligning the first start.
+- In the ranked first passes, 33,351 note starts at each rate paired by
+  channel with editor writes. Each pair matched the sample address and
+  frequency register. The two extra Geometric Shadows starts at each rate
+  were at the start of the next pass. Aligning each song by its first note
+  put the largest paired timing difference at 1.275 ms, in Winter Dreams.
+- For the thirteen native fixtures, all 3,509 paired note starts at each
+  rate matched sample address and effective pitch at the instant of the
+  trigger, including the old pitch retained by EDx. Clock Sweep recorded
+  one extra note after the first pass at each rate.
+- The sample end address also matched in the 1,961 paired FALL1.MTM note
+  starts audited through the first 82 seconds. The largest timing
+  difference in that window was 0.69 ms.
 - The direct GF1 tone capture measured 129.637 Hz at both output-rate
   settings. BeatGlow measured 129.654 Hz. The Go tone's RMS level was about
   1.4 percent higher over the measured window.
