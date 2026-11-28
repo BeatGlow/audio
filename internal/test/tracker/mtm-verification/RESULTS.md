@@ -225,7 +225,13 @@ model uses 19,293 Hz for 32 voices. The Staging capture uses the nominal
   The six note starts matched addresses and frequency values. Relative to
   the first note, the next two starts agreed within 1 microsecond. The
   fourth started 3.84 ms earlier in 86Box, and the fifth and sixth started
-  about 1.28 ms earlier.
+  about 1.28 ms earlier. Each note followed the same numbered timer 2
+  overflow in both traces. The first new interval was overflow 258 in
+  86Box and overflow 259 in Staging, counting from the overflow that
+  triggered the opening note. 86Box writes the live counter when the
+  editor changes the timer register. Staging keeps the deadline it
+  already scheduled and uses the new value when scheduling the next
+  deadline.
 - The first 7,000 chip frames of the opening note correlated at 0.99996
   after aligning on the register write and allowing for the two chip
   rates. With one offset for the first 5.39 seconds, correlation fell to
