@@ -17,6 +17,13 @@ type pcmVoice[T audio.Sample] struct {
 	loop, sustain    *SampleLoop
 	half, offset     float64
 	mixer            PCMMixer
+	trackerMono      bool
+	trackerGain      [2]int32
+	trackerTail      [2]float64
+	trackerTickEnd   int64
+	trackerTailEnd   int64
+	trackerCut       bool
+	trackerCutEnd    int64
 
 	timeline             voiceTimeline
 	envelopes            [envelopeCount]EnvelopeState
@@ -38,7 +45,9 @@ func (scheduledTick) voiceControl() {}
 
 func (v *pcmVoice[T]) PCMFormat() audio.PCMFormat { return v.format.Clone() }
 
-func (v *pcmVoice[T]) Active() bool { return v.active }
+func (v *pcmVoice[T]) Active() bool { return v.active || v.trackerTailEnd > v.timeline.frame }
+
+func (v *pcmVoice[T]) RunningBackward() bool { return v.reverse }
 
 // ScheduleTick queues intervals in chronological order. All ordinary
 // controls at the first frame run before the tick envelopes advance.
@@ -90,6 +99,10 @@ func (v *pcmVoice[T]) Schedule(event VoiceEvent) error {
 	case PCMFilter:
 		if c.Cutoff > 127 || c.Resonance > 127 {
 			return errors.New("PCM filter cutoff and resonance must be in [0, 127]")
+		}
+	case PCMTrackerCut:
+		if v.mixer != PCMImpulseTracker {
+			return errors.New("tracker cut requires the Impulse Tracker WAV mixer")
 		}
 	case Release, Cut, PCMSurround:
 	default:
@@ -189,16 +202,29 @@ func (v *pcmVoice[T]) apply(control Control) {
 			}
 		}
 	case Cut:
-		v.active = false
+		v.active, v.trackerTailEnd = false, 0
+	case PCMTrackerCut:
+		v.trackerCut = true
 	case Fade:
 		v.fade = voiceFade{gain: v.fade.multiplier(), total: c.Frames, remain: c.Frames}
 	case scheduledTick:
 		v.tickEnd = c.end
+		if v.mixer == PCMImpulseTracker {
+			v.trackerTickEnd = c.end
+			if v.trackerCut {
+				if v.trackerCutEnd != 0 {
+					v.active = false
+				} else {
+					v.trackerCutEnd = c.end
+				}
+			}
+		}
 	}
 }
 
 func (v *pcmVoice[T]) noteOn() {
 	v.active, v.held, v.reverse = true, true, false
+	v.trackerCut, v.trackerCutEnd, v.trackerTailEnd = false, 0, 0
 	for _, state := range v.envelopes {
 		if state != nil {
 			state.NoteOn(v.timeline.frame)
@@ -222,23 +248,34 @@ func (v *pcmVoice[T]) render(dst audio.Buffer[T], start, end int) {
 			left, right = v.filter.process(0, left), v.filter.process(1, right)
 		}
 		gain := v.gain * level * v.fade.multiplier()
-		if v.mixer == PCMImpulseTracker {
-			gain = -gain
+		if v.trackerCut {
+			gain = 0
 		}
-		if len(dst) == 1 {
+		if v.mixer == PCMImpulseTracker {
+			leftGain, rightGain := gain, gain
+			if !v.trackerMono {
+				leftGain, rightGain = gain*.5*(1-pan), gain*.5*(1+pan)
+			}
+			left *= v.trackerRamp(0, leftGain)
+			right *= v.trackerRamp(1, rightGain)
+			if v.surround {
+				right = -right
+			}
+			v.trackerTail = [2]float64{left, right}
+			v.writeTrackerMix(dst, i, left, right)
+		} else if len(dst) == 1 {
 			dst[0][i] = v.encode(gain * (0.5*left + 0.5*right))
 		} else {
 			if v.surround {
 				right = -right
 			}
-			leftGain, rightGain := 1-max(0, pan), 1+min(0, pan)
-			if v.mixer == PCMImpulseTracker {
-				leftGain, rightGain = .5*(1-pan), .5*(1+pan)
-			}
-			dst[v.left][i] = v.encode(gain * left * leftGain)
-			dst[1-v.left][i] = v.encode(gain * right * rightGain)
+			dst[v.left][i] = v.encode(gain * left * (1 - max(0, pan)))
+			dst[1-v.left][i] = v.encode(gain * right * (1 + min(0, pan)))
 		}
 		v.advance(step, loop)
+		if v.mixer == PCMImpulseTracker && !v.active {
+			v.trackerTailEnd = v.trackerTickEnd
+		}
 		if v.fade.remain > 0 {
 			v.fade.remain--
 			v.active = v.active && v.fade.remain > 0
@@ -247,11 +284,36 @@ func (v *pcmVoice[T]) render(dst audio.Buffer[T], start, end int) {
 			v.active = false
 		}
 	}
+	for i < end && v.timeline.frame+int64(i-start) < v.trackerTailEnd {
+		v.writeTrackerMix(dst, i, v.trackerTail[0], v.trackerTail[1])
+		v.trackerTail[0] *= 4095.0 / 4096
+		v.trackerTail[1] *= 4095.0 / 4096
+		i++
+	}
 	for _, plane := range dst {
 		for j := i; j < end; j++ {
 			plane[j] = T(v.offset)
 		}
 	}
+}
+
+func (v *pcmVoice[T]) writeTrackerMix(dst audio.Buffer[T], frame int, left, right float64) {
+	if len(dst) == 1 {
+		dst[0][frame] = v.encode(.5*left + .5*right)
+	} else {
+		dst[v.left][frame], dst[1-v.left][frame] = v.encode(left), v.encode(right)
+	}
+}
+
+func (v *pcmVoice[T]) trackerRamp(channel int, gain float64) float64 {
+	const scale = 1 << 14
+	current := v.trackerGain[channel]
+	target := int32(gain * scale)
+	if target >= current {
+		target += 255
+	}
+	v.trackerGain[channel] += (target - current) >> 8
+	return -float64(current) / scale
 }
 
 func (v *pcmVoice[T]) modulation(frame int64) (level, pan, step float64) {
@@ -300,7 +362,7 @@ func (v *pcmVoice[T]) currentLoop() *SampleLoop {
 func (v *pcmVoice[T]) interpolate(loop *SampleLoop) (left, right float64) {
 	i := int(v.cursor)
 	if v.mixer == PCMImpulseTracker {
-		return v.interpolateTracker(i, loop)
+		return v.interpolateTracker(i)
 	}
 	next := min(i+1, len(v.samples[0])-1)
 	if v.firstEnd != 0 && int64(i+1) == v.firstEnd {
@@ -321,21 +383,21 @@ func (v *pcmVoice[T]) interpolate(loop *SampleLoop) (left, right float64) {
 	return left, (1-fraction)*plane[i] + fraction*plane[next]
 }
 
-func (v *pcmVoice[T]) interpolateTracker(index int, loop *SampleLoop) (left, right float64) {
-	end := len(v.samples[0])
-	taps := [4]int{max(0, index-1), index, min(end-1, index+1), min(end-1, index+2)}
-	if loop != nil {
-		start, end := int(loop.StartFrame), int(loop.EndFrame)
-		for i := 2; i < len(taps); i++ {
-			source := index + i - 1
-			if source >= end {
-				if loop.Mode == LoopPingPong {
-					taps[i] = max(start, 2*end-source-1)
-				} else {
-					taps[i] = start + (source-end)%(end-start)
-				}
+func (v *pcmVoice[T]) interpolateTracker(index int) (left, right float64) {
+	last := len(v.samples[0]) - 1
+	taps := [4]int{max(0, index-1), index, index + 1, index + 2}
+	// The original WAV driver pads the normal loop, including while a
+	// different sustain loop is active.
+	for i, tap := range taps {
+		if loop := v.loop; loop != nil && tap >= int(loop.EndFrame) && tap < int(loop.EndFrame)+2 {
+			offset := tap - int(loop.EndFrame)
+			if loop.Mode == LoopPingPong {
+				tap = max(0, int(loop.EndFrame)-1-offset)
+			} else {
+				tap = int(loop.StartFrame) + offset%int(loop.EndFrame-loop.StartFrame)
 			}
 		}
+		taps[i] = min(tap, last)
 	}
 	fraction := v.cursor - float64(index)
 	left = cubicTracker(v.samples[v.sourceLeft], taps, fraction)
@@ -384,6 +446,11 @@ func (v *pcmVoice[T]) advance(step float64, loop *SampleLoop) {
 		return
 	}
 
+	if v.mixer == PCMImpulseTracker {
+		v.advanceTrackerLoop(step, start, end)
+		return
+	}
+
 	span := end - start - 1
 	if span == 0 {
 		v.cursor = start
@@ -400,4 +467,57 @@ func (v *pcmVoice[T]) advance(step float64, loop *SampleLoop) {
 		position = period - position
 	}
 	v.cursor = start + position
+}
+
+// The IT WAV driver reflects the whole sample index and the fractional word
+// separately. The loop endpoint differs by one sample at integral phases.
+func (v *pcmVoice[T]) advanceTrackerLoop(step, start, end float64) {
+	span := end - start
+	if span <= 1 {
+		v.cursor = start
+		return
+	}
+	if v.reverse {
+		v.cursor -= step
+		if v.cursor < start+1 {
+			whole := math.Floor(v.cursor)
+			fraction := v.cursor - whole
+			offset := math.Mod(start-whole, 2*span)
+			if offset >= span {
+				v.cursor = end - 1 - (offset - span) + fraction
+				if math.Floor(v.cursor) == start {
+					v.reverse = false
+					v.cursor = start + complementaryFraction(fraction)
+				}
+			} else {
+				v.cursor = start + offset + complementaryFraction(fraction)
+				v.reverse = false
+			}
+		}
+		return
+	}
+	v.cursor += step
+	if v.cursor >= end {
+		whole := math.Floor(v.cursor)
+		fraction := v.cursor - whole
+		offset := math.Mod(whole-end, 2*span)
+		if offset >= span {
+			v.cursor = start + offset - span + fraction
+		} else {
+			v.cursor = end - 1 - offset
+			if v.cursor != start {
+				v.cursor += complementaryFraction(fraction)
+				v.reverse = true
+			} else {
+				v.cursor += fraction
+			}
+		}
+	}
+}
+
+func complementaryFraction(fraction float64) float64 {
+	if fraction == 0 {
+		return 0
+	}
+	return 1 - fraction
 }

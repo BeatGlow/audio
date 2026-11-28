@@ -60,11 +60,12 @@ func (r *replayTrace) StepTick(ctx *tracker.TickContext) error {
 }
 
 type audit struct {
-	ticks    []tick
-	frames   int
-	digest   [32]byte
-	samples  []float32
-	terminal string
+	ticks     []tick
+	frames    int
+	digest    [32]byte
+	samples   []float32
+	terminal  string
+	wavDriver bool
 }
 
 func render(song *it.Module, rate, frames, block int, capture bool, options it.ReplayOptions) (audit, error) {
@@ -84,7 +85,7 @@ func render(song *it.Module, rate, frames, block int, capture bool, options it.R
 	digest := sha256.New()
 	dst := audio.Buffer[float32]{make([]float32, block), make([]float32, block)}
 	raw := make([]byte, 8*block)
-	out := audit{terminal: "duration bound"}
+	out := audit{terminal: "duration bound", wavDriver: options.ImpulseTrackerWAV}
 	for out.frames < frames {
 		size := min(block, frames-out.frames)
 		n, playbackErr := player.ReadFrames(audio.Buffer[float32]{dst[0][:size], dst[1][:size]})
@@ -110,7 +111,7 @@ func render(song *it.Module, rate, frames, block int, capture bool, options it.R
 	return out, nil
 }
 
-func compareReference(dir, name string, id, rate int, out audit) error {
+func compareReference(dir, name string, id, rate int, out audit, require, firstPass bool) error {
 	if dir == "" || out.frames == 0 {
 		return nil
 	}
@@ -128,7 +129,7 @@ func compareReference(dir, name string, id, rate int, out audit) error {
 	stem := filepath.Join(dir, fmt.Sprintf("%d-%d", id, rate))
 	path := stem + ".raw"
 	raw, err := os.ReadFile(path)
-	if os.IsNotExist(err) && name == "it2play" && unavailableNativeSource(id) {
+	if !require && os.IsNotExist(err) && name == "it2play" && unavailableNativeSource(id) {
 		fmt.Printf("    %s: source outside this reference's loader profile\n", name)
 		return nil
 	}
@@ -136,8 +137,9 @@ func compareReference(dir, name string, id, rate int, out audit) error {
 		return err
 	}
 	var status string
+	var exact bool
 	if name == "it2play" {
-		status, err = compareNativeTicks(stem+".csv", out.ticks)
+		status, exact, err = compareNativeTicks(stem+".csv", out.ticks, firstPass)
 	} else {
 		status, err = verify.OpenMPTRows(dir, id, rate, anchors)
 	}
@@ -146,6 +148,15 @@ func compareReference(dir, name string, id, rate int, out audit) error {
 	}
 	fmt.Printf("    %s: %s\n", name, status)
 	frames := min(len(raw)/4, out.frames)
+	if name == "OpenMPT" && out.wavDriver {
+		// The original WAV driver inverts both channels. Keep relative
+		// stereo phase and compare the two mixes with matching polarity.
+		for i := 0; i < frames*4; i += 2 {
+			sample := int(int16(binary.LittleEndian.Uint16(raw[i:])))
+			binary.LittleEndian.PutUint16(raw[i:], uint16(min(32767, -sample)))
+		}
+		fmt.Println("    OpenMPT PCM polarity aligned to the IT WAV driver")
+	}
 	comparison, err := verify.CompareSamples(raw, path, rate, 0, out.samples[:frames*2])
 	if err != nil {
 		return err
@@ -153,7 +164,13 @@ func compareReference(dir, name string, id, rate int, out audit) error {
 	if frames != out.frames || len(raw)/4 != out.frames {
 		fmt.Printf("    PCM length: reference %d frames, BeatGlow %d frames\n", len(raw)/4, out.frames)
 	}
-	return verify.PrintPCM(os.Stdout, comparison, rate)
+	if err := verify.PrintPCM(os.Stdout, comparison, rate); err != nil {
+		return err
+	}
+	if require && (!exact || comparison.Failed != 0 || frames < out.frames || !firstPass && len(raw)/4 != out.frames) {
+		return fmt.Errorf("it2play parity gate failed at %d Hz (%d PCM windows outside bounds)", rate, comparison.Failed)
+	}
+	return nil
 }
 
 func unavailableNativeSource(id int) bool {
@@ -165,52 +182,52 @@ func unavailableNativeSource(id int) bool {
 	}
 }
 
-func compareNativeTicks(path string, ticks []tick) (string, error) {
+func compareNativeTicks(path string, ticks []tick, firstPass bool) (string, bool, error) {
 	file, err := os.Open(path)
 	if err != nil {
-		return "", err
+		return "", false, err
 	}
 	defer func() { _ = file.Close() }()
 	reader := csv.NewReader(file)
 	header, err := reader.Read()
 	if err != nil {
-		return "", err
+		return "", false, err
 	}
 	if len(header) != 6 || header[0] != "frame" || header[3] != "row" {
-		return "", fmt.Errorf("%s: invalid it2play tick trace", path)
+		return "", false, fmt.Errorf("%s: invalid it2play tick trace", path)
 	}
 	var drift int64
 	for i, event := range ticks {
 		record, err := reader.Read()
 		if err == io.EOF {
-			return fmt.Sprintf("reference ended after %d of %d BeatGlow ticks", i, len(ticks)), nil
+			return fmt.Sprintf("reference ended after %d of %d BeatGlow ticks", i, len(ticks)), false, nil
 		}
 		if err != nil {
-			return "", err
+			return "", false, err
 		}
 		frame, frameErr := strconv.ParseInt(record[0], 10, 64)
 		order, orderErr := strconv.Atoi(record[1])
 		row, rowErr := strconv.Atoi(record[3])
 		if err := errors.Join(frameErr, orderErr, rowErr); err != nil {
-			return "", fmt.Errorf("%s tick %d: %w", path, i, err)
+			return "", false, fmt.Errorf("%s tick %d: %w", path, i, err)
 		}
 		if order != event.Position.Order || row != event.Position.Row {
 			return fmt.Sprintf("first tick-flow difference after %d ticks: reference order %d row %d, BeatGlow order %d row %d",
-				i, order, row, event.Position.Order, event.Position.Row), nil
+				i, order, row, event.Position.Order, event.Position.Row), false, nil
 		}
 		delta := frame - event.Frame
 		drift = max(drift, delta, -delta)
 	}
 	if _, err := reader.Read(); err != io.EOF {
 		if err != nil {
-			return "", err
+			return "", false, err
 		}
-		return fmt.Sprintf("reference continues after %d matching positions, max frame drift %d", len(ticks), drift), nil
+		return fmt.Sprintf("reference continues after %d matching positions, max frame drift %d", len(ticks), drift), firstPass && drift == 0, nil
 	}
-	return fmt.Sprintf("%d tick positions match, max frame drift %d", len(ticks), drift), nil
+	return fmt.Sprintf("%d tick positions match, max frame drift %d", len(ticks), drift), drift == 0, nil
 }
 
-func verifyEntry(item entry, dir string, seconds int, native, openMPT string, options it.ReplayOptions) error {
+func verifyEntry(item entry, dir string, seconds int, native, openMPT string, options it.ReplayOptions, require bool) error {
 	id, filename := item.Fixture, item.Filename
 	if item.ID != 0 {
 		id, filename = item.ID, fmt.Sprintf("%d.it", item.ID)
@@ -223,6 +240,7 @@ func verifyEntry(item entry, dir string, seconds int, native, openMPT string, op
 	if got := fmt.Sprintf("%x", sha256.Sum256(raw)); got != item.Checksum {
 		return fmt.Errorf("checksum is %s, expected %s", got, item.Checksum)
 	}
+	options.StopAfterLoop = item.ID != 0
 	song, err := it.Parse(raw)
 	if err != nil {
 		return err
@@ -244,8 +262,8 @@ func verifyEntry(item entry, dir string, seconds int, native, openMPT string, op
 		if got.terminal != io.EOF.Error() && (item.ID != 0 || got.terminal != "duration bound") {
 			failures = errors.Join(failures, fmt.Errorf("%d Hz: %s", rate, got.terminal))
 		}
-		failures = errors.Join(failures, compareReference(native, "it2play", id, rate, got))
-		failures = errors.Join(failures, compareReference(openMPT, "OpenMPT", id, rate, got))
+		failures = errors.Join(failures, compareReference(native, "it2play", id, rate, got, require, options.StopAfterLoop))
+		failures = errors.Join(failures, compareReference(openMPT, "OpenMPT", id, rate, got, false, false))
 	}
 	return failures
 }
@@ -256,12 +274,17 @@ func main() {
 	native := flag.String("it2play", "", "directory containing it2play row CSV and S16LE PCM captures")
 	openMPT := flag.String("openmpt", "", "directory containing OpenMPT row CSV and S16LE PCM captures")
 	seconds := flag.Int("seconds", 0, "playback limit in seconds")
+	require := flag.Bool("require-it2play", false, "fail if an it2play timing or PCM comparison is outside tolerance")
 	only := flag.Int("id", 0, "single archive or fixture ID")
 	var options it.ReplayOptions
-	flag.BoolVar(&options.ImpulseTrackerWAV, "it-wav-timing", false, "use the Impulse Tracker WAV-export tick clock")
+	flag.BoolVar(&options.ImpulseTrackerWAV, "it-wav-timing", false, "use the Impulse Tracker WAV-export clock and mixer")
 	flag.Parse()
 	if (*corpusDir == "") == (*suiteDir == "") || *seconds < 0 || *seconds > 3600 {
 		fmt.Fprintln(os.Stderr, "select -corpus or -suite and a playback limit up to 3600 seconds")
+		os.Exit(2)
+	}
+	if *require && (*native == "" || !options.ImpulseTrackerWAV) {
+		fmt.Fprintln(os.Stderr, "-require-it2play needs -it2play and -it-wav-timing")
 		os.Exit(2)
 	}
 	dir, manifest, defaultSeconds := *corpusDir, corpus, 2400
@@ -283,7 +306,7 @@ func main() {
 			continue
 		}
 		verified++
-		if err := verifyEntry(item, dir, *seconds, *native, *openMPT, options); err != nil {
+		if err := verifyEntry(item, dir, *seconds, *native, *openMPT, options, *require); err != nil {
 			failures++
 			fmt.Printf("  %s: %v\n", item.Filename, err)
 		}

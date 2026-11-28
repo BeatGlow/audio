@@ -70,7 +70,50 @@ func TestITRowDelayAndNoteDelayKeepTheNativeTickBoundaries(t *testing.T) {
 			t.Fatal("the delayed note sounded before tick 2")
 		}
 	}
-	if small.samples[4*tickFrames] == 0 {
+	if small.samples[4*tickFrames+128] == 0 {
 		t.Fatal("the delayed note stayed silent on tick 2")
+	}
+}
+
+func TestITFirstPassStopsAtTheJumpBackToItsBeginning(t *testing.T) {
+	song := constantInstrumentSong(2)
+	song.Patterns[0][0][0] = it.Cell{Mask: 3, Note: 60, Instrument: 1}
+	song.Patterns[0][1][0] = it.Cell{Mask: 8, Command: 2}
+	const rate, firstPassFrames = 48000, 8 * 960
+	first, err := render(song, rate, rate, 113, false, it.ReplayOptions{StopAfterLoop: true})
+	if err != nil || first.terminal != "EOF" || first.frames != firstPassFrames {
+		t.Fatalf("first pass rendered %d frames and ended with %s, %v", first.frames, first.terminal, err)
+	}
+	looping, err := render(song, rate, rate, 113, false, it.ReplayOptions{})
+	if err != nil || looping.terminal != "duration bound" || looping.frames != rate {
+		t.Fatalf("native restart rendered %d frames and ended with %s, %v", looping.frames, looping.terminal, err)
+	}
+}
+
+func TestITWAVDriverKeepsNotesFasterThanTheOutputRateAudible(t *testing.T) {
+	song := constantInstrumentSong(1)
+	song.Patterns[0][0][0] = it.Cell{Mask: 3, Note: 119, Instrument: 1}
+	out, err := render(song, 48000, 48000, 113, true, it.ReplayOptions{ImpulseTrackerWAV: true})
+	if err != nil || out.terminal != "EOF" {
+		t.Fatalf("high note ended with %s, %v", out.terminal, err)
+	}
+	var peak float32
+	for _, sample := range out.samples {
+		peak = max(peak, sample, -sample)
+	}
+	if peak < .05 {
+		t.Fatalf("a high note silenced the IT WAV voice: peak %g", peak)
+	}
+}
+
+func TestITOutOfRangeOffsetLeavesTheNewNoteAtItsStart(t *testing.T) {
+	song := constantInstrumentSong(1)
+	song.Patterns[0][0][0] = it.Cell{Mask: 11, Note: 60, Instrument: 1, Command: 15, Param: 1}
+	out, err := render(song, 48000, 48000, 113, true, it.ReplayOptions{})
+	if err != nil || out.terminal != "EOF" {
+		t.Fatalf("offset replay ended with %s, %v", out.terminal, err)
+	}
+	if out.samples[0] <= .1 {
+		t.Fatalf("an out-of-range offset suppressed a newly triggered note: got %g", out.samples[0])
 	}
 }

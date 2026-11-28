@@ -31,7 +31,7 @@ type voiceState struct {
 	released, fading                       bool
 	envelopes                              [3]envelopeState
 	gain, pan, frequency                   float64
-	randomVolume, randomPan                float64
+	randomVolume                           float64
 	outputGain, outputPan, outputFrequency float64
 	cutoff, resonance                      uint8
 	surround, outputSurround               bool
@@ -40,17 +40,25 @@ type voiceState struct {
 
 func (r *Replay[T]) trigger(
 	ctx *tracker.TickContext, index int, trigger synth.Trigger,
-	instrument *Instrument, sample, note uint8, pan float64,
+	instrument *Instrument, sample, note uint8, pan float64, replace bool,
 ) error {
 	state := &r.channels[index]
 	old := &state.voice
-	if instrument != nil {
+	if instrument != nil && !replace {
 		if err := r.checkDuplicates(ctx, index, instrument, sample, note); err != nil {
 			return err
 		}
 	}
 	prior := tracker.CutPrior
-	if ctx.VoicePresent(old.id) && old.action != noteCut {
+	if r.options.ImpulseTrackerWAV {
+		prior = tracker.KeepPrior
+	}
+	if r.options.ImpulseTrackerWAV && ctx.VoicePresent(old.id) && (replace || old.action == noteCut) {
+		if err := r.voiceAction(ctx, old, noteCut); err != nil {
+			return err
+		}
+	}
+	if !replace && ctx.VoicePresent(old.id) && old.action != noteCut {
 		if err := r.voiceAction(ctx, old, old.action); err != nil {
 			return err
 		}
@@ -87,28 +95,45 @@ func (r *Replay[T]) trigger(
 		outputGain: trigger.Gain, outputPan: pan, outputFrequency: trigger.Pitch.Value * float64(ctx.RateHz()),
 		outputFilter: synth.PCMFilter{Cutoff: 127, Envelope: 255},
 	}
+	r.setVoiceInstrument(state, &voice, instrument, note, old)
+	if instrument != nil && !state.explicitPan && r.module.Flags&1 != 0 {
+		pan = state.pan * float64(r.module.Separation) / 128
+	}
+	voice.outputPan = pan
+	state.voice = voice
+	return ctx.Emit(id, synth.SetPanAt(ctx.Frame(), pan))
+}
+
+func (r *Replay[T]) setVoiceInstrument(state *channelState, voice *voiceState, instrument *Instrument, note uint8, old *voiceState) {
+	voice.instrument, voice.note, voice.fade = instrument, note, 1024
+	voice.fading, voice.released = false, false
+	voice.envelopes = [3]envelopeState{}
 	voice.envelopes[0].held, voice.randomVolume = 64, 1
 	if instrument != nil {
 		voice.action = min(instrument.NewNoteAction, noteFade)
 		volumeRand, panRand := int(int8(r.random())), int(int8(r.random()))
 		if instrument.RandomVolume != 0 {
-			sampleVolume := int(r.module.Samples[sample-1].GlobalVolume) * int(instrument.GlobalVolume) / 64
+			sampleVolume := int(r.module.Samples[voice.sample-1].GlobalVolume) * int(instrument.GlobalVolume) / 64
 			if sampleVolume > 0 {
 				delta := (int(instrument.RandomVolume)*volumeRand)>>6 + 1
 				scaled := min(128, max(0, sampleVolume+delta*sampleVolume/199))
 				voice.randomVolume = float64(scaled) / float64(sampleVolume)
 			}
 		}
-		voice.randomPan = float64((int(instrument.RandomPan)*panRand)>>7) / 32
+		if !state.surround {
+			pitchPan := (int(note) - int(instrument.PitchPanCenter)) * int(instrument.PitchPanSeparation) >> 3
+			randomPan := int(instrument.RandomPan) * panRand >> 7
+			if !state.explicitPan {
+				state.pan = min(1, max(-1, state.pan+float64(pitchPan+randomPan)/32))
+			}
+		}
 		for i, env := range []*Envelope{&instrument.VolumeEnvelope, &instrument.PanEnvelope, &instrument.PitchEnvelope} {
-			if env.Flags&8 != 0 && old.instrument == instrument && old.id != 0 {
+			if env.Flags&8 != 0 && old != nil && old.instrument == instrument && old.id != 0 {
 				voice.envelopes[i] = old.envelopes[i]
 			}
 			voice.envelopes[i].enabled = env.Flags&1 != 0
 		}
 	}
-	state.voice = voice
-	return ctx.Emit(id, synth.SetPanAt(ctx.Frame(), pan))
 }
 
 func (r *Replay[T]) pruneTails(ctx *tracker.TickContext) {
@@ -167,7 +192,11 @@ func (r *Replay[T]) voiceAction(ctx *tracker.TickContext, voice *voiceState, act
 	}
 	switch action {
 	case noteCut:
-		err := ctx.Emit(voice.id, synth.CutAt(ctx.Frame()))
+		event := synth.CutAt(ctx.Frame())
+		if r.options.ImpulseTrackerWAV {
+			event.Control = synth.PCMTrackerCut{}
+		}
+		err := ctx.Emit(voice.id, event)
 		voice.id = 0
 		return err
 	case noteRelease:
@@ -242,6 +271,7 @@ func (r *Replay[T]) advanceVoice(ctx *tracker.TickContext, voice *voiceState, ga
 		return nil
 	}
 	filter := synth.PCMFilter{Cutoff: voice.cutoff, Resonance: voice.resonance, Envelope: 255}
+	var panMotion float64
 	if instrument := voice.instrument; instrument != nil {
 		volume, finished := voice.envelopes[0].step(&instrument.VolumeEnvelope, voice.released)
 		if finished && volume == 0 {
@@ -255,10 +285,8 @@ func (r *Replay[T]) advanceVoice(ctx *tracker.TickContext, voice *voiceState, ga
 			}
 		}
 		gain *= min(1, max(0, volume/64)) * float64(voice.fade) / 1024 * voice.randomVolume
-		pan += float64((int(voice.note)-int(instrument.PitchPanCenter))*int(instrument.PitchPanSeparation)>>3)/32 + voice.randomPan
 		pan = min(1, max(-1, pan))
-		panMotion, _ := voice.envelopes[1].step(&instrument.PanEnvelope, voice.released)
-		pan += panMotion / 32 * (1 - math.Abs(pan))
+		panMotion, _ = voice.envelopes[1].step(&instrument.PanEnvelope, voice.released)
 		pitch, _ := voice.envelopes[2].step(&instrument.PitchEnvelope, voice.released)
 		if instrument.PitchEnvelope.Flags&128 == 0 {
 			frequency = r.linearModulation(frequency, pitch*32)
@@ -286,9 +314,18 @@ func (r *Replay[T]) advanceVoice(ctx *tracker.TickContext, voice *voiceState, ga
 			return err
 		}
 	}
-	if voice.surround {
+	if voice.surround || r.module.Flags&1 == 0 {
 		pan = 0
+	} else if r.options.ImpulseTrackerWAV {
+		panUnits := int(math.Round(pan * 32))
+		room := min(32+panUnits, 32-panUnits)
+		panUnits += (room * int(math.Floor(panMotion))) >> 5
+		pan = float64((panUnits*int(r.module.Separation>>1))>>6) / 32
+	} else {
+		pan += panMotion / 32 * (1 - math.Abs(pan))
+		pan *= float64(r.module.Separation) / 128
 	}
+	pan = min(1, max(-1, pan))
 	gain = min(1, max(0, gain))
 	if gain != voice.outputGain {
 		voice.outputGain = gain
@@ -303,7 +340,7 @@ func (r *Replay[T]) advanceVoice(ctx *tracker.TickContext, voice *voiceState, ga
 		}
 	}
 	if r.options.ImpulseTrackerWAV {
-		if frequency >= float64(ctx.RateHz()) {
+		if frequency >= math.MaxInt32/2 {
 			return r.voiceAction(ctx, voice, noteCut)
 		}
 		delta := (uint64(math.Round(frequency)) << 16) / uint64(ctx.RateHz())

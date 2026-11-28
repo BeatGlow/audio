@@ -67,6 +67,7 @@ const (
 type tickHost interface {
 	foregroundVoice(ChannelID) (VoiceID, bool)
 	voicePresent(VoiceID) bool
+	voiceRunningBackward(VoiceID) bool
 	startVoice(ChannelID, InstrumentID, synth.Trigger, PriorVoice) (VoiceID, error)
 	emit(VoiceID, synth.VoiceEvent) error
 }
@@ -139,6 +140,11 @@ func (ctx *TickContext) ForegroundVoice(channel ChannelID) (VoiceID, bool) {
 // VoicePresent reports whether a foreground or detached voice is still playing.
 func (ctx *TickContext) VoicePresent(voice VoiceID) bool {
 	return ctx.valid() && ctx.state.host.voicePresent(voice)
+}
+
+// VoiceRunningBackward reports the cursor direction of a PCM voice.
+func (ctx *TickContext) VoiceRunningBackward(voice VoiceID) bool {
+	return ctx.valid() && ctx.state.host.voiceRunningBackward(voice)
 }
 
 // StartVoice installs a new foreground voice at this tick's first frame.

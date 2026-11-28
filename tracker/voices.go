@@ -26,6 +26,15 @@ func (p *Player[T]) voicePresent(id VoiceID) bool {
 	return p.voiceIndex(id) >= 0
 }
 
+func (p *Player[T]) voiceRunningBackward(id VoiceID) bool {
+	index := p.voiceIndex(id)
+	if index < 0 {
+		return false
+	}
+	voice, ok := p.slots[index].voice.(interface{ RunningBackward() bool })
+	return ok && voice.RunningBackward()
+}
+
 func (p *Player[T]) voiceIndex(id VoiceID) int {
 	for i, slot := range p.slots {
 		if slot.voice != nil && slot.id == id {

@@ -46,6 +46,9 @@ Use the chart's archive ID for both the input filename and the reference
 captures. For fixture captures, use the numeric fixture ID from the suite
 manifest. The audit verifies every input hash. It compares timing and
 PCM across 113- and 1024-frame reads at 44.1 and 48 kHz.
+The corpus audit also stops at a jump back to a previously played row.
+This lets the 31-minute first pass of "Beyond the Network" end at its
+explicit restart. The player keeps the native restart behavior by default.
 
 ```sh
 CGO_ENABLED=0 go run ./internal/test/tracker/it-verification \
@@ -55,10 +58,13 @@ CGO_ENABLED=0 go run ./internal/test/tracker/it-verification \
 ```
 
 The native WAV profile uses the Impulse Tracker tick clock, fixed-point
-sample step, cubic interpolation, and inverted mixer polarity. BeatGlow's
-usual tracker timing and linear interpolation remain the defaults.
-OpenMPT uses a different mixer and can select compatibility behavior from
-the module metadata. PCM comparison reports the rendered signals directly.
+sample step, cubic interpolation, gain ramps, and inverted mixer polarity.
+The WAV driver uses the first plane of a stereo sample. BeatGlow's normal
+profile plays both planes with its usual clock and linear interpolation.
+The OpenMPT comparison aligns global polarity for the WAV profile and
+reports the remaining timing and PCM differences without gain adjustment.
+Add `-require-it2play` to fail when the native timing or PCM falls outside
+the comparison limits.
 
 At this checkpoint, the 124 fixtures all match it2play's tick positions
 and output frames through EOF or the eight-second fixture limit. PCM

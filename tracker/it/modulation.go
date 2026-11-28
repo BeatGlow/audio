@@ -104,9 +104,9 @@ func (r *Replay[T]) renderTick(ctx *tracker.TickContext, index int, cell Cell) e
 				state.panbrello.position = state.panbrello.speed
 				state.panbrello.last = r.wave(3, 0)
 			}
-			pan += float64(r.oscillate(&state.panbrello, false)) / 32
+			state.panMotion = float64(r.oscillate(&state.panbrello, false)) / 32
 		} else {
-			pan += float64(r.oscillate(&state.panbrello, true)) / 32
+			state.panMotion = float64(r.oscillate(&state.panbrello, true)) / 32
 		}
 	}
 	if command == 8 || command == 11 || command == 21 || column == volumeVibrato {
@@ -138,7 +138,7 @@ func (r *Replay[T]) renderTick(ctx *tracker.TickContext, index int, cell Cell) e
 	if r.module.Flags&1 == 0 {
 		pan = 0
 	}
-	pan = min(1, max(-1, pan)) * float64(r.module.Separation) / 128
+	pan = min(1, max(-1, pan+state.panMotion))
 	voice := &state.voice
 	voice.gain, voice.pan, voice.frequency = gain, pan, frequency
 	voice.cutoff, voice.resonance, voice.surround = state.cutoff, state.resonance, state.surround && r.module.Flags&1 != 0

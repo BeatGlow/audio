@@ -2,6 +2,7 @@ package it
 
 import (
 	"fmt"
+	"math"
 
 	"github.com/BeatGlow/audio/tracker"
 	"github.com/BeatGlow/audio/tracker/internal/module"
@@ -61,7 +62,9 @@ func (r *Replay[T]) rowEffect(ctx *tracker.TickContext, state *channelState, cel
 		module.Remember(&state.offset, cell.Param)
 	case 16:
 		module.Remember(&state.panSlide, cell.Param)
-		state.pan = min(1, max(-1, state.pan+float64(slideDelta(state.panSlide, true, false))/32))
+		if !state.surround {
+			state.setPan(min(1, max(-1, state.pan+float64(slideDelta(state.panSlide, true, false))/32)), false)
+		}
 	case 17:
 		module.Remember(&state.retrig, cell.Param)
 		if cell.has(1) {
@@ -87,10 +90,10 @@ func (r *Replay[T]) rowEffect(ctx *tracker.TickContext, state *channelState, cel
 			r.row.extra += int(state.rowSpecial & 15)
 		case 8:
 			value := int(state.rowSpecial & 15)
-			state.pan, state.surround = float64((value*17+2)>>2)/32-1, false
+			state.setPan(float64((value*17+2)>>2)/32-1, false)
 		case 9:
 			if state.rowSpecial&15 == 1 {
-				state.surround = true
+				state.setPan(0, true)
 			}
 		case 10:
 			state.highOffset = state.rowSpecial & 15
@@ -137,12 +140,12 @@ func (r *Replay[T]) rowEffect(ctx *tracker.TickContext, state *channelState, cel
 		module.Remember(&state.globalSlide, cell.Param)
 		r.globalVolume = min(128, max(0, r.globalVolume+slideDelta(state.globalSlide, true, false)))
 	case 24:
-		state.pan, state.surround = float64((int(cell.Param)+2)>>2)/32-1, false
+		state.setPan(float64((int(cell.Param)+2)>>2)/32-1, false)
 	case 25:
 		module.Remember(&state.panbrello.speed, cell.Param>>4)
 		module.Remember(&state.panbrello.depth, (cell.Param&15)*2)
 	case 26:
-		r.applyMacro(state, cell.Param)
+		// The macro reads the voice selected by the current row.
 	default:
 		return fmt.Errorf("unsupported command %c%02X", 'A'+cell.Command-1, cell.Param)
 	}
@@ -154,12 +157,27 @@ func (r *Replay[T]) tickEffect(state *channelState, command uint8) {
 	case 4, 11, 12:
 		state.volume = min(64, max(0, state.volume+slideDelta(state.volumeSlide, false, true)))
 		if command == 12 {
-			r.slidePitch(state, 7)
+			speed := state.pitch
+			if r.module.Flags&32 != 0 {
+				speed = state.porta
+			}
+			if speed == 0 && state.target != 0 && state.period != 0 {
+				if state.period > state.target {
+					state.period = state.target
+				} else if state.period < state.target && r.module.Flags&8 != 0 {
+					frequency := max(r.sourceRate(state.target), math.Round(r.sourceRate(state.period))-1)
+					state.period = r.periodForFrequency(frequency)
+				}
+			} else {
+				r.slidePitch(state, 7)
+			}
 		}
 	case 14:
 		state.channelVolume = min(64, max(0, state.channelVolume+slideDelta(state.channelSlide, false, false)))
 	case 16:
-		state.pan = min(1, max(-1, state.pan+float64(slideDelta(state.panSlide, false, false))/32))
+		if !state.surround {
+			state.setPan(min(1, max(-1, state.pan+float64(slideDelta(state.panSlide, false, false))/32)), false)
+		}
 	case 20:
 		if state.tempo > 0 && state.tempo < 32 {
 			delta := -int(state.tempo)

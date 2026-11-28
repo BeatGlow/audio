@@ -92,6 +92,12 @@ type PCMSurround struct {
 	Enabled bool
 }
 
+// PCMTrackerCut ramps the tail of an Impulse Tracker PCM voice for the
+// remainder of the current tracker tick.
+type PCMTrackerCut struct{}
+
+func (PCMTrackerCut) voiceControl() {}
+
 func (PCMFilter) voiceControl()   {}
 func (PCMSurround) voiceControl() {}
 

@@ -47,18 +47,20 @@ type PCMInstrumentConfig[Stored audio.Sample] struct {
 	Loop          *SampleLoop
 	SustainLoop   *SampleLoop
 	Mixer         PCMMixer
+	TrackerMono   bool
 }
 
 // PCMInstrument is a reusable mono or front-stereo clip.
 type PCMInstrument[T, Stored audio.Sample] struct {
-	samples    audio.Buffer[float64]
-	sourceRate int
-	left       int
-	rootHz     float64
-	envelopes  [envelopeCount]Envelope
-	loop       *SampleLoop
-	sustain    *SampleLoop
-	mixer      PCMMixer
+	samples     audio.Buffer[float64]
+	sourceRate  int
+	left        int
+	rootHz      float64
+	envelopes   [envelopeCount]Envelope
+	loop        *SampleLoop
+	sustain     *SampleLoop
+	mixer       PCMMixer
+	trackerMono bool
 }
 
 // NewPCMInstrument validates and copies a clip into normalized PCM.
@@ -111,7 +113,7 @@ func NewPCMInstrument[T, Stored audio.Sample](
 	return &PCMInstrument[T, Stored]{
 		samples: samples, sourceRate: config.Format.RateHz, left: left, rootHz: config.RootHz,
 		envelopes: [envelopeCount]Envelope{config.Envelope, config.PanEnvelope, config.PitchEnvelope},
-		loop:      loop, sustain: sustain, mixer: config.Mixer,
+		loop:      loop, sustain: sustain, mixer: config.Mixer, trackerMono: config.TrackerMono,
 	}, nil
 }
 
@@ -146,7 +148,7 @@ func (i *PCMInstrument[T, Stored]) NewVoice(format audio.PCMFormat) (Voice[T], e
 	}
 	v := &pcmVoice[T]{
 		format: format.Clone(), left: left, sourceLeft: i.left, samples: i.samples,
-		sourceRate: i.sourceRate, rootHz: i.rootHz, loop: i.loop, sustain: i.sustain, mixer: i.mixer,
+		sourceRate: i.sourceRate, rootHz: i.rootHz, loop: i.loop, sustain: i.sustain, mixer: i.mixer, trackerMono: i.trackerMono,
 	}
 	v.half, v.offset = pcmLevels(format.Encoding)
 	for target, envelope := range i.envelopes {
