@@ -77,7 +77,7 @@ numbers beyond the original 64-channel IT limit. OpenMPT renders all three.
 
 The 124 fixtures match all 248 it2play tick traces. Of these runs, 244
 reach EOF and four reach the 45-second cap across two repeating fixtures,
-`InitialNoteMemory.it` and `LoopBreak.it`. At this checkpoint, 220 of the
+`InitialNoteMemory.it` and `LoopBreak.it`. At this checkpoint, 224 of the
 248 PCM comparisons pass the waveform bounds. The longer runs expose
 differences in `CarryCompatGxxPortaWithIns.it` and `JxxTicks.it` after eight
 seconds. The chart's number-one track,
@@ -85,11 +85,10 @@ seconds. The chart's number-one track,
 rates. Waveform differences remain on other fixtures and chart titles.
 
 The remaining fixture differences include combined slides, filter macros
-that read the voice's current or previous volume, unmapped instrument keys,
-and note cut and note delay interactions. `DoubleSlide.it`,
-`GlobalVolume-Macro.it`, `NoMap.it`, `SCx-Reset.it`, and `tickdelay.it`
-are examples. The strict fixture gate stays open even when the tick traces
-match.
+that read the voice's current or previous volume, and note cut and note
+delay interactions. `DoubleSlide.it`, `GlobalVolume-Macro.it`,
+`SCx-Reset.it`, and `tickdelay.it` are examples. The strict fixture gate
+stays open even when the tick traces match.
 
 [chart]: https://modarchive.org/index.php?query=tophits&request=view_chart
 [astralrm]: https://modarchive.org/index.php?request=view_by_moduleid&query=34143

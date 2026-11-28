@@ -35,6 +35,7 @@ type voiceState struct {
 	envelopes                              [3]envelopeState
 	gain, pan, frequency                   float64
 	randomVolume                           float64
+	instrumentVolume                       uint8
 	nativeVolume, nativeChannelVolume      int
 	outputGain, outputPan, outputFrequency float64
 	cutoff, resonance                      uint8
@@ -72,13 +73,14 @@ func (r *Replay[T]) trigger(
 			return err
 		}
 	}
+	missing := sample == 0 || int(sample) > len(r.module.Samples) || r.module.Samples[sample-1].PCM.Samples() == 0
 	prior := tracker.CutPrior
-	// Portamento replaces the sample in its current slot. Only a new
-	// note keeps the old sample cursor for the WAV driver's cut ramp.
-	if r.options.ImpulseTrackerWAV && !replace {
+	// A new note can keep an old cut ramp or a voice already detached
+	// by an earlier note with a missing sample.
+	if !replace && (r.options.ImpulseTrackerWAV || old.id == 0) {
 		prior = tracker.KeepPrior
 	}
-	if r.options.ImpulseTrackerWAV && !replace && ctx.VoicePresent(old.id) && old.action == noteCut {
+	if !replace && ctx.VoicePresent(old.id) && old.action == noteCut && (r.options.ImpulseTrackerWAV || missing) {
 		if err := r.voiceAction(ctx, old, noteCut); err != nil {
 			return err
 		}
@@ -89,6 +91,12 @@ func (r *Replay[T]) trigger(
 		}
 		r.tails = append(r.tails, *old)
 		prior = tracker.KeepPrior
+	}
+	if missing {
+		// The new note is silent. The previous note has already applied
+		// its New Note Action and can continue as a detached voice.
+		state.voice = voiceState{}
+		return nil
 	}
 	if instrument != nil {
 		r.pruneTails(ctx)
@@ -181,6 +189,7 @@ func (r *Replay[T]) setVoiceInstrument(state *channelState, voice *voiceState, i
 	voice.envelopes[0].held, voice.randomVolume = 64, 1
 	if instrument != nil {
 		voice.action = min(instrument.NewNoteAction, noteFade)
+		voice.instrumentVolume = instrument.GlobalVolume
 		if instrument.FilterCutoff&128 != 0 {
 			state.cutoff = instrument.FilterCutoff & 127
 		}
@@ -473,8 +482,8 @@ func (r *Replay[T]) advanceVoice(ctx *tracker.TickContext, voice *voiceState, ga
 func (r *Replay[T]) nativeVoiceGain(voice *voiceState, sample *Sample, envelope float64) float64 {
 	sampleVolume := 2 * int(sample.GlobalVolume)
 	volume := voice.nativeVolume * voice.nativeChannelVolume
-	if instrument := voice.instrument; instrument != nil {
-		sampleVolume = sampleVolume * int(min(instrument.GlobalVolume, 128)) >> 7
+	if voice.instrument != nil {
+		sampleVolume = sampleVolume * int(min(voice.instrumentVolume, 128)) >> 7
 		sampleVolume = int(math.Round(float64(sampleVolume) * voice.randomVolume))
 		volume = volume * voice.fade >> 7
 		volume = volume * sampleVolume >> 7

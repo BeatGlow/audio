@@ -639,19 +639,7 @@ func (r *Replay[T]) playCell(ctx *tracker.TickContext, index int, cell Cell) err
 		}
 		if noteOn && (!tonePorta || !voiceActive) {
 			state.sampleVolume = sample.GlobalVolume
-			state.pan, state.surround, state.panMotion = state.hostPan, state.hostSurround, 0
-			if instrument != nil && instrument.Pan&128 == 0 {
-				state.pan, state.surround = float64(min(instrument.Pan, 64))/32-1, false
-			}
-			if sample.Pan&128 != 0 {
-				pan := float64(sample.Pan&127)/32 - 1
-				if instrument == nil {
-					state.setPan(pan, false)
-					state.explicitPan = false
-				} else {
-					state.pan, state.surround = pan, false
-				}
-			}
+			state.resetNotePan(instrument, sample)
 		}
 	}
 	if cell.has(4) {
@@ -715,8 +703,17 @@ func (r *Replay[T]) playCell(ctx *tracker.TickContext, index int, cell Cell) err
 			}
 			if canReset && !tonePorta && r.module.Flags&(4|16) == 4|16 {
 				instrument := &r.module.Instruments[state.selected-1]
-				state.playingInstrument = state.selected
+				if !state.explicitPan {
+					var defaults *Sample
+					if int(state.selected) <= len(r.module.Samples) {
+						defaults = &r.module.Samples[state.selected-1]
+					}
+					state.resetNotePan(instrument, defaults)
+				}
+				// The old sample and its gain remain in the voice.
+				volume := state.voice.instrumentVolume
 				r.setVoiceInstrument(state, &state.voice, instrument, state.note, &r.lastCarry)
+				state.voice.instrumentVolume = volume
 			}
 			return nil
 		default:
@@ -763,8 +760,8 @@ func (r *Replay[T]) playCell(ctx *tracker.TickContext, index int, cell Cell) err
 		}
 	} else if noteOn {
 		if sample == nil || sample.PCM.Samples() == 0 {
-			state.period = 0
-			return r.voiceAction(ctx, &state.voice, noteCut)
+			state.period, state.target = 0, 0
+			return r.trigger(ctx, index, synth.Trigger{}, instrument, sampleNumber, state.note, pan, false)
 		}
 		state.activeRate = sample.C5Speed
 		state.period = r.notePeriod(mappedNote, sample.C5Speed)
@@ -1021,6 +1018,20 @@ func (state *channelState) setPan(pan float64, surround bool) {
 	state.explicitPan = true
 	state.pan, state.hostPan, state.panMotion = pan, pan, 0
 	state.surround, state.hostSurround = surround, surround
+}
+
+func (state *channelState) resetNotePan(instrument *Instrument, sample *Sample) {
+	state.pan, state.surround, state.panMotion = state.hostPan, state.hostSurround, 0
+	if instrument != nil && instrument.Pan&128 == 0 {
+		state.pan, state.surround = float64(min(instrument.Pan, 64))/32-1, false
+	}
+	if sample != nil && sample.Pan&128 != 0 {
+		pan := float64(sample.Pan&127)/32 - 1
+		state.pan, state.surround = pan, false
+		if instrument == nil {
+			state.hostPan, state.hostSurround = pan, false
+		}
+	}
 }
 
 func (r *Replay[T]) effectTick(tick int) int {

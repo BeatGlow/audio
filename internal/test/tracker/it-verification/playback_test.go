@@ -234,6 +234,47 @@ func TestITPortamentoToAnEmptySampleStopsThePreviousVoice(t *testing.T) {
 	}
 }
 
+func TestITEmptyInstrumentSampleAppliesThePreviousNewNoteAction(t *testing.T) {
+	song := constantInstrumentSong(3)
+	song.Instruments[0].Keys[64].Sample = 2
+	song.Patterns[0][0][0] = it.Cell{Mask: 3, Note: 60, Instrument: 1}
+	song.Patterns[0][1][0] = it.Cell{Mask: 1, Note: 64}
+	song.Patterns[0][2][0] = it.Cell{Mask: 1, Note: 60}
+	out, err := render(song, 48000, 48000, 113, true, it.ReplayOptions{ImpulseTrackerWAV: true})
+	if err != nil || out.terminal != "EOF" {
+		t.Fatalf("empty instrument sample replay ended with %s, %v", out.terminal, err)
+	}
+	const rowFrames = 4 * 960
+	first, second, third := out.samples[2*(rowFrames-1)], out.samples[2*(2*rowFrames-1)], out.samples[2*(3*rowFrames-1)]
+	if first > -.07 || math.Abs(float64(second-first)) > .001 || math.Abs(float64(third-2*first)) > .001 {
+		t.Fatalf("continuing note rendered %g before the empty slot, then %g and %g", first, second, third)
+	}
+}
+
+func TestITOldEffectsNoteOffAppliesPanWithoutReplacingSampleGain(t *testing.T) {
+	song := constantInstrumentSong(2)
+	song.Flags |= 16
+	song.Samples[0].Pan = 128
+	defaults := song.Samples[0]
+	defaults.Pan = 192
+	song.Samples = append(song.Samples, defaults)
+	instrument := song.Instruments[0]
+	instrument.GlobalVolume = 8
+	song.Instruments = append(song.Instruments, instrument)
+	song.Patterns[0][0][0] = it.Cell{Mask: 3, Note: 60, Instrument: 1}
+	song.Patterns[0][1][0] = it.Cell{Mask: 3, Note: 255, Instrument: 2}
+	out, err := render(song, 48000, 48000, 113, true, it.ReplayOptions{ImpulseTrackerWAV: true})
+	if err != nil || out.terminal != "EOF" {
+		t.Fatalf("old-effects note-off replay ended with %s, %v", out.terminal, err)
+	}
+	const rowFrames = 4 * 960
+	left := out.samples[2*(rowFrames-1)]
+	afterLeft, afterRight := out.samples[2*(2*rowFrames-1)], out.samples[2*(2*rowFrames-1)+1]
+	if left > -.18 || math.Abs(float64(afterLeft)) > .001 || math.Abs(float64(afterRight-left)) > .001 {
+		t.Fatalf("note-off changed gain or missed the default pan: left %g before, L/R %g/%g after", left, afterLeft, afterRight)
+	}
+}
+
 func TestITWAVDriverInstrumentPortamentoKeepsTheMixRamp(t *testing.T) {
 	song := constantInstrumentSong(2)
 	song.Samples = append(song.Samples, song.Samples[0])
