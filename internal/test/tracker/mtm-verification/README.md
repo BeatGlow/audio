@@ -47,6 +47,16 @@ the GUS analog output filter for comparisons. QEMU runs the editor, but
 its audio-callback-driven GUS timer produced markedly different timing
 on the same fixture.
 
+Register traces show what the original editor writes under the emulated
+timer and IRQ behavior. The direct chip capture measures the resulting
+digital mix from Staging's GF1 model. Hardware parity requires additional
+captures from the same editor on a DOS PC with a physical GF1 card, such
+as a GUS Classic. A stereo line-out capture also includes the card's DAC
+and analog filter. Keep those measurements separate from the digital mix.
+86Box's GF1 implementation is an additional software cross-check. Its
+accuracy on the verification fixtures has yet to be measured.
+[86Box GUS source](https://github.com/86Box/86Box/blob/master/src/sound/snd_gus.c)
+
 In the editor, GF1 timer 1 advances effects every 20.08 ms. Timer 2 advances
 rows after 16 interrupts. Its count is `ceil(2930 / BPM)` in 320 microsecond
 units. A speed command derives BPM from integer division of 750 by the
@@ -117,11 +127,17 @@ emulator's loopback API to enter playback keys and sample screen positions.
 
 Use `--clocked-gf1` for PCM comparisons. This capture advances the existing
 Staging GF1 mixer to the current emulated clock before register writes and
-at periodic callbacks. It writes `chip-exact.wav` and the raw 19,293 Hz
-stream before host queuing. Pass the same flag to
+at periodic callbacks. It writes `chip-exact.wav` and the raw chip stream
+before host queuing. Pass the same flag to
 `align-captures.py` to convert that stream to the requested sample rate with
 FFmpeg and align it. The capture uses the repeated-position stop rule,
 with limited precision at the endpoint due to screen polling.
+
+Add `--fractional-gf1-clock` to the clocked capture to use the nominal
+GF1 clock rate from the Gravis SDK. The editor's 32 active voices yield
+44,100 times 14 divided by 32, or 19,293.75 Hz. The convenience WAV uses
+an integer header rate of 19,294 Hz. The aligner uses the exact rate from
+the capture log when resampling the raw stream.
 
 For the documented GF1 pitch behavior, add `--mask-frequency-bit`.
 Staging defaults to rounding an odd frequency write up. The Gravis SDK

@@ -189,6 +189,8 @@ def capture(args, module, rate, take, port):
             env['MTM_CAPTURE_EXACT_GF1'] = str(output / 'chip-exact-19293.s16le')
         if args.mask_frequency_bit:
             env['MTM_GF1_MASK_FREQ_BIT'] = '1'
+        if args.fractional_gf1_clock:
+            env['MTM_GF1_FRACTIONAL_CLOCK'] = '1'
         if args.trace_io or args.clocked_gf1:
             env['MTM_TRACE_IO'] = '1'
     command = [
@@ -206,7 +208,8 @@ def capture(args, module, rate, take, port):
             process.terminate()
             process.wait(timeout=10)
     if args.clocked_gf1:
-        write_wave(output / 'chip-exact-19293.s16le', output / 'chip-exact.wav', 19293, True)
+        wave_rate = 19294 if args.fractional_gf1_clock else 19293
+        write_wave(output / 'chip-exact-19293.s16le', output / 'chip-exact.wav', wave_rate, True)
     else:
         write_wave(raw, output / 'capture.wav', rate, args.instrumented)
     print(f'{module.name} at {rate} Hz, take {take}: {output.name}', flush=True)
@@ -227,6 +230,7 @@ def main():
     chip.add_argument('--gf1', action='store_true')
     chip.add_argument('--clocked-gf1', action='store_true')
     parser.add_argument('--mask-frequency-bit', action='store_true')
+    parser.add_argument('--fractional-gf1-clock', action='store_true')
     parser.add_argument('--follow-wrap', action='store_true')
     parser.add_argument('--takes', type=int, default=1)
     parser.add_argument('modules', type=Path, nargs='+')
@@ -235,6 +239,8 @@ def main():
         parser.error('--clocked-gf1 requires --instrumented')
     if args.mask_frequency_bit and not args.clocked_gf1:
         parser.error('--mask-frequency-bit requires --clocked-gf1')
+    if args.fractional_gf1_clock and not args.clocked_gf1:
+        parser.error('--fractional-gf1-clock requires --clocked-gf1')
     tasks = list(itertools.product(args.modules, RATE_CHOICES, range(1, args.takes + 1)))
     failed = False
     with ThreadPoolExecutor(max_workers=args.jobs) as workers:

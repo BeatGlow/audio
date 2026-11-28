@@ -79,9 +79,7 @@
 -	wave_ctrl.inc  = ceil_udivide(val, 2u);
 +	static const bool mask_low_bit = std::getenv("MTM_GF1_MASK_FREQ_BIT") != nullptr;
 +	wave_ctrl.inc  = mask_low_bit ? val >> 1 : ceil_udivide(val, 2u);
-@@ -491,0 +495,13 @@
-+		}
-+	}
+@@ -493,0 +497,13 @@
 +	// Optional GF1 PCM tap before any resampling or mixer queuing.
 +	static auto* pcm = [] {
 +		const auto path = std::getenv("MTM_CAPTURE_GF1");
@@ -93,7 +91,11 @@
 +			const auto right = static_cast<int16_t>(std::clamp(frame.right, -32768.0f, 32767.0f));
 +			std::fwrite(&left, sizeof(left), 1, pcm);
 +			std::fwrite(&right, sizeof(right), 1, pcm);
-@@ -499,0 +516,34 @@
++		}
++	}
+@@ -497,0 +514,36 @@
++}
++
 +
 +static std::FILE* exact_pcm_file()
 +{
@@ -108,12 +110,14 @@
 +{
 +	auto* pcm = exact_pcm_file();
 +	assert(pcm && sample_rate_hz == 19293);
++	static const double capture_rate = std::getenv("MTM_GF1_FRACTIONAL_CLOCK")
++	        ? 44100.0 * 14.0 / 32.0 : 19293.0;
 +	static const double epoch = [now] {
-+		std::fprintf(stderr, "GF1EXACT %.9f 19293\n", now);
++		std::fprintf(stderr, "GF1EXACT %.9f %.2f\n", now, capture_rate);
 +		return now;
 +	}();
 +	static int64_t written = 0;
-+	const auto target = static_cast<int64_t>(std::floor((now - epoch) * sample_rate_hz / 1000.0));
++	const auto target = static_cast<int64_t>(std::floor((now - epoch) * capture_rate / 1000.0));
 +	if (target <= written) {
 +		return;
 +	}
@@ -126,14 +130,12 @@
 +		std::fwrite(stereo, sizeof(int16_t), 2, pcm);
 +	}
 +	written = target;
-+}
-+
-@@ -502,0 +553,4 @@
+@@ -502,0 +555,4 @@
 +	if (exact_pcm_file() && sample_rate_hz == 19293) {
 +		RenderExactChip(now);
 +		return;
 +	}
-@@ -521,0 +576,15 @@
+@@ -521,0 +578,15 @@
 +	}
 +}
 +
@@ -149,7 +151,7 @@
 +	}();
 +	if (!pcm || rate != 19293 || count <= 0) {
 +		return;
-@@ -522,0 +592,23 @@
+@@ -522,0 +594,23 @@
 +	const double end_ms = PIC_FullIndex();
 +	static const double start_ms = end_ms - (1000.0 * requested / rate);
 +	static const bool announced = [] {
@@ -173,7 +175,7 @@
 +		std::fwrite(stereo, sizeof(int16_t), 2, pcm);
 +		++written;
 +	}
-@@ -527,0 +620,7 @@
+@@ -527,0 +622,7 @@
 +	if (exact_pcm_file() && sample_rate_hz == 19293) {
 +		RenderExactChip(PIC_FullIndex());
 +		static std::vector<AudioFrame> placeholder;
@@ -181,24 +183,24 @@
 +		output_queue.NonblockingBulkEnqueue(placeholder, num_requested_frames);
 +		return;
 +	}
-@@ -539,0 +639 @@
+@@ -539,0 +641 @@
 +		capture_gf1_timed(fifo, num_from_fifo, 0, num_requested_frames, sample_rate_hz);
-@@ -546,0 +647,3 @@
+@@ -546,0 +649,3 @@
 +		capture_gf1_timed(frames, num_frames_remaining,
 +		                  num_requested_frames - num_frames_remaining,
 +		                  num_requested_frames, sample_rate_hz);
-@@ -913 +1016,5 @@
+@@ -913 +1018,5 @@
 -	case 0x206: return irq_status;
 +	case 0x206:
 +		if (std::getenv("MTM_TRACE_IO")) {
 +			std::fprintf(stderr, "GUSIRQ %.6f %u\n", PIC_FullIndex(), unsigned(irq_status));
 +		}
 +		return irq_status;
-@@ -1068,0 +1176,3 @@
+@@ -1068,0 +1178,3 @@
 +	if (std::getenv("MTM_TRACE_IO")) {
 +		std::fprintf(stderr, "GUSTIMER %.6f %u\n", PIC_FullIndex(), unsigned(t));
 +	}
-@@ -1161,0 +1272,16 @@
+@@ -1161,0 +1274,16 @@
 +
 +
 +	if (std::getenv("MTM_TRACE_IO") && port == 0x345 && selected_register == 0 &&

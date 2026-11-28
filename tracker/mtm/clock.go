@@ -50,12 +50,14 @@ func (c *nativeClock) schedule(ctx *tracker.TickContext) error {
 		end := frameAt(c.rowEnd, ctx.RateHz())
 		c.boundaries = c.boundaries[:0]
 		previous := ctx.Frame()
-		for c.effect-effectFrameLead < c.rowEnd {
-			frame := frameAt(c.effect-effectFrameLead, ctx.RateHz())
+		for c.effect < c.rowEnd {
 			phase := c.effect - start
+			// The frame alignment must not move an effect IRQ to the
+			// preceding row when it follows the row IRQ by less than the lead.
+			frame := max(frameAt(c.effect-effectFrameLead, ctx.RateHz()), ctx.Frame()+1)
 			// When both GF1 timer bits are set, the editor services
 			// timer 2 first and clears both pending bits.
-			if previous < frame && frame < end && !rowTimerIRQ(phase, oldInterval, interval) {
+			if phase > 0 && previous < frame && frame < end && !rowTimerIRQ(phase, oldInterval, interval) {
 				c.boundaries = append(c.boundaries, frame)
 				previous = frame
 			}

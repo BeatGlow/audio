@@ -53,6 +53,12 @@ after the display wraps. Its capture uses the extended stop rule.
 - In that fixture, both GF1 timers expire together 253.44 ms after the
   initial row interrupt. The editor reads both pending bits and services
   timer 2. BeatGlow skips that effect tick and applies the next one on time.
+- In Tragically Techno, the first effect timer interrupt on the volume-slide
+  row expires 80 microseconds after the row interrupt. The editor writes
+  logical volumes 32 and 33 at the next two effect updates, 2,562.87 and
+  2,582.32 ms after the first note. At 48 kHz BeatGlow writes the same
+  levels at 2,562.56 and 2,582.35 ms. The earlier scheduler let output
+  alignment move the interrupt back into the preceding row.
 - In the first 82 seconds of FALL1.MTM, 1,961 Go note starts paired with
   editor register writes at each rate. Every frequency register, sample
   start and sample end matched. The largest timing difference between
@@ -84,6 +90,14 @@ instrument handling raised the full-pass chip correlation to 0.690 and
 documented step of 443 in the reference capture, Frere Jacques reached
 0.981 and 0.977 over 13.32 seconds. These are software capture comparisons
 with one constant offset and no per-row alignment.
+
+In Tragically Techno, rounding the nominal 32-voice GF1 clock from
+19,293.75 Hz down to 19,293 Hz accumulated about five chip frames of drift
+after six seconds. With the fractional clock, the opening tone's measured
+windows correlated above 0.994 on the chip stream using one alignment
+offset. Full-pass chip correlations were 0.792 at 44.1 kHz and 0.787 at
+48 kHz over 134.29 and 134.28 seconds. These still leave differences to
+investigate in the later passages.
 
 ## Demos
 

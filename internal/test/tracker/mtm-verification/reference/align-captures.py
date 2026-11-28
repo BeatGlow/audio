@@ -4,6 +4,7 @@
 from array import array
 import argparse
 import csv
+from fractions import Fraction
 from pathlib import Path
 import subprocess
 import sys
@@ -44,10 +45,18 @@ def align(directory, go_dir, output, clocked_gf1):
         # Capture stops at the repeated position. The SDL frames contain
         # placeholders and provide no endpoint for this stream.
         with tempfile.NamedTemporaryFile(dir=output) as resampled:
+            with (directory / 'staging.log').open() as log:
+                clock = next((line.split()[2] for line in log if line.startswith('GF1EXACT ')), None)
+            if clock is None:
+                raise ValueError(f'no clock metadata in {directory}')
+            chip_rate = Fraction(clock)
+            # Scale both rates by the denominator so FFmpeg gets the
+            # exact ratio even though it takes integer sample rates.
+            convert = f'aresample={int(rate) * chip_rate.denominator},asetrate={rate}'
             subprocess.run(['ffmpeg', '-nostdin', '-loglevel', 'error', '-y',
-                            '-f', 's16le', '-ar', '19293', '-ac', '2',
+                            '-f', 's16le', '-ar', str(chip_rate.numerator), '-ac', '2',
                             '-i', str(directory / 'chip-exact-19293.s16le'),
-                            '-ar', rate, '-f', 's16le', resampled.name], check=True)
+                            '-af', convert, '-ar', rate, '-f', 's16le', resampled.name], check=True)
             native_onset, go_onset, offset, frames = copy_aligned(
                 Path(resampled.name), beatglow, output / (basename + '.raw'),
                 Path(resampled.name).stat().st_size // 4)
