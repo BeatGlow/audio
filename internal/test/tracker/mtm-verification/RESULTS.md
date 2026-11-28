@@ -13,24 +13,49 @@ The verifier stops at that return after one loop traversal. The ten modules
 contain no row with a speed and tempo command together. The timing fixture
 exercises the two command orders and the OpenMPT distinction.
 
-| Rank and file | OpenMPT rows | OpenMPT frames at 44.1 kHz | OpenMPT frames at 48 kHz | Earlier queued-capture correlation at 44.1 / 48 kHz |
-| --- | ---: | ---: | ---: | ---: |
-| 1. `FALL1.MTM` | 768 | 3,479,040 | 3,783,168 | -0.009 / 0.000 |
-| 2. `_1MARBLE.MTM` | 1,457 | 6,955,488 | 7,573,230 | 0.007 / 0.000 |
-| 3. `FALL3.MTM` | 1,536 | 7,934,976 | 8,635,392 | 0.007 / -0.002 |
-| 4. `geomshad.mtm` | 2,720 | 14,283,990 | 15,547,200 | 0.001 / 0.000 |
-| 5. `FALL2.MTM` | 1,536 | 7,464,960 | 8,128,512 | -0.003 / -0.002 |
-| 6. `FALL5.MTM` | 664 | 2,928,240 | 3,187,200 | 0.000 / 0.000 |
-| 7. `AW_WINTR.MTM` | 1,848 | 8,629,488 | 9,392,640 | -0.002 / -0.001 |
-| 8. `FALL6.MTM` | 1,088 | 6,717,312 | 7,311,360 | 0.000 / 0.007 |
-| 9. `FALL7.MTM` | 832 | 4,402,944 | 4,792,320 | -0.008 / 0.005 |
-| 10. `aw_tragc.mtm` | 1,312 | 5,785,920 | 6,297,600 | -0.004 / -0.003 |
+The native comparison below measures stereo correlation before host
+resampling. It uses the clocked Staging capture at 19,293.75 Hz with the
+unused frequency bit masked. Each run uses a single offset chosen near the
+start. The native columns are software-model measurements.
 
-The original editor's screen trace matched all observed positions for nine
-ranked modules. For Geometric Shadows, the two captures contain 2,714 and
-2,712 of 2,720 positions in the same order. The missing observations occur
-during the fast rows in the final order. Deep Marble holds its last notes
-after the display wraps. Its capture uses the extended stop rule.
+| Rank and file | OpenMPT rows | OpenMPT frames at 44.1 kHz | OpenMPT frames at 48 kHz | Native overlap at 44.1 / 48 kHz (s) | Native correlation at 44.1 / 48 kHz |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 1. `FALL1.MTM` | 768 | 3,479,040 | 3,783,168 | 82.50 / 82.50 | 0.953 / 0.943 |
+| 2. `_1MARBLE.MTM` | 1,457 | 6,955,488 | 7,573,230 | 161.28 / 161.28 | 0.688 / 0.673 |
+| 3. `FALL3.MTM` | 1,536 | 7,934,976 | 8,635,392 | 180.78 / 180.79 | 0.921 / 0.921 |
+| 4. `geomshad.mtm` | 2,720 | 14,283,990 | 15,547,200 | 331.69 / 331.69 | 0.522 / 0.519 |
+| 5. `FALL2.MTM` | 1,536 | 7,464,960 | 8,128,512 | 172.92 / 172.93 | 0.949 / 0.943 |
+| 6. `FALL5.MTM` | 664 | 2,928,240 | 3,187,200 | 67.92 / 67.92 | 0.931 / 0.934 |
+| 7. `AW_WINTR.MTM` | 1,848 | 8,629,488 | 9,392,640 | 200.35 / 200.35 | 0.659 / 0.638 |
+| 8. `FALL6.MTM` | 1,088 | 6,717,312 | 7,311,360 | 155.85 / 155.85 | 0.902 / 0.911 |
+| 9. `FALL7.MTM` | 832 | 4,402,944 | 4,792,320 | 102.14 / 102.14 | 0.930 / 0.916 |
+| 10. `aw_tragc.mtm` | 1,312 | 5,785,920 | 6,297,600 | 134.29 / 134.28 | 0.792 / 0.787 |
+
+The fractional-clock screen traces observed 2,715 and 2,713 of 2,720 rows
+for Geometric Shadows. Deep Marble observed 1,444 and 1,452 of 1,457 rows.
+The screen sampler ran alongside the other captures and missed some rows.
+Deep Marble holds its last note after the display wraps, so its capture
+uses the extended stop rule. An earlier clocked run observed all Deep
+Marble rows. It observed 2,714 and 2,712 positions for Geometric Shadows
+in order, with fast rows in the final order missing.
+
+## Focused native PCM
+
+| Fixture | Native overlap at 44.1 / 48 kHz (s) | Native correlation at 44.1 / 48 kHz |
+| --- | ---: | ---: |
+| `clock-sweep` | 42.18 / 42.18 | 0.998 / 0.998 |
+| `finetune-memory` | 7.76 / 7.76 | 0.997 / 0.998 |
+| `frere-jacques` | 13.32 / 13.32 | 0.983 / 0.983 |
+| `harmonics` | 65.43 / 65.43 | 0.718 / 0.719 |
+| `instrument-memory` | 7.77 / 7.76 | 0.927 / 0.927 |
+| `pitch-effects` | 7.76 / 7.76 | 0.714 / 0.746 |
+| `pitch-signed` | 7.76 / 7.76 | 0.875 / 0.875 |
+| `pitch-sweep` | 7.76 / 7.76 | 0.808 / 0.807 |
+| `polarity-16bit` | 7.76 / 7.76 | 0.99999 / 0.99998 |
+| `reuse-offset-loops` | 15.62 / 15.63 | 0.985 / 0.983 |
+| `sample-polarity` | 7.76 / 7.76 | 0.99996 / 0.99998 |
+| `timing` | 5.55 / 5.54 | 0.998 / 0.998 |
+| `volume-sweep` | 15.63 / 15.63 | 0.99974 / 0.99899 |
 
 ## Native register and PCM checks
 
@@ -66,9 +91,10 @@ after the display wraps. Its capture uses the extended stop rule.
 - The direct GF1 tone capture measured 129.637 Hz at both output-rate
   settings. BeatGlow measured 129.654 Hz. The Go tone's RMS level was about
   1.4 percent higher over the measured window.
-- The S3M GF1 regression played the existing Ode to Joy fixture with the
-  same float32 PCM SHA-256 before and after the shared arithmetic change at
-  both output rates.
+- The S3M regression passed all 128 native combinations from its ten ranked
+  inputs and 22 fixtures. All PCM digests and native timing results matched
+  the Phase 7D audit. The shared comparison tool now reports where OpenMPT
+  continued past the native endpoint in `weirdloop.s3m`.
 - The finetune and instrument fixtures show that E5x writes the explicit
   instrument's shared finetune, instrument-only rows can retrigger at the
   current pitch, and EDx can restart at the row boundary and at the delay
@@ -98,6 +124,26 @@ windows correlated above 0.994 on the chip stream using one alignment
 offset. Full-pass chip correlations were 0.792 at 44.1 kHz and 0.787 at
 48 kHz over 134.29 and 134.28 seconds. These still leave differences to
 investigate in the later passages.
+
+At 48 kHz, BeatGlow paired all 7,159 Geometric Shadows note starts with the
+editor by channel. Each pair used the same sample address and frequency
+register. The two extra editor starts occurred after the first pass. With
+the first note as the time origin, paired starts differed by a median of
+0.230 ms and up to 1.018 ms. Winter Dreams also matched all 4,406 note
+starts on sample address and frequency, with timing differences reaching
+1.256 ms.
+
+The editor issues GF1 note starts serially. In a controlled 16-channel
+sweep, consecutive starts were about 73 microseconds apart with the pinned
+emulated CPU. A diagnostic that delayed only BeatGlow note starts by the
+captured per-note differences improved the 48 kHz Geometric Shadows chip
+correlation from 0.519 to 0.855 and Winter Dreams from 0.638 to 0.922. The
+diagnostic used timing from each song's reference capture. Applying one
+measured delay per row reached 0.725 and 0.777, respectively. Applying the
+fixed 73-microsecond spacing from the sweep reached 0.596 and 0.721. The
+tests show sensitivity to both row timing and the spacing of writes within
+a row. The native Go profile uses its own timer and schedules simultaneous
+tracker events at the same frame.
 
 ## Demos
 
