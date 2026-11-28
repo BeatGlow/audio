@@ -161,9 +161,15 @@ func (v *pcmVoice[T]) ReadFrames(dst audio.Buffer[T]) (int, error) {
 			v.tickEnd = 0
 		}
 		block := v.timeline.blockSize(frames - written)
+		if remaining := v.trackerCutEnd - v.timeline.frame; remaining > 0 && remaining < int64(block) {
+			block = int(remaining)
+		}
 		v.render(dst, written, written+block)
 		written += block
 		v.timeline.frame += int64(block)
+		if v.trackerCutEnd != 0 && v.timeline.frame >= v.trackerCutEnd {
+			v.active = false
+		}
 	}
 	return frames, nil
 }
@@ -226,6 +232,9 @@ func (v *pcmVoice[T]) apply(control Control) {
 		v.active, v.trackerTailEnd = false, 0
 	case PCMTrackerCut:
 		v.trackerCut = true
+		if v.trackerCutEnd == 0 && v.trackerTickEnd > v.timeline.frame {
+			v.trackerCutEnd = v.trackerTickEnd
+		}
 	case trackerClipSwap:
 		if v.active {
 			v.pcmClip = c.clip
@@ -237,12 +246,8 @@ func (v *pcmVoice[T]) apply(control Control) {
 		v.tickEnd = c.end
 		if v.mixer == PCMImpulseTracker {
 			v.trackerTickEnd = c.end
-			if v.trackerCut {
-				if v.trackerCutEnd != 0 {
-					v.active = false
-				} else {
-					v.trackerCutEnd = c.end
-				}
+			if v.trackerCut && v.trackerCutEnd == 0 {
+				v.trackerCutEnd = c.end
 			}
 		}
 	}

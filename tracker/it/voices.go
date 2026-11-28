@@ -25,7 +25,12 @@ type envelopeState struct {
 	enabled               bool
 }
 
+type wavMixerSlot struct {
+	id     tracker.VoiceID
+	volume uint8
+}
 type voiceState struct {
+	wavSlot                                int
 	id                                     tracker.VoiceID
 	channel                                int
 	instrument                             *Instrument
@@ -66,7 +71,6 @@ func (r *Replay[T]) trigger(
 	}
 	if !replace {
 		r.lastCarry = previous
-		r.carryCut = false
 	}
 	if instrument != nil && !replace {
 		if err := r.checkDuplicates(ctx, index, instrument, sample, note); err != nil {
@@ -128,6 +132,9 @@ func (r *Replay[T]) trigger(
 		outputGain: trigger.Gain, outputPan: pan, outputFrequency: trigger.Pitch.Value * float64(ctx.RateHz()),
 		outputFilter: synth.PCMFilter{Cutoff: 127, Envelope: 255},
 	}
+	if r.options.ImpulseTrackerWAV {
+		voice.wavSlot = r.occupyMixerSlot(ctx, index, id)
+	}
 	if replace {
 		previous.id = 0
 	}
@@ -173,6 +180,11 @@ func (r *Replay[T]) retriggerVoice(ctx *tracker.TickContext, channel int) error 
 	if err := ctx.Emit(old, synth.VoiceEvent{Frame: ctx.Frame(), Control: synth.PCMTrackerCut{}}); err != nil {
 		return err
 	}
+	volumeSlot := voice.wavSlot
+	voice.wavSlot = r.occupyMixerSlot(ctx, channel, id)
+	if volumeSlot >= 0 && voice.wavSlot >= 0 {
+		r.wavSlots[voice.wavSlot].volume = r.wavSlots[volumeSlot].volume
+	}
 	voice.id = id
 	voice.outputFrequency, voice.outputPan, voice.outputSurround = frequency, 0, false
 	voice.outputFilter = synth.PCMFilter{Cutoff: 127, Envelope: 255}
@@ -180,6 +192,26 @@ func (r *Replay[T]) retriggerVoice(ctx *tracker.TickContext, channel int) error 
 		return ctx.Emit(id, synth.ReleaseAt(ctx.Frame()))
 	}
 	return nil
+}
+
+func (r *Replay[T]) occupyMixerSlot(ctx *tracker.TickContext, channel int, id tracker.VoiceID) int {
+	slot := channel
+	if r.module.Flags&4 != 0 {
+		slot = -1
+		for i := range r.wavSlots {
+			if !ctx.VoicePresent(r.wavSlots[i].id) {
+				slot = i
+				break
+			}
+		}
+	}
+	if slot >= 0 {
+		// The previous final volume survives allocation. A row macro can
+		// read it before the new voice's first mixer update.
+		r.wavSlots[slot].id = id
+	}
+	r.channels[channel].wavSlot = slot
+	return slot
 }
 
 func (r *Replay[T]) setVoiceInstrument(state *channelState, voice *voiceState, instrument *Instrument, note uint8, old *voiceState) {
@@ -280,10 +312,7 @@ func (r *Replay[T]) voiceAction(ctx *tracker.TickContext, voice *voiceState, act
 		event := synth.CutAt(ctx.Frame())
 		if r.options.ImpulseTrackerWAV {
 			event.Control = synth.PCMTrackerCut{}
-			if voice.id == r.lastCarry.id {
-				r.lastCarry = *voice
-				r.carryCut = true
-			}
+			r.cutVoices = append(r.cutVoices, *voice)
 		}
 		err := ctx.Emit(voice.id, event)
 		voice.id = 0
@@ -303,23 +332,30 @@ func (r *Replay[T]) voiceAction(ctx *tracker.TickContext, voice *voiceState, act
 	return nil
 }
 
-func (r *Replay[T]) advanceCutCarry(ctx *tracker.TickContext) error {
-	voice := &r.lastCarry
-	if !r.carryCut || voice.instrument == nil {
-		return nil
-	}
-	// The WAV driver retires cut channels after the instrument update.
-	// A later compatible portamento can still read that final envelope state.
-	instrument := voice.instrument
-	voice.envelopes[0].step(&instrument.VolumeEnvelope, voice.released)
-	voice.envelopes[1].step(&instrument.PanEnvelope, voice.released)
-	pitch, _ := voice.envelopes[2].step(&instrument.PitchEnvelope, voice.released)
-	if instrument.PitchEnvelope.Flags&128 == 0 && voice.frequency > 0 {
-		frequency := r.linearModulation(voice.frequency, math.Floor(pitch*32))
-		delta := (uint64(math.Round(frequency)) << 16) / uint64(ctx.RateHz())
-		return ctx.Emit(voice.id, synth.SetPitchAt(ctx.Frame(), synth.Pitch{
-			Kind: synth.PitchSampleStep, Value: float64(max(1, delta)) / 65536,
-		}))
+func (r *Replay[T]) advanceCutVoices(ctx *tracker.TickContext) error {
+	// A cut does not retire the native slot until after it updates its
+	// envelopes and mixer registers for the current tick.
+	for i := range r.cutVoices {
+		voice := &r.cutVoices[i]
+		volume := float64(64)
+		if instrument := voice.instrument; instrument != nil {
+			volume, _ = voice.envelopes[0].step(&instrument.VolumeEnvelope, voice.released)
+			voice.envelopes[1].step(&instrument.PanEnvelope, voice.released)
+			pitch, _ := voice.envelopes[2].step(&instrument.PitchEnvelope, voice.released)
+			if voice.id == r.lastCarry.id && instrument.PitchEnvelope.Flags&128 == 0 && voice.frequency > 0 {
+				frequency := r.linearModulation(voice.frequency, math.Floor(pitch*32))
+				delta := (uint64(math.Round(frequency)) << 16) / uint64(ctx.RateHz())
+				if err := ctx.Emit(voice.id, synth.SetPitchAt(ctx.Frame(), synth.Pitch{
+					Kind: synth.PitchSampleStep, Value: float64(max(1, delta)) / 65536,
+				})); err != nil {
+					return err
+				}
+			}
+		}
+		if voice.id == r.lastCarry.id {
+			r.lastCarry = *voice
+		}
+		r.updateWAVVolume(voice, &r.module.Samples[voice.sample-1], volume)
 	}
 	return nil
 }
@@ -414,7 +450,8 @@ func (r *Replay[T]) advanceVoice(ctx *tracker.TickContext, voice *voiceState, ga
 	}
 	sample := &r.module.Samples[voice.sample-1]
 	if r.options.ImpulseTrackerWAV {
-		gain = r.nativeVoiceGain(voice, sample, volume)
+		register := r.updateWAVVolume(voice, sample, volume)
+		gain = float64(register) * float64(min(r.module.MixVolume, 128)) / (32768 * 128)
 	}
 	if sample.VibratoDepth != 0 && sample.VibratoSpeed != 0 {
 		voice.vibratoDepth = min(int(sample.VibratoDepth)<<8, voice.vibratoDepth+int(sample.VibratoRate))
@@ -479,7 +516,7 @@ func (r *Replay[T]) advanceVoice(ctx *tracker.TickContext, voice *voiceState, ga
 	return nil
 }
 
-func (r *Replay[T]) nativeVoiceGain(voice *voiceState, sample *Sample, envelope float64) float64 {
+func (r *Replay[T]) updateWAVVolume(voice *voiceState, sample *Sample, envelope float64) int {
 	sampleVolume := 2 * int(sample.GlobalVolume)
 	volume := voice.nativeVolume * voice.nativeChannelVolume
 	if voice.instrument != nil {
@@ -493,5 +530,8 @@ func (r *Replay[T]) nativeVoiceGain(voice *voiceState, sample *Sample, envelope 
 		volume = volume * sampleVolume >> 4
 	}
 	volume = volume * r.globalVolume >> 7
-	return float64(volume) * float64(min(r.module.MixVolume, 128)) / (32768 * 128)
+	if voice.wavSlot >= 0 && r.wavSlots[voice.wavSlot].id == voice.id {
+		r.wavSlots[voice.wavSlot].volume = uint8(volume >> 8)
+	}
+	return volume
 }

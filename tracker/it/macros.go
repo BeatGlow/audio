@@ -72,17 +72,20 @@ func (r *Replay[T]) applyMacro(ctx *tracker.TickContext, channel int, parameter 
 				r.macroByte(state, state.voice.note)
 			case 'v':
 				sampleVolume := int(state.sampleVolume) * 2
-				if instrument := state.voice.instrument; instrument != nil {
-					sampleVolume = sampleVolume * int(instrument.GlobalVolume) >> 7
+				if state.voice.instrument != nil {
+					sampleVolume = sampleVolume * int(state.voice.instrumentVolume) >> 7
+					sampleVolume = int(math.Round(float64(sampleVolume) * state.voice.randomVolume))
 				}
 				volume := state.volume * r.globalVolume * state.channelVolume >> 4
 				r.macroByte(state, nonzeroMacroVolume(volume*sampleVolume>>15))
 			case 'u':
-				gain := state.voice.outputGain
-				if r.options.ImpulseTrackerWAV && r.module.MixVolume != 0 {
-					gain *= 128 / float64(r.module.MixVolume)
+				if r.options.ImpulseTrackerWAV {
+					if state.wavSlot >= 0 {
+						r.macroByte(state, nonzeroMacroVolume(int(r.wavSlots[state.wavSlot].volume)))
+					}
+					break
 				}
-				r.macroByte(state, nonzeroMacroVolume(int(gain*128)))
+				r.macroByte(state, nonzeroMacroVolume(int(state.voice.outputGain*128)))
 			case 'x':
 				pan := min(127, max(0, int(math.Round((state.pan+state.panMotion)*64+64))))
 				if state.surround {

@@ -303,6 +303,7 @@ type channelState struct {
 	retrig, arpeggio, tremor                                    uint8
 	tremorOn                                                    bool
 	vibrato, tremolo, panbrello                                 oscillator
+	wavSlot                                                     int
 	cutoff, resonance, macro                                    uint8
 	surround, hostSurround, explicitPan                         bool
 	voice                                                       voiceState
@@ -326,9 +327,10 @@ type Replay[T audio.Sample] struct {
 	pendingJump, pendingBreak  int
 	randomA, randomB           uint16
 	tails                      []voiceState
+	wavSlots                   [instrumentVoiceLimit]wavMixerSlot
 	wavClips                   []*synth.PCMInstrument[T, float64]
 	lastCarry                  voiceState
-	carryCut                   bool
+	cutVoices                  []voiceState
 	options                    ReplayOptions
 	wavFraction                uint32
 	macroStep, macroType       uint8
@@ -422,11 +424,12 @@ func NewReplayWithOptions[T audio.Sample](m *Module, options ReplayOptions) (*Re
 // Reset restores the header's channel state before a pass through the song.
 func (r *Replay[T]) Reset() error {
 	clear(r.channels[:])
+	clear(r.wavSlots[:])
 	clear(r.visited)
 	r.stoppedAtRestart = false
 	r.tails = r.tails[:0]
 	r.lastCarry = voiceState{}
-	r.carryCut = false
+	r.cutVoices = r.cutVoices[:0]
 	r.speed, r.tempo, r.globalVolume = int(r.module.Speed), int(r.module.BPM), int(r.module.GlobalVolume)
 	r.row = rowState{loop: -1}
 	r.pendingJump, r.pendingBreak = -1, -1
@@ -435,6 +438,7 @@ func (r *Replay[T]) Reset() error {
 	for i := range r.channels {
 		state := &r.channels[i]
 		state.channelVolume, state.cutoff = 64, 127
+		state.wavSlot = -1
 		if i < headerChannels {
 			state.channelVolume = int(min(r.module.ChannelVolume[i], 64))
 			if pan := r.module.ChannelPan[i]; r.module.Flags&1 != 0 && pan <= 64 {
@@ -520,7 +524,7 @@ func (r *Replay[T]) StepTick(ctx *tracker.TickContext) error {
 			return fmt.Errorf("IT pattern %d row %d channel %d: %w", pattern, pos.Row, ch, err)
 		}
 	}
-	if err := r.advanceCutCarry(ctx); err != nil {
+	if err := r.advanceCutVoices(ctx); err != nil {
 		return err
 	}
 	for ch, cell := range r.module.Patterns[pattern][pos.Row] {
@@ -545,7 +549,7 @@ func (r *Replay[T]) StepTick(ctx *tracker.TickContext) error {
 			return err
 		}
 	}
-	r.carryCut = false
+	r.cutVoices = r.cutVoices[:0]
 	if r.options.ImpulseTrackerWAV {
 		rate := ctx.RateHz()
 		numerator := 2*rate + rate/2
