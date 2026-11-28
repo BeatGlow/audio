@@ -41,6 +41,8 @@ type channelState struct {
 	native                         renaissancePitch
 	sample                         uint8
 	pendingSample                  uint8
+	note, volumeMemory             uint8
+	lastArpeggioPeriod             int
 	volume                         int
 	pan                            uint8
 	softwarePan                    uint16

@@ -74,13 +74,23 @@ With these changes `instrument-memory` drops from 0.144909 RMS to 0.000011
 at both rates, and `porta-command-memory` drops from 0.123430 to about
 0.001214. Both now have zero flagged OpenMPT windows.
 
-These focused fixtures still have OpenMPT PCM windows outside the reporting
-threshold. Both agree on the row trace and first-pass frame count.
+OpenMPT shares the previous nonzero effect parameter with 500, 600 and
+A00. In Modulation Memory, 600 recalls the preceding 480 and increases the
+volume on later ticks. In Frere Jacques, a pitch slide immediately after
+037 starts at the last arpeggiated pitch. Using those rules clears the
+remaining flagged windows in both fixtures.
 
-| Fixture | RMS at 44.1 / 48 kHz | Flagged windows at each rate |
+| Fixture | RMS before at 44.1 / 48 kHz | RMS after at 44.1 / 48 kHz |
 | --- | ---: | ---: |
-| `frere-jacques.mtm` | 0.08156 / 0.08153 | 28 |
-| `modulation-memory.mtm` | 0.05540 / 0.05540 | 26 |
+| `frere-jacques.mtm` | 0.08156 / 0.08153 | 0.00134 / 0.00134 |
+| `modulation-memory.mtm` | 0.05540 / 0.05540 | 0.00526 / 0.00526 |
+
+All 62 OpenMPT first-pass comparisons match the frame count and row trace
+with zero flagged PCM windows. The verifier checks each quarter-second
+window against RMS 0.025, peak error 0.30, and correlation 0.94 where the
+reference RMS is at least 0.01. These are the existing tracker bounds.
+The native profile retains identical PCM digests for the 60 ranked and
+fixture renders across the software effect changes.
 
 The native comparison uses the direct Staging GF1 stream, with the
 19,293.75 Hz chip clock and the unused frequency bit masked. The verifier

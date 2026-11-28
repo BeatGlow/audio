@@ -643,3 +643,60 @@ func TestOpenMPTKeepsThePlayingSampleUntilANoteSwitchesIt(t *testing.T) {
 		}
 	}
 }
+
+func TestOpenMPTCarriesEffectMemoryIntoTheNextRow(t *testing.T) {
+	var level, tone [1024]float64
+	for i := range level {
+		level[i] = 0.5
+		tone[i] = math.Round(96*math.Sin(float64(i)*2*math.Pi/64)) / 128
+	}
+	song := &mtm.Module{
+		Channels: 2, Rows: 64, Orders: []uint8{0}, Patterns: []mtm.Pattern{{1, 2}},
+		Pan: [32]uint8{0, 15}, Tracks: []mtm.Track{
+			{{Note: 24, Sample: 1}, {Effect: 4, Param: 0x80}, {Effect: 6}, {Effect: 10, Param: 2}, {Effect: 5}},
+			{{Note: 24, Sample: 2, Param: 0x37}, {Effect: 1, Param: 3}, {Effect: 2, Param: 3}},
+		},
+		Samples: []mtm.Sample{
+			{Bits: 8, Volume: 32, LoopEnd: 1025, PCM: audio.Buffer[float64]{level[:]}},
+			{Bits: 8, Volume: 60, FineTune: -3, LoopEnd: 1025, PCM: audio.Buffer[float64]{tone[:]}},
+		},
+	}
+	// Pinned OpenMPT stereo PCM. The level increases on 600 after 480 and
+	// falls on 500 after A02. The tone slides from the last arpeggiated pitch.
+	ticks := [7]int{1, 6, 11, 15, 17, 23, 29}
+	for _, reference := range []struct {
+		rate int
+		pcm  [7][2]int16
+	}{
+		{44100, [7][2]int16{{3185, 6571}, {3150, 5480}, {2754, -6776}, {4830, -8206}, {5994, 1483}, {5113, 2294}, {4207, 3076}}},
+		{48000, [7][2]int16{{2863, -3406}, {2754, -6790}, {2864, -3367}, {5061, 566}, {6213, 8297}, {5310, 8033}, {4372, 7684}}},
+	} {
+		replay, config, err := mtm.NewReplay[float32](song, mtm.OpenMPT)
+		if err != nil {
+			t.Fatal(err)
+		}
+		player, err := tracker.NewReplayPlayer(audio.PCMFormat{
+			RateHz: reference.rate, Layout: audio.ChannelLayout{audio.FrontLeft, audio.FrontRight},
+			Encoding: audio.PCMEncoding{Kind: audio.FloatPCM, Bits: 32},
+		}, replay, config)
+		if err != nil {
+			t.Fatal(err)
+		}
+		pcm := audio.Buffer[float32]{make([]float32, reference.rate), make([]float32, reference.rate)}
+		if n, err := player.ReadFrames(pcm); n != reference.rate || err != nil {
+			t.Fatalf("%d Hz ReadFrames returned %d, %v", reference.rate, n, err)
+		}
+		for i, tick := range ticks {
+			frame := tick*reference.rate/50 + 750
+			for ch, want := range reference.pcm[i] {
+				tolerance := 40
+				if tick == 15 && ch == 0 {
+					tolerance = 192 // OpenMPT smooths the intermediate volume step.
+				}
+				if got := float64(pcm[ch][frame]) * 32768; math.Abs(got-float64(want)) > float64(tolerance) {
+					t.Errorf("%d Hz tick %d channel %d = %.1f, want %d within %d S16 units", reference.rate, tick, ch, got, want, tolerance)
+				}
+			}
+		}
+	}
+}

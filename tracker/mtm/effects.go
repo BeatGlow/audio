@@ -25,6 +25,14 @@ func (r *Replay[T]) playRow(ctx *tracker.TickContext, ch tracker.ChannelID, stat
 		state.nativeTremoloActive = cell.Effect == 7
 	} else {
 		r.selectOpenMPTSample(state, cell, hasInstrument, portamento && hadPeriod)
+		if state.lastArpeggioPeriod != 0 && (cell.Effect == 1 || cell.Effect == 2) {
+			state.period = state.lastArpeggioPeriod
+		}
+		state.lastArpeggioPeriod = 0
+		state.rememberOpenMPTVolumeSlide(cell)
+		if cell.Effect == 5 || cell.Effect == 6 || cell.Effect == 10 {
+			state.advanceOpenMPTVolumeSlide(true)
+		}
 	}
 
 	offset := int64(0)
@@ -119,6 +127,9 @@ func (r *Replay[T]) playRow(ctx *tracker.TickContext, ch tracker.ChannelID, stat
 			state.target = notePeriod(cell.Note, state.finetune)
 		} else {
 			r.setNote(state, cell.Note)
+			if r.gus == nil && cell.Effect == 0 && cell.Param != 0 {
+				state.lastArpeggioPeriod = state.period
+			}
 			if extended {
 				r.fineSlide(state, sub, cell.Param)
 			}
@@ -151,7 +162,9 @@ func (r *Replay[T]) playRow(ctx *tracker.TickContext, ch tracker.ChannelID, stat
 		}
 	}
 	period := state.period
-	if cell.Effect == 4 || cell.Effect == 6 {
+	if cell.Effect == 0 && cell.Param != 0 && state.note != 0 {
+		period = state.openMPTArpeggioPeriod(cell.Param, 0)
+	} else if cell.Effect == 4 || cell.Effect == 6 {
 		period = state.openMPTVibrato(false)
 	}
 	return r.applyVoice(ctx, ch, state, period, state.volume)
@@ -215,6 +228,7 @@ func (r *Replay[T]) setNote(s *channelState, note uint8) {
 		s.native.start(note, r.finetuneForSample(s.sample))
 		return
 	}
+	s.note = note
 	s.period = notePeriod(note, s.finetune)
 	s.target = 0
 	s.vibratoPhase, s.tremoloPhase = 0, 0
@@ -332,7 +346,11 @@ func (r *Replay[T]) advanceEffects(ctx *tracker.TickContext, ch tracker.ChannelI
 		}
 		fallthrough
 	case 6, 10:
-		state.volume = module.SlideVolume(state.volume, cell.Param)
+		if r.gus != nil {
+			state.volume = module.SlideVolume(state.volume, cell.Param)
+		} else {
+			state.advanceOpenMPTVolumeSlide(false)
+		}
 		volume = state.volume
 	case 7:
 		if r.gus != nil {
@@ -361,13 +379,8 @@ func (r *Replay[T]) advanceEffects(ctx *tracker.TickContext, ch tracker.ChannelI
 	period := state.period
 	switch cell.Effect {
 	case 0:
-		if cell.Param != 0 {
-			switch tick % 3 {
-			case 1:
-				period = int(float64(period)*arpeggio[cell.Param>>4] + 0.5)
-			case 2:
-				period = int(float64(period)*arpeggio[cell.Param&15] + 0.5)
-			}
+		if cell.Param != 0 && state.note != 0 {
+			period = state.openMPTArpeggioPeriod(cell.Param, tick)
 		}
 	case 4, 6:
 		period = state.openMPTVibrato(true)
@@ -375,11 +388,56 @@ func (r *Replay[T]) advanceEffects(ctx *tracker.TickContext, ch tracker.ChannelI
 	return r.applyVoice(ctx, ch, state, period, volume)
 }
 
-var arpeggio = [...]float64{
-	1, .9438743126816935, .8908987181403393, .8408964152537145,
-	.7937005259840998, .7491535384383408, .7071067811865476, .6674199270850172,
-	.6299605249474366, .5946035575013605, .5612310241546865, .5297315471796477,
-	.5, .4719371563408468, .4454493590701696, .4204482076268573,
+func (s *channelState) openMPTArpeggioPeriod(param uint8, tick int) int {
+	note := s.note
+	switch tick % 3 {
+	case 1:
+		note += param >> 4
+	case 2:
+		note += param & 15
+	}
+	s.lastArpeggioPeriod = notePeriod(note, s.finetune)
+	return s.lastArpeggioPeriod
+}
+
+func (s *channelState) rememberOpenMPTVolumeSlide(cell Cell) {
+	param := cell.Param
+	switch cell.Effect {
+	case 8:
+		return // The MTM loader ignores 8xx.
+	case 10:
+		if param>>4 != 0 {
+			param &= 0xf0
+		}
+	case 14:
+		switch param >> 4 {
+		case 0, 3, 4, 6, 7, 15:
+			return // Reserved MTM commands have no effect memory.
+		}
+	}
+	module.Remember(&s.volumeMemory, param)
+}
+
+func (s *channelState) advanceOpenMPTVolumeSlide(firstTick bool) {
+	up, down := int(s.volumeMemory>>4), int(s.volumeMemory&15)
+	switch {
+	case down == 15 && up != 0:
+		if firstTick {
+			s.volume = min(s.volume+up, 64)
+		}
+	case up == 15 && down != 0:
+		if firstTick {
+			s.volume = max(s.volume-down, 0)
+		}
+	case down != 0:
+		if !firstTick || down == 15 {
+			s.volume = max(s.volume-down, 0)
+		}
+	default:
+		if !firstTick || up == 15 {
+			s.volume = min(s.volume+up, 64)
+		}
+	}
 }
 
 func (r *Replay[T]) applyVoice(ctx *tracker.TickContext, ch tracker.ChannelID, state *channelState, period, volume int) error {
