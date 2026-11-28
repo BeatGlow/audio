@@ -136,6 +136,103 @@ func TestDeferredNativeCommandReportsItsLocation(t *testing.T) {
 	}
 }
 
+func TestS3MFineVolumeSlideMemory(t *testing.T) {
+	m, err := s3m.Parse(fixtureData(t, "s3m"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.Patterns[0] = s3m.Pattern{}
+	m.Patterns[0][0][0] = s3m.Cell{HasNote: true, Note: 0x40, Instrument: 1}
+	m.Patterns[0][1][0] = s3m.Cell{HasEffect: true, Command: 4, Param: 0xfa}
+	m.Patterns[0][2][0] = s3m.Cell{HasEffect: true, Command: 4}
+
+	const rate = 48000
+	const tick = 960
+	const row = 6 * tick
+	m.Speed, m.BPM = 6, 125
+	m.Samples[0].Volume = 40
+	m.Samples[0].PCM = audio.Buffer[float64]{{0.5, 0.5}, {0.5, 0.5}}
+	m.Samples[0].LoopStart, m.Samples[0].LoopEnd = 0, 2
+	replay, config, err := s3m.NewReplay[float32](m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	player, err := tracker.NewReplayPlayer(stereoFloat(rate), replay, config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	buf := audio.Buffer[float32]{make([]float32, 3*row), make([]float32, 3*row)}
+	if n, err := player.ReadFrames(buf); err != nil || n != 3*row {
+		t.Fatalf("ReadFrames = %d, %v", n, err)
+	}
+	initial := buf[0][tick/2]
+	if initial <= 0 {
+		t.Fatal("sample did not play")
+	}
+	for _, probe := range []struct {
+		frame int
+		gain  float32
+	}{
+		{row + tick/2, .75},
+		{2*row - tick/2, .75},
+		{2*row + tick/2, .5},
+		{3*row - tick/2, .5},
+	} {
+		got := buf[0][probe.frame] / initial
+		if got < probe.gain-.001 || got > probe.gain+.001 {
+			t.Errorf("frame %d gain = %g, want %g", probe.frame, got, probe.gain)
+		}
+	}
+}
+
+func TestS3MHardwareTickBoundaries(t *testing.T) {
+	m, err := s3m.Parse(fixtureData(t, "s3m"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.Patterns[0] = s3m.Pattern{}
+	m.MasterVolume |= 128
+	m.Speed, m.BPM = 3, 130
+	// First three tick boundaries from st3play at 48 kHz, stereo mode.
+	for _, tc := range []struct {
+		name   string
+		clock  s3m.Clock
+		frames []int
+	}{
+		{"Sound Blaster Pro", s3m.SoundBlasterClock, []int{922, 1845, 2768}},
+		{"Gravis Ultrasound", s3m.GravisClock, []int{923, 1846, 2769}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			replay, config, err := s3m.NewReplayWithClock[float32](m, tc.clock)
+			if err != nil {
+				t.Fatal(err)
+			}
+			player, err := tracker.NewReplayPlayer(stereoFloat(48000), replay, config)
+			if err != nil {
+				t.Fatal(err)
+			}
+			frame := 0
+			for i, boundary := range tc.frames {
+				for _, end := range []int{boundary - 1, boundary} {
+					buf := audio.Buffer[float32]{make([]float32, end-frame), make([]float32, end-frame)}
+					if n, err := player.ReadFrames(buf); err != nil || n != end-frame {
+						t.Fatalf("read to frame %d: %d, %v", end, n, err)
+					}
+					frame = end
+					tick := i
+					if end == boundary {
+						tick++
+					}
+					want := tracker.Position{Row: tick / 3, Tick: tick % 3}
+					if got := player.Position(); got != want {
+						t.Errorf("after %d frames, position = %+v, want %+v", frame, got, want)
+					}
+				}
+			}
+		})
+	}
+}
+
 func stereoFloat(rate int) audio.PCMFormat {
 	return audio.PCMFormat{
 		RateHz: rate, Layout: audio.ChannelLayout{audio.FrontLeft, audio.FrontRight},
