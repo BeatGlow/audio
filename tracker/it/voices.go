@@ -64,7 +64,7 @@ func (r *Replay[T]) trigger(
 			return err
 		}
 		old.sample, old.vibratoDepth = sample, 0
-		r.setVoiceInstrument(state, old, instrument, note, &r.lastCarry)
+		r.setVoiceInstrument(state, old, instrument, note, &r.lastCarry, true)
 		return nil
 	}
 	previous := *old
@@ -148,7 +148,7 @@ func (r *Replay[T]) trigger(
 	if replace {
 		previous.id = 0
 	}
-	r.setVoiceInstrument(state, &voice, instrument, note, &previous)
+	r.setVoiceInstrument(state, &voice, instrument, note, &previous, false)
 	if instrument != nil && !state.explicitPan && r.module.Flags&1 != 0 {
 		pan = state.pan * float64(r.module.Separation) / 128
 	}
@@ -224,7 +224,7 @@ func (r *Replay[T]) occupyMixerSlot(ctx *tracker.TickContext, channel int, id tr
 	return slot
 }
 
-func (r *Replay[T]) setVoiceInstrument(state *channelState, voice *voiceState, instrument *Instrument, note uint8, old *voiceState) {
+func (r *Replay[T]) setVoiceInstrument(state *channelState, voice *voiceState, instrument *Instrument, note uint8, old *voiceState, deferVariation bool) {
 	voice.instrument, voice.note, voice.fade = instrument, note, 1024
 	voice.fading, voice.released = false, false
 	voice.envelopes = [3]envelopeState{}
@@ -238,21 +238,13 @@ func (r *Replay[T]) setVoiceInstrument(state *channelState, voice *voiceState, i
 		if instrument.FilterResonance&128 != 0 {
 			state.resonance = instrument.FilterResonance & 127
 		}
-		volumeRand, panRand := int(int8(r.random())), int(int8(r.random()))
-		if instrument.RandomVolume != 0 {
-			sampleVolume := int(r.module.Samples[voice.sample-1].GlobalVolume) * int(instrument.GlobalVolume) / 64
-			if sampleVolume > 0 {
-				delta := (int(instrument.RandomVolume)*volumeRand)>>6 + 1
-				scaled := min(128, max(0, sampleVolume+delta*sampleVolume/199))
-				voice.randomVolume = float64(scaled) / float64(sampleVolume)
-			}
-		}
-		if !state.surround {
+		if !state.surround && !state.explicitPan {
 			pitchPan := (int(note) - int(instrument.PitchPanCenter)) * int(instrument.PitchPanSeparation) >> 3
-			randomPan := int(instrument.RandomPan) * panRand >> 7
-			if !state.explicitPan {
-				state.pan = min(1, max(-1, state.pan+float64(pitchPan+randomPan)/32))
-			}
+			state.pan = min(1, max(-1, state.pan+float64(pitchPan)/32))
+		}
+		state.pendingVariation = deferVariation
+		if !deferVariation {
+			r.applyInstrumentVariation(state, voice)
 		}
 		for i, env := range []*Envelope{&instrument.VolumeEnvelope, &instrument.PanEnvelope, &instrument.PitchEnvelope} {
 			if env.Flags&8 != 0 && old != nil && old.id != 0 && old.envelopes[i].point < len(env.Points) {
@@ -260,6 +252,27 @@ func (r *Replay[T]) setVoiceInstrument(state *channelState, voice *voiceState, i
 			}
 			voice.envelopes[i].enabled = env.Flags&1 != 0
 		}
+	}
+}
+
+func (r *Replay[T]) applyInstrumentVariation(state *channelState, voice *voiceState) {
+	state.pendingVariation = false
+	instrument := voice.instrument
+	if instrument == nil {
+		return
+	}
+	volumeRand, panRand := int(int8(r.random())), int(int8(r.random()))
+	if instrument.RandomVolume != 0 {
+		sampleVolume := int(r.module.Samples[voice.sample-1].GlobalVolume) * int(instrument.GlobalVolume) / 64
+		if sampleVolume > 0 {
+			delta := (int(instrument.RandomVolume)*volumeRand)>>6 + 1
+			scaled := min(128, max(0, sampleVolume+delta*sampleVolume/199))
+			voice.randomVolume = float64(scaled) / float64(sampleVolume)
+		}
+	}
+	if !state.surround && !state.explicitPan {
+		randomPan := int(instrument.RandomPan) * panRand >> 7
+		state.pan = min(1, max(-1, state.pan+float64(randomPan)/32))
 	}
 }
 

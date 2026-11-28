@@ -294,6 +294,7 @@ type channelState struct {
 	volume, channelVolume                                       int
 	pan, hostPan, panMotion                                     float64
 	period, target                                              float64
+	pendingVariation                                            bool
 	hasPitch, hasTarget                                         bool
 	activeRate                                                  int64
 	effectPorta                                                 uint8
@@ -620,6 +621,15 @@ func (r *Replay[T]) playCell(ctx *tracker.TickContext, index int, cell Cell) err
 		state.note = cell.Note
 	}
 	voiceActive := state.voice.id != 0 && ctx.VoicePresent(state.voice.id)
+	// Native portamento initializes the instrument but leaves its random
+	// volume and pan pending until the normal row initializer runs.
+	if state.pendingVariation && (!tonePorta || !voiceActive) {
+		defer func() {
+			if state.pendingVariation {
+				r.applyInstrumentVariation(state, &state.voice)
+			}
+		}()
+	}
 	if instrumentChange {
 		state.selected = cell.Instrument
 	}
@@ -696,7 +706,7 @@ func (r *Replay[T]) playCell(ctx *tracker.TickContext, index int, cell Cell) err
 		if canReset && resetPorta {
 			instrument := &r.module.Instruments[state.selected-1]
 			state.playingInstrument = state.selected
-			r.setVoiceInstrument(state, &state.voice, instrument, state.note, &r.lastCarry)
+			r.setVoiceInstrument(state, &state.voice, instrument, state.note, &r.lastCarry, true)
 		}
 		switch state.note {
 		case 254:
@@ -717,7 +727,7 @@ func (r *Replay[T]) playCell(ctx *tracker.TickContext, index int, cell Cell) err
 				}
 				// The old sample and its gain remain in the voice.
 				volume := state.voice.instrumentVolume
-				r.setVoiceInstrument(state, &state.voice, instrument, state.note, &r.lastCarry)
+				r.setVoiceInstrument(state, &state.voice, instrument, state.note, &r.lastCarry, false)
 				state.voice.instrumentVolume = volume
 				if r.options.ImpulseTrackerWAV {
 					state.voice.outputFilter = synth.PCMFilter{Cutoff: 127, Envelope: 255}
@@ -746,6 +756,10 @@ func (r *Replay[T]) playCell(ctx *tracker.TickContext, index int, cell Cell) err
 		}
 		if instrumentChange && sample != nil && sample.PCM.Samples() != 0 {
 			playingSample := state.sample
+			if instrument != nil && !state.explicitPan &&
+				(sampleNumber != playingSample || r.module.Flags&32 != 0 || state.voice.instrument != instrument) {
+				state.resetNotePan(instrument, sample)
+			}
 			if sampleNumber != playingSample {
 				state.activeRate, state.sample = sample.C5Speed, sampleNumber
 				state.sampleVolume = sample.GlobalVolume
@@ -760,7 +774,7 @@ func (r *Replay[T]) playCell(ctx *tracker.TickContext, index int, cell Cell) err
 				}
 			} else if instrument != nil && (r.module.Flags&32 != 0 || state.voice.instrument != instrument) {
 				state.playingInstrument = state.selected
-				r.setVoiceInstrument(state, &state.voice, instrument, state.note, &r.lastCarry)
+				r.setVoiceInstrument(state, &state.voice, instrument, state.note, &r.lastCarry, true)
 			}
 		}
 		state.target = r.notePeriod(mappedNote, state.activeRate)

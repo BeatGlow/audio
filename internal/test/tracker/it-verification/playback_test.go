@@ -409,6 +409,37 @@ func TestITOldEffectsNoteOffAppliesPanWithoutReplacingSampleGain(t *testing.T) {
 	}
 }
 
+func TestITPortamentoDefersInstrumentRandomization(t *testing.T) {
+	song := constantInstrumentSong(4)
+	newInstrument := song.Instruments[0]
+	newInstrument.RandomPan = 48
+	song.Instruments = append(song.Instruments, newInstrument)
+	song.ChannelVolume[0] = 0
+	song.ChannelPan[1], song.ChannelVolume[1] = 32, 64
+	song.Patterns[0][0][0] = it.Cell{Mask: 3, Note: 60, Instrument: 1}
+	song.Patterns[0][1][0] = it.Cell{Mask: 11, Note: 61, Instrument: 2, Command: 7, Param: 4}
+	song.Patterns[0][2][1] = it.Cell{Mask: 3, Note: 60, Instrument: 2}
+	song.Patterns[0][3][0] = it.Cell{Mask: 4, Volume: 0}
+	song.Patterns[0][3][1] = it.Cell{Mask: 3, Note: 60, Instrument: 2}
+	options := it.ReplayOptions{ImpulseTrackerWAV: true}
+	changed, err := render(song, 48000, 48000, 113, true, options)
+	if err != nil || changed.terminal != "EOF" {
+		t.Fatalf("portamento replay ended with %s, %v", changed.terminal, err)
+	}
+	song.Patterns[0][1][0] = it.Cell{}
+	control, err := render(song, 48000, 48000, 113, true, options)
+	if err != nil || control.terminal != "EOF" {
+		t.Fatalf("control replay ended with %s, %v", control.terminal, err)
+	}
+	const thirdRow, fourthRow = 2 * 4 * 960 * 2, 3 * 4 * 960 * 2
+	if !slices.Equal(changed.samples[thirdRow:fourthRow], control.samples[thirdRow:fourthRow]) {
+		t.Error("portamento consumed the random pan of the next note on another channel")
+	}
+	if slices.Equal(changed.samples[fourthRow:], control.samples[fourthRow:]) {
+		t.Error("the next ordinary cell did not apply the pending instrument variation")
+	}
+}
+
 func TestITWAVDriverInstrumentPortamentoKeepsTheMixRamp(t *testing.T) {
 	song := constantInstrumentSong(2)
 	song.Samples = append(song.Samples, song.Samples[0])
