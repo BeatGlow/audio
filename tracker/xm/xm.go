@@ -14,7 +14,7 @@ import (
 )
 
 // Profile is the name of the supported playback profile.
-const Profile = "XM 1.04 PCM with keymaps and volume envelopes"
+const Profile = "FastTracker 2 XM 1.04 PCM"
 
 const sampleRate = 8363
 
@@ -338,7 +338,8 @@ type channelState struct {
 	autoAmplitude, autoSweep                             int
 	playingInstrument                                    *Instrument
 	panEnvelope, volumeEnv                               nativeEnvelope
-	mixedPan, fade                                       int
+	mixedPan, fade, fadeoutSpeed                         int
+	panDirty                                             bool
 	released                                             bool
 	retriggerCounter, retriggerInterval, retriggerVolume uint8
 	globalVolumeSlide                                    uint8
@@ -450,7 +451,7 @@ func (r *Replay[T]) StepTick(ctx *tracker.TickContext) error {
 	for ch, cell := range r.module.Patterns[pattern][pos.Row] {
 		var err error
 		if newRow {
-			err = r.playCell(ctx, ch, cell)
+			err = r.playCell(ctx, ch, cell, readRowNote)
 		} else {
 			err = r.slide(ctx, ch, cell)
 		}
@@ -472,12 +473,23 @@ func (r *Replay[T]) StepTick(ctx *tracker.TickContext) error {
 	return nil
 }
 
-func (r *Replay[T]) playCell(ctx *tracker.TickContext, index int, cell Cell) error {
+type noteAction uint8
+
+const (
+	readRowNote noteAction = iota
+	retriggerNote
+	retriggerInstrument
+)
+
+func (r *Replay[T]) playCell(ctx *tracker.TickContext, index int, cell Cell, action noteAction) error {
 	state := &r.channels[index]
 	ch := tracker.ChannelID(index)
-	previousEffect, previousArpeggio := state.previousEffect, state.previousArpeggio
-	state.previousEffect, state.previousArpeggio = cell.Effect, cell.Effect == 0 && cell.Param != 0
-	restorePeriod := previousArpeggio || (previousEffect == 4 || previousEffect == 6) && cell.Effect != 4 && cell.Effect != 6
+	restorePeriod := false
+	if action == readRowNote {
+		previousEffect, previousArpeggio := state.previousEffect, state.previousArpeggio
+		state.previousEffect, state.previousArpeggio = cell.Effect, cell.Effect == 0 && cell.Param != 0
+		restorePeriod = previousArpeggio || (previousEffect == 4 || previousEffect == 6) && cell.Effect != 4 && cell.Effect != 6
+	}
 	if cell.Effect == 0x0e && cell.Param > 0xd0 && cell.Param <= 0xdf {
 		if cell.Instrument != 0 {
 			state.instrument = cell.Instrument
@@ -492,11 +504,6 @@ func (r *Replay[T]) playCell(ctx *tracker.TickContext, index int, cell Cell) err
 	}
 	keyOff := cell.Note == 97 || cell.Effect == 0x14 && cell.Param == 0
 	if cell.Instrument != 0 {
-		if !keyOff {
-			state.vibrato.reset()
-			state.tremolo.reset()
-			state.tremorRemaining, state.tremorOn = 0, false
-		}
 		state.instrument = cell.Instrument
 	}
 	if keyOff {
@@ -527,9 +534,15 @@ func (r *Replay[T]) playCell(ctx *tracker.TickContext, index int, cell Cell) err
 		}
 	}
 	if cell.Instrument != 0 {
-		state.pan = state.samplePan
+		state.setPan(state.samplePan)
 		state.setVolume(state.sampleVolume)
-		if (!noteOn || tonePorta) && !keyOff {
+	}
+	resetInstrument := action == retriggerInstrument || cell.Instrument != 0 && !keyOff
+	if resetInstrument {
+		state.vibrato.reset()
+		state.tremolo.reset()
+		state.tremorRemaining, state.tremorOn = 0, false
+		if !noteOn || tonePorta {
 			state.resetInstrumentEnvelopes()
 		}
 	}
@@ -546,7 +559,13 @@ func (r *Replay[T]) playCell(ctx *tracker.TickContext, index int, cell Cell) err
 			module.Remember(&state.vibrato.speed, (cell.Volume&15)*4)
 		case cell.Volume>>4 == 0xb:
 		case cell.Volume>>4 == 0xc:
-			state.pan = int(cell.Volume&15) * 16
+			pan := int(cell.Volume&15) * 16
+			if action == retriggerInstrument {
+				// EDx writes the pan register without requesting a mixer update.
+				state.pan = pan
+			} else {
+				state.setPan(pan)
+			}
 		case cell.Volume>>4 == 0xd, cell.Volume>>4 == 0xe:
 		case cell.Volume>>4 == 0xf:
 			module.Remember(&state.porta, (cell.Volume&15)<<4)
@@ -572,7 +591,7 @@ func (r *Replay[T]) playCell(ctx *tracker.TickContext, index int, cell Cell) err
 	case 7:
 		// 7xy updates tremolo memory on its first sliding tick.
 	case 8:
-		state.pan = int(cell.Param)
+		state.setPan(int(cell.Param))
 	case 9:
 		if noteOn && !tonePorta && sample != nil && sample.PCM.Samples() > 0 {
 			module.Remember(&state.offset, cell.Param)
@@ -702,8 +721,8 @@ func (r *Replay[T]) playCell(ctx *tracker.TickContext, index int, cell Cell) err
 			state.outputPeriod, state.playbackPeriod = state.period, state.period
 			return module.Emit(ctx, ch, synth.CutAt(ctx.Frame()))
 		}
-		state.playingInstrument = &r.module.Instruments[state.instrument-1]
-		if cell.Instrument != 0 {
+		state.setPlayingInstrument(&r.module.Instruments[state.instrument-1])
+		if resetInstrument {
 			state.resetInstrumentEnvelopes()
 		}
 		state.relative, state.fineTune, state.sample = sample.RelativeNote, sample.FineTune, slot
@@ -726,7 +745,11 @@ func (r *Replay[T]) playCell(ctx *tracker.TickContext, index int, cell Cell) err
 		if offset >= sampleEnd {
 			return module.Emit(ctx, ch, synth.CutAt(ctx.Frame()))
 		}
-		state.gain = r.trackGain(state, state.volumeEnv.level)
+		volume := fullEnvelope
+		if state.volumeEnv.curve != nil {
+			volume = state.volumeEnv.level
+		}
+		state.gain = r.trackGain(state, volume)
 		state.mixedPan = state.pan
 		if err := module.TriggerAtOffset(ctx, ch, instrumentID(state.instrument, slot), r.sourceRate(state.outputPeriod, ctx.RateHz()), float64(state.gain)/maxVoiceGain, normalizedPan(state.pan), offset); err != nil {
 			return err
@@ -769,6 +792,10 @@ func (state *channelState) keyOff() {
 	}
 }
 
+func (s *channelState) setPan(pan int) {
+	s.pan, s.panDirty = pan, true
+}
+
 func (s *channelState) setVolume(volume int) {
 	s.volume, s.playbackVolume = volume, volume
 }
@@ -783,19 +810,28 @@ func (r *Replay[T]) slide(ctx *tracker.TickContext, index int, cell Cell) error 
 	case 0xd:
 		// FastTracker 2's D0 volume-column command jumps to hard left.
 		if step := int(cell.Volume & 15); step != 0 {
-			state.pan = max(0, state.pan-step)
+			state.setPan(max(0, state.pan-step))
 		} else {
-			state.pan = 0
+			state.setPan(0)
 		}
 	case 0xe:
-		state.pan = min(255, state.pan+int(cell.Volume&15))
+		state.setPan(min(255, state.pan+int(cell.Volume&15)))
 	}
+	columnPeriod := state.outputPeriod
+	if cell.Volume>>4 == 0xb {
+		module.Remember(&state.vibrato.depth, cell.Volume&15)
+		columnPeriod = state.period + state.vibrato.advance(5, state.vibrato.position)
+	}
+	if cell.Volume>>4 == 0xf {
+		columnPeriod = r.tonePortamento(state, columnPeriod)
+	}
+	state.outputPeriod = int(uint16(columnPeriod))
 	if cell.Effect == 0x19 {
 		module.Remember(&state.panSlide, cell.Param)
 		if right := int(state.panSlide >> 4); right != 0 {
-			state.pan = min(255, state.pan+right)
+			state.setPan(min(255, state.pan+right))
 		} else {
-			state.pan = max(0, state.pan-int(state.panSlide&15))
+			state.setPan(max(0, state.pan-int(state.panSlide&15)))
 		}
 	}
 	if cell.Effect == 0xa || cell.Effect == 5 || cell.Effect == 6 {
@@ -835,7 +871,7 @@ func (r *Replay[T]) slide(ctx *tracker.TickContext, index int, cell Cell) error 
 		switch cell.Param >> 4 {
 		case 9:
 			if param != 0 && tick%param == 0 {
-				return r.playCell(ctx, index, Cell{Note: state.note})
+				return r.playCell(ctx, index, Cell{Note: state.note}, retriggerInstrument)
 			}
 		case 0xc:
 			if tick == param {
@@ -850,7 +886,7 @@ func (r *Replay[T]) slide(ctx *tracker.TickContext, index int, cell Cell) error 
 					cell.Volume = 0
 				}
 				cell.Effect, cell.Param = 0, 0
-				return r.playCell(ctx, index, cell)
+				return r.playCell(ctx, index, cell, retriggerInstrument)
 			}
 		}
 	}
@@ -860,13 +896,6 @@ func (r *Replay[T]) slide(ctx *tracker.TickContext, index int, cell Cell) error 
 		}
 	}
 	output := state.outputPeriod
-	if cell.Volume>>4 == 0xb {
-		module.Remember(&state.vibrato.depth, cell.Volume&15)
-		output = state.period + state.vibrato.advance(5, state.vibrato.position)
-	}
-	if cell.Volume>>4 == 0xf {
-		output = r.tonePortamento(state, output)
-	}
 	switch cell.Effect {
 	case 1:
 		module.Remember(&state.up, cell.Param)

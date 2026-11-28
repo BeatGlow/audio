@@ -146,6 +146,9 @@ func verifyEntry(dir string, seconds int, item entry, refs references, options x
 	song, err := xm.Parse(raw)
 	fmt.Printf("%2d %s\n", rank, item.Filename)
 	if err != nil {
+		if refs.requireFastTracker {
+			return fmt.Errorf("%s: %w", item.Filename, err)
+		}
 		fmt.Printf("    parse stopped: %v\n", err)
 		return nil
 	}
@@ -153,6 +156,9 @@ func verifyEntry(dir string, seconds int, item entry, refs references, options x
 		short, err := renderWithOptions(song, rate, 113, seconds*rate, refs != (references{}), options)
 		if err != nil {
 			return fmt.Errorf("%s at %d Hz: %w", item.Filename, rate, err)
+		}
+		if refs.requireFastTracker && (short.Terminal != "EOF" && (item.ID != 0 || short.Terminal != "duration bound") || len(short.Ticks) == 0) {
+			return fmt.Errorf("%s at %d Hz: incomplete XM playback after %d frames: %s", item.Filename, rate, short.Frames, short.Terminal)
 		}
 		long, err := renderWithOptions(song, rate, 1024, seconds*rate, false, options)
 		if err != nil {
@@ -203,10 +209,15 @@ func main() {
 	var refs references
 	var options xm.ReplayOptions
 	flag.BoolVar(&options.FastTrackerWAV, "ft2-wav-timing", false, "use FastTracker 2 WAV timing and pitch quantization")
+	flag.BoolVar(&refs.requireFastTracker, "require-ft2-parity", false, "fail on FastTracker 2 trace, duration or PCM differences")
 	flag.StringVar(&refs.fastTracker, "ft2", "", "directory containing FastTracker 2 clone captures")
 	flag.StringVar(&refs.libxmp, "libxmp", "", "directory containing libxmp FastTracker 2-mode captures")
 	flag.StringVar(&refs.openMPT, "openmpt", "", "directory containing OpenMPT linear-mixer captures")
 	flag.Parse()
+	if refs.requireFastTracker && (!options.FastTrackerWAV || refs.fastTracker == "") {
+		fmt.Fprintln(os.Stderr, "-require-ft2-parity needs -ft2 and -ft2-wav-timing")
+		os.Exit(2)
+	}
 	if *seconds == 0 {
 		*seconds = 600
 		if *suite != "" {

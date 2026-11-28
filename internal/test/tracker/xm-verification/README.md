@@ -1,47 +1,53 @@
 # XM archive verification
 
-This audit covers the XM 1.04 PCM baseline with instrument keymaps, sample
-panning, forward loops and tick-based volume envelopes. The
-[corpus manifest](corpus.json) pins the ten highest-ranked XM filenames in
-[The Mod Archive's Most Downloaded chart][chart] on 2026-11-28. It records
-the chart and file checksums, archive IDs, native headers, tracker names
-and published licenses. The archive files and their PCM captures stay local.
+The [corpus manifest](corpus.json) pins the ten highest-ranked XM files
+from [The Mod Archive's Most Downloaded chart][chart] on 2026-11-28. The
+[suite manifest](suite.json) pins all 81 published [OpenMPT XM fixtures][suite].
+Both manifests record source URLs and file checksums. The modules and their
+renders stay local.
 
-## End-to-end playback checkpoint
+## Native FastTracker 2 results
 
-All ten pinned modules reach EOF in BeatGlow at both sample rates. The
-verifier confirms identical per-rate PCM and replay traces with 113- and
-1024-frame reads. This checkpoint adds direct panning and slides,
-arpeggio, vibrato and tremolo, fine slides, combined portamento or
-vibrato with volume slide, global volume, and delayed notes, cuts and
-retriggers. Effect letters with no operation in FastTracker 2 retain
-that behavior.
+Each of the ten chart modules reaches EOF at 44.1 and 48 kHz. The 81 OpenMPT
+fixtures run to EOF or to the eight-second limit. Every case produces an
+identical trace and PCM with 113- and 1024-frame reads. In FastTracker 2 WAV
+mode, all 182 file/rate pairs match the pinned clone on tick positions, frames,
+instrument, sample slot, native period and pre-envelope volume. The PCM
+matches in length and stays within two signed 16-bit counts of the reference.
 
-`DEADLOCK.XM` renders for about 4 minutes and 19 seconds. All 14,520
-ticks per rate match the FastTracker 2 clone's normalized positions and
-channel registers. OpenMPT agrees on all 4,704 rows. At 48 kHz the
-clone ends 2,074 frames earlier, and the audio falls outside the fixed
-PCM bounds. Full replay parity also requires behavior absent from the
-chart, including transport, extended instrument behavior and
-envelope release cases.
+[DEADLOCK.XM][35280] is the chart's number one track. It renders to 11,427,240
+frames at 44.1 kHz and 12,443,640 frames at 48 kHz across 14,520 ticks. OpenMPT
+matches all 4,704 row anchors at both rates.
 
-Use `-archive-id 35280` to verify Deadlock alone. The default corpus
-limit is 600 seconds so longer modules can reach their own endings.
+OpenMPT is a separate cross-check. Its row positions and frames agree in
+17 of 20 chart comparisons and 141 of 162 suite comparisons. Its PCM passes
+the shared window bounds in 24 suite comparisons. The chart comparisons
+all exceed those bounds. OpenMPT picks replay behavior from the file's
+tracker metadata and uses its own mixer. See the [reference settings](reference/README.md).
 
-## Native flow, instruments and WAV timing
+## Playback profile
 
-The native options cover restart-order playback, pattern loops and row
-delays, the `F00` stop tick, glissando, timed key-off, tremor, multi-note
-retrigger, instrument envelopes and fadeout, automatic vibrato, and
-bidirectional loops with FastTracker's exclusive-end reflection. Select
-`-ft2-wav-timing` to compare the FastTracker 2 WAV clock and pitch at the
-output rate.
+The native scope is FastTracker 2 XM 1.04 with mono 8- and 16-bit PCM,
+linear or Amiga periods, note maps, sample finetune and relative notes,
+forward and bidirectional loops, and volume and pan envelopes with sustain,
+loop, key-off and fadeout. Instruments also support automatic vibrato.
+Replay supports per-song restart, finite additional plays, and the native
+WAV clock and pitch quantization through `xm.NewReplayWithOptions`.
 
-The verifier now pins all 81 published [OpenMPT XM fixtures][suite].
-The suite renders for eight seconds by default so that intentional
-loops run a bounded interval. It reports reference mismatches
-independently from native command coverage and read-size determinism.
-The fixtures and external captures stay local.
+| Control | Native XM commands or fixtures |
+| --- | --- |
+| Pitch and modulation | `0`-`7`, `E1`-`E5`, `E7`, `X1` and `X2`. ArpeggioClamp, Glissando, VibratoDouble, TremoloVibrato |
+| Volume and pan | `8`, `A`, `C`, `EA`, `EB`, `G`, `H`, `P`, and `T`. GlobalVolume, PanSlideMem, TremorRecover |
+| Sample and note timing | `9`, `E9`, `EC`, `ED`, `K`, and `R`. OffsetRange, E90, delaycut, OffDelay, RetrigTick0 |
+| Song flow | `B`, `D`, `E6`, `EE`, and `F`. PatLoop-Break, PatLoop-Overflow, PatternDelays, offline restart and F00 tests |
+| Instrument and sample behavior | `L`, note-off, sample selection and loops. SetEnvPos, PanSustainRelease, FadeoutPickup, AutoVibratoSweepKeyOff, BidiPrecision |
+| Volume column | Volume, regular and fine volume slides, vibrato speed and depth, pan and pan slides, tone portamento. VolColDelay, PanSlideZero, TonePortamentoMemory |
+
+Reserved effect letters retain FastTracker 2's no-op behavior. The
+compatibility measurements use linear interpolation, no volume ramping,
+no dither, and the clone's WAV clock. BeatGlow's usual tracker clock
+remains available through `xm.NewReplay`. OpenMPT extensions and playback
+profiles for other XM versions are outside this profile.
 
 ## Phase 7 baseline results
 
@@ -84,8 +90,8 @@ deferred command. Full-song and sample-exact compatibility remain open.
 
 ## Validation suite and offline fixtures
 
-The first seven entries in the [suite manifest](suite.json) are the
-fixtures used at the original Phase 7 checkpoint. Every comparable
+The following results are from the original Phase 7 checkpoint and cover
+the first seven entries in the [suite manifest](suite.json). Every comparable
 FastTracker 2 tick and instrument, sample slot, period and volume
 register matched at both rates.
 
@@ -120,9 +126,11 @@ and their mixer settings. Use the archive ID as the input filename.
 
 ```sh
 CGO_ENABLED=0 go run ./internal/test/tracker/xm-verification \
-    -corpus "$corpus" -ft2 "$ft2" -libxmp "$xmp" -openmpt "$mpt"
+    -corpus "$corpus" -ft2 "$ft2" -openmpt "$mpt" \
+    -ft2-wav-timing -require-ft2-parity
 CGO_ENABLED=0 go run ./internal/test/tracker/xm-verification \
-    -suite "$suite" -seconds 8 -ft2 "$suite_ft2" -openmpt "$suite_mpt"
+    -suite "$suite" -ft2 "$suite_ft2" -openmpt "$suite_mpt" \
+    -ft2-wav-timing -require-ft2-parity
 CGO_ENABLED=0 go test ./internal/test/tracker/xm-verification
 CGO_ENABLED=0 go test ./internal/test/tracker/xm-verification -run '^$' -bench BenchmarkWarmedXM -benchmem
 CGO_ENABLED=0 go run ./internal/test/tracker/xm-verification -demo-out "$out"

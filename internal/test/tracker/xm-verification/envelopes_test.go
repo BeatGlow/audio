@@ -2,10 +2,43 @@ package main
 
 import (
 	"math"
+	"slices"
 	"testing"
 
 	"github.com/BeatGlow/audio/tracker/xm"
 )
+
+func TestXMNoteWithoutInstrumentKeepsTheRunningFadeoutSpeed(t *testing.T) {
+	song, err := xm.Parse(fixture(t, "calibration.xm"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	song.Patterns[0] = song.Patterns[0][:3]
+	for _, row := range song.Patterns[0] {
+		clear(row)
+	}
+	first := song.Instruments[0]
+	first.Volume = xm.Envelope{Flags: 1, Points: []xm.EnvelopePoint{{Tick: 0, Value: 64}}}
+	first.Fadeout = 1024
+	second := first
+	second.Fadeout = 4096
+	song.Instruments = []xm.Instrument{first, second}
+	song.Patterns[0][0][0] = xm.Cell{Note: 49, Instrument: 1}
+	song.Patterns[0][1][0] = xm.Cell{Note: 97, Instrument: 2}
+	song.Patterns[0][2][0] = xm.Cell{Note: 49}
+	changed, err := render(song, 48000, 113, 48000, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	song.Patterns[0][1][0].Instrument = 1
+	original, err := render(song, 48000, 113, 48000, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if changed.Terminal != "EOF" || original.Terminal != "EOF" || !slices.Equal(changed.Samples, original.Samples) {
+		t.Fatal("a note without an instrument column changed the running fadeout")
+	}
+}
 
 func TestXMPanEnvelopeAndInstrumentFadeoutDriveTheStereoVoice(t *testing.T) {
 	song, err := xm.Parse(fixture(t, "calibration.xm"))

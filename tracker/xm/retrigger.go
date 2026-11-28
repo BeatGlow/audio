@@ -1,10 +1,6 @@
 package xm
 
-import (
-	"github.com/BeatGlow/audio/synth"
-	"github.com/BeatGlow/audio/tracker"
-	"github.com/BeatGlow/audio/tracker/internal/module"
-)
+import "github.com/BeatGlow/audio/tracker"
 
 func (s *channelState) retriggerAtTickZero(volumeColumn uint8) bool {
 	switch volumeColumn >> 4 {
@@ -44,16 +40,10 @@ func (r *Replay[T]) multiRetrigger(ctx *tracker.TickContext, index int, volumeCo
 	case volumeColumn >= 0x10 && volumeColumn <= 0x50:
 		state.setVolume(int(volumeColumn) - 16)
 	case volumeColumn>>4 == 0xc:
-		state.pan = int(volumeColumn&15) * 16
+		state.setPan(int(volumeColumn&15) * 16)
 	}
 	if state.note == 0 {
 		return nil
 	}
-	ch := tracker.ChannelID(index)
-	if _, active := ctx.ForegroundVoice(ch); !active {
-		return r.playCell(ctx, index, Cell{Note: state.note})
-	}
-	state.period = r.notePeriod(state.note, state.relative, state.fineTune)
-	state.outputPeriod = state.period
-	return module.Emit(ctx, ch, synth.RetriggerAt(ctx.Frame(), 0, false))
+	return r.playCell(ctx, index, Cell{Note: state.note}, retriggerNote)
 }

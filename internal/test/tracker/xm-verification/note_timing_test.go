@@ -46,3 +46,37 @@ func TestXMNoteDelayRetriggerAndCutUseTheirNativeTicks(t *testing.T) {
 		}
 	}
 }
+
+func TestXMDelayedKeyOffRestartsEnvelopeWithoutPublishingPan(t *testing.T) {
+	song, err := xm.Parse(fixture(t, "calibration.xm"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	song.Patterns[0] = song.Patterns[0][:2]
+	for _, row := range song.Patterns[0] {
+		clear(row)
+	}
+	song.Patterns[0][0][0] = xm.Cell{Note: 49, Instrument: 1, Volume: 0xc8}
+	song.Patterns[0][1][0] = xm.Cell{Note: 97, Volume: 0xc0, Effect: 0x0e, Param: 0xd2}
+	song.Instruments[0].Volume = xm.Envelope{Flags: 1, Points: []xm.EnvelopePoint{
+		{Tick: 0, Value: 64}, {Tick: 1, Value: 0},
+	}}
+	song.Instruments[0].Fadeout = 32768
+	got, err := render(song, 48000, 113, 48000, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const tickFrames = 960
+	delay := (song.Speed + 2) * tickFrames
+	var peak float32
+	for frame := delay; frame < delay+tickFrames; frame++ {
+		left, right := got.Samples[2*frame], got.Samples[2*frame+1]
+		if left != right {
+			t.Fatalf("delayed key-off changed the audible pan at frame %d: %g, %g", frame, left, right)
+		}
+		peak = max(peak, left, -left)
+	}
+	if peak < .01 {
+		t.Fatalf("delayed key-off left the volume envelope silent: peak %g", peak)
+	}
+}

@@ -16,24 +16,31 @@ const (
 )
 
 type nativeEnvelope struct {
-	curve          *Envelope
-	tick, point    int
-	level, delta   int
-	sustainReached bool
+	curve        *Envelope
+	tick, point  int
+	level, delta int
+}
+
+func (s *channelState) setPlayingInstrument(instrument *Instrument) {
+	s.playingInstrument = instrument
+	s.panEnvelope.curve, s.volumeEnv.curve = nil, nil
+	if instrument.Pan.Flags&1 != 0 {
+		s.panEnvelope.curve = &instrument.Pan
+	}
+	if instrument.Volume.Flags&1 != 0 {
+		s.volumeEnv.curve = &instrument.Volume
+	}
 }
 
 func (s *channelState) resetInstrumentEnvelopes() {
 	s.fade, s.released = fullFadeout, false
 	s.retriggerCounter = 0
-	s.panEnvelope = nativeEnvelope{tick: -1, level: 32 * 256}
-	s.volumeEnv = nativeEnvelope{tick: -1, level: fullEnvelope}
+	s.panEnvelope = nativeEnvelope{curve: s.panEnvelope.curve, tick: -1, level: 32 * 256}
+	s.volumeEnv = nativeEnvelope{curve: s.volumeEnv.curve, tick: -1, level: fullEnvelope}
 	s.autoPhase, s.autoAmplitude, s.autoSweep = 0, 0, 0
 	if instrument := s.playingInstrument; instrument != nil {
-		if instrument.Pan.Flags&1 != 0 {
-			s.panEnvelope.curve = &instrument.Pan
-		}
-		if instrument.Volume.Flags&1 != 0 {
-			s.volumeEnv.curve = &instrument.Volume
+		s.fadeoutSpeed = instrument.Fadeout
+		if s.volumeEnv.curve != nil {
 			s.volumeEnv.level = instrument.Volume.Points[0].Value * 256
 		}
 		depth := int(instrument.VibratoDepth) << 8
@@ -46,17 +53,9 @@ func (s *channelState) resetInstrumentEnvelopes() {
 }
 
 func (e *nativeEnvelope) advance(released bool) int {
-	if e.curve == nil {
-		return e.level
-	}
-	// FastTracker 2 leaves a pan envelope frozen when key-off follows
-	// the sustain point. A key-off before that point lets it run.
-	if e.sustainReached {
-		return e.level
-	}
-	e.tick++
+	e.tick = (e.tick + 1) & 0xffff
 	curve := e.curve
-	if e.point == len(curve.Points) || e.tick != curve.Points[e.point].Tick {
+	if e.point >= len(curve.Points) || e.tick != curve.Points[e.point].Tick {
 		e.level += e.delta
 		return e.level
 	}
@@ -67,10 +66,10 @@ func (e *nativeEnvelope) advance(released bool) int {
 		e.tick = curve.Points[index].Tick
 	}
 	point := curve.Points[index]
-	e.level, e.delta, e.point = point.Value*256, 0, index+1
-	if curve.Flags&2 != 0 && index == int(curve.Sustain) && !released {
-		e.sustainReached = true
-	} else if e.point < len(curve.Points) {
+	e.level, e.delta, e.point = point.Value*256, 0, index
+	held := curve.Flags&2 != 0 && index == int(curve.Sustain) && !released
+	if !held && index+1 < len(curve.Points) {
+		e.point++
 		next := curve.Points[e.point]
 		if width := next.Tick - point.Tick; width > 0 {
 			e.delta = (next.Value - point.Value) * 256 / width
@@ -80,12 +79,9 @@ func (e *nativeEnvelope) advance(released bool) int {
 }
 
 func (e *nativeEnvelope) releaseSustain() {
-	if !e.sustainReached {
-		return
+	if e.point < len(e.curve.Points) && uint16(e.tick) >= uint16(e.curve.Points[e.point].Tick) {
+		e.tick = e.curve.Points[e.point].Tick - 1
 	}
-	e.point = int(e.curve.Sustain)
-	e.tick = e.curve.Points[e.point].Tick - 1
-	e.sustainReached = false
 }
 
 func (r *Replay[T]) trackGain(state *channelState, level int) int64 {
@@ -97,10 +93,14 @@ func normalizedPan(pan int) float64 { return float64(pan-128) / 128 }
 func (r *Replay[T]) updateLevels(ctx *tracker.TickContext, index int) error {
 	state := &r.channels[index]
 	ch := tracker.ChannelID(index)
-	if state.released && state.playingInstrument != nil {
-		state.fade = max(0, state.fade-state.playingInstrument.Fadeout)
+	if state.released {
+		state.fade = max(0, state.fade-state.fadeoutSpeed)
 	}
-	gain := r.trackGain(state, state.volumeEnv.advance(state.released))
+	volume := fullEnvelope
+	if state.volumeEnv.curve != nil {
+		volume = state.volumeEnv.advance(state.released)
+	}
+	gain := r.trackGain(state, volume)
 	if state.gain != gain {
 		state.gain = gain
 		if err := module.Emit(ctx, ch, synth.SetGainAt(ctx.Frame(), float64(gain)/maxVoiceGain)); err != nil {
@@ -108,12 +108,15 @@ func (r *Replay[T]) updateLevels(ctx *tracker.TickContext, index int) error {
 		}
 	}
 	pan := state.pan
-	if level := state.panEnvelope.advance(state.released); level != 32*256 {
+	if state.panEnvelope.curve != nil {
+		level := state.panEnvelope.advance(state.released)
 		room := min(pan, 256-pan)
 		// The native 8-bit pan register wraps on the full-right edge.
 		pan = int(uint8(pan + ((level-32*256)*room)>>13))
 	}
-	if state.mixedPan != pan {
+	updatePan := state.panDirty || state.panEnvelope.curve != nil
+	state.panDirty = false
+	if updatePan && state.mixedPan != pan {
 		state.mixedPan = pan
 		if err := module.Emit(ctx, ch, synth.SetPanAt(ctx.Frame(), normalizedPan(pan))); err != nil {
 			return err
@@ -181,10 +184,19 @@ func (state *channelState) positionEnvelopes(tick int) {
 
 func (e *nativeEnvelope) seek(tick int) {
 	points := e.curve.Points
-	e.tick, e.sustainReached = tick-1, false
+	e.tick = tick - 1
 	e.point = sort.Search(len(points), func(i int) bool { return points[i].Tick >= tick })
 	e.delta = 0
-	if e.point == 0 || (e.point < len(points) && points[e.point].Tick == tick) {
+	if e.point < len(points) && points[e.point].Tick == tick {
+		return
+	}
+	if e.point == 0 {
+		e.level = points[0].Value * 256
+		return
+	}
+	if e.point == len(points) {
+		e.point--
+		e.level = points[e.point].Value * 256
 		return
 	}
 	previous := points[e.point-1]

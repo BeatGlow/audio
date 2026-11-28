@@ -76,7 +76,7 @@ func TestXMBaselineControlsAgainstFastTracker(t *testing.T) {
 				t.Fatalf("replay was incomplete or changed with read size: %d frames, %s", small.Frames, small.Terminal)
 			}
 			name := fmt.Sprintf("baseline-check-%d.csv", rate)
-			status, err := compareTickTrace(bytes.NewReader(fixture(t, name)), name, rate, small, true)
+			status, _, err := compareTickTrace(bytes.NewReader(fixture(t, name)), name, rate, small, true)
 			if err != nil {
 				t.Fatal(err)
 			}
