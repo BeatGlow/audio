@@ -41,6 +41,10 @@
     "sha256": "704c505155668e9fe0117732260e978bb36fabfc61a3f724dd16b230e1ae565c"
   },
   {
+    "filename": "pan-sweep.mtm",
+    "sha256": "659df592bfa7af8462c4301b057679a18cce374f22030461331c8799f8a1035d"
+  },
+  {
     "filename": "pitch-effects.mtm",
     "sha256": "a3ff59705ad41d768ec19a3b6d447ee25e0a0ff8a21a763d6383ddf46a5444c2"
   },

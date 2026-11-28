@@ -189,6 +189,8 @@ def capture(args, module, rate, take, port):
             env['MTM_CAPTURE_EXACT_GF1'] = str(output / 'chip-exact-19293.s16le')
         if args.per_frame_stop:
             env['MTM_DIAGNOSTIC_PER_SAMPLE_STOP'] = '1'
+        if args.gf1_pan_law:
+            env['MTM_GF1_PAN_OFFSETS'] = '1'
         if args.mask_frequency_bit:
             env['MTM_GF1_MASK_FREQ_BIT'] = '1'
         if args.fractional_gf1_clock:
@@ -237,6 +239,8 @@ def main():
     chip.add_argument('--clocked-gf1', action='store_true')
     parser.add_argument('--per-frame-stop', action='store_true',
                         help='check stopped voices on every GF1 chip frame')
+    parser.add_argument('--gf1-pan-law', action='store_true',
+                        help='apply the GF1-compatible hardware pan offsets before volume conversion')
     parser.add_argument('--mask-frequency-bit', action='store_true')
     parser.add_argument('--fractional-gf1-clock', action='store_true')
     parser.add_argument('--follow-wrap', action='store_true')
@@ -249,6 +253,8 @@ def main():
         parser.error('--trace-position requires --instrumented')
     if args.per_frame_stop and not args.clocked_gf1:
         parser.error('--per-frame-stop requires --clocked-gf1')
+    if args.gf1_pan_law and not args.clocked_gf1:
+        parser.error('--gf1-pan-law requires --clocked-gf1')
     if args.mask_frequency_bit and not args.clocked_gf1:
         parser.error('--mask-frequency-bit requires --clocked-gf1')
     if args.fractional_gf1_clock and not args.clocked_gf1:

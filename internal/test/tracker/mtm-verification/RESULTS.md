@@ -1,6 +1,6 @@
 # Phase 7F verification results
 
-The ten ranked MTMs and nineteen native fixtures rendered at 44.1 and 48 kHz.
+The ten ranked MTMs and twenty native fixtures rendered at 44.1 and 48 kHz.
 Within BeatGlow, the PCM digests and tick traces matched exactly at read
 sizes 113 and 1024. The malformed fixtures failed with the expected parser
 errors.
@@ -44,7 +44,7 @@ digital mix. Hardware line-out remains unmeasured.
 | 10. `aw_tragc.mtm` | 1,312 | 5,785,920 | 6,297,600 | 134.28 / 134.28 | 0.754 / 0.793 |
 
 The emulator position trace covered every first-pass order and row in
-the ranked corpus and all nineteen native fixtures at both rates. This
+the ranked corpus and all twenty native fixtures at both rates. This
 includes all 2,720 positions in Geometric Shadows and all 1,457 in Deep
 Marble. The trace samples the editor's display counters on the emulated
 clock. Use the GF1 writes to measure the timing of audible events.
@@ -62,6 +62,7 @@ clock. Use the GF1 writes to measure the timing of audible events.
 | `instrument-memory` | 7.76 / 7.77 | 0.929 / 0.928 |
 | `low-slide` | 7.76 / 7.76 | 0.996 / 0.996 |
 | `modulation-memory` | 7.76 / 7.77 | 0.630 / 0.663 |
+| `pan-sweep` | 7.76 / 7.76 | 0.993 / 0.993 |
 | `pitch-effects` | 7.76 / 7.76 | 0.792 / 0.705 |
 | `pitch-signed` | 7.76 / 7.76 | 0.866 / 0.868 |
 | `pitch-sweep` | 7.77 / 7.77 | 0.807 / 0.805 |
@@ -76,6 +77,23 @@ clock. Use the GF1 writes to measure the timing of audible events.
 The adjacent-slot probes are mostly silent after the first two one-shots.
 Their short, loud endpoint tails account for a large part of the captured
 signal. The interpolation check measures the affected chip frames directly.
+
+### Balance across the GF1 models
+
+The pan sweep holds the same sample through all sixteen E8x positions at
+two logical volumes. The original editor writes all sixteen position
+values in both passes. BeatGlow uses the GF1-compatible logarithmic
+attenuation offsets from table 7-7 of the AMD programmer's guide.
+[AMD InterWave Programmer's Guide](https://github.com/dosbox-staging/dosbox-staging/files/4768207/InterWave.IC.Am78C201.Programmers.Guide.v2.SDK.1996.pdf)
+
+At E81, the far channel carries 0.256 of the hard-left level at the higher
+volume in BeatGlow, 0.112 in regular Staging, and 0.067 in 86Box. Staging
+reaches 0.258 with the documented offsets applied to the chip volume
+register. Across both channels, sixteen positions and two volumes, the
+largest difference between BeatGlow and Staging falls from 0.192 to
+0.043 of the hard-left level. This variant retains Staging's logarithmic
+volume conversion. The regression checks each normalized gain against
+the documented attenuation curve within 0.05.
 
 ### One-shot endpoint across the GF1 models
 
@@ -240,6 +258,27 @@ fixed 73-microsecond spacing from the sweep reached 0.596 and 0.721. The
 tests show sensitivity to both row timing and the spacing of writes within
 a row. The native Go profile uses its own timer and schedules simultaneous
 tracker events at the same frame.
+
+### Timing through the sustained portions
+
+A diagnostic rendered each of the ten ranked songs twice at both rates.
+Both versions started from the first GF1 voice write. The second applied
+the original editor's measured delay to each matched note start before
+generating the chip frames. The mix code was identical between versions.
+
+| Chip frames compared | Simultaneous starts | Captured note timing |
+| --- | ---: | ---: |
+| Whole first pass | 0.546-0.936 | 0.901-0.978 |
+| First 2 ms after any note start | 0.474-0.951 | 0.526-0.982 |
+| 2 to 20 ms after any note start | 0.523-0.922 | 0.891-0.976 |
+| More than 20 ms after any note start | 0.549-0.943 | 0.903-0.979 |
+
+These ranges are stereo correlations across twenty comparisons. All
+twenty improved in each window. The differences continue into the
+sustained waveform because each note retains its initial phase offset.
+The diagnostic takes its delays from the reference songs. BeatGlow's
+normal Renaissance profile still schedules simultaneous tracker events
+at one frame.
 
 ## Independent GUS emulator cross-check
 

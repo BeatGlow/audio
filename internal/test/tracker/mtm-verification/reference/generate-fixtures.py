@@ -67,6 +67,18 @@ def volume_sweep(samples):
                pans=(0, 15, 7, 7))
 
 
+def pan_sweep():
+    samples = [('Pan sweep tone', bytes([160]) * 512, 0, 512, 0, 60, 8)]
+    track = {
+        **{pan: (0, 0, 14, 0x80 | pan) for pan in range(16)},
+        16: (0, 0, 12, 32),
+        **{17 + pan: (0, 0, 14, 0x80 | pan) for pan in range(16)},
+        33: (0, 0, 12, 0),
+    }
+    track[0] = (24, 1, 14, 0x80)
+    return mtm('GF1 pan sweep', samples, [track], [(1,)], [0], pans=(0,))
+
+
 def pitch_sweep(finetunes, title='GF1 pitch sweep'):
     tone = bytes(round(128 + 100 * sin(i * 2 * pi / 64)) for i in range(512))
     samples = [(str(tune), tone, 0, len(tone), tune, 32, 8) for tune in finetunes]
@@ -243,6 +255,7 @@ def main():
         'timing.mtm': timing(samples),
         'clock-sweep.mtm': clock_sweep(samples),
         'volume-sweep.mtm': volume_sweep(samples),
+        'pan-sweep.mtm': pan_sweep(),
         'pitch-effects.mtm': pitch_effects(),
         'low-slide.mtm': low_pitch_slide(samples),
         'pitch-signed.mtm': pitch_sweep(range(-8, 8)),

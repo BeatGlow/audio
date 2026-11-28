@@ -31,6 +31,7 @@ as `harmonics.mtm` beside the generated fixtures.
 | `timing.mtm` | F03, F06, F7D and F96. The original editor uses the last channel's Fxx command and retains the first two timer intervals on a speed or tempo change. OpenMPT keeps paired speed and tempo independent on the command row. |
 | `reuse-offset-loops.mtm` | A single track drives two channels and is reused in another pattern. The 8- and 16-bit sample starts exercise 9xx bytes, the editor's zero-offset 900, loop wrap, volume cut and single-tick retrigger. |
 | `frere-jacques.mtm` | Arpeggio, pitch slides, portamento, vibrato, combined pitch and gain commands, tremolo, panning, sample offset, volume slide, pattern break and jump. The accompaniment also exercises E1, E2, E5, E8, E9, EA, EB, EC, ED and EE. The editor includes the command row in the EE delay count. |
+| `pan-sweep.mtm` | All sixteen E8x balance positions on one sustained sample at two volume levels. Check the settled stereo levels and the first-pass row trace. |
 | `pitch-signed.mtm`, `pitch-sweep.mtm` | All 63 encoded notes with every raw finetune from -8 through 15. The reference is the 16-bit value written to GF1 register 1 at note start. |
 | `pitch-effects.mtm` | GF1 frequency writes for arpeggio, vibrato, tone portamento, regular slides at two octaves and fine slides. |
 | `low-slide.mtm` | Long downward slides at two pitches and alternating 20F with 502 before any 3xx sets the portamento speed. The 502 rows use the default increment of 1/256 of a period. |
@@ -194,6 +195,11 @@ voice stops on every GF1 frame. Stock Staging can keep mixing a stopped
 voice until the end of its current render batch. Keep the two captures
 separately so this emulator difference is visible. The alternate mode
 uses the same register and timer behavior as the regular clocked capture.
+
+Add `--gf1-pan-law` to apply the sixteen GF1-compatible balance offsets
+before Staging converts the logarithmic volume to PCM. This uses the
+offsets in table 7-7 and keeps Staging's volume conversion and timing.
+[AMD InterWave Programmer's Guide](https://github.com/dosbox-staging/dosbox-staging/files/4768207/InterWave.IC.Am78C201.Programmers.Guide.v2.SDK.1996.pdf)
 
 For a measured comparison, render Go output with `-go-pcm "$go_pcm"`.
 Then run [align-captures.py](reference/align-captures.py) on the

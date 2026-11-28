@@ -259,6 +259,66 @@ func TestRenaissanceGUSInterpolatesThroughTheNextSampleSlot(t *testing.T) {
 	}
 }
 
+func TestRenaissanceGUSPanCommandsUseHardwareBalance(t *testing.T) {
+	// AMD InterWave Programmer's Guide, table 7-7, GF1-compatible offsets.
+	attenuation := [...]int{0, 13, 26, 41, 57, 75, 94, 116, 141, 169, 203, 244, 297, 372, 500, 4095}
+	var track mtm.Track
+	for pan := range attenuation {
+		track[pan] = mtm.Cell{Effect: 14, Param: 0x80 | uint8(pan)}
+		track[17+pan] = track[pan]
+	}
+	track[0].Note, track[0].Sample = 24, 1
+	track[16] = mtm.Cell{Effect: 12, Param: 32}
+	wave := make([]float64, 512)
+	for i := range wave {
+		wave[i] = 0.25
+	}
+	module := &mtm.Module{
+		Channels: 1, Rows: 64, Orders: []uint8{0}, Patterns: []mtm.Pattern{{1}},
+		Tracks:  []mtm.Track{track},
+		Samples: []mtm.Sample{{Bits: 8, Volume: 60, LoopEnd: 512, PCM: audio.Buffer[float64]{wave}}},
+	}
+	for _, rate := range []int{44100, 48000} {
+		replay, config, err := mtm.NewReplay[float32](module, mtm.RenaissanceGUS)
+		if err != nil {
+			t.Fatal(err)
+		}
+		player, err := tracker.NewReplayPlayer(audio.PCMFormat{
+			RateHz: rate, Layout: audio.ChannelLayout{audio.FrontLeft, audio.FrontRight},
+			Encoding: audio.PCMEncoding{Kind: audio.FloatPCM, Bits: 32},
+		}, replay, config)
+		if err != nil {
+			t.Fatal(err)
+		}
+		const rowUS = 122880
+		frames := 33 * rowUS * rate / 1_000_000
+		buffer := audio.Buffer[float32]{make([]float32, frames), make([]float32, frames)}
+		if n, err := player.ReadFrames(buffer); n != frames || err != nil {
+			t.Fatalf("%d Hz: ReadFrames returned %d, %v", rate, n, err)
+		}
+		for _, firstRow := range []int{0, 17} {
+			reference := buffer[0][(firstRow*rowUS+55000)*rate/1_000_000]
+			if math.Abs(float64(reference)) < 0.01 {
+				t.Fatalf("%d Hz, row %d: reference channel is silent", rate, firstRow)
+			}
+			for pan := range attenuation {
+				frame := ((firstRow+pan)*rowUS + 55000) * rate / 1_000_000
+				for channel, index := range []int{pan, 15 - pan} {
+					want := 0.0
+					if attenuation[index] < 4095 {
+						want = math.Exp2(-float64(attenuation[index]) / 256)
+					}
+					ratio := float64(buffer[channel][frame] / reference)
+					// The GF1's integer mantissa approximates the ideal dB curve.
+					if math.Abs(ratio-want) > 0.05 {
+						t.Errorf("%d Hz, row %d, pan %d, channel %d: gain %.4f, want %.4f within 0.05", rate, firstRow, pan, channel, ratio, want)
+					}
+				}
+			}
+		}
+	}
+}
+
 func TestOpenMPTSoftwareMixUsesLinearPanAndReferenceLevel(t *testing.T) {
 	wave := make([]float64, 1024)
 	for i := range wave {
