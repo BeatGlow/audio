@@ -194,7 +194,17 @@ func (v *pcmVoice[T]) apply(control Control) {
 		if v.active && v.held {
 			v.held = false
 			if v.sustain != nil {
-				v.reverse = false
+				if v.mixer == PCMImpulseTracker && v.loop != nil {
+					start, end := float64(v.loop.StartFrame), float64(v.loop.EndFrame)
+					if v.cursor >= end {
+						v.cursor = start + math.Mod(v.cursor-start, end-start)
+					}
+					if v.loop.Mode != LoopPingPong {
+						v.reverse = false
+					}
+				} else {
+					v.reverse = false
+				}
 			}
 			v.active = v.envelopes[volumeEnvelope] != nil
 			for _, state := range v.envelopes {

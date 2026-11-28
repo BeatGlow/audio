@@ -60,12 +60,13 @@ func (r *replayTrace) StepTick(ctx *tracker.TickContext) error {
 }
 
 type audit struct {
-	ticks     []tick
-	frames    int
-	digest    [32]byte
-	samples   []float32
-	terminal  string
-	wavDriver bool
+	ticks            []tick
+	frames           int
+	digest           [32]byte
+	samples          []float32
+	terminal         string
+	wavDriver        bool
+	stoppedAtRestart bool
 }
 
 func render(song *it.Module, rate, frames, block int, capture bool, options it.ReplayOptions) (audit, error) {
@@ -107,11 +108,12 @@ func render(song *it.Module, rate, frames, block int, capture bool, options it.R
 		}
 	}
 	out.ticks = trace.ticks
+	out.stoppedAtRestart = trace.StoppedAtRestart()
 	copy(out.digest[:], digest.Sum(nil))
 	return out, nil
 }
 
-func compareReference(dir, name string, id, rate int, out audit, require, firstPass bool) error {
+func compareReference(dir, name string, id, rate int, out audit, require bool) error {
 	if dir == "" || out.frames == 0 {
 		return nil
 	}
@@ -139,7 +141,7 @@ func compareReference(dir, name string, id, rate int, out audit, require, firstP
 	var status string
 	var exact bool
 	if name == "it2play" {
-		status, exact, err = compareNativeTicks(stem+".csv", out.ticks, firstPass)
+		status, exact, err = compareNativeTicks(stem+".csv", out.ticks, out.stoppedAtRestart)
 	} else {
 		status, err = verify.OpenMPTRows(dir, id, rate, anchors)
 	}
@@ -167,7 +169,7 @@ func compareReference(dir, name string, id, rate int, out audit, require, firstP
 	if err := verify.PrintPCM(os.Stdout, comparison, rate); err != nil {
 		return err
 	}
-	if require && (!exact || comparison.Failed != 0 || frames < out.frames || !firstPass && len(raw)/4 != out.frames) {
+	if require && (!exact || comparison.Failed != 0 || frames < out.frames || !out.stoppedAtRestart && len(raw)/4 != out.frames) {
 		return fmt.Errorf("it2play parity gate failed at %d Hz (%d PCM windows outside bounds)", rate, comparison.Failed)
 	}
 	return nil
@@ -262,8 +264,8 @@ func verifyEntry(item entry, dir string, seconds int, native, openMPT string, op
 		if got.terminal != io.EOF.Error() && (item.ID != 0 || got.terminal != "duration bound") {
 			failures = errors.Join(failures, fmt.Errorf("%d Hz: %s", rate, got.terminal))
 		}
-		failures = errors.Join(failures, compareReference(native, "it2play", id, rate, got, require, options.StopAfterLoop))
-		failures = errors.Join(failures, compareReference(openMPT, "OpenMPT", id, rate, got, false, false))
+		failures = errors.Join(failures, compareReference(native, "it2play", id, rate, got, require))
+		failures = errors.Join(failures, compareReference(openMPT, "OpenMPT", id, rate, got, false))
 	}
 	return failures
 }

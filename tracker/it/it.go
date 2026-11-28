@@ -330,6 +330,7 @@ type Replay[T audio.Sample] struct {
 	wavFraction                uint32
 	macroStep, macroType       uint8
 	visited                    [][4]uint64
+	stoppedAtRestart           bool
 }
 
 // ReplayOptions selects the output clock for an IT replay.
@@ -413,6 +414,7 @@ func NewReplayWithOptions[T audio.Sample](m *Module, options ReplayOptions) (*Re
 func (r *Replay[T]) Reset() error {
 	clear(r.channels[:])
 	clear(r.visited)
+	r.stoppedAtRestart = false
 	r.tails = r.tails[:0]
 	r.lastCarry = voiceState{}
 	r.speed, r.tempo, r.globalVolume = int(r.module.Speed), int(r.module.BPM), int(r.module.GlobalVolume)
@@ -433,6 +435,12 @@ func (r *Replay[T]) Reset() error {
 		}
 	}
 	return nil
+}
+
+// StoppedAtRestart reports whether StopAfterLoop ended the current pass
+// at a jump to a previously played row.
+func (r *Replay[T]) StoppedAtRestart() bool {
+	return r.stoppedAtRestart
 }
 
 // StepTick applies IT sample-mode row commands and later-tick slides.
@@ -559,6 +567,7 @@ func (r *Replay[T]) StepTick(ctx *tracker.TickContext) error {
 		}
 		if r.pendingJump >= 0 {
 			if r.visited != nil && r.visited[order][row/64]&(1<<(row%64)) != 0 {
+				r.stoppedAtRestart = true
 				ctx.EndSong()
 			} else if err := ctx.JumpOrder(order); err != nil {
 				return err
@@ -655,28 +664,38 @@ func (r *Replay[T]) playCell(ctx *tracker.TickContext, index int, cell Cell) err
 	if volumeCommand == volumeVibrato {
 		module.Remember(&state.vibrato.depth, volumeParam*4)
 	}
-	if cell.has(1) {
-		switch {
-		case cell.Note == 254:
+	if cell.Mask&0x33 != 0 && state.note >= 120 {
+		if instrumentChange && (!cell.has(4) || cell.Volume > 64) {
+			defaultSample := state.selected
+			if tonePorta && r.module.Flags&32 != 0 && state.sample != 0 {
+				defaultSample = state.sample
+			}
+			if defaultSample != 0 && int(defaultSample) <= len(r.module.Samples) {
+				state.volume = int(r.module.Samples[defaultSample-1].Volume)
+			}
+		}
+		resetPorta := r.module.Flags&(4|32) == 4|32 && tonePorta
+		canReset := voiceActive && instrumentChange && int(state.selected) <= len(r.module.Instruments)
+		if canReset && resetPorta {
+			instrument := &r.module.Instruments[state.selected-1]
+			state.playingInstrument = state.selected
+			r.setVoiceInstrument(state, &state.voice, instrument, state.note, &r.lastCarry)
+		}
+		switch state.note {
+		case 254:
 			state.period = 0
 			return r.voiceAction(ctx, &state.voice, noteCut)
-		case cell.Note == 255:
-			if instrumentChange && int(state.selected) <= len(r.module.Samples) {
-				if !cell.has(4) || cell.Volume > 64 {
-					state.volume = int(r.module.Samples[state.selected-1].Volume)
-				}
-			}
+		case 255:
 			if err := r.voiceAction(ctx, &state.voice, noteRelease); err != nil {
 				return err
 			}
-			if voiceActive && instrumentChange && r.module.Flags&(4|16) == 4|16 &&
-				int(state.selected) <= len(r.module.Instruments) {
+			if canReset && !tonePorta && r.module.Flags&(4|16) == 4|16 {
 				instrument := &r.module.Instruments[state.selected-1]
 				state.playingInstrument = state.selected
 				r.setVoiceInstrument(state, &state.voice, instrument, state.note, &r.lastCarry)
 			}
 			return nil
-		case !noteOn:
+		default:
 			if r.module.Flags&4 != 0 {
 				return r.voiceAction(ctx, &state.voice, noteFade)
 			}
@@ -686,7 +705,8 @@ func (r *Replay[T]) playCell(ctx *tracker.TickContext, index int, cell Cell) err
 	if r.module.Flags&1 == 0 {
 		pan = 0
 	}
-	if noteOn && tonePorta && voiceActive && state.period > 0 {
+	portamentoNote := noteOn || r.module.Flags&4 != 0 && state.note < 120
+	if portamentoNote && tonePorta && voiceActive && state.period > 0 {
 		if instrumentChange && sample != nil && sample.PCM.Samples() != 0 {
 			playingSample := state.sample
 			if sampleNumber != playingSample {
@@ -714,6 +734,9 @@ func (r *Replay[T]) playCell(ctx *tracker.TickContext, index int, cell Cell) err
 			}
 		}
 		state.target = r.notePeriod(mappedNote, state.activeRate)
+		if state.target == state.period {
+			state.target = 0
+		}
 	} else if noteOn {
 		if sample == nil || sample.PCM.Samples() == 0 {
 			state.period = 0
@@ -822,6 +845,9 @@ func (r *Replay[T]) slide(ctx *tracker.TickContext, index int, cell Cell) error 
 		if r.effectTick(ctx.Tick()) == max(1, int(state.rowSpecial&15)) {
 			switch state.rowSpecial >> 4 {
 			case 0xc:
+				if command, _ := cell.volumeEffect(); command == 7 && ctx.Tick() < r.speed+r.row.extra {
+					return nil
+				}
 				state.period = 0
 				return r.voiceAction(ctx, &state.voice, noteCut)
 			case 0xd:
@@ -874,7 +900,7 @@ func (r *Replay[T]) slidePitch(state *channelState, command uint8) {
 			}
 			step := module.ApproachPeriod(state.period, state.target, float64(param)*4)
 			if step == state.target {
-				state.period = step
+				state.period, state.target = step, 0
 			} else {
 				r.shiftPitch(state, step-state.period)
 			}

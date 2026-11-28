@@ -81,7 +81,7 @@ func TestITFirstPassStopsAtTheJumpBackToItsBeginning(t *testing.T) {
 	song.Patterns[0][1][0] = it.Cell{Mask: 8, Command: 2}
 	const rate, firstPassFrames = 48000, 8 * 960
 	first, err := render(song, rate, rate, 113, false, it.ReplayOptions{StopAfterLoop: true})
-	if err != nil || first.terminal != "EOF" || first.frames != firstPassFrames {
+	if err != nil || first.terminal != "EOF" || !first.stoppedAtRestart || first.frames != firstPassFrames {
 		t.Fatalf("first pass rendered %d frames and ended with %s, %v", first.frames, first.terminal, err)
 	}
 	looping, err := render(song, rate, rate, 113, false, it.ReplayOptions{})
@@ -137,5 +137,24 @@ func TestITDuplicateEnvelopeTicksEachGetAPlaybackTick(t *testing.T) {
 		if got := out.samples[2*tick*tickFrames]; math.Abs(float64(got-level)) > .00001 {
 			t.Errorf("tick %d rendered %g, want %g", tick, got, level)
 		}
+	}
+}
+
+func TestITWAVDriverWrapsFromALaterSustainLoopIntoTheNormalLoop(t *testing.T) {
+	song := constantInstrumentSong(2)
+	sample := &song.Samples[0]
+	sample.Flags |= 32
+	sample.Length, sample.SustainStart, sample.SustainEnd = 8, 4, 8
+	sample.PCM = audio.Buffer[float64]{{.2, .2, .2, .2, .8, .8, .8, .8}}
+	song.Patterns[0][0][0] = it.Cell{Mask: 3, Note: 60, Instrument: 1}
+	song.Patterns[0][1][0] = it.Cell{Mask: 1, Note: 255}
+	out, err := render(song, 48000, 48000, 113, true, it.ReplayOptions{ImpulseTrackerWAV: true})
+	if err != nil || out.terminal != "EOF" {
+		t.Fatalf("sustain replay ended with %s, %v", out.terminal, err)
+	}
+	const releaseFrame = 4 * 960
+	before, after := out.samples[2*(releaseFrame-144)], out.samples[2*(releaseFrame+144)]
+	if before > -.3 || math.Abs(float64(after+.1)) > .001 {
+		t.Fatalf("release did not move from the sustain loop to the normal loop: %g, %g", before, after)
 	}
 }

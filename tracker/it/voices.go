@@ -33,6 +33,7 @@ type voiceState struct {
 	envelopes                              [3]envelopeState
 	gain, pan, frequency                   float64
 	randomVolume                           float64
+	nativeVolume, nativeChannelVolume      int
 	outputGain, outputPan, outputFrequency float64
 	cutoff, resonance                      uint8
 	surround, outputSurround               bool
@@ -296,9 +297,11 @@ func (r *Replay[T]) advanceVoice(ctx *tracker.TickContext, voice *voiceState, ga
 		return nil
 	}
 	filter := synth.PCMFilter{Cutoff: voice.cutoff, Resonance: voice.resonance, Envelope: 255}
+	volume := float64(64)
 	var panMotion float64
 	if instrument := voice.instrument; instrument != nil {
-		volume, finished := voice.envelopes[0].step(&instrument.VolumeEnvelope, voice.released)
+		var finished bool
+		volume, finished = voice.envelopes[0].step(&instrument.VolumeEnvelope, voice.released)
 		if finished && volume == 0 {
 			return r.voiceAction(ctx, voice, noteCut)
 		}
@@ -314,12 +317,15 @@ func (r *Replay[T]) advanceVoice(ctx *tracker.TickContext, voice *voiceState, ga
 		panMotion, _ = voice.envelopes[1].step(&instrument.PanEnvelope, voice.released)
 		pitch, _ := voice.envelopes[2].step(&instrument.PitchEnvelope, voice.released)
 		if instrument.PitchEnvelope.Flags&128 == 0 {
-			frequency = r.linearModulation(frequency, pitch*32)
+			frequency = r.linearModulation(frequency, math.Floor(pitch*32))
 		} else if len(instrument.PitchEnvelope.Points) != 0 {
 			filter.Envelope = uint8(min(255, max(0, int(pitch*4+128))))
 		}
 	}
 	sample := &r.module.Samples[voice.sample-1]
+	if r.options.ImpulseTrackerWAV {
+		gain = r.nativeVoiceGain(voice, sample, volume)
+	}
 	if sample.VibratoDepth != 0 && sample.VibratoSpeed != 0 {
 		voice.vibratoDepth = min(int(sample.VibratoDepth)<<8, voice.vibratoDepth+int(sample.VibratoRate))
 		voice.vibratoPhase += sample.VibratoSpeed
@@ -381,4 +387,21 @@ func (r *Replay[T]) advanceVoice(ctx *tracker.TickContext, voice *voiceState, ga
 		}))
 	}
 	return nil
+}
+
+func (r *Replay[T]) nativeVoiceGain(voice *voiceState, sample *Sample, envelope float64) float64 {
+	sampleVolume := 2 * int(sample.GlobalVolume)
+	volume := voice.nativeVolume * voice.nativeChannelVolume
+	if instrument := voice.instrument; instrument != nil {
+		sampleVolume = sampleVolume * int(min(instrument.GlobalVolume, 128)) >> 7
+		sampleVolume = int(math.Round(float64(sampleVolume) * voice.randomVolume))
+		volume = volume * voice.fade >> 7
+		volume = volume * sampleVolume >> 7
+		level := int(min(64, max(0, envelope)) * 256)
+		volume = volume * level >> 14
+	} else {
+		volume = volume * sampleVolume >> 4
+	}
+	volume = volume * r.globalVolume >> 7
+	return float64(volume) * float64(min(r.module.MixVolume, 128)) / (32768 * 128)
 }

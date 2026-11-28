@@ -65,14 +65,15 @@ func (r *Replay[T]) renderTick(ctx *tracker.TickContext, index int, cell Cell) e
 	effectTick := r.effectTick(ctx.Tick())
 	first := effectTick == 0 || command == 19 && state.rowSpecial>>4 == 0xd && effectTick == max(1, int(state.rowSpecial&15))
 	oldEffects := r.module.Flags&16 != 0
-	gain, pan, frequency := r.voiceGain(index, state.volume), state.pan, r.sourceRate(state.period)
+	volume := state.volume
+	pan, frequency := state.pan, r.sourceRate(state.period)
 
 	if command == 17 && (!first || !cell.has(1)) {
 		state.retrigCounter--
 		if state.retrigCounter <= 0 {
 			state.retrigCounter = int(state.retrig & 15)
 			state.volume = retrigVolume(state.volume, state.retrig>>4)
-			gain = r.voiceGain(index, state.volume)
+			volume = state.volume
 			if err := module.Emit(ctx, ch, synth.RetriggerAt(ctx.Frame(), 0, false)); err != nil {
 				return err
 			}
@@ -91,12 +92,12 @@ func (r *Replay[T]) renderTick(ctx *tracker.TickContext, index int, cell Cell) e
 			}
 		}
 		if !state.tremorOn {
-			gain = 0
+			volume = 0
 		}
 	}
 	if command == 18 {
 		delta := r.oscillate(&state.tremolo, !first || !oldEffects)
-		gain = r.voiceGain(index, min(64, max(0, state.volume+delta)))
+		volume = min(64, max(0, state.volume+delta))
 	}
 	if command == 25 {
 		if state.panbrello.wave == 3 {
@@ -144,6 +145,8 @@ func (r *Replay[T]) renderTick(ctx *tracker.TickContext, index int, cell Cell) e
 	}
 	pan = min(1, max(-1, pan+state.panMotion))
 	voice := &state.voice
+	voice.nativeVolume, voice.nativeChannelVolume = volume, state.channelVolume
+	gain := r.voiceGain(index, volume)
 	voice.gain, voice.pan, voice.frequency = gain, pan, frequency
 	voice.cutoff, voice.resonance, voice.surround = state.cutoff, state.resonance, state.surround && r.module.Flags&1 != 0
 	return r.advanceVoice(ctx, voice, gain*float64(r.globalVolume), pan, frequency)
