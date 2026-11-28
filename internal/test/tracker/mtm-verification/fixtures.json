@@ -33,6 +33,10 @@
     "sha256": "1416c479026807f69649cbc4cf835f926253fa02c36ba0efbca41104c8652be7"
   },
   {
+    "filename": "modulation-memory.mtm",
+    "sha256": "704c505155668e9fe0117732260e978bb36fabfc61a3f724dd16b230e1ae565c"
+  },
+  {
     "filename": "pitch-effects.mtm",
     "sha256": "a3ff59705ad41d768ec19a3b6d447ee25e0a0ff8a21a763d6383ddf46a5444c2"
   },
@@ -47,6 +51,14 @@
   {
     "filename": "polarity-16bit.mtm",
     "sha256": "3e998ca9bd5967921b01afdadd7efb14636046f84ecfab71e6755fb16a0c0e79"
+  },
+  {
+    "filename": "porta-command-memory.mtm",
+    "sha256": "e7aebba15d03021d1e572177554f044c9f3ab7a9df020bb6ccfd023082c7f4f8"
+  },
+  {
+    "filename": "porta-target-memory.mtm",
+    "sha256": "85c566687a38b957a1703c7bd2014692e2b5387cbf1a2562fbd5e145d3ba55e9"
   },
   {
     "filename": "reuse-offset-loops.mtm",

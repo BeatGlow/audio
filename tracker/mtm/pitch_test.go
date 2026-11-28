@@ -5,6 +5,51 @@ import (
 	"testing"
 )
 
+func TestRenaissanceVibratoResumesPhaseAfterAnInterruptedNote(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		hasNote bool
+		want    uint32
+	}{
+		{"retrigger retains phase", true, 1738},
+		{"empty row resets phase", false, 1788},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var pitch renaissancePitch
+			pitch.start(48, 0)
+			pitch.enterRow(4, false)
+			// Eleven A3 effect ticks leave phase 46 before the interruption.
+			for tick := 1; tick <= 11; tick++ {
+				pitch.advance(Cell{Effect: 4}, tick, 0, 0xa3)
+			}
+			pitch.enterRow(0, tc.hasNote)
+			if tc.hasNote {
+				pitch.start(48, 0)
+			}
+			pitch.enterRow(4, false)
+			pitch.advance(Cell{Effect: 4}, 1, 0, 0xa2)
+			if got := pitch.rate / 63; got != tc.want {
+				t.Errorf("resumed vibrato GF1 frequency = %d, want %d", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestRenaissancePortamentoKeepsTheDestinationAcrossNewNotes(t *testing.T) {
+	var pitch renaissancePitch
+	pitch.start(36, 0)
+	pitch.advance(Cell{Effect: 3}, 1, 4, 0)
+	if got := pitch.rate / 63; got != 864 {
+		t.Errorf("portamento before setting a destination: GF1 frequency = %d, want 864", got)
+	}
+	pitch.target = renaissanceNoteRate(48, 0)
+	pitch.start(36, 0)
+	pitch.advance(Cell{Effect: 3}, 1, 4, 0)
+	if got := pitch.rate / 63; got != 897 {
+		t.Errorf("portamento after restarting the note: GF1 frequency = %d, want 897", got)
+	}
+}
+
 func TestRenaissanceGF1PitchRegisters(t *testing.T) {
 	// Frequency register writes from MultiTracker 1.01b, with 32 active voices.
 	for _, fixture := range []struct {
@@ -47,7 +92,7 @@ func TestRenaissanceGF1PitchEffects(t *testing.T) {
 		t.Run(fixture.name, func(t *testing.T) {
 			var pitch renaissancePitch
 			pitch.start(fixture.note, 0)
-			pitch.enterRow(fixture.cell.Effect)
+			pitch.enterRow(fixture.cell.Effect, fixture.cell.Note != 0)
 			if fixture.setup != nil {
 				fixture.setup(&pitch)
 			}

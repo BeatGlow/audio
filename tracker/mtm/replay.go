@@ -48,6 +48,8 @@ type channelState struct {
 	period, target, porta          int
 	vibrato, tremolo, sampleOffset uint8
 	vibratoPhase, tremoloPhase     uint8
+	nativeTremoloCenter            int
+	nativeTremoloActive            bool
 }
 
 // NewReplay builds a MultiTracker replay and its PCM instrument bank.

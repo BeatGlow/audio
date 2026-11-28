@@ -33,6 +33,8 @@ as `harmonics.mtm` beside the generated fixtures.
 | `frere-jacques.mtm` | Arpeggio, pitch slides, portamento, vibrato, combined pitch and gain commands, tremolo, panning, sample offset, volume slide, pattern break and jump. The accompaniment also exercises E1, E2, E5, E8, E9, EA, EB, EC, ED and EE. The editor includes the command row in the EE delay count. |
 | `pitch-signed.mtm`, `pitch-sweep.mtm` | All 63 encoded notes with every raw finetune from -8 through 15. The reference is the 16-bit value written to GF1 register 1 at note start. |
 | `pitch-effects.mtm` | GF1 frequency writes for arpeggio, vibrato, tone portamento, regular slides at two octaves and fine slides. |
+| `modulation-memory.mtm` | Vibrato phase across an empty row, a note restart, and a move to tone portamento. Tremolo holds its last volume when the command ends and preserves phase across a retrigger within the effect. A separate track exercises repeated pitch slides. |
+| `porta-target-memory.mtm`, `porta-command-memory.mtm` | GF1 frequency, gain and sample starts when 3xx and 5xy reuse a target, change instruments, or run on a channel with no pitch. |
 | `finetune-memory.mtm` | E5x with an instrument writes its raw unsigned finetune. Earlier channels on the row use the preceding value and later channels use the new value. Without an instrument, E5x leaves the value alone. |
 | `instrument-memory.mtm` | Instrument-only changes restart the sample at the current pitch. EDx can restart the explicit instrument at the row boundary, then trigger on the delay tick. The new pitch takes effect on the following effect tick. |
 | `sample-polarity.mtm`, `polarity-16bit.mtm` | Constant 8- and 16-bit source samples check uploaded GF1 bytes, polarity, the attack ramp and the level before the first effect tick. |
@@ -162,9 +164,11 @@ start. Pass `--gf1` for the direct chip stream and a second stream indexed
 by emulator time. The automation uses the
 emulator's loopback API to enter playback keys and sample screen positions.
 Add `--trace-position` to log `MTMPOS` observations in `staging.log` on the
-emulator's millisecond clock. The display draws its order and row counters
-separately. Use these observations to check position coverage, and use GF1
-register timestamps for audio event timing.
+emulator's millisecond clock. Use `--emulated-rows` with
+`align-captures.py --clocked-gf1` to use those observations for row coverage.
+The display advances to the next position as the current row sounds. Its
+timestamps are approximate. Use GF1 register timestamps for audio event
+timing.
 
 Use `--clocked-gf1` for PCM comparisons. This capture advances the existing
 Staging GF1 mixer to the current emulated clock before register writes and

@@ -1,9 +1,9 @@
 # Phase 7F verification results
 
-The ten ranked MTMs and fifteen native fixtures rendered at 44.1 and 48 kHz.
+The ten ranked MTMs and eighteen native fixtures rendered at 44.1 and 48 kHz.
 Within BeatGlow, the PCM digests and tick traces matched exactly at read
 sizes 113 and 1024. The malformed fixtures failed with the expected parser
-errors. The Go, lint, Apple Silicon race, and Forgejo checks passed.
+errors.
 
 ## Ranked first passes
 
@@ -24,56 +24,53 @@ to 0.013 at both rates. FALL1.MTM improved from about 0.217 to 0.030. The
 Renaissance profile's PCM digests were identical before and after this
 software mixing change.
 
-The native comparison below measures stereo correlation before host
-resampling. It uses the clocked Staging capture at 19,293.75 Hz with the
-unused frequency bit masked. Each run uses a single offset chosen near the
-start. The native columns are software-model measurements.
+The native comparison uses the direct Staging GF1 stream, with the
+19,293.75 Hz chip clock and the unused frequency bit masked. The verifier
+resamples the reference stream to 44.1 or 48 kHz and aligns each run once
+at the opening onset. These correlations measure agreement with Staging's
+digital mix. Hardware line-out remains unmeasured.
 
 | Rank and file | OpenMPT rows | OpenMPT frames at 44.1 kHz | OpenMPT frames at 48 kHz | Native overlap at 44.1 / 48 kHz (s) | Native correlation at 44.1 / 48 kHz |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| 1. `FALL1.MTM` | 768 | 3,479,040 | 3,783,168 | 82.50 / 82.50 | 0.953 / 0.943 |
-| 2. `_1MARBLE.MTM` | 1,457 | 6,955,488 | 7,573,230 | 161.28 / 161.28 | 0.688 / 0.673 |
-| 3. `FALL3.MTM` | 1,536 | 7,934,976 | 8,635,392 | 180.78 / 180.79 | 0.921 / 0.921 |
-| 4. `geomshad.mtm` | 2,720 | 14,283,990 | 15,547,200 | 331.69 / 331.69 | 0.522 / 0.519 |
-| 5. `FALL2.MTM` | 1,536 | 7,464,960 | 8,128,512 | 172.92 / 172.93 | 0.949 / 0.943 |
-| 6. `FALL5.MTM` | 664 | 2,928,240 | 3,187,200 | 67.92 / 67.92 | 0.931 / 0.934 |
-| 7. `AW_WINTR.MTM` | 1,848 | 8,629,488 | 9,392,640 | 200.35 / 200.35 | 0.659 / 0.638 |
-| 8. `FALL6.MTM` | 1,088 | 6,717,312 | 7,311,360 | 155.85 / 155.85 | 0.902 / 0.911 |
-| 9. `FALL7.MTM` | 832 | 4,402,944 | 4,792,320 | 102.14 / 102.14 | 0.930 / 0.916 |
-| 10. `aw_tragc.mtm` | 1,312 | 5,785,920 | 6,297,600 | 134.29 / 134.28 | 0.792 / 0.787 |
+| 1. `FALL1.MTM` | 768 | 3,479,040 | 3,783,168 | 82.52 / 82.50 | 0.931 / 0.932 |
+| 2. `_1MARBLE.MTM` | 1,457 | 6,955,488 | 7,573,230 | 161.28 / 161.28 | 0.706 / 0.683 |
+| 3. `FALL3.MTM` | 1,536 | 7,934,976 | 8,635,392 | 180.79 / 180.79 | 0.887 / 0.892 |
+| 4. `geomshad.mtm` | 2,720 | 14,283,990 | 15,547,200 | 331.69 / 331.69 | 0.646 / 0.657 |
+| 5. `FALL2.MTM` | 1,536 | 7,464,960 | 8,128,512 | 172.92 / 172.92 | 0.940 / 0.941 |
+| 6. `FALL5.MTM` | 664 | 2,928,240 | 3,187,200 | 67.92 / 67.92 | 0.935 / 0.935 |
+| 7. `AW_WINTR.MTM` | 1,848 | 8,629,488 | 9,392,640 | 200.30 / 200.30 | 0.677 / 0.677 |
+| 8. `FALL6.MTM` | 1,088 | 6,717,312 | 7,311,360 | 155.85 / 155.85 | 0.864 / 0.856 |
+| 9. `FALL7.MTM` | 832 | 4,402,944 | 4,792,320 | 102.14 / 102.14 | 0.932 / 0.928 |
+| 10. `aw_tragc.mtm` | 1,312 | 5,785,920 | 6,297,600 | 134.28 / 134.28 | 0.754 / 0.793 |
 
-The fractional-clock screen traces observed 2,715 and 2,713 of 2,720 rows
-for Geometric Shadows. Deep Marble observed 1,444 and 1,452 of 1,457 rows.
-The screen sampler ran alongside the other captures and missed some rows.
-Deep Marble holds its last note after the display wraps, so its capture
-uses the extended stop rule. An earlier clocked run observed all Deep
-Marble rows. It observed 2,714 and 2,712 positions for Geometric Shadows
-in order, with fast rows in the final order missing.
-
-With `--trace-position`, the emulated timer captured all 2,720 Geometric
-Shadows positions in order at both rates, followed by the return to order
-0, row 0. An earlier trace sampled during register writes and caught one
-intermediate counter update as the display changed orders.
+The emulator position trace covered every first-pass order and row in
+the ranked corpus and all eighteen native fixtures at both rates. This
+includes all 2,720 positions in Geometric Shadows and all 1,457 in Deep
+Marble. The trace samples the editor's display counters on the emulated
+clock. Use the GF1 writes to measure the timing of audible events.
 
 ## Focused native PCM
 
 | Fixture | Native overlap at 44.1 / 48 kHz (s) | Native correlation at 44.1 / 48 kHz |
 | --- | ---: | ---: |
-| `adjacent-negative` | 7.76 / 7.78 | 0.430 / 0.422 |
-| `adjacent-positive` | 7.76 / 7.76 | 0.478 / 0.472 |
-| `clock-sweep` | 42.18 / 42.18 | 0.998 / 0.998 |
-| `finetune-memory` | 7.76 / 7.76 | 0.997 / 0.998 |
-| `frere-jacques` | 13.32 / 13.32 | 0.983 / 0.983 |
-| `harmonics` | 65.43 / 65.43 | 0.718 / 0.719 |
-| `instrument-memory` | 7.77 / 7.76 | 0.927 / 0.927 |
-| `pitch-effects` | 7.76 / 7.76 | 0.714 / 0.746 |
-| `pitch-signed` | 7.76 / 7.76 | 0.875 / 0.875 |
-| `pitch-sweep` | 7.76 / 7.76 | 0.808 / 0.807 |
+| `adjacent-negative` | 7.76 / 7.76 | 0.427 / 0.429 |
+| `adjacent-positive` | 7.76 / 7.76 | 0.424 / 0.424 |
+| `clock-sweep` | 42.18 / 42.18 | 0.999 / 0.999 |
+| `finetune-memory` | 7.77 / 7.76 | 0.998 / 0.998 |
+| `frere-jacques` | 13.33 / 13.33 | 0.942 / 0.938 |
+| `harmonics` | 65.43 / 65.42 | 0.731 / 0.734 |
+| `instrument-memory` | 7.76 / 7.77 | 0.929 / 0.928 |
+| `modulation-memory` | 7.76 / 7.77 | 0.630 / 0.663 |
+| `pitch-effects` | 7.76 / 7.76 | 0.792 / 0.705 |
+| `pitch-signed` | 7.76 / 7.76 | 0.866 / 0.868 |
+| `pitch-sweep` | 7.77 / 7.77 | 0.807 / 0.805 |
 | `polarity-16bit` | 7.76 / 7.76 | 0.99999 / 0.99998 |
-| `reuse-offset-loops` | 15.62 / 15.63 | 0.985 / 0.983 |
-| `sample-polarity` | 7.76 / 7.76 | 0.99996 / 0.99998 |
-| `timing` | 5.55 / 5.54 | 0.998 / 0.998 |
-| `volume-sweep` | 15.63 / 15.63 | 0.99974 / 0.99899 |
+| `porta-command-memory` | 7.76 / 7.76 | 0.978 / 0.966 |
+| `porta-target-memory` | 7.76 / 7.77 | 0.685 / 0.685 |
+| `reuse-offset-loops` | 15.63 / 15.63 | 0.996 / 0.994 |
+| `sample-polarity` | 7.76 / 7.76 | 0.99999 / 0.99999 |
+| `timing` | 5.55 / 5.54 | 0.999 / 0.999 |
+| `volume-sweep` | 15.63 / 15.64 | 0.999 / 0.99965 |
 
 The adjacent-slot probes are mostly silent after the first two one-shots.
 Their short, loud endpoint tails account for a large part of the captured
@@ -108,7 +105,21 @@ signal. The interpolation check measures the affected chip frames directly.
   covering 1,512 distinct note and finetune combinations. In the first
   615 ms of the pitch-effect fixture, all 252 paired writes at each rate
   matched. These exercise slides, tone portamento, arpeggio and vibrato.
-- In that fixture, both GF1 timers expire together 253.44 ms after the
+- The modulation fixture captures GF1 pitch and volume registers as effects
+  resume. Vibrato retains its phase when a note interrupts it, including
+  a note that sets a portamento target. An empty row ending vibrato restores
+  the unmodulated pitch and resets the phase. Tremolo uses the GF1 driver's
+  signed modulation table, keeps its phase across a retrigger during the
+  effect, and holds the last volume when the command ends. In Frere Jacques,
+  the original's 5xy volume slide stops on the tick that reaches the pitch
+  target. The subsequent 6xy applies a volume slide again.
+- Two portamento fixtures verify that 3xx and 5xy preserve an established
+  target across ordinary notes. A different instrument with a portamento
+  note restarts an already pitched voice at its current frequency. An
+  instrument-only portamento row leaves the active voice playing. The
+  register audit paired all 3,006 gain writes and 5,292 frequency writes
+  across both fixtures and both rates without a value mismatch.
+- In the pitch-effect fixture, both GF1 timers expire together 253.44 ms after the
   initial row interrupt. The editor reads both pending bits and services
   timer 2. BeatGlow skips that effect tick and applies the next one on time.
 - In Tragically Techno, the first effect timer interrupt on the volume-slide

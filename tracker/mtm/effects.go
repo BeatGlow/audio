@@ -16,12 +16,21 @@ func (r *Replay[T]) playRow(ctx *tracker.TickContext, ch tracker.ChannelID, stat
 	sub, value := cell.Param>>4, cell.Param&15
 	delay := extended && sub == 13 && value != 0
 	hasInstrument := cell.Sample > 0 && int(cell.Sample) <= len(r.song.Samples)
+	changedInstrument := hasInstrument && cell.Sample != state.sample
 	hadPeriod := r.hasPitch(state)
 	if r.gus != nil {
-		state.native.enterRow(cell.Effect)
+		state.native.enterRow(cell.Effect, cell.Note != 0)
 	}
 	if !delay || r.gus != nil {
 		r.selectSample(state, cell.Sample)
+	}
+	if r.gus != nil {
+		if cell.Effect != 7 {
+			state.tremoloPhase = 0
+		} else if !state.nativeTremoloActive || hasInstrument {
+			state.nativeTremoloCenter = state.volume
+		}
+		state.nativeTremoloActive = cell.Effect == 7
 	}
 
 	offset := int64(0)
@@ -95,14 +104,23 @@ func (r *Replay[T]) playRow(ctx *tracker.TickContext, ch tracker.ChannelID, stat
 			return err
 		}
 	}
+	if r.gus != nil && (cell.Effect == 3 || cell.Effect == 5) {
+		// A portamento note sets the destination without replacing the
+		// current rate. A different instrument can restart an already
+		// pitched voice, using that current rate at the restart.
+		if cell.Note != 0 {
+			state.native.target = renaissanceNoteRate(cell.Note, r.nativeSampleFinetune(state.sample))
+			if changedInstrument && hadPeriod {
+				return r.trigger(ctx, ch, state, 0)
+			}
+		}
+		r.gus.channels[ch].step = renaissancePitchStep(state.native.rate)
+		return nil
+	}
 
 	if cell.Note != 0 && !delay {
 		if (cell.Effect == 3 || cell.Effect == 5) && hadPeriod {
-			if r.gus != nil {
-				state.native.target = renaissanceNoteRate(cell.Note, r.nativeSampleFinetune(state.sample))
-			} else {
-				state.target = notePeriod(cell.Note, state.finetune)
-			}
+			state.target = notePeriod(cell.Note, state.finetune)
 		} else {
 			r.setNote(state, cell.Note)
 			if extended {
@@ -171,7 +189,6 @@ func (r *Replay[T]) selectSample(state *channelState, sample uint8) {
 func (r *Replay[T]) setNote(s *channelState, note uint8) {
 	if r.gus != nil {
 		s.native.start(note, r.nativeSampleFinetune(s.sample))
-		s.tremoloPhase = 0
 		return
 	}
 	s.period = notePeriod(note, s.finetune)
@@ -277,16 +294,31 @@ func (r *Replay[T]) advanceEffects(ctx *tracker.TickContext, ch tracker.ChannelI
 	if !r.hasPitch(state) {
 		return nil
 	}
+	if r.gus != nil {
+		state.native.advance(cell, tick, state.porta, state.vibrato)
+	}
 	volume := state.volume
 	switch cell.Effect {
-	case 5, 6, 10:
+	case 5:
+		// The original 5xy command stops changing volume on the tick
+		// that reaches its portamento target.
+		if r.gus != nil && state.native.rate == state.native.target {
+			break
+		}
+		fallthrough
+	case 6, 10:
 		state.volume = module.SlideVolume(state.volume, cell.Param)
 		volume = state.volume
 	case 7:
-		volume = min(max(state.volume+modulation(&state.tremoloPhase, state.tremolo, 6), 0), 64)
+		if r.gus != nil {
+			delta := renaissanceModulation(&state.tremoloPhase, state.tremolo) >> 8
+			state.volume = min(max(state.nativeTremoloCenter+delta, 0), 64)
+			volume = state.volume
+		} else {
+			volume = min(max(state.volume+modulation(&state.tremoloPhase, state.tremolo, 6), 0), 64)
+		}
 	}
 	if r.gus != nil {
-		state.native.advance(cell, tick, state.porta, state.vibrato)
 		r.gus.update(ch, state.native.rate, volume, state.pan)
 		return nil
 	}

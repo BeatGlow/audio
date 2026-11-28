@@ -58,13 +58,14 @@ type renaissancePitch struct {
 func (p *renaissancePitch) start(note uint8, finetune int8) {
 	p.note = note
 	p.rate = renaissanceNoteRate(note, finetune)
-	p.target = 0
 	p.vibratoCenter = p.rate
 }
 
-func (p *renaissancePitch) enterRow(effect uint8) {
+func (p *renaissancePitch) enterRow(effect uint8, hasNote bool) {
 	vibrating := effect == 4 || effect == 6
-	if p.vibrating && !vibrating {
+	// A note takes the editor's note path, preserving its vibrato phase.
+	// An effect-only row restores the base pitch when it stops vibrato.
+	if p.vibrating && !vibrating && !hasNote {
 		p.rate = p.vibratoCenter
 		p.phase = 0
 	}
@@ -97,11 +98,15 @@ func (p *renaissancePitch) advance(cell Cell, tick, porta int, vibrato uint8) {
 			p.rate = p.target
 		} else if p.target > p.rate {
 			p.rate = min(slideRenaissanceRate(p.rate, porta<<8), p.target)
-		} else if p.target != 0 && p.target < p.rate {
+		} else if p.target < p.rate {
 			p.rate = max(slideRenaissanceRate(p.rate, -porta<<8), p.target)
 		}
 	case 4, 6:
-		p.phase = (p.phase + vibrato>>4) & 63
-		p.rate = slideRenaissanceRate(p.vibratoCenter, int(renaissanceSine[p.phase])*int(vibrato&15))
+		p.rate = slideRenaissanceRate(p.vibratoCenter, renaissanceModulation(&p.phase, vibrato))
 	}
+}
+
+func renaissanceModulation(phase *uint8, control uint8) int {
+	*phase = (*phase + control>>4) & 63
+	return int(renaissanceSine[*phase]) * int(control&15)
 }

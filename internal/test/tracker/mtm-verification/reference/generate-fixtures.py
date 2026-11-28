@@ -172,6 +172,46 @@ def adjacent_sample(polarity, next_value):
     return mtm(f'Adjacent {polarity}', samples, [track], [(1,)], [0], pans=(0, 0, 0, 0))
 
 
+def modulation_memory(samples):
+    tone = samples[0]
+    sample = (*tone[:5], 32, tone[6])
+    tracks = [
+        {0: (48, 1, 4, 0xa3), 1: (0, 0, 4, 0xa3), 4: (0, 0, 4, 0xa3),
+         5: (48, 1, 4, 0xa3), 7: (48, 1, 0, 0), 8: (0, 0, 4, 0xa3),
+         9: (0, 0, 4, 0x80), 10: (0, 0, 6, 0), 12: (0, 0, 4, 0), 14: (0, 0, 4, 0xa3)},
+        {0: (48, 1, 0, 0), 1: (0, 0, 4, 0xa3), 2: (0, 0, 4, 0xa3),
+         3: (48, 1, 0, 0), 4: (0, 0, 4, 0xa2), 5: (0, 0, 4, 0xa3),
+         6: (48, 1, 4, 0xa3), 8: (0, 0, 4, 0xa3)},
+        {0: (36, 1, 7, 0xa3), 1: (0, 0, 7, 0xa3), 3: (0, 0, 7, 0xa3),
+         4: (0, 0, 7, 0xaf), 6: (36, 1, 7, 0xaf)},
+        {0: (42, 1, 0, 0), **{row: (0, 0, 2, 15) for row in range(1, 14)},
+         **{row: (0, 0, 1, 15) for row in range(15, 26)}},
+        {0: (36, 1, 7, 0xa3), 1: (36, 1, 7, 0xa3), 2: (36, 0, 0, 0),
+         3: (0, 0, 7, 0xa3), 4: (36, 0, 7, 0xa3)},
+        {0: (48, 1, 4, 0xa3), 1: (49, 1, 3, 4), 2: (0, 0, 4, 0xa3)},
+        {0: (48, 1, 4, 0xa3), 1: (48, 1, 0, 0), 4: (0, 0, 4, 0xa3)},
+    ]
+    refs = tuple(range(1, len(tracks) + 1))
+    return mtm('Modulation memory', [sample], tracks, [refs], [0], pans=(2, 13, 6, 9, 3, 12, 7))
+
+
+def portamento_memory(samples):
+    target = [
+        {0: (36, 1, 0, 0), 1: (0, 0, 3, 4), 2: (0, 1, 3, 4), 4: (0, 0, 3, 0)},
+        {0: (36, 1, 0, 0), 1: (48, 0, 3, 1), 2: (0, 0, 3, 0), 3: (0, 1, 3, 0)},
+        {0: (36, 1, 3, 4), 1: (0, 0, 3, 0), 4: (36, 1, 0, 0), 5: (0, 1, 3, 4)},
+    ]
+    command = [
+        {0: (36, 1, 0, 0), 1: (48, 2, 5, 1), 2: (0, 0, 3, 4), 4: (36, 0, 0, 0), 5: (0, 0, 3, 0)},
+        {0: (36, 1, 5, 1), 1: (48, 1, 0, 0), 2: (36, 2, 3, 4), 4: (36, 1, 0, 0), 5: (0, 0, 3, 4)},
+        {0: (36, 1, 0, 0), 1: (48, 2, 3, 4), 2: (36, 1, 0, 0), 3: (0, 0, 3, 0), 4: (36, 0, 0, 0), 5: (0, 0, 5, 1)},
+    ]
+    return {
+        'porta-target-memory.mtm': mtm('No-note portamento', samples[:1], target, [(1, 2, 3)], [0], pans=(0, 7, 15)),
+        'porta-command-memory.mtm': mtm('Portamento commands', samples[:2], command, [(1, 2, 3)], [0], pans=(0, 7, 15)),
+    }
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('output', type=Path)
@@ -198,7 +238,9 @@ def main():
         'short-patterns.mtm': short_patterns(samples),
         'adjacent-positive.mtm': adjacent_sample('positive', 232),
         'adjacent-negative.mtm': adjacent_sample('negative', 24),
+        'modulation-memory.mtm': modulation_memory(samples),
     }
+    fixtures.update(portamento_memory(samples))
     fixtures['short-sample.mtm'] = fixtures['reuse-offset-loops.mtm'][:-1]
     for name, data in fixtures.items():
         (args.output / name).write_bytes(data)
