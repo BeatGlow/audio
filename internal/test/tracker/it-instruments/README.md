@@ -3,9 +3,10 @@
 The ranked excerpt plays 1:24 to 1:48 of **Crossing the astral plane**. Use
 archive ID 34143 from the [corpus manifest][corpus]. The [fixture manifest][fixtures]
 lists the companion modules and their checksums. Put the fixture files in one
-directory under their published names.
+directory under their published names and generate the two BeatGlow fixtures.
 
 ```sh
+python3 internal/test/tracker/it-verification/reference/generate-it-effects.py "$suite"
 CGO_ENABLED=0 go run ./internal/test/tracker/it-instruments \
     -module "$corpus/34143.it" -out crossing-the-astral-plane.wav
 CGO_ENABLED=0 go run ./internal/test/tracker/it-instruments \
@@ -27,6 +28,7 @@ and checks that it reached the requested start. Pass `-out` for stereo
 | Panning and modulation | `SmpInsPanSurround.it`, `JxxTicks.it`, `VibratoDouble.it`, and `DoubleSlide.it` | Native stereo PCM compared across the two read sizes and both rates |
 | Order flow, note timing, and retrigger | `LoopBreak.it` and `PatternDelaysRetrig.it` | Native row and tick frames compared at both rates |
 | Global volume and filter macros | `GlobalVolume-Macro.it` and `ZxxSecrets.it` | Native macro and filter behavior compared through the fixture PCM |
+| Tremor, channel volume slide, and high sample offset | `beatglow-effects-new.it` and `beatglow-effects-old.it` | The native captures verify the tremor gate, fine and regular slides, and cursor offsets in both effects modes |
 | Earlier authored synth and tracker features | `-with-korobeiniki` appends the existing arrangement and prints its event report | [Authored coverage checklist][authored] |
 
 See the [verification matrix][verification] for the complete effect set,

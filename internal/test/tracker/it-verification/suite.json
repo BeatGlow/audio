@@ -742,5 +742,17 @@
     "filename": "ZxxSecrets.it",
     "source": "https://resources.openmpt.org/player_tests/it/ZxxSecrets.it",
     "sha256": "7e49ffe38e7b5d94469659a38d0b1dc85e4fe5cd98e4540a7da110bfd1351d1a"
+  },
+  {
+    "fixture_id": 125,
+    "filename": "beatglow-effects-new.it",
+    "generator": "reference/generate-it-effects.py",
+    "sha256": "b3ba512bf223635f506bcd5023554bf500a35143729c4eb19add8566a6e40490"
+  },
+  {
+    "fixture_id": 126,
+    "filename": "beatglow-effects-old.it",
+    "generator": "reference/generate-it-effects.py",
+    "sha256": "4aed2cc0c7459a11f53bf6a189475b25dba2a966e2fbce617365eaacbaf9b3ea"
   }
 ]

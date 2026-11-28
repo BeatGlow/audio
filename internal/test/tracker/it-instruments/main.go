@@ -37,6 +37,8 @@ var fixtures = []clip{
 	{path: "SampleSustainAfterPortaInstrMode.it", description: "sample sustain through portamento and release", length: 6800 * time.Millisecond},
 	{path: "SmpInsPanSurround.it", description: "sample and instrument pan, surround", length: 2810 * time.Millisecond},
 	{path: "ZxxSecrets.it", description: "PCM filter macros", length: 3200 * time.Millisecond},
+	{path: "beatglow-effects-new.it", description: "tremor, channel volume slides, and high sample offsets", length: 1920 * time.Millisecond},
+	{path: "beatglow-effects-old.it", description: "the same effects in old-effects mode", length: 1920 * time.Millisecond},
 }
 
 var errUsage = errors.New("invalid command line")

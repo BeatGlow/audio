@@ -2,8 +2,9 @@
 
 The corpus pins the first ten IT files on [The Mod Archive download chart][chart]
 on 2026-11-28. They appear on chart pages two and three. The suite pins the
-124 direct IT modules published in the [OpenMPT IT test cases][suite]. The
-manifests list URLs and SHA-256 digests. Third-party modules and their PCM
+124 direct IT modules published in the [OpenMPT IT test cases][suite] and
+two original BeatGlow modules. The manifests list sources and SHA-256
+digests. Third-party modules and their PCM
 captures stay outside the repository.
 
 ## Replay coverage
@@ -17,6 +18,12 @@ captures stay outside the repository.
 | Instrument voice actions | S70 through S7C, instrument NNA, and duplicate checks | CarryNNA.it, DNA-NoInstr.it, and cut-carry.it |
 | Resonant filter | Z, SF, instrument cutoff and resonance, and filter envelopes | filter-7F.it, flt-env-carry.it, and ZxxSecrets.it |
 | Volume column | Volume, pan, fine and regular volume slides, pitch slides, portamento, and vibrato | DoubleSlide.it and VibratoDouble.it |
+
+"Winds of Fjords" exercises combined vibrato and volume slide (`Kxx`).
+"Crossing the astral plane" exercises fine vibrato (`Uxx`). The two BeatGlow
+fixtures cover `Ixx`, `Nxx`, and `SAx` in old- and new-effects modes. Their
+native captures verify the tremor on/off ticks, regular and fine channel
+volume slide steps, and high sample offsets combined with remembered `Oxx`.
 
 The player reads the old and new instrument headers, note maps, IT 2.14
 and IT 2.15 sample compression, and sample sustain and normal loop flags.
@@ -48,7 +55,10 @@ clang -O2 -DAUDIODRIVER_SDL -I"$it2" reference/render-it2play.c \
 Use the chart's archive ID for both the input filename and the reference
 captures. For fixture captures, use the numeric fixture ID from the suite
 manifest and set the capture limit to 45 seconds. Use `-seconds 8` with
-eight-second captures for a shorter check. The audit verifies every input
+eight-second captures for a shorter check. After downloading the upstream
+fixtures into `$suite`, generate the two original modules from the repository
+root with `python3 internal/test/tracker/it-verification/reference/generate-it-effects.py "$suite"`.
+The audit verifies every input
 hash and compares timing and PCM across 113- and 1024-frame reads at
 44.1 and 48 kHz.
 The corpus audit also stops at a jump back to a previously played row.
@@ -118,10 +128,10 @@ comparison includes the loud passage at 66 to 69 seconds where the native
 WAV accumulator wraps. It also covers the passage where the OpenMPT
 waveform differs despite matching row timing.
 
-All 248 runs of the 124 fixtures match it2play's tick traces and pass
-the strict native PCM bounds. Of these runs, 244 reach EOF and four
+All 252 runs of the 126 fixtures match it2play's tick traces and pass
+the strict native PCM bounds. Of these runs, 248 reach EOF and four
 reach the 45-second cap across two repeating fixtures,
-`InitialNoteMemory.it` and `LoopBreak.it`. OpenMPT matches 246 row traces
+`InitialNoteMemory.it` and `LoopBreak.it`. OpenMPT matches 250 row traces
 and stops earlier on both `LoopBreak.it` runs.
 
 [chart]: https://modarchive.org/index.php?query=tophits&request=view_chart
