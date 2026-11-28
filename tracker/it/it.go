@@ -860,15 +860,15 @@ func (c Cell) volumeEffect() (command, param uint8) {
 
 func (r *Replay[T]) slide(ctx *tracker.TickContext, index int, cell Cell) error {
 	state := &r.channels[index]
+	column, _ := cell.volumeEffect()
 	if cell.has(8) && cell.Command == 19 {
 		if r.effectTick(ctx.Tick()) == max(1, int(state.rowSpecial&15)) {
 			switch state.rowSpecial >> 4 {
 			case 0xc:
-				if command, _ := cell.volumeEffect(); command == 7 && ctx.Tick() < r.speed+r.row.extra {
-					return nil
+				if column != 7 || ctx.Tick() >= r.speed+r.row.extra {
+					state.period = 0
+					return r.voiceAction(ctx, &state.voice, noteCut)
 				}
-				state.period = 0
-				return r.voiceAction(ctx, &state.voice, noteCut)
 			case 0xd:
 				state.delayedNoteActive = true
 				cell.Mask &^= 0x88
@@ -879,7 +879,6 @@ func (r *Replay[T]) slide(ctx *tracker.TickContext, index int, cell Cell) error 
 			return nil
 		}
 	}
-	column, _ := cell.volumeEffect()
 	switch column {
 	case 4:
 		delta := int(state.columnVolume)

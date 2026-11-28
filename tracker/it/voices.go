@@ -41,6 +41,8 @@ type voiceState struct {
 	gain, pan, frequency                   float64
 	randomVolume                           float64
 	instrumentVolume                       uint8
+	nativeNoteVolume                       int
+	baseFrequency                          float64
 	nativeVolume, nativeChannelVolume      int
 	outputGain, outputPan, outputFrequency float64
 	cutoff, resonance                      uint8
@@ -78,18 +80,23 @@ func (r *Replay[T]) trigger(
 		}
 	}
 	missing := sample == 0 || int(sample) > len(r.module.Samples) || r.module.Samples[sample-1].PCM.Samples() == 0
+	continues := old.action != noteCut
+	if continues && r.options.ImpulseTrackerWAV && old.id != 0 {
+		continues = old.nativeNoteVolume != 0 && old.nativeChannelVolume != 0 &&
+			old.sampleVolume(&r.module.Samples[old.sample-1]) != 0
+	}
 	prior := tracker.CutPrior
 	// A new note can keep an old cut ramp or a voice already detached
 	// by an earlier note with a missing sample.
 	if !replace && (r.options.ImpulseTrackerWAV || old.id == 0) {
 		prior = tracker.KeepPrior
 	}
-	if !replace && ctx.VoicePresent(old.id) && old.action == noteCut && (r.options.ImpulseTrackerWAV || missing) {
+	if !replace && ctx.VoicePresent(old.id) && !continues && (r.options.ImpulseTrackerWAV || missing) {
 		if err := r.voiceAction(ctx, old, noteCut); err != nil {
 			return err
 		}
 	}
-	if !replace && ctx.VoicePresent(old.id) && old.action != noteCut {
+	if !replace && ctx.VoicePresent(old.id) && continues {
 		if err := r.voiceAction(ctx, old, old.action); err != nil {
 			return err
 		}
@@ -337,19 +344,21 @@ func (r *Replay[T]) advanceCutVoices(ctx *tracker.TickContext) error {
 	// envelopes and mixer registers for the current tick.
 	for i := range r.cutVoices {
 		voice := &r.cutVoices[i]
-		volume := float64(64)
+		volume, frequency := float64(64), voice.baseFrequency
 		if instrument := voice.instrument; instrument != nil {
 			volume, _ = voice.envelopes[0].step(&instrument.VolumeEnvelope, voice.released)
 			voice.envelopes[1].step(&instrument.PanEnvelope, voice.released)
 			pitch, _ := voice.envelopes[2].step(&instrument.PitchEnvelope, voice.released)
-			if voice.id == r.lastCarry.id && instrument.PitchEnvelope.Flags&128 == 0 && voice.frequency > 0 {
-				frequency := r.linearModulation(voice.frequency, math.Floor(pitch*32))
-				delta := (uint64(math.Round(frequency)) << 16) / uint64(ctx.RateHz())
-				if err := ctx.Emit(voice.id, synth.SetPitchAt(ctx.Frame(), synth.Pitch{
-					Kind: synth.PitchSampleStep, Value: float64(max(1, delta)) / 65536,
-				})); err != nil {
-					return err
-				}
+			if instrument.PitchEnvelope.Flags&128 == 0 && frequency > 0 {
+				frequency = r.linearModulation(frequency, math.Floor(pitch*32))
+			}
+		}
+		if frequency > 0 {
+			delta := (uint64(math.Round(frequency)) << 16) / uint64(ctx.RateHz())
+			if err := ctx.Emit(voice.id, synth.SetPitchAt(ctx.Frame(), synth.Pitch{
+				Kind: synth.PitchSampleStep, Value: float64(max(1, delta)) / 65536,
+			})); err != nil {
+				return err
 			}
 		}
 		if voice.id == r.lastCarry.id {
@@ -516,12 +525,19 @@ func (r *Replay[T]) advanceVoice(ctx *tracker.TickContext, voice *voiceState, ga
 	return nil
 }
 
+func (voice *voiceState) sampleVolume(sample *Sample) int {
+	value := 2 * int(sample.GlobalVolume)
+	if voice.instrument != nil {
+		value = value * int(min(voice.instrumentVolume, 128)) >> 7
+		value = int(math.Round(float64(value) * voice.randomVolume))
+	}
+	return value
+}
+
 func (r *Replay[T]) updateWAVVolume(voice *voiceState, sample *Sample, envelope float64) int {
-	sampleVolume := 2 * int(sample.GlobalVolume)
+	sampleVolume := voice.sampleVolume(sample)
 	volume := voice.nativeVolume * voice.nativeChannelVolume
 	if voice.instrument != nil {
-		sampleVolume = sampleVolume * int(min(voice.instrumentVolume, 128)) >> 7
-		sampleVolume = int(math.Round(float64(sampleVolume) * voice.randomVolume))
 		volume = volume * voice.fade >> 7
 		volume = volume * sampleVolume >> 7
 		level := int(min(64, max(0, envelope)) * 256)

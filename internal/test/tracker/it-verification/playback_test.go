@@ -213,6 +213,36 @@ func TestITWAVDriverPortamentoReplacesThePreviousSampleCursor(t *testing.T) {
 	}
 }
 
+func TestITWAVDriverCutRampUsesTheBasePitchAfterArpeggio(t *testing.T) {
+	song := constantInstrumentSong(2)
+	song.Speed = 3
+	clip := make([]float64, 64)
+	for i := range clip {
+		clip[i] = .8 * math.Sin(2*math.Pi*float64(i)/float64(len(clip)))
+	}
+	sample := &song.Samples[0]
+	sample.PCM = audio.Buffer[float64]{clip}
+	sample.Length, sample.LoopEnd, sample.C5Speed = 64, 64, 48000
+	song.Patterns[0][0][0] = it.Cell{Mask: 11, Note: 60, Instrument: 1, Command: 10, Param: 3}
+	song.Patterns[0][1][0] = it.Cell{Mask: 1, Note: 254}
+	out, err := render(song, 48000, 48000, 113, true, it.ReplayOptions{ImpulseTrackerWAV: true})
+	if err != nil || out.terminal != "EOF" {
+		t.Fatalf("arpeggio and cut ended with %s, %v", out.terminal, err)
+	}
+	const cut = 3 * 960
+	// The base note crosses zero twice per 64 frames. The last tick of
+	// the arpeggio was three semitones above that pitch.
+	crossings := 0
+	for frame := cut + 1; frame < cut+640; frame++ {
+		if (out.samples[2*frame] < 0) != (out.samples[2*(frame-1)] < 0) {
+			crossings++
+		}
+	}
+	if crossings < 19 || crossings > 21 {
+		t.Fatalf("cut ramp had %d crossings in ten base-pitch periods", crossings)
+	}
+}
+
 func TestITPortamentoToAnEmptySampleStopsThePreviousVoice(t *testing.T) {
 	song := constantInstrumentSong(2)
 	song.Speed = 1
@@ -344,6 +374,32 @@ func TestITEffectPortamentoUsesTheSpeedBeforeAVolumeColumnPitchSlide(t *testing.
 	const frame = 6*960 - 16
 	if delta := math.Abs(float64(combined.samples[2*frame] - single.samples[2*frame])); delta > .0002 {
 		t.Fatalf("combined slide differs from a 12-unit pitch increase by %g at frame %d", delta, frame)
+	}
+}
+
+func TestITVolumeColumnPortamentoStillRunsWhenItSuppressesAScheduledCut(t *testing.T) {
+	song := constantInstrumentSong(2)
+	clip := make([]float64, 64)
+	for i := range clip {
+		clip[i] = .5 * math.Sin(2*math.Pi*float64(i)/float64(len(clip)))
+	}
+	sample := &song.Samples[0]
+	sample.PCM = audio.Buffer[float64]{clip}
+	sample.Length, sample.LoopEnd, sample.C5Speed = 64, 64, 48000
+	song.Patterns[0][0][0] = it.Cell{Mask: 3, Note: 60, Instrument: 1}
+	song.Patterns[0][1][0] = it.Cell{Mask: 13, Note: 48, Volume: 202, Command: 19, Param: 0xc0}
+	options := it.ReplayOptions{ImpulseTrackerWAV: true}
+	withCut, err := render(song, 48000, 48000, 113, true, options)
+	if err != nil || withCut.terminal != "EOF" {
+		t.Fatalf("portamento with a cut ended with %s, %v", withCut.terminal, err)
+	}
+	song.Patterns[0][1][0] = it.Cell{Mask: 5, Note: 48, Volume: 202}
+	withoutCut, err := render(song, 48000, 48000, 1024, true, options)
+	if err != nil || withoutCut.terminal != "EOF" {
+		t.Fatalf("portamento ended with %s, %v", withoutCut.terminal, err)
+	}
+	if !slices.Equal(withCut.samples, withoutCut.samples) {
+		t.Fatal("the suppressed cut changed playback during portamento")
 	}
 }
 
