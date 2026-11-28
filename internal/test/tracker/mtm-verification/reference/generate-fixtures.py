@@ -110,6 +110,22 @@ def sample_conversion(title, bits, levels):
     return mtm(title, samples, [track], [(1,)], [0], pans=(0, 0, 0, 0))
 
 
+def finetune_memory(samples):
+    notes = {row: (24, 1, 0, 0) for row in range(18)}
+    tune = {1: (24, 1, 14, 0x5f), 3: (24, 0, 14, 0x54), 5: (0, 1, 14, 0x55),
+            7: (0, 0, 14, 0x56), 9: (24, 1, 14, 0x58), 11: (24, 1, 14, 0x50),
+            13: (24, 0, 14, 0x57)}
+    return mtm('Finetune memory', samples, [notes, tune, notes], [(1, 2, 3)], [0], pans=(0, 7, 15))
+
+
+def instrument_memory(samples):
+    lead = {0: (24, 1, 0, 0), 2: (0, 2, 0, 0), 4: (36, 1, 14, 0xd2),
+            6: (48, 0, 14, 0xd2), 8: (0, 2, 14, 0xd2), 10: (0, 1, 9, 1)}
+    bass = {0: (24, 1, 0, 0), 2: (0, 2, 14, 0x55), 4: (0, 1, 0, 0),
+            6: (0, 2, 12, 0), 8: (0, 1, 3, 4), 10: (24, 0, 14, 0x50)}
+    return mtm('Instrument memory', samples, [lead, bass], [(1, 2)], [0], pans=(0, 15))
+
+
 def layout(samples, invalid=False):
     offsets = {0: (24, 1, 9, 1), 4: (24, 2, 9, 1), 8: (36, 2, 9, 0), 12: (0, 0, 14, 0xc2)}
     pulse = {0: (30, 3, 0, 0), 8: (30, 3, 14, 0x93)}
@@ -155,6 +171,8 @@ def main():
         'pitch-effects.mtm': pitch_effects(),
         'pitch-signed.mtm': pitch_sweep(range(-8, 8)),
         'pitch-sweep.mtm': pitch_sweep((*range(8, 16), *range(8))),
+        'finetune-memory.mtm': finetune_memory(samples),
+        'instrument-memory.mtm': instrument_memory(samples),
         'sample-polarity.mtm': sample_conversion('GF1 sample polarity', 8,
                                                  (0, 32, 64, 96, 128, 160, 192, 224, 255)),
         'polarity-16bit.mtm': sample_conversion('GF1 16-bit samples', 16,

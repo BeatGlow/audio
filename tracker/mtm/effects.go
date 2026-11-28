@@ -15,11 +15,12 @@ func (r *Replay[T]) playRow(ctx *tracker.TickContext, ch tracker.ChannelID, stat
 	extended := cell.Effect == 14
 	sub, value := cell.Param>>4, cell.Param&15
 	delay := extended && sub == 13 && value != 0
+	hasInstrument := cell.Sample > 0 && int(cell.Sample) <= len(r.song.Samples)
 	hadPeriod := r.hasPitch(state)
 	if r.gus != nil {
 		state.native.enterRow(cell.Effect)
 	}
-	if !delay {
+	if !delay || r.gus != nil {
 		r.selectSample(state, cell.Sample)
 	}
 
@@ -64,6 +65,9 @@ func (r *Replay[T]) playRow(ctx *tracker.TickContext, ch tracker.ChannelID, stat
 				if value >= 8 {
 					state.finetune -= 16
 				}
+			} else if hasInstrument {
+				// The editor changes the instrument's tuning for subsequent notes on any channel.
+				r.nativeFinetune[cell.Sample-1] = int8(value)
 			}
 		case 8:
 			state.pan = value
@@ -94,7 +98,7 @@ func (r *Replay[T]) playRow(ctx *tracker.TickContext, ch tracker.ChannelID, stat
 	if cell.Note != 0 && !delay {
 		if (cell.Effect == 3 || cell.Effect == 5) && hadPeriod {
 			if r.gus != nil {
-				state.native.target = renaissanceNoteRate(cell.Note, state.finetune)
+				state.native.target = renaissanceNoteRate(cell.Note, r.nativeSampleFinetune(state.sample))
 			} else {
 				state.target = notePeriod(cell.Note, state.finetune)
 			}
@@ -115,6 +119,9 @@ func (r *Replay[T]) playRow(ctx *tracker.TickContext, ch tracker.ChannelID, stat
 		}
 	}
 	if r.gus != nil {
+		if (cell.Note == 0 || delay) && hasInstrument {
+			return r.trigger(ctx, ch, state, offset)
+		}
 		r.gus.channels[ch].step = renaissancePitchStep(state.native.rate)
 		return nil
 	}
@@ -161,13 +168,20 @@ func (r *Replay[T]) selectSample(state *channelState, sample uint8) {
 
 func (r *Replay[T]) setNote(s *channelState, note uint8) {
 	if r.gus != nil {
-		s.native.start(note, s.finetune)
+		s.native.start(note, r.nativeSampleFinetune(s.sample))
 		s.tremoloPhase = 0
 		return
 	}
 	s.period = notePeriod(note, s.finetune)
 	s.target = 0
 	s.vibratoPhase, s.tremoloPhase = 0, 0
+}
+
+func (r *Replay[T]) nativeSampleFinetune(sample uint8) int8 {
+	if sample == 0 {
+		return 0
+	}
+	return r.nativeFinetune[sample-1]
 }
 
 func (r *Replay[T]) fineSlide(s *channelState, command, param uint8) {
@@ -235,6 +249,21 @@ func (r *Replay[T]) advanceEffects(ctx *tracker.TickContext, ch tracker.ChannelI
 			}
 		case 13:
 			if tick == value && ctx.RowRepeat() == 0 {
+				if r.gus != nil {
+					// This event programs the sample start using the old frequency.
+					// The next effect tick writes the newly calculated pitch.
+					step := r.gus.channels[ch].step
+					note := cell.Note
+					if note == 0 {
+						note = state.native.note
+					}
+					if note != 0 {
+						r.setNote(state, note)
+					}
+					err := r.trigger(ctx, ch, state, 0)
+					r.gus.channels[ch].step = step
+					return err
+				}
 				r.selectSample(state, cell.Sample)
 				if cell.Note != 0 {
 					r.setNote(state, cell.Note)

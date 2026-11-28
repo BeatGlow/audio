@@ -38,6 +38,7 @@ func slideRenaissanceRate(rate uint32, delta int) uint32 {
 }
 
 func renaissancePitchStep(rate uint32) uint32 {
+	// The low bit of the GF1 frequency register is unused.
 	return uint32(uint16(rate/63) >> 1)
 }
 

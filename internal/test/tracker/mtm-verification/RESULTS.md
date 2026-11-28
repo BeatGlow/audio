@@ -1,6 +1,6 @@
 # Phase 7F verification results
 
-The ten ranked MTMs and eleven playable fixtures rendered at 44.1 and 48 kHz.
+The ten ranked MTMs and thirteen playable fixtures rendered at 44.1 and 48 kHz.
 Within BeatGlow, the PCM digests and tick traces matched exactly at read
 sizes 113 and 1024. The malformed fixtures failed with the expected parser
 errors. The Go, lint, Apple Silicon race, and Forgejo checks passed.
@@ -13,7 +13,7 @@ The verifier stops at that return after one loop traversal. The ten modules
 contain no row with a speed and tempo command together. The timing fixture
 exercises the two command orders and the OpenMPT distinction.
 
-| Rank and file | OpenMPT rows | OpenMPT frames at 44.1 kHz | OpenMPT frames at 48 kHz | Native capture PCM correlation at 44.1 / 48 kHz |
+| Rank and file | OpenMPT rows | OpenMPT frames at 44.1 kHz | OpenMPT frames at 48 kHz | Earlier queued-capture correlation at 44.1 / 48 kHz |
 | --- | ---: | ---: | ---: | ---: |
 | 1. `FALL1.MTM` | 768 | 3,479,040 | 3,783,168 | -0.009 / 0.000 |
 | 2. `_1MARBLE.MTM` | 1,457 | 6,955,488 | 7,573,230 | 0.007 / 0.000 |
@@ -63,17 +63,27 @@ after the display wraps. Its capture uses the extended stop rule.
 - The S3M GF1 regression played the existing Ode to Joy fixture with the
   same float32 PCM SHA-256 before and after the shared arithmetic change at
   both output rates.
+- The finetune and instrument fixtures show that E5x writes the explicit
+  instrument's shared finetune, instrument-only rows can retrigger at the
+  current pitch, and EDx can restart at the row boundary and at the delay
+  tick. In Frere Jacques at 48 kHz, all 98 note starts paired by channel
+  and matched sample address and frequency. The largest timing difference
+  was 0.27 ms.
 
 Whole-song native PCM parity remains open. The aligned host-mixer captures
 contain fewer samples than their editor traces imply. For example, the
 44.1 kHz FALL1.MTM pass is 82.58 seconds in Go and about 82.6 seconds on the
 editor display. The onset-aligned mixer capture contains about 78.15 seconds.
 The direct chip tap reduces the gap to about 0.7 seconds on the same song.
-The table reports the comparison without stretching the capture or adjusting
-individual rows. The clock-indexed FALL1.MTM comparison used one constant
-offset at each output rate. Stereo correlations for the first 300 ms were
-0.715 at 44.1 kHz and 0.762 at 48 kHz. Over the first 60 seconds they were
-0.301 and 0.508. The remaining discrepancy includes the render and capture paths.
+With the chip driven by the emulated clock, the first 80 seconds of
+FALL1.MTM correlated at 0.944 and 0.943 at the two rates using the first
+note's register time as the origin. In Frere Jacques, the corrected
+instrument handling raised the full-pass chip correlation to 0.690 and
+0.685. Staging rounded the odd frequency register value 887 to a step of
+444, although the Gravis SDK specifies the low bit as unused. With the
+documented step of 443 in the reference capture, Frere Jacques reached
+0.981 and 0.977 over 13.32 seconds. These are software capture comparisons
+with one constant offset and no per-row alignment.
 
 ## Demos
 

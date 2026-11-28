@@ -56,8 +56,19 @@ class Guest:
         self.base = f'http://127.0.0.1:{port}/api/v1/memory/'
 
     def read(self, address, size):
-        with urllib.request.urlopen(f'{self.base}{address:#x}/{size}', timeout=2) as response:
-            return response.read()
+        url = f'{self.base}{address:#x}/{size}'
+        for attempt in range(5):
+            try:
+                with urllib.request.urlopen(url, timeout=2) as response:
+                    return response.read()
+            except urllib.error.HTTPError as error:
+                if error.code != 500:
+                    raise
+                if attempt == 4:
+                    detail = error.read(512).decode('utf-8', errors='replace')
+                    raise RuntimeError(f'guest memory read failed: {detail}') from error
+                error.close()
+                time.sleep(.025)
 
     def write(self, address, data):
         request = urllib.request.Request(
@@ -174,7 +185,11 @@ def capture(args, module, rate, take, port):
         if args.gf1:
             env['MTM_CAPTURE_GF1'] = str(output / 'chip-19293.s16le')
             env['MTM_CAPTURE_GF1_SYNC'] = str(output / 'chip-clock-19293.s16le')
-        if args.trace_io:
+        if args.clocked_gf1:
+            env['MTM_CAPTURE_EXACT_GF1'] = str(output / 'chip-exact-19293.s16le')
+        if args.mask_frequency_bit:
+            env['MTM_GF1_MASK_FREQ_BIT'] = '1'
+        if args.trace_io or args.clocked_gf1:
             env['MTM_TRACE_IO'] = '1'
     command = [
         str(args.dosbox.resolve()), '--noprimaryconf', '--nolocalconf', '--conf', str(conf),
@@ -190,7 +205,10 @@ def capture(args, module, rate, take, port):
         finally:
             process.terminate()
             process.wait(timeout=10)
-    write_wave(raw, output / 'capture.wav', rate, args.instrumented)
+    if args.clocked_gf1:
+        write_wave(output / 'chip-exact-19293.s16le', output / 'chip-exact.wav', 19293, True)
+    else:
+        write_wave(raw, output / 'capture.wav', rate, args.instrumented)
     print(f'{module.name} at {rate} Hz, take {take}: {output.name}', flush=True)
 
 
@@ -205,11 +223,18 @@ def main():
     parser.add_argument('--limit', type=float, default=600)
     parser.add_argument('--instrumented', action='store_true')
     parser.add_argument('--trace-io', action='store_true')
-    parser.add_argument('--gf1', action='store_true')
+    chip = parser.add_mutually_exclusive_group()
+    chip.add_argument('--gf1', action='store_true')
+    chip.add_argument('--clocked-gf1', action='store_true')
+    parser.add_argument('--mask-frequency-bit', action='store_true')
     parser.add_argument('--follow-wrap', action='store_true')
     parser.add_argument('--takes', type=int, default=1)
     parser.add_argument('modules', type=Path, nargs='+')
     args = parser.parse_args()
+    if args.clocked_gf1 and not args.instrumented:
+        parser.error('--clocked-gf1 requires --instrumented')
+    if args.mask_frequency_bit and not args.clocked_gf1:
+        parser.error('--mask-frequency-bit requires --clocked-gf1')
     tasks = list(itertools.product(args.modules, RATE_CHOICES, range(1, args.takes + 1)))
     failed = False
     with ThreadPoolExecutor(max_workers=args.jobs) as workers:

@@ -30,6 +30,7 @@ type Replay[T audio.Sample] struct {
 	song              *Module
 	channels          []channelState
 	gus               *gusBus
+	nativeFinetune    []int8
 	independentTiming bool
 	clock             nativeClock
 }
@@ -80,6 +81,7 @@ func NewReplay[T audio.Sample](m *Module, profile Profile) (*Replay[T], tracker.
 			return nil, config, errors.New("MTM sample bank exceeds 1 MiB Gravis UltraSound memory")
 		}
 		replay.gus = newGUSBus(m)
+		replay.nativeFinetune = make([]int8, len(m.Samples))
 		config.VoiceLimit = 1
 		config.Instruments[gusInstrument] = gusBusInstrument[T]{bus: replay.gus}
 		return replay, config, nil
@@ -161,6 +163,9 @@ func (r *Replay[T]) Reset() error {
 	if r.gus != nil {
 		r.gus.reset()
 		r.clock.reset()
+		for i, sample := range r.song.Samples {
+			r.nativeFinetune[i] = sample.FineTune
+		}
 	}
 	for i := range r.channels {
 		r.channels[i] = channelState{pan: r.song.Pan[i] & 15}

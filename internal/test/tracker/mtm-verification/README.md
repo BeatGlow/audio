@@ -24,12 +24,14 @@ use original PCM and the traditional round Frere Jacques.
 | `reuse-offset-loops.mtm` | A single track drives two channels and is reused in another pattern. The 8- and 16-bit sample starts exercise 9xx bytes, the editor's zero-offset 900, loop wrap, volume cut and single-tick retrigger. |
 | `frere-jacques.mtm` | Arpeggio, pitch slides, portamento, vibrato, combined pitch and gain commands, tremolo, panning, sample offset, volume slide, pattern break and jump. The accompaniment also exercises E1, E2, E5, E8, E9, EA, EB, EC, ED and EE. The editor includes the command row in the EE delay count. |
 | `pitch-signed.mtm`, `pitch-sweep.mtm` | All 63 encoded notes with every raw finetune from -8 through 15. The reference is the 16-bit value written to GF1 register 1 at note start. |
-| `pitch-effects.mtm` | GF1 frequency writes for arpeggio, vibrato, tone portamento, regular slides at two octaves and fine slides. E5x leaves the editor's sample finetune in effect. |
+| `pitch-effects.mtm` | GF1 frequency writes for arpeggio, vibrato, tone portamento, regular slides at two octaves and fine slides. |
+| `finetune-memory.mtm` | E5x with an instrument writes its raw unsigned finetune. Earlier channels on the row use the preceding value and later channels use the new value. Without an instrument, E5x leaves the value alone. |
+| `instrument-memory.mtm` | Instrument-only changes restart the sample at the current pitch. EDx can restart the explicit instrument at the row boundary, then trigger on the delay tick. The new pitch takes effect on the following effect tick. |
 | `sample-polarity.mtm`, `polarity-16bit.mtm` | Constant 8- and 16-bit source samples check uploaded GF1 bytes, polarity, the attack ramp and the level before the first effect tick. |
 | `bad-track-reference.mtm`, `short-sample.mtm` | The parser rejects a nonexistent track and truncated sample data. |
 | Go parser tests | An eight-row header with 64 encoded cells per track, reusable track references, unsigned sample encoding, signed finetune and bounds checks. |
 
-The original editor's GUS driver reserves 8xx, E0x, E3x through E7x,
+The original editor's GUS driver reserves 8xx, E0x, E3x, E4x, E6x, E7x,
 and EFx. E8x sets panning with a four-bit value. The timing fixture tests
 simultaneous Fxx commands in both channel orders.
 
@@ -112,6 +114,19 @@ timer expiries, IRQ status and the first 16 bytes of the sample at voice
 start. Pass `--gf1` for the direct chip stream and a second stream indexed
 by emulator time. The automation uses the
 emulator's loopback API to enter playback keys and sample screen positions.
+
+Use `--clocked-gf1` for PCM comparisons. This capture advances the existing
+Staging GF1 mixer to the current emulated clock before register writes and
+at periodic callbacks. It writes `chip-exact.wav` and the raw 19,293 Hz
+stream before host queuing. Pass the same flag to
+`align-captures.py` to convert that stream to the requested sample rate with
+FFmpeg and align it. The capture uses the repeated-position stop rule,
+with limited precision at the endpoint due to screen polling.
+
+For the documented GF1 pitch behavior, add `--mask-frequency-bit`.
+Staging defaults to rounding an odd frequency write up. The Gravis SDK
+specifies bit 0 as unused. This option ignores the bit while retaining the
+original editor's writes. [Gravis UltraSound Lowlevel ToolKit, section 2.6.2.2](https://dk.toastednet.org/GUS/docs/UltraSound%20Lowlevel%20ToolKit%20v2.22%20%2821%20December%201994%29.pdf#page=18)
 
 For a measured comparison, render Go output with `-go-pcm "$go_pcm"`.
 Then run [align-captures.py](reference/align-captures.py) on the
