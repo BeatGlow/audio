@@ -546,7 +546,7 @@ func (r *Replay[T]) StepTick(ctx *tracker.TickContext) error {
 	for i := range r.tails {
 		voice := &r.tails[i]
 		gain := voice.gain * float64(r.globalVolume)
-		if err := r.advanceVoice(ctx, voice, gain, voice.pan, voice.frequency); err != nil {
+		if err := r.advanceVoice(ctx, voice, gain, voice.pan, voice.baseFrequency); err != nil {
 			return err
 		}
 	}

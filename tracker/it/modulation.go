@@ -146,8 +146,11 @@ func (r *Replay[T]) renderTick(ctx *tracker.TickContext, index int, cell Cell) e
 	voice := &state.voice
 	voice.nativeVolume, voice.nativeChannelVolume = volume, state.channelVolume
 	voice.nativeNoteVolume, voice.baseFrequency = state.volume, r.sourceRate(state.period)
-	gain := r.voiceGain(index, volume)
-	voice.gain, voice.pan, voice.frequency = gain, pan, frequency
+	voice.gain, voice.pan = r.voiceGain(index, state.volume), pan
+	gain := voice.gain
+	if volume != state.volume {
+		gain = r.voiceGain(index, volume)
+	}
 	voice.cutoff, voice.resonance, voice.surround = state.cutoff, state.resonance, state.surround && r.module.Flags&1 != 0
 	return r.advanceVoice(ctx, voice, gain*float64(r.globalVolume), pan, frequency)
 }

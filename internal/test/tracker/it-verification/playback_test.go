@@ -48,6 +48,34 @@ func TestITPastNoteCutLeavesTheForegroundPlaying(t *testing.T) {
 	}
 }
 
+func TestITDetachedNoteReturnsToItsBasePitch(t *testing.T) {
+	song := constantInstrumentSong(2)
+	pcm := make([]float64, 16384)
+	for i := range pcm {
+		pcm[i] = .1 + float64(i)/40000
+	}
+	sample := &song.Samples[0]
+	sample.PCM = audio.Buffer[float64]{pcm}
+	sample.Length, sample.LoopEnd, sample.C5Speed = int64(len(pcm)), int64(len(pcm)), 48000
+	song.Patterns[0][0][0] = it.Cell{Mask: 11, Note: 60, Instrument: 1, Command: 8, Param: 0x4f}
+	song.Patterns[0][1][0] = it.Cell{Mask: 5, Note: 60, Volume: 0}
+	for _, wav := range []bool{false, true} {
+		out, err := render(song, 48000, 48000, 113, true, it.ReplayOptions{ImpulseTrackerWAV: wav})
+		if err != nil || out.terminal != "EOF" {
+			t.Fatalf("detached note ended with %s, %v (WAV profile %t)", out.terminal, err, wav)
+		}
+		const start, end = 6 * 960, 7 * 960
+		got := math.Abs(float64(out.samples[2*end] - out.samples[2*start]))
+		want := float64(end-start) / 40000
+		if wav {
+			want /= 2
+		}
+		if math.Abs(got-want) > .0002 {
+			t.Errorf("detached note advanced by %g sample amplitude, want %g (WAV profile %t)", got, want, wav)
+		}
+	}
+}
+
 func TestITRowDelayAndNoteDelayKeepTheNativeTickBoundaries(t *testing.T) {
 	song := constantInstrumentSong(2)
 	song.BPM = 127

@@ -38,7 +38,7 @@ type voiceState struct {
 	fade, vibratoDepth                     int
 	released, fading                       bool
 	envelopes                              [3]envelopeState
-	gain, pan, frequency                   float64
+	gain, pan                              float64
 	randomVolume                           float64
 	instrumentVolume                       uint8
 	nativeNoteVolume                       int
@@ -100,6 +100,9 @@ func (r *Replay[T]) trigger(
 		if err := r.voiceAction(ctx, old, old.action); err != nil {
 			return err
 		}
+		// Tick effects such as vibrato and tremolo belong to the host
+		// channel. Detached voices keep their own envelopes and auto-vibrato.
+		old.nativeVolume = old.nativeNoteVolume
 		r.tails = append(r.tails, *old)
 		prior = tracker.KeepPrior
 	}
