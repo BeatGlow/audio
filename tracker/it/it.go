@@ -713,6 +713,13 @@ func (r *Replay[T]) playCell(ctx *tracker.TickContext, index int, cell Cell) err
 	}
 	portamentoNote := noteOn || r.module.Flags&4 != 0 && state.note < 120
 	if portamentoNote && tonePorta && voiceActive && state.period > 0 {
+		if instrumentChange && sampleNumber != 0 && (sample == nil || sample.PCM.Samples() == 0) {
+			// A portamento to an empty sample slot stops the cursor at once.
+			state.period, state.target = 0, 0
+			id := state.voice.id
+			state.voice.id = 0
+			return ctx.Emit(id, synth.CutAt(ctx.Frame()))
+		}
 		if instrumentChange && sample != nil && sample.PCM.Samples() != 0 {
 			playingSample := state.sample
 			if sampleNumber != playingSample {

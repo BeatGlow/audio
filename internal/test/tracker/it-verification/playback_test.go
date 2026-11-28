@@ -213,6 +213,27 @@ func TestITWAVDriverPortamentoReplacesThePreviousSampleCursor(t *testing.T) {
 	}
 }
 
+func TestITPortamentoToAnEmptySampleStopsThePreviousVoice(t *testing.T) {
+	song := constantInstrumentSong(2)
+	song.Speed = 1
+	song.Flags &^= 4
+	song.Patterns[0][0][0] = it.Cell{Mask: 3, Note: 60, Instrument: 1}
+	song.Patterns[0][1][0] = it.Cell{Mask: 11, Note: 64, Instrument: 2, Command: 7, Param: 1}
+	out, err := render(song, 48000, 48000, 113, true, it.ReplayOptions{ImpulseTrackerWAV: true})
+	if err != nil || out.terminal != "EOF" {
+		t.Fatalf("empty-slot replay ended with %s, %v", out.terminal, err)
+	}
+	const rowFrames = 960
+	if out.samples[2*(rowFrames-1)] > -.07 {
+		t.Fatal("the note before the portamento was silent")
+	}
+	for _, sample := range out.samples[2*rowFrames:] {
+		if sample != 0 {
+			t.Fatalf("the empty sample slot left the previous voice playing: %g", sample)
+		}
+	}
+}
+
 func TestITWAVDriverWrapsFromALaterSustainLoopIntoTheNormalLoop(t *testing.T) {
 	song := constantInstrumentSong(2)
 	sample := &song.Samples[0]
