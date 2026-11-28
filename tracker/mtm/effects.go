@@ -65,13 +65,15 @@ func (r *Replay[T]) playRow(ctx *tracker.TickContext, ch tracker.ChannelID, stat
 		switch sub {
 		case 5:
 			if r.gus == nil {
-				state.finetune = int8(value)
-				if value >= 8 {
-					state.finetune -= 16
+				// OpenMPT applies E5x when a note uses a sample, including
+				// when the note uses the channel's previously selected sample.
+				if cell.Note != 0 && state.sample != 0 {
+					state.finetune = int8(value)
+					r.sampleFinetune[state.sample-1] = state.finetune
 				}
 			} else if hasInstrument {
 				// The editor changes the instrument's tuning for subsequent notes on any channel.
-				r.nativeFinetune[cell.Sample-1] = int8(value)
+				r.sampleFinetune[cell.Sample-1] = int8(value)
 			}
 		case 8:
 			state.pan = value
@@ -104,7 +106,7 @@ func (r *Replay[T]) playRow(ctx *tracker.TickContext, ch tracker.ChannelID, stat
 		// current rate. A different instrument can restart an already
 		// pitched voice, using that current rate at the restart.
 		if cell.Note != 0 {
-			state.native.target = renaissanceNoteRate(cell.Note, r.nativeSampleFinetune(state.sample))
+			state.native.target = renaissanceNoteRate(cell.Note, r.finetuneForSample(state.sample))
 			if changedInstrument && hadPeriod {
 				return r.trigger(ctx, ch, state, 0)
 			}
@@ -182,12 +184,12 @@ func (r *Replay[T]) selectSample(state *channelState, sample uint8) {
 		return
 	}
 	s := r.song.Samples[sample-1]
-	state.sample, state.volume, state.finetune = sample, min(int(s.Volume), 64), s.FineTune
+	state.sample, state.volume, state.finetune = sample, min(int(s.Volume), 64), r.sampleFinetune[sample-1]
 }
 
 func (r *Replay[T]) setNote(s *channelState, note uint8) {
 	if r.gus != nil {
-		s.native.start(note, r.nativeSampleFinetune(s.sample))
+		s.native.start(note, r.finetuneForSample(s.sample))
 		return
 	}
 	s.period = notePeriod(note, s.finetune)
@@ -195,11 +197,11 @@ func (r *Replay[T]) setNote(s *channelState, note uint8) {
 	s.vibratoPhase, s.tremoloPhase = 0, 0
 }
 
-func (r *Replay[T]) nativeSampleFinetune(sample uint8) int8 {
+func (r *Replay[T]) finetuneForSample(sample uint8) int8 {
 	if sample == 0 {
 		return 0
 	}
-	return r.nativeFinetune[sample-1]
+	return r.sampleFinetune[sample-1]
 }
 
 func (r *Replay[T]) fineSlide(s *channelState, command, param uint8) {

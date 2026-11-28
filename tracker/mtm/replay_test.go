@@ -461,3 +461,72 @@ func TestOpenMPTVibratoMatchesReferenceAcrossRows(t *testing.T) {
 		}
 	}
 }
+
+func TestOpenMPTFinetuneChangesTheSharedSampleUntilRestart(t *testing.T) {
+	wave := make([]float64, 1024)
+	for i := range wave {
+		wave[i] = math.Round(96*math.Sin(float64(i)*2*math.Pi/64)) / 128
+	}
+	var notes mtm.Track
+	for row := range 18 {
+		notes[row] = mtm.Cell{Note: 24, Sample: 1}
+	}
+	song := &mtm.Module{
+		Channels: 3, Rows: 64, Orders: []uint8{0}, Patterns: []mtm.Pattern{{1, 2, 1}},
+		Pan: [32]uint8{0, 7, 15}, Tracks: []mtm.Track{notes, {
+			1:  {Note: 24, Sample: 1, Effect: 14, Param: 0x5f},
+			3:  {Note: 24, Effect: 14, Param: 0x54},
+			5:  {Sample: 1, Effect: 14, Param: 0x55},
+			7:  {Effect: 14, Param: 0x56},
+			9:  {Note: 24, Sample: 1, Effect: 14, Param: 0x58},
+			11: {Note: 24, Sample: 1, Effect: 14, Param: 0x50},
+			13: {Note: 24, Effect: 14, Param: 0x57},
+		}},
+		Samples: []mtm.Sample{{Bits: 8, Volume: 60, LoopEnd: 1024, PCM: audio.Buffer[float64]{wave}}},
+	}
+	// Stereo S16 PCM from OpenMPT's finetune-memory.mtm capture. The left
+	// channel leads the E5x write on each row, and the right channel follows it.
+	rows := [8]int{0, 1, 3, 5, 9, 10, 13, 14}
+	for _, reference := range []struct {
+		rate int
+		pcm  [8][2]int16
+	}{
+		{44100, [8][2]int16{{-2981, -2981}, {1665, 11542}, {3100, -11863}, {-8072, -8114}, {-11363, -8436}, {-6055, -6012}, {-6959, -10498}, {-3486, -3928}}},
+		{48000, [8][2]int16{{5259, 5259}, {572, -11393}, {-2929, 12169}, {7256, 7419}, {11019, 7040}, {5728, 5608}, {8679, 9323}, {3084, 3471}}},
+	} {
+		replay, config, err := mtm.NewReplay[float32](song, mtm.OpenMPT)
+		if err != nil {
+			t.Fatal(err)
+		}
+		player, err := tracker.NewReplayPlayer(audio.PCMFormat{
+			RateHz: reference.rate, Layout: audio.ChannelLayout{audio.FrontLeft, audio.FrontRight},
+			Encoding: audio.PCMEncoding{Kind: audio.FloatPCM, Bits: 32},
+		}, replay, config)
+		if err != nil {
+			t.Fatal(err)
+		}
+		frames := 2 * reference.rate
+		pcm := audio.Buffer[float32]{make([]float32, frames), make([]float32, frames)}
+		if n, err := player.ReadFrames(pcm); n != frames || err != nil {
+			t.Fatalf("%d Hz ReadFrames returned %d, %v", reference.rate, n, err)
+		}
+		for i, row := range rows {
+			frame := row*6*reference.rate/50 + 1875
+			for ch, want := range reference.pcm[i] {
+				if got := float64(pcm[ch][frame]) * 32768; math.Abs(got-float64(want)) > 32 {
+					t.Errorf("%d Hz row %d channel %d = %.1f, want %d within 32 S16 units", reference.rate, row, ch, got, want)
+				}
+			}
+		}
+		if err := player.Restart(); err != nil {
+			t.Fatal(err)
+		}
+		restarted := audio.Buffer[float32]{make([]float32, 2048), make([]float32, 2048)}
+		if n, err := player.ReadFrames(restarted); n != 2048 || err != nil {
+			t.Fatalf("%d Hz ReadFrames after restart returned %d, %v", reference.rate, n, err)
+		}
+		if !slices.Equal(restarted[0], pcm[0][:2048]) || !slices.Equal(restarted[1], pcm[1][:2048]) {
+			t.Errorf("%d Hz first row after restart retained a later finetune", reference.rate)
+		}
+	}
+}

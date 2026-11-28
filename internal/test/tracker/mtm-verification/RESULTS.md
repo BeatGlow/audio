@@ -49,6 +49,13 @@ either rate. FALL3 and FALL6 still have windows above that threshold. The
 finetuned slide and vibrato regressions compare rendered samples with the
 pinned OpenMPT build at both rates within 40 and 64 S16 units, respectively.
 
+For E5x, the OpenMPT fixture matches when a note updates the selected
+sample's unsigned finetune. Later channels selecting that sample pick up
+the change. An instrument without a note leaves its tuning alone in this
+profile. The fixture's RMS error dropped from 0.257323 to 0.000012 at both
+rates. The regression checks stereo samples within 32 S16 units and
+requires a restart to reproduce the opening PCM exactly.
+
 The native comparison uses the direct Staging GF1 stream, with the
 19,293.75 Hz chip clock and the unused frequency bit masked. The verifier
 resamples the reference stream to 44.1 or 48 kHz and aligns each run once
