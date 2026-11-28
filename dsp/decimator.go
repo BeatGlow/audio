@@ -25,6 +25,7 @@ type Decimator struct {
 	write    int
 	phase    int
 	taps     int
+	priming  int
 }
 
 // NewDecimator prepares a unity-gain polyphase Blackman-windowed sinc filter.
@@ -108,7 +109,22 @@ func (d *Decimator) OutputHz() int {
 // Reset discards the filter history and phase, for example after a capture gap.
 func (d *Decimator) Reset() {
 	clear(d.history)
-	d.write, d.phase = 0, 0
+	d.write, d.phase, d.priming = 0, 0, 0
+}
+
+// SeekFrame positions the filter for an output frame. seekInput positions
+// the source at the first input frame required to rebuild the filter history.
+func (d *Decimator) SeekFrame(frame int64, seekInput func(int64) error) error {
+	start, needed, phase, err := resamplingSeek(frame, uint64(d.up), uint64(d.down), max(1, d.taps))
+	if err != nil {
+		return err
+	}
+	if err := seekInput(start); err != nil {
+		return err
+	}
+	d.Reset()
+	d.phase, d.priming = int(phase), needed-1
+	return nil
 }
 
 // Process consumes src and returns the number of frames written to dst.
@@ -130,6 +146,10 @@ func (d *Decimator) Process(dst, src []Stereo) int {
 		d.write++
 		if d.write == d.taps {
 			d.write = 0
+		}
+		if d.priming > 0 {
+			d.priming--
+			continue
 		}
 		if d.phase < d.up {
 			start := d.phase * d.taps

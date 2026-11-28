@@ -10,6 +10,7 @@ import (
 
 	"github.com/BeatGlow/audio"
 	"github.com/BeatGlow/audio/dsp"
+	"github.com/BeatGlow/audio/internal/audiocodec"
 )
 
 const resampleBlockFrames = 256
@@ -41,9 +42,10 @@ type resampleSource[T audio.Sample] struct {
 // For a source with N input frames, the adapter emits ceil(N*outputHz/inputHz)
 // frames. The causal filter starts with silent history, delays the signal by
 // half its filter length in input frames, and does not append a filter tail.
-// The adapter preserves advertised media duration. Seeking is available only
-// when the rates match. The caller owns the source and must read it exclusively
-// through the adapter while resampling. If a context-aware read is canceled,
+// The adapter preserves advertised media duration. A source with exact frame
+// seeking retains that capability at the new rate. The caller owns the source
+// and must read it exclusively through the adapter while resampling.
+// If a context-aware read is canceled,
 // the next read can resume with a fresh context and retain buffered PCM.
 func ResampleSource[T audio.Sample](source audio.Source[T], outputHz int) (audio.Source[T], error) {
 	if source == nil {
@@ -97,7 +99,58 @@ func ResampleSource[T audio.Sample](source audio.Source[T], outputHz int) (audio
 		}
 	}
 	s.input = newResampleBuffer[T](channels)
-	return preserveSourceCapabilities(s, source, false), nil
+	adapted := preserveSourceCapabilities(s, source, false)
+	seeker, ok := source.(audiocodec.FrameSeeker)
+	if !ok {
+		return adapted, nil
+	}
+	seekable := resampleSeeker[T]{s, seeker}
+	duration, reports := adapted.(audio.DurationSource)
+	contextual, readsContext := adapted.(audio.ContextSource[T])
+	switch {
+	case readsContext && reports:
+		return struct {
+			audio.ContextSource[T]
+			audio.DurationSource
+			audiocodec.FrameSeeker
+		}{contextual, duration, seekable}, nil
+	case readsContext:
+		return struct {
+			audio.ContextSource[T]
+			audiocodec.FrameSeeker
+		}{contextual, seekable}, nil
+	case reports:
+		return struct {
+			audio.Source[T]
+			audio.DurationSource
+			audiocodec.FrameSeeker
+		}{adapted, duration, seekable}, nil
+	default:
+		return struct {
+			audio.Source[T]
+			audiocodec.FrameSeeker
+		}{adapted, seekable}, nil
+	}
+}
+
+type resampleSeeker[T audio.Sample] struct {
+	source *resampleSource[T]
+	native audiocodec.FrameSeeker
+}
+
+func (s resampleSeeker[T]) SeekFrame(frame int64) error {
+	var err error
+	if s.source.decimator != nil {
+		err = s.source.decimator.SeekFrame(frame, s.native.SeekFrame)
+	} else {
+		err = s.source.resampler.SeekFrame(frame, s.native.SeekFrame)
+	}
+	if err != nil {
+		return err
+	}
+	s.source.inStart, s.source.inEnd = 0, 0
+	s.source.outStart, s.source.outEnd, s.source.pending = 0, 0, nil
+	return nil
 }
 
 func newResampleBuffer[T audio.Sample](channels int) audio.Buffer[T] {

@@ -23,7 +23,7 @@ import (
 
 const trackerRate = 48_000
 
-func openTracker(ctx context.Context, input io.Reader, rate int) (BlockDecoder, error) {
+func openTracker(ctx context.Context, input io.Reader, rate int, resample bool) (BlockDecoder, error) {
 	reader := bufio.NewReaderSize(input, 1084)
 	prefix, err := reader.Peek(48)
 	if err != nil && !errors.Is(err, io.EOF) {
@@ -86,8 +86,12 @@ func openTracker(ctx context.Context, input io.Reader, rate int) (BlockDecoder, 
 	}
 	config.StopAtOrderLoop = true
 	player, err := tracker.NewReplayPlayer(pcm, trackerContext{ctx, replay}, config)
+	if err != nil && resample && rate != trackerRate {
+		pcm.RateHz = trackerRate
+		player, err = tracker.NewReplayPlayer(pcm, trackerContext{ctx, replay}, config)
+	}
 	if err != nil {
-		return nil, fmt.Errorf("open %s at %d Hz: %w", format, rate, err)
+		return nil, fmt.Errorf("open %s at %d Hz: %w", format, pcm.RateHz, err)
 	}
 	frames := player.PreferredBlockFrames()
 	title, _, _ := strings.Cut(string(titleHeader[titleStart:titleEnd]), "\x00")

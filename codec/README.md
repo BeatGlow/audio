@@ -53,6 +53,13 @@ decoding reads the module at open and renders one pass on demand. Its
 initial metadata includes the module title. Use the individual tracker
 packages to select a specific replay profile or repeat behavior.
 
+Add `codec.WithResampling()` to allow conversion when the backing decoder
+cannot supply the requested rate. A decoder already at that rate is returned
+directly. Converted frame counts, metadata positions, and seeks use the
+output rate. For seekable inputs, the converter calculates the native frame
+offset and reads the samples needed to restore filter history. Forward-only
+inputs remain forward-only.
+
 The STM and MTM integration fixtures in `testdata` come from the
 [STM generator](../internal/test/tracker/stm-verification/reference/generate-fixtures.py)
 and [MTM generator](../internal/test/tracker/mtm-verification/reference/generate-fixtures.py).

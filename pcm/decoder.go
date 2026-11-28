@@ -188,9 +188,16 @@ func (s *seekableDecoderSource[T]) SeekTime(at time.Duration) (time.Duration, er
 	if !ok {
 		return 0, errors.New("decoder seek time overflow")
 	}
-	if err := s.seeker.SeekFrame(frame); err != nil {
+	if err := s.SeekFrame(frame); err != nil {
 		return 0, err
 	}
-	s.block, s.start, s.end, s.terminal = audiocodec.Block{}, 0, 0, nil
 	return actual, nil
+}
+
+func (s *seekableDecoderSource[T]) SeekFrame(frame int64) error {
+	if err := s.seeker.SeekFrame(frame); err != nil {
+		return err
+	}
+	s.block, s.start, s.end, s.terminal = audiocodec.Block{}, 0, 0, nil
+	return nil
 }

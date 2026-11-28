@@ -38,6 +38,7 @@ var ErrUnsupportedSampleRate = errors.New("unsupported sample rate")
 
 type openOptions struct {
 	rate     int
+	resample bool
 	metadata audiocodec.MetadataOptions
 }
 
@@ -45,13 +46,24 @@ type openOptions struct {
 type Option func(*openOptions) error
 
 // WithSampleRate requires output at rate Hz. A codec with a fixed decoded
-// sample rate accepts the request only when the rates match.
+// sample rate accepts a different rate only with WithResampling.
 func WithSampleRate(rate int) Option {
 	return func(o *openOptions) error {
 		if rate <= 0 {
 			return fmt.Errorf("%w: %d Hz", ErrUnsupportedSampleRate, rate)
 		}
 		o.rate = rate
+		return nil
+	}
+}
+
+// WithResampling allows Open to convert to the rate set by WithSampleRate
+// when the backing decoder cannot provide it directly. Converted decoders
+// report frame counts, metadata positions, and seeks at the output rate.
+// Without a requested rate this option has no effect.
+func WithResampling() Option {
+	return func(o *openOptions) error {
+		o.resample = true
 		return nil
 	}
 }
@@ -83,13 +95,21 @@ func Open(ctx context.Context, r io.Reader, options ...Option) (Decoder, error) 
 		}
 	}
 	fallback := func(ctx context.Context, r io.Reader) (BlockDecoder, error) {
-		return openTracker(ctx, r, opts.rate)
+		return openTracker(ctx, r, opts.rate, opts.resample)
 	}
 	decoder, err := audiocodec.OpenWithMetadata(ctx, r, opts.metadata, fallback)
 	if err != nil {
 		return nil, err
 	}
 	if actual := decoder.PCMFormat().RateHz; opts.rate != 0 && actual != opts.rate {
+		if opts.resample {
+			converted, err := resampleDecoder(ctx, decoder, opts.rate)
+			if err == nil {
+				return converted, nil
+			}
+			err = fmt.Errorf("%w: %d Hz to %d Hz: %w", ErrUnsupportedSampleRate, actual, opts.rate, err)
+			return nil, errors.Join(err, decoder.Close())
+		}
 		err := fmt.Errorf("%w: requested %d Hz, decoder outputs %d Hz", ErrUnsupportedSampleRate, opts.rate, actual)
 		return nil, errors.Join(err, decoder.Close())
 	}
