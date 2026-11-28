@@ -1,6 +1,8 @@
 # BeatGlow Audio
 
-Go 1.27.3 or later. The module builds with `CGO_ENABLED=0`.
+Go 1.27.3 or later. The module builds with `CGO_ENABLED=0`. See the
+[v1 compatibility guide](docs/compatibility.md) for supported targets and
+changes from v0.1.0.
 
 - `audio.Reader[T]` and `audio.Writer[T]` read and write raw PCM using the selected sample type and byte order.
 - `audio.WaveForm` produces stereo peak envelopes from supported audio files,
@@ -152,10 +154,11 @@ CGO_ENABLED=0 GOTOOLCHAIN=local pre-commit run --all-files
 Keep the Go binary directory on `PATH` so the hooks can find `goimports`.
 Pre-commit installs the pinned Go, Markdown, and YAML hook environments. Forgejo Actions runs the same
 hooks on pull requests and pushes to `dev` and `main`, then tests scalar fallbacks and
-cross-builds for Linux and macOS.
+cross-builds for Linux and macOS. CI uses Go 1.27.4 and also runs a vulnerability
+scan and a Linux race job with CGO enabled for instrumentation.
 
-The race hook runs `go test -race` on macOS ARM64 with CGO disabled. Go 1.27
-requires CGO for race instrumentation on the Linux runner, so Linux repeats
-the tap concurrency tests with CGO disabled.
+The local race hook runs `go test -race` with CGO disabled on macOS ARM64.
+On other targets it repeats the suite with one and four scheduler threads.
 
 Use `dev` as the base for development branches and approved pull requests.
+See the [release runbook](docs/releasing.md) for candidate and release checks.

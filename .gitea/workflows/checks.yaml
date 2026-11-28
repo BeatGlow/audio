@@ -6,6 +6,7 @@ on:
 
 env:
   CGO_ENABLED: "0"
+  GO_VERSION: "1.27.4"
   GOTOOLCHAIN: local
 
 jobs:
@@ -16,7 +17,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
         with:
-          go-version-file: go.mod
+          go-version: ${{ env.GO_VERSION }}
           cache: false
       - uses: actions/setup-python@v5
         with:
@@ -54,3 +55,31 @@ jobs:
           for target in linux/arm linux/arm64 linux/amd64 darwin/arm64 darwin/amd64; do
             GOOS="${target%/*}" GOARCH="${target#*/}" go build -mod=readonly ./...
           done
+
+  race:
+    name: Go race tests
+    runs-on: ubuntu-latest
+    env:
+      CGO_ENABLED: "1"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache: false
+      - run: go test -mod=readonly -race -count=1 ./...
+
+  vulnerabilities:
+    name: Go vulnerability scan
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache: false
+      - run: go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./...
