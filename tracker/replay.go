@@ -39,6 +39,9 @@ type Position struct {
 type TickTiming struct {
 	SecondsPerTick float64
 	TicksPerRow    int
+	// TruncateFrames floors accumulated tick boundaries to whole frames.
+	// The default rounds them to the nearest frame.
+	TruncateFrames bool
 }
 
 // ReplayConfig describes the shared topology and timing of a replay. OrderRows
@@ -78,6 +81,8 @@ type tickState struct {
 	length     fixedTick
 	speed      int
 	flow       rowFlow
+	rowRepeat  int
+	rowRepeats int
 }
 
 var errTickContext = errors.New("tracker tick context is outside StepTick")
@@ -110,6 +115,15 @@ func (ctx *TickContext) RateHz() int { return ctx.rate }
 
 // Tick returns the current row-relative tick.
 func (ctx *TickContext) Tick() int { return ctx.position.Tick }
+
+// RowRepeat returns the number of elapsed extra cycles of the current row.
+// The first cycle returns zero.
+func (ctx *TickContext) RowRepeat() int {
+	if !ctx.valid() {
+		return 0
+	}
+	return ctx.state.rowRepeat
+}
 
 // Channel returns the context's channel scope, if any.
 func (ctx *TickContext) Channel() (ChannelID, bool) { return ctx.channel, ctx.scoped }
@@ -214,6 +228,19 @@ func (ctx *TickContext) LoopRow(row int) error {
 		return errors.New("tracker loop row must be nonnegative")
 	}
 	ctx.state.flow.loop = row
+	return nil
+}
+
+// RepeatRow extends the current row by count additional cycles of ticks.
+// The replay receives tick zero again for each cycle before row flow applies.
+func (ctx *TickContext) RepeatRow(count int) error {
+	if !ctx.valid() {
+		return errTickContext
+	}
+	if count < 0 {
+		return errors.New("tracker row repeat count must be nonnegative")
+	}
+	ctx.state.rowRepeats = count
 	return nil
 }
 
