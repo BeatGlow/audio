@@ -2,6 +2,7 @@ package it
 
 import (
 	"fmt"
+	"math"
 
 	"github.com/BeatGlow/audio/tracker"
 
@@ -70,7 +71,24 @@ func (r *Replay[T]) applyMacro(ctx *tracker.TickContext, channel int, parameter 
 			case 'n':
 				r.macroByte(state, state.voice.note)
 			case 'v':
-				r.macroByte(state, uint8(min(127, max(1, int(r.gain(channel)*128)))))
+				sampleVolume := int(state.sampleVolume) * 2
+				if instrument := state.voice.instrument; instrument != nil {
+					sampleVolume = sampleVolume * int(instrument.GlobalVolume) >> 7
+				}
+				volume := state.volume * r.globalVolume * state.channelVolume >> 4
+				r.macroByte(state, nonzeroMacroVolume(volume*sampleVolume>>15))
+			case 'u':
+				gain := state.voice.outputGain
+				if r.options.ImpulseTrackerWAV && r.module.MixVolume != 0 {
+					gain *= 128 / float64(r.module.MixVolume)
+				}
+				r.macroByte(state, nonzeroMacroVolume(int(gain*128)))
+			case 'x':
+				pan := min(127, max(0, int(math.Round((state.pan+state.panMotion)*64+64))))
+				if state.surround {
+					pan = 64
+				}
+				r.macroByte(state, uint8(pan))
 			}
 			continue
 		}
@@ -114,4 +132,8 @@ func (r *Replay[T]) macroByte(state *channelState, value uint8) {
 		}
 	}
 	r.macroStep = 0
+}
+
+func nonzeroMacroVolume(value int) uint8 {
+	return uint8(min(127, max(1, value)))
 }

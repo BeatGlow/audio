@@ -17,9 +17,10 @@ const (
 )
 
 type envelopeState struct {
-	tick, point int
-	held        float64
-	enabled     bool
+	tick, nextTick, point int
+	value, delta          int
+	held                  float64
+	enabled               bool
 }
 
 type voiceState struct {
@@ -44,6 +45,13 @@ func (r *Replay[T]) trigger(
 ) error {
 	state := &r.channels[index]
 	old := &state.voice
+	previous := *old
+	if !ctx.VoicePresent(previous.id) || previous.instrument != instrument {
+		previous.id = 0
+	}
+	if !replace {
+		r.lastCarry = previous
+	}
 	if instrument != nil && !replace {
 		if err := r.checkDuplicates(ctx, index, instrument, sample, note); err != nil {
 			return err
@@ -95,11 +103,22 @@ func (r *Replay[T]) trigger(
 		outputGain: trigger.Gain, outputPan: pan, outputFrequency: trigger.Pitch.Value * float64(ctx.RateHz()),
 		outputFilter: synth.PCMFilter{Cutoff: 127, Envelope: 255},
 	}
-	r.setVoiceInstrument(state, &voice, instrument, note, old)
+	if replace {
+		previous.id = 0
+	}
+	r.setVoiceInstrument(state, &voice, instrument, note, &previous)
 	if instrument != nil && !state.explicitPan && r.module.Flags&1 != 0 {
 		pan = state.pan * float64(r.module.Separation) / 128
 	}
 	voice.outputPan = pan
+	if replace && previous.released {
+		if instrument == nil {
+			voice.released = true
+		}
+		if err := ctx.Emit(id, synth.ReleaseAt(ctx.Frame())); err != nil {
+			return err
+		}
+	}
 	state.voice = voice
 	return ctx.Emit(id, synth.SetPanAt(ctx.Frame(), pan))
 }
@@ -128,7 +147,7 @@ func (r *Replay[T]) setVoiceInstrument(state *channelState, voice *voiceState, i
 			}
 		}
 		for i, env := range []*Envelope{&instrument.VolumeEnvelope, &instrument.PanEnvelope, &instrument.PitchEnvelope} {
-			if env.Flags&8 != 0 && old != nil && old.instrument == instrument && old.id != 0 {
+			if env.Flags&8 != 0 && old != nil && old.id != 0 && old.envelopes[i].point < len(env.Points) {
 				voice.envelopes[i] = old.envelopes[i]
 			}
 			voice.envelopes[i].enabled = env.Flags&1 != 0
@@ -218,31 +237,37 @@ func (e *envelopeState) step(curve *Envelope, released bool) (float64, bool) {
 	if !e.enabled || len(curve.Points) == 0 {
 		return e.held, false
 	}
+	if e.tick < e.nextTick {
+		e.tick++
+		e.value += e.delta
+		e.held = float64(e.value) / 65536
+		return e.held, false
+	}
 	points := curve.Points
 	node := points[e.point]
-	value := float64(node.Value)
-	if next := e.point + 1; next < len(points) && points[next].Tick > node.Tick {
-		fraction := float64(e.tick-node.Tick) / float64(points[next].Tick-node.Tick)
-		value += float64(int(points[next].Value)-int(node.Value)) * max(0, fraction)
+	e.value = int(node.Value) << 16
+	e.held = float64(node.Value)
+	next := e.point + 1
+
+	loop, loopStart, loopEnd := curve.Flags&2 != 0, curve.LoopStart, curve.LoopEnd
+	if curve.Flags&4 != 0 && !released {
+		loop, loopStart, loopEnd = true, curve.SustainStart, curve.SustainEnd
 	}
-	e.held = value
-	if e.point == int(curve.SustainEnd) && curve.Flags&4 != 0 && !released && e.tick >= node.Tick {
-		e.point, e.tick = int(curve.SustainStart), points[curve.SustainStart].Tick
-		return value, false
+	if loop && next > int(loopEnd) {
+		e.point = int(loopStart)
+		e.tick, e.nextTick = points[e.point].Tick, points[e.point].Tick
+		return e.held, false
 	}
-	if e.point == int(curve.LoopEnd) && curve.Flags&2 != 0 && e.tick >= node.Tick {
-		e.point, e.tick = int(curve.LoopStart), points[curve.LoopStart].Tick
-		return value, false
-	}
-	if e.point+1 == len(points) && e.tick >= node.Tick {
+	if next >= len(points) {
 		e.enabled = false
-		return value, true
+		return e.held, true
 	}
-	e.tick++
-	for e.point+1 < len(points) && e.tick >= points[e.point+1].Tick {
-		e.point++
-	}
-	return value, false
+
+	nextNode := points[next]
+	e.nextTick, e.tick = nextNode.Tick, node.Tick+1
+	e.delta = ((int(nextNode.Value) - int(node.Value)) << 16) / max(1, nextNode.Tick-node.Tick)
+	e.point = next
+	return e.held, false
 }
 
 func (r *Replay[T]) instrumentControl(ctx *tracker.TickContext, channel int, command uint8) error {
@@ -345,6 +370,9 @@ func (r *Replay[T]) advanceVoice(ctx *tracker.TickContext, voice *voiceState, ga
 		}
 		delta := (uint64(math.Round(frequency)) << 16) / uint64(ctx.RateHz())
 		frequency = float64(max(1, delta)) * float64(ctx.RateHz()) / 65536
+	}
+	if voice.id == r.lastCarry.id {
+		r.lastCarry = *voice
 	}
 	if frequency != voice.outputFrequency {
 		voice.outputFrequency = frequency

@@ -305,7 +305,7 @@ type channelState struct {
 	cutoff, resonance, macro                                    uint8
 	surround, hostSurround, explicitPan                         bool
 	voice                                                       voiceState
-	suppressed                                                  bool
+	suppressed, delayedNoteActive                               bool
 	rowSpecial                                                  uint8
 }
 
@@ -325,6 +325,7 @@ type Replay[T audio.Sample] struct {
 	pendingJump, pendingBreak  int
 	randomA, randomB           uint16
 	tails                      []voiceState
+	lastCarry                  voiceState
 	options                    ReplayOptions
 	wavFraction                uint32
 	macroStep, macroType       uint8
@@ -413,6 +414,7 @@ func (r *Replay[T]) Reset() error {
 	clear(r.channels[:])
 	clear(r.visited)
 	r.tails = r.tails[:0]
+	r.lastCarry = voiceState{}
 	r.speed, r.tempo, r.globalVolume = int(r.module.Speed), int(r.module.BPM), int(r.module.GlobalVolume)
 	r.row = rowState{loop: -1}
 	r.pendingJump, r.pendingBreak = -1, -1
@@ -452,7 +454,7 @@ func (r *Replay[T]) StepTick(ctx *tracker.TickContext) error {
 		}
 		var err error
 		if pos.Tick == 0 {
-			state.rowSpecial, state.suppressed = 0, false
+			state.rowSpecial, state.suppressed, state.delayedNoteActive = 0, false, false
 			note, selected := state.note, state.selected
 			if cell.has(1) {
 				note, state.note = cell.Note, cell.Note
@@ -470,6 +472,9 @@ func (r *Replay[T]) StepTick(ctx *tracker.TickContext) error {
 				module.Remember(&state.special, cell.Param)
 				state.rowSpecial = state.special
 			}
+			if state.rowSpecial>>4 == 0xd && cell.has(2) && cell.Instrument != 0 {
+				state.selected = cell.Instrument
+			}
 			if state.rowSpecial>>4 != 0xd {
 				err = r.playCell(ctx, ch, cell)
 				if err == nil {
@@ -482,7 +487,16 @@ func (r *Replay[T]) StepTick(ctx *tracker.TickContext) error {
 				}
 			}
 		} else if !state.suppressed {
-			err = r.slide(ctx, ch, cell)
+			if r.effectTick(pos.Tick) != 0 {
+				err = r.slide(ctx, ch, cell)
+			} else {
+				state.delayedNoteActive = false
+				if cell.has(8) && cell.Command != 1 && cell.Command != 2 && cell.Command != 3 && cell.Command != 19 {
+					effect := cell
+					effect.Mask &= 0x88
+					err = r.playCell(ctx, ch, effect)
+				}
+			}
 		}
 		if err != nil {
 			return fmt.Errorf("IT pattern %d row %d channel %d: %w", pattern, pos.Row, ch, err)
@@ -492,6 +506,11 @@ func (r *Replay[T]) StepTick(ctx *tracker.TickContext) error {
 		if !r.muted(ch) {
 			if cell.Mask != 0 && r.channels[ch].suppressed {
 				cell = Cell{}
+			} else if pos.Tick != 0 && r.effectTick(pos.Tick) == 0 {
+				cell.Mask &= 0x88
+			}
+			if cell.has(8) && cell.Command == 19 && r.channels[ch].rowSpecial>>4 == 0xd && !r.channels[ch].delayedNoteActive {
+				cell.Mask &^= 0x44
 			}
 			if err := r.renderTick(ctx, ch, cell); err != nil {
 				return fmt.Errorf("IT pattern %d row %d channel %d modulation: %w", pattern, pos.Row, ch, err)
@@ -633,13 +652,30 @@ func (r *Replay[T]) playCell(ctx *tracker.TickContext, index int, cell Cell) err
 			return err
 		}
 	}
+	if volumeCommand == volumeVibrato {
+		module.Remember(&state.vibrato.depth, volumeParam*4)
+	}
 	if cell.has(1) {
 		switch {
 		case cell.Note == 254:
 			state.period = 0
 			return r.voiceAction(ctx, &state.voice, noteCut)
 		case cell.Note == 255:
-			return r.voiceAction(ctx, &state.voice, noteRelease)
+			if instrumentChange && int(state.selected) <= len(r.module.Samples) {
+				if !cell.has(4) || cell.Volume > 64 {
+					state.volume = int(r.module.Samples[state.selected-1].Volume)
+				}
+			}
+			if err := r.voiceAction(ctx, &state.voice, noteRelease); err != nil {
+				return err
+			}
+			if voiceActive && instrumentChange && r.module.Flags&(4|16) == 4|16 &&
+				int(state.selected) <= len(r.module.Instruments) {
+				instrument := &r.module.Instruments[state.selected-1]
+				state.playingInstrument = state.selected
+				r.setVoiceInstrument(state, &state.voice, instrument, state.note, &r.lastCarry)
+			}
+			return nil
 		case !noteOn:
 			if r.module.Flags&4 != 0 {
 				return r.voiceAction(ctx, &state.voice, noteFade)
@@ -667,7 +703,14 @@ func (r *Replay[T]) playCell(ctx *tracker.TickContext, index int, cell Cell) err
 				}
 			} else if instrument != nil && (r.module.Flags&32 != 0 || state.voice.instrument != instrument) {
 				state.playingInstrument = state.selected
-				r.setVoiceInstrument(state, &state.voice, instrument, state.note, nil)
+				released := state.voice.released
+				r.setVoiceInstrument(state, &state.voice, instrument, state.note, &r.lastCarry)
+				if released {
+					event := synth.VoiceEvent{Frame: ctx.Frame(), Control: synth.PCMRestoreSustain{}}
+					if err := ctx.Emit(state.voice.id, event); err != nil {
+						return err
+					}
+				}
 			}
 		}
 		state.target = r.notePeriod(mappedNote, state.activeRate)
@@ -698,7 +741,6 @@ func (r *Replay[T]) playCell(ctx *tracker.TickContext, index int, cell Cell) err
 				offset = start
 			}
 		}
-		state.retrigCounter = int(state.retrig & 15)
 		return r.trigger(ctx, index, synth.Trigger{
 			Pitch: synth.Pitch{Kind: synth.PitchSampleStep, Value: r.sourceRate(state.period) / float64(ctx.RateHz())},
 			Gain:  r.gain(index), OffsetSourceFrame: offset,
@@ -706,7 +748,7 @@ func (r *Replay[T]) playCell(ctx *tracker.TickContext, index int, cell Cell) err
 	}
 	if cell.has(8) {
 		r.finePitch(state, cell.Command)
-		if cell.Command == 15 && instrumentChange && state.note < 120 && voiceActive && state.sample != 0 {
+		if cell.Command == 15 && cell.Mask&0x33 != 0 && state.note < 120 && voiceActive && state.sample != 0 {
 			active := &r.module.Samples[state.sample-1]
 			if offset, ok := r.sampleOffset(state, active, state.voice.released); ok {
 				return ctx.Emit(state.voice.id, synth.RetriggerAt(ctx.Frame(), offset, false))
@@ -777,17 +819,18 @@ func (c Cell) volumeEffect() (command, param uint8) {
 func (r *Replay[T]) slide(ctx *tracker.TickContext, index int, cell Cell) error {
 	state := &r.channels[index]
 	if cell.has(8) && cell.Command == 19 {
-		if ctx.Tick() == max(1, int(state.rowSpecial&15)) {
+		if r.effectTick(ctx.Tick()) == max(1, int(state.rowSpecial&15)) {
 			switch state.rowSpecial >> 4 {
 			case 0xc:
 				state.period = 0
 				return r.voiceAction(ctx, &state.voice, noteCut)
 			case 0xd:
+				state.delayedNoteActive = true
 				cell.Mask &^= 0x88
 				return r.playCell(ctx, index, cell)
 			}
 		}
-		if state.rowSpecial>>4 == 0xd {
+		if state.rowSpecial>>4 == 0xd && !state.delayedNoteActive {
 			return nil
 		}
 	}
@@ -863,7 +906,7 @@ func (r *Replay[T]) shiftPitch(state *channelState, amount float64) {
 	if r.options.ImpulseTrackerWAV {
 		frequency := r.sourceRate(next)
 		if r.module.Flags&8 != 0 {
-			frequency = math.RoundToEven(math.Round(r.sourceRate(state.period)) * float64(float32(math.Exp2(-amount/768))))
+			frequency = r.linearModulation(r.sourceRate(state.period), -amount)
 		} else {
 			frequency = math.Trunc(frequency)
 		}
@@ -919,4 +962,8 @@ func (state *channelState) setPan(pan float64, surround bool) {
 	state.explicitPan = true
 	state.pan, state.hostPan, state.panMotion = pan, pan, 0
 	state.surround, state.hostSurround = surround, surround
+}
+
+func (r *Replay[T]) effectTick(tick int) int {
+	return tick % (r.speed + r.row.extra)
 }

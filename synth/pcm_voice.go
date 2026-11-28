@@ -104,7 +104,7 @@ func (v *pcmVoice[T]) Schedule(event VoiceEvent) error {
 		if v.mixer != PCMImpulseTracker {
 			return errors.New("tracker cut requires the Impulse Tracker WAV mixer")
 		}
-	case Release, Cut, PCMSurround:
+	case Release, Cut, PCMSurround, PCMRestoreSustain:
 	default:
 		return fmt.Errorf("unsupported PCM voice control %T", event.Control)
 	}
@@ -185,7 +185,9 @@ func (v *pcmVoice[T]) apply(control Control) {
 	case SetPan:
 		v.pan = c.Pan
 	case PCMFilter:
-		v.filter.configure(c, v.format.RateHz)
+		if v.mixer != PCMImpulseTracker || int(c.Cutoff)*int(c.Envelope) != 127*255 || c.Resonance != 0 {
+			v.filter.configure(c, v.format.RateHz)
+		}
 	case PCMSurround:
 		v.surround = c.Enabled
 	case Release:
@@ -205,6 +207,8 @@ func (v *pcmVoice[T]) apply(control Control) {
 		v.active, v.trackerTailEnd = false, 0
 	case PCMTrackerCut:
 		v.trackerCut = true
+	case PCMRestoreSustain:
+		v.held = v.active
 	case Fade:
 		v.fade = voiceFade{gain: v.fade.multiplier(), total: c.Frames, remain: c.Frames}
 	case scheduledTick:
@@ -256,8 +260,8 @@ func (v *pcmVoice[T]) render(dst audio.Buffer[T], start, end int) {
 			if !v.trackerMono {
 				leftGain, rightGain = gain*.5*(1-pan), gain*.5*(1+pan)
 			}
-			left *= v.trackerRamp(0, leftGain)
-			right *= v.trackerRamp(1, rightGain)
+			left = compressTrackerSample(left) * v.trackerRamp(0, leftGain)
+			right = compressTrackerSample(right) * v.trackerRamp(1, rightGain)
 			if v.surround {
 				right = -right
 			}
@@ -303,6 +307,13 @@ func (v *pcmVoice[T]) writeTrackerMix(dst audio.Buffer[T], frame int, left, righ
 	} else {
 		dst[v.left][frame], dst[1-v.left][frame] = v.encode(left), v.encode(right)
 	}
+}
+
+func compressTrackerSample(sample float64) float64 {
+	if magnitude := math.Abs(sample); magnitude > 1 {
+		return math.Copysign(1+math.Log2(magnitude)*(22713.0/32768), sample)
+	}
+	return sample
 }
 
 func (v *pcmVoice[T]) trackerRamp(channel int, gain float64) float64 {

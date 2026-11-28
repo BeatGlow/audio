@@ -28,6 +28,6 @@ func (f *pcmFilterState) configure(control PCMFilter, rate int) {
 
 func (f *pcmFilterState) process(channel int, input float64) float64 {
 	output := f.a*input + f.b*f.recent[channel] + f.c*f.older[channel]
-	f.older[channel], f.recent[channel] = f.recent[channel], min(2, max(-2, output))
+	f.older[channel], f.recent[channel] = f.recent[channel], output
 	return f.recent[channel]
 }

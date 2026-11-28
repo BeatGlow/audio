@@ -62,7 +62,8 @@ func (r *Replay[T]) renderTick(ctx *tracker.TickContext, index int, cell Cell) e
 		command = cell.Command
 	}
 	column, _ := cell.volumeEffect()
-	first := ctx.Tick() == 0
+	effectTick := r.effectTick(ctx.Tick())
+	first := effectTick == 0 || command == 19 && state.rowSpecial>>4 == 0xd && effectTick == max(1, int(state.rowSpecial&15))
 	oldEffects := r.module.Flags&16 != 0
 	gain, pan, frequency := r.voiceGain(index, state.volume), state.pan, r.sourceRate(state.period)
 
@@ -109,7 +110,10 @@ func (r *Replay[T]) renderTick(ctx *tracker.TickContext, index int, cell Cell) e
 			state.panMotion = float64(r.oscillate(&state.panbrello, true)) / 32
 		}
 	}
-	if command == 8 || command == 11 || command == 21 || column == volumeVibrato {
+	for _, vibrato := range []bool{column == volumeVibrato, command == 8 || command == 11 || command == 21} {
+		if !vibrato {
+			continue
+		}
 		delta := r.oscillate(&state.vibrato, !first || !oldEffects)
 		if oldEffects {
 			delta = -delta
@@ -117,12 +121,12 @@ func (r *Replay[T]) renderTick(ctx *tracker.TickContext, index int, cell Cell) e
 		if r.module.Flags&8 != 0 {
 			frequency = r.linearModulation(frequency, float64(delta))
 		} else {
-			frequency = r.sourceRate(max(1, state.period-float64(delta)))
+			frequency = r.sourceRate(max(1, r.periodForFrequency(frequency)-float64(delta)))
 		}
 	}
 	if command == 10 {
 		var semitones uint8
-		switch ctx.Tick() % 3 {
+		switch effectTick % 3 {
 		case 1:
 			semitones = state.arpeggio >> 4
 		case 2:
@@ -164,9 +168,70 @@ func retrigVolume(volume int, code uint8) int {
 }
 
 func (r *Replay[T]) linearModulation(frequency, amount float64) float64 {
-	multiplier := math.Exp2(amount / 768)
-	if r.options.ImpulseTrackerWAV {
-		return math.RoundToEven(math.Round(frequency) * float64(float32(multiplier)))
+	if !r.options.ImpulseTrackerWAV {
+		return frequency * math.Exp2(amount/768)
 	}
-	return frequency * multiplier
+	if amount == 0 {
+		return frequency
+	}
+	factor := linearSlideMultiplier(int(amount))
+	return float64((uint64(math.Round(frequency)) * uint64(factor)) >> 16)
+}
+
+// IT 2.14 uses 16.16 frequency multipliers and truncates the product.
+// Large slides index the coarse table after discarding the low two bits.
+func linearSlideMultiplier(amount int) int {
+	sign, denominator := 1, 768
+	if amount < 0 {
+		sign, amount = -1, -amount
+	}
+	if amount >= 16 {
+		amount >>= 2
+		denominator = 192
+	}
+	// These entries differ from the formula in the original IT slide tables.
+	switch {
+	case sign > 0 && denominator == 192:
+		switch amount {
+		case 21:
+			return 70693
+		case 35:
+			return 73563
+		case 108:
+			return 96784
+		case 152:
+			return 113453
+		case 201:
+			return 135399
+		case 243:
+			return 156569
+		}
+	case sign < 0 && denominator == 192:
+		switch amount {
+		case 85:
+			return 48128
+		case 132:
+			return 40639
+		case 133:
+			return 40566
+		case 135:
+			return 40253
+		case 214:
+			return 30226
+		}
+	case sign < 0:
+		switch amount {
+		case 7:
+			return 65359
+		case 11:
+			return 64888
+		case 15:
+			return 64645
+		}
+	}
+	value := int(math.Round(65536 * math.Exp2(float64(sign*amount)/float64(denominator))))
+	if sign < 0 {
+		return min(65535, value)
+	}
+	return value
 }

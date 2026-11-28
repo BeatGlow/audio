@@ -96,6 +96,11 @@ type PCMSurround struct {
 // remainder of the current tracker tick.
 type PCMTrackerCut struct{}
 
+// PCMRestoreSustain restores the held sample loop without seeking the voice.
+type PCMRestoreSustain struct{}
+
+func (PCMRestoreSustain) voiceControl() {}
+
 func (PCMTrackerCut) voiceControl() {}
 
 func (PCMFilter) voiceControl()   {}

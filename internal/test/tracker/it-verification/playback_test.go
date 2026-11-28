@@ -117,3 +117,25 @@ func TestITOutOfRangeOffsetLeavesTheNewNoteAtItsStart(t *testing.T) {
 		t.Fatalf("an out-of-range offset suppressed a newly triggered note: got %g", out.samples[0])
 	}
 }
+
+func TestITDuplicateEnvelopeTicksEachGetAPlaybackTick(t *testing.T) {
+	song := constantInstrumentSong(1)
+	song.Patterns[0][0][0] = it.Cell{Mask: 3, Note: 60, Instrument: 1}
+	song.Instruments[0].VolumeEnvelope = it.Envelope{
+		Flags: 1,
+		Points: []it.EnvelopePoint{
+			{Tick: 0, Value: 64}, {Tick: 1, Value: 64}, {Tick: 1, Value: 32},
+		},
+	}
+	out, err := render(song, 48000, 48000, 113, true, it.ReplayOptions{})
+	if err != nil || out.terminal != "EOF" {
+		t.Fatalf("envelope replay ended with %s, %v", out.terminal, err)
+	}
+	const tickFrames = 960
+	want := []float32{.2, .2, .1, .1}
+	for tick, level := range want {
+		if got := out.samples[2*tick*tickFrames]; math.Abs(float64(got-level)) > .00001 {
+			t.Errorf("tick %d rendered %g, want %g", tick, got, level)
+		}
+	}
+}
