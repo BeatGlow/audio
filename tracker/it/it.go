@@ -326,6 +326,7 @@ type Replay[T audio.Sample] struct {
 	randomA, randomB           uint16
 	tails                      []voiceState
 	lastCarry                  voiceState
+	carryCut                   bool
 	options                    ReplayOptions
 	wavFraction                uint32
 	macroStep, macroType       uint8
@@ -417,6 +418,7 @@ func (r *Replay[T]) Reset() error {
 	r.stoppedAtRestart = false
 	r.tails = r.tails[:0]
 	r.lastCarry = voiceState{}
+	r.carryCut = false
 	r.speed, r.tempo, r.globalVolume = int(r.module.Speed), int(r.module.BPM), int(r.module.GlobalVolume)
 	r.row = rowState{loop: -1}
 	r.pendingJump, r.pendingBreak = -1, -1
@@ -510,6 +512,9 @@ func (r *Replay[T]) StepTick(ctx *tracker.TickContext) error {
 			return fmt.Errorf("IT pattern %d row %d channel %d: %w", pattern, pos.Row, ch, err)
 		}
 	}
+	if err := r.advanceCutCarry(ctx); err != nil {
+		return err
+	}
 	for ch, cell := range r.module.Patterns[pattern][pos.Row] {
 		if !r.muted(ch) {
 			if cell.Mask != 0 && r.channels[ch].suppressed {
@@ -532,6 +537,7 @@ func (r *Replay[T]) StepTick(ctx *tracker.TickContext) error {
 			return err
 		}
 	}
+	r.carryCut = false
 	if r.options.ImpulseTrackerWAV {
 		rate := ctx.RateHz()
 		numerator := 2*rate + rate/2

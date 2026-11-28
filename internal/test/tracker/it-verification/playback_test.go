@@ -140,6 +140,29 @@ func TestITDuplicateEnvelopeTicksEachGetAPlaybackTick(t *testing.T) {
 	}
 }
 
+func TestITCompatiblePortamentoCarriesTheCutVoicesLastEnvelopeTick(t *testing.T) {
+	song := constantInstrumentSong(3)
+	song.Speed = 1
+	song.Flags |= 32
+	song.Instruments[0].NewNoteAction = 0
+	song.Instruments[0].VolumeEnvelope = it.Envelope{
+		Flags: 9, Points: []it.EnvelopePoint{{Tick: 0, Value: 64}, {Tick: 4, Value: 0}},
+	}
+	song.Patterns[0][0][0] = it.Cell{Mask: 3, Note: 60, Instrument: 1}
+	song.Patterns[0][1][0] = it.Cell{Mask: 1, Note: 60}
+	song.Patterns[0][2][0] = it.Cell{Mask: 11, Note: 60, Instrument: 1, Command: 7, Param: 1}
+	out, err := render(song, 48000, 48000, 113, true, it.ReplayOptions{ImpulseTrackerWAV: true})
+	if err != nil || out.terminal != "EOF" {
+		t.Fatalf("portamento replay ended with %s, %v", out.terminal, err)
+	}
+	const tickFrames = 960
+	// At row two the carried volume envelope reads level 32 out of 64.
+	// Check near the end of the tick, after the mix ramp approaches that gain.
+	if got := out.samples[2*(3*tickFrames-1)]; math.Abs(float64(got+.05)) > .003 {
+		t.Fatalf("portamento carried the wrong envelope level: rendered %g", got)
+	}
+}
+
 func TestITWAVDriverWrapsFromALaterSustainLoopIntoTheNormalLoop(t *testing.T) {
 	song := constantInstrumentSong(2)
 	sample := &song.Samples[0]

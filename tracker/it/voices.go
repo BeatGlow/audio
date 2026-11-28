@@ -52,6 +52,7 @@ func (r *Replay[T]) trigger(
 	}
 	if !replace {
 		r.lastCarry = previous
+		r.carryCut = false
 	}
 	if instrument != nil && !replace {
 		if err := r.checkDuplicates(ctx, index, instrument, sample, note); err != nil {
@@ -215,6 +216,10 @@ func (r *Replay[T]) voiceAction(ctx *tracker.TickContext, voice *voiceState, act
 		event := synth.CutAt(ctx.Frame())
 		if r.options.ImpulseTrackerWAV {
 			event.Control = synth.PCMTrackerCut{}
+			if voice.id == r.lastCarry.id {
+				r.lastCarry = *voice
+				r.carryCut = true
+			}
 		}
 		err := ctx.Emit(voice.id, event)
 		voice.id = 0
@@ -230,6 +235,27 @@ func (r *Replay[T]) voiceAction(ctx *tracker.TickContext, voice *voiceState, act
 		return ctx.Emit(voice.id, synth.ReleaseAt(ctx.Frame()))
 	case noteFade:
 		voice.fading = true
+	}
+	return nil
+}
+
+func (r *Replay[T]) advanceCutCarry(ctx *tracker.TickContext) error {
+	voice := &r.lastCarry
+	if !r.carryCut || voice.instrument == nil {
+		return nil
+	}
+	// The WAV driver retires cut channels after the instrument update.
+	// A later compatible portamento can still read that final envelope state.
+	instrument := voice.instrument
+	voice.envelopes[0].step(&instrument.VolumeEnvelope, voice.released)
+	voice.envelopes[1].step(&instrument.PanEnvelope, voice.released)
+	pitch, _ := voice.envelopes[2].step(&instrument.PitchEnvelope, voice.released)
+	if instrument.PitchEnvelope.Flags&128 == 0 && voice.frequency > 0 {
+		frequency := r.linearModulation(voice.frequency, math.Floor(pitch*32))
+		delta := (uint64(math.Round(frequency)) << 16) / uint64(ctx.RateHz())
+		return ctx.Emit(voice.id, synth.SetPitchAt(ctx.Frame(), synth.Pitch{
+			Kind: synth.PitchSampleStep, Value: float64(max(1, delta)) / 65536,
+		}))
 	}
 	return nil
 }

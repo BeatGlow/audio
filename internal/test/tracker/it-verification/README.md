@@ -74,7 +74,7 @@ loader rejects archive IDs 39657 and 39717. Archive ID 189056 uses channel
 numbers beyond the original 64-channel IT limit. OpenMPT renders all three.
 
 The 124 fixtures match all 248 it2play tick traces through EOF or the
-eight-second cap. At this checkpoint, 203 of those 248 PCM comparisons
+eight-second cap. At this checkpoint, 205 of those 248 PCM comparisons
 pass the waveform bounds. The chart's number-one track,
 [Crossing the astral plane][astralrm], passes the native PCM gate at both
 rates. Waveform differences remain on other fixtures and chart titles.
