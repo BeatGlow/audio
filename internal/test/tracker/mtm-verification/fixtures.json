@@ -29,8 +29,16 @@
     "sha256": "8f211ab40b3e00dbbeb3ea254fefc7991aa0695bcbc61bc8390015cc11d54823"
   },
   {
+    "filename": "polarity-16bit.mtm",
+    "sha256": "3e998ca9bd5967921b01afdadd7efb14636046f84ecfab71e6755fb16a0c0e79"
+  },
+  {
     "filename": "reuse-offset-loops.mtm",
     "sha256": "187314d935ae9a490e2658faea73140c7f2fad737f3d58d7b9f6409ebc31b53d"
+  },
+  {
+    "filename": "sample-polarity.mtm",
+    "sha256": "115d872087d57582b9c3720d59b854cd6feb0fe1fcdc7757ab7eb9885d8f0617"
   },
   {
     "filename": "short-sample.mtm",

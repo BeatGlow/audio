@@ -102,6 +102,14 @@ def pitch_effects():
                tracks, [refs], [0], pans=(7,) * len(refs))
 
 
+def sample_conversion(title, bits, levels):
+    sample_format = '<H' if bits == 16 else 'B'
+    samples = [(str(value), pack(sample_format, value) * 1024,
+                0, 1024 * (bits // 8), 0, 60, bits) for value in levels]
+    track = {i * 7: (24, i + 1, 0, 0) for i in range(len(samples))}
+    return mtm(title, samples, [track], [(1,)], [0], pans=(0, 0, 0, 0))
+
+
 def layout(samples, invalid=False):
     offsets = {0: (24, 1, 9, 1), 4: (24, 2, 9, 1), 8: (36, 2, 9, 0), 12: (0, 0, 14, 0xc2)}
     pulse = {0: (30, 3, 0, 0), 8: (30, 3, 14, 0x93)}
@@ -147,6 +155,11 @@ def main():
         'pitch-effects.mtm': pitch_effects(),
         'pitch-signed.mtm': pitch_sweep(range(-8, 8)),
         'pitch-sweep.mtm': pitch_sweep((*range(8, 16), *range(8))),
+        'sample-polarity.mtm': sample_conversion('GF1 sample polarity', 8,
+                                                 (0, 32, 64, 96, 128, 160, 192, 224, 255)),
+        'polarity-16bit.mtm': sample_conversion('GF1 16-bit samples', 16,
+                                                 (0x0031, 0x2077, 0x7fff, 0x8000,
+                                                  0x80ff, 0x9fff, 0xe000, 0xffff)),
         'reuse-offset-loops.mtm': layout(samples),
         'bad-track-reference.mtm': layout(samples, invalid=True),
         'frere-jacques.mtm': melody(samples),

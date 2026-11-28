@@ -151,18 +151,62 @@ func TestRenaissanceGUSUsesIndependentPanForAReusedTrack(t *testing.T) {
 		t.Fatalf("ReadFrames returned %d, %v", n, err)
 	}
 	// The editor converts the sample to 8-bit before applying 901 at
-	// frame 256. The loop repeats the
-	// positive tail even after wrapping. Reusing the track must start a
-	// voice on each of the two independently panned channels.
+	// frame 256. The loop repeats the complemented tail after wrapping
+	// on both independently panned channels.
 	for i := 600; i < 5300; i++ {
-		if block[0][i] < 0.14 || block[1][i] < 0.14 || math.Abs(float64(block[0][i]-block[1][i])) > 0.0001 {
+		if block[0][i] > -0.14 || block[1][i] > -0.14 || math.Abs(float64(block[0][i]-block[1][i])) > 0.0001 {
 			t.Fatalf("unexpected stereo output at %d: %.6f %.6f", i, block[0][i], block[1][i])
 		}
 	}
-	// The next row's 900 plays the negative lead-in from frame zero.
+	// The next row's 900 plays the complemented lead-in from frame zero.
 	for i := 6300; i < 6500; i++ {
-		if block[0][i] > -0.14 || block[1][i] > -0.14 {
+		if block[0][i] < 0.14 || block[1][i] < 0.14 {
 			t.Fatalf("900 reused the previous offset at %d: %.6f %.6f", i, block[0][i], block[1][i])
+		}
+	}
+}
+
+func TestRenaissanceGUSComplementsSampleAndRampsBeforeTheFirstEffectTick(t *testing.T) {
+	samples := make([]mtm.Sample, 2)
+	for i, value := range []float64{0.75, 0.75 + 255.0/32768} {
+		pcm := make([]float64, 1024)
+		for j := range pcm {
+			pcm[j] = value
+		}
+		samples[i] = mtm.Sample{Bits: 8 * (i + 1), Volume: 60, PCM: audio.Buffer[float64]{pcm}}
+	}
+	m := &mtm.Module{
+		Channels: 2, Rows: 1, Orders: []uint8{0}, Patterns: []mtm.Pattern{{1, 2}},
+		Pan: [32]uint8{0, 15}, Tracks: []mtm.Track{{{Note: 24, Sample: 1}}, {{Note: 24, Sample: 2}}},
+		Samples: samples,
+	}
+	r, config, err := mtm.NewReplay[float32](m, mtm.RenaissanceGUS)
+	if err != nil {
+		t.Fatal(err)
+	}
+	format := audio.PCMFormat{
+		RateHz: 48000, Layout: audio.ChannelLayout{audio.FrontLeft, audio.FrontRight},
+		Encoding: audio.PCMEncoding{Kind: audio.FloatPCM, Bits: 32},
+	}
+	player, err := tracker.NewReplayPlayer(format, r, config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	buffer := audio.Buffer[float32]{make([]float32, 480), make([]float32, 480)}
+	if n, err := player.ReadFrames(buffer); err != nil || n != buffer.Samples() {
+		t.Fatalf("ReadFrames returned %d, %v", n, err)
+	}
+	for channel, pcm := range buffer {
+		if level := pcm[24]; math.Abs(float64(level)) > 0.01 {
+			t.Errorf("channel %d level at 0.5 ms = %f, want near zero at ramp start", channel, level)
+		}
+		// At 4 ms the original is at its ramp target, still ahead of
+		// the first 12.12 ms effect tick. Both widths upload 0x9f.
+		const reference = -11423.0 / 32768
+		for frame := 192; frame < 480; frame++ {
+			if level := pcm[frame]; math.Abs(float64(level)-reference) > 0.01 {
+				t.Fatalf("channel %d frame %d: level %f, want %f within 0.01", channel, frame, level, reference)
+			}
 		}
 	}
 }

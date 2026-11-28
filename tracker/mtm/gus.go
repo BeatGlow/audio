@@ -16,6 +16,7 @@ const (
 	gusVoiceCount                      = 32
 	gusRate                            = float64(gf1.VoiceClock) / gusVoiceCount
 	gusInstrument tracker.InstrumentID = 1
+	gusAttackStep                      = 63
 )
 
 // GF1 volume register values measured from the original editor with C00
@@ -42,6 +43,7 @@ type gusChannel struct {
 	sample        *gusSample
 	address, step uint32
 	volume        int
+	attackEnd     int
 	pan           gf1.StereoPan
 }
 
@@ -60,8 +62,8 @@ func newGUSBus(m *Module) *gusBus {
 		}
 		pcm16 := make([]int16, frames)
 		for index, value := range sample.PCM[0] {
-			// The editor uploads 8-bit GF1 voices even for 16-bit slots.
-			pcm16[index] = int16(value*32768) &^ 255
+			// The editor uploads the complemented signed high byte.
+			pcm16[index] = ^int16(value*32768) &^ 255
 		}
 		s := gusSample{data: pcm16, end: uint32(frames)}
 		if loop := sample.loop(); loop != nil {
@@ -101,6 +103,8 @@ func (b *gusBus) trigger(ch tracker.ChannelID, state *channelState, frame int64)
 	c.sample = s
 	c.address = uint32(frame) << gf1.AddressFractionBits
 	b.update(ch, state.native.rate, 0, state.pan)
+	// The native ramp end register has eight bits, while volume has twelve.
+	c.attackEnd = int(gusVolumeRegister[state.volume] >> 8 << 4)
 }
 
 func (b *gusBus) update(ch tracker.ChannelID, rate uint32, gain int, pan uint8) {
@@ -138,6 +142,12 @@ func (b *gusBus) sample() st3sinc.Frame {
 		if v.volume != 0 {
 			left += gf1.Attenuate(value, v.volume, v.pan.Left)
 			right += gf1.Attenuate(value, v.volume, v.pan.Right)
+		}
+		if v.attackEnd != 0 {
+			v.volume = min(v.volume+gusAttackStep, v.attackEnd)
+			if v.volume == v.attackEnd {
+				v.attackEnd = 0
+			}
 		}
 		v.address += v.step
 	}
