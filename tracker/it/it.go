@@ -295,6 +295,7 @@ type channelState struct {
 	pan, hostPan, panMotion                                     float64
 	period, target                                              float64
 	activeRate                                                  int64
+	effectPorta                                                 uint8
 	pitch, porta, offset, highOffset, volumeSlide, columnVolume uint8
 	channelSlide, panSlide, globalSlide, tempo, special         uint8
 	loopStart, loopCount                                        int
@@ -603,6 +604,12 @@ func (r *Replay[T]) playCell(ctx *tracker.TickContext, index int, cell Cell) err
 	state := &r.channels[index]
 	volumeCommand, volumeParam := cell.volumeEffect()
 	tonePorta := cell.has(8) && (cell.Command == 7 || cell.Command == 12) || volumeCommand == 7
+	if cell.has(8) && cell.Command == 7 {
+		r.rememberPitch(state, 7, cell.Param)
+	}
+	if cell.has(8) && (cell.Command == 7 || cell.Command == 12) {
+		state.effectPorta = r.portaSpeed(state)
+	}
 	instrumentChange := cell.has(2) && cell.Instrument != 0
 	if cell.has(1) {
 		state.note = cell.Note
@@ -665,6 +672,10 @@ func (r *Replay[T]) playCell(ctx *tracker.TickContext, index int, cell Cell) err
 			module.Remember(&state.vibrato.depth, volumeParam*4)
 		case volumeCommand != 0:
 			r.rememberPitch(state, volumeCommand, volumeParam)
+			if volumeCommand == 7 {
+				// Volume-column portamento also updates the working speed.
+				state.effectPorta = r.portaSpeed(state)
+			}
 		default:
 			return fmt.Errorf("unsupported volume-column command %02X", cell.Volume)
 		}
@@ -868,14 +879,23 @@ func (r *Replay[T]) slide(ctx *tracker.TickContext, index int, cell Cell) error 
 		}
 	}
 	column, _ := cell.volumeEffect()
-	if column == 4 {
+	switch column {
+	case 4:
 		delta := int(state.columnVolume)
 		if cell.Volume >= 95 {
 			delta = -delta
 		}
 		state.volume = max(0, min(64, state.volume+delta))
-	} else {
-		r.slidePitch(state, column)
+	case 5:
+		if state.period > 0 {
+			r.shiftPitch(state, float64(state.pitch)*4)
+		}
+	case 6:
+		if state.period > 0 {
+			r.shiftPitch(state, -float64(state.pitch)*4)
+		}
+	case 7:
+		r.slidePorta(state, r.portaSpeed(state))
 	}
 	if cell.has(8) {
 		r.tickEffect(state, cell.Command)
@@ -899,19 +919,25 @@ func (r *Replay[T]) slidePitch(state *channelState, command uint8) {
 			return
 		}
 		r.shiftPitch(state, -float64(state.pitch)*4)
-	case 7:
-		if state.target != 0 {
-			param := state.pitch
-			if r.module.Flags&32 != 0 {
-				param = state.porta
-			}
-			step := module.ApproachPeriod(state.period, state.target, float64(param)*4)
-			if step == state.target {
-				state.period, state.target = step, 0
-			} else {
-				r.shiftPitch(state, step-state.period)
-			}
-		}
+	}
+}
+
+func (r *Replay[T]) portaSpeed(state *channelState) uint8 {
+	if r.module.Flags&32 != 0 {
+		return state.porta
+	}
+	return state.pitch
+}
+
+func (r *Replay[T]) slidePorta(state *channelState, speed uint8) {
+	if state.period == 0 || state.target == 0 || speed == 0 {
+		return
+	}
+	step := module.ApproachPeriod(state.period, state.target, float64(speed)*4)
+	if step == state.target {
+		state.period, state.target = step, 0
+	} else {
+		r.shiftPitch(state, step-state.period)
 	}
 }
 

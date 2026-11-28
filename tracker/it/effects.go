@@ -36,8 +36,10 @@ func (r *Replay[T]) rowEffect(ctx *tracker.TickContext, state *channelState, cel
 	case 4, 11, 12:
 		module.Remember(&state.volumeSlide, cell.Param)
 		state.volume = min(64, max(0, state.volume+slideDelta(state.volumeSlide, true, true)))
-	case 5, 6, 7:
+	case 5, 6:
 		r.rememberPitch(state, cell.Command, cell.Param)
+	case 7:
+		// Gxx latches its initial speed before the volume column.
 	case 8, 21:
 		depth := cell.Param & 15
 		if cell.Command == 8 {
@@ -157,10 +159,7 @@ func (r *Replay[T]) tickEffect(state *channelState, command uint8) {
 	case 4, 11, 12:
 		state.volume = min(64, max(0, state.volume+slideDelta(state.volumeSlide, false, true)))
 		if command == 12 {
-			speed := state.pitch
-			if r.module.Flags&32 != 0 {
-				speed = state.porta
-			}
+			speed := state.effectPorta
 			if speed == 0 && state.target != 0 && state.period != 0 {
 				// A zero-speed portamento leaves the direction unset. A
 				// regular volume slide can still schedule its downwards
@@ -175,9 +174,11 @@ func (r *Replay[T]) tickEffect(state *channelState, command uint8) {
 					state.period = r.periodForFrequency(frequency)
 				}
 			} else {
-				r.slidePitch(state, 7)
+				r.slidePorta(state, speed)
 			}
 		}
+	case 7:
+		r.slidePorta(state, state.effectPorta)
 	case 14:
 		state.channelVolume = min(64, max(0, state.channelVolume+slideDelta(state.channelSlide, false, false)))
 	case 16:

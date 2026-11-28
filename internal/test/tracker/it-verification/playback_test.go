@@ -275,6 +275,37 @@ func TestITWAVDriverInstrumentPortamentoKeepsTheReleasedLoop(t *testing.T) {
 	}
 }
 
+func TestITEffectPortamentoUsesTheSpeedBeforeAVolumeColumnPitchSlide(t *testing.T) {
+	song := constantInstrumentSong(3)
+	song.Speed = 2
+	pcm := make([]float64, 8192)
+	for i := range pcm {
+		pcm[i] = .1 + float64(i)/10000
+	}
+	sample := &song.Samples[0]
+	sample.PCM = audio.Buffer[float64]{pcm}
+	sample.Length, sample.LoopEnd, sample.C5Speed = int64(len(pcm)), int64(len(pcm)), 48000
+	song.Patterns[0][0][0] = it.Cell{Mask: 3, Note: 60, Instrument: 1}
+	song.Patterns[0][1][0] = it.Cell{Mask: 9, Note: 48, Command: 7, Param: 1}
+	song.Patterns[0][2][0] = it.Cell{Mask: 12, Volume: 116, Command: 7}
+	options := it.ReplayOptions{ImpulseTrackerWAV: true}
+	combined, err := render(song, 48000, 48000, 113, true, options)
+	if err != nil || combined.terminal != "EOF" {
+		t.Fatalf("combined slide ended with %s, %v", combined.terminal, err)
+	}
+	// The column slides up by 16 pitch units and G00 slides down by four.
+	// A single F03 slides up by 12. Any difference is integer rounding.
+	song.Patterns[0][2][0] = it.Cell{Mask: 8, Command: 6, Param: 3}
+	single, err := render(song, 48000, 48000, 1024, true, options)
+	if err != nil || single.terminal != "EOF" {
+		t.Fatalf("single slide ended with %s, %v", single.terminal, err)
+	}
+	const frame = 6*960 - 16
+	if delta := math.Abs(float64(combined.samples[2*frame] - single.samples[2*frame])); delta > .0002 {
+		t.Fatalf("combined slide differs from a 12-unit pitch increase by %g at frame %d", delta, frame)
+	}
+}
+
 func TestITWAVDriverWrapsFromALaterSustainLoopIntoTheNormalLoop(t *testing.T) {
 	song := constantInstrumentSong(2)
 	sample := &song.Samples[0]

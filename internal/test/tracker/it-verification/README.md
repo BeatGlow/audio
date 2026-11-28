@@ -77,10 +77,10 @@ numbers beyond the original 64-channel IT limit. OpenMPT renders all three.
 
 The 124 fixtures match all 248 it2play tick traces. Of these runs, 244
 reach EOF and four reach the 45-second cap across two repeating fixtures,
-`InitialNoteMemory.it` and `LoopBreak.it`. At this checkpoint, 218 of the
+`InitialNoteMemory.it` and `LoopBreak.it`. At this checkpoint, 220 of the
 248 PCM comparisons pass the waveform bounds. The longer runs expose
-differences in `CarryCompatGxxPortaWithIns.it`, `DoubleSlideCompatGxx.it`,
-and `JxxTicks.it` after eight seconds. The chart's number-one track,
+differences in `CarryCompatGxxPortaWithIns.it` and `JxxTicks.it` after eight
+seconds. The chart's number-one track,
 [Crossing the astral plane][astralrm], passes the native PCM gate at both
 rates. Waveform differences remain on other fixtures and chart titles.
 
