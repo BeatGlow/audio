@@ -137,3 +137,4 @@
 !/internal/test/tracker/mtm-verification/reference/align-captures.py
 !/internal/test/tracker/mtm-verification/reference/capture-staging.py
 !/internal/test/tracker/mtm-verification/reference/dosbox-staging-0.83.1-capture.patch
+!/internal/test/tracker/mtm-verification/RESULTS.md
