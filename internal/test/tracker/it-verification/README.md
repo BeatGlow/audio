@@ -73,9 +73,10 @@ of .94.
 
 All ten chart modules complete a first pass at 44.1 and 48 kHz. OpenMPT
 matches row positions and frames on all 20 chart runs. The seven titles
-that the pinned it2play loads match its tick positions and frames. Six pass
+that the pinned it2play loads match its tick positions and frames and pass
 its PCM bounds at both rates, including [Crossing the astral plane][astralrm].
-"Beyond the Network" still has waveform differences.
+"Beyond the Network" matches 96,313 ticks through its first pass. Its RMS
+error is .00003 at each rate, with a peak error below .0037.
 
 The pinned loader rejects two chart files. Apply both loader patches to a
 separate copy of it2play at the same commit with `git apply --unidiff-zero`.
@@ -93,8 +94,12 @@ directory. The original chart files, replay, and mixer are used unchanged.
 For each capture, run the verifier with
 `-corpus "$corpus" -id "$id" -it-wav-timing -it2play "$patched_native" -require-it2play`.
 Archive ID 189056 uses 71 pattern channels. OpenMPT renders it and matches
-BeatGlow's row timing at both rates. The OpenMPT waveform comparison still
-differs, and the native 64-channel reference cannot render the original file.
+BeatGlow's row timing at both rates. The original 64-channel replay cannot
+render this module. In a 48 kHz diagnostic render, reducing both output gains
+by 12 dB eliminated clipping from 70 to 75 seconds. Over that passage the
+PCM RMS error was .121, with correlation .625. Switching OpenMPT from linear
+to cubic interpolation kept the error near .122. The source of the remaining
+PCM difference on this extended file is unresolved.
 
 All 248 runs of the 124 fixtures match it2play's tick traces and pass
 the strict native PCM bounds. Of these runs, 244 reach EOF and four
