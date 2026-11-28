@@ -71,6 +71,7 @@ func (r *Replay[T]) playRow(ctx *tracker.TickContext, ch tracker.ChannelID, stat
 			}
 		case 8:
 			state.pan = value
+			state.softwarePan = (uint16(value)*256 + 8) / 15
 		case 10:
 			state.volume = min(state.volume+int(value), 64)
 		case 11:
@@ -113,7 +114,8 @@ func (r *Replay[T]) playRow(ctx *tracker.TickContext, ch tracker.ChannelID, stat
 	if extended {
 		r.fineSlide(state, sub, cell.Param)
 		if sub == 8 && r.gus == nil {
-			if err := module.Emit(ctx, ch, synth.SetPanAt(ctx.Frame(), channelPan(state.pan))); err != nil {
+			pan, _ := softwareBalance(state.softwarePan)
+			if err := module.Emit(ctx, ch, synth.SetPanAt(ctx.Frame(), pan)); err != nil {
 				return err
 			}
 		}
@@ -330,5 +332,6 @@ func (r *Replay[T]) applyVoice(ctx *tracker.TickContext, ch tracker.ChannelID, s
 	if err := module.SetSourceRate(ctx, ch, sourceHz(period)); err != nil {
 		return err
 	}
-	return module.Emit(ctx, ch, synth.SetGainAt(ctx.Frame(), float64(volume)/64))
+	_, gain := softwareBalance(state.softwarePan)
+	return module.Emit(ctx, ch, synth.SetGainAt(ctx.Frame(), gain*float64(volume)/64))
 }

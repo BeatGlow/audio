@@ -50,7 +50,9 @@ func preview(m *mtm.Module, profile mtm.Profile, path, name string, rate int, st
 		if err != nil {
 			return nil, 0, err
 		}
-		config.MixGain = 0.85
+		if profile == mtm.RenaissanceGUS {
+			config.MixGain = 0.85
+		}
 		player, err := tracker.NewReplayPlayer(format, replay, config)
 		if err != nil {
 			return nil, 0, err

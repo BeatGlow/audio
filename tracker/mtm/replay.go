@@ -43,6 +43,7 @@ type channelState struct {
 	sample                         uint8
 	volume                         int
 	pan                            uint8
+	softwarePan                    uint16
 	finetune                       int8
 	period, target, porta          int
 	vibrato, tremolo, sampleOffset uint8
@@ -92,7 +93,7 @@ func NewReplay[T audio.Sample](m *Module, profile Profile) (*Replay[T], tracker.
 		config.Instruments[gusInstrument] = gusBusInstrument[T]{bus: replay.gus}
 		return replay, config, nil
 	}
-	config.MixGain = 4 / float64(max(m.Channels, 4))
+	config.MixGain = 3.0 / 8 // Default MTM software mixing level in libopenmpt.
 	for i, sample := range m.Samples {
 		if sample.PCM.Samples() == 0 {
 			continue
@@ -174,7 +175,8 @@ func (r *Replay[T]) Reset() error {
 		}
 	}
 	for i := range r.channels {
-		r.channels[i] = channelState{pan: r.song.Pan[i] & 15}
+		pan := r.song.Pan[i] & 15
+		r.channels[i] = channelState{pan: pan, softwarePan: uint16(pan)*16 + 8}
 	}
 	return nil
 }
@@ -224,8 +226,13 @@ func sourceHz(period int) float64 {
 	return 428 * sampleRate / float64(max(period, 1))
 }
 
-func channelPan(pan uint8) float64 {
-	return (float64(pan)+0.5)/8 - 1
+func softwareBalance(pan uint16) (balance, gain float64) {
+	// A PCM voice's stereo balance keeps one side at unity. Scale both
+	// sides so the result has the linear, constant-sum OpenMPT levels.
+	right := float64(pan) / 256
+	left := 1 - right
+	gain = max(left, right)
+	return (right - left) / gain, gain
 }
 
 func (r *Replay[T]) trigger(ctx *tracker.TickContext, ch tracker.ChannelID, state *channelState, offsetBytes int64) error {
@@ -241,7 +248,8 @@ func (r *Replay[T]) trigger(ctx *tracker.TickContext, ch tracker.ChannelID, stat
 	if offset >= int64(sample.PCM.Samples()) {
 		return module.Emit(ctx, ch, synth.CutAt(ctx.Frame()))
 	}
-	return module.TriggerAtOffset(ctx, ch, tracker.InstrumentID(state.sample), sourceHz(state.period), float64(state.volume)/64, channelPan(state.pan), offset)
+	pan, gain := softwareBalance(state.softwarePan)
+	return module.TriggerAtOffset(ctx, ch, tracker.InstrumentID(state.sample), sourceHz(state.period), gain*float64(state.volume)/64, pan, offset)
 }
 
 func (r *Replay[T]) hasPitch(state *channelState) bool {

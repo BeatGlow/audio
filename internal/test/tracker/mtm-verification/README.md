@@ -94,6 +94,12 @@ stopping at the end of the first pass. Name reference pairs
 For the generated suite, use the fixture's basename in place of the ID.
 Run at 44.1 and 48 kHz.
 
+The software profile uses the reference's linear stereo split and a mix
+gain of 3/8. Initial panning comes from the midpoint of the encoded pan
+step. E8x spans the full range, including hard left and hard right.
+[OpenMPT MTM loader](https://github.com/OpenMPT/openmpt/blob/master/soundlib/Load_mtm.cpp)
+[OpenMPT panning implementation](https://github.com/OpenMPT/openmpt/blob/master/soundlib/Snd_fx.cpp)
+
 ```sh
 python3 internal/test/tracker/mtm-verification/reference/generate-fixtures.py "$fixtures"
 unzip -p "$mtm_archive" HARMNICS.MTM > "$fixtures/harmonics.mtm"

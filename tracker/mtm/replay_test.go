@@ -258,3 +258,46 @@ func TestRenaissanceGUSInterpolatesThroughTheNextSampleSlot(t *testing.T) {
 		t.Errorf("changing the next sample slot changed the positive-going tail by %f, want at least 0.05", peak)
 	}
 }
+
+func TestOpenMPTSoftwareMixUsesLinearPanAndReferenceLevel(t *testing.T) {
+	wave := make([]float64, 1024)
+	for i := range wave {
+		wave[i] = 0.75
+	}
+	song := &mtm.Module{
+		Channels: 12, Rows: 64, Orders: []uint8{0}, Patterns: []mtm.Pattern{{1}},
+		Pan: [32]uint8{2}, Tracks: []mtm.Track{{{Note: 24, Sample: 1}, {Effect: 14, Param: 0x8f}}},
+		Samples: []mtm.Sample{{Bits: 8, Volume: 60, LoopEnd: 1024, PCM: audio.Buffer[float64]{wave}}},
+	}
+	for _, rate := range []int{44100, 48000} {
+		replay, config, err := mtm.NewReplay[float32](song, mtm.OpenMPT)
+		if err != nil {
+			t.Fatal(err)
+		}
+		player, err := tracker.NewReplayPlayer(audio.PCMFormat{
+			RateHz: rate, Layout: audio.ChannelLayout{audio.FrontLeft, audio.FrontRight},
+			Encoding: audio.PCMEncoding{Kind: audio.FloatPCM, Bits: 32},
+		}, replay, config)
+		if err != nil {
+			t.Fatal(err)
+		}
+		frames := rate / 4
+		pcm := audio.Buffer[float32]{make([]float32, frames), make([]float32, frames)}
+		if n, err := player.ReadFrames(pcm); n != frames || err != nil {
+			t.Fatalf("%d Hz ReadFrames returned %d, %v", rate, n, err)
+		}
+		for _, sample := range []struct {
+			frame int
+			want  [2]float64
+		}{
+			{rate / 16, [2]float64{7290.0 / 32768, 1350.0 / 32768}}, // Header panning 2.
+			{rate / 5, [2]float64{0, 8640.0 / 32768}},               // E8F.
+		} {
+			for channel, expected := range sample.want {
+				if got := float64(pcm[channel][sample.frame]); math.Abs(got-expected) > 0.0001 {
+					t.Errorf("%d Hz, channel %d frame %d = %.6f, want %.6f", rate, channel, sample.frame, got, expected)
+				}
+			}
+		}
+	}
+}

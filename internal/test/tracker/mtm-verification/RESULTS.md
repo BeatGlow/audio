@@ -17,6 +17,13 @@ orders. Renaissance 1.01b did not load the 8- or 32-row file in two runs
 each, and loaded the otherwise identical 64-row control in both runs.
 The ranked files all have 64 rows per pattern.
 
+The OpenMPT level probe found a 3/8 mix gain at each tested module channel
+count from 1 to 32. It also distinguished the header pan from E8x. Using
+that gain and panning reduced the short-pattern RMS PCM error from 0.258
+to 0.013 at both rates. FALL1.MTM improved from about 0.217 to 0.030. The
+Renaissance profile's PCM digests were identical before and after this
+software mixing change.
+
 The native comparison below measures stereo correlation before host
 resampling. It uses the clocked Staging capture at 19,293.75 Hz with the
 unused frequency bit masked. Each run uses a single offset chosen near the
