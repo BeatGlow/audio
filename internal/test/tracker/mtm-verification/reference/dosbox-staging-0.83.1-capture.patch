@@ -89,7 +89,59 @@
 +			const auto right = static_cast<int16_t>(std::clamp(frame.right, -32768.0f, 32767.0f));
 +			std::fwrite(&left, sizeof(left), 1, pcm);
 +			std::fwrite(&right, sizeof(right), 1, pcm);
-@@ -1161,0 +1177,5 @@
+@@ -524,0 +540,33 @@
++// Write the chosen chip frames against the emulated clock. A sleeping chip
++// contributes silence in the gap before its next callback.
++static void capture_gf1_timed(const std::vector<AudioFrame>& frames,
++                              int count, int offset, int requested,
++                              int rate)
++{
++	static auto* pcm = [] {
++		const auto path = std::getenv("MTM_CAPTURE_GF1_SYNC");
++		return path ? std::fopen(path, "wb") : nullptr;
++	}();
++	if (!pcm || rate != 19293 || count <= 0) {
++		return;
++	}
++	const double end_ms = PIC_FullIndex();
++	static const double start_ms = end_ms - (1000.0 * requested / rate);
++	static int64_t written = 0;
++	const int64_t end = std::llround((end_ms - start_ms) * rate / 1000.0);
++	const int64_t begin = end - requested + offset;
++	const int16_t silence[] = {0, 0};
++	for (; written < begin; ++written) {
++		std::fwrite(silence, sizeof(int16_t), 2, pcm);
++	}
++	for (auto i = std::max<int64_t>(0, written - begin); i < count; ++i) {
++		const auto& frame = frames.at(static_cast<size_t>(i));
++		const int16_t stereo[] = {
++		        static_cast<int16_t>(std::clamp(frame.left, -32768.0f, 32767.0f)),
++		        static_cast<int16_t>(std::clamp(frame.right, -32768.0f, 32767.0f)),
++		};
++		std::fwrite(stereo, sizeof(int16_t), 2, pcm);
++		++written;
++	}
++}
++
+@@ -539,0 +588 @@
++		capture_gf1_timed(fifo, num_from_fifo, 0, num_requested_frames, sample_rate_hz);
+@@ -546,0 +596,3 @@
++		capture_gf1_timed(frames, num_frames_remaining,
++		                  num_requested_frames - num_frames_remaining,
++		                  num_requested_frames, sample_rate_hz);
+@@ -913 +965,5 @@
+-	case 0x206: return irq_status;
++	case 0x206:
++		if (std::getenv("MTM_TRACE_IO")) {
++			std::fprintf(stderr, "GUSIRQ %.6f %u\n", PIC_FullIndex(), unsigned(irq_status));
++		}
++		return irq_status;
+@@ -1068,0 +1125,3 @@
++	if (std::getenv("MTM_TRACE_IO")) {
++		std::fprintf(stderr, "GUSTIMER %.6f %u\n", PIC_FullIndex(), unsigned(t));
++	}
+@@ -1161,0 +1221,6 @@
++
 +	static const bool trace = std::getenv("MTM_TRACE_IO") != nullptr;
 +	if (trace && port - port_base != 0x307) {
 +		std::fprintf(stderr, "GF1 %.6f %x %x %x %u\n", PIC_FullIndex(), unsigned(port), unsigned(voice_index),

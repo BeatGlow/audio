@@ -23,10 +23,12 @@ use original PCM and the traditional round Frere Jacques.
 | `timing.mtm` | F03, F06, F7D and F96. The original editor uses the last channel's Fxx command and retains the first two timer intervals on a speed or tempo change. OpenMPT keeps paired speed and tempo independent on the command row. |
 | `reuse-offset-loops.mtm` | A single track drives two channels and is reused in another pattern. The 8- and 16-bit sample starts exercise 9xx bytes, the editor's zero-offset 900, loop wrap, volume cut and single-tick retrigger. |
 | `frere-jacques.mtm` | Arpeggio, pitch slides, portamento, vibrato, combined pitch and gain commands, tremolo, panning, sample offset, volume slide, pattern break and jump. The accompaniment also exercises E1, E2, E5, E8, E9, EA, EB, EC, ED and EE. The editor includes the command row in the EE delay count. |
+| `pitch-signed.mtm`, `pitch-sweep.mtm` | All 63 encoded notes with every raw finetune from -8 through 15. The reference is the 16-bit value written to GF1 register 1 at note start. |
+| `pitch-effects.mtm` | GF1 frequency writes for arpeggio, vibrato, tone portamento, regular slides at two octaves and fine slides. E5x leaves the editor's sample finetune in effect. |
 | `bad-track-reference.mtm`, `short-sample.mtm` | The parser rejects a nonexistent track and truncated sample data. |
 | Go parser tests | An eight-row header with 64 encoded cells per track, reusable track references, unsigned sample encoding, signed finetune and bounds checks. |
 
-The original editor's command list reserves 8xx and E0x, E3x, E4x, E6x, E7x
+The original editor's GUS driver reserves 8xx, E0x, E3x through E7x,
 and EFx. E8x sets panning with a four-bit value. The timing fixture tests
 simultaneous Fxx commands in both channel orders.
 
@@ -46,9 +48,17 @@ In the editor, GF1 timer 1 advances effects every 20.08 ms. Timer 2 advances
 rows after 16 interrupts. Its count is `ceil(2930 / BPM)` in 320 microsecond
 units. A speed command derives BPM from integer division of 750 by the
 speed. The GF1 trace showed that the first two timer 2 intervals on a command
-row retain the previous count. The editor converts 16-bit slots to 8-bit GUS
-voices, so its byte offsets count the converted samples. The file parser
-preserves the original 16-bit PCM for software playback.
+row retain the previous count. When both timer IRQ flags are pending, the
+editor services timer 2 and clears both flags. The editor converts 16-bit
+slots to 8-bit GUS voices, so its byte offsets count the converted samples.
+The file parser preserves the original 16-bit PCM for software playback.
+
+The GUS driver stores a 32-bit rate. It applies a signed finetune to the
+semitone table before shifting by octave. The adjacent-note difference is
+divided by seven for positive values and eight for negative values.
+The driver divides the shifted rate by 63 when writing GF1 register 1.
+Slides convert to and from integer periods in units of 1/256, truncating at
+both steps. E1x and E2x use the full parameter byte as the period delta.
 
 The OpenMPT reference is libopenmpt 0.8.10+r25841.pkg. Use the shared
 [reference renderer](../mod-verification/reference/render-openmpt.c)
@@ -93,8 +103,9 @@ For the Apple Silicon Meson build, create the absent
 build directory deep enough that Meson's bundle resources stay under
 the task directory. The reference build uses the normal CPU core, the
 SDL dummy backend, and disables the dynamic core. With the instrumented
-binary, pass `--instrumented` and use `--trace-io` for focused register
-probes and `--gf1` for the direct chip stream. The automation uses the
+binary, pass `--instrumented` and use `--trace-io` for register writes,
+timer expiries and IRQ status. Pass `--gf1` for the direct chip stream and a
+second stream indexed by emulator time. The automation uses the
 emulator's loopback API to enter playback keys and sample screen positions.
 
 For a measured comparison, render Go output with `-go-pcm "$go_pcm"`.

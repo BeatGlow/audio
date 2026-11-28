@@ -73,6 +73,53 @@ func (t *rowTrace) StepTick(ctx *tracker.TickContext) error {
 	return t.Replay.StepTick(ctx)
 }
 
+func TestRenaissanceSharedIRQSkipsCoincidentEffectTick(t *testing.T) {
+	m := &mtm.Module{
+		Channels: 1, Rows: 3, Orders: []uint8{0}, Patterns: []mtm.Pattern{{}},
+	}
+	for _, tc := range []struct {
+		rate int
+		want []int64
+	}{
+		{44100, []int64{10838, 12046, 12931, 13817, 14702, 15588}},
+		{48000, []int64{11796, 13111, 14075, 15039, 16003, 16967}},
+	} {
+		replay, config, err := mtm.NewReplay[float32](m, mtm.RenaissanceGUS)
+		if err != nil {
+			t.Fatal(err)
+		}
+		trace := &thirdRowTrace{Replay: replay}
+		player, err := tracker.NewReplayPlayer(audio.PCMFormat{
+			RateHz: tc.rate, Layout: audio.ChannelLayout{audio.FrontLeft},
+			Encoding: audio.PCMEncoding{Kind: audio.FloatPCM, Bits: 32},
+		}, trace, config)
+		if err != nil {
+			t.Fatal(err)
+		}
+		buffer := audio.Buffer[float32]{make([]float32, tc.rate)}
+		if _, err := player.ReadFrames(buffer); !errors.Is(err, io.EOF) {
+			t.Fatalf("%d Hz: ReadFrames returned %v, want EOF", tc.rate, err)
+		}
+		// At 253.44 ms both GF1 timer flags are pending. Timer 2
+		// wins and the editor waits for the next timer 1 expiry.
+		if !slices.Equal(trace.frames, tc.want) {
+			t.Errorf("%d Hz row 2 tick frames = %v, want %v", tc.rate, trace.frames, tc.want)
+		}
+	}
+}
+
+type thirdRowTrace struct {
+	tracker.Replay
+	frames []int64
+}
+
+func (t *thirdRowTrace) StepTick(ctx *tracker.TickContext) error {
+	if ctx.Position().Row == 2 {
+		t.frames = append(t.frames, ctx.Frame())
+	}
+	return t.Replay.StepTick(ctx)
+}
+
 func TestRenaissanceGUSUsesIndependentPanForAReusedTrack(t *testing.T) {
 	sample := make([]float64, 1024)
 	for i := range sample {

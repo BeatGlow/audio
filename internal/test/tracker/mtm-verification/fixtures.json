@@ -17,6 +17,18 @@
     "sha256": "33b5f9caf5f0c799a99f3c4d36a508c29cf47471bb0d78400a04bbeab628d99c"
   },
   {
+    "filename": "pitch-effects.mtm",
+    "sha256": "a3ff59705ad41d768ec19a3b6d447ee25e0a0ff8a21a763d6383ddf46a5444c2"
+  },
+  {
+    "filename": "pitch-signed.mtm",
+    "sha256": "8a051f7a3ca44f8c05aa06ba4508eb79cd255e1489aa7668ea3c576b0a2d8b2e"
+  },
+  {
+    "filename": "pitch-sweep.mtm",
+    "sha256": "8f211ab40b3e00dbbeb3ea254fefc7991aa0695bcbc61bc8390015cc11d54823"
+  },
+  {
     "filename": "reuse-offset-loops.mtm",
     "sha256": "187314d935ae9a490e2658faea73140c7f2fad737f3d58d7b9f6409ebc31b53d"
   },

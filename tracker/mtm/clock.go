@@ -6,7 +6,8 @@ const (
 	rowTimerQuantum   = 320 // GF1 timer 2, in microseconds.
 	ticksPerNativeRow = 16
 	effectInterval    = 20080 // GF1 timer 1 reload of 5, in microseconds.
-	firstEffect       = 12120
+	firstEffectIRQ    = 12480
+	effectFrameLead   = 360 // Output frame alignment measured from the first note write.
 )
 
 type nativeClock struct {
@@ -17,7 +18,7 @@ type nativeClock struct {
 
 func (c *nativeClock) reset() {
 	boundaries := c.boundaries[:0]
-	*c = nativeClock{effect: firstEffect, reload: timerReload(125), boundaries: boundaries}
+	*c = nativeClock{effect: firstEffectIRQ, reload: timerReload(125), boundaries: boundaries}
 }
 
 func timerReload(command uint8) int64 {
@@ -42,13 +43,19 @@ func (c *nativeClock) schedule(ctx *tracker.TickContext) error {
 		}
 		// The current timer interval and the next scheduled interval keep
 		// their old reload. The remaining 14 use the new value.
-		c.rowEnd += rowTimerQuantum * (2*old + (ticksPerNativeRow-2)*c.reload)
+		start := c.rowEnd
+		oldInterval := rowTimerQuantum * old
+		interval := rowTimerQuantum * c.reload
+		c.rowEnd += 2*oldInterval + (ticksPerNativeRow-2)*interval
 		end := frameAt(c.rowEnd, ctx.RateHz())
 		c.boundaries = c.boundaries[:0]
 		previous := ctx.Frame()
-		for c.effect < c.rowEnd {
-			frame := frameAt(c.effect, ctx.RateHz())
-			if previous < frame && frame < end {
+		for c.effect-effectFrameLead < c.rowEnd {
+			frame := frameAt(c.effect-effectFrameLead, ctx.RateHz())
+			phase := c.effect - start
+			// When both GF1 timer bits are set, the editor services
+			// timer 2 first and clears both pending bits.
+			if previous < frame && frame < end && !rowTimerIRQ(phase, oldInterval, interval) {
 				c.boundaries = append(c.boundaries, frame)
 				previous = frame
 			}
@@ -60,4 +67,11 @@ func (c *nativeClock) schedule(ctx *tracker.TickContext) error {
 		}
 	}
 	return ctx.SetTickFrames(c.boundaries[ctx.Tick()] - ctx.Frame())
+}
+
+func rowTimerIRQ(phase, oldInterval, interval int64) bool {
+	if phase <= 2*oldInterval {
+		return phase > 0 && phase%oldInterval == 0
+	}
+	return phase <= 2*oldInterval+(ticksPerNativeRow-2)*interval && (phase-2*oldInterval)%interval == 0
 }

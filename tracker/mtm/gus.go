@@ -3,7 +3,6 @@ package mtm
 import (
 	"errors"
 	"fmt"
-	"math"
 
 	"github.com/BeatGlow/audio"
 	"github.com/BeatGlow/audio/internal/gf1"
@@ -101,14 +100,12 @@ func (b *gusBus) trigger(ch tracker.ChannelID, state *channelState, frame int64)
 	}
 	c.sample = s
 	c.address = uint32(frame) << gf1.AddressFractionBits
-	b.update(ch, state.period, 0, state.pan)
+	b.update(ch, state.native.rate, 0, state.pan)
 }
 
-func (b *gusBus) update(ch tracker.ChannelID, period, gain int, pan uint8) {
+func (b *gusBus) update(ch tracker.ChannelID, rate uint32, gain int, pan uint8) {
 	c := &b.channels[ch]
-	const amigaClock = 3546895
-	register := min(math.Round(amigaClock*2*gf1.AddressUnit/(float64(max(period, 1))*gusRate)), math.MaxUint16)
-	c.step = uint32(uint16(register) >> 1)
+	c.step = renaissancePitchStep(rate)
 	c.pan = gf1.Pan(pan)
 	c.volume = int(gusVolumeRegister[min(gain, 64)] >> 4)
 }

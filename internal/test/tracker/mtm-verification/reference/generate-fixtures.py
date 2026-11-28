@@ -67,6 +67,41 @@ def volume_sweep(samples):
                pans=(0, 15, 7, 7))
 
 
+def pitch_sweep(finetunes, title='GF1 pitch sweep'):
+    tone = bytes(round(128 + 100 * sin(i * 2 * pi / 64)) for i in range(512))
+    samples = [(str(tune), tone, 0, len(tone), tune, 32, 8) for tune in finetunes]
+    refs = tuple(range(1, len(samples) + 1))
+    tracks = [{note - 1: (note, instrument, 0, 0) for note in range(1, ROWS)}
+              for instrument in refs]
+    return mtm(title, samples, tracks, [refs], [0], pans=(7,) * len(refs))
+
+
+def pitch_effects():
+    tone = bytes(round(128 + 100 * sin(i * 2 * pi / 64)) for i in range(1024))
+    commands = (
+        ((0, 0), (1, 1), (1, 8), (2, 8), (2, 1)),
+        ((0, 0), (14, 0x11), (14, 0x12), (14, 0x21), (14, 0x22)),
+        ((0, 0), (0, 0x12), (0, 0xf1), (0, 0x27)),
+        ((0, 0), (4, 0x31), (4, 0x33), (4, 0x37)),
+        ((0, 0), (14, 0x57), (14, 0x5f), (0, 0), (14, 0x50)),
+        ((0, 0), (3, 0x07), (3, 0), (3, 0), (3, 0)),
+        ((0, 0), (1, 1), (1, 8), (2, 8), (2, 1)),
+    )
+    tracks = []
+    for channel, line in enumerate(commands):
+        track = {row: (0, 0, effect, param) for row, (effect, param) in enumerate(line)}
+        track[0] = (60 if channel == 6 else 38, 1, 0, 0)
+        if channel == 4:
+            for row, (effect, param) in enumerate(line[1:], 1):
+                track[row] = (38, 0, effect, param)
+        if channel == 5:
+            track[1] = (42, 0, 3, 7)
+        tracks.append(track)
+    refs = tuple(range(1, len(tracks) + 1))
+    return mtm('GF1 pitch effects', [('Sine', tone, 0, len(tone), 0, 32, 8)],
+               tracks, [refs], [0], pans=(7,) * len(refs))
+
+
 def layout(samples, invalid=False):
     offsets = {0: (24, 1, 9, 1), 4: (24, 2, 9, 1), 8: (36, 2, 9, 0), 12: (0, 0, 14, 0xc2)}
     pulse = {0: (30, 3, 0, 0), 8: (30, 3, 14, 0x93)}
@@ -109,6 +144,9 @@ def main():
         'timing.mtm': timing(samples),
         'clock-sweep.mtm': clock_sweep(samples),
         'volume-sweep.mtm': volume_sweep(samples),
+        'pitch-effects.mtm': pitch_effects(),
+        'pitch-signed.mtm': pitch_sweep(range(-8, 8)),
+        'pitch-sweep.mtm': pitch_sweep((*range(8, 16), *range(8))),
         'reuse-offset-loops.mtm': layout(samples),
         'bad-track-reference.mtm': layout(samples, invalid=True),
         'frere-jacques.mtm': melody(samples),

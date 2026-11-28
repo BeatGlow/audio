@@ -173,6 +173,7 @@ def capture(args, module, rate, take, port):
         env.update(SDL_AUDIODRIVER='dummy', MTM_CAPTURE_RAW=str(raw))
         if args.gf1:
             env['MTM_CAPTURE_GF1'] = str(output / 'chip-19293.s16le')
+            env['MTM_CAPTURE_GF1_SYNC'] = str(output / 'chip-clock-19293.s16le')
         if args.trace_io:
             env['MTM_TRACE_IO'] = '1'
     command = [

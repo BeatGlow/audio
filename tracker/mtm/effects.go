@@ -15,7 +15,10 @@ func (r *Replay[T]) playRow(ctx *tracker.TickContext, ch tracker.ChannelID, stat
 	extended := cell.Effect == 14
 	sub, value := cell.Param>>4, cell.Param&15
 	delay := extended && sub == 13 && value != 0
-	hadPeriod := state.period != 0
+	hadPeriod := r.hasPitch(state)
+	if r.gus != nil {
+		state.native.enterRow(cell.Effect)
+	}
 	if !delay {
 		r.selectSample(state, cell.Sample)
 	}
@@ -56,9 +59,11 @@ func (r *Replay[T]) playRow(ctx *tracker.TickContext, ch tracker.ChannelID, stat
 	case 14:
 		switch sub {
 		case 5:
-			state.finetune = int8(value)
-			if value >= 8 {
-				state.finetune -= 16
+			if r.gus == nil {
+				state.finetune = int8(value)
+				if value >= 8 {
+					state.finetune -= 16
+				}
 			}
 		case 8:
 			state.pan = value
@@ -88,17 +93,21 @@ func (r *Replay[T]) playRow(ctx *tracker.TickContext, ch tracker.ChannelID, stat
 
 	if cell.Note != 0 && !delay {
 		if (cell.Effect == 3 || cell.Effect == 5) && hadPeriod {
-			state.target = notePeriod(cell.Note, state.finetune)
+			if r.gus != nil {
+				state.native.target = renaissanceNoteRate(cell.Note, state.finetune)
+			} else {
+				state.target = notePeriod(cell.Note, state.finetune)
+			}
 		} else {
-			state.setNote(cell.Note)
+			r.setNote(state, cell.Note)
 			if extended {
-				state.fineSlide(sub, value)
+				r.fineSlide(state, sub, cell.Param)
 			}
 			return r.trigger(ctx, ch, state, offset)
 		}
 	}
 	if extended {
-		state.fineSlide(sub, value)
+		r.fineSlide(state, sub, cell.Param)
 		if sub == 8 && r.gus == nil {
 			if err := module.Emit(ctx, ch, synth.SetPanAt(ctx.Frame(), channelPan(state.pan))); err != nil {
 				return err
@@ -106,6 +115,7 @@ func (r *Replay[T]) playRow(ctx *tracker.TickContext, ch tracker.ChannelID, stat
 		}
 	}
 	if r.gus != nil {
+		r.gus.channels[ch].step = renaissancePitchStep(state.native.rate)
 		return nil
 	}
 	return r.applyVoice(ctx, ch, state, state.period, state.volume)
@@ -149,16 +159,32 @@ func (r *Replay[T]) selectSample(state *channelState, sample uint8) {
 	state.sample, state.volume, state.finetune = sample, min(int(s.Volume), 64), s.FineTune
 }
 
-func (s *channelState) setNote(note uint8) {
+func (r *Replay[T]) setNote(s *channelState, note uint8) {
+	if r.gus != nil {
+		s.native.start(note, s.finetune)
+		s.tremoloPhase = 0
+		return
+	}
 	s.period = notePeriod(note, s.finetune)
 	s.target = 0
 	s.vibratoPhase, s.tremoloPhase = 0, 0
 }
 
-func (s *channelState) fineSlide(command, value uint8) {
+func (r *Replay[T]) fineSlide(s *channelState, command, param uint8) {
+	if r.gus != nil {
+		// The Renaissance editor applies the full E1x/E2x parameter.
+		switch command {
+		case 1:
+			s.native.rate = slideRenaissanceRate(s.native.rate, int(param)<<8)
+		case 2:
+			s.native.rate = slideRenaissanceRate(s.native.rate, -int(param)<<8)
+		}
+		return
+	}
 	if s.period == 0 {
 		return
 	}
+	value := param & 15
 	switch command {
 	case 1:
 		s.period = max(s.period-int(value), minPeriod)
@@ -211,13 +237,13 @@ func (r *Replay[T]) advanceEffects(ctx *tracker.TickContext, ch tracker.ChannelI
 			if tick == value && ctx.RowRepeat() == 0 {
 				r.selectSample(state, cell.Sample)
 				if cell.Note != 0 {
-					state.setNote(cell.Note)
+					r.setNote(state, cell.Note)
 					return r.trigger(ctx, ch, state, 0)
 				}
 			}
 		}
 	}
-	if state.period == 0 {
+	if !r.hasPitch(state) {
 		return nil
 	}
 	volume := state.volume
@@ -228,6 +254,12 @@ func (r *Replay[T]) advanceEffects(ctx *tracker.TickContext, ch tracker.ChannelI
 	case 7:
 		volume = min(max(state.volume+modulation(&state.tremoloPhase, state.tremolo, 6), 0), 64)
 	}
+	if r.gus != nil {
+		state.native.advance(cell, tick, state.porta, state.vibrato)
+		r.gus.update(ch, state.native.rate, volume, state.pan)
+		return nil
+	}
+
 	switch cell.Effect {
 	case 1:
 		state.period = max(state.period-int(cell.Param), minPeriod)
@@ -264,10 +296,6 @@ var arpeggio = [...]float64{
 
 func (r *Replay[T]) applyVoice(ctx *tracker.TickContext, ch tracker.ChannelID, state *channelState, period, volume int) error {
 	if period == 0 {
-		return nil
-	}
-	if r.gus != nil {
-		r.gus.update(ch, period, volume, state.pan)
 		return nil
 	}
 	if err := module.SetSourceRate(ctx, ch, sourceHz(period)); err != nil {

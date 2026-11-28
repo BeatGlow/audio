@@ -35,6 +35,7 @@ type Replay[T audio.Sample] struct {
 }
 
 type channelState struct {
+	native                         renaissancePitch
 	sample                         uint8
 	volume                         int
 	pan                            uint8
@@ -217,7 +218,7 @@ func channelPan(pan uint8) float64 {
 }
 
 func (r *Replay[T]) trigger(ctx *tracker.TickContext, ch tracker.ChannelID, state *channelState, offsetBytes int64) error {
-	if state.sample == 0 || state.period == 0 {
+	if state.sample == 0 || !r.hasPitch(state) {
 		return nil
 	}
 	sample := r.song.Samples[state.sample-1]
@@ -230,4 +231,11 @@ func (r *Replay[T]) trigger(ctx *tracker.TickContext, ch tracker.ChannelID, stat
 		return module.Emit(ctx, ch, synth.CutAt(ctx.Frame()))
 	}
 	return module.TriggerAtOffset(ctx, ch, tracker.InstrumentID(state.sample), sourceHz(state.period), float64(state.volume)/64, channelPan(state.pan), offset)
+}
+
+func (r *Replay[T]) hasPitch(state *channelState) bool {
+	if r.gus != nil {
+		return state.native.rate != 0
+	}
+	return state.period != 0
 }

@@ -1,6 +1,6 @@
 # Phase 7F verification results
 
-The ten ranked MTMs and six playable fixtures rendered at 44.1 and 48 kHz.
+The ten ranked MTMs and nine playable fixtures rendered at 44.1 and 48 kHz.
 Within BeatGlow, the PCM digests and tick traces matched exactly at read
 sizes 113 and 1024. The malformed fixtures failed with the expected parser
 errors. The Go, lint, Apple Silicon race, and Forgejo checks passed.
@@ -15,16 +15,16 @@ exercises the two command orders and the OpenMPT distinction.
 
 | Rank and file | OpenMPT rows | OpenMPT frames at 44.1 kHz | OpenMPT frames at 48 kHz | Native capture PCM correlation at 44.1 / 48 kHz |
 | --- | ---: | ---: | ---: | ---: |
-| 1. `FALL1.MTM` | 768 | 3,479,040 | 3,783,168 | 0.000 / 0.000 |
-| 2. `_1MARBLE.MTM` | 1,457 | 6,955,488 | 7,573,230 | -0.001 / 0.005 |
-| 3. `FALL3.MTM` | 1,536 | 7,934,976 | 8,635,392 | -0.003 / 0.001 |
-| 4. `geomshad.mtm` | 2,720 | 14,283,990 | 15,547,200 | 0.000 / 0.001 |
-| 5. `FALL2.MTM` | 1,536 | 7,464,960 | 8,128,512 | -0.000 / 0.001 |
-| 6. `FALL5.MTM` | 664 | 2,928,240 | 3,187,200 | 0.002 / -0.001 |
-| 7. `AW_WINTR.MTM` | 1,848 | 8,629,488 | 9,392,640 | -0.005 / 0.002 |
-| 8. `FALL6.MTM` | 1,088 | 6,717,312 | 7,311,360 | -0.002 / 0.001 |
+| 1. `FALL1.MTM` | 768 | 3,479,040 | 3,783,168 | 0.001 / 0.000 |
+| 2. `_1MARBLE.MTM` | 1,457 | 6,955,488 | 7,573,230 | -0.002 / 0.006 |
+| 3. `FALL3.MTM` | 1,536 | 7,934,976 | 8,635,392 | -0.002 / 0.001 |
+| 4. `geomshad.mtm` | 2,720 | 14,283,990 | 15,547,200 | -0.002 / 0.000 |
+| 5. `FALL2.MTM` | 1,536 | 7,464,960 | 8,128,512 | -0.001 / 0.001 |
+| 6. `FALL5.MTM` | 664 | 2,928,240 | 3,187,200 | 0.000 / -0.003 |
+| 7. `AW_WINTR.MTM` | 1,848 | 8,629,488 | 9,392,640 | -0.004 / 0.002 |
+| 8. `FALL6.MTM` | 1,088 | 6,717,312 | 7,311,360 | -0.003 / 0.002 |
 | 9. `FALL7.MTM` | 832 | 4,402,944 | 4,792,320 | 0.003 / 0.001 |
-| 10. `aw_tragc.mtm` | 1,312 | 5,785,920 | 6,297,600 | 0.003 / 0.002 |
+| 10. `aw_tragc.mtm` | 1,312 | 5,785,920 | 6,297,600 | 0.005 / 0.003 |
 
 The original editor's screen trace matched all observed positions for nine
 ranked modules. For Geometric Shadows, the two captures contain 2,714 and
@@ -41,6 +41,17 @@ after the display wraps. Its capture uses the extended stop rule.
 - The volume sweep reproduced all 65 GF1 volume register levels. The
   original editor's 16-bit slot plays through an 8-bit GF1 voice, with E8x
   panning and 9xx offsets applied to the converted samples.
+- The two pitch sweeps matched all 2,016 register writes at each rate,
+  covering 1,512 distinct note and finetune combinations. In the first
+  615 ms of the pitch-effect fixture, all 252 paired writes at each rate
+  matched. These exercise slides, tone portamento, arpeggio and vibrato.
+- In that fixture, both GF1 timers expire together 253.44 ms after the
+  initial row interrupt. The editor reads both pending bits and services
+  timer 2. BeatGlow skips that effect tick and applies the next one on time.
+- In the first 82 seconds of FALL1.MTM, 1,961 Go note starts paired with
+  editor register writes at each rate. Every frequency register matched
+  after switching to the editor's integer rate. The largest difference
+  between paired note starts was 0.69 ms after aligning the first start.
 - The direct GF1 tone capture measured 129.637 Hz at both output-rate
   settings. BeatGlow measured 129.654 Hz. The Go tone's RMS level was about
   1.4 percent higher over the measured window.
@@ -53,10 +64,12 @@ contain fewer samples than their editor traces imply. For example, the
 44.1 kHz FALL1.MTM pass is 82.58 seconds in Go and about 82.6 seconds on the
 editor display. The onset-aligned mixer capture contains about 78.15 seconds.
 The direct chip tap reduces the gap to about 0.7 seconds on the same song.
-The table reports the comparison as measured, without stretching the capture
-or adjusting individual rows. These discrepancies need a capture indexed by
-the emulator clock before the remaining waveform differences can be attributed
-to BeatGlow's replay or the reference mixer.
+The table reports the comparison without stretching the capture or adjusting
+individual rows. In a separate capture indexed by the emulator clock, the
+new pitch path had first-60-second stereo correlations of 0.534 at 44.1 kHz
+and 0.452 at 48 kHz after one constant offset. These were 0.548 and 0.484
+before the pitch change. The register checks establish the pitch arithmetic.
+The remaining waveform discrepancy still includes the render and capture paths.
 
 ## Demos
 
