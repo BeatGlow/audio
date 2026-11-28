@@ -20,7 +20,7 @@ const aacSurroundFramesPerSpeaker = 7680
 
 func TestAACLC51MP4KeepsEachSpeakerInItsOwnPlane(t *testing.T) {
 	data := readAACSurroundFixture(t)
-	decoder, err := codec.OpenBlocks(t.Context(), bytes.NewReader(data))
+	decoder, err := codec.Open(t.Context(), bytes.NewReader(data))
 	if err != nil {
 		t.Fatal(err)
 	}

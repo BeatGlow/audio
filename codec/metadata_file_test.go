@@ -74,7 +74,7 @@ func TestReadMetadataKeepsNativeFieldsAndLazyArtworkOnOpenMP3(t *testing.T) {
 	if err != nil || !bytes.Equal(got, image) {
 		t.Fatalf("cover image = %x, %v", got, err)
 	}
-	stream, err := codec.OpenBlocksWithMetadata(t.Context(), bytes.NewBuffer(tag), codec.MetadataOptions{})
+	stream, err := codec.Open(t.Context(), bytes.NewBuffer(tag))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -82,7 +82,7 @@ func TestReadMetadataKeepsNativeFieldsAndLazyArtworkOnOpenMP3(t *testing.T) {
 	if stream.Metadata().Title() != metadata.Title() {
 		t.Fatalf("stream metadata title = %q", stream.Metadata().Title())
 	}
-	fileDecoder, err := codec.OpenBlocks(t.Context(), bytes.NewReader(tag))
+	fileDecoder, err := codec.Open(t.Context(), bytes.NewReader(tag))
 	if err != nil {
 		t.Fatal(err)
 	}

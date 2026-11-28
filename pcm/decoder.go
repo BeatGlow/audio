@@ -7,15 +7,15 @@ import (
 	"time"
 
 	"github.com/BeatGlow/audio"
-	"github.com/BeatGlow/audio/codec"
+	"github.com/BeatGlow/audio/internal/audiocodec"
 	"github.com/BeatGlow/audio/internal/pcmformat"
 )
 
 type decoderSource[T audio.Sample] struct {
-	decoder    codec.BlockDecoder
+	decoder    audiocodec.BlockDecoder
 	native     audio.PCMEncoding
 	format     audio.PCMFormat
-	block      codec.Block
+	block      audiocodec.Block
 	start, end int
 	terminal   error
 	conversion pcmConversion
@@ -30,7 +30,7 @@ type decoderSource[T audio.Sample] struct {
 // The caller owns the decoder and must keep it open and use it exclusively
 // through the source until done reading. Duration and seeking are available
 // when the decoder can report an exact frame count or seek to an exact frame.
-func SourceFromDecoder[T audio.Sample](decoder codec.BlockDecoder, encoding audio.PCMEncoding) (audio.Source[T], error) {
+func SourceFromDecoder[T audio.Sample](decoder audiocodec.BlockDecoder, encoding audio.PCMEncoding) (audio.Source[T], error) {
 	if decoder == nil {
 		return nil, errors.New("PCM source requires a block decoder")
 	}
@@ -47,8 +47,8 @@ func SourceFromDecoder[T audio.Sample](decoder codec.BlockDecoder, encoding audi
 		decoder: decoder, native: native.Encoding, format: format,
 		conversion: newPCMConversion(native.Encoding, encoding),
 	}
-	seeker, seekable := decoder.(codec.FrameSeeker)
-	counter, counted := decoder.(codec.FrameCounter)
+	seeker, seekable := decoder.(audiocodec.FrameSeeker)
+	counter, counted := decoder.(audiocodec.FrameCounter)
 	var frameCount int64
 	if counted {
 		frameCount, counted = counter.FrameCount()
@@ -124,7 +124,7 @@ func (s *decoderSource[T]) ReadFrames(dst audio.Buffer[T]) (int, error) {
 	return written, nil
 }
 
-func (s *decoderSource[T]) validBlock(block codec.Block, frames int) bool {
+func (s *decoderSource[T]) validBlock(block audiocodec.Block, frames int) bool {
 	channels := len(s.format.Layout)
 	switch {
 	case s.native.Kind != audio.FloatPCM:
@@ -176,7 +176,7 @@ func (d decoderDuration) Duration() (time.Duration, bool) {
 
 type seekableDecoderSource[T audio.Sample] struct {
 	*decoderSource[T]
-	seeker codec.FrameSeeker
+	seeker audiocodec.FrameSeeker
 }
 
 func (s *seekableDecoderSource[T]) SeekTime(at time.Duration) (time.Duration, error) {
@@ -191,6 +191,6 @@ func (s *seekableDecoderSource[T]) SeekTime(at time.Duration) (time.Duration, er
 	if err := s.seeker.SeekFrame(frame); err != nil {
 		return 0, err
 	}
-	s.block, s.start, s.end, s.terminal = codec.Block{}, 0, 0, nil
+	s.block, s.start, s.end, s.terminal = audiocodec.Block{}, 0, 0, nil
 	return actual, nil
 }

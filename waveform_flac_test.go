@@ -109,12 +109,12 @@ func assertFLACPCM(t *testing.T, format flacWaveformFormat, data []byte, samples
 	if err != nil {
 		t.Fatal(err)
 	}
-	channels, depth := decoder.Format()
+	channels, depth := len(decoder.PCMFormat().Layout), decoder.PCMFormat().Encoding.Bits
 	if channels != format.layout.Count() || depth != int(format.bits) {
 		t.Fatalf("decoded %d-ch, %d-bit PCM, want %d-ch, %d-bit PCM", channels, depth, format.layout.Count(), format.bits)
 	}
 	got := make([]int32, 0, len(samples))
-	if err := decoder.Decode(func(block [][]int32) {
+	if err := decodeTestPCM(decoder, func(block [][]int32) {
 		for i := range block[0] {
 			for _, plane := range block {
 				got = append(got, plane[i])
@@ -125,6 +125,20 @@ func assertFLACPCM(t *testing.T, format flacWaveformFormat, data []byte, samples
 	}
 	if !slices.Equal(got, samples) {
 		t.Fatalf("decoded %d PCM samples, want %d identical samples from the original recording", len(got), len(samples))
+	}
+}
+
+func decodeTestPCM(decoder codec.BlockDecoder, consume func([][]int32)) (err error) {
+	defer func() { err = errors.Join(err, decoder.Close()) }()
+	for {
+		block, err := decoder.NextBlock()
+		if errors.Is(err, io.EOF) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		consume(block.Int32)
 	}
 }
 

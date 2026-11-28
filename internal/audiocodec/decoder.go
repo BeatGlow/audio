@@ -1,4 +1,4 @@
-package codec
+package audiocodec
 
 import (
 	"bufio"
@@ -16,36 +16,10 @@ import (
 	core "github.com/BeatGlow/audio/internal/flac"
 )
 
-// Decoder reads one pass of signed, right-justified PCM at its decoded bit depth.
-// A decoder is used by one goroutine at a time.
-type Decoder interface {
-	// Format reports the channel count and decoded PCM sample depth.
-	Format() (channels, bitsPerSample int)
-
-	// Decode calls consume synchronously for each block. Each block has
-	// one slice per channel, all with the same sample count. The slices are
-	// read-only and valid only during the call. Decode uses Open's context.
-	Decode(consume func(channels [][]int32)) error
-}
-
 // ErrUnsupportedFormat means no codec recognizes the input format.
 var ErrUnsupportedFormat = errors.New("unsupported audio codec format")
 
-// Open selects a native FLAC, MP3, WAVE, or ALAC decoder from the input.
-// ALAC requires an io.ReadSeeker positioned at the start of the MP4 file.
-// MP3 probing uses the first 64 KiB. Seekable sources that support ReadAt
-// can skip a larger leading ID3 tag. The caller owns r and
-// must keep it open until decoding finishes.
-func Open(ctx context.Context, r io.Reader) (Decoder, error) {
-	return openNative(ctx, r)
-}
-
-type nativeDecoder interface {
-	Decoder
-	BlockDecoder
-}
-
-func openNative(ctx context.Context, r io.Reader) (nativeDecoder, error) {
+func openNative(ctx context.Context, r io.Reader) (BlockDecoder, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -60,7 +34,7 @@ func openNative(ctx context.Context, r io.Reader) (nativeDecoder, error) {
 		}
 		return nil, err
 	}
-	var decoder nativeDecoder
+	var decoder BlockDecoder
 	switch string(header) {
 	case core.Signature:
 		decoder, err = flac.Open(ctx, stream)

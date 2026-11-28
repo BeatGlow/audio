@@ -1,4 +1,4 @@
-package codec
+package audiocodec
 
 import (
 	"bufio"
@@ -47,11 +47,18 @@ type FrameSeeker interface {
 // ErrSeekRequired indicates that the container needs random access.
 var ErrSeekRequired = errors.New("audio container requires a seekable reader")
 
-// OpenBlocks opens FLAC, WAVE, MP3, AIFF/AIFC, AAC-LC (ADTS or MP4), ALAC
+// Open opens FLAC, WAVE, MP3, AIFF/AIFC, AAC-LC (ADTS or MP4), ALAC
 // (progressive MP4), or Matroska/WebM (PCM, FLAC, AAC, or Opus). AIFF, MP4,
 // and Matroska require a seekable reader. The audio starts at r's current
 // position, and the caller keeps r open until done with the decoder.
-func OpenBlocks(ctx context.Context, r io.Reader) (BlockDecoder, error) {
+func Open(ctx context.Context, r io.Reader) (BlockDecoder, error) {
+	return openWithFallback(ctx, r, nil)
+}
+
+// Fallback opens additional formats from the beginning of unrecognized input.
+type Fallback func(context.Context, io.Reader) (BlockDecoder, error)
+
+func openWithFallback(ctx context.Context, r io.Reader, fallback Fallback) (BlockDecoder, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -61,14 +68,14 @@ func OpenBlocks(ctx context.Context, r io.Reader) (BlockDecoder, error) {
 	if source, ok := r.(io.ReadSeeker); ok {
 		start, err := source.Seek(0, io.SeekCurrent)
 		if err == nil {
-			return openSeekableBlocks(ctx, source, start)
+			return openSeekableBlocks(ctx, source, start, fallback)
 		}
 		// Pipes can implement Seek while rejecting it.
 	}
-	return openSequentialBlocks(ctx, r)
+	return openSequentialBlocks(ctx, r, fallback)
 }
 
-func openSeekableBlocks(ctx context.Context, source io.ReadSeeker, start int64) (BlockDecoder, error) {
+func openSeekableBlocks(ctx context.Context, source io.ReadSeeker, start int64, fallback Fallback) (BlockDecoder, error) {
 	end, err := source.Seek(0, io.SeekEnd)
 	if err != nil {
 		return nil, err
@@ -119,14 +126,20 @@ func openSeekableBlocks(ctx context.Context, source io.ReadSeeker, start int64) 
 		input = matroskaFileReadWindow(ctx, input, reader)
 		return openMatroskaAudio(ctx, input)
 	default:
+		if fallback != nil {
+			return fallback(ctx, input)
+		}
 		return nil, ErrUnsupportedFormat
 	}
 }
 
-func openSequentialBlocks(ctx context.Context, r io.Reader) (BlockDecoder, error) {
+func openSequentialBlocks(ctx context.Context, r io.Reader, fallback Fallback) (BlockDecoder, error) {
 	stream := bufio.NewReaderSize(probeReader{ctx: ctx, reader: r}, maxMP3Probe)
 	prefix, err := stream.Peek(12)
 	if err != nil && (!errors.Is(err, io.EOF) || len(prefix) < 4) {
+		if len(prefix) != 0 && errors.Is(err, io.EOF) {
+			return nil, io.ErrUnexpectedEOF
+		}
 		return nil, err
 	}
 	switch {
@@ -152,6 +165,9 @@ func openSequentialBlocks(ctx context.Context, r io.Reader) (BlockDecoder, error
 			}
 			return openADTS(ctx, stream)
 		}
+	}
+	if length, _ := mp3.FrameFormat(prefix); !tagged && length == 0 && fallback != nil {
+		return fallback(ctx, stream)
 	}
 	return openNativeBlocks(ctx, stream)
 }

@@ -1,4 +1,4 @@
-package codec
+package audiocodec
 
 import (
 	"bytes"
@@ -12,9 +12,9 @@ import (
 	"github.com/BeatGlow/audio/internal/dts"
 )
 
-func TestOpenBlocksMatroskaUsesPlayableTrackWhenDefaultCodecFails(t *testing.T) {
-	ac3 := matroskaFallbackFixture(t, "../internal/dolby/testdata/tones-5.1.ac3")
-	dtsPacket := matroskaFallbackFixture(t, "../internal/dts/testdata/xll-51.dts")[:68]
+func TestOpenMatroskaUsesPlayableTrackWhenDefaultCodecFails(t *testing.T) {
+	ac3 := matroskaFallbackFixture(t, "../dolby/testdata/tones-5.1.ac3")
+	dtsPacket := matroskaFallbackFixture(t, "../dts/testdata/xll-51.dts")[:68]
 	dtsPacket[57] ^= 1 // Invalid XLL navigation CRC in the lead-in packet.
 	badAC3 := bytes.Clone(ac3[:len(ac3)/2])
 	badAC3[len(badAC3)-1] ^= 1 // The header opens, but decoding fails the CRC.
@@ -22,7 +22,7 @@ func TestOpenBlocksMatroskaUsesPlayableTrackWhenDefaultCodecFails(t *testing.T) 
 	alternate := matroskaPacketTestTrack(2, 2, matroskaAC3, []byte{0x88, 0x81, 0})
 	first := matroskaFallbackBlock(2, ac3[:len(ac3)/2])
 	second := matroskaFallbackBlock(2, ac3[len(ac3)/2:])
-	baseline, err := OpenBlocks(t.Context(), bytes.NewReader(matroskaPacketTestFile(alternate, first, second)))
+	baseline, err := Open(t.Context(), bytes.NewReader(matroskaPacketTestFile(alternate, first, second)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -53,7 +53,7 @@ func TestOpenBlocksMatroskaUsesPlayableTrackWhenDefaultCodecFails(t *testing.T) 
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			file := matroskaPacketTestFile(tc.tracks, tc.blocks...)
-			decoder, err := OpenBlocks(t.Context(), bytes.NewReader(file))
+			decoder, err := Open(t.Context(), bytes.NewReader(file))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -79,9 +79,9 @@ func TestOpenBlocksMatroskaUsesPlayableTrackWhenDefaultCodecFails(t *testing.T) 
 	}
 }
 
-func TestOpenBlocksMatroskaDoesNotHideDemuxOrMidstreamErrors(t *testing.T) {
-	ac3 := matroskaFallbackFixture(t, "../internal/dolby/testdata/tones-5.1.ac3")
-	goodDTS := matroskaFallbackFixture(t, "../internal/dts/testdata/xll-51.dts")[:68]
+func TestOpenMatroskaDoesNotHideDemuxOrMidstreamErrors(t *testing.T) {
+	ac3 := matroskaFallbackFixture(t, "../dolby/testdata/tones-5.1.ac3")
+	goodDTS := matroskaFallbackFixture(t, "../dts/testdata/xll-51.dts")[:68]
 	badDTS := bytes.Clone(goodDTS)
 	badDTS[57] ^= 1
 	badAC3 := bytes.Clone(ac3)
@@ -102,7 +102,7 @@ func TestOpenBlocksMatroskaDoesNotHideDemuxOrMidstreamErrors(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			file := matroskaPacketTestFile(tracks, tc.blocks...)
-			decoder, err := OpenBlocks(t.Context(), bytes.NewReader(file))
+			decoder, err := Open(t.Context(), bytes.NewReader(file))
 			if !tc.open {
 				if decoder != nil || !errors.Is(err, tc.want) || errors.Is(err, dolby.ErrFormat) {
 					t.Fatalf("open returned %v, want %v with no decoder", err, tc.want)

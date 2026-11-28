@@ -34,7 +34,7 @@ func TestStandaloneAACPreservesSignedPCMAndPresentation(t *testing.T) {
 	pair := audio.ChannelLayout{audio.FrontLeft, audio.FrontRight}
 	const silence = "baa77244f2efc19264c8a09f7c9b0cf7de2287f972d7d8c9095e81d8f3000ce4"
 	const fullStereo = "4fd9009e658f71ebf855f9206dec430e56ea740777636336b4f203f3238ce65a"
-	// Hashes were recorded through codec.OpenBlocks at revision acb2e17,
+	// Hashes were recorded through codec.Open at revision acb2e17,
 	// serializing signed PCM as interleaved little-endian 16-bit samples.
 	for _, tc := range []struct {
 		name   string
@@ -52,7 +52,7 @@ func TestStandaloneAACPreservesSignedPCMAndPresentation(t *testing.T) {
 		{"stereo ADTS with CRC field", crcRaw, pair, 44100, 17408, false, fullStereo},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			d, err := codec.OpenBlocks(t.Context(), bytes.NewReader(tc.data))
+			d, err := codec.Open(t.Context(), bytes.NewReader(tc.data))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -131,7 +131,7 @@ func TestStandaloneADTSRefusesAnEmbeddedSBRExtension(t *testing.T) {
 		t.Fatal(err)
 	}
 	frame := append(header, payload...)
-	d, err := codec.OpenBlocks(t.Context(), bytes.NewReader(append(frame, frame...)))
+	d, err := codec.Open(t.Context(), bytes.NewReader(append(frame, frame...)))
 	if err != nil {
 		t.Fatal(err)
 	}

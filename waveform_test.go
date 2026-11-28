@@ -146,11 +146,11 @@ func TestCodecOpenRecognizesWAVEFromAReader(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if channels, depth := d.Format(); channels != 1 || depth != 16 {
+	if channels, depth := len(d.PCMFormat().Layout), d.PCMFormat().Encoding.Bits; channels != 1 || depth != 16 {
 		t.Fatalf("decoded format = %d channels at %d bits, want mono at 16 bits", channels, depth)
 	}
 	var frames int
-	if err := d.Decode(func(block [][]int32) { frames += len(block[0]) }); err != nil || frames != (len(data)-44)/2 {
+	if err := decodeTestPCM(d, func(block [][]int32) { frames += len(block[0]) }); err != nil || frames != (len(data)-44)/2 {
 		t.Fatalf("decoded %d frames with error %v, want %d frames", frames, err, (len(data)-44)/2)
 	}
 }

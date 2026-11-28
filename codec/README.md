@@ -1,6 +1,6 @@
 # Audio codecs
 
-`codec.OpenBlocks` pulls native planar PCM from FLAC, MP3, RIFF/RF64/BW64 WAVE,
+`codec.Open` pulls native planar PCM from FLAC, MP3, RIFF/RF64/BW64 WAVE,
 AIFF/AIFC, ADTS AAC-LC, progressive or fragmented AAC-LC MP4, progressive ALAC
 MP4, and Matroska/WebM carrying PCM, FLAC, AAC, or Opus. AIFF, MP4, and
 Matroska use a seekable input. All decoding runs on the caller's goroutine.
@@ -42,9 +42,20 @@ a declared stereo presentation. See the [AAC source and fixture notes](../intern
 for the supported ASC and frame syntax. See the [Opus source and fixture notes](../internal/opus/UPSTREAM.md)
 for supported Opus mappings and decoder provenance.
 
-`codec.Open` and the individual native codecs still expose synchronous signed
-`int32` callbacks for existing callers. `wave.Decoder.DecodeFloat` still
-provides a float32 callback.
+The individual native codecs expose synchronous signed `int32` callbacks.
+`wave.Decoder.DecodeFloat` provides a float32 callback.
+
+MOD (four-channel M.K.), XM, IT, S3M, STM, and MTM use stereo signed 16-bit
+PCM at 48 kHz by default. Pass `codec.WithSampleRate(rate)` to render a
+tracker at another rate or require a matching native file rate. Open
+returns an error if the decoder cannot supply the requested rate. Tracker
+decoding reads the module at open and renders one pass on demand. Its
+initial metadata includes the module title. Use the individual tracker
+packages to select a specific replay profile or repeat behavior.
+
+The STM and MTM integration fixtures in `testdata` come from the
+[STM generator](../internal/test/tracker/stm-verification/reference/generate-fixtures.py)
+and [MTM generator](../internal/test/tracker/mtm-verification/reference/generate-fixtures.py).
 
 ## Metadata and artwork
 
@@ -65,7 +76,7 @@ image bytes determine the positions of later frames. ID3v2.4 can skip the
 image using the frame size. An unsynchronized frame without a data length
 indicator reports a picture size of -1.
 
-`codec.OpenBlocksWithMetadata` exposes the same PCM contract with an initial
+`codec.Open(ctx, r)` returns a `codec.Decoder` with an initial
 `Metadata` snapshot and a bounded `TakeMetadataUpdates` queue. Callers can
 pass this decoder to `pcm.SourceFromDecoder` and drain updates on the same
 goroutine. When a seek succeeds, the decoder publishes its snapshot at the
@@ -73,7 +84,7 @@ new presentation frame. Duration and seek capabilities are preserved.
 Forward-only WAVE playback reports the tags before its audio data chunk.
 
 For an HTTP body, pass the parsed ICY metadata interval and optional station
-name in `codec.MetadataOptions`. The decoder strips the metadata records
+name in `codec.WithICY(interval, stationName)`. The decoder strips the metadata records
 as input arrives and delivers title changes at the following decoded block
 boundary. ICY positions are approximate. HTTP requests and input ownership
 stay with the caller. Progressive MP4 and Matroska still require a seekable

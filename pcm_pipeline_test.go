@@ -22,7 +22,7 @@ func TestPCMAdaptersConnectADecoderToADifferentSinkFormat(t *testing.T) {
 	for i := range input {
 		input[i] = 8192
 	}
-	decoder, err := codec.OpenBlocks(t.Context(), bytes.NewReader(alacTestWAV([][]int32{input}, 16)))
+	decoder, err := codec.Open(t.Context(), bytes.NewReader(alacTestWAV([][]int32{input}, 16)))
 	if err != nil {
 		t.Fatal(err)
 	}

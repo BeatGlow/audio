@@ -1,4 +1,4 @@
-package codec
+package audiocodec
 
 import (
 	"bufio"
@@ -41,8 +41,8 @@ type MetadataUpdate struct {
 	Metadata Metadata
 }
 
-// MetadataDecoder pulls PCM and reports metadata on the caller's goroutine.
-type MetadataDecoder interface {
+// Decoder pulls PCM and reports metadata on the caller's goroutine.
+type Decoder interface {
 	BlockDecoder
 	// Metadata returns the most recent snapshot, including leading file tags.
 	Metadata() Metadata
@@ -51,9 +51,9 @@ type MetadataDecoder interface {
 	TakeMetadataUpdates() []MetadataUpdate
 }
 
-// OpenBlocksWithMetadata opens a PCM decoder with optional tag inspection.
+// OpenWithMetadata opens a PCM decoder with optional tag inspection.
 // A seekable source starts at its current position. The caller owns the input.
-func OpenBlocksWithMetadata(ctx context.Context, r io.Reader, opts MetadataOptions) (MetadataDecoder, error) {
+func OpenWithMetadata(ctx context.Context, r io.Reader, opts MetadataOptions, fallback Fallback) (Decoder, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -66,14 +66,14 @@ func OpenBlocksWithMetadata(ctx context.Context, r io.Reader, opts MetadataOptio
 	if opts.ICYInterval == 0 {
 		if source, ok := r.(io.ReadSeeker); ok {
 			if start, err := source.Seek(0, io.SeekCurrent); err == nil {
-				return openMetadataFile(ctx, source, start)
+				return openMetadataFile(ctx, source, start, fallback)
 			}
 		}
 	}
-	return openMetadataStream(ctx, r, opts)
+	return openMetadataStream(ctx, r, opts, fallback)
 }
 
-func openMetadataFile(ctx context.Context, source io.ReadSeeker, start int64) (MetadataDecoder, error) {
+func openMetadataFile(ctx context.Context, source io.ReadSeeker, start int64, fallback Fallback) (Decoder, error) {
 	end, err := source.Seek(0, io.SeekEnd)
 	if err != nil {
 		return nil, err
@@ -89,7 +89,7 @@ func openMetadataFile(ctx context.Context, source io.ReadSeeker, start int64) (M
 		reader = &lockedMetadataReaderAt{source: source}
 	}
 	input := io.NewSectionReader(reader, start, end-start)
-	decoder, err := OpenBlocks(ctx, input)
+	decoder, err := openWithFallback(ctx, input, fallback)
 	if err != nil {
 		return nil, err
 	}
@@ -99,6 +99,9 @@ func openMetadataFile(ctx context.Context, source io.ReadSeeker, start int64) (M
 	}
 	// Playback keeps any fields collected before a malformed optional tag.
 	metadata, _ := readMetadata(ctx, input, input.Size(), selectedTrack)
+	if source, ok := decoder.(interface{ MetadataTags() tagdata.Result }); ok {
+		metadata = Metadata{data: source.MetadataTags()}
+	}
 	if err := ctx.Err(); err != nil {
 		return nil, errors.Join(err, decoder.Close())
 	}
@@ -136,7 +139,7 @@ func (r *countedAudio) Read(p []byte) (int, error) {
 	return n, err
 }
 
-func openMetadataStream(ctx context.Context, source io.Reader, opts MetadataOptions) (MetadataDecoder, error) {
+func openMetadataStream(ctx context.Context, source io.Reader, opts MetadataOptions, fallback Fallback) (Decoder, error) {
 	var icy *icyReader
 	if interval := opts.ICYInterval; interval > 0 {
 		icy = &icyReader{ctx: ctx, source: source, interval: interval, remaining: interval}
@@ -156,7 +159,7 @@ func openMetadataStream(ctx context.Context, source io.Reader, opts MetadataOpti
 	if len(header) < 4 {
 		return nil, io.ErrUnexpectedEOF
 	}
-	decoder, buffered, data, err := openMetadataStreamAudio(ctx, audio, header)
+	decoder, buffered, data, err := openMetadataStreamAudio(ctx, audio, header, fallback)
 	if err != nil {
 		return nil, err
 	}
@@ -178,7 +181,7 @@ func openMetadataStream(ctx context.Context, source io.Reader, opts MetadataOpti
 	}), nil
 }
 
-func openMetadataStreamAudio(ctx context.Context, audio *countedAudio, header []byte) (BlockDecoder, func() int, tagdata.Result, error) {
+func openMetadataStreamAudio(ctx context.Context, audio *countedAudio, header []byte, fallback Fallback) (BlockDecoder, func() int, tagdata.Result, error) {
 	var tags tagdata.Result
 	switch {
 	case string(header[:4]) == flacformat.Signature:
@@ -205,6 +208,13 @@ func openMetadataStreamAudio(ctx context.Context, audio *countedAudio, header []
 	}
 	rate, err := mp3.Probe(mp3Probe{audio.source}, maxMP3Probe, 0)
 	if err != nil || rate == 0 {
+		if fallback != nil && errors.Is(probeError(ctx, err), ErrUnsupportedFormat) {
+			decoder, err := fallback(ctx, audio)
+			if source, ok := decoder.(interface{ MetadataTags() tagdata.Result }); ok {
+				tags = source.MetadataTags()
+			}
+			return decoder, func() int { return 0 }, tags, err
+		}
 		return nil, nil, tags, probeError(ctx, err)
 	}
 	decoder, err := mp3.Open(ctx, audio)
@@ -329,24 +339,24 @@ func (s metadataSeeker) SeekFrame(frame int64) error {
 	return nil
 }
 
-func metadataCapabilities(decoder *metadataDecoder) MetadataDecoder {
+func metadataCapabilities(decoder *metadataDecoder) Decoder {
 	seeker, seekable := decoder.BlockDecoder.(FrameSeeker)
 	counter, counted := decoder.BlockDecoder.(FrameCounter)
 	switch {
 	case seekable && counted:
 		return struct {
-			MetadataDecoder
+			Decoder
 			FrameSeeker
 			FrameCounter
 		}{decoder, metadataSeeker{decoder, seeker}, counter}
 	case seekable:
 		return struct {
-			MetadataDecoder
+			Decoder
 			FrameSeeker
 		}{decoder, metadataSeeker{decoder, seeker}}
 	case counted:
 		return struct {
-			MetadataDecoder
+			Decoder
 			FrameCounter
 		}{decoder, counter}
 	default:

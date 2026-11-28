@@ -83,13 +83,11 @@ func TestCodecOpenKeepsTaggedMP3GaplessAndDistinguishesTaggedAAC(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if channels, depth := decoder.Format(); channels != 1 || depth != 32 {
+		if channels, depth := len(decoder.PCMFormat().Layout), decoder.PCMFormat().Encoding.Bits; channels != 1 || depth != 32 {
 			t.Fatalf("MP3 PCM format = %d channels at %d bits, want mono at 32 bits", channels, depth)
 		}
 		var decoded int
-		err = decoder.Decode(func(block [][]int32) {
-			decoded += len(block[0])
-		})
+		decoded, err = countTestBlocks(decoder)
 		if err != nil || decoded != frames {
 			t.Fatalf("gapless decode produced %d frames with error %v, want %d frames", decoded, err, frames)
 		}
@@ -115,8 +113,13 @@ func TestCodecOpenKeepsTaggedMP3GaplessAndDistinguishesTaggedAAC(t *testing.T) {
 			t.Fatal(err)
 		}
 		data := append([]byte("ID3\x04\x00\x00\x00\x00\x00\x00"), waveformADTS(t, m4a)...)
-		if decoder, err := nativecodec.Open(t.Context(), bytes.NewReader(data)); decoder != nil || !errors.Is(err, nativecodec.ErrUnsupportedFormat) {
-			t.Fatalf("codec.Open returned %v and %v for tagged AAC", decoder, err)
+		decoder, err := nativecodec.Open(t.Context(), bytes.NewReader(data))
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = decoder.Close() })
+		if block, err := decoder.NextBlock(); err != nil || block.Frames() == 0 {
+			t.Fatalf("tagged AAC produced %d frames with %v", block.Frames(), err)
 		}
 		if got := audio.ReadSourceFormat(bytes.NewReader(data)); got.Codec != audio.CodecAAC || got.SampleRateHz != 48_000 {
 			t.Fatalf("tagged AAC source format = %+v", got)
@@ -124,7 +127,7 @@ func TestCodecOpenKeepsTaggedMP3GaplessAndDistinguishesTaggedAAC(t *testing.T) {
 	})
 }
 
-func TestCodecOpenSkipsLargeMP3ArtworkInSeekableSources(t *testing.T) {
+func TestCodecOpenSkipsLargeMP3Artwork(t *testing.T) {
 	const tagSize = 128 << 10
 	raw := waveformMP3Fixture(t, "mp3-left-44100.mp3")
 	tag := make([]byte, 10+tagSize)
@@ -136,8 +139,7 @@ func TestCodecOpenSkipsLargeMP3ArtworkInSeekableSources(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		var decoded int
-		if err := decoder.Decode(func(block [][]int32) { decoded += len(block[0]) }); err != nil || decoded == 0 {
+		if decoded, err := countTestBlocks(decoder); err != nil || decoded == 0 {
 			t.Fatalf("decoded %d MP3 samples after the tag with error %v", decoded, err)
 		}
 	}
@@ -164,12 +166,24 @@ func TestCodecOpenSkipsLargeMP3ArtworkInSeekableSources(t *testing.T) {
 	t.Run("section containing unreadable artwork", func(t *testing.T) {
 		decode(t, io.NewSectionReader(unreadableMP3Artwork{bytes.NewReader(data), int64(len(tag))}, 0, int64(len(data))))
 	})
-	t.Run("sequential source keeps its lookahead limit", func(t *testing.T) {
+	t.Run("sequential source reads the leading tag", func(t *testing.T) {
 		sequential := struct{ io.Reader }{bytes.NewReader(data)}
-		if _, err := nativecodec.Open(t.Context(), sequential); !errors.Is(err, nativecodec.ErrUnsupportedFormat) {
-			t.Fatalf("sequential MP3 probe returned %v after exceeding its lookahead limit", err)
-		}
+		decode(t, sequential)
 	})
+}
+
+func countTestBlocks(decoder nativecodec.BlockDecoder) (total int, err error) {
+	defer func() { err = errors.Join(err, decoder.Close()) }()
+	for {
+		block, err := decoder.NextBlock()
+		total += block.Frames()
+		if errors.Is(err, io.EOF) {
+			return total, nil
+		}
+		if err != nil {
+			return total, err
+		}
+	}
 }
 
 type unreadableMP3Artwork struct {
@@ -185,13 +199,18 @@ func (source unreadableMP3Artwork) ReadAt(p []byte, offset int64) (int, error) {
 	return source.ReaderAt.ReadAt(p, offset)
 }
 
-func TestCodecOpenRequiresAnALACTrackInMP4(t *testing.T) {
+func TestCodecOpenDecodesAACInMP4(t *testing.T) {
 	data, err := os.ReadFile("testdata/aac-48000-progressive.m4a")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if decoder, err := nativecodec.Open(t.Context(), bytes.NewReader(data)); decoder != nil || !errors.Is(err, nativecodec.ErrUnsupportedFormat) {
-		t.Fatalf("codec.Open returned %v and %v for AAC in MP4", decoder, err)
+	decoder, err := nativecodec.Open(t.Context(), bytes.NewReader(data))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = decoder.Close() })
+	if block, err := decoder.NextBlock(); err != nil || block.Frames() == 0 {
+		t.Fatalf("AAC in MP4 produced %d frames with %v", block.Frames(), err)
 	}
 }
 

@@ -56,6 +56,9 @@ type ReplayConfig[T audio.Sample] struct {
 	VoiceLimit    int
 	RepeatCount   int
 	MixGain       float64
+	// StopAtOrderLoop ends a pass when an order jump returns to an already
+	// visited row. Pattern loops requested through LoopRow still play out.
+	StopAtOrderLoop bool
 }
 
 // PriorVoice selects what happens to the previous foreground voice.

@@ -16,7 +16,7 @@ import (
 	"github.com/BeatGlow/audio/pcm"
 )
 
-func TestOpenBlocksReportsThePCMAvailableToPlayback(t *testing.T) {
+func TestOpenReportsThePCMAvailableToPlayback(t *testing.T) {
 	stereo := audio.ChannelLayout{audio.FrontLeft, audio.FrontRight}
 	mono := audio.ChannelLayout{audio.Mono}
 	surround := audio.ChannelLayout{audio.FrontLeft, audio.FrontRight, audio.FrontCenter, audio.LFE, audio.BackLeft, audio.BackRight}
@@ -60,7 +60,7 @@ func TestOpenBlocksReportsThePCMAvailableToPlayback(t *testing.T) {
 		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			decoder, err := codec.OpenBlocks(t.Context(), bytes.NewReader(tc.data))
+			decoder, err := codec.Open(t.Context(), bytes.NewReader(tc.data))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -97,7 +97,7 @@ func TestOpenBlocksReportsThePCMAvailableToPlayback(t *testing.T) {
 func TestDecoderSourcePreservesPendingFramesAndSeeksAtNativeRate(t *testing.T) {
 	data := alacTestWAV([][]int32{{0, 128, 255, 32, 64}}, 8)
 	reader := bytes.NewReader(data)
-	decoder, err := codec.OpenBlocks(t.Context(), reader)
+	decoder, err := codec.Open(t.Context(), reader)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -133,7 +133,7 @@ func TestDecoderSourcePreservesPendingFramesAndSeeksAtNativeRate(t *testing.T) {
 	if n != 3 || !errors.Is(err, io.EOF) || !slices.Equal(out[0][:n], []float64{127.0 / 128, -0.75, -0.5}) {
 		t.Fatalf("read after seek = %v, %d frames, %v", out, n, err)
 	}
-	sequential, err := codec.OpenBlocks(t.Context(), struct{ io.Reader }{bytes.NewReader(data)})
+	sequential, err := codec.Open(t.Context(), struct{ io.Reader }{bytes.NewReader(data)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -182,7 +182,7 @@ func BenchmarkReadyDecoderSource(b *testing.B) {
 
 func benchmarkReadyDecoderRead[T audio.Sample](b *testing.B, data []byte, encoding audio.PCMEncoding) {
 	const frames = 512
-	decoder, err := codec.OpenBlocks(b.Context(), bytes.NewReader(data))
+	decoder, err := codec.Open(b.Context(), bytes.NewReader(data))
 	if err != nil {
 		b.Fatal(err)
 	}

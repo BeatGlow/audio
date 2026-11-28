@@ -41,11 +41,11 @@ func TestALACDecoderAndWaveformPreserveTheRecordedChannels(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if channels, depth := decoder.Format(); channels != tc.channels || depth != tc.depth {
+			if channels, depth := len(decoder.PCMFormat().Layout), decoder.PCMFormat().Encoding.Bits; channels != tc.channels || depth != tc.depth {
 				t.Fatalf("decoded format = %d channels, %d bits", channels, depth)
 			}
 			first := 0
-			err = decoder.Decode(func(block [][]int32) {
+			err = decodeTestPCM(decoder, func(block [][]int32) {
 				end := first + len(block[0])
 				for ch := range pcm {
 					if end > len(pcm[ch]) || !slices.Equal(block[ch], pcm[ch][first:end]) {
@@ -88,7 +88,7 @@ func TestALACPlaybackUsesTheSharedMP4MetadataReader(t *testing.T) {
 	meta := box("meta", append(make([]byte, 4), box("ilst", box("\xa9nam", box("data", value)))...))
 	data = append(data, box("udta", meta)...)
 	binary.BigEndian.PutUint32(data[movie:], uint32(len(data)-movie))
-	decoder, err := nativecodec.OpenBlocksWithMetadata(t.Context(), bytes.NewReader(data), nativecodec.MetadataOptions{})
+	decoder, err := nativecodec.Open(t.Context(), bytes.NewReader(data))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -194,7 +194,7 @@ func TestALACStopsDeliveringPCMWhenCanceledOrTruncated(t *testing.T) {
 	})
 	t.Run("open requires seeking", func(t *testing.T) {
 		data := alacTestMP4(cookie, packets, false)
-		if _, err := nativecodec.Open(t.Context(), bytes.NewBuffer(data)); !errors.Is(err, alac.ErrSeekRequired) {
+		if _, err := nativecodec.Open(t.Context(), bytes.NewBuffer(data)); !errors.Is(err, nativecodec.ErrSeekRequired) {
 			t.Fatalf("open returned %v, want the seek requirement", err)
 		}
 	})

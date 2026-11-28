@@ -82,7 +82,7 @@ func TestMP4MetadataKeepsTrackPriorityAndOpensCoverOnlyOnDemand(t *testing.T) {
 	if err != nil || !bytes.Equal(got, image) {
 		t.Fatalf("artwork bytes = %x, err %v", got, err)
 	}
-	decoder, err := codec.OpenBlocksWithMetadata(t.Context(), bytes.NewReader(data), codec.MetadataOptions{})
+	decoder, err := codec.Open(t.Context(), bytes.NewReader(data))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -8,7 +8,7 @@ import (
 	"os"
 
 	"github.com/BeatGlow/audio"
-	"github.com/BeatGlow/audio/codec"
+	"github.com/BeatGlow/audio/internal/audiocodec"
 	"github.com/BeatGlow/audio/pcm"
 )
 
@@ -41,7 +41,7 @@ func LoadPCMInstrument[T audio.Sample](
 			instrument, err = nil, errors.Join(err, closeErr)
 		}
 	}()
-	decoder, err := codec.OpenBlocks(ctx, file)
+	decoder, err := audiocodec.Open(ctx, file)
 	if err != nil {
 		return nil, fmt.Errorf("open PCM instrument %q: %w", path, err)
 	}

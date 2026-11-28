@@ -1,4 +1,4 @@
-package codec
+package audiocodec
 
 import (
 	"bytes"
@@ -13,7 +13,7 @@ import (
 	"github.com/BeatGlow/audio/internal/pcmformat"
 )
 
-func TestOpenBlocksMatroskaPreservesRawPCM(t *testing.T) {
+func TestOpenMatroskaPreservesRawPCM(t *testing.T) {
 	float64Samples := []float64{1 + 0x1p-40, -0.25, 0.5 + 0x1p-43, -0.75}
 	var float64Packet []byte
 	for _, sample := range float64Samples {
@@ -58,7 +58,7 @@ func TestOpenBlocksMatroskaPreservesRawPCM(t *testing.T) {
 	}
 }
 
-func TestOpenBlocksMatroskaPreservesFLACSamples(t *testing.T) {
+func TestOpenMatroskaPreservesFLACSamples(t *testing.T) {
 	// FFmpeg 9.0.2 encoded 16 interleaved signed 16-bit stereo samples at
 	// 48 kHz with "-c:a flac -frame_size 16 -compression_level 0".
 	// The expected samples below are the original encoder input.
@@ -120,7 +120,7 @@ func openMatroskaLosslessTest(t *testing.T, id string, bits int, private []byte,
 		block := append([]byte{0x81, 0, byte(i), 0x80}, packet...)
 		blocks = append(blocks, matroskaPacketTestElement(0xa3, block))
 	}
-	d, err := OpenBlocks(t.Context(), bytes.NewReader(matroskaPacketTestFile(track, blocks...)))
+	d, err := Open(t.Context(), bytes.NewReader(matroskaPacketTestFile(track, blocks...)))
 	if err != nil {
 		t.Fatal(err)
 	}

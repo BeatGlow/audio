@@ -32,6 +32,7 @@ type Player[T audio.Sample] struct {
 	repeats        int
 	finished       bool
 	failure        error
+	visitedRows    map[Position]struct{}
 
 	slots       []voiceSlot[T]
 	foreground  map[ChannelID]VoiceID
@@ -162,6 +163,13 @@ func (p *Player[T]) Restart() error {
 
 func (p *Player[T]) resetPassTiming() {
 	p.position = Position{}
+	if p.config.StopAtOrderLoop {
+		if p.visitedRows == nil {
+			p.visitedRows = make(map[Position]struct{})
+		}
+		clear(p.visitedRows)
+		p.visitedRows[p.position] = struct{}{}
+	}
 	p.tick.length = p.initialTick
 	p.tick.speed = p.config.InitialTiming.TicksPerRow
 	p.tick.flow = noFlow()
@@ -257,6 +265,11 @@ func (p *Player[T]) finishTick() error {
 	next, end, err := p.tick.flow.next(p.position, p.config.OrderRows)
 	if err != nil {
 		return fmt.Errorf("tracker flow at %+v: %w", p.position, err)
+	}
+	if !end && p.visitedRows != nil {
+		_, visited := p.visitedRows[next]
+		end = visited && p.tick.flow.jump >= 0
+		p.visitedRows[next] = struct{}{}
 	}
 	if !end {
 		p.position, p.tick.flow = next, noFlow()

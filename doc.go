@@ -6,7 +6,7 @@
 // exchange planar PCM with a sample rate and channel layout, use the raw
 // adapters in [github.com/BeatGlow/audio/pcm].
 //
-// Use codec.OpenBlocks in [github.com/BeatGlow/audio/codec] for encoded audio.
+// Use codec.Open in [github.com/BeatGlow/audio/codec] for encoded audio.
 // Each returned block borrows the decoder's channel planes. Read or copy them
 // before advancing, seeking, or closing the decoder. pcm.SourceFromDecoder
 // bridges the decoder to a typed [Source]. For a stereo peak preview, use

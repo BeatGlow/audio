@@ -18,7 +18,7 @@ func TestMatroskaTrueHDDecodesLosslessPCMAndProducesStereoWaveform(t *testing.T)
 	if err != nil {
 		t.Fatal(err)
 	}
-	d, err := codec.OpenBlocks(t.Context(), bytes.NewReader(data))
+	d, err := codec.Open(t.Context(), bytes.NewReader(data))
 	if err != nil {
 		t.Fatal(err)
 	}

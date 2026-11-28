@@ -46,7 +46,7 @@ I/O. For plain sources and sinks, the caller must unblock any pending I/O.
 - `tracker.NewSong` and `tracker.NewSongPlayer` edit patterns and play an
   independent snapshot. `synth.FM[T]` provides a two-operator instrument
   with scheduled controls and optional envelopes.
-- `codec.OpenBlocks` pulls native decoder blocks. `pcm.SourceFromDecoder` bridges
+- `codec.Open` pulls native decoder blocks. `pcm.SourceFromDecoder` bridges
   them to a typed source at the decoded rate and channel layout.
 - `driver.OpenPlayback` opens a float32 sink on the default output using
   CoreAudio on macOS or ALSA on Linux AMD64 and ARM64.
