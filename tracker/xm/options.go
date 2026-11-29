@@ -8,9 +8,7 @@ type ReplayOptions struct {
 	// and fixed-point pitch at the output rate, up to 48 kHz.
 	FastTrackerWAV bool
 
-	// AdditionalPlays repeats from the native restart order while preserving
-	// channel and instrument state. Zero renders one pass.
-	AdditionalPlays int
+	AdditionalPlays int // Extra passes from the native restart order, preserving playback state.
 }
 
 func (r *Replay[T]) advanceWAVClock(outputRate int) float64 {

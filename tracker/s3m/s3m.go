@@ -279,12 +279,9 @@ func NewReplay[T audio.Sample](m *Module) (*Replay[T], tracker.ReplayConfig[T], 
 type Clock uint8
 
 const (
-	// IdealClock uses the continuous tracker tempo formula.
-	IdealClock Clock = iota
-	// SoundBlasterClock uses the original Sound Blaster Pro DMA timing and mixer.
-	SoundBlasterClock
-	// GravisClock uses the original Gravis Ultrasound timer timing and mixer.
-	GravisClock
+	IdealClock        Clock = iota // Continuous tracker tempo.
+	SoundBlasterClock              // Original Sound Blaster Pro DMA timing and mixer.
+	GravisClock                    // Original Gravis UltraSound timer and mixer.
 )
 
 // NewReplayWithClock builds an S3M replay with the selected timing and mixer.

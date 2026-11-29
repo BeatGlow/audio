@@ -38,10 +38,10 @@ func (t Timing) tickTiming() (TickTiming, error) {
 type NoteAction uint8
 
 const (
-	NoteUnchanged NoteAction = iota
-	NoteTrigger
-	NoteRelease
-	NoteCut
+	NoteUnchanged NoteAction = iota // Keep the current note.
+	NoteTrigger                     // Start a new note.
+	NoteRelease                     // Release the current note.
+	NoteCut                         // Stop the current note immediately.
 )
 
 // EffectSpec creates an effect for a single authored cell slot. Specs are
@@ -52,13 +52,12 @@ type EffectSpec interface {
 }
 
 // Cell holds one channel's settings and note action on a pattern row. An
-// empty cell holds the current state. Key is a MIDI key used by NoteTrigger.
-// Instrument zero and nil Gain keep the previous channel settings.
+// empty cell holds the current state.
 type Cell struct {
 	Action     NoteAction
-	Key        uint8
-	Instrument InstrumentID
-	Gain       *float64
+	Key        uint8        // MIDI key for NoteTrigger.
+	Instrument InstrumentID // Zero keeps the current instrument.
+	Gain       *float64     // Nil keeps the current channel gain.
 	Effects    []EffectSpec
 }
 

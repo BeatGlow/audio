@@ -9,25 +9,25 @@ import (
 type Channel string
 
 const (
-	Mono               Channel = "M"
-	FrontLeft          Channel = "FL"
-	FrontRight         Channel = "FR"
-	FrontCenter        Channel = "FC"
-	Subwoofer          Channel = "LFE"
-	BackLeft           Channel = "BL"
-	BackRight          Channel = "BR"
-	FrontLeftOfCenter  Channel = "FLC"
-	FrontRightOfCenter Channel = "FRC"
-	BackCenter         Channel = "BC"
-	SideLeft           Channel = "SL"
-	SideRight          Channel = "SR"
-	TopCenter          Channel = "TC"
-	TopFrontLeft       Channel = "TFL"
-	TopFrontCenter     Channel = "TFC"
-	TopFrontRight      Channel = "TFR"
-	TopBackLeft        Channel = "TBL"
-	TopBackCenter      Channel = "TBC"
-	TopBackRight       Channel = "TBR"
+	Mono               Channel = "M"   // Monaural channel.
+	FrontLeft          Channel = "FL"  // Front left.
+	FrontRight         Channel = "FR"  // Front right.
+	FrontCenter        Channel = "FC"  // Front center.
+	Subwoofer          Channel = "LFE" // Low-frequency effects (LFE).
+	BackLeft           Channel = "BL"  // Back left.
+	BackRight          Channel = "BR"  // Back right.
+	FrontLeftOfCenter  Channel = "FLC" // Between front left and center.
+	FrontRightOfCenter Channel = "FRC" // Between front right and center.
+	BackCenter         Channel = "BC"  // Back center.
+	SideLeft           Channel = "SL"  // Side left.
+	SideRight          Channel = "SR"  // Side right.
+	TopCenter          Channel = "TC"  // Overhead center.
+	TopFrontLeft       Channel = "TFL" // Overhead front left.
+	TopFrontCenter     Channel = "TFC" // Overhead front center.
+	TopFrontRight      Channel = "TFR" // Overhead front right.
+	TopBackLeft        Channel = "TBL" // Overhead back left.
+	TopBackCenter      Channel = "TBC" // Overhead back center.
+	TopBackRight       Channel = "TBR" // Overhead back right.
 )
 
 // Layout lists channel positions in plane order.

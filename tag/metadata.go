@@ -16,42 +16,32 @@ var ErrNilContext = errors.New("tag: nil context")
 type Scope uint8
 
 const (
-	// ScopeFile describes the file or container as a whole.
-	ScopeFile Scope = iota
-	// ScopeTrack describes the selected audio track.
-	ScopeTrack
-	// ScopeAlbum describes the containing album.
-	ScopeAlbum
-	// ScopeStream describes a live stream.
-	ScopeStream
+	ScopeFile   Scope = iota // Whole file or container.
+	ScopeTrack               // Selected audio track.
+	ScopeAlbum               // Containing album.
+	ScopeStream              // Live stream.
 )
 
 // SourceTag retains a text value in its native namespace.
 type SourceTag struct {
-	Namespace string
-	Name      string
-	Qualifier string
-	Values    []string
-	Language  string
-	// Locale is the native locale indicator when the format stores one.
-	Locale uint32
-	Scope  Scope
-	// Key identifies the canonical field when the decoder recognizes one.
-	Key Key
-	// Normalized contains decoded values when they differ from Values.
-	Normalized []string
+	Namespace  string
+	Name       string
+	Qualifier  string
+	Values     []string
+	Language   string
+	Locale     uint32 // Native locale indicator, if present.
+	Scope      Scope
+	Key        Key      // Canonical field, or Unknown.
+	Normalized []string // Decoded values when they differ from Values.
 }
 
 // ArtworkRole identifies how the source classified an image.
 type ArtworkRole uint8
 
 const (
-	// ArtworkOther identifies an image with an unspecified or different role.
-	ArtworkOther ArtworkRole = iota
-	// ArtworkFront identifies the front cover.
-	ArtworkFront
-	// ArtworkBack identifies the back cover.
-	ArtworkBack
+	ArtworkOther ArtworkRole = iota // Unspecified or different role.
+	ArtworkFront                    // Front cover.
+	ArtworkBack                     // Back cover.
 )
 
 // Artwork gives access to an original encoded image.
@@ -59,9 +49,8 @@ type Artwork struct {
 	MIMEType    string
 	Role        ArtworkRole
 	Description string
-	// Size is the length of the encoded image, or -1 when unknown until read.
-	Size int64
-	open func(context.Context) (io.ReadCloser, error)
+	Size        int64 // Encoded byte count, or -1 when unknown.
+	open        func(context.Context) (io.ReadCloser, error)
 }
 
 // Open returns a reader positioned at the start of the original encoded
@@ -240,9 +229,7 @@ func NewArtwork(mime string, role ArtworkRole, description string, size int64, o
 
 // Update describes a metadata snapshot at a presentation frame.
 type Update struct {
-	// Frame is the zero-based offset at the rate of the accompanying PCM.
-	Frame int64
-	// Exact reports whether the source identifies the presentation frame precisely.
-	Exact    bool
-	Metadata Metadata
+	Frame    int64    // Zero-based offset at the accompanying PCM rate.
+	Exact    bool     // Whether the presentation frame is precise.
+	Metadata Metadata // Snapshot at Frame.
 }

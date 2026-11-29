@@ -20,11 +20,9 @@ var ErrSeekRequired = errors.New("audio: container requires a seekable reader")
 
 // DecodeConfig holds the options passed to an [OpenDecoderFunc].
 type DecodeConfig struct {
-	// SampleRate is the requested output rate, or zero for the native default.
-	SampleRate int
-	// ICYInterval is the number of audio bytes between ICY records, or zero.
-	ICYInterval    int
-	ICYStationName string
+	SampleRate     int    // Requested output rate, or zero for the native rate.
+	ICYInterval    int    // Audio bytes between ICY records, or zero.
+	ICYStationName string // Optional ICY station name.
 	registered     []registeredFormat
 }
 

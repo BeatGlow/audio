@@ -9,14 +9,14 @@ import (
 )
 
 // LoopMode determines how a sample cursor moves at the end of a loop.
+// With LoopPingPongExclusiveEnd, linear interpolation holds the last sample
+// through the upper turn.
 type LoopMode uint8
 
 const (
-	LoopForward LoopMode = iota
-	LoopPingPong
-	// LoopPingPongExclusiveEnd reflects at the exclusive loop end.
-	// Linear interpolation holds the last sample through the upper turn.
-	LoopPingPongExclusiveEnd
+	LoopForward              LoopMode = iota // Wrap to the start at the end.
+	LoopPingPong                             // Reverse direction at the endpoints.
+	LoopPingPongExclusiveEnd                 // Reflect at the exclusive end.
 )
 
 // SampleLoop describes a half-open range of source frames.
@@ -30,21 +30,18 @@ type SampleLoop struct {
 type PCMPanLaw uint8
 
 const (
-	// PCMLinearBalance keeps the favored channel at unity gain.
-	PCMLinearBalance PCMPanLaw = iota
-	// PCMSquareRootPan distributes constant power across the two channels.
-	PCMSquareRootPan
+	PCMLinearBalance PCMPanLaw = iota // Keep the favored channel at unity gain.
+	PCMSquareRootPan                  // Distribute constant power across both channels.
 )
 
 // PCMMixer selects interpolation and stereo gain behavior for a PCM clip.
+// PCMImpulseTracker uses cubic interpolation, linear panning, and inverted
+// output polarity to reproduce the Impulse Tracker WAV driver.
 type PCMMixer uint8
 
 const (
-	// PCMLinear uses linear interpolation and independent stereo attenuation.
-	PCMLinear PCMMixer = iota
-	// PCMImpulseTracker uses the Impulse Tracker WAV driver's cubic interpolation,
-	// linear panning and inverted output polarity.
-	PCMImpulseTracker
+	PCMLinear         PCMMixer = iota // Linear interpolation and separate stereo attenuation.
+	PCMImpulseTracker                 // Impulse Tracker WAV mixer.
 )
 
 // PCMInstrumentConfig describes a pitched PCM clip. Envelope controls volume,

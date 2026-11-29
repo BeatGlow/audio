@@ -39,23 +39,19 @@ type Position struct {
 type TickTiming struct {
 	SecondsPerTick float64
 	TicksPerRow    int
-	// TruncateFrames floors accumulated tick boundaries to whole frames.
-	// The default rounds them to the nearest frame.
-	TruncateFrames bool
+	TruncateFrames bool // Floor accumulated tick boundaries instead of rounding to nearest.
 }
 
-// ReplayConfig describes the shared topology and timing of a replay. OrderRows
-// gives the row count of each playable order. RepeatCount counts additional
-// passes after the first. MixGain attenuates the summed output before clipping;
-// zero uses unity gain. Native pattern and cell data belong to the replay.
+// ReplayConfig describes the shared topology and timing of a replay. Native
+// pattern and cell data belong to the replay.
 type ReplayConfig[T audio.Sample] struct {
 	Channels      int
-	OrderRows     []int
+	OrderRows     []int // Row count for each playable order.
 	Instruments   map[InstrumentID]synth.Instrument[T]
 	InitialTiming TickTiming
 	VoiceLimit    int
-	RepeatCount   int
-	MixGain       float64
+	RepeatCount   int     // Additional passes after the first.
+	MixGain       float64 // Gain before clipping, or zero for unity gain.
 	// StopAtOrderLoop ends a pass when an order jump returns to an already
 	// visited row. Pattern loops requested through LoopRow still play out.
 	StopAtOrderLoop bool
@@ -68,9 +64,9 @@ type ReplayConfig[T audio.Sample] struct {
 type PriorVoice uint8
 
 const (
-	CutPrior PriorVoice = iota
-	ReleasePrior
-	KeepPrior
+	CutPrior     PriorVoice = iota // Stop the previous voice immediately.
+	ReleasePrior                   // Let the previous voice complete its release.
+	KeepPrior                      // Leave the previous voice playing.
 )
 
 type tickHost interface {

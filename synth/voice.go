@@ -38,8 +38,8 @@ type Control interface {
 type PitchKind uint8
 
 const (
-	PitchHz PitchKind = iota + 1
-	PitchSampleStep
+	PitchHz         PitchKind = iota + 1 // Frequency in Hertz.
+	PitchSampleStep                      // Source frames per output frame.
 )
 
 // Pitch is a frequency in Hertz or a step in source frames per output frame.

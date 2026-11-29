@@ -20,16 +20,11 @@ type SourceFormat struct {
 }
 
 const (
-	// CodecFLAC is Free Lossless Audio Codec.
-	CodecFLAC = "FLAC"
-	// CodecPCM is uncompressed pulse-code modulation.
-	CodecPCM = "PCM"
-	// CodecMP3 is MPEG Audio Layer III.
-	CodecMP3 = "MP3"
-	// CodecAAC is Advanced Audio Coding.
-	CodecAAC = "AAC"
-	// CodecALAC is the Apple Lossless Audio Codec.
-	CodecALAC = "ALAC"
+	CodecFLAC = "FLAC" // Free Lossless Audio Codec.
+	CodecPCM  = "PCM"  // Uncompressed pulse-code modulation.
+	CodecMP3  = "MP3"  // MPEG Audio Layer III.
+	CodecAAC  = "AAC"  // Advanced Audio Coding.
+	CodecALAC = "ALAC" // Apple Lossless Audio Codec.
 )
 
 type audioFileFormat uint8

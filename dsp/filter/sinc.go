@@ -22,8 +22,7 @@ type Sinc struct {
 	// shape but the more delays being injected.
 	Taps int
 
-	// Window function to apply.
-	Window window.GeneratorFunc
+	Window window.GeneratorFunc // Window function to apply.
 
 	lpCoefficients []float64
 	hpCoefficients []float64
