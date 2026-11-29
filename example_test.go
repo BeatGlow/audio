@@ -97,6 +97,50 @@ func ExampleSink() {
 	// Output: 2 80 40 c0 80 <nil>
 }
 
+func ExampleMixer() {
+	// Both sources and the sink use the same PCM format.
+	format := audio.Format{
+		RateHz: 8000,
+		Layout: audio.MonoLayout,
+		Encoding: audio.Encoding{
+			Kind: audio.UnsignedPCM,
+			Bits: 8,
+		},
+	}
+	var sources []audio.Source[uint8]
+	// In unsigned 8-bit PCM, 0x80 represents silence.
+	for _, samples := range [][]byte{
+		{0x90, 0x90},
+		{0xa0, 0x80},
+	} {
+		source, err := audio.NewRawSource[uint8](
+			bytes.NewReader(samples),
+			format,
+			binary.LittleEndian,
+		)
+		if err != nil {
+			panic(err)
+		}
+		sources = append(sources, source)
+	}
+
+	var output bytes.Buffer
+	sink, err := audio.NewRawSink[uint8](&output, format, binary.LittleEndian)
+	if err != nil {
+		panic(err)
+	}
+	mixer, err := audio.NewMixer(sink, sources...)
+	if err != nil {
+		panic(err)
+	}
+	if err := mixer.Run(context.Background()); err != nil {
+		panic(err)
+	}
+	fmt.Printf("% x\n", output.Bytes())
+
+	// Output: b0 90
+}
+
 // A sink can tell the mixer its preferred block size.
 type oneFrameSink struct {
 	audio.Sink[uint8]
