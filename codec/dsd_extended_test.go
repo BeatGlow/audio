@@ -19,6 +19,7 @@ import (
 
 	"github.com/BeatGlow/audio"
 	"github.com/BeatGlow/audio/codec"
+	"github.com/BeatGlow/audio/tag"
 )
 
 func TestRawDSDFeedsDoPAndThePCMDecoder(t *testing.T) {
@@ -149,6 +150,110 @@ func TestSACDReadsTheSelectedTrackAndArea(t *testing.T) {
 	}
 }
 
+func TestSACDTrackSelectionMatchesAudioCDSemantics(t *testing.T) {
+	image := readSACDTestImage(t)
+	pregap := slices.Clone(image)
+	// Move the first track's start from frame 0 to frame 1 and shorten it
+	// accordingly. The recorded audio before track 1 remains in the area.
+	toc := bytes.Index(pregap, []byte("SACDTRL2"))
+	if toc < 0 || pregap[toc+10] != 0 || pregap[toc+1030] != 2 {
+		t.Fatal("unexpected stereo track timecodes in the SACD fixture")
+	}
+	pregap[toc+10], pregap[toc+1030] = 1, 1
+
+	for _, tc := range []struct {
+		name    string
+		image   []byte
+		options []audio.DecodeOption
+		track   string
+		frames  int
+		wantErr error
+	}{
+		{name: "whole area", image: pregap, frames: 6},
+		{name: "first numbered track", image: pregap, options: []audio.DecodeOption{audio.WithTrack(1)}, track: "1", frames: 1},
+		{name: "second numbered track", image: image, options: []audio.DecodeOption{audio.WithTrack(2)}, track: "2", frames: 4},
+		{name: "first pregap", image: pregap, options: []audio.DecodeOption{audio.WithTrack(0)}, track: "0", frames: 1},
+		{name: "missing pregap", image: image, options: []audio.DecodeOption{audio.WithTrack(0)}, wantErr: audio.ErrInvalidTrack},
+		{name: "missing track", image: image, options: []audio.DecodeOption{audio.WithTrack(3)}, wantErr: audio.ErrInvalidTrack},
+		{name: "negative track", image: image, options: []audio.DecodeOption{audio.WithTrack(-1)}, wantErr: audio.ErrInvalidTrack},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			// Probe from the input's current position, even inside a larger file.
+			r := bytes.NewReader(append([]byte("prefix"), tc.image...))
+			if _, err := r.Seek(6, io.SeekStart); err != nil {
+				t.Fatal(err)
+			}
+			options := append(slices.Clone(tc.options), audio.WithSampleRate(48000))
+			dec, err := audio.NewDecoder[float64](t.Context(), r, options...)
+			if errors.Is(err, codec.ErrDSDLibraryUnavailable) {
+				t.Skip(err)
+			}
+			if tc.wantErr != nil {
+				if !errors.Is(err, tc.wantErr) {
+					t.Fatalf("open returned %v, want %v", err, tc.wantErr)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = dec.Close() }()
+			assertSACDTrackMetadata(t, dec.Metadata(), tc.track)
+			want := int64(tc.frames * 48000 / 75)
+			if count, ok := dec.(audio.FrameCounter).FrameCount(); !ok || count != want {
+				t.Fatalf("frame count = %d, %v, want %d", count, ok, want)
+			}
+			rate := dec.PCMFormat().RateHz
+			block := readAllDSD(t, dec)
+			if rate != 48000 || int64(len(block[0])) != want {
+				t.Fatalf("decoded %d frames at %d Hz, want %d frames at 48000 Hz", len(block[0]), rate, want)
+			}
+		})
+	}
+
+	t.Run("packed selection reaches PCM", func(t *testing.T) {
+		// The shared option overrides the former SACD-specific selector.
+		source, err := codec.OpenSACD(t.Context(), bytes.NewReader(pregap), int64(len(pregap)),
+			codec.SACDOptions{Track: 2}, audio.WithTrack(0))
+		requireDSDNativeLibrary(t, err)
+		dec, err := codec.DecodeDSD[float64](t.Context(), source, 48000)
+		if err != nil {
+			_ = source.Close()
+			t.Fatal(err)
+		}
+		defer func() { _ = dec.Close() }()
+		assertSACDTrackMetadata(t, dec.Metadata(), "0")
+		if got := len(readAllDSD(t, dec)[0]); got != 48000/75 {
+			t.Fatalf("decoded pregap length = %d", got)
+		}
+	})
+}
+
+func assertSACDTrackMetadata(t *testing.T, metadata tag.Metadata, track string) {
+	t.Helper()
+	normalized := track
+	if track == "0" {
+		// As with CD-DA, zero is retained in the source tag. The normalized
+		// TrackNumber API only reports positive numbers.
+		normalized = ""
+	}
+	if metadata.TrackNumber() != normalized || metadata.TrackCount() != 2 {
+		t.Fatalf("SACD track metadata = %q of %d, want %q and count 2",
+			metadata.TrackNumber(), metadata.TrackCount(), normalized)
+	}
+	for _, field := range metadata.SourceTags() {
+		if field.Key == tag.TrackNumber {
+			if !slices.Equal(field.Values, []string{track}) {
+				t.Fatalf("SACD source track values = %v, want %q", field.Values, track)
+			}
+			return
+		}
+	}
+	if track != "" {
+		t.Fatalf("missing SACD source track tag %q", track)
+	}
+}
+
 func TestSACDRemoteReadsPhysicalDiscProtocolWithShortSectorReplies(t *testing.T) {
 	image := readSACDTestImage(t)
 	const storedBytes, sectorBytes = 2064, 2048
@@ -177,8 +282,9 @@ func TestSACDRemoteReadsPhysicalDiscProtocolWithShortSectorReplies(t *testing.T)
 		}
 		finished <- serveSACDTestDisc(conn, plain)
 	}()
-	source, err := codec.OpenSACDRemote(t.Context(), server.Addr().String(), codec.SACDOptions{Track: 2})
+	source, err := codec.OpenSACDRemote(t.Context(), server.Addr().String(), codec.SACDOptions{}, audio.WithTrack(2))
 	requireDSDNativeLibrary(t, err)
+	assertSACDTrackMetadata(t, source.(interface{ Metadata() tag.Metadata }).Metadata(), "2")
 	assertPackedDSD(t, source, 4*37632, []string{
 		"c4456dced78b7da9ea089173372eea42e4d7204ff9f87a5e94e39634ae5c39c4",
 		"047f747d322a53fe110033c618d08e555128744495b505a0977948cd51061359",

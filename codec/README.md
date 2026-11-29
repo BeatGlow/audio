@@ -109,7 +109,7 @@ and [MTM generator](../internal/test/tracker/mtm-verification/reference/generate
 
 ## DSD decoding and playback
 
-Import `codec/dsd` or `codec/all` to decode DSF, DSDIFF, and WavPack DSD
+Import `codec/dsd` or `codec/all` to decode SACD images, DSF, DSDIFF, and WavPack DSD
 through `audio.NewDecoder`. DSF, uncompressed DSDIFF, WavPack DSD, and
 headerless DSD cover DSD64 through DSD1024 in the 44.1 and 48 kHz families.
 DST-compressed DSDIFF and SACD use DSD64 with one to six channels.
@@ -129,9 +129,13 @@ can also read embedded ID3v2 tags.
 | SACD ISO or a disc transport exposing decrypted sectors | `codec.OpenSACD` with a sized `io.ReaderAt` | Scarletbook |
 | A physical disc in a compatible networked SACD player | `codec.OpenSACDRemote` with the SACD Ripper server's address | Scarletbook |
 
-`codec.OpenSACD` reads the whole stereo area by default. Set
-`SACDOptions.Track` for a one-based track number or
-`SACDOptions.Multichannel` for the multichannel area. A physical disc
+SACD uses the same `audio.WithTrack` option as audio CD. Pass
+`audio.WithTrack(2)` to select track 2 or `audio.WithTrack(0)` for the first
+pregap when available. Omit the option to play the whole area. The default
+is the stereo area when present. Use `codec.OpenSACD` or `codec.OpenSACDRemote`
+with `SACDOptions.Multichannel` to select the multichannel area. Both accept
+`audio.WithTrack`. `decoder.Metadata().TrackCount()` reports the area total
+even when playback is limited to one track. A physical disc
 requires a compatible drive or reader that supplies decrypted SACD sectors.
 `codec.OpenSACDRemote` reads those sectors directly from a compatible SACD
 Ripper server on port 2002 (or the port supplied in its address).

@@ -22,6 +22,7 @@ func RegisterBuiltinFormat(name string) {
 		audio.RegisterFormat(name, "FORM????AIFF", openBackend)
 		audio.RegisterFormat(name, "FORM????AIFC", openBackend)
 	case CodecDSD:
+		audio.RegisterInputFormat("SACD", isSACDImage, openSACDDecoder)
 		audio.RegisterFormat(name, "DSD ", openBackend)
 		audio.RegisterFormat(name, "FRM8????????DSD ", openBackend)
 		audio.RegisterFormatProbe(name, wavPackHeaderSize, isWavPackDSD, openBackend)

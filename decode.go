@@ -25,9 +25,9 @@ var ErrTrackSelectionUnsupported = errors.New("audio: track selection is unsuppo
 // DecodeOption configures a decoder before it opens the input.
 type DecodeOption func(*DecodeConfig) error
 
-// WithTrack selects one track by its source number. CD-DA and BIN/CUE use
-// disc track numbers, with 0 selecting a captured or readable first pregap.
-// Without this option those formats present all their audio tracks in order.
+// WithTrack selects one track by its source number. CD-DA, BIN/CUE, and SACD
+// use disc track numbers, with 0 selecting the first pregap when available.
+// Without this option those formats present the full audio disc or area.
 func WithTrack(number int) DecodeOption {
 	return func(c *DecodeConfig) error {
 		if number < 0 {

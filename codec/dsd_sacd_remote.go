@@ -28,11 +28,16 @@ const (
 // OpenSACDRemote plays a disc from a compatible SACD Ripper server at
 // address (host:port, normally port 2002). The source owns its connection.
 // The sector protocol is intended for a trusted local network.
-func OpenSACDRemote(ctx context.Context, address string, options SACDOptions) (audio.DSDSource, error) {
+// Use [audio.WithTrack] for the same selection as [OpenSACD].
+func OpenSACDRemote(ctx context.Context, address string, options SACDOptions, decodeOptions ...audio.DecodeOption) (audio.DSDSource, error) {
 	if ctx == nil {
 		return nil, audio.ErrNilContext
 	}
 	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	selection, err := sacdTrackFromOptions(options, decodeOptions)
+	if err != nil {
 		return nil, err
 	}
 	if _, err := loadScarletBook(); err != nil {
@@ -45,7 +50,7 @@ func OpenSACDRemote(ctx context.Context, address string, options SACDOptions) (a
 	}
 	remote := &sacdRemoteReader{conn: conn, wire: bufio.NewReader(conn)}
 	remote.stop = context.AfterFunc(ctx, func() { _ = conn.Close() })
-	source, err := remote.open(ctx, options)
+	source, err := remote.open(ctx, options, selection)
 	if err != nil {
 		_ = remote.close()
 		if ctx.Err() != nil {
@@ -56,16 +61,16 @@ func OpenSACDRemote(ctx context.Context, address string, options SACDOptions) (a
 		}
 		return nil, err
 	}
-	return &remoteSACDSource{DSDSource: source, remote: remote}, nil
+	return &remoteSACDSource{sacdSource: source, remote: remote}, nil
 }
 
 type remoteSACDSource struct {
-	audio.DSDSource
+	*sacdSource
 	remote *sacdRemoteReader
 }
 
 func (s *remoteSACDSource) Read(p []byte) (int, error) {
-	n, err := s.DSDSource.Read(p)
+	n, err := s.sacdSource.Read(p)
 	if err != nil && s.remote.failed != nil {
 		return n, errors.Join(err, s.remote.failed)
 	}
@@ -73,7 +78,7 @@ func (s *remoteSACDSource) Read(p []byte) (int, error) {
 }
 
 func (s *remoteSACDSource) Close() error {
-	return errors.Join(s.DSDSource.Close(), s.remote.close())
+	return errors.Join(s.sacdSource.Close(), s.remote.close())
 }
 
 type sacdRemoteReader struct {
@@ -87,7 +92,7 @@ type sacdRemoteReader struct {
 	closed              bool
 }
 
-func (r *sacdRemoteReader) open(ctx context.Context, options SACDOptions) (audio.DSDSource, error) {
+func (r *sacdRemoteReader) open(ctx context.Context, options SACDOptions, selection sacdTrackSelection) (*sacdSource, error) {
 	result, _, err := r.request(sacdOpenCommand, 0, 0)
 	if err != nil {
 		return nil, err
@@ -106,7 +111,7 @@ func (r *sacdRemoteReader) open(ctx context.Context, options SACDOptions) (audio
 	if _, _, err := r.request(sacdReadCommand, 0, 1); err != nil {
 		return nil, err
 	}
-	return OpenSACD(ctx, r, size*sacdSectorBytes, options)
+	return openSACD(ctx, r, size*sacdSectorBytes, options, selection)
 }
 
 func (r *sacdRemoteReader) ReadAt(p []byte, offset int64) (int, error) {

@@ -11,6 +11,7 @@ import (
 	"slices"
 
 	"github.com/BeatGlow/audio"
+	"github.com/BeatGlow/audio/tag"
 )
 
 // DSDBitOrder is the order in which each byte of a raw input stores its bits.
@@ -109,6 +110,9 @@ func dsdSourceBackend(ctx context.Context, source audio.DSDSource, rate int) (au
 	}
 	backend := audio.DecodeBackend{
 		Format: d.PCMFormat(), Read: d.NextBlock, Close: source.Close, FrameCount: d.FrameCount,
+	}
+	if source, ok := source.(interface{ Metadata() tag.Metadata }); ok {
+		backend.Metadata = source.Metadata
 	}
 	if input, ok := source.(io.ReadSeeker); ok {
 		backend.SeekFrame = (&seekableDSD{dsdDecoder: d, input: input}).SeekFrame
