@@ -8,9 +8,9 @@ import (
 	"os"
 	"testing"
 
-	_ "github.com/BeatGlow/audio/codec/all"
-
 	"github.com/BeatGlow/audio"
+	_ "github.com/BeatGlow/audio/codec/all"
+	"github.com/BeatGlow/audio/waveform"
 )
 
 func TestMatroskaTrueHDDecodesLosslessPCMAndProducesStereoWaveform(t *testing.T) {
@@ -68,12 +68,12 @@ func TestMatroskaTrueHDDecodesLosslessPCMAndProducesStereoWaveform(t *testing.T)
 		t.Fatal(err)
 	}
 	defer func() { _ = file.Close() }()
-	wave, err := audio.WaveForm(t.Context(), file, int64(len(data)))
-	if err != nil || len(wave) != audio.WaveformPoints {
+	wave, err := waveform.WaveForm(t.Context(), file, int64(len(data)), waveform.Options{})
+	if err != nil || len(wave) != waveform.DefaultPoints {
 		t.Fatalf("waveform returned %d points: %v", len(wave), err)
 	}
 	for i, want := range [][2]float32{{0.375, 0}, {0, 0.375}, {0.265, 0.265}, {}, {0.265, 0}, {0, 0.265}} {
-		start, end := (i*audio.WaveformPoints)/6+36, ((i+1)*audio.WaveformPoints)/6-36
+		start, end := (i*waveform.DefaultPoints)/6+36, ((i+1)*waveform.DefaultPoints)/6-36
 		got := dolbyPeaks(wave[start:end])
 		for ch, target := range want {
 			if got[ch] < target-0.025 || got[ch] > target+0.025 {

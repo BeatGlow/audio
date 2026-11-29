@@ -5,12 +5,11 @@ import (
 	"encoding/binary"
 	"testing"
 
-	_ "github.com/BeatGlow/audio/codec/all"
-
 	"github.com/gravity-zero/mkvgo/mkv"
 	"github.com/gravity-zero/mkvgo/mkv/writer"
 
-	"github.com/BeatGlow/audio"
+	_ "github.com/BeatGlow/audio/codec/all"
+	"github.com/BeatGlow/audio/waveform"
 )
 
 func TestWaveFormKeepsALACAndMatroskaChannelsDistinct(t *testing.T) {
@@ -35,12 +34,12 @@ func TestWaveFormKeepsALACAndMatroskaChannelsDistinct(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			reader := bytes.NewReader(test.data(t))
-			peaks, err := audio.WaveForm(t.Context(), reader, reader.Size())
+			peaks, err := waveform.WaveForm(t.Context(), reader, reader.Size(), waveform.Options{})
 			if err != nil {
 				t.Fatal(err)
 			}
-			if len(peaks) != audio.WaveformPoints {
-				t.Fatalf("got %d points, want %d", len(peaks), audio.WaveformPoints)
+			if len(peaks) != waveform.DefaultPoints {
+				t.Fatalf("got %d points, want %d", len(peaks), waveform.DefaultPoints)
 			}
 			var left, right float32
 			for _, pair := range peaks {

@@ -1,4 +1,4 @@
-package audio
+package waveform
 
 import (
 	"bufio"
@@ -7,10 +7,14 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"math"
+	"math/bits"
 	"path"
 	"strconv"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/BeatGlow/audio"
 )
 
 const maxCUESheet = 1 << 20
@@ -23,12 +27,16 @@ var ErrCUETrack = errors.New("invalid CUE audio track")
 // range and the next track's INDEX 01 in the same FILE ends it. The last track
 // in each FILE ends at EOF. CUE positions use 75 sectors per second.
 // WaveFormCUE opens and closes both the sheet and its referenced file.
-func WaveFormCUE(ctx context.Context, library fs.FS, sheetPath string, trackNumber int) ([][2]float32, error) {
+func WaveFormCUE(ctx context.Context, library fs.FS, sheetPath string, trackNumber int, options Options) ([][Channels]float32, error) {
 	if err := checkCUELibrary(ctx, library); err != nil {
 		return nil, err
 	}
 	if trackNumber < 1 || trackNumber > 99 {
 		return nil, fmt.Errorf("%w: track number %d", ErrCUETrack, trackNumber)
+	}
+	options, err := options.fileOptions()
+	if err != nil {
+		return nil, err
 	}
 	tracks, err := readCUESheet(ctx, library, sheetPath)
 	if err != nil {
@@ -38,12 +46,12 @@ func WaveFormCUE(ctx context.Context, library fs.FS, sheetPath string, trackNumb
 		if track.number != trackNumber || !track.audio {
 			continue
 		}
-		file, err := openCUEWaveform(ctx, library, sheetPath, track.name)
+		file, err := openCUEWaveform(ctx, library, sheetPath, track.name, options.SampleRate)
 		if err != nil {
 			return nil, err
 		}
 		defer file.close()
-		return file.measure(ctx, track.start, cueTrackEnd(tracks, i))
+		return file.measure(ctx, track.start, cueTrackEnd(tracks, i), options.Points)
 	}
 	return nil, fmt.Errorf("%w: no AUDIO track %02d", ErrCUETrack, trackNumber)
 }
@@ -52,21 +60,25 @@ func WaveFormCUE(ctx context.Context, library fs.FS, sheetPath string, trackNumb
 // number. It uses the same INDEX 01 ranges as WaveFormCUE and decodes each FILE
 // group in one forward pass. It opens and closes the sheet and each FLAC used
 // by an AUDIO track. A sheet without AUDIO tracks returns ErrCUETrack.
-func WaveFormsCUE(ctx context.Context, library fs.FS, sheetPath string) (map[int][][2]float32, error) {
+func WaveFormsCUE(ctx context.Context, library fs.FS, sheetPath string, options Options) (map[int][][Channels]float32, error) {
 	if err := checkCUELibrary(ctx, library); err != nil {
+		return nil, err
+	}
+	options, err := options.fileOptions()
+	if err != nil {
 		return nil, err
 	}
 	tracks, err := readCUESheet(ctx, library, sheetPath)
 	if err != nil {
 		return nil, err
 	}
-	waveforms := make(map[int][][2]float32, len(tracks))
+	waveforms := make(map[int][][Channels]float32, len(tracks))
 	for len(tracks) > 0 {
 		end := 1
 		for end < len(tracks) && tracks[end].fileID == tracks[0].fileID {
 			end++
 		}
-		if err := measureCUEGroup(ctx, library, sheetPath, tracks[:end], waveforms); err != nil {
+		if err := measureCUEGroup(ctx, library, sheetPath, tracks[:end], waveforms, options); err != nil {
 			return nil, err
 		}
 		tracks = tracks[end:]
@@ -77,14 +89,14 @@ func WaveFormsCUE(ctx context.Context, library fs.FS, sheetPath string) (map[int
 	return waveforms, nil
 }
 
-func measureCUEGroup(ctx context.Context, library fs.FS, sheetPath string, tracks []cueTrack, waveforms map[int][][2]float32) error {
+func measureCUEGroup(ctx context.Context, library fs.FS, sheetPath string, tracks []cueTrack, waveforms map[int][][Channels]float32, options Options) error {
 	for len(tracks) > 0 && !tracks[0].audio {
 		tracks = tracks[1:]
 	}
 	if len(tracks) == 0 {
 		return nil
 	}
-	file, err := openCUEWaveform(ctx, library, sheetPath, tracks[0].name)
+	file, err := openCUEWaveform(ctx, library, sheetPath, tracks[0].name, options.SampleRate)
 	if err != nil {
 		return err
 	}
@@ -93,7 +105,7 @@ func measureCUEGroup(ctx context.Context, library fs.FS, sheetPath string, track
 		if !track.audio {
 			continue
 		}
-		points, err := file.measure(ctx, track.start, cueTrackEnd(tracks, i))
+		points, err := file.measure(ctx, track.start, cueTrackEnd(tracks, i), options.Points)
 		if err != nil {
 			return fmt.Errorf("CUE track %02d: %w", track.number, err)
 		}
@@ -283,7 +295,7 @@ type cueWaveformFile struct {
 	haveTotal bool
 }
 
-func openCUEWaveform(ctx context.Context, library fs.FS, sheetPath, fileName string) (*cueWaveformFile, error) {
+func openCUEWaveform(ctx context.Context, library fs.FS, sheetPath, fileName string, sampleRate int) (*cueWaveformFile, error) {
 	name := strings.ReplaceAll(cueReferenceName(fileName), "\\", "/")
 	filePath := path.Join(path.Dir(sheetPath), name)
 	if path.IsAbs(name) || strings.Contains(name, ":") || !fs.ValidPath(filePath) || !strings.EqualFold(path.Ext(name), ".flac") {
@@ -293,15 +305,15 @@ func openCUEWaveform(ctx context.Context, library fs.FS, sheetPath, fileName str
 	if err != nil {
 		return nil, err
 	}
-	decoder, err := openRegisteredDecoder(ctx, input, DecodeConfig{})
+	decoder, err := openDecoder(ctx, input, sampleRate)
 	if err != nil {
 		_ = input.Close()
 		return nil, err
 	}
 	var total int64
 	known := false
-	if decoder.backend.FrameCount != nil {
-		total, known = decoder.backend.FrameCount()
+	if counter, ok := decoder.(audio.FrameCounter); ok {
+		total, known = counter.FrameCount()
 	}
 	return &cueWaveformFile{
 		input:     input,
@@ -317,18 +329,30 @@ func (f *cueWaveformFile) close() {
 	_ = f.input.Close()
 }
 
-func (f *cueWaveformFile) measure(ctx context.Context, start, end int64) ([][2]float32, error) {
-	startFrame := cueFrame(start, f.rate)
+func (f *cueWaveformFile) measure(ctx context.Context, start, end int64, points int) ([][Channels]float32, error) {
+	startFrame, ok := cueFrame(start, f.rate)
+	if !ok {
+		return nil, fmt.Errorf("%w: track start overflows the PCM timeline", ErrCUETrack)
+	}
 	count := int64(-1)
 	if end >= 0 {
-		count = cueFrame(end, f.rate) - startFrame
+		endFrame, ok := cueFrame(end, f.rate)
+		if !ok {
+			return nil, fmt.Errorf("%w: track end overflows the PCM timeline", ErrCUETrack)
+		}
+		count = endFrame - startFrame
 	}
 	if f.haveTotal && (startFrame >= f.total || count > f.total-startFrame) {
 		return nil, io.ErrUnexpectedEOF
 	}
-	return f.cursor.measure(ctx, startFrame, count)
+	return f.cursor.measure(ctx, startFrame, count, points)
 }
 
-func cueFrame(sector, rate int64) int64 {
-	return sector/75*rate + sector%75*rate/75
+func cueFrame(sector, rate int64) (int64, bool) {
+	hi, lo := bits.Mul64(uint64(sector), uint64(rate))
+	if hi >= 75 {
+		return 0, false
+	}
+	frame, _ := bits.Div64(hi, lo, 75)
+	return int64(frame), frame <= math.MaxInt64
 }

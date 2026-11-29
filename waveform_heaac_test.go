@@ -9,9 +9,9 @@ import (
 	"os"
 	"testing"
 
-	_ "github.com/BeatGlow/audio/codec/all"
-
 	"github.com/BeatGlow/audio"
+	_ "github.com/BeatGlow/audio/codec/all"
+	"github.com/BeatGlow/audio/waveform"
 )
 
 func TestMatroskaAACProducesNativePCMAndWaveforms(t *testing.T) {
@@ -199,8 +199,8 @@ func TestMatroskaAACProducesNativePCMAndWaveforms(t *testing.T) {
 				)
 			}
 
-			peaks, err := audio.WaveForm(t.Context(), bytes.NewReader(data), int64(len(data)))
-			if err != nil || len(peaks) != audio.WaveformPoints {
+			peaks, err := waveform.WaveForm(t.Context(), bytes.NewReader(data), int64(len(data)), waveform.Options{})
+			if err != nil || len(peaks) != waveform.DefaultPoints {
 				t.Fatalf("waveform returned %d points: %v", len(peaks), err)
 			}
 			var loudest [2]float32

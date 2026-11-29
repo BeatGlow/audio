@@ -11,15 +11,15 @@ import (
 	"slices"
 	"testing"
 
-	_ "github.com/BeatGlow/audio/codec/all"
-
 	mewkiz "github.com/mewkiz/flac"
 	"github.com/mewkiz/flac/frame"
 	"github.com/mewkiz/flac/meta"
 
 	"github.com/BeatGlow/audio"
+	_ "github.com/BeatGlow/audio/codec/all"
 	"github.com/BeatGlow/audio/codec/flac"
 	core "github.com/BeatGlow/audio/internal/flac"
+	"github.com/BeatGlow/audio/waveform"
 )
 
 type flacWaveformFormat struct {
@@ -88,7 +88,7 @@ func benchmarkFLACWaveForm(b *testing.B, format flacWaveformFormat, prediction f
 	b.ReportAllocs()
 	for b.Loop() {
 		reader := bytes.NewReader(data)
-		if _, err := audio.WaveForm(b.Context(), reader, reader.Size()); err != nil {
+		if _, err := waveform.WaveForm(b.Context(), reader, reader.Size(), waveform.Options{}); err != nil {
 			b.Fatal(err)
 		}
 	}
@@ -110,11 +110,11 @@ func TestFLACWaveFormMatchesOriginalPCM(t *testing.T) {
 			data, samples := encodeFLACWaveform(t, format, 8192+97, prediction)
 			assertFLACPCM(t, format, data, samples)
 			wav := wavFromFLACSamples(format, samples)
-			want, err := audio.WaveForm(t.Context(), bytes.NewReader(wav), int64(len(wav)))
+			want, err := waveform.WaveForm(t.Context(), bytes.NewReader(wav), int64(len(wav)), waveform.Options{})
 			if err != nil {
 				t.Fatal(err)
 			}
-			got, err := audio.WaveForm(t.Context(), bytes.NewReader(data), int64(len(data)))
+			got, err := waveform.WaveForm(t.Context(), bytes.NewReader(data), int64(len(data)), waveform.Options{})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -310,7 +310,7 @@ func TestFLACWaveFormRejectsDamagedAudio(t *testing.T) {
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			peaks, err := audio.WaveForm(t.Context(), bytes.NewReader(tc.data), int64(len(tc.data)))
+			peaks, err := waveform.WaveForm(t.Context(), bytes.NewReader(tc.data), int64(len(tc.data)), waveform.Options{})
 			if peaks != nil || err == nil || (tc.want != nil && !errors.Is(err, tc.want)) {
 				t.Fatalf("waveform accepted damaged audio or returned the wrong error: %v", err)
 			}

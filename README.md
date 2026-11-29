@@ -3,12 +3,8 @@
 Go 1.27.3 or later. The module builds with `CGO_ENABLED=0`.
 
 - `audio.Reader[T]` and `audio.Writer[T]` read and write raw PCM using the selected sample type and byte order.
-- `audio.WaveForm` produces stereo peak envelopes from supported audio files,
-  including 5.1 AAC-LC in MP4. See [audio codecs](codec/README.md) for native decoder contracts.
-- `audio.WaveFormCUE` produces a stereo waveform for an individual CUE track
-  using the `INDEX 01` range in its referenced FLAC file. Use
-  `audio.WaveFormsCUE` to produce every track waveform in a sheet with
-  one forward scan per referenced FILE group.
+- `github.com/BeatGlow/audio/waveform` produces stereo peak previews from
+  decoded files, CUE tracks, and live stereo PCM.
 - `dsp` provides stereo spectrum analysis, decimation, and RMS power. The `purego` build tag selects scalar DSP and codec kernels.
 
 ## Decoding files and tracker modules
@@ -34,6 +30,23 @@ storage. Each plane must have the same nonzero length, and the plane count must
 match the decoded layout. `audio.WithBlockConversion()` permits a different
 sample encoding. `audio.WithResampling()` permits a different sample rate
 requested with `audio.WithSampleRate(rate)`.
+
+## Waveform previews
+
+Use `waveform.WaveForm(ctx, reader, size, waveform.Options{})` for a file.
+Use `waveform.WaveFormCUE` for one track or `waveform.WaveFormsCUE` for
+every audio track in a sheet. Both use the `INDEX 01` ranges of the referenced
+FLAC files. The decoder uses the formats the application registers.
+
+The default file or CUE waveform has 2,048 stereo peaks at the decoded sample
+rate. Set `Options.Points` to change the peak count and `Options.SampleRate` to
+resample before measuring. Mono appears on both sides. Surround channels are
+mixed into stereo by speaker position, with LFE omitted.
+
+Feed `audio.StreamBatch` values to `waveform.StreamWaveForm` for live previews.
+The zero value expects 48 kHz stereo PCM and retains 320 peaks at 40 peaks per
+second. Use `waveform.NewStreamWaveForm` to set the incoming PCM rate, peak rate,
+or retained peak count.
 
 ## Sources, sinks, and mixing
 

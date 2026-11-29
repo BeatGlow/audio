@@ -8,9 +8,9 @@ import (
 	"os"
 	"testing"
 
-	_ "github.com/BeatGlow/audio/codec/all"
-
 	"github.com/BeatGlow/audio"
+	_ "github.com/BeatGlow/audio/codec/all"
+	"github.com/BeatGlow/audio/waveform"
 )
 
 func TestMatroskaCorelessDTSHDProducesNativePCMAndWaveform(t *testing.T) {
@@ -62,8 +62,8 @@ func TestMatroskaCorelessDTSHDProducesNativePCMAndWaveform(t *testing.T) {
 			hash,
 		)
 	}
-	wave, err := audio.WaveForm(t.Context(), bytes.NewReader(data), int64(len(data)))
-	if err != nil || len(wave) != audio.WaveformPoints {
+	wave, err := waveform.WaveForm(t.Context(), bytes.NewReader(data), int64(len(data)), waveform.Options{})
+	if err != nil || len(wave) != waveform.DefaultPoints {
 		t.Fatalf("waveform returned %d points: %v", len(wave), err)
 	}
 	if silent := dolbyPeaks(wave[:600]); silent != [2]float32{} {
@@ -92,8 +92,8 @@ func TestMatroskaDTSCoreSurroundProducesCompleteWaveform(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			points, err := audio.WaveForm(t.Context(), bytes.NewReader(data), int64(len(data)))
-			if err != nil || len(points) != audio.WaveformPoints {
+			points, err := waveform.WaveForm(t.Context(), bytes.NewReader(data), int64(len(data)), waveform.Options{})
+			if err != nil || len(points) != waveform.DefaultPoints {
 				t.Fatalf("waveform returned %d points: %v", len(points), err)
 			}
 			for section, region := range [][][2]float32{points[:len(points)/2], points[len(points)/2:]} {
@@ -111,8 +111,8 @@ func TestMatroskaDTSHDCombinesCoreAndResidualForWaveform(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	points, err := audio.WaveForm(t.Context(), bytes.NewReader(data), int64(len(data)))
-	if err != nil || len(points) != audio.WaveformPoints {
+	points, err := waveform.WaveForm(t.Context(), bytes.NewReader(data), int64(len(data)), waveform.Options{})
+	if err != nil || len(points) != waveform.DefaultPoints {
 		t.Fatalf("waveform returned %d points: %v", len(points), err)
 	}
 	if peak := dolbyPeaks(points[len(points)/2:]); peak[0] < 0.5 || peak[1] < 0.5 {

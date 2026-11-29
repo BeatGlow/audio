@@ -12,6 +12,7 @@ import (
 
 	"github.com/BeatGlow/audio"
 	_ "github.com/BeatGlow/audio/codec/aac"
+	"github.com/BeatGlow/audio/waveform"
 )
 
 // This clip plays one speaker at a time for 160 ms, in WAVE order.
@@ -93,12 +94,12 @@ func TestAACLC51MP4KeepsEachSpeakerInItsOwnPlane(t *testing.T) {
 
 func TestWaveFormRoutesAACLC51MP4SpeakerPeaksToStereo(t *testing.T) {
 	data := readAACSurroundFixture(t)
-	points, err := audio.WaveForm(t.Context(), bytes.NewReader(data), int64(len(data)))
+	points, err := waveform.WaveForm(t.Context(), bytes.NewReader(data), int64(len(data)), waveform.Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(points) != audio.WaveformPoints {
-		t.Fatalf("waveform has %d points, want %d", len(points), audio.WaveformPoints)
+	if len(points) != waveform.DefaultPoints {
+		t.Fatalf("waveform has %d points, want %d", len(points), waveform.DefaultPoints)
 	}
 	for i, tc := range []struct {
 		speaker string
@@ -159,7 +160,7 @@ func readAACSurroundFixture(t *testing.T) []byte {
 
 func TestWaveFormAACLC51MP4KeepsPCMWithLargeMovieMetadata(t *testing.T) {
 	data := readAACSurroundFixture(t)
-	want, err := audio.WaveForm(t.Context(), bytes.NewReader(data), int64(len(data)))
+	want, err := waveform.WaveForm(t.Context(), bytes.NewReader(data), int64(len(data)), waveform.Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -182,7 +183,7 @@ func TestWaveFormAACLC51MP4KeepsPCMWithLargeMovieMetadata(t *testing.T) {
 	binary.BigEndian.PutUint32(free, extra)
 	copy(free[4:], "free")
 
-	got, err := audio.WaveForm(t.Context(), bytes.NewReader(large), int64(len(large)))
+	got, err := waveform.WaveForm(t.Context(), bytes.NewReader(large), int64(len(large)), waveform.Options{})
 	if err != nil {
 		t.Fatal(err)
 	}

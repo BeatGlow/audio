@@ -9,13 +9,13 @@ import (
 	"math"
 	"testing"
 
-	_ "github.com/BeatGlow/audio/codec/all"
-
 	"github.com/mewkiz/flac"
 	"github.com/mewkiz/flac/frame"
 	"github.com/mewkiz/flac/meta"
 
 	"github.com/BeatGlow/audio"
+	_ "github.com/BeatGlow/audio/codec/all"
+	"github.com/BeatGlow/audio/waveform"
 )
 
 func TestWaveFormPreservesLoudAndQuietSectionsAcrossTheTrack(t *testing.T) {
@@ -37,7 +37,7 @@ func TestWaveFormPreservesLoudAndQuietSectionsAcrossTheTrack(t *testing.T) {
 			if _, err := reader.Seek(1, io.SeekStart); err != nil {
 				t.Fatal(err)
 			}
-			wave, err := audio.WaveForm(t.Context(), reader, reader.Size())
+			wave, err := waveform.WaveForm(t.Context(), reader, reader.Size(), waveform.Options{})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -52,7 +52,7 @@ func TestWaveFormPreservesLoudAndQuietSectionsAcrossTheTrack(t *testing.T) {
 		})
 	}
 	truncated := bytes.NewReader(waveformWAV()[:47])
-	if _, err := audio.WaveForm(t.Context(), truncated, truncated.Size()); !errors.Is(err, io.ErrUnexpectedEOF) {
+	if _, err := waveform.WaveForm(t.Context(), truncated, truncated.Size(), waveform.Options{}); !errors.Is(err, io.ErrUnexpectedEOF) {
 		t.Fatalf("truncated recording error = %v, want unexpected EOF", err)
 	}
 }
@@ -64,7 +64,7 @@ func TestWaveFormReportsCancellationDuringMetadataRead(t *testing.T) {
 		Reader: bytes.NewReader(waveformWAV()),
 		cancel: cancel,
 	}
-	if _, err := audio.WaveForm(ctx, reader, reader.Size()); !errors.Is(err, context.Canceled) {
+	if _, err := waveform.WaveForm(ctx, reader, reader.Size(), waveform.Options{}); !errors.Is(err, context.Canceled) {
 		t.Fatalf("waveform cancellation error = %v, want context.Canceled", err)
 	}
 }
@@ -109,7 +109,7 @@ func TestWaveFormFoldsSurroundIntoSeparateLeftAndRightPeaks(t *testing.T) {
 		}
 		le.PutUint16(data[68+frame*channels*2+channel*2:], 16384)
 	}
-	wave, err := audio.WaveForm(t.Context(), bytes.NewReader(data), int64(len(data)))
+	wave, err := waveform.WaveForm(t.Context(), bytes.NewReader(data), int64(len(data)), waveform.Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -155,8 +155,8 @@ func TestWaveFormKeepsWAVEChannelMasksAndUnclippedFloatMix(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			data := extensibleStereoWAVE(tc.frame, tc.tag, tc.mask)
-			points, err := audio.WaveForm(t.Context(), bytes.NewReader(data), int64(len(data)))
-			if err != nil || len(points) != audio.WaveformPoints {
+			points, err := waveform.WaveForm(t.Context(), bytes.NewReader(data), int64(len(data)), waveform.Options{})
+			if err != nil || len(points) != waveform.DefaultPoints {
 				t.Fatalf("waveform has %d points and error %v", len(points), err)
 			}
 			for _, point := range points {
@@ -274,33 +274,25 @@ func waveformFLAC(t *testing.T) []byte {
 	return buffer.Bytes()
 }
 
-func TestStreamWaveFormDropsOldPeaksAndClearsWhenCaptureRestarts(t *testing.T) {
-	var wave audio.StreamWaveForm
-	frames := make([]audio.StereoSample, audio.WaveformPCMFrames)
-	for i := range audio.WaveformWindowPoints + 2 {
-		frames[0].Right = -0.25
-		if i == 1 || i == audio.WaveformWindowPoints+1 {
-			frames[0].Right = -0.75
-		}
-		wave.AddBatch(audio.StreamBatch{
-			Frames:     frames,
-			Epoch:      1,
-			FirstFrame: uint64(i * len(frames)),
-		})
+func TestWaveFormOptionsChangePointCountAndResampleBeforeMeasuring(t *testing.T) {
+	data := waveformWAV()
+	// Alternate polarity at the input Nyquist frequency.
+	for i := 44; i < len(data); i += 4 {
+		binary.LittleEndian.PutUint16(data[i:], 24576)
+		binary.LittleEndian.PutUint16(data[i+2:], 40960)
 	}
-	var points [audio.WaveformWindowPoints + 1][2]float32
-	n := wave.ReadLatest(points[:])
-	quiet := [2]float32{0, 0.25}
-	if n != audio.WaveformWindowPoints || points[0] != quiet || points[n-2] != quiet ||
-		points[n-1] != [2]float32{0, 0.75} {
-		t.Fatalf("recent waveform has the wrong channel peaks or length %d", n)
+	reader := bytes.NewReader(data)
+	options := waveform.Options{Points: 8}
+	native, err := waveform.WaveForm(t.Context(), reader, reader.Size(), options)
+	if err != nil || len(native) != 8 || native[4] != [2]float32{0.75, 0.75} {
+		t.Fatalf("native peaks = %v, error %v", native, err)
 	}
-	frames[0].Right = -0.5
-	wave.AddBatch(audio.StreamBatch{
-		Frames: frames,
-		Epoch:  2,
-	})
-	if n := wave.ReadLatest(points[:]); n != 1 || points[0] != [2]float32{0, 0.5} {
-		t.Fatalf("first peak after restart = %v in %d points, want a single right-hand peak", points[0], n)
+	options.SampleRate = 8000
+	resampled, err := waveform.WaveForm(t.Context(), reader, reader.Size(), options)
+	if err != nil || len(resampled) != 8 {
+		t.Fatalf("resampled peaks = %v, error %v", resampled, err)
+	}
+	if middle := resampled[4]; middle[0] > 0.025 || middle[1] > 0.025 {
+		t.Fatalf("downsampled peak in the middle of the file = %v, want Nyquist tone attenuated", middle)
 	}
 }

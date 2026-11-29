@@ -12,12 +12,12 @@ import (
 	"slices"
 	"testing"
 
-	_ "github.com/BeatGlow/audio/codec/all"
-
 	"github.com/icza/bitio"
 
 	"github.com/BeatGlow/audio"
 	"github.com/BeatGlow/audio/codec/alac"
+	_ "github.com/BeatGlow/audio/codec/all"
+	"github.com/BeatGlow/audio/waveform"
 )
 
 func TestALACDecoderAndWaveformPreserveTheRecordedChannels(t *testing.T) {
@@ -78,12 +78,12 @@ func TestALACDecoderAndWaveformPreserveTheRecordedChannels(t *testing.T) {
 			if err != nil || first != len(pcm[0]) {
 				t.Fatalf("decoded %d of %d frames: %v", first, len(pcm[0]), err)
 			}
-			got, err := audio.WaveForm(t.Context(), bytes.NewReader(data), int64(len(data)))
+			got, err := waveform.WaveForm(t.Context(), bytes.NewReader(data), int64(len(data)), waveform.Options{})
 			if err != nil {
 				t.Fatal(err)
 			}
 			wav := alacTestWAV(pcm, tc.depth)
-			want, err := audio.WaveForm(t.Context(), bytes.NewReader(wav), int64(len(wav)))
+			want, err := waveform.WaveForm(t.Context(), bytes.NewReader(wav), int64(len(wav)), waveform.Options{})
 			if err != nil || !slices.Equal(got, want) {
 				t.Fatalf("ALAC waveform differs from the original PCM's waveform: %v", err)
 			}
@@ -140,11 +140,11 @@ func TestWaveFormDecodesALACBeyondTheSourceFormatBoxBudget(t *testing.T) {
 	if got := audio.ReadSourceFormat(reader); got != (audio.SourceFormat{}) {
 		t.Fatalf("source format read beyond its box budget: %+v", got)
 	}
-	want, err := audio.WaveForm(t.Context(), bytes.NewReader(data), int64(len(data)))
+	want, err := waveform.WaveForm(t.Context(), bytes.NewReader(data), int64(len(data)), waveform.Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	got, err := audio.WaveForm(t.Context(), reader, reader.Size())
+	got, err := waveform.WaveForm(t.Context(), reader, reader.Size(), waveform.Options{})
 	if err != nil || !slices.Equal(got, want) {
 		t.Fatalf("metadata padding changed the ALAC waveform: %v", err)
 	}
@@ -182,8 +182,8 @@ func TestALACWaveformKeepsCenterSpeakersInBothSides(t *testing.T) {
 			}
 			cookie, packets := alacTestPackets(t, pcm, depth, false)
 			data := alacTestMP4(cookie, packets, false)
-			points, err := audio.WaveForm(t.Context(), bytes.NewReader(data), int64(len(data)))
-			if err != nil || len(points) != audio.WaveformPoints {
+			points, err := waveform.WaveForm(t.Context(), bytes.NewReader(data), int64(len(data)), waveform.Options{})
+			if err != nil || len(points) != waveform.DefaultPoints {
 				t.Fatalf("got %d waveform points and error %v", len(points), err)
 			}
 			const centerPeak = float32(0.5 / math.Sqrt2)
@@ -220,7 +220,7 @@ func TestALACStopsDeliveringPCMWhenCanceledOrTruncated(t *testing.T) {
 		damaged := slices.Clone(packets)
 		damaged[1] = damaged[1][:len(damaged[1])/2]
 		data := alacTestMP4(cookie, damaged, false)
-		points, err := audio.WaveForm(t.Context(), bytes.NewReader(data), int64(len(data)))
+		points, err := waveform.WaveForm(t.Context(), bytes.NewReader(data), int64(len(data)), waveform.Options{})
 		if points != nil || !errors.Is(err, alac.ErrDecode) {
 			t.Fatalf("got %d waveform points and error %v for truncated packet", len(points), err)
 		}
@@ -301,7 +301,7 @@ func BenchmarkALACWaveForm(b *testing.B) {
 			b.ReportAllocs()
 			for b.Loop() {
 				reader := bytes.NewReader(data)
-				if _, err := audio.WaveForm(b.Context(), reader, reader.Size()); err != nil {
+				if _, err := waveform.WaveForm(b.Context(), reader, reader.Size(), waveform.Options{}); err != nil {
 					b.Fatal(err)
 				}
 			}

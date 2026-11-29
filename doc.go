@@ -1,5 +1,5 @@
-// Package audio reads and writes PCM, mixes sources for playback, and generates
-// waveform previews from audio files.
+// Package audio decodes audio into PCM, reads and writes PCM, and mixes
+// sources for playback.
 //
 // Use [NewReader] or [NewWriter] when the input or output is raw PCM and you
 // already know its sample type and byte order. These exchange samples. To
@@ -11,8 +11,8 @@
 // [github.com/BeatGlow/audio/tracker/all] register all built-in formats.
 // Each returned block borrows the decoder's channel planes. Read or copy them
 // before advancing, seeking, or closing the decoder. SourceFromDecoder
-// bridges the decoder to a typed Source. For a stereo peak preview, use
-// [WaveForm] on a seekable file or [WaveFormCUE] for a track in a CUE sheet.
+// bridges the decoder to a typed Source. The [github.com/BeatGlow/audio/waveform]
+// package builds stereo peak previews from files, CUE tracks, and live PCM.
 //
 // # Playing through a negotiated sink
 //
@@ -33,7 +33,6 @@
 //
 // # Analyzing live PCM
 //
-// Feed stereo batches to [StreamWaveForm] for peak points. Use [History] for
-// typed planar sample windows in any fixed PCM layout. The runnable [StreamBatch]
-// example shows how to keep the capture frame count across drops and reset it on restart.
+// Use [History] for typed planar sample windows in any fixed PCM layout.
+// The [StreamBatch] example shows how to track dropped frames and restart capture.
 package audio
