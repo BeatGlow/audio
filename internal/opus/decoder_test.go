@@ -6,6 +6,7 @@ import (
 	"errors"
 	"math"
 	"os"
+	"slices"
 	"testing"
 
 	"github.com/BeatGlow/audio"
@@ -128,12 +129,86 @@ func TestDecoderAppliesOpusHeadGainAndSingleStreamChannelMapping(t *testing.T) {
 			}
 		}
 	}
-	mappedHead[19] = 2
-	if _, err := opus.NewDecoder(mappedHead); !errors.Is(err, opus.ErrUnsupported) {
-		t.Fatalf("two elementary streams returned %v, want unsupported format", err)
+	mappedHead[20] = 2
+	if _, err := opus.NewDecoder(mappedHead); !errors.Is(err, opus.ErrMalformed) {
+		t.Fatalf("more coupled streams than total streams returned %v, want malformed data", err)
 	}
 	if block, err := mapped.Decode(nil); block.Frames() != 0 || !errors.Is(err, opus.ErrMalformed) {
 		t.Fatalf("empty packet returned %d frames and %v, want malformed data", block.Frames(), err)
+	}
+}
+
+func TestDecoderMapsMultipleStreamsAndKeepsPacketBoundaries(t *testing.T) {
+	head, stereoPackets := fixture(t, "celt")
+	monoHead, _ := fixture(t, "silk")
+	mappedHead := append(bytes.Clone(head), 2, 1, 2, 1, 255, 2)
+	mappedHead[9], mappedHead[18] = 4, 255
+	a, b := stereoPackets[0][1:], stereoPackets[1][1:]
+	if len(a) != len(b) || len(a) >= 252 || stereoPackets[0][0]&3 != 0 || stereoPackets[1][0]&3 != 0 {
+		t.Fatal("fixture requires two equal-length frames with one-byte sizes")
+	}
+	toc := stereoPackets[0][0]
+	body := append(bytes.Clone(a), b...)
+	padded := append(bytes.Clone(body), make([]byte, 260)...)
+	for _, tc := range []struct {
+		name    string
+		header  []byte
+		lastLen byte
+		pcm     []byte
+	}{
+		{name: "equal two-frame sizes", header: []byte{toc | 1}, lastLen: byte(len(a)), pcm: body},
+		{name: "explicit two-frame sizes", header: []byte{toc | 2, byte(len(a))}, lastLen: byte(len(b)), pcm: body},
+		{name: "VBR with trailing padding", header: []byte{toc | 3, 0xc2, 255, 6, byte(len(a))}, lastLen: byte(len(b)), pcm: padded},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			mapped, err := opus.NewDecoder(mappedHead)
+			if err != nil {
+				t.Fatal(err)
+			}
+			wantLayout := audio.Layout{"channel-1", "channel-2", "channel-3", "channel-4"}
+			if got := mapped.PCMFormat().Layout; !slices.Equal(got, wantLayout) {
+				t.Fatalf("discrete layout = %v, want %v", got, wantLayout)
+			}
+			stereo, err := opus.NewDecoder(head)
+			if err != nil {
+				t.Fatal(err)
+			}
+			mono, err := opus.NewDecoder(monoHead)
+			if err != nil {
+				t.Fatal(err)
+			}
+			// An uncoupled decoder outputs mono even when the TOC is stereo.
+			monoPacket := append([]byte{toc | 1}, body...)
+			payload := append(bytes.Clone(tc.header), tc.lastLen)
+			payload = append(payload, tc.pcm...)
+			block, err := mapped.Decode(append(bytes.Clone(payload), monoPacket...))
+			if err != nil || block.Frames() != 1920 || len(block) != 4 {
+				t.Fatalf("decoded %d frames and %d channels, error %v", block.Frames(), len(block), err)
+			}
+			stereoWant, err := stereo.Decode(append(bytes.Clone(tc.header), tc.pcm...))
+			if err != nil {
+				t.Fatal(err)
+			}
+			monoWant, err := mono.Decode(monoPacket)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !slices.Equal(block[0], monoWant[0]) || !slices.Equal(block[1], stereoWant[1]) ||
+				!slices.Equal(block[3], monoWant[0]) {
+				t.Fatal("coupled or duplicated mono channel differs from elementary decode")
+			}
+			for _, sample := range block[2] {
+				if sample != 0 {
+					t.Fatal("silent channel contains decoded audio")
+				}
+			}
+			if out, err := mapped.Decode(append(bytes.Clone(payload), stereoPackets[0]...)); out.Frames() != 0 || !errors.Is(err, opus.ErrMalformed) {
+				t.Fatalf("unequal stream durations returned %d frames and %v", out.Frames(), err)
+			}
+			if out, err := mapped.Decode(append(bytes.Clone(payload), monoPacket...)); out.Frames() != 0 || !errors.Is(err, opus.ErrMalformed) {
+				t.Fatalf("terminal decoder returned %d frames and %v", out.Frames(), err)
+			}
+		})
 	}
 }
 

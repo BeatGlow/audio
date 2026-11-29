@@ -15,8 +15,6 @@ import (
 )
 
 const (
-	maxOpusFrameSize                = 1275
-	maxOpusPacketDurationNanosecond = 120000000
 	maxSilkFrameSampleCount         = 320
 	maxCeltFrameSampleCount         = 960
 	celtSampleRate                  = 48000
@@ -306,230 +304,9 @@ func celtRedundantFrameSampleCount(outputSampleRate int) int {
 	return outputSampleRate / 200
 }
 
-func parseFrameLength(in []byte) (frameLength int, bytesRead int, err error) {
-	if len(in) < 1 {
-		return 0, 0, fmt.Errorf("%w: missing frame length", errMalformedPacket)
-	}
-
-	if in[0] < 252 {
-		return int(in[0]), 1, nil
-	}
-
-	if len(in) < 2 {
-		return 0, 0, fmt.Errorf("%w: truncated two-byte frame length", errMalformedPacket)
-	}
-
-	return int(in[0]) + 4*int(in[1]), 2, nil
-}
-
-func parsePacketFramesCode0(in []byte) ([][]byte, error) {
-	// [R2] Code 0 uses an implicit frame length for the whole payload, so it
-	// must not exceed the 1275-byte maximum.
-	if len(in[1:]) > maxOpusFrameSize {
-		return nil, fmt.Errorf("%w: frame size %d exceeds %d", errMalformedPacket, len(in[1:]), maxOpusFrameSize)
-	}
-
-	return [][]byte{in[1:]}, nil
-}
-
-func parsePacketFramesCode1(in []byte) ([][]byte, error) {
-	payload := in[1:]
-	// [R3] Code 1 packets have an odd total length so (N-1)/2 is integral.
-	if len(payload)%2 != 0 {
-		return nil, fmt.Errorf("%w: code 1 packet payload must be even-sized", errMalformedPacket)
-	}
-
-	// [R2] Code 1 uses an implicit length for both equal-sized frames.
-	frameSize := len(payload) / 2
-	if frameSize > maxOpusFrameSize {
-		return nil, fmt.Errorf("%w: frame size %d exceeds %d", errMalformedPacket, frameSize, maxOpusFrameSize)
-	}
-
-	return [][]byte{payload[:frameSize], payload[frameSize:]}, nil
-}
-
-func parsePacketFramesCode2(in []byte) ([][]byte, error) {
-	// [R4] Code 2 must have enough bytes after the TOC to decode a valid
-	// first-frame length.
-	frameSize, bytesRead, err := parseFrameLength(in[1:])
-	if err != nil {
-		return nil, err
-	}
-
-	firstFrameStart := 1 + bytesRead
-	firstFrameEnd := firstFrameStart + frameSize
-	// [R4] The signaled first-frame length must fit in the remaining bytes.
-	if firstFrameEnd > len(in) {
-		return nil, fmt.Errorf("%w: first frame overruns packet", errMalformedPacket)
-	}
-
-	// [R2] The second Code 2 frame has an implicit length from the remainder.
-	secondFrameSize := len(in) - firstFrameEnd
-	if secondFrameSize > maxOpusFrameSize {
-		return nil, fmt.Errorf("%w: frame size %d exceeds %d", errMalformedPacket, secondFrameSize, maxOpusFrameSize)
-	}
-
-	return [][]byte{in[firstFrameStart:firstFrameEnd], in[firstFrameEnd:]}, nil
-}
-
-func parsePacketPadding(in []byte, offset int) (newOffset int, payloadEnd int, err error) {
-	remaining := len(in) - offset
-	for {
-		// [R6][R7] Padding length bytes are part of the Code 3 header and
-		// must be present before any frame data.
-		if remaining <= 0 {
-			return 0, 0, fmt.Errorf("%w: truncated padding length", errMalformedPacket)
-		}
-
-		paddingByte := int(in[offset])
-		offset++
-		remaining--
-		paddingLength := paddingByte
-		if paddingByte == 255 {
-			paddingLength = 254
-		}
-		// RFC 8251 Section 4 hardens the reference parser by decrementing the
-		// remaining packet length as each padding byte is consumed, rather than
-		// accumulating a potentially overflowing padding total.
-		if paddingLength > remaining {
-			return 0, 0, fmt.Errorf("%w: padding overruns packet", errMalformedPacket)
-		}
-		remaining -= paddingLength
-		if paddingByte == 255 {
-			continue
-		}
-
-		break
-	}
-
-	return offset, offset + remaining, nil
-}
-
-func parsePacketFramesCode3(in []byte, tocHeader tableOfContentsHeader) ([][]byte, error) {
-	// [R6][R7] Code 3 packets need at least TOC + frame count bytes.
-	if len(in) < 2 {
-		return nil, fmt.Errorf("%w: code 3 packet missing frame count byte", errMalformedPacket)
-	}
-
-	isVBR, hasPadding, frameCount := parseFrameCountByte(in[1])
-	// [R5] Code 3 packets must contain at least one frame.
-	if frameCount == 0 {
-		return nil, fmt.Errorf("%w: code 3 frame count must not be zero", errMalformedPacket)
-	}
-
-	// [R5] Total audio duration in a packet is capped at 120 ms.
-	if int(frameCount)*tocHeader.configuration().frameDuration().nanoseconds() > maxOpusPacketDurationNanosecond {
-		return nil, fmt.Errorf("%w: packet duration exceeds 120 ms", errMalformedPacket)
-	}
-
-	offset := 2
-	payloadEnd := len(in)
-	var err error
-	if hasPadding {
-		offset, payloadEnd, err = parsePacketPadding(in, offset)
-		if err != nil {
-			return nil, err
-		}
-	}
-
-	// [R6] In CBR Code 3, the padding-length bytes plus trailing padding
-	// must fit within the packet, leaving at least TOC + frame count.
-	// [R7] In VBR Code 3, the same bound applies before frame data.
-	if payloadEnd < offset {
-		return nil, fmt.Errorf("%w: padding overruns packet", errMalformedPacket)
-	}
-
-	if !isVBR {
-		return parsePacketFramesCode3CBR(in, offset, payloadEnd, frameCount)
-	}
-
-	return parsePacketFramesCode3VBR(in, offset, payloadEnd, frameCount)
-}
-
-func parsePacketFramesCode3CBR(in []byte, offset, payloadEnd int, frameCount byte) ([][]byte, error) {
-	payloadSize := payloadEnd - offset
-	// [R6] CBR payload size must be an integer multiple of M frames.
-	if payloadSize%int(frameCount) != 0 {
-		return nil, fmt.Errorf("%w: CBR payload not divisible by frame count", errMalformedPacket)
-	}
-
-	// [R2] CBR Code 3 uses an implicit equal frame length.
-	frameSize := payloadSize / int(frameCount)
-	if frameSize > maxOpusFrameSize {
-		return nil, fmt.Errorf("%w: frame size %d exceeds %d", errMalformedPacket, frameSize, maxOpusFrameSize)
-	}
-
-	frames := make([][]byte, 0, frameCount)
-	for range int(frameCount) {
-		frames = append(frames, in[offset:offset+frameSize])
-		offset += frameSize
-	}
-
-	return frames, nil
-}
-
-func parsePacketFramesCode3VBR(in []byte, offset, payloadEnd int, frameCount byte) ([][]byte, error) {
-	frameSizes := make([]int, 0, frameCount)
-	for range int(frameCount) - 1 {
-		// [R7] VBR Code 3 must have enough header bytes to decode each of the
-		// first M-1 frame lengths.
-		frameSize, bytesRead, err := parseFrameLength(in[offset:payloadEnd])
-		if err != nil {
-			return nil, err
-		}
-
-		offset += bytesRead
-		frameSizes = append(frameSizes, frameSize)
-	}
-
-	frames := make([][]byte, 0, frameCount)
-	for _, frameSize := range frameSizes {
-		// [R7] The first M-1 VBR frames must fit before the final implicit
-		// frame and any trailing padding.
-		if offset+frameSize > payloadEnd {
-			return nil, fmt.Errorf("%w: VBR frame overruns packet", errMalformedPacket)
-		}
-
-		frames = append(frames, in[offset:offset+frameSize])
-		offset += frameSize
-	}
-
-	// [R2] The final VBR Code 3 frame has an implicit length from the
-	// remaining payload.
-	lastFrameSize := payloadEnd - offset
-	if lastFrameSize < 0 {
-		return nil, fmt.Errorf("%w: VBR payload underrun", errMalformedPacket)
-	}
-	if lastFrameSize > maxOpusFrameSize {
-		return nil, fmt.Errorf("%w: frame size %d exceeds %d", errMalformedPacket, lastFrameSize, maxOpusFrameSize)
-	}
-	frames = append(frames, in[offset:payloadEnd])
-
-	return frames, nil
-}
-
-func parsePacketFrames(in []byte, tocHeader tableOfContentsHeader) ([][]byte, error) {
-	// [R1] A well-formed Opus packet contains at least one byte for the TOC.
-	if len(in) < 1 {
-		return nil, fmt.Errorf("%w: %w", errMalformedPacket, errTooShortForTableOfContentsHeader)
-	}
-
-	switch tocHeader.frameCode() {
-	case frameCodeOneFrame:
-		return parsePacketFramesCode0(in)
-	case frameCodeTwoEqualFrames:
-		return parsePacketFramesCode1(in)
-	case frameCodeTwoDifferentFrames:
-		return parsePacketFramesCode2(in)
-	case frameCodeArbitraryFrames:
-		return parsePacketFramesCode3(in, tocHeader)
-	default:
-		return nil, fmt.Errorf("%w: %d", errUnsupportedFrameCode, tocHeader.frameCode())
-	}
-}
-
-func (d *Decoder) decode(
-	in []byte,
+func (d *Decoder) decodeFrames(
+	tocHeader tableOfContentsHeader,
+	encodedFrames [][]byte,
 	out []float32,
 ) (
 	bandwidth Bandwidth,
@@ -539,36 +316,7 @@ func (d *Decoder) decode(
 	decodedChannelCount int,
 	err error,
 ) {
-	if len(in) < 1 {
-		return 0, 0, false, 0, 0, errTooShortForTableOfContentsHeader
-	}
-
-	tocHeader := tableOfContentsHeader(in[0])
 	cfg := tocHeader.configuration()
-
-	var encodedFrames [][]byte
-	if tocHeader.frameCode() == frameCodeOneFrame {
-		// [R2] Code 0 uses an implicit frame length for the whole payload, so it
-		// must not exceed the 1275-byte maximum.
-		if len(in[1:]) > maxOpusFrameSize {
-			return 0, 0, false, 0, 0, fmt.Errorf(
-				"%w: frame size %d exceeds %d",
-				errMalformedPacket,
-				len(in[1:]),
-				maxOpusFrameSize,
-			)
-		}
-		var singleFrame [1][]byte
-		singleFrame[0] = in[1:]
-		encodedFrames = singleFrame[:]
-	} else {
-		var err error
-		encodedFrames, err = parsePacketFrames(in, tocHeader)
-		if err != nil {
-			return 0, 0, false, 0, 0, err
-		}
-	}
-
 	switch cfg.mode() {
 	case configurationModeSilkOnly:
 		d.resetModeState(configurationModeSilkOnly)
@@ -1145,35 +893,41 @@ func silkOutputChannelCount(isStereo bool, requestedChannelCount int) int {
 	return 1
 }
 
-//nolint:cyclop
 func (d *Decoder) decodeToFloat32(
 	in []byte,
 	out []float32,
 ) (samplesPerChannel int, bandwidth Bandwidth, isStereo bool, err error) {
+	samplesPerChannel, _, bandwidth, isStereo, err = d.decodePacketToFloat32(in, out, false)
+	return
+}
+
+func (d *Decoder) decodePacketToFloat32(
+	in []byte,
+	out []float32,
+	selfDelimited bool,
+) (samplesPerChannel, consumed int, bandwidth Bandwidth, isStereo bool, err error) {
 	if d.sampleRate == 0 {
-		return 0, 0, false, errInvalidSampleRate
+		return 0, 0, 0, false, errInvalidSampleRate
 	}
 	if d.channels == 0 {
-		return 0, 0, false, errInvalidChannelCount
+		return 0, 0, 0, false, errInvalidChannelCount
 	}
 
-	bandwidth, decodedSampleRate, isStereo, sampleCount, decodedChannelCount, err := d.decode(in, d.silkBuffer)
+	var frames [maxOpusPacketFrames][]byte
+	frameCount, consumed, err := parsePacketFrames(in, selfDelimited, &frames)
 	if err != nil {
-		return 0, 0, false, err
+		return 0, 0, 0, false, err
 	}
-
-	samplesPerChannel, err = d.finishDecodeToFloat32(
-		out,
-		bandwidth,
-		decodedSampleRate,
-		sampleCount,
-		decodedChannelCount,
-	)
+	toc := tableOfContentsHeader(in[0])
+	bandwidth, decodedSampleRate, isStereo, sampleCount, decodedChannelCount, err := d.decodeFrames(toc, frames[:frameCount], d.silkBuffer)
 	if err != nil {
-		return 0, 0, false, err
+		return 0, 0, 0, false, err
 	}
-
-	return samplesPerChannel, bandwidth, isStereo, nil
+	samplesPerChannel, err = d.finishDecodeToFloat32(out, bandwidth, decodedSampleRate, sampleCount, decodedChannelCount)
+	if err != nil {
+		return 0, 0, 0, false, err
+	}
+	return samplesPerChannel, consumed, bandwidth, isStereo, nil
 }
 
 func (d *Decoder) finishDecodeToFloat32(
@@ -1417,4 +1171,11 @@ func (d *Decoder) DecodeToFloat32(in []byte, out []float32) (int, error) {
 	}
 
 	return sampleCount, nil
+}
+
+// DecodeSelfDelimitedToFloat32 decodes the first self-delimited Opus packet in
+// in and returns its sample count per channel and the number of bytes consumed.
+func (d *Decoder) DecodeSelfDelimitedToFloat32(in []byte, out []float32) (int, int, error) {
+	samples, consumed, _, _, err := d.decodePacketToFloat32(in, out, true)
+	return samples, consumed, err
 }
