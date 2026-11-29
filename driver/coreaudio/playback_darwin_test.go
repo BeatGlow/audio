@@ -3,6 +3,7 @@
 package coreaudio_test
 
 import (
+	"context"
 	"errors"
 	"os"
 	"testing"
@@ -39,7 +40,8 @@ func TestOpenPlaybackRejectsIncompatiblePCM(t *testing.T) {
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			p, err := coreaudio.OpenPlayback(t.Context(), audio.Format{
+			var ctx context.Context
+			p, err := coreaudio.OpenPlayback(ctx, audio.Format{
 				RateHz:   48000,
 				Layout:   test.layout,
 				Encoding: test.encoding,

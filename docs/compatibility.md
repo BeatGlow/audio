@@ -24,7 +24,8 @@ and can feed a mixer or PCM adapter directly.
 - Use `audio.FrameSeeker` when the source supports seeking. Seek positions
   use the output sample rate after resampling. Use `audio.FrameAt` and
   `audio.TimeAtFrame` at the boundary with time-based controls.
-- Serialize calls to a decoder. Use the same context for the decoder,
+- Public operations treat a nil context as `context.Background()`. Serialize
+  calls to a decoder. Use the same context for the decoder,
   playback and the underlying transport if an in-flight read must stop. A
   plain blocking reader must return before the decoder can act on cancellation.
   `Mixer.Run` leaves endpoint drain and close to the caller.

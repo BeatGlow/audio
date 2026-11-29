@@ -87,8 +87,11 @@ func (m *Mixer[T]) PCMFormat() Format { return m.format.Clone() }
 //
 // Run calls context-aware methods when endpoints implement them. The caller
 // must arrange to unblock plain endpoints. The caller also owns endpoint
-// draining and closing.
+// draining and closing. A nil ctx uses context.Background.
 func (m *Mixer[T]) Run(ctx context.Context) error {
+	if ctx == nil {
+		ctx = context.Background()
+	}
 	if !m.started.CompareAndSwap(false, true) {
 		return errors.New("mixer has already run")
 	}

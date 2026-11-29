@@ -27,7 +27,11 @@ type Playback interface {
 // or ALSA on Linux AMD64 and ARM64. Request one channel for mono or two for
 // stereo. Use the returned PCMFormat to build sources at the negotiated
 // sample rate and channel order. The context governs the lifetime of playback.
+// A nil ctx uses context.Background.
 func OpenPlayback(ctx context.Context, rateHz, channels int) (Playback, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
 	if err := context.Cause(ctx); err != nil {
 		return nil, err
 	}

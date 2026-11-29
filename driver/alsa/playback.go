@@ -59,8 +59,12 @@ var (
 
 // OpenPlayback opens a nonblocking ALSA playback PCM. The context governs both
 // opening and subsequent writes and drains. The sample type fixes the native
-// encoding; PCMFormat reports the negotiated rate and channel order.
+// encoding. PCMFormat reports the negotiated rate and channel order.
+// A nil ctx uses context.Background.
 func OpenPlayback[T PlaybackSample](ctx context.Context, config PlaybackConfig) (*Playback[T], error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}

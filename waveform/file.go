@@ -22,7 +22,11 @@ var ErrWaveformFormat = errors.New("unsupported waveform audio format")
 // WaveForm reads from offset zero without moving or closing stream. It
 // returns [ErrWaveformFormat] when no registered decoder recognizes the input.
 // If a ReadAt is blocked, the caller must unblock or cancel the transport.
+// A nil ctx uses context.Background.
 func WaveForm(ctx context.Context, stream io.ReaderAt, size int64, options Options) ([][Channels]float32, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}

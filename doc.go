@@ -11,6 +11,8 @@
 // format. [NewReader] and [NewWriter] handle individual sample words for
 // sample-level code such as [github.com/BeatGlow/audio/filter].
 //
+// Public operations that take a context treat nil as context.Background.
+//
 // # Playback
 //
 // Open the sink and read its PCMFormat. Use [ResampleSource], [MapChannels]
