@@ -10,7 +10,6 @@ import (
 	"slices"
 
 	"github.com/BeatGlow/audio"
-	"github.com/BeatGlow/audio/pcm"
 	"github.com/BeatGlow/audio/synth"
 	"github.com/BeatGlow/audio/tracker"
 	"github.com/BeatGlow/audio/tracker/internal/module"
@@ -47,7 +46,7 @@ type Sample struct {
 	Volume     uint8
 	LoopStart  int64
 	LoopLength int64
-	PCM        pcm.Buffer[float64]
+	PCM        audio.Buffer[float64]
 }
 
 // Module contains the song header, patterns and one-based sample slots.
@@ -182,7 +181,7 @@ func NewReplay[T audio.Sample](m *Module) (*Replay[T], tracker.ReplayConfig[T], 
 			// fallback loop does not buzz. Keep parsed source PCM intact.
 			plane := slices.Clone(samples[0])
 			clear(plane[:2])
-			samples = pcm.Buffer[float64]{plane}
+			samples = audio.Buffer[float64]{plane}
 		}
 		instrument, err := module.Instrument[T](samples, 8363, loop, nil, nil)
 		if err != nil {

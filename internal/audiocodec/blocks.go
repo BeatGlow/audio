@@ -6,16 +6,17 @@ import (
 	"errors"
 	"io"
 
-	"github.com/BeatGlow/audio/codec/mp3"
-	"github.com/BeatGlow/audio/codec/wave"
+	"github.com/BeatGlow/audio"
+
 	"github.com/BeatGlow/audio/internal/alac/mp4"
 	"github.com/BeatGlow/audio/internal/codecpcm"
-	"github.com/BeatGlow/audio/pcm"
+	wave "github.com/BeatGlow/audio/internal/iffchunks"
+	"github.com/BeatGlow/audio/internal/mp3"
 )
 
 // BlockDecoder pulls native PCM synchronously, on one goroutine at a time.
 type BlockDecoder interface {
-	PCMFormat() pcm.Format
+	PCMFormat() audio.Format
 
 	// NextBlock returns a nonempty block or a terminal error. End of input is
 	// io.EOF. Reading and decoding happen on the caller's goroutine.
@@ -38,20 +39,20 @@ type FrameSeeker interface {
 }
 
 // ErrSeekRequired indicates that the container needs random access.
-var ErrSeekRequired = errors.New("audio container requires a seekable reader")
+var ErrSeekRequired = audio.ErrSeekRequired
 
 // Open opens FLAC, WAVE, MP3, AIFF/AIFC, AAC-LC (ADTS or MP4), ALAC
 // (progressive MP4), or Matroska/WebM (PCM, FLAC, AAC, or Opus). AIFF, MP4,
 // and Matroska require a seekable reader. The audio starts at r's current
 // position, and the caller keeps r open until done with the decoder.
 func Open(ctx context.Context, r io.Reader) (BlockDecoder, error) {
-	return openWithFallback(ctx, r, nil)
+	return openWithFallback(ctx, r, nil, nil)
 }
 
 // Fallback opens additional formats from the beginning of unrecognized input.
 type Fallback func(context.Context, io.Reader) (BlockDecoder, error)
 
-func openWithFallback(ctx context.Context, r io.Reader, fallback Fallback) (BlockDecoder, error) {
+func openWithFallback(ctx context.Context, r io.Reader, fallback Fallback, registered func(string) bool) (BlockDecoder, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -61,14 +62,14 @@ func openWithFallback(ctx context.Context, r io.Reader, fallback Fallback) (Bloc
 	if source, ok := r.(io.ReadSeeker); ok {
 		start, err := source.Seek(0, io.SeekCurrent)
 		if err == nil {
-			return openSeekableBlocks(ctx, source, start, fallback)
+			return openSeekableBlocks(ctx, source, start, fallback, registered)
 		}
 		// Pipes can implement Seek while rejecting it.
 	}
 	return openSequentialBlocks(ctx, r, fallback)
 }
 
-func openSeekableBlocks(ctx context.Context, source io.ReadSeeker, start int64, fallback Fallback) (BlockDecoder, error) {
+func openSeekableBlocks(ctx context.Context, source io.ReadSeeker, start int64, fallback Fallback, registered func(string) bool) (BlockDecoder, error) {
 	end, err := source.Seek(0, io.SeekEnd)
 	if err != nil {
 		return nil, err
@@ -91,6 +92,9 @@ func openSeekableBlocks(ctx context.Context, source io.ReadSeeker, start int64, 
 	if err != nil {
 		return nil, err
 	}
+	if !registeredFile(registered, header) {
+		return nil, ErrUnsupportedFormat
+	}
 	switch header.kind {
 	case audioFileWAV:
 		decoder, err := wave.Open(ctx, input)
@@ -105,7 +109,7 @@ func openSeekableBlocks(ctx context.Context, source io.ReadSeeker, start int64, 
 	case audioFileADTS:
 		return openADTS(ctx, io.NewSectionReader(input, header.offset, input.Size()-header.offset))
 	case audioFileMP4:
-		if header.format.Codec != CodecAAC {
+		if header.format.Codec != CodecAAC && (registered == nil || registered("ALAC")) {
 			decoder, err := openALAC(ctx, input)
 			if err == nil {
 				return decoder, nil
@@ -113,6 +117,9 @@ func openSeekableBlocks(ctx context.Context, source io.ReadSeeker, start int64, 
 			if !errors.Is(err, ErrUnsupportedFormat) || header.format.Codec == CodecALAC {
 				return nil, err
 			}
+		}
+		if registered != nil && !registered("AAC") {
+			return nil, ErrUnsupportedFormat
 		}
 		return openMP4AAC(ctx, input)
 	case audioFileMatroska:
@@ -123,6 +130,37 @@ func openSeekableBlocks(ctx context.Context, source io.ReadSeeker, start int64, 
 			return fallback(ctx, input)
 		}
 		return nil, ErrUnsupportedFormat
+	}
+}
+
+func registeredFile(registered func(string) bool, header audioFileHeader) bool {
+	if registered == nil {
+		return true
+	}
+	switch header.kind {
+	case audioFileFLAC:
+		return registered("FLAC")
+	case audioFileWAV:
+		return registered("WAVE")
+	case audioFileMP3:
+		return registered("MP3")
+	case audioFileAIFF, audioFileAIFC:
+		return registered("AIFF")
+	case audioFileADTS:
+		return registered("AAC")
+	case audioFileMatroska:
+		return registered("Matroska")
+	case audioFileMP4:
+		switch header.format.Codec {
+		case CodecALAC:
+			return registered("ALAC")
+		case CodecAAC:
+			return registered("AAC")
+		default:
+			return registered("AAC") || registered("ALAC")
+		}
+	default:
+		return false
 	}
 }
 

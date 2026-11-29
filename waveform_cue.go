@@ -11,8 +11,6 @@ import (
 	"strconv"
 	"strings"
 	"unicode/utf8"
-
-	"github.com/BeatGlow/audio/codec/flac"
 )
 
 const maxCUESheet = 1 << 20
@@ -288,12 +286,16 @@ func openCUEWaveform(ctx context.Context, library fs.FS, sheetPath, fileName str
 	if err != nil {
 		return nil, err
 	}
-	decoder, err := flac.Open(ctx, input)
+	decoder, err := openRegisteredDecoder(ctx, input, DecodeConfig{})
 	if err != nil {
 		_ = input.Close()
 		return nil, err
 	}
-	total, known := decoder.FrameCount()
+	var total int64
+	known := false
+	if decoder.backend.FrameCount != nil {
+		total, known = decoder.backend.FrameCount()
+	}
 	return &cueWaveformFile{
 		input: input, cursor: newWaveformCursor(decoder),
 		rate: int64(decoder.PCMFormat().RateHz), total: total, haveTotal: known,

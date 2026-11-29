@@ -4,8 +4,9 @@ import (
 	"math"
 	"slices"
 
+	"github.com/BeatGlow/audio"
+
 	"github.com/BeatGlow/audio/internal/codecpcm"
-	"github.com/BeatGlow/audio/pcm"
 )
 
 type fixedQMFConstants struct {
@@ -112,7 +113,7 @@ type fixedCoreDecoder struct {
 	qmf     [maxCoreCoded]fixedCoreWindow
 	lfe     fixedCoreLFE
 	history corePredictorHistory
-	format  pcm.Format
+	format  audio.Format
 	samples []int32
 	planes  [maxCoreChannels][]int32
 	scalars coreScalars

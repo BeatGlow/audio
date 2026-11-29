@@ -7,7 +7,8 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/BeatGlow/audio/pcm"
+	"github.com/BeatGlow/audio"
+
 	"github.com/BeatGlow/audio/tracker"
 	"github.com/BeatGlow/audio/tracker/mtm"
 )
@@ -35,14 +36,14 @@ func TestReplaySpeedAndTempoCommandOrdering(t *testing.T) {
 					t.Fatal(err)
 				}
 				trace := &rowTrace{Replay: r}
-				player, err := tracker.NewReplayPlayer(pcm.Format{
-					RateHz: 48000, Layout: pcm.ChannelLayout{pcm.FrontLeft, pcm.FrontRight},
-					Encoding: pcm.Encoding{Kind: pcm.FloatPCM, Bits: 32},
+				player, err := tracker.NewReplayPlayer(audio.Format{
+					RateHz: 48000, Layout: audio.Layout{audio.FrontLeft, audio.FrontRight},
+					Encoding: audio.Encoding{Kind: audio.FloatPCM, Bits: 32},
 				}, trace, cfg)
 				if err != nil {
 					t.Fatal(err)
 				}
-				block := pcm.Buffer[float32]{make([]float32, readSize), make([]float32, readSize)}
+				block := audio.Buffer[float32]{make([]float32, readSize), make([]float32, readSize)}
 				for frames := 0; ; {
 					n, err := player.ReadFrames(block)
 					if errors.Is(err, io.EOF) {
@@ -90,14 +91,14 @@ func TestRenaissanceSharedIRQSkipsCoincidentEffectTick(t *testing.T) {
 			t.Fatal(err)
 		}
 		trace := &thirdRowTrace{Replay: replay}
-		player, err := tracker.NewReplayPlayer(pcm.Format{
-			RateHz: tc.rate, Layout: pcm.ChannelLayout{pcm.FrontLeft},
-			Encoding: pcm.Encoding{Kind: pcm.FloatPCM, Bits: 32},
+		player, err := tracker.NewReplayPlayer(audio.Format{
+			RateHz: tc.rate, Layout: audio.Layout{audio.FrontLeft},
+			Encoding: audio.Encoding{Kind: audio.FloatPCM, Bits: 32},
 		}, trace, config)
 		if err != nil {
 			t.Fatal(err)
 		}
-		buffer := pcm.Buffer[float32]{make([]float32, tc.rate)}
+		buffer := audio.Buffer[float32]{make([]float32, tc.rate)}
 		if _, err := player.ReadFrames(buffer); !errors.Is(err, io.EOF) {
 			t.Fatalf("%d Hz: ReadFrames returned %v, want EOF", tc.rate, err)
 		}
@@ -134,20 +135,20 @@ func TestRenaissanceGUSUsesIndependentPanForAReusedTrack(t *testing.T) {
 		Channels: 2, Rows: 64, Orders: []uint8{0}, Patterns: []mtm.Pattern{{1, 1}},
 		Pan:     [32]uint8{0, 15},
 		Tracks:  []mtm.Track{{{Note: 24, Sample: 1, Effect: 9, Param: 1}, {Note: 24, Effect: 9}}},
-		Samples: []mtm.Sample{{Bits: 16, Volume: 64, LoopStart: 512, LoopEnd: 2048, PCM: pcm.Buffer[float64]{sample}}},
+		Samples: []mtm.Sample{{Bits: 16, Volume: 64, LoopStart: 512, LoopEnd: 2048, PCM: audio.Buffer[float64]{sample}}},
 	}
 	r, cfg, err := mtm.NewReplay[float32](m, mtm.RenaissanceGUS)
 	if err != nil {
 		t.Fatal(err)
 	}
-	player, err := tracker.NewReplayPlayer(pcm.Format{
-		RateHz: 44100, Layout: pcm.ChannelLayout{pcm.FrontLeft, pcm.FrontRight},
-		Encoding: pcm.Encoding{Kind: pcm.FloatPCM, Bits: 32},
+	player, err := tracker.NewReplayPlayer(audio.Format{
+		RateHz: 44100, Layout: audio.Layout{audio.FrontLeft, audio.FrontRight},
+		Encoding: audio.Encoding{Kind: audio.FloatPCM, Bits: 32},
 	}, r, cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
-	block := pcm.Buffer[float32]{make([]float32, 7000), make([]float32, 7000)}
+	block := audio.Buffer[float32]{make([]float32, 7000), make([]float32, 7000)}
 	if n, err := player.ReadFrames(block); err != nil || n != block.Samples() {
 		t.Fatalf("ReadFrames returned %d, %v", n, err)
 	}
@@ -174,7 +175,7 @@ func TestRenaissanceGUSComplementsSampleAndRampsBeforeTheFirstEffectTick(t *test
 		for j := range plane {
 			plane[j] = value
 		}
-		samples[i] = mtm.Sample{Bits: 8 * (i + 1), Volume: 60, PCM: pcm.Buffer[float64]{plane}}
+		samples[i] = mtm.Sample{Bits: 8 * (i + 1), Volume: 60, PCM: audio.Buffer[float64]{plane}}
 	}
 	m := &mtm.Module{
 		Channels: 2, Rows: 64, Orders: []uint8{0}, Patterns: []mtm.Pattern{{1, 2}},
@@ -185,15 +186,15 @@ func TestRenaissanceGUSComplementsSampleAndRampsBeforeTheFirstEffectTick(t *test
 	if err != nil {
 		t.Fatal(err)
 	}
-	format := pcm.Format{
-		RateHz: 48000, Layout: pcm.ChannelLayout{pcm.FrontLeft, pcm.FrontRight},
-		Encoding: pcm.Encoding{Kind: pcm.FloatPCM, Bits: 32},
+	format := audio.Format{
+		RateHz: 48000, Layout: audio.Layout{audio.FrontLeft, audio.FrontRight},
+		Encoding: audio.Encoding{Kind: audio.FloatPCM, Bits: 32},
 	}
 	player, err := tracker.NewReplayPlayer(format, r, config)
 	if err != nil {
 		t.Fatal(err)
 	}
-	buffer := pcm.Buffer[float32]{make([]float32, 480), make([]float32, 480)}
+	buffer := audio.Buffer[float32]{make([]float32, 480), make([]float32, 480)}
 	if n, err := player.ReadFrames(buffer); err != nil || n != buffer.Samples() {
 		t.Fatalf("ReadFrames returned %d, %v", n, err)
 	}
@@ -222,7 +223,7 @@ func TestRenaissanceGUSInterpolatesThroughTheNextSampleSlot(t *testing.T) {
 			for j := range wave {
 				wave[j] = float64(int(value)-128) / 128
 			}
-			samples[i] = mtm.Sample{Bits: 8, Volume: 60, PCM: pcm.Buffer[float64]{wave}}
+			samples[i] = mtm.Sample{Bits: 8, Volume: 60, PCM: audio.Buffer[float64]{wave}}
 		}
 		m := &mtm.Module{
 			Channels: 1, Rows: 64, Orders: []uint8{0}, Patterns: []mtm.Pattern{{1}},
@@ -232,15 +233,15 @@ func TestRenaissanceGUSInterpolatesThroughTheNextSampleSlot(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		player, err := tracker.NewReplayPlayer(pcm.Format{
-			RateHz: rate, Layout: pcm.ChannelLayout{pcm.FrontLeft},
-			Encoding: pcm.Encoding{Kind: pcm.FloatPCM, Bits: 32},
+		player, err := tracker.NewReplayPlayer(audio.Format{
+			RateHz: rate, Layout: audio.Layout{audio.FrontLeft},
+			Encoding: audio.Encoding{Kind: audio.FloatPCM, Bits: 32},
 		}, replay, config)
 		if err != nil {
 			t.Fatal(err)
 		}
 		rendered := make([]float32, rate/20)
-		if n, err := player.ReadFrames(pcm.Buffer[float32]{rendered}); n != len(rendered) || err != nil {
+		if n, err := player.ReadFrames(audio.Buffer[float32]{rendered}); n != len(rendered) || err != nil {
 			t.Fatalf("ReadFrames returned %d, %v", n, err)
 		}
 		return rendered
@@ -276,23 +277,23 @@ func TestRenaissanceGUSPanCommandsUseHardwareBalance(t *testing.T) {
 	module := &mtm.Module{
 		Channels: 1, Rows: 64, Orders: []uint8{0}, Patterns: []mtm.Pattern{{1}},
 		Tracks:  []mtm.Track{track},
-		Samples: []mtm.Sample{{Bits: 8, Volume: 60, LoopEnd: 512, PCM: pcm.Buffer[float64]{wave}}},
+		Samples: []mtm.Sample{{Bits: 8, Volume: 60, LoopEnd: 512, PCM: audio.Buffer[float64]{wave}}},
 	}
 	for _, rate := range []int{44100, 48000} {
 		replay, config, err := mtm.NewReplay[float32](module, mtm.RenaissanceGUS)
 		if err != nil {
 			t.Fatal(err)
 		}
-		player, err := tracker.NewReplayPlayer(pcm.Format{
-			RateHz: rate, Layout: pcm.ChannelLayout{pcm.FrontLeft, pcm.FrontRight},
-			Encoding: pcm.Encoding{Kind: pcm.FloatPCM, Bits: 32},
+		player, err := tracker.NewReplayPlayer(audio.Format{
+			RateHz: rate, Layout: audio.Layout{audio.FrontLeft, audio.FrontRight},
+			Encoding: audio.Encoding{Kind: audio.FloatPCM, Bits: 32},
 		}, replay, config)
 		if err != nil {
 			t.Fatal(err)
 		}
 		const rowUS = 122880
 		frames := 33 * rowUS * rate / 1_000_000
-		buffer := pcm.Buffer[float32]{make([]float32, frames), make([]float32, frames)}
+		buffer := audio.Buffer[float32]{make([]float32, frames), make([]float32, frames)}
 		if n, err := player.ReadFrames(buffer); n != frames || err != nil {
 			t.Fatalf("%d Hz: ReadFrames returned %d, %v", rate, n, err)
 		}
@@ -327,22 +328,22 @@ func TestOpenMPTSoftwareMixUsesLinearPanAndReferenceLevel(t *testing.T) {
 	song := &mtm.Module{
 		Channels: 12, Rows: 64, Orders: []uint8{0}, Patterns: []mtm.Pattern{{1}},
 		Pan: [32]uint8{2}, Tracks: []mtm.Track{{{Note: 24, Sample: 1}, {Effect: 14, Param: 0x8f}}},
-		Samples: []mtm.Sample{{Bits: 8, Volume: 60, LoopEnd: 1024, PCM: pcm.Buffer[float64]{wave}}},
+		Samples: []mtm.Sample{{Bits: 8, Volume: 60, LoopEnd: 1024, PCM: audio.Buffer[float64]{wave}}},
 	}
 	for _, rate := range []int{44100, 48000} {
 		replay, config, err := mtm.NewReplay[float32](song, mtm.OpenMPT)
 		if err != nil {
 			t.Fatal(err)
 		}
-		player, err := tracker.NewReplayPlayer(pcm.Format{
-			RateHz: rate, Layout: pcm.ChannelLayout{pcm.FrontLeft, pcm.FrontRight},
-			Encoding: pcm.Encoding{Kind: pcm.FloatPCM, Bits: 32},
+		player, err := tracker.NewReplayPlayer(audio.Format{
+			RateHz: rate, Layout: audio.Layout{audio.FrontLeft, audio.FrontRight},
+			Encoding: audio.Encoding{Kind: audio.FloatPCM, Bits: 32},
 		}, replay, config)
 		if err != nil {
 			t.Fatal(err)
 		}
 		frames := rate / 4
-		pcm := pcm.Buffer[float32]{make([]float32, frames), make([]float32, frames)}
+		pcm := audio.Buffer[float32]{make([]float32, frames), make([]float32, frames)}
 		if n, err := player.ReadFrames(pcm); n != frames || err != nil {
 			t.Fatalf("%d Hz ReadFrames returned %d, %v", rate, n, err)
 		}
@@ -372,7 +373,7 @@ func TestOpenMPTPlaybackKeepsFinetunedPitchThroughSlides(t *testing.T) {
 		Pan: [32]uint8{7}, Tracks: []mtm.Track{{
 			{Note: 50, Sample: 1}, {Effect: 1, Param: 7}, {Effect: 14, Param: 0x25},
 		}},
-		Samples: []mtm.Sample{{Bits: 8, FineTune: -3, Volume: 60, LoopEnd: 1025, PCM: pcm.Buffer[float64]{wave}}},
+		Samples: []mtm.Sample{{Bits: 8, FineTune: -3, Volume: 60, LoopEnd: 1025, PCM: audio.Buffer[float64]{wave}}},
 	}
 	// Left-channel S16 PCM from libopenmpt 0.8.10+r25841, with linear
 	// interpolation and ramping and dither disabled. Sample each row.
@@ -388,15 +389,15 @@ func TestOpenMPTPlaybackKeepsFinetunedPitchThroughSlides(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		player, err := tracker.NewReplayPlayer(pcm.Format{
-			RateHz: reference.rate, Layout: pcm.ChannelLayout{pcm.FrontLeft, pcm.FrontRight},
-			Encoding: pcm.Encoding{Kind: pcm.FloatPCM, Bits: 32},
+		player, err := tracker.NewReplayPlayer(audio.Format{
+			RateHz: reference.rate, Layout: audio.Layout{audio.FrontLeft, audio.FrontRight},
+			Encoding: audio.Encoding{Kind: audio.FloatPCM, Bits: 32},
 		}, replay, config)
 		if err != nil {
 			t.Fatal(err)
 		}
 		frames := positions[len(positions)-1] + 1
-		pcm := pcm.Buffer[float32]{make([]float32, frames), make([]float32, frames)}
+		pcm := audio.Buffer[float32]{make([]float32, frames), make([]float32, frames)}
 		if n, err := player.ReadFrames(pcm); n != frames || err != nil {
 			t.Fatalf("%d Hz ReadFrames returned %d, %v", reference.rate, n, err)
 		}
@@ -424,7 +425,7 @@ func TestOpenMPTVibratoMatchesReferenceAcrossRows(t *testing.T) {
 			5: {Effect: 4, Param: 0x91},
 			6: {Note: 38, Sample: 1, Effect: 4},
 		}},
-		Samples: []mtm.Sample{{Bits: 8, Volume: 60, LoopEnd: 1025, PCM: pcm.Buffer[float64]{wave}}},
+		Samples: []mtm.Sample{{Bits: 8, Volume: 60, LoopEnd: 1025, PCM: audio.Buffer[float64]{wave}}},
 	}
 	// Left-channel S16 PCM from pinned OpenMPT with linear interpolation,
 	// including the first tick of continued vibrato and vibrato plus slide.
@@ -440,15 +441,15 @@ func TestOpenMPTVibratoMatchesReferenceAcrossRows(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		player, err := tracker.NewReplayPlayer(pcm.Format{
-			RateHz: reference.rate, Layout: pcm.ChannelLayout{pcm.FrontLeft, pcm.FrontRight},
-			Encoding: pcm.Encoding{Kind: pcm.FloatPCM, Bits: 32},
+		player, err := tracker.NewReplayPlayer(audio.Format{
+			RateHz: reference.rate, Layout: audio.Layout{audio.FrontLeft, audio.FrontRight},
+			Encoding: audio.Encoding{Kind: audio.FloatPCM, Bits: 32},
 		}, replay, config)
 		if err != nil {
 			t.Fatal(err)
 		}
 		frames := reference.rate
-		pcm := pcm.Buffer[float32]{make([]float32, frames), make([]float32, frames)}
+		pcm := audio.Buffer[float32]{make([]float32, frames), make([]float32, frames)}
 		if n, err := player.ReadFrames(pcm); n != frames || err != nil {
 			t.Fatalf("%d Hz ReadFrames returned %d, %v", reference.rate, n, err)
 		}
@@ -482,7 +483,7 @@ func TestOpenMPTFinetuneChangesTheSharedSampleUntilRestart(t *testing.T) {
 			11: {Note: 24, Sample: 1, Effect: 14, Param: 0x50},
 			13: {Note: 24, Effect: 14, Param: 0x57},
 		}},
-		Samples: []mtm.Sample{{Bits: 8, Volume: 60, LoopEnd: 1024, PCM: pcm.Buffer[float64]{wave}}},
+		Samples: []mtm.Sample{{Bits: 8, Volume: 60, LoopEnd: 1024, PCM: audio.Buffer[float64]{wave}}},
 	}
 	// Stereo S16 PCM from OpenMPT's finetune-memory.mtm capture. The left
 	// channel leads the E5x write on each row, and the right channel follows it.
@@ -498,15 +499,15 @@ func TestOpenMPTFinetuneChangesTheSharedSampleUntilRestart(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		player, err := tracker.NewReplayPlayer(pcm.Format{
-			RateHz: reference.rate, Layout: pcm.ChannelLayout{pcm.FrontLeft, pcm.FrontRight},
-			Encoding: pcm.Encoding{Kind: pcm.FloatPCM, Bits: 32},
+		player, err := tracker.NewReplayPlayer(audio.Format{
+			RateHz: reference.rate, Layout: audio.Layout{audio.FrontLeft, audio.FrontRight},
+			Encoding: audio.Encoding{Kind: audio.FloatPCM, Bits: 32},
 		}, replay, config)
 		if err != nil {
 			t.Fatal(err)
 		}
 		frames := 2 * reference.rate
-		rendered := pcm.Buffer[float32]{make([]float32, frames), make([]float32, frames)}
+		rendered := audio.Buffer[float32]{make([]float32, frames), make([]float32, frames)}
 		if n, err := player.ReadFrames(rendered); n != frames || err != nil {
 			t.Fatalf("%d Hz ReadFrames returned %d, %v", reference.rate, n, err)
 		}
@@ -521,7 +522,7 @@ func TestOpenMPTFinetuneChangesTheSharedSampleUntilRestart(t *testing.T) {
 		if err := player.Restart(); err != nil {
 			t.Fatal(err)
 		}
-		restarted := pcm.Buffer[float32]{make([]float32, 2048), make([]float32, 2048)}
+		restarted := audio.Buffer[float32]{make([]float32, 2048), make([]float32, 2048)}
 		if n, err := player.ReadFrames(restarted); n != 2048 || err != nil {
 			t.Fatalf("%d Hz ReadFrames after restart returned %d, %v", reference.rate, n, err)
 		}
@@ -550,8 +551,8 @@ func TestOpenMPTPlaybackWrapsOffsetsAndRetriggersOnce(t *testing.T) {
 			{Effect: 9, Param: 3},
 		}},
 		Samples: []mtm.Sample{
-			{Bits: 16, Volume: 60, LoopStart: 32, LoopEnd: 481, PCM: pcm.Buffer[float64]{ramp}},
-			{Bits: 8, Volume: 60, PCM: pcm.Buffer[float64]{pulse}},
+			{Bits: 16, Volume: 60, LoopStart: 32, LoopEnd: 481, PCM: audio.Buffer[float64]{ramp}},
+			{Bits: 8, Volume: 60, PCM: audio.Buffer[float64]{pulse}},
 		},
 	}
 	// The pinned OpenMPT capture starts the ramp at source frames 32 and
@@ -569,15 +570,15 @@ func TestOpenMPTPlaybackWrapsOffsetsAndRetriggersOnce(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		player, err := tracker.NewReplayPlayer(pcm.Format{
-			RateHz: reference.rate, Layout: pcm.ChannelLayout{pcm.FrontLeft, pcm.FrontRight},
-			Encoding: pcm.Encoding{Kind: pcm.FloatPCM, Bits: 32},
+		player, err := tracker.NewReplayPlayer(audio.Format{
+			RateHz: reference.rate, Layout: audio.Layout{audio.FrontLeft, audio.FrontRight},
+			Encoding: audio.Encoding{Kind: audio.FloatPCM, Bits: 32},
 		}, replay, config)
 		if err != nil {
 			t.Fatal(err)
 		}
 		frames := reference.rate * 3 / 5
-		pcm := pcm.Buffer[float32]{make([]float32, frames), make([]float32, frames)}
+		pcm := audio.Buffer[float32]{make([]float32, frames), make([]float32, frames)}
 		if n, err := player.ReadFrames(pcm); n != frames || err != nil {
 			t.Fatalf("%d Hz ReadFrames returned %d, %v", reference.rate, n, err)
 		}
@@ -605,8 +606,8 @@ func TestOpenMPTKeepsThePlayingSampleUntilANoteSwitchesIt(t *testing.T) {
 			{Note: 24, Sample: 1}, {Note: 24, Sample: 2, Effect: 14, Param: 0xd2},
 		}},
 		Samples: []mtm.Sample{
-			{Bits: 8, Volume: 60, LoopEnd: 1025, PCM: pcm.Buffer[float64]{first[:]}},
-			{Bits: 8, Volume: 40, LoopEnd: 1025, PCM: pcm.Buffer[float64]{second[:]}},
+			{Bits: 8, Volume: 60, LoopEnd: 1025, PCM: audio.Buffer[float64]{first[:]}},
+			{Bits: 8, Volume: 40, LoopEnd: 1025, PCM: audio.Buffer[float64]{second[:]}},
 		},
 	}
 	// Settled left-channel PCM from the pinned OpenMPT capture. The two
@@ -623,15 +624,15 @@ func TestOpenMPTKeepsThePlayingSampleUntilANoteSwitchesIt(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		player, err := tracker.NewReplayPlayer(pcm.Format{
-			RateHz: rate, Layout: pcm.ChannelLayout{pcm.FrontLeft, pcm.FrontRight},
-			Encoding: pcm.Encoding{Kind: pcm.FloatPCM, Bits: 32},
+		player, err := tracker.NewReplayPlayer(audio.Format{
+			RateHz: rate, Layout: audio.Layout{audio.FrontLeft, audio.FrontRight},
+			Encoding: audio.Encoding{Kind: audio.FloatPCM, Bits: 32},
 		}, replay, config)
 		if err != nil {
 			t.Fatal(err)
 		}
 		frames := 2 * rate
-		pcm := pcm.Buffer[float32]{make([]float32, frames), make([]float32, frames)}
+		pcm := audio.Buffer[float32]{make([]float32, frames), make([]float32, frames)}
 		if n, err := player.ReadFrames(pcm); n != frames || err != nil {
 			t.Fatalf("%d Hz ReadFrames returned %d, %v", rate, n, err)
 		}
@@ -657,8 +658,8 @@ func TestOpenMPTCarriesEffectMemoryIntoTheNextRow(t *testing.T) {
 			{{Note: 24, Sample: 2, Param: 0x37}, {Effect: 1, Param: 3}, {Effect: 2, Param: 3}},
 		},
 		Samples: []mtm.Sample{
-			{Bits: 8, Volume: 32, LoopEnd: 1025, PCM: pcm.Buffer[float64]{level[:]}},
-			{Bits: 8, Volume: 60, FineTune: -3, LoopEnd: 1025, PCM: pcm.Buffer[float64]{tone[:]}},
+			{Bits: 8, Volume: 32, LoopEnd: 1025, PCM: audio.Buffer[float64]{level[:]}},
+			{Bits: 8, Volume: 60, FineTune: -3, LoopEnd: 1025, PCM: audio.Buffer[float64]{tone[:]}},
 		},
 	}
 	// Pinned OpenMPT stereo PCM. The level increases on 600 after 480 and
@@ -675,14 +676,14 @@ func TestOpenMPTCarriesEffectMemoryIntoTheNextRow(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		player, err := tracker.NewReplayPlayer(pcm.Format{
-			RateHz: reference.rate, Layout: pcm.ChannelLayout{pcm.FrontLeft, pcm.FrontRight},
-			Encoding: pcm.Encoding{Kind: pcm.FloatPCM, Bits: 32},
+		player, err := tracker.NewReplayPlayer(audio.Format{
+			RateHz: reference.rate, Layout: audio.Layout{audio.FrontLeft, audio.FrontRight},
+			Encoding: audio.Encoding{Kind: audio.FloatPCM, Bits: 32},
 		}, replay, config)
 		if err != nil {
 			t.Fatal(err)
 		}
-		pcm := pcm.Buffer[float32]{make([]float32, reference.rate), make([]float32, reference.rate)}
+		pcm := audio.Buffer[float32]{make([]float32, reference.rate), make([]float32, reference.rate)}
 		if n, err := player.ReadFrames(pcm); n != reference.rate || err != nil {
 			t.Fatalf("%d Hz ReadFrames returned %d, %v", reference.rate, n, err)
 		}

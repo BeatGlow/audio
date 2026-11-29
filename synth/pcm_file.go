@@ -8,8 +8,6 @@ import (
 	"os"
 
 	"github.com/BeatGlow/audio"
-	"github.com/BeatGlow/audio/internal/audiocodec"
-	"github.com/BeatGlow/audio/pcm"
 )
 
 // PCMFileOptions sets the root tuning, envelopes, and optional source-frame
@@ -41,7 +39,7 @@ func LoadPCMInstrument[T audio.Sample](
 			instrument, err = nil, errors.Join(err, closeErr)
 		}
 	}()
-	decoder, err := audiocodec.Open(ctx, file)
+	decoder, err := audio.NewDecoderContext[float64](ctx, file, nil, audio.WithBlockConversion())
 	if err != nil {
 		return nil, fmt.Errorf("open PCM instrument %q: %w", path, err)
 	}
@@ -50,7 +48,7 @@ func LoadPCMInstrument[T audio.Sample](
 			instrument, err = nil, errors.Join(err, closeErr)
 		}
 	}()
-	src, err := pcm.SourceFromDecoder[float64](decoder, pcm.Encoding{Kind: pcm.FloatPCM, Bits: 64})
+	src, err := audio.SourceFromDecoder[float64](decoder, audio.Encoding{Kind: audio.FloatPCM, Bits: 64})
 	if err != nil {
 		return nil, err
 	}
@@ -59,8 +57,8 @@ func LoadPCMInstrument[T audio.Sample](
 		return nil, err
 	}
 
-	samples := make(pcm.Buffer[float64], len(format.Layout))
-	scratch := make(pcm.Buffer[float64], len(format.Layout))
+	samples := make(audio.Buffer[float64], len(format.Layout))
+	scratch := make(audio.Buffer[float64], len(format.Layout))
 	for i := range scratch {
 		scratch[i] = make([]float64, 4096)
 	}

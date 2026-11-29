@@ -9,21 +9,20 @@ import (
 	"sync/atomic"
 
 	"github.com/BeatGlow/audio/internal/pcmmix"
-	"github.com/BeatGlow/audio/pcm"
 )
 
 const defaultBlockFrames = 256
 
 type blockMixer[T Sample] struct {
-	sources []pcm.Source[T]
-	sink    pcm.Sink[T]
-	format  pcm.Format
+	sources []Source[T]
+	sink    Sink[T]
+	format  Format
 
 	frames    int
-	input     pcm.Buffer[T]
-	readView  pcm.Buffer[T]
-	output    pcm.Buffer[T]
-	writeView pcm.Buffer[T]
+	input     Buffer[T]
+	readView  Buffer[T]
+	output    Buffer[T]
+	writeView Buffer[T]
 	mix       pcmmix.Sum[T]
 	started   atomic.Bool
 }
@@ -31,22 +30,22 @@ type blockMixer[T Sample] struct {
 // NewMixer prepares a worker-driven mix with one fixed PCM format. Sources and
 // the sink remain caller-owned. Each mixer runs once. Use PCM
 // adapters to change a source or sink's layout, rate, or sample format.
-func NewMixer[T Sample](sink pcm.Sink[T], sources ...pcm.Source[T]) (Mixer[T], error) {
+func NewMixer[T Sample](sink Sink[T], sources ...Source[T]) (Mixer[T], error) {
 	if sink == nil || len(sources) == 0 {
 		return nil, errors.New("a mixer requires a sink and at least one source")
 	}
 	format := sink.PCMFormat()
-	if err := pcm.ValidateFormat[T](format); err != nil {
+	if err := ValidateFormat[T](format); err != nil {
 		return nil, err
 	}
 	for i, src := range sources {
 		if src == nil || !format.Equal(src.PCMFormat()) {
-			return nil, fmt.Errorf("%w: source %d must match the sink", pcm.ErrFormat, i+1)
+			return nil, fmt.Errorf("%w: source %d must match the sink", ErrFormat, i+1)
 		}
 	}
 
 	frames := defaultBlockFrames
-	if hint, ok := sink.(pcm.BlockSizeHint); ok {
+	if hint, ok := sink.(BlockSizeHint); ok {
 		if preferred := hint.PreferredBlockFrames(); preferred > 0 {
 			frames = preferred
 		}
@@ -56,17 +55,17 @@ func NewMixer[T Sample](sink pcm.Sink[T], sources ...pcm.Source[T]) (Mixer[T], e
 		return nil, errors.New("mixer block is too large")
 	}
 	m := &blockMixer[T]{
-		sources: append([]pcm.Source[T](nil), sources...),
+		sources: append([]Source[T](nil), sources...),
 		sink:    sink, format: format.Clone(), frames: frames,
 		input: planarBuffer[T](channels, frames), output: planarBuffer[T](channels, frames),
-		readView: make(pcm.Buffer[T], channels), writeView: make(pcm.Buffer[T], channels),
+		readView: make(Buffer[T], channels), writeView: make(Buffer[T], channels),
 	}
-	m.mix = pcmmix.New[T](format, frames)
+	m.mix = pcmmix.New[T](len(format.Layout), format.Encoding.Bits, format.Encoding.Kind == FloatPCM, format.Encoding.Kind == UnsignedPCM, frames)
 	return m, nil
 }
 
-func planarBuffer[T Sample](channels, frames int) pcm.Buffer[T] {
-	planes := make(pcm.Buffer[T], channels)
+func planarBuffer[T Sample](channels, frames int) Buffer[T] {
+	planes := make(Buffer[T], channels)
 	storage := make([]T, channels*frames)
 	for ch := range planes {
 		planes[ch] = storage[ch*frames : (ch+1)*frames : (ch+1)*frames]
@@ -74,7 +73,7 @@ func planarBuffer[T Sample](channels, frames int) pcm.Buffer[T] {
 	return planes
 }
 
-func (m *blockMixer[T]) PCMFormat() pcm.Format { return m.format.Clone() }
+func (m *blockMixer[T]) PCMFormat() Format { return m.format.Clone() }
 
 func (m *blockMixer[T]) Run(ctx context.Context) error {
 	if !m.started.CompareAndSwap(false, true) {
@@ -108,8 +107,8 @@ func (m *blockMixer[T]) Run(ctx context.Context) error {
 	return ctx.Err()
 }
 
-func (m *blockMixer[T]) readBlock(ctx context.Context, source pcm.Source[T]) (int, error) {
-	contextual, interruptible := source.(pcm.ContextSource[T])
+func (m *blockMixer[T]) readBlock(ctx context.Context, source Source[T]) (int, error) {
+	contextual, interruptible := source.(ContextSource[T])
 	for filled := 0; ; {
 		if err := ctx.Err(); err != nil {
 			return filled, err
@@ -141,7 +140,7 @@ func (m *blockMixer[T]) readBlock(ctx context.Context, source pcm.Source[T]) (in
 }
 
 func (m *blockMixer[T]) writeBlock(ctx context.Context, frames int) error {
-	contextual, interruptible := m.sink.(pcm.ContextSink[T])
+	contextual, interruptible := m.sink.(ContextSink[T])
 	for written := 0; written < frames; {
 		if err := ctx.Err(); err != nil {
 			return err

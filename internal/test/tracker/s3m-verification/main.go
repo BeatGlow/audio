@@ -14,8 +14,9 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/BeatGlow/audio"
+
 	"github.com/BeatGlow/audio/internal/test/internal/demoplay"
-	"github.com/BeatGlow/audio/pcm"
 	"github.com/BeatGlow/audio/tracker"
 	"github.com/BeatGlow/audio/tracker/s3m"
 )
@@ -144,7 +145,7 @@ func parsePinned(name, sha string) (*s3m.Module, error) {
 }
 
 func writeDemo(m *s3m.Module, name string, rate int, start, duration time.Duration, gain float64) error {
-	phrase := func(format pcm.Format) (pcm.Source[float32], int, error) {
+	phrase := func(format audio.Format) (audio.Source[float32], int, error) {
 		r, config, err := s3m.NewReplayWithClock[float32](m, s3m.GravisClock)
 		if err != nil {
 			return nil, 0, err
@@ -176,11 +177,11 @@ func writeDemo(m *s3m.Module, name string, rate int, start, duration time.Durati
 }
 
 type previewFade struct {
-	pcm.Source[float32]
+	audio.Source[float32]
 	position, total, width int
 }
 
-func (p *previewFade) ReadFrames(dst pcm.Buffer[float32]) (int, error) {
+func (p *previewFade) ReadFrames(dst audio.Buffer[float32]) (int, error) {
 	n, err := p.Source.ReadFrames(dst)
 	for i := range n {
 		at := p.position + i

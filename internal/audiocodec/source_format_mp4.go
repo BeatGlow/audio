@@ -7,7 +7,7 @@ import (
 
 	"github.com/Eyevinn/mp4ff/aac"
 
-	"github.com/BeatGlow/audio/codec/alac"
+	"github.com/BeatGlow/audio/internal/alac"
 	"github.com/BeatGlow/audio/internal/m4a/box"
 )
 

@@ -14,8 +14,9 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/BeatGlow/audio"
+
 	"github.com/BeatGlow/audio/internal/test/internal/demoplay"
-	"github.com/BeatGlow/audio/pcm"
 	"github.com/BeatGlow/audio/tracker"
 	"github.com/BeatGlow/audio/tracker/it"
 )
@@ -97,7 +98,7 @@ func (r tracedReplay) StepTick(ctx *tracker.TickContext) error {
 func render(ctx context.Context, module *it.Module, rate, block int) ([]byte, [sha256.Size]byte, error) {
 	var wav bytes.Buffer
 	trace := sha256.New()
-	err := demoplay.RenderWAVAt(ctx, &wav, rate, block, func(format pcm.Format) (pcm.Source[float32], int, error) {
+	err := demoplay.RenderWAVAt(ctx, &wav, rate, block, func(format audio.Format) (audio.Source[float32], int, error) {
 		replay, config, err := it.NewReplay[float32](module)
 		if err != nil {
 			return nil, 0, err

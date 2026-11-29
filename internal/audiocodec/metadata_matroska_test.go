@@ -9,6 +9,8 @@ import (
 	"io"
 	"slices"
 	"testing"
+
+	"github.com/BeatGlow/audio"
 )
 
 func TestMatroskaMetadataSelectedTrackAndLazyArtwork(t *testing.T) {
@@ -65,7 +67,7 @@ func TestMatroskaMetadataSelectedTrackAndLazyArtwork(t *testing.T) {
 		t.Fatalf("file position after metadata scan = %d, %v", position, err)
 	}
 	art := meta.Artwork()
-	if reader.touched || len(art) != 1 || art[0].MIMEType != "image/png" || art[0].Role != ArtworkFront || art[0].Description != "Sleeve" {
+	if reader.touched || len(art) != 1 || art[0].MIMEType != "image/png" || art[0].Role != audio.ArtworkFront || art[0].Description != "Sleeve" {
 		t.Fatalf("cover descriptors = %+v, scanned image bytes = %t", art, reader.touched)
 	}
 	imageBytes, err := art[0].Open(t.Context())
@@ -93,11 +95,11 @@ func TestMatroskaMetadataSelectedTrackAndLazyArtwork(t *testing.T) {
 		t.Fatalf("release metadata = %+v", meta.SourceTags())
 	}
 	native := meta.SourceTags()
-	if !slices.ContainsFunc(native, func(field SourceTag) bool {
+	if !slices.ContainsFunc(native, func(field audio.SourceTag) bool {
 		return field.Name == "PRODUCER" && field.Language == "en-GB" && slices.Equal(field.Values, []string{""})
-	}) || !slices.ContainsFunc(native, func(field SourceTag) bool {
+	}) || !slices.ContainsFunc(native, func(field audio.SourceTag) bool {
 		return field.Name == "SORT_WITH" && field.Qualifier == "PRODUCER"
-	}) || slices.ContainsFunc(native, func(field SourceTag) bool { return slices.Contains(field.Values, "Default track") }) {
+	}) || slices.ContainsFunc(native, func(field audio.SourceTag) bool { return slices.Contains(field.Values, "Default track") }) {
 		t.Fatalf("unexpected selected-track native fields: %+v", native)
 	}
 	block, err := d.NextBlock()

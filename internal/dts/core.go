@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"io"
 
-	"github.com/BeatGlow/audio/pcm"
+	"github.com/BeatGlow/audio"
 )
 
 const (
@@ -94,9 +94,9 @@ func parseCore(data []byte) (Frame, int, error) {
 	layout, err := layoutFromMask(mask)
 	if mode == 1 {
 		// Label dual-mono channels independently of front speakers.
-		layout, err = pcm.ChannelLayout{"A", "B"}, nil
+		layout, err = audio.Layout{"A", "B"}, nil
 		if lfe != 0 {
-			layout = append(layout, pcm.LFE)
+			layout = append(layout, audio.LFE)
 		}
 	}
 	if err != nil {
@@ -105,36 +105,36 @@ func parseCore(data []byte) (Frame, int, error) {
 	return Frame{Core: data[:size:size], Fmt: pcmFormat(rate, depth, layout), Samples: samples, coreXCh: xch}, size, nil
 }
 
-func pcmFormat(rate, depth int, layout pcm.ChannelLayout) pcm.Format {
-	return pcm.Format{RateHz: rate, Encoding: pcm.Encoding{Kind: pcm.SignedPCM, Bits: depth}, Layout: layout}
+func pcmFormat(rate, depth int, layout audio.Layout) audio.Format {
+	return audio.Format{RateHz: rate, Encoding: audio.Encoding{Kind: audio.SignedPCM, Bits: depth}, Layout: layout}
 }
 
 // Table 6-22 assigns the individual speaker masks. BeatGlow's PCM order is
 // independent of the bitstream's placement of speakers into channel sets.
 var speakerPositions = [...]struct {
 	mask  uint32
-	label pcm.Channel
+	label audio.Channel
 }{
-	{speakerL, pcm.FrontLeft},
-	{speakerR, pcm.FrontRight},
-	{speakerC, pcm.FrontCenter},
-	{speakerLFE, pcm.LFE},
-	{speakerLSR, pcm.BackLeft},
-	{speakerRSR, pcm.BackRight},
-	{speakerCS, pcm.BackCenter},
-	{speakerLS | speakerLSS, pcm.SideLeft},
-	{speakerRS | speakerRSS, pcm.SideRight},
+	{speakerL, audio.FrontLeft},
+	{speakerR, audio.FrontRight},
+	{speakerC, audio.FrontCenter},
+	{speakerLFE, audio.LFE},
+	{speakerLSR, audio.BackLeft},
+	{speakerRSR, audio.BackRight},
+	{speakerCS, audio.BackCenter},
+	{speakerLS | speakerLSS, audio.SideLeft},
+	{speakerRS | speakerRSS, audio.SideRight},
 }
 
-func layoutFromMask(mask uint32) (pcm.ChannelLayout, error) {
+func layoutFromMask(mask uint32) (audio.Layout, error) {
 	if mask == speakerC {
-		return pcm.ChannelLayout{pcm.Mono}, nil
+		return audio.Layout{audio.Mono}, nil
 	}
 	if mask == 0 || mask&^uint32(0x7ff) != 0 || mask&speakerLS != 0 && mask&speakerLSS != 0 ||
 		mask&speakerRS != 0 && mask&speakerRSS != 0 {
 		return nil, fmt.Errorf("%w: speaker mask %#x", ErrUnsupported, mask)
 	}
-	layout := make(pcm.ChannelLayout, 0, len(speakerPositions))
+	layout := make(audio.Layout, 0, len(speakerPositions))
 	for _, speaker := range speakerPositions {
 		if mask&speaker.mask != 0 {
 			layout = append(layout, speaker.label)

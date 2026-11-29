@@ -4,11 +4,12 @@ import (
 	"context"
 	"io"
 
-	"github.com/BeatGlow/audio/codec/flac"
-	"github.com/BeatGlow/audio/codec/mp3"
-	"github.com/BeatGlow/audio/codec/wave"
+	"github.com/BeatGlow/audio"
 	"github.com/BeatGlow/audio/internal/aiff"
-	flacformat "github.com/BeatGlow/audio/internal/flac"
+	"github.com/BeatGlow/audio/internal/flac"
+	wave "github.com/BeatGlow/audio/internal/iffchunks"
+	"github.com/BeatGlow/audio/internal/mp3"
+
 	"github.com/BeatGlow/audio/internal/m4a/box"
 	"github.com/BeatGlow/audio/internal/tagdata"
 )
@@ -17,26 +18,27 @@ import (
 // changing the file position. The source remains caller-owned. Keep it open
 // for any artwork readers obtained from the result. Malformed metadata can
 // return the fields already collected alongside an error.
-func ReadMetadata(ctx context.Context, src io.ReaderAt, size int64) (Metadata, error) {
-	return readMetadata(ctx, src, size, 0)
+func ReadMetadata(ctx context.Context, src io.ReaderAt, size int64) (audio.Metadata, error) {
+	result, err := readMetadata(ctx, src, size, 0)
+	return metadataSnapshot(result), err
 }
 
-func readMetadata(ctx context.Context, src io.ReaderAt, size int64, selectedTrack uint64) (Metadata, error) {
+func readMetadata(ctx context.Context, src io.ReaderAt, size int64, selectedTrack uint64) (tagdata.Result, error) {
 	if err := ctx.Err(); err != nil {
-		return Metadata{}, err
+		return tagdata.Result{}, err
 	}
 	if src == nil || size < 0 {
-		return Metadata{}, ErrUnsupportedFormat
+		return tagdata.Result{}, ErrUnsupportedFormat
 	}
 	source := tagdata.WithReadContext(ctx, io.NewSectionReader(src, 0, size))
 	var prefix [4]byte
 	if _, err := source.ReadAt(prefix[:], 0); err != nil {
-		return Metadata{}, err
+		return tagdata.Result{}, err
 	}
 	var result tagdata.Result
 	var err error
 	switch {
-	case string(prefix[:]) == flacformat.Signature:
+	case string(prefix[:]) == flac.Signature:
 		result, err = flac.ReadTags(source, size)
 	case string(prefix[:len(mp3.ID3Signature)]) == mp3.ID3Signature:
 		result, err = mp3.ReadTags(source, size)
@@ -59,7 +61,7 @@ func readMetadata(ctx context.Context, src io.ReaderAt, size int64, selectedTrac
 		}
 	}
 	if ctxErr := ctx.Err(); ctxErr != nil {
-		return Metadata{}, ctxErr
+		return tagdata.Result{}, ctxErr
 	}
-	return Metadata{data: result}, err
+	return result, err
 }

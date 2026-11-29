@@ -9,6 +9,8 @@ import (
 	"testing"
 	"testing/fstest"
 
+	_ "github.com/BeatGlow/audio/codec/all"
+
 	"github.com/mewkiz/flac"
 	"github.com/mewkiz/flac/frame"
 	"github.com/mewkiz/flac/meta"

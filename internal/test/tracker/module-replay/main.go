@@ -13,9 +13,10 @@ import (
 	"os"
 	"os/signal"
 
+	"github.com/BeatGlow/audio"
+
 	"github.com/BeatGlow/audio/internal/test/internal/authorplay"
 	"github.com/BeatGlow/audio/internal/test/internal/demoplay"
-	"github.com/BeatGlow/audio/pcm"
 	"github.com/BeatGlow/audio/tracker"
 	"github.com/BeatGlow/audio/tracker/it"
 	"github.com/BeatGlow/audio/tracker/mod"
@@ -28,7 +29,7 @@ var fixtures embed.FS
 
 type fixture struct {
 	extension, profile, passage string
-	open                        func(pcm.Format, []byte) (*tracker.Player[float32], int, error)
+	open                        func(audio.Format, []byte) (*tracker.Player[float32], int, error)
 }
 
 var modules = []fixture{
@@ -48,7 +49,7 @@ func main() {
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
-	err := demoplay.Run(ctx, *out, func(format pcm.Format) (pcm.Source[float32], int, error) {
+	err := demoplay.Run(ctx, *out, func(format audio.Format) (audio.Source[float32], int, error) {
 		return arrange(ctx, format, *profile, *nativeOnly, *sample, *root, os.Stdout)
 	})
 	if err != nil {
@@ -58,8 +59,8 @@ func main() {
 	}
 }
 
-func arrange(ctx context.Context, format pcm.Format, selected string, nativeOnly bool, sample string, root float64, trace io.Writer) (pcm.Source[float32], int, error) {
-	var parts []pcm.Source[float32]
+func arrange(ctx context.Context, format audio.Format, selected string, nativeOnly bool, sample string, root float64, trace io.Writer) (audio.Source[float32], int, error) {
+	var parts []audio.Source[float32]
 	var frames int
 	for _, demo := range modules {
 		if selected != "" && selected != demo.extension {
@@ -101,8 +102,8 @@ func arrange(ctx context.Context, format pcm.Format, selected string, nativeOnly
 func openModule[M any, R tracker.Replay](
 	load func(io.Reader) (*M, error),
 	replay func(*M) (R, tracker.ReplayConfig[float32], error),
-) func(pcm.Format, []byte) (*tracker.Player[float32], int, error) {
-	return func(format pcm.Format, data []byte) (*tracker.Player[float32], int, error) {
+) func(audio.Format, []byte) (*tracker.Player[float32], int, error) {
+	return func(format audio.Format, data []byte) (*tracker.Player[float32], int, error) {
 		module, err := load(bytes.NewReader(data))
 		if err != nil {
 			return nil, 0, err

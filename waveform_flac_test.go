@@ -11,12 +11,13 @@ import (
 	"slices"
 	"testing"
 
+	_ "github.com/BeatGlow/audio/codec/all"
+
 	mewkiz "github.com/mewkiz/flac"
 	"github.com/mewkiz/flac/frame"
 	"github.com/mewkiz/flac/meta"
 
 	"github.com/BeatGlow/audio"
-	"github.com/BeatGlow/audio/codec"
 	"github.com/BeatGlow/audio/codec/flac"
 	core "github.com/BeatGlow/audio/internal/flac"
 )
@@ -105,7 +106,7 @@ func assertFLACPCM(t *testing.T, format flacWaveformFormat, data []byte, samples
 	t.Helper()
 	// Supply only io.Reader to exercise format detection on a stream.
 	stream := struct{ io.Reader }{bytes.NewReader(data)}
-	decoder, err := codec.Open(t.Context(), stream)
+	decoder, err := audio.NewDecoderContext[int32](t.Context(), stream, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -128,7 +129,7 @@ func assertFLACPCM(t *testing.T, format flacWaveformFormat, data []byte, samples
 	}
 }
 
-func decodeTestPCM(decoder codec.BlockDecoder, consume func([][]int32)) (err error) {
+func decodeTestPCM(decoder audio.BlockDecoder[int32], consume func([][]int32)) (err error) {
 	defer func() { err = errors.Join(err, decoder.Close()) }()
 	for {
 		block, err := decoder.NextBlock()
@@ -138,7 +139,7 @@ func decodeTestPCM(decoder codec.BlockDecoder, consume func([][]int32)) (err err
 		if err != nil {
 			return err
 		}
-		consume(block.Int32)
+		consume(block)
 	}
 }
 
@@ -167,11 +168,11 @@ func TestCodecOpenReportsUnknownAndTruncatedSignatures(t *testing.T) {
 		name, header string
 		want         error
 	}{
-		{"unknown", "RIFF", codec.ErrUnsupportedFormat},
+		{"unknown", "RIFF", audio.ErrUnsupportedFormat},
 		{"truncated", "fLa", io.ErrUnexpectedEOF},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			decoder, err := codec.Open(t.Context(), bytes.NewBufferString(tc.header))
+			decoder, err := audio.NewDecoderContext[int32](t.Context(), bytes.NewBufferString(tc.header), nil)
 			if decoder != nil || !errors.Is(err, tc.want) {
 				t.Fatalf("codec.Open = %v, %v, want nil, %v", decoder, err, tc.want)
 			}
@@ -180,7 +181,7 @@ func TestCodecOpenReportsUnknownAndTruncatedSignatures(t *testing.T) {
 }
 
 func TestCodecOpenStopsWhenAStreamMakesNoProgress(t *testing.T) {
-	decoder, err := codec.Open(t.Context(), emptyFLACReads{})
+	decoder, err := audio.NewDecoderContext[int32](t.Context(), emptyFLACReads{}, nil)
 	if decoder != nil || !errors.Is(err, io.ErrNoProgress) {
 		t.Fatalf("codec.Open = %v, %v, want nil, %v", decoder, err, io.ErrNoProgress)
 	}

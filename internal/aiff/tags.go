@@ -7,8 +7,8 @@ import (
 	"io"
 	"strings"
 
-	"github.com/BeatGlow/audio/codec/mp3"
 	"github.com/BeatGlow/audio/internal/iffchunks"
+	"github.com/BeatGlow/audio/internal/mp3"
 	"github.com/BeatGlow/audio/internal/tagdata"
 	"github.com/BeatGlow/audio/tag"
 )

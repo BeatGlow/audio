@@ -7,22 +7,23 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/BeatGlow/audio"
+
 	"github.com/BeatGlow/audio/internal/dts"
-	"github.com/BeatGlow/audio/pcm"
 )
 
 func TestDTSFrameKeepsLosslessChannelLayoutAndDependency(t *testing.T) {
-	fiveOne := pcm.ChannelLayout{
-		pcm.FrontLeft, pcm.FrontRight, pcm.FrontCenter, pcm.LFE,
-		pcm.SideLeft, pcm.SideRight,
+	fiveOne := audio.Layout{
+		audio.FrontLeft, audio.FrontRight, audio.FrontCenter, audio.LFE,
+		audio.SideLeft, audio.SideRight,
 	}
-	sevenOne := pcm.ChannelLayout{
-		pcm.FrontLeft, pcm.FrontRight, pcm.FrontCenter, pcm.LFE,
-		pcm.BackLeft, pcm.BackRight, pcm.SideLeft, pcm.SideRight,
+	sevenOne := audio.Layout{
+		audio.FrontLeft, audio.FrontRight, audio.FrontCenter, audio.LFE,
+		audio.BackLeft, audio.BackRight, audio.SideLeft, audio.SideRight,
 	}
 	for _, tc := range []struct {
 		fixture       string
-		layout        pcm.ChannelLayout
+		layout        audio.Layout
 		coreBytes     int
 		xllBytes      []int
 		frameBytes    []int
@@ -35,9 +36,9 @@ func TestDTSFrameKeepsLosslessChannelLayoutAndDependency(t *testing.T) {
 	} {
 		t.Run(tc.fixture, func(t *testing.T) {
 			data := readFixture(t, tc.fixture)
-			want := pcm.Format{
+			want := audio.Format{
 				RateHz: 48000, Layout: tc.layout,
-				Encoding: pcm.Encoding{Kind: pcm.SignedPCM, Bits: 24},
+				Encoding: audio.Encoding{Kind: audio.SignedPCM, Bits: 24},
 			}
 			for i, size := range tc.frameBytes {
 				frame, n, err := dts.ParseFrame(data)

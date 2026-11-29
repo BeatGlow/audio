@@ -5,7 +5,6 @@ import (
 	"fmt"
 
 	"github.com/BeatGlow/audio"
-	"github.com/BeatGlow/audio/pcm"
 	"github.com/BeatGlow/audio/synth"
 )
 
@@ -14,17 +13,17 @@ type busInstrument[T audio.Sample] struct {
 	driver Driver
 }
 
-func (i busInstrument[T]) NewVoice(format pcm.Format) (synth.Voice[T], error) {
-	if err := pcm.ValidateFormat[T](format); err != nil {
+func (i busInstrument[T]) NewVoice(format audio.Format) (synth.Voice[T], error) {
+	if err := audio.ValidateFormat[T](format); err != nil {
 		return nil, err
 	}
 	if len(format.Layout) != 1 && len(format.Layout) != 2 {
-		return nil, fmt.Errorf("%w: STM requires mono or stereo output", pcm.ErrFormat)
+		return nil, fmt.Errorf("%w: STM requires mono or stereo output", audio.ErrFormat)
 	}
 	input := format.Clone()
-	input.Encoding = pcm.Encoding{Kind: pcm.FloatPCM, Bits: 64}
+	input.Encoding = audio.Encoding{Kind: audio.FloatPCM, Bits: 64}
 	mixer := &monoMixer{format: input, voices: i.voices, driver: i.driver}
-	output, err := pcm.ConvertSource[T](mixer, format.Encoding)
+	output, err := audio.ConvertSource[T](mixer, format.Encoding)
 	if err != nil {
 		return nil, err
 	}
@@ -32,7 +31,7 @@ func (i busInstrument[T]) NewVoice(format pcm.Format) (synth.Voice[T], error) {
 }
 
 type monoVoice[T audio.Sample] struct {
-	pcm.Source[T]
+	audio.Source[T]
 	mixer *monoMixer
 }
 
@@ -51,17 +50,17 @@ func (v *monoVoice[T]) Schedule(event synth.VoiceEvent) error {
 }
 
 type monoMixer struct {
-	format pcm.Format
+	format audio.Format
 	voices *[channels]channel
 	active bool
 	driver Driver
 }
 
-func (m *monoMixer) PCMFormat() pcm.Format { return m.format.Clone() }
+func (m *monoMixer) PCMFormat() audio.Format { return m.format.Clone() }
 
-func (m *monoMixer) ReadFrames(dst pcm.Buffer[float64]) (int, error) {
+func (m *monoMixer) ReadFrames(dst audio.Buffer[float64]) (int, error) {
 	if dst.Channels() != len(m.format.Layout) {
-		return 0, pcm.ErrFormat
+		return 0, audio.ErrFormat
 	}
 	for i := range dst.Samples() {
 		value := 0.0

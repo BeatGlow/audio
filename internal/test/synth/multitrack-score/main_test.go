@@ -5,15 +5,16 @@ import (
 	"math"
 	"testing"
 
+	"github.com/BeatGlow/audio"
+
 	"github.com/BeatGlow/audio/internal/test/internal/demoplay"
 	"github.com/BeatGlow/audio/internal/test/internal/demoqa"
-	"github.com/BeatGlow/audio/pcm"
 )
 
 func TestScoreWAVHasMelodyKicksStereoMotionAndFinalTail(t *testing.T) {
 	var output bytes.Buffer
 	ctx := t.Context()
-	if err := demoplay.RenderWAV(ctx, &output, func(format pcm.Format) (pcm.Source[float32], int, error) {
+	if err := demoplay.RenderWAV(ctx, &output, func(format audio.Format) (audio.Source[float32], int, error) {
 		return newScore(ctx, format, "", 220)
 	}); err != nil {
 		t.Fatal(err)

@@ -5,6 +5,8 @@ import (
 	"encoding/binary"
 	"testing"
 
+	_ "github.com/BeatGlow/audio/codec/all"
+
 	"github.com/gravity-zero/mkvgo/mkv"
 	"github.com/gravity-zero/mkvgo/mkv/writer"
 

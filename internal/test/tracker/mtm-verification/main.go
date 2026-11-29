@@ -15,8 +15,9 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/BeatGlow/audio"
+
 	"github.com/BeatGlow/audio/internal/test/tracker/internal/verify"
-	"github.com/BeatGlow/audio/pcm"
 	"github.com/BeatGlow/audio/tracker"
 	"github.com/BeatGlow/audio/tracker/mtm"
 )
@@ -237,7 +238,7 @@ func compare(m *mtm.Module, locate verify.Locate, rate int, openmpt, native, goP
 		factory := func() (tracker.Replay, tracker.ReplayConfig[float32], error) {
 			return mtm.NewReplay[float32](m, mode.timing)
 		}
-		first, err := verify.RenderFirstPass(factory, locate, rate, 113, 600*rate, func(block pcm.Buffer[float32]) error {
+		first, err := verify.RenderFirstPass(factory, locate, rate, 113, 600*rate, func(block audio.Buffer[float32]) error {
 			if capture != nil && mode.timing == mtm.RenaissanceGUS {
 				for i := range block.Samples() {
 					for ch := range 2 {

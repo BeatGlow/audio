@@ -6,8 +6,9 @@ import (
 	"fmt"
 	"math/bits"
 
+	"github.com/BeatGlow/audio"
+
 	"github.com/BeatGlow/audio/internal/codecpcm"
-	"github.com/BeatGlow/audio/pcm"
 )
 
 const (
@@ -25,7 +26,7 @@ type Decoder struct {
 	layers [maxSubstreams]channelLayer
 	output [matrixSlots][maxSamples]int32
 	planes [matrixSlots][]int32
-	format pcm.Format
+	format audio.Format
 	mask   uint8
 	err    error
 }
@@ -43,7 +44,7 @@ func (d *Decoder) Decode(data []byte) (codecpcm.Block, error) {
 }
 
 // PCMFormat describes the decoded output after the first successful Decode.
-func (d *Decoder) PCMFormat() pcm.Format { return d.format.Clone() }
+func (d *Decoder) PCMFormat() audio.Format { return d.format.Clone() }
 
 func (d *Decoder) decode(data []byte) (codecpcm.Block, error) {
 	unit, err := d.parser.Parse(data)
@@ -58,7 +59,7 @@ func (d *Decoder) decode(data []byte) (codecpcm.Block, error) {
 			return codecpcm.Block{}, err
 		}
 		format.RateHz = unit.Format.SampleRate
-		format.Encoding = pcm.Encoding{Kind: pcm.SignedPCM, Bits: 24}
+		format.Encoding = audio.Encoding{Kind: audio.SignedPCM, Bits: 24}
 		if d.format.RateHz != 0 && !d.format.Equal(format) {
 			return codecpcm.Block{}, fmt.Errorf("%w: PCM format changed", ErrUnsupported)
 		}

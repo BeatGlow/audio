@@ -6,8 +6,9 @@ import (
 	"fmt"
 	"testing"
 
+	"github.com/BeatGlow/audio"
+
 	"github.com/BeatGlow/audio/internal/dts"
-	"github.com/BeatGlow/audio/pcm"
 )
 
 func TestDTSXChReconstructsLosslessCenterSurround(t *testing.T) {
@@ -20,10 +21,10 @@ func TestDTSXChReconstructsLosslessCenterSurround(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := pcm.Format{
-		RateHz: 48000, Encoding: pcm.Encoding{Kind: pcm.SignedPCM, Bits: 24},
-		Layout: pcm.ChannelLayout{pcm.FrontLeft, pcm.FrontRight, pcm.FrontCenter,
-			pcm.LFE, pcm.BackCenter, pcm.SideLeft, pcm.SideRight},
+	want := audio.Format{
+		RateHz: 48000, Encoding: audio.Encoding{Kind: audio.SignedPCM, Bits: 24},
+		Layout: audio.Layout{audio.FrontLeft, audio.FrontRight, audio.FrontCenter,
+			audio.LFE, audio.BackCenter, audio.SideLeft, audio.SideRight},
 	}
 	if got := decoder.PCMFormat(); !got.Equal(want) {
 		t.Fatalf("format = %+v, want %+v", got, want)

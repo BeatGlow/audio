@@ -8,8 +8,9 @@ import (
 	"os"
 	"os/signal"
 
+	"github.com/BeatGlow/audio"
+
 	"github.com/BeatGlow/audio/internal/test/internal/demoplay"
-	"github.com/BeatGlow/audio/pcm"
 	"github.com/BeatGlow/audio/synth"
 )
 
@@ -26,7 +27,7 @@ func main() {
 	}
 }
 
-func phrase(format pcm.Format) (pcm.Source[float32], int, error) {
+func phrase(format audio.Format) (audio.Source[float32], int, error) {
 	voice, err := (synth.Sine[float32]{}).NewVoice(format)
 	if err != nil {
 		return nil, 0, err

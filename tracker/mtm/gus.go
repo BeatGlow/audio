@@ -7,7 +7,6 @@ import (
 	"github.com/BeatGlow/audio"
 	"github.com/BeatGlow/audio/internal/gf1"
 	"github.com/BeatGlow/audio/internal/st3sinc"
-	"github.com/BeatGlow/audio/pcm"
 	"github.com/BeatGlow/audio/synth"
 	"github.com/BeatGlow/audio/tracker"
 )
@@ -161,25 +160,25 @@ type gusBusInstrument[T audio.Sample] struct {
 	bus *gusBus
 }
 
-func (i gusBusInstrument[T]) NewVoice(format pcm.Format) (synth.Voice[T], error) {
-	if err := pcm.ValidateFormat[T](format); err != nil {
+func (i gusBusInstrument[T]) NewVoice(format audio.Format) (synth.Voice[T], error) {
+	if err := audio.ValidateFormat[T](format); err != nil {
 		return nil, err
 	}
 	left := -1
 	if len(format.Layout) == 2 {
 		for index, speaker := range format.Layout {
-			if speaker == pcm.FrontLeft {
+			if speaker == audio.FrontLeft {
 				left = index
 			}
 		}
 	}
 	if left < 0 && len(format.Layout) != 1 {
-		return nil, fmt.Errorf("%w: MTM requires mono or front stereo", pcm.ErrFormat)
+		return nil, fmt.Errorf("%w: MTM requires mono or front stereo", audio.ErrFormat)
 	}
 	input := format.Clone()
-	input.Encoding = pcm.Encoding{Kind: pcm.FloatPCM, Bits: 64}
+	input.Encoding = audio.Encoding{Kind: audio.FloatPCM, Bits: 64}
 	mixer := &gusMixer{format: input, left: left, bus: i.bus, resampler: st3sinc.New(gusRate, format.RateHz)}
-	output, err := pcm.ConvertSource[T](mixer, format.Encoding)
+	output, err := audio.ConvertSource[T](mixer, format.Encoding)
 	if err != nil {
 		return nil, err
 	}
@@ -187,7 +186,7 @@ func (i gusBusInstrument[T]) NewVoice(format pcm.Format) (synth.Voice[T], error)
 }
 
 type gusBusVoice[T audio.Sample] struct {
-	pcm.Source[T]
+	audio.Source[T]
 	mixer *gusMixer
 }
 
@@ -206,18 +205,18 @@ func (v *gusBusVoice[T]) Schedule(event synth.VoiceEvent) error {
 }
 
 type gusMixer struct {
-	format    pcm.Format
+	format    audio.Format
 	bus       *gusBus
 	resampler st3sinc.Resampler
 	left      int
 	active    bool
 }
 
-func (m *gusMixer) PCMFormat() pcm.Format { return m.format.Clone() }
+func (m *gusMixer) PCMFormat() audio.Format { return m.format.Clone() }
 
-func (m *gusMixer) ReadFrames(dst pcm.Buffer[float64]) (int, error) {
+func (m *gusMixer) ReadFrames(dst audio.Buffer[float64]) (int, error) {
 	if dst.Channels() != len(m.format.Layout) {
-		return 0, pcm.ErrFormat
+		return 0, audio.ErrFormat
 	}
 	for i := range dst.Samples() {
 		var frame st3sinc.Frame

@@ -5,7 +5,6 @@ import (
 	"math"
 
 	"github.com/BeatGlow/audio/internal/pcmformat"
-	"github.com/BeatGlow/audio/pcm"
 )
 
 // Sum holds one reusable mix block in the negotiated encoding.
@@ -17,16 +16,16 @@ type Sum[T pcmformat.Sample] struct {
 }
 
 // New allocates accumulation space for a validated PCM format and block size.
-func New[T pcmformat.Sample](format pcm.Format, frames int) Sum[T] {
+func New[T pcmformat.Sample](channels, bits int, floating, unsigned bool, frames int) Sum[T] {
 	s := Sum[T]{frames: frames}
-	size := len(format.Layout) * frames
-	if format.Encoding.Kind == pcm.FloatPCM {
+	size := channels * frames
+	if floating {
 		s.floats = make([]float64, size)
 	} else {
 		s.ints = make([]int64, size)
-		half := int64(1) << (format.Encoding.Bits - 1)
+		half := int64(1) << (bits - 1)
 		s.minValue, s.maxValue = -half, half-1
-		if format.Encoding.Kind == pcm.UnsignedPCM {
+		if unsigned {
 			s.midpoint = half
 		}
 	}

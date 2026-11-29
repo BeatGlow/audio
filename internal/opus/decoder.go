@@ -7,9 +7,10 @@ import (
 	"fmt"
 	"math"
 
+	"github.com/BeatGlow/audio"
+
 	"github.com/BeatGlow/audio/internal/codecpcm"
 	pion "github.com/BeatGlow/audio/internal/opus/pion"
-	"github.com/BeatGlow/audio/pcm"
 )
 
 const (
@@ -27,7 +28,7 @@ var (
 // A Decoder is used by one goroutine at a time. The caller applies trimming
 // from the container timeline.
 type Decoder struct {
-	format   pcm.Format
+	format   audio.Format
 	decoder  pion.Decoder
 	preSkip  int64
 	gain     float32
@@ -65,10 +66,10 @@ func NewDecoder(head []byte) (*Decoder, error) {
 		return nil, err
 	}
 	return &Decoder{
-		format: pcm.Format{
+		format: audio.Format{
 			RateHz:   sampleRate,
 			Layout:   codecpcm.Layout(channels, 0),
-			Encoding: pcm.Encoding{Kind: pcm.FloatPCM, Bits: 32},
+			Encoding: audio.Encoding{Kind: audio.FloatPCM, Bits: 32},
 		},
 		decoder:  decoder,
 		preSkip:  int64(binary.LittleEndian.Uint16(head[10:])),
@@ -108,7 +109,7 @@ func channelMapping(head []byte, channels int) ([2]uint8, int, error) {
 	return mapping, coded, nil
 }
 
-func (d *Decoder) PCMFormat() pcm.Format { return d.format.Clone() }
+func (d *Decoder) PCMFormat() audio.Format { return d.format.Clone() }
 
 // PreSkip reports the OpusHead delay at the output sample rate. The caller
 // applies the container's delay once, even when both headers carry it.

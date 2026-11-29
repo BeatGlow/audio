@@ -6,8 +6,9 @@ import (
 	"math/bits"
 	"slices"
 
+	"github.com/BeatGlow/audio"
+
 	"github.com/BeatGlow/audio/internal/codecpcm"
-	"github.com/BeatGlow/audio/pcm"
 )
 
 func residualCoreFrame(f *Frame) (Frame, error) {
@@ -60,7 +61,7 @@ func (d *Decoder) decodeCompatibleCore(f *Frame, next *fixedCoreDecoder) (codecp
 	return block, continued, err
 }
 
-func combineCoreResidual(f *Frame, states []xllSetDecoder, speakers *[32][]int32, coreLayout pcm.ChannelLayout, corePCM [][]int32, leadIn bool) error {
+func combineCoreResidual(f *Frame, states []xllSetDecoder, speakers *[32][]int32, coreLayout audio.Layout, corePCM [][]int32, leadIn bool) error {
 	for i, set := range f.lossless.sets[:len(states)] {
 		mask := set.mask
 		promote := f.Fmt.Encoding.Bits - set.pcmBits
@@ -112,8 +113,8 @@ func combineCoreResidual(f *Frame, states []xllSetDecoder, speakers *[32][]int32
 	return nil
 }
 
-func coreSpeakerIndex(layout pcm.ChannelLayout, speaker int) int {
-	if speaker == 0 && len(layout) == 1 && layout[0] == pcm.Mono {
+func coreSpeakerIndex(layout audio.Layout, speaker int) int {
+	if speaker == 0 && len(layout) == 1 && layout[0] == audio.Mono {
 		return 0
 	}
 	for _, desc := range speakerPositions {

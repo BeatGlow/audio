@@ -4,15 +4,16 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/BeatGlow/audio"
+
 	"github.com/BeatGlow/audio/internal/aaclc"
 	"github.com/BeatGlow/audio/internal/codecpcm"
 	"github.com/BeatGlow/audio/internal/heaac"
-	"github.com/BeatGlow/audio/pcm"
 )
 
 type matroskaAACDecoder struct {
 	decoder *heaac.Decoder
-	format  pcm.Format
+	format  audio.Format
 	order   [6]int
 	plane   [6][]float32
 	err     error
@@ -42,20 +43,20 @@ func newMatroskaAACDecoder(track matroskaPacketTrack) (packetPCMDecoder, error) 
 	channels := decoder.OutputChannels()
 	d := &matroskaAACDecoder{decoder: decoder}
 	d.format.RateHz = decoder.OutputSampleRate()
-	d.format.Encoding = pcm.Encoding{Kind: pcm.FloatPCM, Bits: 32}
+	d.format.Encoding = audio.Encoding{Kind: audio.FloatPCM, Bits: 32}
 	switch channels {
 	case 1:
-		d.format.Layout = pcm.ChannelLayout{pcm.Mono}
+		d.format.Layout = audio.Layout{audio.Mono}
 	case 2:
-		d.format.Layout = pcm.ChannelLayout{pcm.FrontLeft, pcm.FrontRight}
+		d.format.Layout = audio.Layout{audio.FrontLeft, audio.FrontRight}
 		d.order[1] = 1
 	default:
 		names := decoder.ChannelNames()
 		// AAC's bitstream order puts the centre first and LFE last.
 		// Use the same plane order as the existing native AAC-LC decoder.
-		for _, speaker := range []pcm.Channel{
-			pcm.FrontLeft, pcm.FrontRight, pcm.FrontCenter, pcm.LFE,
-			pcm.BackLeft, pcm.BackRight, pcm.BackCenter,
+		for _, speaker := range []audio.Channel{
+			audio.FrontLeft, audio.FrontRight, audio.FrontCenter, audio.LFE,
+			audio.BackLeft, audio.BackRight, audio.BackCenter,
 		} {
 			for i, name := range names {
 				if name == string(speaker) {
@@ -78,7 +79,7 @@ func matroskaAACError(err error) error {
 	return err
 }
 
-func (d *matroskaAACDecoder) PCMFormat() pcm.Format { return d.format.Clone() }
+func (d *matroskaAACDecoder) PCMFormat() audio.Format { return d.format.Clone() }
 
 func (d *matroskaAACDecoder) Decode(packet []byte) (codecpcm.Block, error) {
 	if d.err != nil {

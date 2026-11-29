@@ -10,7 +10,6 @@ import (
 	"github.com/BeatGlow/audio"
 	"github.com/BeatGlow/audio/internal/pcmformat"
 	"github.com/BeatGlow/audio/internal/pcmmix"
-	"github.com/BeatGlow/audio/pcm"
 )
 
 const scoreBlockFrames = 256
@@ -34,13 +33,13 @@ type Track[T audio.Sample] struct {
 
 // Sequencer renders a fixed-duration mix of tracks that share a frame origin.
 type Sequencer[T audio.Sample] struct {
-	format    pcm.Format
+	format    audio.Format
 	voices    []Voice[T]
 	remaining int64
 	failure   error
 
 	mix                        pcmmix.Sum[T]
-	input, readView, writeView pcm.Buffer[T]
+	input, readView, writeView audio.Buffer[T]
 	blockFrames                int
 }
 
@@ -49,9 +48,9 @@ type Sequencer[T audio.Sample] struct {
 // Notes extending past the score end are truncated. Include any desired
 // release tail in duration.
 func NewSequencer[T audio.Sample](
-	format pcm.Format, duration time.Duration, tracks ...Track[T],
+	format audio.Format, duration time.Duration, tracks ...Track[T],
 ) (*Sequencer[T], error) {
-	if err := pcm.ValidateFormat[T](format); err != nil {
+	if err := audio.ValidateFormat[T](format); err != nil {
 		return nil, err
 	}
 	end, ok := pcmformat.FrameAt(duration, format.RateHz)
@@ -68,7 +67,7 @@ func NewSequencer[T audio.Sample](
 			return nil, fmt.Errorf("open track %d voice: %w", i+1, err)
 		}
 		if voice == nil || !format.Equal(voice.PCMFormat()) {
-			return nil, fmt.Errorf("%w: track %d voice must match the score", pcm.ErrFormat, i+1)
+			return nil, fmt.Errorf("%w: track %d voice must match the score", audio.ErrFormat, i+1)
 		}
 		if err := scheduleTrack(voice, format.RateHz, duration, end, track.Notes); err != nil {
 			return nil, fmt.Errorf("track %d: %w", i+1, err)
@@ -83,9 +82,9 @@ func NewSequencer[T audio.Sample](
 	if s.blockFrames > math.MaxInt/channels {
 		return nil, errors.New("score mix block is too large")
 	}
-	s.mix = pcmmix.New[T](format, s.blockFrames)
-	s.input = make(pcm.Buffer[T], channels)
-	s.readView, s.writeView = make(pcm.Buffer[T], channels), make(pcm.Buffer[T], channels)
+	s.mix = pcmmix.New[T](len(format.Layout), format.Encoding.Bits, format.Encoding.Kind == audio.FloatPCM, format.Encoding.Kind == audio.UnsignedPCM, s.blockFrames)
+	s.input = make(audio.Buffer[T], channels)
+	s.readView, s.writeView = make(audio.Buffer[T], channels), make(audio.Buffer[T], channels)
 	samples := make([]T, s.blockFrames*channels)
 	for ch := range s.input {
 		offset := ch * s.blockFrames
@@ -123,12 +122,12 @@ func scheduleTrack[T audio.Sample](
 }
 
 // PCMFormat returns the format used by all voices and the rendered mix.
-func (s *Sequencer[T]) PCMFormat() pcm.Format { return s.format.Clone() }
+func (s *Sequencer[T]) PCMFormat() audio.Format { return s.format.Clone() }
 
 // ReadFrames fills the caller's planes up to the exclusive score end. The
 // final read may return PCM together with io.EOF. A voice error terminates
 // the score after any blocks already delivered by this call.
-func (s *Sequencer[T]) ReadFrames(dst pcm.Buffer[T]) (int, error) {
+func (s *Sequencer[T]) ReadFrames(dst audio.Buffer[T]) (int, error) {
 	if s.failure != nil {
 		return 0, s.failure
 	}
@@ -136,7 +135,7 @@ func (s *Sequencer[T]) ReadFrames(dst pcm.Buffer[T]) (int, error) {
 		return 0, io.EOF
 	}
 	if len(dst) != len(s.format.Layout) {
-		return 0, fmt.Errorf("%w: score buffer has wrong channel count", pcm.ErrFormat)
+		return 0, fmt.Errorf("%w: score buffer has wrong channel count", audio.ErrFormat)
 	}
 	frames := int(min(int64(dst.Samples()), s.remaining))
 	for written := 0; written < frames; {
@@ -154,7 +153,7 @@ func (s *Sequencer[T]) ReadFrames(dst pcm.Buffer[T]) (int, error) {
 	return frames, nil
 }
 
-func (s *Sequencer[T]) renderBlock(dst pcm.Buffer[T], start, frames int) error {
+func (s *Sequencer[T]) renderBlock(dst audio.Buffer[T], start, frames int) error {
 	s.mix.Reset()
 	for i, voice := range s.voices {
 		if voice == nil {

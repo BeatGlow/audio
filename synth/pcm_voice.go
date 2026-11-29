@@ -6,13 +6,12 @@ import (
 	"math"
 
 	"github.com/BeatGlow/audio"
-	"github.com/BeatGlow/audio/pcm"
 )
 
 type pcmVoice[T audio.Sample] struct {
-	format           pcm.Format
+	format           audio.Format
 	left, sourceLeft int
-	samples          pcm.Buffer[float64]
+	samples          audio.Buffer[float64]
 	sourceRate       int
 	rootHz           float64
 	loop, sustain    *SampleLoop
@@ -34,7 +33,7 @@ type scheduledTick struct{ end int64 }
 
 func (scheduledTick) voiceControl() {}
 
-func (v *pcmVoice[T]) PCMFormat() pcm.Format { return v.format.Clone() }
+func (v *pcmVoice[T]) PCMFormat() audio.Format { return v.format.Clone() }
 
 func (v *pcmVoice[T]) Active() bool { return v.active }
 
@@ -112,9 +111,9 @@ func (v *pcmVoice[T]) pitchStep(pitch Pitch) float64 {
 	}
 }
 
-func (v *pcmVoice[T]) ReadFrames(dst pcm.Buffer[T]) (int, error) {
+func (v *pcmVoice[T]) ReadFrames(dst audio.Buffer[T]) (int, error) {
 	if len(dst) != len(v.format.Layout) {
-		return 0, fmt.Errorf("%w: PCM voice buffer has wrong channel count", pcm.ErrFormat)
+		return 0, fmt.Errorf("%w: PCM voice buffer has wrong channel count", audio.ErrFormat)
 	}
 	frames := dst.Samples()
 	if err := v.timeline.validateRead(frames); err != nil {
@@ -196,7 +195,7 @@ func (v *pcmVoice[T]) noteOn() {
 	}
 }
 
-func (v *pcmVoice[T]) render(dst pcm.Buffer[T], start, end int) {
+func (v *pcmVoice[T]) render(dst audio.Buffer[T], start, end int) {
 	finite, _ := v.envelopes[volumeEnvelope].(FiniteEnvelopeState)
 	i := start
 	for ; i < end && v.active; i++ {

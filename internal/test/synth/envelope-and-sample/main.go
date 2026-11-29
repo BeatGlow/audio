@@ -11,8 +11,9 @@ import (
 	"os/signal"
 	"time"
 
+	"github.com/BeatGlow/audio"
+
 	"github.com/BeatGlow/audio/internal/test/internal/demoplay"
-	"github.com/BeatGlow/audio/pcm"
 	"github.com/BeatGlow/audio/synth"
 )
 
@@ -30,7 +31,7 @@ func main() {
 
 const clipRate = 12000
 
-func phrase(format pcm.Format) (pcm.Source[float32], int, error) {
+func phrase(format audio.Format) (audio.Source[float32], int, error) {
 	at := func(ms int) int { return ms * format.RateHz / 1000 }
 	clip := make([]float32, clipRate*2/5)
 	for i := range clip {
@@ -40,10 +41,10 @@ func phrase(format pcm.Format) (pcm.Source[float32], int, error) {
 		clip[i] = float32(.35 * (math.Sin(phase) + .2*math.Sin(2*phase)) * (1 - 2.4*t) * edge)
 	}
 	config := synth.PCMInstrumentConfig[float32]{
-		Samples: pcm.Buffer[float32]{clip}, RootHz: 220,
-		Format: pcm.Format{
-			RateHz: clipRate, Layout: pcm.ChannelLayout{pcm.Mono},
-			Encoding: pcm.Encoding{Kind: pcm.FloatPCM, Bits: 32},
+		Samples: audio.Buffer[float32]{clip}, RootHz: 220,
+		Format: audio.Format{
+			RateHz: clipRate, Layout: audio.Layout{audio.Mono},
+			Encoding: audio.Encoding{Kind: audio.FloatPCM, Bits: 32},
 		},
 	}
 	attack, err := synth.NewADSR(300*time.Millisecond, 0, 1, 180*time.Millisecond)
@@ -212,7 +213,7 @@ func phrase(format pcm.Format) (pcm.Source[float32], int, error) {
 		}
 		frames := at(barMS)
 		demo.parts = append(demo.parts, part{
-			voice: voice, backing: [2]pcm.Source[float32]{bass, drum}, remaining: frames,
+			voice: voice, backing: [2]audio.Source[float32]{bass, drum}, remaining: frames,
 		})
 		total += frames
 	}
@@ -220,11 +221,11 @@ func phrase(format pcm.Format) (pcm.Source[float32], int, error) {
 	return demo, total, nil
 }
 
-func bassLine(format pcm.Format, key, barMS int, continuous bool) (pcm.Source[float32], error) {
+func bassLine(format audio.Format, key, barMS int, continuous bool) (audio.Source[float32], error) {
 	root := keyPitch(key)
 	if continuous {
 		mono := format
-		mono.Layout = pcm.ChannelLayout{pcm.Mono}
+		mono.Layout = audio.Layout{audio.Mono}
 		tone, err := synth.NewTone[float32](mono, root.Value, .026)
 		if err != nil {
 			return nil, err
@@ -233,7 +234,7 @@ func bassLine(format pcm.Format, key, barMS int, continuous bool) (pcm.Source[fl
 		for i := range matrix {
 			matrix[i] = []float64{1}
 		}
-		return pcm.MapChannels(tone, format.Layout, matrix)
+		return audio.MapChannels(tone, format.Layout, matrix)
 	}
 	bass, err := (synth.Sine[float32]{}).NewVoice(format)
 	if err != nil {
@@ -265,18 +266,18 @@ func keyPitch(key int) synth.Pitch {
 
 type part struct {
 	voice     synth.Voice[float32]
-	backing   [2]pcm.Source[float32]
+	backing   [2]audio.Source[float32]
 	remaining int
 }
 
 type sequence struct {
-	format pcm.Format
+	format audio.Format
 	parts  []part
 }
 
-func (s *sequence) PCMFormat() pcm.Format { return s.format.Clone() }
+func (s *sequence) PCMFormat() audio.Format { return s.format.Clone() }
 
-func (s *sequence) ReadFrames(dst pcm.Buffer[float32]) (int, error) {
+func (s *sequence) ReadFrames(dst audio.Buffer[float32]) (int, error) {
 	var planes, mixPlanes [2][]float32
 	var mix [2][256]float32
 	total := 0

@@ -3,8 +3,9 @@ package dts_test
 import (
 	"testing"
 
+	"github.com/BeatGlow/audio"
+
 	"github.com/BeatGlow/audio/internal/dts"
-	"github.com/BeatGlow/audio/pcm"
 )
 
 func TestXLLRestoresNonzeroPairwiseChannelsBeforeJoiningLSBs(t *testing.T) {
@@ -19,9 +20,9 @@ func TestXLLRestoresNonzeroPairwiseChannelsBeforeJoiningLSBs(t *testing.T) {
 				t.Fatal(err)
 			}
 			format := decoder.PCMFormat()
-			wantFormat := pcm.Format{
-				RateHz: 48000, Encoding: pcm.Encoding{Kind: pcm.SignedPCM, Bits: 24},
-				Layout: pcm.ChannelLayout{pcm.FrontLeft, pcm.FrontRight, pcm.FrontCenter, pcm.LFE, pcm.SideLeft, pcm.SideRight},
+			wantFormat := audio.Format{
+				RateHz: 48000, Encoding: audio.Encoding{Kind: audio.SignedPCM, Bits: 24},
+				Layout: audio.Layout{audio.FrontLeft, audio.FrontRight, audio.FrontCenter, audio.LFE, audio.SideLeft, audio.SideRight},
 			}
 			if !format.Equal(wantFormat) {
 				t.Fatalf("format = %+v, want %+v", format, wantFormat)

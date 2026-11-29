@@ -9,17 +9,18 @@ import (
 	"os"
 	"testing"
 
+	"github.com/BeatGlow/audio"
+
 	"github.com/BeatGlow/audio/internal/dolby"
-	"github.com/BeatGlow/audio/pcm"
 )
 
 func TestEAC3DependentSubstreamPreservesSevenPointOne(t *testing.T) {
-	layout := pcm.ChannelLayout{
-		pcm.FrontLeft, pcm.FrontRight, pcm.FrontCenter, pcm.LFE,
-		pcm.BackLeft, pcm.BackRight, pcm.SideLeft, pcm.SideRight,
+	layout := audio.Layout{
+		audio.FrontLeft, audio.FrontRight, audio.FrontCenter, audio.LFE,
+		audio.BackLeft, audio.BackRight, audio.SideLeft, audio.SideRight,
 	}
-	wantFormat := pcm.Format{
-		RateHz: 48000, Layout: layout, Encoding: pcm.Encoding{Kind: pcm.FloatPCM, Bits: 32},
+	wantFormat := audio.Format{
+		RateHz: 48000, Layout: layout, Encoding: audio.Encoding{Kind: audio.FloatPCM, Bits: 32},
 	}
 	frequencies := [...]float64{733, 1009, 869, 79, 1499, 1637, 1223, 1357}
 	for _, tc := range []struct {

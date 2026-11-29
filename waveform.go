@@ -6,12 +6,6 @@ import (
 	"fmt"
 	"io"
 	"math"
-
-	"github.com/BeatGlow/audio/pcm"
-
-	wav "github.com/BeatGlow/audio/codec/wave"
-	"github.com/BeatGlow/audio/internal/audiocodec"
-	"github.com/BeatGlow/audio/internal/codecpcm"
 )
 
 const (
@@ -34,10 +28,10 @@ func WaveForm(ctx context.Context, stream io.ReaderAt, size int64) ([][2]float32
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	decoder, err := audiocodec.Open(ctx, io.NewSectionReader(stream, 0, size))
+	decoder, err := openRegisteredDecoder(ctx, io.NewSectionReader(stream, 0, size), DecodeConfig{})
 	if err != nil {
 		switch {
-		case errors.Is(err, audiocodec.ErrUnsupportedFormat), errors.Is(err, wav.ErrUnsupported), errors.Is(err, wav.ErrInvalidHeader):
+		case errors.Is(err, ErrUnsupportedFormat):
 			return nil, fmt.Errorf("%w: %w", ErrWaveformFormat, err)
 		case errors.Is(err, io.EOF):
 			return nil, io.ErrUnexpectedEOF
@@ -53,8 +47,8 @@ func WaveForm(ctx context.Context, stream io.ReaderAt, size int64) ([][2]float32
 // waveformCursor retains the unused part of a decoder's borrowed block
 // until the next range consumes it.
 type waveformCursor struct {
-	decoder audiocodec.BlockDecoder
-	block   codecpcm.Block
+	decoder *registeredDecoder
+	block   decodedBlock
 	offset  int
 	frame   int64
 	mix     []StereoSample
@@ -62,14 +56,14 @@ type waveformCursor struct {
 	center  float32
 }
 
-func newWaveformCursor(decoder audiocodec.BlockDecoder) waveformCursor {
+func newWaveformCursor(decoder *registeredDecoder) waveformCursor {
 	format := decoder.PCMFormat()
 	cursor := waveformCursor{
 		decoder: decoder,
 		mix:     waveformMix(format.Layout),
 		scale:   float32(math.Ldexp(1, 1-format.Encoding.Bits)),
 	}
-	if format.Encoding.Kind == pcm.UnsignedPCM {
+	if format.Encoding.Kind == UnsignedPCM {
 		cursor.center = float32(math.Ldexp(1, format.Encoding.Bits-1))
 	}
 	return cursor

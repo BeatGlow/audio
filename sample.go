@@ -5,12 +5,12 @@ import (
 	"math"
 	"reflect"
 
-	"github.com/BeatGlow/audio/pcm"
+	"github.com/BeatGlow/audio/internal/pcmformat"
 )
 
 // Sample permits Go integer and floating-point types and their named forms.
 type Sample interface {
-	pcm.Sample
+	pcmformat.Sample
 }
 
 // Samples represents a mono audio buffer, or a single channel.
@@ -318,7 +318,7 @@ func Normalize[T Sample](samples Samples[T]) {
 // Deinterleave splits interleaved samples into a multi channel buffer.
 //
 // The provided buffer dst should be nil, or adequately sized to fit channels of samples.
-func Deinterleave[T Sample](dst pcm.Buffer[T], src Samples[T], channels int) pcm.Buffer[T] {
+func Deinterleave[T Sample](dst Buffer[T], src Samples[T], channels int) Buffer[T] {
 	// Fast path
 	if channels == 0 {
 		return nil
@@ -327,7 +327,7 @@ func Deinterleave[T Sample](dst pcm.Buffer[T], src Samples[T], channels int) pcm
 	samples := len(src) / channels
 
 	if dst == nil {
-		dst = make(pcm.Buffer[T], channels)
+		dst = make(Buffer[T], channels)
 		for i := range channels {
 			dst[i] = make(Samples[T], samples)
 		}
@@ -347,7 +347,7 @@ func Deinterleave[T Sample](dst pcm.Buffer[T], src Samples[T], channels int) pcm
 // Interleave a buffer into a single samples slice.
 //
 // The provided samples dst should be nil, or adequately sized to fit channels of samples.
-func Interleave[T Sample](dst Samples[T], src pcm.Buffer[T]) Samples[T] {
+func Interleave[T Sample](dst Samples[T], src Buffer[T]) Samples[T] {
 	if len(src) == 0 {
 		return dst
 	}

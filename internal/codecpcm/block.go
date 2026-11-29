@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"math/bits"
 
-	"github.com/BeatGlow/audio/pcm"
+	"github.com/BeatGlow/audio"
 )
 
 // Block contains the borrowed planes for one chunk of decoded PCM. Exactly one
@@ -31,39 +31,39 @@ func (b Block) Frames() int {
 }
 
 const (
-	FrontLeftOfCenter  pcm.Channel = "front-left-of-center"
-	FrontRightOfCenter pcm.Channel = "front-right-of-center"
-	TopCenter          pcm.Channel = "top-center"
-	TopFrontLeft       pcm.Channel = "top-front-left"
-	TopFrontCenter     pcm.Channel = "top-front-center"
-	TopFrontRight      pcm.Channel = "top-front-right"
-	TopBackLeft        pcm.Channel = "top-back-left"
-	TopBackCenter      pcm.Channel = "top-back-center"
-	TopBackRight       pcm.Channel = "top-back-right"
+	FrontLeftOfCenter  audio.Channel = "front-left-of-center"
+	FrontRightOfCenter audio.Channel = "front-right-of-center"
+	TopCenter          audio.Channel = "top-center"
+	TopFrontLeft       audio.Channel = "top-front-left"
+	TopFrontCenter     audio.Channel = "top-front-center"
+	TopFrontRight      audio.Channel = "top-front-right"
+	TopBackLeft        audio.Channel = "top-back-left"
+	TopBackCenter      audio.Channel = "top-back-center"
+	TopBackRight       audio.Channel = "top-back-right"
 )
 
 // Layout reports the ordered speaker positions for a WAVE speaker mask,
 // falling back to the conventional layout shared by FLAC and unmasked WAVE.
-func Layout(channels int, mask uint32) pcm.ChannelLayout {
+func Layout(channels int, mask uint32) audio.Layout {
 	if bits.OnesCount32(mask) != channels {
 		if channels == 1 {
-			return pcm.ChannelLayout{pcm.Mono}
+			return audio.Layout{audio.Mono}
 		}
 		masks := [...]uint32{0, 0, 0x003, 0x007, 0x033, 0x037, 0x03f, 0x70f, 0x63f}
 		if channels < len(masks) {
 			mask = masks[channels]
 		}
 	}
-	positions := [...]pcm.Channel{
-		pcm.FrontLeft, pcm.FrontRight, pcm.FrontCenter, pcm.LFE,
-		pcm.BackLeft, pcm.BackRight, FrontLeftOfCenter, FrontRightOfCenter,
-		pcm.BackCenter, pcm.SideLeft, pcm.SideRight, TopCenter,
+	positions := [...]audio.Channel{
+		audio.FrontLeft, audio.FrontRight, audio.FrontCenter, audio.LFE,
+		audio.BackLeft, audio.BackRight, FrontLeftOfCenter, FrontRightOfCenter,
+		audio.BackCenter, audio.SideLeft, audio.SideRight, TopCenter,
 		TopFrontLeft, TopFrontCenter, TopFrontRight, TopBackLeft, TopBackCenter, TopBackRight,
 	}
-	layout := make(pcm.ChannelLayout, channels)
+	layout := make(audio.Layout, channels)
 	if bits.OnesCount32(mask) != channels {
 		for i := range layout {
-			layout[i] = pcm.Channel(fmt.Sprintf("channel-%d", i+1))
+			layout[i] = audio.Channel(fmt.Sprintf("channel-%d", i+1))
 		}
 		return layout
 	}
@@ -73,7 +73,7 @@ func Layout(channels int, mask uint32) pcm.ChannelLayout {
 		if position < len(positions) {
 			layout[i] = positions[position]
 		} else {
-			layout[i] = pcm.Channel(fmt.Sprintf("speaker-bit-%d", position))
+			layout[i] = audio.Channel(fmt.Sprintf("speaker-bit-%d", position))
 		}
 	}
 	return layout

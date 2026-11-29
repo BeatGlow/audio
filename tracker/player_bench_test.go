@@ -4,7 +4,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/BeatGlow/audio/pcm"
+	"github.com/BeatGlow/audio"
+
 	"github.com/BeatGlow/audio/synth"
 	"github.com/BeatGlow/audio/tracker"
 )
@@ -22,7 +23,7 @@ func BenchmarkPlayerReadFrames(b *testing.B) {
 			const rate = 48000
 			format := trackerFormat(rate)
 			instrument, err := synth.NewPCMInstrument[float64](synth.PCMInstrumentConfig[float64]{
-				Samples: pcm.Buffer[float64]{{0, .3, .1, -.2, -.25, 0}}, Format: format, RootHz: 440,
+				Samples: audio.Buffer[float64]{{0, .3, .1, -.2, -.25, 0}}, Format: format, RootHz: 440,
 				Loop:     &synth.SampleLoop{StartFrame: 0, EndFrame: 6},
 				Envelope: synth.PointEnvelope{Points: []synth.EnvelopePoint{{Tick: 0, Value: 1}}},
 			})
@@ -61,7 +62,7 @@ func BenchmarkPlayerReadFrames(b *testing.B) {
 			if err != nil {
 				b.Fatal(err)
 			}
-			block := pcm.Buffer[float64]{make([]float64, player.PreferredBlockFrames())}
+			block := audio.Buffer[float64]{make([]float64, player.PreferredBlockFrames())}
 			for range 8 {
 				if _, err := player.ReadFrames(block); err != nil {
 					b.Fatal(err)

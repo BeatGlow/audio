@@ -9,15 +9,17 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/BeatGlow/audio/codec"
+	"github.com/BeatGlow/audio"
+	_ "github.com/BeatGlow/audio/codec/all"
+
 	"github.com/BeatGlow/audio/tag"
 )
 
 func TestOpenResamplingKeepsNativeDecoderAtMatchingRate(t *testing.T) {
 	data, _ := metadataWave(8192)
-	open := func(options ...codec.Option) codec.Decoder {
+	open := func(options ...audio.DecodeOption) audio.Decoder[int32] {
 		t.Helper()
-		d, err := codec.Open(t.Context(), bytes.NewReader(data), options...)
+		d, err := audio.NewDecoderContext[int32](t.Context(), bytes.NewReader(data), nil, options...)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -25,7 +27,7 @@ func TestOpenResamplingKeepsNativeDecoderAtMatchingRate(t *testing.T) {
 		return d
 	}
 	native := open()
-	match := open(codec.WithSampleRate(48000), codec.WithResampling())
+	match := open(audio.WithSampleRate(48000), audio.WithResampling())
 	a, err := native.NextBlock()
 	if err != nil {
 		t.Fatal(err)
@@ -34,11 +36,11 @@ func TestOpenResamplingKeepsNativeDecoderAtMatchingRate(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Equal(a.Int32[0], b.Int32[0]) {
+	if !slices.Equal(a[0], b[0]) {
 		t.Fatal("matching-rate open changed the native PCM block")
 	}
-	_, err = codec.Open(t.Context(), bytes.NewReader(data), codec.WithSampleRate(44100))
-	if !errors.Is(err, codec.ErrUnsupportedSampleRate) {
+	_, err = audio.NewDecoderContext[int32](t.Context(), bytes.NewReader(data), nil, audio.WithSampleRate(44100))
+	if !errors.Is(err, audio.ErrUnsupportedSampleRate) {
 		t.Fatalf("strict mismatched rate returned %v", err)
 	}
 }
@@ -60,79 +62,76 @@ func TestResampledSeekMatchesContinuousDecodeWithBoundedInput(t *testing.T) {
 		stereo = binary.LittleEndian.AppendUint32(stereo, math.Float32bits(float32(i%79)/16-2))
 	}
 
-	for _, tc := range []struct {
-		name string
-		data []byte
-		rate int
-	}{
-		{"signed PCM upsampling", mono, 88200},
-		{"signed PCM downsampling", mono, 44100},
-		{"stereo float32 downsampling", stereo, 44100},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			open := func(r io.Reader) codec.Decoder {
-				t.Helper()
-				d, err := codec.Open(t.Context(), r, codec.WithSampleRate(tc.rate), codec.WithResampling())
-				if err != nil {
-					t.Fatal(err)
-				}
-				t.Cleanup(func() { _ = d.Close() })
-				return d
-			}
-			linear := open(bytes.NewReader(tc.data))
-			if got := linear.PCMFormat().RateHz; got != tc.rate {
-				t.Fatalf("sample rate = %d, want %d", got, tc.rate)
-			}
-			var want []uint32
-			for {
-				block, err := linear.NextBlock()
-				if err == io.EOF {
-					break
-				}
-				if err != nil {
-					t.Fatal(err)
-				}
-				want = append(want, firstPlaneBits(block)...)
-			}
-			count := (frames*tc.rate + 47999) / 48000
-			if reported, known := linear.(codec.FrameCounter).FrameCount(); !known || reported != int64(count) || len(want) != count {
-				t.Fatalf("frame count reported %d (known %t), decoded %d, want %d", reported, known, len(want), count)
-			}
+	checkResampledSeek[int32](t, "signed PCM upsampling", mono, 88200, frames)
+	checkResampledSeek[int32](t, "signed PCM downsampling", mono, 44100, frames)
+	checkResampledSeek[float32](t, "float32 downsampling", stereo, 44100, frames)
+}
 
-			source := &countedWaveReader{Reader: bytes.NewReader(tc.data)}
-			cursor := open(source)
-			seek, ok := cursor.(codec.FrameSeeker)
-			if !ok {
-				t.Fatal("resampling lost exact frame seeking")
+func checkResampledSeek[T int32 | float32](t *testing.T, name string, data []byte, rate, frames int) {
+	t.Helper()
+	t.Run(name, func(t *testing.T) {
+		open := func(r io.Reader) audio.Decoder[T] {
+			t.Helper()
+			d, err := audio.NewDecoderContext[T](t.Context(), r, nil, audio.WithSampleRate(rate), audio.WithResampling())
+			if err != nil {
+				t.Fatal(err)
 			}
-			for _, frame := range []int{count - 6, count / 2, 27, count / 2, 0, count} {
-				source.read = 0
-				if err := seek.SeekFrame(int64(frame)); err != nil {
-					t.Fatalf("seek to %d: %v", frame, err)
-				}
-				updates := cursor.TakeMetadataUpdates()
-				if len(updates) != 1 || updates[0].Frame != int64(frame) || !updates[0].Exact {
-					t.Fatalf("seek to %d returned updates %+v", frame, updates)
-				}
-				block, err := cursor.NextBlock()
-				if frame == count {
-					if err != io.EOF {
-						t.Fatalf("seek to the final frame followed by %v, want EOF", err)
-					}
-					continue
-				}
-				if err != nil || block.Frames() == 0 {
-					t.Fatalf("read at %d returned %d frames, %v", frame, block.Frames(), err)
-				}
-				if got := firstPlaneBits(block); !slices.Equal(got, want[frame:frame+len(got)]) {
-					t.Fatalf("PCM at %d differs from uninterrupted decoding", frame)
-				}
-				if source.read >= len(tc.data)/3 {
-					t.Fatalf("seek to %d read %d of %d input bytes", frame, source.read, len(tc.data))
-				}
+			t.Cleanup(func() { _ = d.Close() })
+			return d
+		}
+		linear := open(bytes.NewReader(data))
+		if got := linear.PCMFormat().RateHz; got != rate {
+			t.Fatalf("sample rate = %d, want %d", got, rate)
+		}
+		var want []T
+		for {
+			block, err := linear.NextBlock()
+			if err == io.EOF {
+				break
 			}
-		})
-	}
+			if err != nil {
+				t.Fatal(err)
+			}
+			want = append(want, block[0]...)
+		}
+		count := (frames*rate + 47999) / 48000
+		if reported, known := linear.(audio.FrameCounter).FrameCount(); !known || reported != int64(count) || len(want) != count {
+			t.Fatalf("frame count reported %d (known %t), decoded %d, want %d", reported, known, len(want), count)
+		}
+
+		source := &countedWaveReader{Reader: bytes.NewReader(data)}
+		cursor := open(source)
+		seek, ok := cursor.(audio.FrameSeeker)
+		if !ok {
+			t.Fatal("resampling lost exact frame seeking")
+		}
+		for _, frame := range []int{count - 6, count / 2, 27, count / 2, 0, count} {
+			source.read = 0
+			if err := seek.SeekFrame(int64(frame)); err != nil {
+				t.Fatalf("seek to %d: %v", frame, err)
+			}
+			updates := cursor.TakeMetadataUpdates()
+			if len(updates) != 1 || updates[0].Frame != int64(frame) || !updates[0].Exact {
+				t.Fatalf("seek to %d returned updates %+v", frame, updates)
+			}
+			block, err := cursor.NextBlock()
+			if frame == count {
+				if err != io.EOF {
+					t.Fatalf("seek to the final frame followed by %v, want EOF", err)
+				}
+				continue
+			}
+			if err != nil || block.Frames() == 0 {
+				t.Fatalf("read at %d returned %d frames, %v", frame, block.Frames(), err)
+			}
+			if got := block[0]; !slices.Equal(got, want[frame:frame+len(got)]) {
+				t.Fatalf("PCM at %d differs from uninterrupted decoding", frame)
+			}
+			if source.read >= len(data)/3 {
+				t.Fatalf("seek to %d read %d of %d input bytes", frame, source.read, len(data))
+			}
+		}
+	})
 }
 
 type countedWaveReader struct {
@@ -146,20 +145,6 @@ func (r *countedWaveReader) Read(p []byte) (int, error) {
 	return n, err
 }
 
-func firstPlaneBits(block codec.Block) []uint32 {
-	samples := make([]uint32, block.Frames())
-	if block.Int32 != nil {
-		for i, v := range block.Int32[0] {
-			samples[i] = uint32(v)
-		}
-	} else {
-		for i, v := range block.Float32[0] {
-			samples[i] = math.Float32bits(v)
-		}
-	}
-	return samples
-}
-
 func TestResamplingScalesForwardOnlyICYPositions(t *testing.T) {
 	const interval = 16 << 10
 	input, _ := metadataWave(30003)
@@ -171,15 +156,15 @@ func TestResamplingScalesForwardOnlyICYPositions(t *testing.T) {
 		frame int64
 		title string
 	}
-	read := func(options ...codec.Option) []update {
+	read := func(options ...audio.DecodeOption) []update {
 		t.Helper()
-		options = append(options, codec.WithICY(interval, "Station"))
-		d, err := codec.Open(t.Context(), bytes.NewBuffer(stream), options...)
+		options = append(options, audio.WithICY(interval, "Station"))
+		d, err := audio.NewDecoderContext[int32](t.Context(), bytes.NewBuffer(stream), nil, options...)
 		if err != nil {
 			t.Fatal(err)
 		}
 		defer func() { _ = d.Close() }()
-		if _, ok := d.(codec.FrameSeeker); ok {
+		if _, ok := d.(audio.FrameSeeker); ok {
 			t.Fatal("forward-only stream advertised seeking")
 		}
 		var updates []update
@@ -208,7 +193,7 @@ func TestResamplingScalesForwardOnlyICYPositions(t *testing.T) {
 	for i := range want {
 		want[i].frame = (want[i].frame*44100 + 47999) / 48000
 	}
-	if got := read(codec.WithSampleRate(44100), codec.WithResampling()); !slices.Equal(got, want) {
+	if got := read(audio.WithSampleRate(44100), audio.WithResampling()); !slices.Equal(got, want) {
 		t.Fatalf("resampled ICY updates = %v, want %v", got, want)
 	}
 }

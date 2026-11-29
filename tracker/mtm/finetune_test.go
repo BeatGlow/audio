@@ -3,7 +3,8 @@ package mtm
 import (
 	"testing"
 
-	"github.com/BeatGlow/audio/pcm"
+	"github.com/BeatGlow/audio"
+
 	"github.com/BeatGlow/audio/tracker"
 )
 
@@ -14,15 +15,15 @@ func TestRenaissanceFinetuneChangesTheSampleInChannelOrder(t *testing.T) {
 			{{Note: 24, Sample: 1}, {Note: 24, Sample: 1}, {Note: 24}, {Note: 24}},
 			{1: {Note: 24, Sample: 1, Effect: 14, Param: 0x5f}, 2: {Note: 24, Effect: 14, Param: 0x54}},
 		},
-		Samples: []Sample{{Volume: 60, PCM: pcm.Buffer[float64]{make([]float64, 8192)}}},
+		Samples: []Sample{{Volume: 60, PCM: audio.Buffer[float64]{make([]float64, 8192)}}},
 	}
 	replay, config, err := NewReplay[float32](song, RenaissanceGUS)
 	if err != nil {
 		t.Fatal(err)
 	}
-	format := pcm.Format{
-		RateHz: 48000, Layout: pcm.ChannelLayout{pcm.FrontLeft},
-		Encoding: pcm.Encoding{Kind: pcm.FloatPCM, Bits: 32},
+	format := audio.Format{
+		RateHz: 48000, Layout: audio.Layout{audio.FrontLeft},
+		Encoding: audio.Encoding{Kind: audio.FloatPCM, Bits: 32},
 	}
 	player, err := tracker.NewReplayPlayer(format, replay, config)
 	if err != nil {
@@ -38,7 +39,7 @@ func TestRenaissanceFinetuneChangesTheSampleInChannelOrder(t *testing.T) {
 		t.Helper()
 		last := 0
 		for _, p := range points {
-			buffer := pcm.Buffer[float32]{make([]float32, p.frame-last)}
+			buffer := audio.Buffer[float32]{make([]float32, p.frame-last)}
 			if n, err := player.ReadFrames(buffer); n != buffer.Samples() || err != nil {
 				t.Fatalf("ReadFrames ending at %d returned %d, %v", p.frame, n, err)
 			}
@@ -61,7 +62,7 @@ func TestRenaissanceFinetuneChangesTheSampleInChannelOrder(t *testing.T) {
 }
 
 func TestRenaissanceDelayedInstrumentUsesPreviousNoteAtNewFinetune(t *testing.T) {
-	samples := pcm.Buffer[float64]{make([]float64, 8192)}
+	samples := audio.Buffer[float64]{make([]float64, 8192)}
 	song := &Module{
 		Channels: 1, Rows: trackRows, Orders: []uint8{0}, Patterns: []Pattern{{1}},
 		Tracks:  []Track{{{Note: 24, Sample: 1}, {Sample: 2, Effect: 14, Param: 0xd2}}},
@@ -71,9 +72,9 @@ func TestRenaissanceDelayedInstrumentUsesPreviousNoteAtNewFinetune(t *testing.T)
 	if err != nil {
 		t.Fatal(err)
 	}
-	player, err := tracker.NewReplayPlayer(pcm.Format{
-		RateHz: 48000, Layout: pcm.ChannelLayout{pcm.FrontLeft},
-		Encoding: pcm.Encoding{Kind: pcm.FloatPCM, Bits: 32},
+	player, err := tracker.NewReplayPlayer(audio.Format{
+		RateHz: 48000, Layout: audio.Layout{audio.FrontLeft},
+		Encoding: audio.Encoding{Kind: audio.FloatPCM, Bits: 32},
 	}, replay, config)
 	if err != nil {
 		t.Fatal(err)
@@ -85,7 +86,7 @@ func TestRenaissanceDelayedInstrumentUsesPreviousNoteAtNewFinetune(t *testing.T)
 		{7400, 220}, // ED2 restarted with the preceding frequency.
 		{1000, 229}, // The next effect tick writes the retuned C.
 	} {
-		buffer := pcm.Buffer[float32]{make([]float32, probe.frames)}
+		buffer := audio.Buffer[float32]{make([]float32, probe.frames)}
 		if n, err := player.ReadFrames(buffer); n != probe.frames || err != nil {
 			t.Fatalf("ReadFrames returned %d, %v", n, err)
 		}

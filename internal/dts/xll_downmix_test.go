@@ -6,8 +6,9 @@ import (
 	"fmt"
 	"testing"
 
+	"github.com/BeatGlow/audio"
+
 	"github.com/BeatGlow/audio/internal/dts"
-	"github.com/BeatGlow/audio/pcm"
 )
 
 // xllMatrixVector emits four lower channels and two independent surrounds.
@@ -52,9 +53,9 @@ func xllMatrixVector(applied bool, scale, precision int) ([]byte, [6][]int32) {
 }
 
 func TestIndependentXLLDownmixRestoresOriginalPCM(t *testing.T) {
-	wantFormat := pcm.Format{
-		RateHz: 48000, Encoding: pcm.Encoding{Kind: pcm.SignedPCM, Bits: 24},
-		Layout: pcm.ChannelLayout{pcm.FrontLeft, pcm.FrontRight, pcm.FrontCenter, pcm.LFE, pcm.SideLeft, pcm.SideRight},
+	wantFormat := audio.Format{
+		RateHz: 48000, Encoding: audio.Encoding{Kind: audio.SignedPCM, Bits: 24},
+		Layout: audio.Layout{audio.FrontLeft, audio.FrontRight, audio.FrontCenter, audio.LFE, audio.SideLeft, audio.SideRight},
 	}
 	for _, tc := range []struct {
 		name      string

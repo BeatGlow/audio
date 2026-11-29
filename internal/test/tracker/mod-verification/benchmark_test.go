@@ -4,7 +4,8 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/BeatGlow/audio/pcm"
+	"github.com/BeatGlow/audio"
+
 	"github.com/BeatGlow/audio/tracker"
 	"github.com/BeatGlow/audio/tracker/mod"
 )
@@ -38,14 +39,14 @@ func BenchmarkWarmedMOD(b *testing.B) {
 				b.Fatal(err)
 			}
 			config.MixGain = .5
-			player, err := tracker.NewReplayPlayer(pcm.Format{
-				RateHz: 48000, Layout: pcm.ChannelLayout{pcm.FrontLeft, pcm.FrontRight},
-				Encoding: pcm.Encoding{Kind: pcm.FloatPCM, Bits: 32},
+			player, err := tracker.NewReplayPlayer(audio.Format{
+				RateHz: 48000, Layout: audio.Layout{audio.FrontLeft, audio.FrontRight},
+				Encoding: audio.Encoding{Kind: audio.FloatPCM, Bits: 32},
 			}, native, config)
 			if err != nil {
 				b.Fatal(err)
 			}
-			block := pcm.Buffer[float32]{make([]float32, size), make([]float32, size)}
+			block := audio.Buffer[float32]{make([]float32, size), make([]float32, size)}
 			for range 48000 / size {
 				if _, err := player.ReadFrames(block); err != nil {
 					b.Fatal(err)

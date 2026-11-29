@@ -10,9 +10,10 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/BeatGlow/audio"
+
 	"github.com/BeatGlow/audio/internal/test/internal/demoplay"
 	"github.com/BeatGlow/audio/internal/test/internal/demoqa"
-	"github.com/BeatGlow/audio/pcm"
 	"github.com/BeatGlow/audio/tracker"
 	"github.com/BeatGlow/audio/tracker/mtm"
 )
@@ -45,7 +46,7 @@ func rankedPreview(m *mtm.Module, path string, rate int) error {
 }
 
 func preview(m *mtm.Module, profile mtm.Profile, path, name string, rate int, start, duration time.Duration) error {
-	phrase := func(format pcm.Format) (pcm.Source[float32], int, error) {
+	phrase := func(format audio.Format) (audio.Source[float32], int, error) {
 		replay, config, err := mtm.NewReplay[float32](m, profile)
 		if err != nil {
 			return nil, 0, err
@@ -150,11 +151,11 @@ func checkPreview(wav []byte, name string, rate, frames int) error {
 }
 
 type previewFade struct {
-	pcm.Source[float32]
+	audio.Source[float32]
 	frame, end, edge int
 }
 
-func (p *previewFade) ReadFrames(dst pcm.Buffer[float32]) (int, error) {
+func (p *previewFade) ReadFrames(dst audio.Buffer[float32]) (int, error) {
 	n, err := p.Source.ReadFrames(dst)
 	for i := range n {
 		position := p.frame + i

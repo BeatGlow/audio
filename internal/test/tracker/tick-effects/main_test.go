@@ -7,15 +7,16 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/BeatGlow/audio"
+
 	"github.com/BeatGlow/audio/internal/test/internal/demoplay"
 	"github.com/BeatGlow/audio/internal/test/internal/demoqa"
-	"github.com/BeatGlow/audio/pcm"
 )
 
 func TestTrackerDemoRendersMelodyKicksFlowAndReleaseTail(t *testing.T) {
 	var output, trace bytes.Buffer
 	ctx := t.Context()
-	if err := demoplay.RenderWAV(ctx, &output, func(format pcm.Format) (pcm.Source[float32], int, error) {
+	if err := demoplay.RenderWAV(ctx, &output, func(format audio.Format) (audio.Source[float32], int, error) {
 		return arrange(ctx, format, "", 220, &trace, 1)
 	}); err != nil {
 		t.Fatal(err)
@@ -112,7 +113,7 @@ func TestTrackerDemoRendersMelodyKicksFlowAndReleaseTail(t *testing.T) {
 func TestTrackerDemoRepeatPreservesTheRenderedPass(t *testing.T) {
 	var output bytes.Buffer
 	ctx := t.Context()
-	if err := demoplay.RenderWAV(ctx, &output, func(format pcm.Format) (pcm.Source[float32], int, error) {
+	if err := demoplay.RenderWAV(ctx, &output, func(format audio.Format) (audio.Source[float32], int, error) {
 		return arrange(ctx, format, "", 220, io.Discard, 2)
 	}); err != nil {
 		t.Fatal(err)

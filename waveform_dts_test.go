@@ -8,9 +8,9 @@ import (
 	"os"
 	"testing"
 
+	_ "github.com/BeatGlow/audio/codec/all"
+
 	"github.com/BeatGlow/audio"
-	"github.com/BeatGlow/audio/codec"
-	"github.com/BeatGlow/audio/pcm"
 )
 
 func TestMatroskaCorelessDTSHDProducesNativePCMAndWaveform(t *testing.T) {
@@ -18,15 +18,15 @@ func TestMatroskaCorelessDTSHDProducesNativePCMAndWaveform(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	d, err := codec.Open(t.Context(), bytes.NewReader(data))
+	d, err := audio.NewDecoderContext[int32](t.Context(), bytes.NewReader(data), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer func() { _ = d.Close() }()
-	want := streamFormat(48000, pcm.ChannelLayout{
-		pcm.FrontLeft, pcm.FrontRight, pcm.FrontCenter,
-		pcm.LFE, pcm.SideLeft, pcm.SideRight,
-	}, pcm.SignedPCM, 24)
+	want := streamFormat(48000, audio.Layout{
+		audio.FrontLeft, audio.FrontRight, audio.FrontCenter,
+		audio.LFE, audio.SideLeft, audio.SideRight,
+	}, audio.SignedPCM, 24)
 	if got := d.PCMFormat(); !got.Equal(want) {
 		t.Fatalf("format = %+v, want %+v", got, want)
 	}
@@ -38,11 +38,11 @@ func TestMatroskaCorelessDTSHDProducesNativePCMAndWaveform(t *testing.T) {
 		if err == io.EOF {
 			break
 		}
-		if err != nil || block.Frames() == 0 || len(block.Int32) != len(want.Layout) {
-			t.Fatalf("decoded %d frames in %d planes: %v", block.Frames(), len(block.Int32), err)
+		if err != nil || block.Frames() == 0 || len(block) != len(want.Layout) {
+			t.Fatalf("decoded %d frames in %d planes: %v", block.Frames(), len(block), err)
 		}
 		for i := range block.Frames() {
-			for _, plane := range block.Int32 {
+			for _, plane := range block {
 				sample := plane[i]
 				pcm = append(pcm, byte(sample), byte(sample>>8), byte(sample>>16))
 			}

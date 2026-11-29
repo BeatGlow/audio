@@ -7,15 +7,16 @@ import (
 	"testing"
 	"time"
 
-	"github.com/BeatGlow/audio/pcm"
+	"github.com/BeatGlow/audio"
+
 	"github.com/BeatGlow/audio/synth"
 	"github.com/BeatGlow/audio/tracker"
 )
 
 var (
-	_ pcm.Source[float64] = (*tracker.Player[float64])(nil)
-	_ pcm.TimeSeeker      = (*tracker.Player[float64])(nil)
-	_ pcm.BlockSizeHint   = (*tracker.Player[float64])(nil)
+	_ audio.Source[float64] = (*tracker.Player[float64])(nil)
+	_ audio.TimeSeeker      = (*tracker.Player[float64])(nil)
+	_ audio.BlockSizeHint   = (*tracker.Player[float64])(nil)
 )
 
 func TestTrackerSeekPreservesPCMAndReplayState(t *testing.T) {
@@ -25,7 +26,7 @@ func TestTrackerSeekPreservesPCMAndReplayState(t *testing.T) {
 		data[i] = float64(i-7) / 16
 	}
 	clip, err := synth.NewPCMInstrument[float64](synth.PCMInstrumentConfig[float64]{
-		Samples: pcm.Buffer[float64]{data}, Format: format, RootHz: 440,
+		Samples: audio.Buffer[float64]{data}, Format: format, RootHz: 440,
 		Loop:     &synth.SampleLoop{StartFrame: 6, EndFrame: 16},
 		Envelope: synth.ADSR{Attack: time.Millisecond, Sustain: 1, Release: 5 * time.Millisecond},
 	})
@@ -70,7 +71,7 @@ func TestTrackerSeekPreservesPCMAndReplayState(t *testing.T) {
 	}
 
 	baseline := make([]float64, 168)
-	if n, err := player.ReadFrames(pcm.Buffer[float64]{baseline}); n != len(baseline) || err != io.EOF {
+	if n, err := player.ReadFrames(audio.Buffer[float64]{baseline}); n != len(baseline) || err != io.EOF {
 		t.Fatalf("sequential reference read %d frames, %v", n, err)
 	}
 	if err := player.Restart(); err != nil {
@@ -85,7 +86,7 @@ func TestTrackerSeekPreservesPCMAndReplayState(t *testing.T) {
 			t.Fatalf("seek %s = %s, %v, position %+v and %d resets", target, at, err, player.Position(), resets)
 		}
 		got := make([]float64, 6)
-		if n, err := player.ReadFrames(pcm.Buffer[float64]{got}); n != len(got) || err != nil ||
+		if n, err := player.ReadFrames(audio.Buffer[float64]{got}); n != len(got) || err != nil ||
 			!slices.Equal(got, baseline[offset:offset+len(got)]) {
 			t.Fatalf("PCM after seeking to frame %d: %v, want %v (%d frames, %v)", offset, got, baseline[offset:offset+len(got)], n, err)
 		}
@@ -111,7 +112,7 @@ func TestTrackerSeekPreservesPCMAndReplayState(t *testing.T) {
 	if got, err := player.SeekTime(time.Second); !errors.Is(err, io.EOF) || got != 14*time.Millisecond {
 		t.Fatalf("seek beyond end = %s, %v", got, err)
 	}
-	if n, err := player.ReadFrames(pcm.Buffer[float64]{{0}}); n != 0 || err != io.EOF {
+	if n, err := player.ReadFrames(audio.Buffer[float64]{{0}}); n != 0 || err != io.EOF {
 		t.Fatalf("read at end returned %d frames, %v", n, err)
 	}
 	check(0, 0, 0, tracker.Position{}, initialResets+4)

@@ -6,32 +6,32 @@ import (
 	"os"
 	"testing"
 
+	_ "github.com/BeatGlow/audio/codec/all"
+
 	"github.com/BeatGlow/audio"
-	"github.com/BeatGlow/audio/codec"
-	"github.com/BeatGlow/audio/pcm"
 )
 
 func TestMatroskaDolbyKeepsSpeakerOrderAndFeedsTheWaveform(t *testing.T) {
 	for _, tc := range []struct {
 		fixture string
-		layout  pcm.ChannelLayout
+		layout  audio.Layout
 		frames  int
 		lfeTone bool
 	}{
-		{"matroska-ac3.mka", pcm.ChannelLayout{pcm.FrontLeft, pcm.FrontRight}, 18176, false},
-		{"matroska-eac3.mka", pcm.ChannelLayout{pcm.FrontLeft, pcm.FrontRight, pcm.FrontCenter, pcm.LFE, pcm.SideLeft, pcm.SideRight}, 22784, true},
+		{"matroska-ac3.mka", audio.Layout{audio.FrontLeft, audio.FrontRight}, 18176, false},
+		{"matroska-eac3.mka", audio.Layout{audio.FrontLeft, audio.FrontRight, audio.FrontCenter, audio.LFE, audio.SideLeft, audio.SideRight}, 22784, true},
 	} {
 		t.Run(tc.fixture, func(t *testing.T) {
 			data, err := os.ReadFile("testdata/" + tc.fixture)
 			if err != nil {
 				t.Fatal(err)
 			}
-			d, err := codec.Open(t.Context(), bytes.NewReader(data))
+			d, err := audio.NewDecoderContext[float32](t.Context(), bytes.NewReader(data), nil)
 			if err != nil {
 				t.Fatal(err)
 			}
 			defer func() { _ = d.Close() }()
-			want := streamFormat(48000, tc.layout, pcm.FloatPCM, 32)
+			want := streamFormat(48000, tc.layout, audio.FloatPCM, 32)
 			if got := d.PCMFormat(); !got.Equal(want) {
 				t.Fatalf("format = %+v, want %+v", got, want)
 			}
@@ -41,8 +41,8 @@ func TestMatroskaDolbyKeepsSpeakerOrderAndFeedsTheWaveform(t *testing.T) {
 				if err == io.EOF {
 					break
 				}
-				if err != nil || block.Frames() == 0 || len(block.Float32) != len(tc.layout) {
-					t.Fatalf("decoded block has %d frames, %d planes: %v", block.Frames(), len(block.Float32), err)
+				if err != nil || block.Frames() == 0 || len(block) != len(tc.layout) {
+					t.Fatalf("decoded block has %d frames, %d planes: %v", block.Frames(), len(block), err)
 				}
 				frames += block.Frames()
 			}

@@ -8,7 +8,6 @@ import (
 	"math"
 
 	"github.com/BeatGlow/audio"
-	"github.com/BeatGlow/audio/pcm"
 	"github.com/BeatGlow/audio/synth"
 	"github.com/BeatGlow/audio/tracker"
 	"github.com/BeatGlow/audio/tracker/internal/module"
@@ -35,7 +34,7 @@ type Sample struct {
 	GlobalVolume, Flags, Volume, Convert, Pan                                 uint8
 	Length, LoopStart, LoopEnd, C5Speed, SustainStart, SustainEnd, DataOffset int64
 	VibratoSpeed, VibratoDepth, VibratoRate, VibratoType                      uint8
-	PCM                                                                       pcm.Buffer[float64]
+	PCM                                                                       audio.Buffer[float64]
 }
 
 // Module contains the native order table, timing, channel settings and samples.

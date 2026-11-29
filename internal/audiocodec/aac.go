@@ -9,7 +9,7 @@ import (
 	"io"
 	"time"
 
-	"github.com/BeatGlow/audio/pcm"
+	"github.com/BeatGlow/audio"
 
 	mp4aac "github.com/Eyevinn/mp4ff/aac"
 
@@ -37,7 +37,7 @@ type aacDecoder struct {
 	ctx        context.Context
 	decoder    *heaac.Decoder
 	surround   *aaclc.Decoder
-	format     pcm.Format
+	format     audio.Format
 	planes     [][]int32
 	readPacket func([]byte) ([]byte, error)
 	adtsBuffer *bufio.Reader
@@ -56,7 +56,7 @@ func newAACDecoder(ctx context.Context, rate, channels int) (*aacDecoder, error)
 	}
 	return &aacDecoder{
 		ctx: ctx, decoder: decoder, remaining: -1, count: -1,
-		format: pcm.Format{RateHz: rate, Layout: codecpcm.Layout(channels, 0), Encoding: pcm.Encoding{Kind: pcm.SignedPCM, Bits: 16}},
+		format: audio.Format{RateHz: rate, Layout: codecpcm.Layout(channels, 0), Encoding: audio.Encoding{Kind: audio.SignedPCM, Bits: 16}},
 	}, nil
 }
 
@@ -126,7 +126,7 @@ func parseADTS(data []byte) (adts.Header, error) {
 	return frame, nil
 }
 
-func (d *aacDecoder) PCMFormat() pcm.Format { return d.format.Clone() }
+func (d *aacDecoder) PCMFormat() audio.Format { return d.format.Clone() }
 
 func (d *aacDecoder) Close() error { return nil }
 

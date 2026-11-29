@@ -10,9 +10,9 @@ import (
 	"slices"
 	"testing"
 
+	_ "github.com/BeatGlow/audio/codec/all"
+
 	"github.com/BeatGlow/audio"
-	"github.com/BeatGlow/audio/codec"
-	"github.com/BeatGlow/audio/pcm"
 )
 
 // This clip plays one speaker at a time for 160 ms, in WAVE order.
@@ -21,21 +21,21 @@ const aacSurroundFramesPerSpeaker = 7680
 
 func TestAACLC51MP4KeepsEachSpeakerInItsOwnPlane(t *testing.T) {
 	data := readAACSurroundFixture(t)
-	decoder, err := codec.Open(t.Context(), bytes.NewReader(data))
+	decoder, err := audio.NewDecoderContext[float32](t.Context(), bytes.NewReader(data), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer func() { _ = decoder.Close() }()
-	want := pcm.Format{
+	want := audio.Format{
 		RateHz:   48000,
-		Layout:   pcm.ChannelLayout{pcm.FrontLeft, pcm.FrontRight, pcm.FrontCenter, pcm.LFE, pcm.BackLeft, pcm.BackRight},
-		Encoding: pcm.Encoding{Kind: pcm.FloatPCM, Bits: 32},
+		Layout:   audio.Layout{audio.FrontLeft, audio.FrontRight, audio.FrontCenter, audio.LFE, audio.BackLeft, audio.BackRight},
+		Encoding: audio.Encoding{Kind: audio.FloatPCM, Bits: 32},
 	}
 	if got := decoder.PCMFormat(); !got.Equal(want) {
 		t.Fatalf("decoded PCM format = %+v, want %+v", got, want)
 	}
 	const wantFrames = 6 * aacSurroundFramesPerSpeaker
-	counter, ok := decoder.(codec.FrameCounter)
+	counter, ok := decoder.(audio.FrameCounter)
 	if !ok {
 		t.Fatal("MP4 decoder does not report a frame count")
 	}
@@ -52,10 +52,10 @@ func TestAACLC51MP4KeepsEachSpeakerInItsOwnPlane(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if len(block.Float32) != len(want.Layout) || block.Frames() == 0 {
-			t.Fatalf("block has %d float planes and %d frames", len(block.Float32), block.Frames())
+		if len(block) != len(want.Layout) || block.Frames() == 0 {
+			t.Fatalf("block has %d float planes and %d frames", len(block), block.Frames())
 		}
-		for c, plane := range block.Float32 {
+		for c, plane := range block {
 			for i, sample := range plane {
 				section, position := (frames+i)/aacSurroundFramesPerSpeaker, (frames+i)%aacSurroundFramesPerSpeaker
 				if section < len(peaks) && position >= aacSurroundFramesPerSpeaker/4 && position < 3*aacSurroundFramesPerSpeaker/4 {

@@ -14,7 +14,7 @@ import (
 	"time"
 	"unsafe"
 
-	"github.com/BeatGlow/audio/pcm"
+	"github.com/BeatGlow/audio"
 
 	"github.com/ebitengine/purego"
 )
@@ -112,10 +112,10 @@ type alsaPlaybackPCM struct {
 	handle uintptr
 }
 
-func openPlaybackPCM(ctx context.Context, config PlaybackConfig, encoding pcm.Encoding) (_ playbackPCM, _ pcm.Format, _ int, err error) {
+func openPlaybackPCM(ctx context.Context, config PlaybackConfig, encoding audio.Encoding) (_ playbackPCM, _ audio.Format, _ int, err error) {
 	api, err := loadPlaybackAPI()
 	if err != nil {
-		return nil, pcm.Format{}, 0, err
+		return nil, audio.Format{}, 0, err
 	}
 
 	// Keep FFI output variables alive and stationary until configuration returns.
@@ -126,7 +126,7 @@ func openPlaybackPCM(ctx context.Context, config PlaybackConfig, encoding pcm.En
 
 	code := api.open(&handle, config.Device, pcmPlayback, pcmNonblock)
 	if code < 0 {
-		return nil, pcm.Format{}, 0, fmt.Errorf("open ALSA playback PCM %q: %w", config.Device, syscall.Errno(-code))
+		return nil, audio.Format{}, 0, fmt.Errorf("open ALSA playback PCM %q: %w", config.Device, syscall.Errno(-code))
 	}
 	device := &alsaPlaybackPCM{api: api, handle: handle}
 	defer func() {
@@ -136,18 +136,18 @@ func openPlaybackPCM(ctx context.Context, config PlaybackConfig, encoding pcm.En
 	}()
 
 	sample := formatInt16
-	if encoding.Kind == pcm.FloatPCM {
+	if encoding.Kind == audio.FloatPCM {
 		sample = formatFloat32
 	}
 	rate, period, err := device.configure(ctx, config, sample)
 	if err != nil {
-		return nil, pcm.Format{}, 0, fmt.Errorf("configure ALSA playback PCM %q: %w", config.Device, err)
+		return nil, audio.Format{}, 0, fmt.Errorf("configure ALSA playback PCM %q: %w", config.Device, err)
 	}
 	layout, err := device.channelLayout(config.Channels)
 	if err != nil {
-		return nil, pcm.Format{}, 0, fmt.Errorf("read ALSA playback PCM %q channel map: %w", config.Device, err)
+		return nil, audio.Format{}, 0, fmt.Errorf("read ALSA playback PCM %q channel map: %w", config.Device, err)
 	}
-	return device, pcm.Format{RateHz: rate, Layout: layout, Encoding: encoding}, period, nil
+	return device, audio.Format{RateHz: rate, Layout: layout, Encoding: encoding}, period, nil
 }
 
 func (p *alsaPlaybackPCM) configure(ctx context.Context, config PlaybackConfig, sample sampleFormat) (int, int, error) {
@@ -216,14 +216,14 @@ func (p *alsaPlaybackPCM) configure(ctx context.Context, config PlaybackConfig, 
 	return int(rate), int(period), nil
 }
 
-func (p *alsaPlaybackPCM) channelLayout(channels int) (pcm.ChannelLayout, error) {
+func (p *alsaPlaybackPCM) channelLayout(channels int) (audio.Layout, error) {
 	mapping := p.api.getChmap(p.handle)
 	if mapping == nil {
 		switch channels {
 		case 1:
-			return pcm.ChannelLayout{pcm.Mono}, nil
+			return audio.Layout{audio.Mono}, nil
 		case 2:
-			return pcm.ChannelLayout{pcm.FrontLeft, pcm.FrontRight}, nil
+			return audio.Layout{audio.FrontLeft, audio.FrontRight}, nil
 		default:
 			return nil, fmt.Errorf("PCM provided no channel map for %d channels", channels)
 		}
@@ -231,22 +231,22 @@ func (p *alsaPlaybackPCM) channelLayout(channels int) (pcm.ChannelLayout, error)
 	defer p.api.free(unsafe.Pointer(mapping))
 
 	// snd_pcm_chmap_t contains a count followed by that many position values.
-	positions := [...]pcm.Channel{
-		2:  pcm.Mono,
-		3:  pcm.FrontLeft,
-		4:  pcm.FrontRight,
-		5:  pcm.BackLeft,
-		6:  pcm.BackRight,
-		7:  pcm.FrontCenter,
-		8:  pcm.LFE,
-		9:  pcm.SideLeft,
-		10: pcm.SideRight,
-		11: pcm.BackCenter,
+	positions := [...]audio.Channel{
+		2:  audio.Mono,
+		3:  audio.FrontLeft,
+		4:  audio.FrontRight,
+		5:  audio.BackLeft,
+		6:  audio.BackRight,
+		7:  audio.FrontCenter,
+		8:  audio.LFE,
+		9:  audio.SideLeft,
+		10: audio.SideRight,
+		11: audio.BackCenter,
 	}
 	if int(*mapping) != channels {
 		return nil, fmt.Errorf("unsupported channel map of %d positions for %d channels", *mapping, channels)
 	}
-	layout := make(pcm.ChannelLayout, channels)
+	layout := make(audio.Layout, channels)
 	for i, position := range unsafe.Slice(mapping, channels+1)[1:] {
 		// The driver-specific flag means the low bits are not a standard position.
 		if position&(1<<17) != 0 {

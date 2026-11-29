@@ -12,7 +12,6 @@ import (
 	"github.com/BeatGlow/audio"
 	"github.com/BeatGlow/audio/internal/pcmformat"
 	"github.com/BeatGlow/audio/internal/pcmmix"
-	"github.com/BeatGlow/audio/pcm"
 	"github.com/BeatGlow/audio/synth"
 )
 
@@ -21,7 +20,7 @@ const mixBlockFrames = 256
 // Player renders a replay in its negotiated PCM format. Its caller serializes
 // reads, seeks, and restarts.
 type Player[T audio.Sample] struct {
-	format      pcm.Format
+	format      audio.Format
 	replay      Replay
 	config      ReplayConfig[T]
 	initialTick fixedTick
@@ -40,16 +39,16 @@ type Player[T audio.Sample] struct {
 	lastVoiceID VoiceID
 
 	mix                        pcmmix.Sum[T]
-	input, readView, writeView pcm.Buffer[T]
+	input, readView, writeView audio.Buffer[T]
 }
 
 // NewReplayPlayer validates and snapshots the replay configuration and resets
 // the replay. An empty order list plays no frames. The replay instance is
 // mutable and belongs exclusively to the returned player.
 func NewReplayPlayer[T audio.Sample](
-	format pcm.Format, replay Replay, config ReplayConfig[T],
+	format audio.Format, replay Replay, config ReplayConfig[T],
 ) (*Player[T], error) {
-	if err := pcm.ValidateFormat[T](format); err != nil {
+	if err := audio.ValidateFormat[T](format); err != nil {
 		return nil, err
 	}
 	if replay == nil {
@@ -87,8 +86,8 @@ func NewReplayPlayer[T audio.Sample](
 	config.Instruments = maps.Clone(config.Instruments)
 	p := &Player[T]{
 		format: format.Clone(), replay: replay, config: config, initialTick: initial,
-		foreground: make(map[ChannelID]VoiceID), mix: pcmmix.New[T](format, mixBlockFrames),
-		input: make(pcm.Buffer[T], channels), readView: make(pcm.Buffer[T], channels), writeView: make(pcm.Buffer[T], channels),
+		foreground: make(map[ChannelID]VoiceID), mix: pcmmix.New[T](len(format.Layout), format.Encoding.Bits, format.Encoding.Kind == audio.FloatPCM, format.Encoding.Kind == audio.UnsignedPCM, mixBlockFrames),
+		input: make(audio.Buffer[T], channels), readView: make(audio.Buffer[T], channels), writeView: make(audio.Buffer[T], channels),
 	}
 	p.tick.host, p.tick.channels = p, config.Channels
 	store := make([]T, channels*mixBlockFrames)
@@ -103,7 +102,7 @@ func NewReplayPlayer[T audio.Sample](
 }
 
 // PCMFormat returns the format used for the player's entire lifetime.
-func (p *Player[T]) PCMFormat() pcm.Format { return p.format.Clone() }
+func (p *Player[T]) PCMFormat() audio.Format { return p.format.Clone() }
 
 // PreferredBlockFrames reports the number of frames in the internal mix block.
 func (p *Player[T]) PreferredBlockFrames() int { return mixBlockFrames }
@@ -180,18 +179,18 @@ func (p *Player[T]) resetPassTiming() {
 // ReadFrames renders whole or partial ticks. The final call can return PCM
 // together with io.EOF. Restart is required to render again after a replay
 // or voice error. SeekTime can also reset and replay after an error.
-func (p *Player[T]) ReadFrames(dst pcm.Buffer[T]) (int, error) {
+func (p *Player[T]) ReadFrames(dst audio.Buffer[T]) (int, error) {
 	if p.tick.active {
 		return 0, errors.New("cannot read a tracker player during StepTick")
 	}
 	if p.failure == nil && !p.finished && len(dst) != len(p.format.Layout) {
-		return 0, fmt.Errorf("%w: tracker buffer has wrong channel count", pcm.ErrFormat)
+		return 0, fmt.Errorf("%w: tracker buffer has wrong channel count", audio.ErrFormat)
 	}
 	n, err := p.readFrames(dst, int64(dst.Samples()))
 	return int(n), err
 }
 
-func (p *Player[T]) readFrames(dst pcm.Buffer[T], total int64) (int64, error) {
+func (p *Player[T]) readFrames(dst audio.Buffer[T], total int64) (int64, error) {
 	if p.failure != nil {
 		return 0, p.failure
 	}

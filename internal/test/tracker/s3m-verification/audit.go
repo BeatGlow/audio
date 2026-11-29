@@ -10,8 +10,9 @@ import (
 	"path/filepath"
 	"strconv"
 
+	"github.com/BeatGlow/audio"
+
 	"github.com/BeatGlow/audio/internal/test/tracker/internal/verify"
-	"github.com/BeatGlow/audio/pcm"
 	"github.com/BeatGlow/audio/tracker"
 	"github.com/BeatGlow/audio/tracker/s3m"
 )
@@ -99,7 +100,7 @@ func auditReplay(m *s3m.Module, input auditInput, root, card string, clock s3m.C
 		return nativeOrder, int(m.Orders[nativeOrder])
 	}
 	limit := input.seconds * rate
-	first, err := verify.Render(factory, locate, rate, 1024, limit, func(pcm pcm.Buffer[float32]) error {
+	first, err := verify.Render(factory, locate, rate, 1024, limit, func(pcm audio.Buffer[float32]) error {
 		if err := nativePCM.Add(pcm); err != nil {
 			return err
 		}

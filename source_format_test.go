@@ -7,6 +7,8 @@ import (
 	"os"
 	"testing"
 
+	_ "github.com/BeatGlow/audio/codec/all"
+
 	"github.com/BeatGlow/audio"
 )
 

@@ -1,11 +1,6 @@
 package audio
 
-import (
-	"github.com/BeatGlow/audio/internal/codecpcm"
-	"github.com/BeatGlow/audio/pcm"
-)
-
-func waveformMix(layout pcm.ChannelLayout) []StereoSample {
+func waveformMix(layout Layout) []StereoSample {
 	if len(layout) == 1 {
 		return []StereoSample{{Left: 1, Right: 1}}
 	}
@@ -20,20 +15,20 @@ func waveformMix(layout pcm.ChannelLayout) []StereoSample {
 	return mix
 }
 
-func waveformSpeaker(speaker pcm.Channel) StereoSample {
+func waveformSpeaker(speaker Channel) StereoSample {
 	const surround = 0.70710678
 	switch speaker {
-	case pcm.FrontLeft:
+	case FrontLeft:
 		return StereoSample{Left: 1}
-	case pcm.FrontRight:
+	case FrontRight:
 		return StereoSample{Right: 1}
-	case pcm.BackLeft, pcm.SideLeft, codecpcm.FrontLeftOfCenter, codecpcm.TopFrontLeft, codecpcm.TopBackLeft:
+	case BackLeft, SideLeft, "front-left-of-center", "top-front-left", "top-back-left":
 		return StereoSample{Left: surround}
-	case pcm.BackRight, pcm.SideRight, codecpcm.FrontRightOfCenter, codecpcm.TopFrontRight, codecpcm.TopBackRight:
+	case BackRight, SideRight, "front-right-of-center", "top-front-right", "top-back-right":
 		return StereoSample{Right: surround}
-	case pcm.LFE:
+	case LFE:
 		return StereoSample{}
-	case pcm.FrontCenter, pcm.BackCenter, codecpcm.TopCenter, codecpcm.TopFrontCenter, codecpcm.TopBackCenter:
+	case FrontCenter, BackCenter, "top-center", "top-front-center", "top-back-center":
 		return StereoSample{Left: surround, Right: surround}
 	default:
 		return StereoSample{Left: 0.5, Right: 0.5}

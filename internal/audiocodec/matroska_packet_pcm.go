@@ -9,12 +9,13 @@ import (
 	"strings"
 	"time"
 
+	"github.com/BeatGlow/audio"
+
 	"github.com/BeatGlow/audio/internal/codecpcm"
 	"github.com/BeatGlow/audio/internal/dolby"
 	"github.com/BeatGlow/audio/internal/dts"
 	"github.com/BeatGlow/audio/internal/opus"
 	"github.com/BeatGlow/audio/internal/truehd"
-	"github.com/BeatGlow/audio/pcm"
 )
 
 const (
@@ -106,7 +107,7 @@ func newMatroskaNativeDecoder(track matroskaPacketTrack, firstPacket []byte) (pa
 }
 
 type packetPCMDecoder interface {
-	PCMFormat() pcm.Format
+	PCMFormat() audio.Format
 	Decode([]byte) (codecpcm.Block, error)
 }
 
@@ -114,14 +115,14 @@ type matroskaPacketPCM struct {
 	ctx          context.Context
 	packets      *matroskaPacketCursor
 	decoder      packetPCMDecoder
-	format       pcm.Format
+	format       audio.Format
 	first        codecpcm.Block
 	firstPadding int64
 	skip         int64
 	closed       bool
 }
 
-func (d *matroskaPacketPCM) PCMFormat() pcm.Format { return d.format.Clone() }
+func (d *matroskaPacketPCM) PCMFormat() audio.Format { return d.format.Clone() }
 
 func (d *matroskaPacketPCM) Close() error {
 	d.closed = true

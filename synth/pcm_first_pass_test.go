@@ -4,14 +4,15 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/BeatGlow/audio/pcm"
+	"github.com/BeatGlow/audio"
+
 	"github.com/BeatGlow/audio/synth"
 )
 
 func TestPCMFirstPassUsesItsOwnBoundaryBeforeLooping(t *testing.T) {
-	format := pcm.Format{
-		RateHz: 44100, Layout: pcm.ChannelLayout{pcm.Mono},
-		Encoding: pcm.Encoding{Kind: pcm.FloatPCM, Bits: 64},
+	format := audio.Format{
+		RateHz: 44100, Layout: audio.Layout{audio.Mono},
+		Encoding: audio.Encoding{Kind: audio.FloatPCM, Bits: 64},
 	}
 	for _, tc := range []struct {
 		name string
@@ -24,7 +25,7 @@ func TestPCMFirstPassUsesItsOwnBoundaryBeforeLooping(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			instrument, err := synth.NewPCMInstrument[float64](synth.PCMInstrumentConfig[float64]{
-				Samples: pcm.Buffer[float64]{{0, .1, .2, .3, .4, .5}}, Format: format, RootHz: 440, Loop: tc.loop,
+				Samples: audio.Buffer[float64]{{0, .1, .2, .3, .4, .5}}, Format: format, RootHz: 440, Loop: tc.loop,
 			})
 			if err != nil {
 				t.Fatal(err)
@@ -43,7 +44,7 @@ func TestPCMFirstPassUsesItsOwnBoundaryBeforeLooping(t *testing.T) {
 				}
 			}
 			got := make([]float64, len(tc.want))
-			if n, err := voice.ReadFrames(pcm.Buffer[float64]{got}); n != len(tc.want) || err != nil || !slices.Equal(got, tc.want) {
+			if n, err := voice.ReadFrames(audio.Buffer[float64]{got}); n != len(tc.want) || err != nil || !slices.Equal(got, tc.want) {
 				t.Fatalf("first-pass PCM %v (%d frames, %v), want %v", got, n, err, tc.want)
 			}
 		})

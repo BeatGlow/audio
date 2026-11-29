@@ -10,10 +10,11 @@ import (
 	"slices"
 	"testing"
 
+	_ "github.com/BeatGlow/audio/codec/all"
+
 	"github.com/Eyevinn/mp4ff/aac"
 
 	"github.com/BeatGlow/audio"
-	nativecodec "github.com/BeatGlow/audio/codec"
 	"github.com/BeatGlow/audio/internal/heaac/adts"
 	"github.com/BeatGlow/audio/internal/m4a"
 )
@@ -79,7 +80,7 @@ func TestCodecOpenKeepsTaggedMP3GaplessAndDistinguishesTaggedAAC(t *testing.T) {
 	t.Run("tagged mono MP3", func(t *testing.T) {
 		data := waveformMP3Fixture(t, "mp3-gapless-mono-44100.mp3")
 		source := struct{ io.Reader }{bytes.NewReader(data)}
-		decoder, err := nativecodec.Open(t.Context(), source)
+		decoder, err := audio.NewDecoderContext[float32](t.Context(), source, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -113,7 +114,7 @@ func TestCodecOpenKeepsTaggedMP3GaplessAndDistinguishesTaggedAAC(t *testing.T) {
 			t.Fatal(err)
 		}
 		data := append([]byte("ID3\x04\x00\x00\x00\x00\x00\x00"), waveformADTS(t, m4a)...)
-		decoder, err := nativecodec.Open(t.Context(), bytes.NewReader(data))
+		decoder, err := audio.NewDecoderContext[int32](t.Context(), bytes.NewReader(data), nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -135,7 +136,7 @@ func TestCodecOpenSkipsLargeMP3Artwork(t *testing.T) {
 	data := append(tag, raw...)
 	decode := func(t *testing.T, source io.Reader) {
 		t.Helper()
-		decoder, err := nativecodec.Open(t.Context(), source)
+		decoder, err := audio.NewDecoderContext[float32](t.Context(), source, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -172,7 +173,7 @@ func TestCodecOpenSkipsLargeMP3Artwork(t *testing.T) {
 	})
 }
 
-func countTestBlocks(decoder nativecodec.BlockDecoder) (total int, err error) {
+func countTestBlocks[T audio.Sample](decoder audio.BlockDecoder[T]) (total int, err error) {
 	defer func() { err = errors.Join(err, decoder.Close()) }()
 	for {
 		block, err := decoder.NextBlock()
@@ -204,7 +205,7 @@ func TestCodecOpenDecodesAACInMP4(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	decoder, err := nativecodec.Open(t.Context(), bytes.NewReader(data))
+	decoder, err := audio.NewDecoderContext[int32](t.Context(), bytes.NewReader(data), nil)
 	if err != nil {
 		t.Fatal(err)
 	}

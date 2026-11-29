@@ -9,8 +9,9 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/BeatGlow/audio"
+
 	"github.com/BeatGlow/audio/internal/dolby"
-	"github.com/BeatGlow/audio/pcm"
 )
 
 func TestDecoderPreservesSpeakerPlanes(t *testing.T) {
@@ -18,22 +19,22 @@ func TestDecoderPreservesSpeakerPlanes(t *testing.T) {
 		name     string
 		filename string
 		enhanced bool
-		channels pcm.ChannelLayout
+		channels audio.Layout
 		tones    []float64
 	}{
 		{
 			name: "AC-3 with distinct tones in each speaker", filename: "tones-5.1.ac3",
-			channels: pcm.ChannelLayout{pcm.FrontLeft, pcm.FrontRight, pcm.FrontCenter, pcm.LFE, pcm.SideLeft, pcm.SideRight},
+			channels: audio.Layout{audio.FrontLeft, audio.FrontRight, audio.FrontCenter, audio.LFE, audio.SideLeft, audio.SideRight},
 			tones:    []float64{300, 500, 700, 90, 1100, 1300},
 		},
 		{
 			name: "AC-3 with a single discrete surround speaker", filename: "tones-4.0.ac3",
-			channels: pcm.ChannelLayout{pcm.FrontLeft, pcm.FrontRight, pcm.FrontCenter, pcm.BackCenter},
+			channels: audio.Layout{audio.FrontLeft, audio.FrontRight, audio.FrontCenter, audio.BackCenter},
 			tones:    []float64{300, 500, 700, 1000},
 		},
 		{
 			name: "Dolby Digital Plus mono", filename: "tone-mono.eac3", enhanced: true,
-			channels: pcm.ChannelLayout{pcm.Mono},
+			channels: audio.Layout{audio.Mono},
 			tones:    []float64{600},
 		},
 	}
@@ -48,7 +49,7 @@ func TestDecoderPreservesSpeakerPlanes(t *testing.T) {
 				t.Fatal(err)
 			}
 			format := d.PCMFormat()
-			wantEncoding := pcm.Encoding{Kind: pcm.FloatPCM, Bits: 32}
+			wantEncoding := audio.Encoding{Kind: audio.FloatPCM, Bits: 32}
 			if format.RateHz != 48000 || format.Encoding != wantEncoding || !slices.Equal(format.Layout, tt.channels) {
 				t.Fatalf("decoded format = %+v, want 48000 Hz float32 with %v", format, tt.channels)
 			}

@@ -3,7 +3,8 @@ package mtm
 import (
 	"testing"
 
-	"github.com/BeatGlow/audio/pcm"
+	"github.com/BeatGlow/audio"
+
 	"github.com/BeatGlow/audio/tracker"
 )
 
@@ -14,15 +15,15 @@ func TestRenaissanceEffectShortlyAfterRowChangeUsesNewRow(t *testing.T) {
 			0:  {Note: 24, Sample: 1, Effect: 0xf, Param: 150},
 			25: {Effect: 0xa, Param: 0x10},
 		}},
-		Samples: []Sample{{Volume: 32, PCM: pcm.Buffer[float64]{make([]float64, 65536)}}},
+		Samples: []Sample{{Volume: 32, PCM: audio.Buffer[float64]{make([]float64, 65536)}}},
 	}
 	replay, config, err := NewReplay[float32](song, RenaissanceGUS)
 	if err != nil {
 		t.Fatal(err)
 	}
-	player, err := tracker.NewReplayPlayer(pcm.Format{
-		RateHz: 48000, Layout: pcm.ChannelLayout{pcm.FrontLeft},
-		Encoding: pcm.Encoding{Kind: pcm.FloatPCM, Bits: 32},
+	player, err := tracker.NewReplayPlayer(audio.Format{
+		RateHz: 48000, Layout: audio.Layout{audio.FrontLeft},
+		Encoding: audio.Encoding{Kind: audio.FloatPCM, Bits: 32},
 	}, replay, config)
 	if err != nil {
 		t.Fatal(err)
@@ -31,7 +32,7 @@ func TestRenaissanceEffectShortlyAfterRowChangeUsesNewRow(t *testing.T) {
 	// GF1 timer 1 expires 80 microseconds after the row-25 timer interrupt.
 	// The next expiry is 20.08 ms later, so the volume has advanced once.
 	const frames = 123012
-	if n, err := player.ReadFrames(pcm.Buffer[float32]{make([]float32, frames)}); n != frames || err != nil {
+	if n, err := player.ReadFrames(audio.Buffer[float32]{make([]float32, frames)}); n != frames || err != nil {
 		t.Fatalf("ReadFrames returned %d, %v", n, err)
 	}
 	if got, want := replay.gus.channels[0].volume, int(gusVolumeRegister[33]>>4); got != want {
@@ -47,15 +48,15 @@ func TestRenaissanceTremoloHoldsTheLastLevelWhenTheEffectEnds(t *testing.T) {
 			1: {Effect: 7, Param: 0xa3},
 			3: {Effect: 7, Param: 0xa3},
 		}},
-		Samples: []Sample{{Volume: 32, LoopEnd: 1024, PCM: pcm.Buffer[float64]{make([]float64, 1024)}}},
+		Samples: []Sample{{Volume: 32, LoopEnd: 1024, PCM: audio.Buffer[float64]{make([]float64, 1024)}}},
 	}
 	replay, config, err := NewReplay[float32](song, RenaissanceGUS)
 	if err != nil {
 		t.Fatal(err)
 	}
-	player, err := tracker.NewReplayPlayer(pcm.Format{
-		RateHz: 48000, Layout: pcm.ChannelLayout{pcm.FrontLeft},
-		Encoding: pcm.Encoding{Kind: pcm.FloatPCM, Bits: 32},
+	player, err := tracker.NewReplayPlayer(audio.Format{
+		RateHz: 48000, Layout: audio.Layout{audio.FrontLeft},
+		Encoding: audio.Encoding{Kind: audio.FloatPCM, Bits: 32},
 	}, replay, config)
 	if err != nil {
 		t.Fatal(err)
@@ -68,7 +69,7 @@ func TestRenaissanceTremoloHoldsTheLastLevelWhenTheEffectEnds(t *testing.T) {
 		{13200, 29}, {17100, 29}, {18000, 31},
 	} {
 		rendered := make([]float32, probe.frame-previous)
-		if n, err := player.ReadFrames(pcm.Buffer[float32]{rendered}); n != len(rendered) || err != nil {
+		if n, err := player.ReadFrames(audio.Buffer[float32]{rendered}); n != len(rendered) || err != nil {
 			t.Fatalf("ReadFrames ending at %d returned %d, %v", probe.frame, n, err)
 		}
 		if got, want := replay.gus.channels[0].volume, int(gusVolumeRegister[probe.gain]>>4); got != want {
@@ -90,15 +91,15 @@ func TestRenaissanceCombinedPortamentoStopsSlidingVolumeAtTheTarget(t *testing.T
 			{Effect: 4, Param: 0x43},
 			{Effect: 6, Param: 1},
 		}, {{Effect: 15, Param: 136}}},
-		Samples: []Sample{{Volume: 48, FineTune: -3, LoopEnd: 1024, PCM: pcm.Buffer[float64]{make([]float64, 1024)}}},
+		Samples: []Sample{{Volume: 48, FineTune: -3, LoopEnd: 1024, PCM: audio.Buffer[float64]{make([]float64, 1024)}}},
 	}
 	replay, config, err := NewReplay[float32](song, RenaissanceGUS)
 	if err != nil {
 		t.Fatal(err)
 	}
-	player, err := tracker.NewReplayPlayer(pcm.Format{
-		RateHz: 48000, Layout: pcm.ChannelLayout{pcm.FrontLeft},
-		Encoding: pcm.Encoding{Kind: pcm.FloatPCM, Bits: 32},
+	player, err := tracker.NewReplayPlayer(audio.Format{
+		RateHz: 48000, Layout: audio.Layout{audio.FrontLeft},
+		Encoding: audio.Encoding{Kind: audio.FloatPCM, Bits: 32},
 	}, replay, config)
 	if err != nil {
 		t.Fatal(err)
@@ -109,7 +110,7 @@ func TestRenaissanceCombinedPortamentoStopsSlidingVolumeAtTheTarget(t *testing.T
 	for _, probe := range []struct{ ms, gain int }{{520, 44}, {540, 44}, {560, 44}, {580, 44}, {710, 43}} {
 		frame := 48 * probe.ms
 		rendered := make([]float32, frame-previous)
-		if n, err := player.ReadFrames(pcm.Buffer[float32]{rendered}); n != len(rendered) || err != nil {
+		if n, err := player.ReadFrames(audio.Buffer[float32]{rendered}); n != len(rendered) || err != nil {
 			t.Fatalf("ReadFrames ending at %d ms returned %d, %v", probe.ms, n, err)
 		}
 		if got, want := replay.gus.channels[0].volume, int(gusVolumeRegister[probe.gain]>>4); got != want {
@@ -126,7 +127,7 @@ func TestRenaissancePortamentoRestartsOnlyAnAlreadyPitchedVoiceWithANewInstrumen
 		for j := range rendered {
 			rendered[j] = level
 		}
-		samples[i] = Sample{Volume: 60, LoopEnd: 1024, PCM: pcm.Buffer[float64]{rendered}}
+		samples[i] = Sample{Volume: 60, LoopEnd: 1024, PCM: audio.Buffer[float64]{rendered}}
 	}
 	song := &Module{
 		Channels: 1, Rows: trackRows, Orders: []uint8{0}, Patterns: []Pattern{{1}},
@@ -142,15 +143,15 @@ func TestRenaissancePortamentoRestartsOnlyAnAlreadyPitchedVoiceWithANewInstrumen
 	if err != nil {
 		t.Fatal(err)
 	}
-	player, err := tracker.NewReplayPlayer(pcm.Format{
-		RateHz: 48000, Layout: pcm.ChannelLayout{pcm.FrontLeft},
-		Encoding: pcm.Encoding{Kind: pcm.FloatPCM, Bits: 32},
+	player, err := tracker.NewReplayPlayer(audio.Format{
+		RateHz: 48000, Layout: audio.Layout{audio.FrontLeft},
+		Encoding: audio.Encoding{Kind: audio.FloatPCM, Bits: 32},
 	}, replay, config)
 	if err != nil {
 		t.Fatal(err)
 	}
 	rendered := make([]float32, 48*380)
-	if n, err := player.ReadFrames(pcm.Buffer[float32]{rendered}); n != len(rendered) || err != nil {
+	if n, err := player.ReadFrames(audio.Buffer[float32]{rendered}); n != len(rendered) || err != nil {
 		t.Fatalf("ReadFrames returned %d, %v", n, err)
 	}
 	if rendered[48*100] != 0 || rendered[48*140] >= -0.02 || rendered[48*260] <= 0.02 || rendered[len(rendered)-1] <= 0.02 {

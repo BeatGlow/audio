@@ -9,19 +9,19 @@ import (
 	"os"
 	"testing"
 
+	_ "github.com/BeatGlow/audio/codec/all"
+
 	"github.com/BeatGlow/audio"
-	"github.com/BeatGlow/audio/codec"
-	"github.com/BeatGlow/audio/pcm"
 )
 
 func TestMatroskaAACProducesNativePCMAndWaveforms(t *testing.T) {
-	stereo := pcm.ChannelLayout{pcm.FrontLeft, pcm.FrontRight}
-	mono := pcm.ChannelLayout{pcm.Mono}
+	stereo := audio.Layout{audio.FrontLeft, audio.FrontRight}
+	mono := audio.Layout{audio.Mono}
 	for _, tc := range []struct {
 		name     string
 		rate     int
 		frames   int
-		layout   pcm.ChannelLayout
+		layout   audio.Layout
 		maxError float64
 		rmsError float64
 		asc      string
@@ -62,12 +62,12 @@ func TestMatroskaAACProducesNativePCMAndWaveforms(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			d, err := codec.Open(t.Context(), bytes.NewReader(data))
+			d, err := audio.NewDecoderContext[float32](t.Context(), bytes.NewReader(data), nil)
 			if err != nil {
 				t.Fatal(err)
 			}
 			defer func() { _ = d.Close() }()
-			want := streamFormat(tc.rate, tc.layout, pcm.FloatPCM, 32)
+			want := streamFormat(tc.rate, tc.layout, audio.FloatPCM, 32)
 			if got := d.PCMFormat(); !got.Equal(want) {
 				t.Fatalf("format = %+v, want %+v", got, want)
 			}
@@ -87,15 +87,15 @@ func TestMatroskaAACProducesNativePCMAndWaveforms(t *testing.T) {
 				if err == io.EOF {
 					break
 				}
-				if err != nil || block.Frames() == 0 || len(block.Float32) != channels {
-					t.Fatalf("decoded block has %d frames, %d planes: %v", block.Frames(), len(block.Float32), err)
+				if err != nil || block.Frames() == 0 || len(block) != channels {
+					t.Fatalf("decoded block has %d frames, %d planes: %v", block.Frames(), len(block), err)
 				}
 				for k, start := range windows {
 					for frame := max(start, frames); frame < min(start+windowFrames, frames+block.Frames()); frame++ {
 						for ch := range channels {
 							index := ((k*windowFrames+frame-start)*channels + ch) * 4
 							want := math.Float32frombits(binary.LittleEndian.Uint32(ref[index:]))
-							diff := math.Abs(float64(block.Float32[ch][frame-frames]) - float64(want))
+							diff := math.Abs(float64(block[ch][frame-frames]) - float64(want))
 							maxError = max(maxError, diff)
 							squaredError += diff * diff
 							checked++

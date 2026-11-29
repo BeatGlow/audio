@@ -7,7 +7,6 @@ import (
 	"math"
 
 	"github.com/BeatGlow/audio"
-	"github.com/BeatGlow/audio/pcm"
 	"github.com/BeatGlow/audio/synth"
 )
 
@@ -74,7 +73,7 @@ func (p *Player[T]) startVoice(
 		return 0, fmt.Errorf("create tracker voice: %w", err)
 	}
 	if voice == nil || !p.format.Equal(voice.PCMFormat()) {
-		return 0, fmt.Errorf("%w: tracker voice must match the player", pcm.ErrFormat)
+		return 0, fmt.Errorf("%w: tracker voice must match the player", audio.ErrFormat)
 	}
 	if err := voice.Schedule(synth.VoiceEvent{Frame: 0, Control: trigger}); err != nil {
 		return 0, fmt.Errorf("trigger new tracker voice: %w", err)
@@ -144,7 +143,7 @@ func (p *Player[T]) cutAll() error {
 	return nil
 }
 
-func (p *Player[T]) renderBlock(dst pcm.Buffer[T], start, frames int) error {
+func (p *Player[T]) renderBlock(dst audio.Buffer[T], start, frames int) error {
 	if dst != nil {
 		p.mix.Reset()
 	}

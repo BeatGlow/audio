@@ -8,44 +8,45 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/BeatGlow/audio"
+
 	"github.com/BeatGlow/audio/internal/dts"
-	"github.com/BeatGlow/audio/pcm"
 )
 
 func TestDTSCoreScalarPCMMatchesReferenceAcrossPackets(t *testing.T) {
 	t.Run("mono", func(t *testing.T) {
-		checkDTSCoreScalarReference(t, "core-mono-nfe", 48000, 512, 3072, pcm.ChannelLayout{pcm.Mono})
+		checkDTSCoreScalarReference(t, "core-mono-nfe", 48000, 512, 3072, audio.Layout{audio.Mono})
 	})
 	t.Run("perfect reconstruction filter", func(t *testing.T) {
-		checkDTSCoreScalarReference(t, "core-perfect-fir", 48000, 512, 3072, pcm.ChannelLayout{pcm.Mono})
+		checkDTSCoreScalarReference(t, "core-perfect-fir", 48000, 512, 3072, audio.Layout{audio.Mono})
 	})
 	t.Run("stereo", func(t *testing.T) {
-		checkDTSCoreScalarReference(t, "core-stereo-nfe", 24000, 512, 3072, pcm.ChannelLayout{pcm.FrontLeft, pcm.FrontRight})
+		checkDTSCoreScalarReference(t, "core-stereo-nfe", 24000, 512, 3072, audio.Layout{audio.FrontLeft, audio.FrontRight})
 	})
 	t.Run("scale-factor codebooks", func(t *testing.T) {
-		checkDTSCoreScalarReference(t, "core-scale-books-nfe", 48000, 512, 3072, pcm.ChannelLayout{pcm.Mono})
+		checkDTSCoreScalarReference(t, "core-scale-books-nfe", 48000, 512, 3072, audio.Layout{audio.Mono})
 	})
 	t.Run("block-coded subbands", func(t *testing.T) {
-		checkDTSCoreScalarReference(t, "core-block-codes", 48000, 512, 1536, pcm.ChannelLayout{pcm.Mono})
+		checkDTSCoreScalarReference(t, "core-block-codes", 48000, 512, 1536, audio.Layout{audio.Mono})
 	})
 	t.Run("Huffman bit allocation", func(t *testing.T) {
-		checkDTSCoreScalarReference(t, "core-allocation-books", 48000, 512, 2560, pcm.ChannelLayout{pcm.Mono})
+		checkDTSCoreScalarReference(t, "core-allocation-books", 48000, 512, 2560, audio.Layout{audio.Mono})
 	})
 	t.Run("Huffman sample quanta", func(t *testing.T) {
-		checkDTSCoreScalarReference(t, "core-sample-books", 48000, 512, 3584, pcm.ChannelLayout{pcm.Mono})
+		checkDTSCoreScalarReference(t, "core-sample-books", 48000, 512, 3584, audio.Layout{audio.Mono})
 	})
 	t.Run("subband transients", func(t *testing.T) {
-		checkDTSCoreScalarReference(t, "core-transients", 48000, 1024, 4096, pcm.ChannelLayout{pcm.Mono})
+		checkDTSCoreScalarReference(t, "core-transients", 48000, 1024, 4096, audio.Layout{audio.Mono})
 	})
 	t.Run("surround with LFE", func(t *testing.T) {
-		checkDTSCoreScalarReference(t, "core-surround-nfe", 24000, 512, 1536, pcm.ChannelLayout{
-			pcm.FrontLeft, pcm.FrontRight, pcm.FrontCenter,
-			pcm.LFE, pcm.SideLeft, pcm.SideRight,
+		checkDTSCoreScalarReference(t, "core-surround-nfe", 24000, 512, 1536, audio.Layout{
+			audio.FrontLeft, audio.FrontRight, audio.FrontCenter,
+			audio.LFE, audio.SideLeft, audio.SideRight,
 		})
 	})
 }
 
-func checkDTSCoreScalarReference(t *testing.T, fixture string, rate, packetSamples, wantSamples int, layout pcm.ChannelLayout) {
+func checkDTSCoreScalarReference(t *testing.T, fixture string, rate, packetSamples, wantSamples int, layout audio.Layout) {
 	t.Helper()
 	encoded := readFixture(t, fixture+".dts")
 	reference := readFixture(t, fixture+".f32le")
@@ -57,9 +58,9 @@ func checkDTSCoreScalarReference(t *testing.T, fixture string, rate, packetSampl
 	if err != nil {
 		t.Fatal(err)
 	}
-	wantFormat := pcm.Format{
+	wantFormat := audio.Format{
 		RateHz: rate, Layout: layout,
-		Encoding: pcm.Encoding{Kind: pcm.FloatPCM, Bits: 32},
+		Encoding: audio.Encoding{Kind: audio.FloatPCM, Bits: 32},
 	}
 	if got := decoder.PCMFormat(); !got.Equal(wantFormat) {
 		t.Fatalf("format = %+v, want %+v", got, wantFormat)
@@ -104,9 +105,9 @@ func checkDTSCoreScalarReference(t *testing.T, fixture string, rate, packetSampl
 }
 
 func TestDTSCoreVectorQuantizationAndPredictionMatchReference(t *testing.T) {
-	checkDTSCoreScalarReference(t, "core-51", 48000, 512, 3072, pcm.ChannelLayout{
-		pcm.FrontLeft, pcm.FrontRight, pcm.FrontCenter,
-		pcm.LFE, pcm.SideLeft, pcm.SideRight,
+	checkDTSCoreScalarReference(t, "core-51", 48000, 512, 3072, audio.Layout{
+		audio.FrontLeft, audio.FrontRight, audio.FrontCenter,
+		audio.LFE, audio.SideLeft, audio.SideRight,
 	})
 }
 

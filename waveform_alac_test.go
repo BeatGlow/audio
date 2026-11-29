@@ -12,10 +12,11 @@ import (
 	"slices"
 	"testing"
 
+	_ "github.com/BeatGlow/audio/codec/all"
+
 	"github.com/icza/bitio"
 
 	"github.com/BeatGlow/audio"
-	nativecodec "github.com/BeatGlow/audio/codec"
 	"github.com/BeatGlow/audio/codec/alac"
 )
 
@@ -37,7 +38,7 @@ func TestALACDecoderAndWaveformPreserveTheRecordedChannels(t *testing.T) {
 			}
 			cookie, packets := alacTestPackets(t, pcm, tc.depth, tc.compressed)
 			data := alacTestMP4(cookie, packets, true)
-			decoder, err := nativecodec.Open(t.Context(), bytes.NewReader(data))
+			decoder, err := audio.NewDecoderContext[int32](t.Context(), bytes.NewReader(data), nil)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -88,7 +89,7 @@ func TestALACPlaybackUsesTheSharedMP4MetadataReader(t *testing.T) {
 	meta := box("meta", append(make([]byte, 4), box("ilst", box("\xa9nam", box("data", value)))...))
 	data = append(data, box("udta", meta)...)
 	binary.BigEndian.PutUint32(data[movie:], uint32(len(data)-movie))
-	decoder, err := nativecodec.Open(t.Context(), bytes.NewReader(data))
+	decoder, err := audio.NewDecoderContext[int32](t.Context(), bytes.NewReader(data), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -97,7 +98,7 @@ func TestALACPlaybackUsesTheSharedMP4MetadataReader(t *testing.T) {
 		t.Fatalf("ALAC title = %q", got)
 	}
 	block, err := decoder.NextBlock()
-	if err != nil || len(block.Int32) != 2 || !slices.Equal(block.Int32[0], pcm[0]) {
+	if err != nil || len(block) != 2 || !slices.Equal(block[0], pcm[0]) {
 		t.Fatalf("ALAC packet was changed by metadata reading: %v", err)
 	}
 }
@@ -194,7 +195,7 @@ func TestALACStopsDeliveringPCMWhenCanceledOrTruncated(t *testing.T) {
 	})
 	t.Run("open requires seeking", func(t *testing.T) {
 		data := alacTestMP4(cookie, packets, false)
-		if _, err := nativecodec.Open(t.Context(), bytes.NewBuffer(data)); !errors.Is(err, nativecodec.ErrSeekRequired) {
+		if _, err := audio.NewDecoderContext[int32](t.Context(), bytes.NewBuffer(data), nil); !errors.Is(err, audio.ErrSeekRequired) {
 			t.Fatalf("open returned %v, want the seek requirement", err)
 		}
 	})

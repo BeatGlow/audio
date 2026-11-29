@@ -5,7 +5,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/BeatGlow/audio/pcm"
+	"github.com/BeatGlow/audio"
+
 	"github.com/BeatGlow/audio/tracker"
 	"github.com/BeatGlow/audio/tracker/stm"
 )
@@ -17,8 +18,8 @@ func TestSTMTempoChangeKeepsTheFirstTickAtTheOldRate(t *testing.T) {
 	}
 	m.Tempo = 0x60
 	m.Patterns[0][0][0].Param = 0x4f
-	format := pcm.Format{RateHz: 48000, Layout: pcm.ChannelLayout{pcm.FrontLeft, pcm.FrontRight},
-		Encoding: pcm.Encoding{Kind: pcm.FloatPCM, Bits: 32}}
+	format := audio.Format{RateHz: 48000, Layout: audio.Layout{audio.FrontLeft, audio.FrontRight},
+		Encoding: audio.Encoding{Kind: audio.FloatPCM, Bits: 32}}
 	for _, tc := range []struct {
 		name       string
 		driver     stm.Driver
@@ -38,11 +39,11 @@ func TestSTMTempoChangeKeepsTheFirstTickAtTheOldRate(t *testing.T) {
 				t.Fatal(err)
 			}
 			frames := tc.boundaries[3]
-			buf := pcm.Buffer[float32]{make([]float32, frames), make([]float32, frames)}
+			buf := audio.Buffer[float32]{make([]float32, frames), make([]float32, frames)}
 			start := 0
 			for i, boundary := range tc.boundaries {
 				for _, end := range []int{boundary - 1, boundary} {
-					dst := pcm.Buffer[float32]{buf[0][start:end], buf[1][start:end]}
+					dst := audio.Buffer[float32]{buf[0][start:end], buf[1][start:end]}
 					if n, err := p.ReadFrames(dst); err != nil || n != end-start {
 						t.Fatalf("read to frame %d returned %d, %v", end, n, err)
 					}
@@ -66,7 +67,7 @@ func TestSTMTempoChangeKeepsTheFirstTickAtTheOldRate(t *testing.T) {
 			if got, err := p.SeekTime(80 * time.Millisecond); err != nil || got != 80*time.Millisecond {
 				t.Fatalf("SeekTime returned %v, %v", got, err)
 			}
-			repeat := pcm.Buffer[float32]{make([]float32, 513), make([]float32, 513)}
+			repeat := audio.Buffer[float32]{make([]float32, 513), make([]float32, 513)}
 			if n, err := p.ReadFrames(repeat); err != nil || n != 513 || !slices.Equal(repeat[0], buf[0][3840:4353]) {
 				t.Fatalf("seek did not reproduce PCM: %d frames, %v", n, err)
 			}

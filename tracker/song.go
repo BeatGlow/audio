@@ -7,7 +7,6 @@ import (
 	"slices"
 
 	"github.com/BeatGlow/audio"
-	"github.com/BeatGlow/audio/pcm"
 	"github.com/BeatGlow/audio/synth"
 )
 
@@ -215,11 +214,11 @@ func (s *Song[T]) SetRowTiming(id PatternID, row int, timing Timing) error {
 
 // PreviewInstrument opens an independent voice in the host's PCM format.
 // Schedule a trigger and release or cut on the returned voice to play it.
-func (s *Song[T]) PreviewInstrument(id InstrumentID, format pcm.Format) (synth.Voice[T], error) {
+func (s *Song[T]) PreviewInstrument(id InstrumentID, format audio.Format) (synth.Voice[T], error) {
 	if id == 0 || uint64(id) > uint64(len(s.instruments)) {
 		return nil, fmt.Errorf("unknown authored instrument %d", id)
 	}
-	if err := pcm.ValidateFormat[T](format); err != nil {
+	if err := audio.ValidateFormat[T](format); err != nil {
 		return nil, err
 	}
 	voice, err := s.instruments[int(id)-1].NewVoice(format.Clone())
@@ -227,7 +226,7 @@ func (s *Song[T]) PreviewInstrument(id InstrumentID, format pcm.Format) (synth.V
 		return nil, err
 	}
 	if voice == nil || !format.Equal(voice.PCMFormat()) {
-		return nil, fmt.Errorf("%w: preview voice must match the requested format", pcm.ErrFormat)
+		return nil, fmt.Errorf("%w: preview voice must match the requested format", audio.ErrFormat)
 	}
 	return voice, nil
 }

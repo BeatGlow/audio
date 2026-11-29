@@ -6,7 +6,7 @@ import (
 	"io"
 	"math"
 
-	"github.com/BeatGlow/audio/pcm"
+	"github.com/BeatGlow/audio"
 )
 
 // PCM compares stereo float output with an interleaved S16LE capture.
@@ -33,7 +33,7 @@ func ComparePCM(reference io.Reader, frames, rate int) *PCM {
 }
 
 // Add consumes matching frames until the capture ends.
-func (p *PCM) Add(pcm pcm.Buffer[float32]) error {
+func (p *PCM) Add(pcm audio.Buffer[float32]) error {
 	n := min(pcm.Samples(), p.remaining)
 	if n == 0 {
 		return nil

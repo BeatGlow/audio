@@ -6,6 +6,9 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/BeatGlow/audio"
+	_ "github.com/BeatGlow/audio/codec/all"
+
 	"github.com/BeatGlow/audio/codec"
 	"github.com/BeatGlow/audio/tag"
 )
@@ -43,7 +46,7 @@ func TestWAVEMetadataReadsLeadingAndTrailingInfoWithoutChangingPCM(t *testing.T)
 				metadata.TrackNumber() != "4" || metadata.DiscNumber() != "" {
 				t.Fatalf("release metadata = %+v", metadata.SourceTags())
 			}
-			stream, err := codec.Open(t.Context(), bytes.NewBuffer(tc.data))
+			stream, err := audio.NewDecoderContext[int32](t.Context(), bytes.NewBuffer(tc.data), nil)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -52,7 +55,7 @@ func TestWAVEMetadataReadsLeadingAndTrailingInfoWithoutChangingPCM(t *testing.T)
 				t.Fatalf("leading metadata = %+v", stream.Metadata().SourceTags())
 			}
 			block, err := stream.NextBlock()
-			if err != nil || !slices.Equal(block.Int32[0], want) {
+			if err != nil || !slices.Equal(block[0], want) {
 				t.Fatalf("stream PCM = %+v, %v", block, err)
 			}
 		})
@@ -73,7 +76,7 @@ func TestAIFFMetadataKeepsNativeAuthorAndPostAudioComments(t *testing.T) {
 		metadataChunk(order, "COMT", comment),
 	)
 	order.PutUint32(data[4:], uint32(len(data)-8))
-	decoder, err := codec.Open(t.Context(), bytes.NewReader(data))
+	decoder, err := audio.NewDecoderContext[int32](t.Context(), bytes.NewReader(data), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -86,7 +89,7 @@ func TestAIFFMetadataKeepsNativeAuthorAndPostAudioComments(t *testing.T) {
 		t.Fatalf("AIFF metadata = %+v", fields)
 	}
 	block, err := decoder.NextBlock()
-	if err != nil || !slices.Equal(block.Int32[0], []int32{0x1234}) {
+	if err != nil || !slices.Equal(block[0], []int32{0x1234}) {
 		t.Fatalf("AIFF PCM = %+v, %v", block, err)
 	}
 }

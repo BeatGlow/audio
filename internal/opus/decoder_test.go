@@ -8,20 +8,21 @@ import (
 	"os"
 	"testing"
 
+	"github.com/BeatGlow/audio"
+
 	"github.com/BeatGlow/audio/internal/opus"
-	"github.com/BeatGlow/audio/pcm"
 )
 
 func TestDecoderPreservesTonesAndFrameCountsInAllOpusModes(t *testing.T) {
 	for _, tc := range []struct {
 		mode    string
 		preSkip int64
-		layout  pcm.ChannelLayout
+		layout  audio.Layout
 		peaks   [][2]float64 // FFmpeg's decoded amplitude at 500 Hz and 900 Hz.
 	}{
-		{"silk", 312, pcm.ChannelLayout{pcm.Mono}, [][2]float64{{0.397, 0.001}}},
-		{"celt", 120, pcm.ChannelLayout{pcm.FrontLeft, pcm.FrontRight}, [][2]float64{{0.401, 0}, {0, 0.198}}},
-		{"hybrid", 312, pcm.ChannelLayout{pcm.FrontLeft, pcm.FrontRight}, [][2]float64{{0.145, 0.117}, {0.059, 0.158}}},
+		{"silk", 312, audio.Layout{audio.Mono}, [][2]float64{{0.397, 0.001}}},
+		{"celt", 120, audio.Layout{audio.FrontLeft, audio.FrontRight}, [][2]float64{{0.401, 0}, {0, 0.198}}},
+		{"hybrid", 312, audio.Layout{audio.FrontLeft, audio.FrontRight}, [][2]float64{{0.145, 0.117}, {0.059, 0.158}}},
 	} {
 		t.Run(tc.mode, func(t *testing.T) {
 			head, packets := fixture(t, tc.mode)
@@ -29,9 +30,9 @@ func TestDecoderPreservesTonesAndFrameCountsInAllOpusModes(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			format := pcm.Format{
+			format := audio.Format{
 				RateHz: 48000, Layout: tc.layout,
-				Encoding: pcm.Encoding{Kind: pcm.FloatPCM, Bits: 32},
+				Encoding: audio.Encoding{Kind: audio.FloatPCM, Bits: 32},
 			}
 			if got := decoder.PCMFormat(); !got.Equal(format) || decoder.PreSkip() != tc.preSkip {
 				t.Fatalf("format = %+v, pre-skip = %d, want %+v with pre-skip %d", got, decoder.PreSkip(), format, tc.preSkip)

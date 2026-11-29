@@ -9,9 +9,10 @@ import (
 	"slices"
 	"time"
 
+	"github.com/BeatGlow/audio"
+
 	"github.com/BeatGlow/audio/internal/pcmformat"
 	"github.com/BeatGlow/audio/internal/test/internal/demoplay"
-	"github.com/BeatGlow/audio/pcm"
 	"github.com/BeatGlow/audio/synth"
 	"github.com/BeatGlow/audio/tracker"
 )
@@ -26,8 +27,8 @@ const (
 
 // Arrange prepares the preview, sequencer prelude, and authored song.
 func Arrange(
-	ctx context.Context, format pcm.Format, path string, root float64, log io.Writer,
-) (pcm.Source[float32], int, error) {
+	ctx context.Context, format audio.Format, path string, root float64, log io.Writer,
+) (audio.Source[float32], int, error) {
 	bank, err := makeBank(ctx, path, root)
 	if err != nil {
 		return nil, 0, err
@@ -93,7 +94,7 @@ func Arrange(
 		at(prefixDuration+songDuration, format), nil
 }
 
-func at(duration time.Duration, format pcm.Format) int {
+func at(duration time.Duration, format audio.Format) int {
 	frames, _ := pcmformat.FrameAt(duration, format.RateHz)
 	return int(frames)
 }
@@ -108,9 +109,9 @@ func (previewReplay) StepTick(ctx *tracker.TickContext) error {
 	return err
 }
 
-func showRestart(player *tracker.Player[float32], format pcm.Format, out io.Writer) error {
+func showRestart(player *tracker.Player[float32], format audio.Format, out io.Writer) error {
 	frames := at(360*time.Millisecond, format)
-	a, b := make(pcm.Buffer[float32], len(format.Layout)), make(pcm.Buffer[float32], len(format.Layout))
+	a, b := make(audio.Buffer[float32], len(format.Layout)), make(audio.Buffer[float32], len(format.Layout))
 	for i := range a {
 		a[i], b[i] = make([]float32, frames), make([]float32, frames)
 	}

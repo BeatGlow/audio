@@ -5,7 +5,6 @@ import (
 	"fmt"
 
 	"github.com/BeatGlow/audio"
-	"github.com/BeatGlow/audio/pcm"
 	"github.com/BeatGlow/audio/synth/internal/opl2"
 )
 
@@ -22,8 +21,8 @@ func (OPLWrite) voiceControl() {}
 
 // NewVoice creates a chip using the requested output rate. Trigger starts its
 // clock and sets the output gain. Pitch and key state come from OPLWrite.
-func (OPL2[T]) NewVoice(format pcm.Format) (Voice[T], error) {
-	if err := pcm.ValidateFormat[T](format); err != nil {
+func (OPL2[T]) NewVoice(format audio.Format) (Voice[T], error) {
+	if err := audio.ValidateFormat[T](format); err != nil {
 		return nil, err
 	}
 	if _, err := frontLeftChannel(format.Layout); err != nil {
@@ -34,14 +33,14 @@ func (OPL2[T]) NewVoice(format pcm.Format) (Voice[T], error) {
 }
 
 type oplVoice[T audio.Sample] struct {
-	format             pcm.Format
+	format             audio.Format
 	chip               opl2.Output
 	timeline           voiceTimeline
 	half, offset, gain float64
 	active             bool
 }
 
-func (v *oplVoice[T]) PCMFormat() pcm.Format { return v.format.Clone() }
+func (v *oplVoice[T]) PCMFormat() audio.Format { return v.format.Clone() }
 
 func (v *oplVoice[T]) Active() bool { return v.active }
 
@@ -82,9 +81,9 @@ func (v *oplVoice[T]) apply(control Control) {
 	}
 }
 
-func (v *oplVoice[T]) ReadFrames(dst pcm.Buffer[T]) (int, error) {
+func (v *oplVoice[T]) ReadFrames(dst audio.Buffer[T]) (int, error) {
 	if dst.Channels() != len(v.format.Layout) {
-		return 0, fmt.Errorf("%w: OPL2 buffer has wrong channel count", pcm.ErrFormat)
+		return 0, fmt.Errorf("%w: OPL2 buffer has wrong channel count", audio.ErrFormat)
 	}
 	frames := dst.Samples()
 	if err := v.timeline.validateRead(frames); err != nil {

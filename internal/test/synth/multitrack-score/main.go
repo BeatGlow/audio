@@ -10,9 +10,10 @@ import (
 	"os/signal"
 	"time"
 
+	"github.com/BeatGlow/audio"
+
 	"github.com/BeatGlow/audio/internal/pcmformat"
 	"github.com/BeatGlow/audio/internal/test/internal/demoplay"
-	"github.com/BeatGlow/audio/pcm"
 	"github.com/BeatGlow/audio/synth"
 )
 
@@ -42,7 +43,7 @@ func main() {
 	root := flag.Float64("root-hz", 220, "root frequency in Hertz for -sample")
 	flag.Parse()
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
-	err := demoplay.Run(ctx, *out, func(format pcm.Format) (pcm.Source[float32], int, error) {
+	err := demoplay.Run(ctx, *out, func(format audio.Format) (audio.Source[float32], int, error) {
 		return newScore(ctx, format, *sample, *root)
 	})
 	stop()
@@ -53,8 +54,8 @@ func main() {
 }
 
 func newScore(
-	ctx context.Context, format pcm.Format, samplePath string, root float64,
-) (pcm.Source[float32], int, error) {
+	ctx context.Context, format audio.Format, samplePath string, root float64,
+) (audio.Source[float32], int, error) {
 	lead, err := leadInstruments(ctx, format, samplePath, root)
 	if err != nil {
 		return nil, 0, err
@@ -146,7 +147,7 @@ func kickTicks() []time.Duration {
 
 func keyHz(key int) float64 { return 440 * math.Exp2(float64(key-69)/12) }
 
-func frameAt(at time.Duration, format pcm.Format) int64 {
+func frameAt(at time.Duration, format audio.Format) int64 {
 	frame, _ := pcmformat.FrameAt(at, format.RateHz)
 	return frame
 }

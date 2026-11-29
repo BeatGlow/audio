@@ -1,10 +1,8 @@
 package audio
 
-// Format describes the audio format.
-type Format interface {
-	// Channels is the number of channels.
-	Channels() int
+// Block represents one plane per channel, with one sample per frame.
+// Decoder blocks borrow their planes until the next read, seek, or close.
+type Block[T Sample] [][]T
 
-	// BitsPerSample is the number of bits required to store one sample.
-	BitsPerSample() int
-}
+// Frames reports the number of complete frames in the block.
+func (b Block[T]) Frames() int { return Buffer[T](b).Samples() }

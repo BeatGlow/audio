@@ -8,23 +8,23 @@ import (
 	"io"
 	"math"
 
-	"github.com/BeatGlow/audio/codec/alac"
-	"github.com/BeatGlow/audio/codec/flac"
-	"github.com/BeatGlow/audio/codec/mp3"
-	"github.com/BeatGlow/audio/codec/wave"
+	"github.com/BeatGlow/audio"
+	"github.com/BeatGlow/audio/internal/alac"
 	"github.com/BeatGlow/audio/internal/alac/mp4"
-	core "github.com/BeatGlow/audio/internal/flac"
+	"github.com/BeatGlow/audio/internal/flac"
+	wave "github.com/BeatGlow/audio/internal/iffchunks"
+	"github.com/BeatGlow/audio/internal/mp3"
 )
 
 // ErrUnsupportedFormat means no codec recognizes the input format.
-var ErrUnsupportedFormat = errors.New("unsupported audio codec format")
+var ErrUnsupportedFormat = audio.ErrUnsupportedFormat
 
 func openNative(ctx context.Context, r io.Reader) (BlockDecoder, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	stream := bufio.NewReaderSize(probeReader{ctx: ctx, reader: r}, len(core.Signature))
-	header, err := stream.Peek(len(core.Signature))
+	stream := bufio.NewReaderSize(probeReader{ctx: ctx, reader: r}, len(flac.Signature))
+	header, err := stream.Peek(len(flac.Signature))
 	if ctxErr := ctx.Err(); ctxErr != nil {
 		return nil, ctxErr
 	}
@@ -36,7 +36,7 @@ func openNative(ctx context.Context, r io.Reader) (BlockDecoder, error) {
 	}
 	var decoder BlockDecoder
 	switch string(header) {
-	case core.Signature:
+	case flac.Signature:
 		decoder, err = flac.Open(ctx, stream)
 	case "RIFF", "RF64", "BW64":
 		decoder, err = openWave(ctx, stream)
@@ -81,7 +81,7 @@ func openWave(ctx context.Context, stream *bufio.Reader) (*wave.Decoder, error) 
 
 const maxMP3Probe = 64 << 10
 
-func openMP3(ctx context.Context, input io.Reader, stream *bufio.Reader, tagged bool) (*mp3.Decoder, error) {
+func openMP3(ctx context.Context, input io.Reader, stream *bufio.Reader, tagged bool) (*mp3.StreamDecoder, error) {
 	var offset int64
 	if tagged {
 		header, err := stream.Peek(mp3.ID3HeaderSize)
@@ -112,7 +112,7 @@ type readSeekerAt interface {
 	io.ReaderAt
 }
 
-func openTaggedMP3(ctx context.Context, source readSeekerAt, start, offset int64) (*mp3.Decoder, error) {
+func openTaggedMP3(ctx context.Context, source readSeekerAt, start, offset int64) (*mp3.StreamDecoder, error) {
 	if start < 0 || start > math.MaxInt64-offset {
 		return nil, ErrUnsupportedFormat
 	}

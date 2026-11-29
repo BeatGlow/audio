@@ -9,12 +9,13 @@ import (
 	"math"
 	"testing"
 
+	_ "github.com/BeatGlow/audio/codec/all"
+
 	"github.com/mewkiz/flac"
 	"github.com/mewkiz/flac/frame"
 	"github.com/mewkiz/flac/meta"
 
 	"github.com/BeatGlow/audio"
-	"github.com/BeatGlow/audio/codec"
 )
 
 func TestWaveFormPreservesLoudAndQuietSectionsAcrossTheTrack(t *testing.T) {
@@ -142,7 +143,7 @@ func TestWaveFormKeepsWAVEChannelMasksAndUnclippedFloatMix(t *testing.T) {
 
 func TestCodecOpenRecognizesWAVEFromAReader(t *testing.T) {
 	data := waveformWAV()
-	d, err := codec.Open(t.Context(), struct{ io.Reader }{bytes.NewReader(data)})
+	d, err := audio.NewDecoderContext[int32](t.Context(), struct{ io.Reader }{bytes.NewReader(data)}, nil, audio.WithBlockConversion())
 	if err != nil {
 		t.Fatal(err)
 	}

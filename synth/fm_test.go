@@ -6,15 +6,16 @@ import (
 	"testing"
 	"time"
 
-	"github.com/BeatGlow/audio/pcm"
+	"github.com/BeatGlow/audio"
+
 	"github.com/BeatGlow/audio/synth"
 )
 
 func TestFMVoiceAddsSidebandsAroundTheCarrier(t *testing.T) {
 	const rate = 16000
-	format := pcm.Format{
-		RateHz: rate, Layout: pcm.ChannelLayout{pcm.Mono},
-		Encoding: pcm.Encoding{Kind: pcm.FloatPCM, Bits: 64},
+	format := audio.Format{
+		RateHz: rate, Layout: audio.Layout{audio.Mono},
+		Encoding: audio.Encoding{Kind: audio.FloatPCM, Bits: 64},
 	}
 	for _, tc := range []struct {
 		name    string
@@ -38,7 +39,7 @@ func TestFMVoiceAddsSidebandsAroundTheCarrier(t *testing.T) {
 				t.Fatal(err)
 			}
 			frames := make([]float64, 1024)
-			if n, err := voice.ReadFrames(pcm.Buffer[float64]{frames}); n != len(frames) || err != nil {
+			if n, err := voice.ReadFrames(audio.Buffer[float64]{frames}); n != len(frames) || err != nil {
 				t.Fatalf("read %d frames with %v", n, err)
 			}
 			carrier := spectralAmplitude(frames, 500, rate)
@@ -58,16 +59,16 @@ func TestFMVoiceAddsSidebandsAroundTheCarrier(t *testing.T) {
 
 func TestFMVoicePreservesPitchPhaseAndFadesItsStereoRelease(t *testing.T) {
 	const rate, frameCount = 8000, 47
-	format := pcm.Format{
-		RateHz: rate, Layout: pcm.ChannelLayout{pcm.FrontRight, pcm.FrontLeft},
-		Encoding: pcm.Encoding{Kind: pcm.FloatPCM, Bits: 64},
+	format := audio.Format{
+		RateHz: rate, Layout: audio.Layout{audio.FrontRight, audio.FrontLeft},
+		Encoding: audio.Encoding{Kind: audio.FloatPCM, Bits: 64},
 	}
 	const gain, index = .8, .65
 	instrument := synth.FM[float64]{
 		CarrierRatio: 1, ModulatorRatio: 2, ModulationIndex: index,
 		Envelope: synth.ADSR{Sustain: 1, Release: time.Millisecond},
 	}
-	var saved pcm.Buffer[float64]
+	var saved audio.Buffer[float64]
 	for _, size := range []int{1, 7, frameCount} {
 		voice, err := instrument.NewVoice(format)
 		if err != nil {
@@ -86,10 +87,10 @@ func TestFMVoicePreservesPitchPhaseAndFadesItsStereoRelease(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		frames := pcm.Buffer[float64]{make([]float64, frameCount), make([]float64, frameCount)}
+		frames := audio.Buffer[float64]{make([]float64, frameCount), make([]float64, frameCount)}
 		for first := 0; first < frameCount; {
 			end := min(first+size, frameCount)
-			n, err := voice.ReadFrames(pcm.Buffer[float64]{frames[0][first:end], frames[1][first:end]})
+			n, err := voice.ReadFrames(audio.Buffer[float64]{frames[0][first:end], frames[1][first:end]})
 			if n != end-first || err != nil {
 				t.Fatalf("size %d: read %d frames with %v", size, n, err)
 			}
@@ -133,9 +134,9 @@ func TestFMVoicePreservesPitchPhaseAndFadesItsStereoRelease(t *testing.T) {
 
 func TestFMVoiceAdvancesTheTickEnvelopeAfterNoteControls(t *testing.T) {
 	const rate = 8
-	format := pcm.Format{
-		RateHz: rate, Layout: pcm.ChannelLayout{pcm.Mono},
-		Encoding: pcm.Encoding{Kind: pcm.SignedPCM, Bits: 16},
+	format := audio.Format{
+		RateHz: rate, Layout: audio.Layout{audio.Mono},
+		Encoding: audio.Encoding{Kind: audio.SignedPCM, Bits: 16},
 	}
 	instrument := synth.FM[int16]{
 		CarrierRatio: 1, ModulatorRatio: 1,
@@ -164,7 +165,7 @@ func TestFMVoiceAdvancesTheTickEnvelopeAfterNoteControls(t *testing.T) {
 		t.Fatal(err)
 	}
 	frames := make([]int16, 6)
-	n, err := voice.ReadFrames(pcm.Buffer[int16]{frames})
+	n, err := voice.ReadFrames(audio.Buffer[int16]{frames})
 	want := []int16{0, 32767, 0, -16384, 0, 0}
 	if n != len(frames) || err != nil || !slices.Equal(frames, want) || voice.Active() {
 		t.Fatalf("rendered %d with %v, PCM %v and active %t, want %v and inactive",

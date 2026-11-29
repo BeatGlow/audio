@@ -2,8 +2,6 @@ package audio
 
 import (
 	"io"
-
-	"github.com/BeatGlow/audio/internal/audiocodec"
 )
 
 // SourceFormat describes the codec and sample rate found in an audio header.
@@ -14,17 +12,17 @@ type SourceFormat struct {
 
 const (
 	// CodecFLAC is Free Lossless Audio Codec.
-	CodecFLAC = audiocodec.CodecFLAC
+	CodecFLAC = "FLAC"
 	// CodecPCM is uncompressed pulse-code modulation.
-	CodecPCM = audiocodec.CodecPCM
+	CodecPCM = "PCM"
 	// CodecMP3 is MPEG Audio Layer III.
-	CodecMP3 = audiocodec.CodecMP3
+	CodecMP3 = "MP3"
 	// CodecAAC is Advanced Audio Coding.
-	CodecAAC = audiocodec.CodecAAC
+	CodecAAC = "AAC"
 	// CodecALAC is the Apple Lossless Audio Codec.
-	CodecALAC = audiocodec.CodecALAC
+	CodecALAC = "ALAC"
 )
 
 // ReadSourceFormat reads audio headers without decoding samples or closing r.
 // It restores a seekable reader's position and otherwise consumes up to 64 KiB.
-func ReadSourceFormat(r io.Reader) SourceFormat { return SourceFormat(audiocodec.ReadSourceFormat(r)) }
+func ReadSourceFormat(r io.Reader) SourceFormat { return readRegisteredSourceFormat(r) }

@@ -14,7 +14,8 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/BeatGlow/audio/pcm"
+	"github.com/BeatGlow/audio"
+
 	"github.com/BeatGlow/audio/tracker"
 	"github.com/BeatGlow/audio/tracker/mod"
 )
@@ -200,9 +201,9 @@ func render(m *mod.Module, rate, limit, block int, capture bool) (result, error)
 	}
 	config.MixGain = .5
 	replay := &observed{Replay: native}
-	player, err := tracker.NewReplayPlayer(pcm.Format{
-		RateHz: rate, Layout: pcm.ChannelLayout{pcm.FrontLeft, pcm.FrontRight},
-		Encoding: pcm.Encoding{Kind: pcm.FloatPCM, Bits: 32},
+	player, err := tracker.NewReplayPlayer(audio.Format{
+		RateHz: rate, Layout: audio.Layout{audio.FrontLeft, audio.FrontRight},
+		Encoding: audio.Encoding{Kind: audio.FloatPCM, Bits: 32},
 	}, replay, config)
 	if err != nil {
 		return result{}, err
@@ -218,7 +219,7 @@ func render(m *mod.Module, rate, limit, block int, capture bool) (result, error)
 	final := "duration bound"
 	for frames < limit {
 		size := min(block, limit-frames)
-		n, err := player.ReadFrames(pcm.Buffer[float32]{left[:size], right[:size]})
+		n, err := player.ReadFrames(audio.Buffer[float32]{left[:size], right[:size]})
 		for i := range n {
 			if capture {
 				samples = append(samples, left[i], right[i])

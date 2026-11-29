@@ -8,8 +8,10 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/BeatGlow/audio/codec"
-	"github.com/BeatGlow/audio/pcm"
+	_ "github.com/BeatGlow/audio/codec/all"
+	_ "github.com/BeatGlow/audio/tracker/all"
+
+	"github.com/BeatGlow/audio"
 )
 
 func TestOpenRendersTrackerModulesAtTheRequestedRate(t *testing.T) {
@@ -25,20 +27,20 @@ func TestOpenRendersTrackerModulesAtTheRequestedRate(t *testing.T) {
 				t.Fatal(err)
 			}
 			for _, rate := range []int{44100, 48000} {
-				var options []codec.Option
+				var options []audio.DecodeOption
 				var input io.Reader = bytes.NewReader(data)
 				if rate == 44100 {
 					input = struct{ io.Reader }{input}
-					options = append(options, codec.WithSampleRate(rate))
+					options = append(options, audio.WithSampleRate(rate))
 				}
-				d, err := codec.Open(t.Context(), input, options...)
+				d, err := audio.NewDecoderContext[int32](t.Context(), input, nil, options...)
 				if err != nil {
 					t.Fatal(err)
 				}
 				t.Cleanup(func() { _ = d.Close() })
 				format := d.PCMFormat()
-				if format.RateHz != rate || !slices.Equal(format.Layout, pcm.ChannelLayout{pcm.FrontLeft, pcm.FrontRight}) ||
-					format.Encoding != (pcm.Encoding{Kind: pcm.SignedPCM, Bits: 16}) {
+				if format.RateHz != rate || !slices.Equal(format.Layout, audio.Layout{audio.FrontLeft, audio.FrontRight}) ||
+					format.Encoding != (audio.Encoding{Kind: audio.SignedPCM, Bits: 16}) {
 					t.Fatalf("unexpected PCM format at %d Hz: %+v", rate, format)
 				}
 				if d.Metadata().Title() == "" {
@@ -53,7 +55,7 @@ func TestOpenRendersTrackerModulesAtTheRequestedRate(t *testing.T) {
 					if err != nil || b.Frames() == 0 {
 						t.Fatalf("tracker returned %d frames, %v", b.Frames(), err)
 					}
-					for _, plane := range b.Int32 {
+					for _, plane := range b {
 						for _, sample := range plane {
 							audible = audible || sample != 0
 						}
@@ -73,14 +75,14 @@ func TestOpenHonorsTheBackingSampleRateAndStopsTrackerOrderLoops(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	d, err := codec.Open(t.Context(), bytes.NewReader(mp3), codec.WithSampleRate(44100))
+	d, err := audio.NewDecoderContext[float32](t.Context(), bytes.NewReader(mp3), nil, audio.WithSampleRate(44100))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if err := d.Close(); err != nil {
 		t.Fatal(err)
 	}
-	if d, err := codec.Open(t.Context(), bytes.NewReader(mp3), codec.WithSampleRate(48000)); d != nil || !errors.Is(err, codec.ErrUnsupportedSampleRate) {
+	if d, err := audio.NewDecoderContext[float32](t.Context(), bytes.NewReader(mp3), nil, audio.WithSampleRate(48000)); d != nil || !errors.Is(err, audio.ErrUnsupportedSampleRate) {
 		t.Fatalf("mismatched MP3 rate returned %v, %v", d, err)
 	}
 
@@ -88,25 +90,25 @@ func TestOpenHonorsTheBackingSampleRateAndStopsTrackerOrderLoops(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if d, err := codec.Open(t.Context(), bytes.NewReader(module), codec.WithSampleRate(1)); d != nil || err == nil {
+	if d, err := audio.NewDecoderContext[int32](t.Context(), bytes.NewReader(module), nil, audio.WithSampleRate(1)); d != nil || err == nil {
 		t.Fatalf("unrenderable tracker rate returned %v, %v", d, err)
 	}
 	const firstRowLastChannelEffect = 1084 + 3*4 + 2
 	module[firstRowLastChannelEffect] = module[firstRowLastChannelEffect]&0xf0 | 0x0b // B00 jumps to the first order.
 	module[firstRowLastChannelEffect+1] = 0
-	d, err = codec.Open(t.Context(), bytes.NewReader(module))
+	moduleDecoder, err := audio.NewDecoderContext[int32](t.Context(), bytes.NewReader(module), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = d.Close() })
-	first, err := d.NextBlock()
+	t.Cleanup(func() { _ = moduleDecoder.Close() })
+	first, err := moduleDecoder.NextBlock()
 	if err != nil {
 		t.Fatal(err)
 	}
-	opening := slices.Clone(first.Int32[0])
+	opening := slices.Clone(first[0])
 	frames := first.Frames()
 	for {
-		b, err := d.NextBlock()
+		b, err := moduleDecoder.NextBlock()
 		if errors.Is(err, io.EOF) {
 			break
 		}
@@ -118,11 +120,11 @@ func TestOpenHonorsTheBackingSampleRateAndStopsTrackerOrderLoops(t *testing.T) {
 			t.Fatal("decoder kept playing past the order loop")
 		}
 	}
-	if err := d.(codec.FrameSeeker).SeekFrame(0); err != nil {
+	if err := moduleDecoder.(audio.FrameSeeker).SeekFrame(0); err != nil {
 		t.Fatal(err)
 	}
-	restarted, err := d.NextBlock()
-	if err != nil || !slices.Equal(opening, restarted.Int32[0]) {
+	restarted, err := moduleDecoder.NextBlock()
+	if err != nil || !slices.Equal(opening, restarted[0]) {
 		t.Fatalf("seeking to zero changed the opening PCM: %v", err)
 	}
 }

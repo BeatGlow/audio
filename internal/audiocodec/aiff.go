@@ -7,14 +7,15 @@ import (
 	"io"
 	"math"
 
+	"github.com/BeatGlow/audio"
+
 	"github.com/BeatGlow/audio/internal/codecpcm"
-	"github.com/BeatGlow/audio/pcm"
 )
 
 type aiffDecoder struct {
 	ctx       context.Context
 	input     *io.SectionReader
-	format    pcm.Format
+	format    audio.Format
 	pcm       planarPCM
 	raw       [32 << 10]byte
 	remaining int64
@@ -31,7 +32,7 @@ func openAIFF(ctx context.Context, stream *io.SectionReader, compressed bool) (*
 	if channels < 1 || channels > 32 || rate == 0 {
 		return nil, ErrUnsupportedFormat
 	}
-	encoding := pcm.Encoding{Kind: pcm.SignedPCM, Bits: int(binary.BigEndian.Uint16(common[6:]))}
+	encoding := audio.Encoding{Kind: audio.SignedPCM, Bits: int(binary.BigEndian.Uint16(common[6:]))}
 	var order binary.ByteOrder = binary.BigEndian
 	if compressed {
 		encodingOrder, floatBits, ok := aifcPCMEncoding(string(common[18:]))
@@ -40,10 +41,10 @@ func openAIFF(ctx context.Context, stream *io.SectionReader, compressed bool) (*
 		}
 		order = encodingOrder
 		if floatBits != 0 {
-			encoding = pcm.Encoding{Kind: pcm.FloatPCM, Bits: floatBits}
+			encoding = audio.Encoding{Kind: audio.FloatPCM, Bits: floatBits}
 		}
 	}
-	if encoding.Kind != pcm.FloatPCM && encoding.Bits != 8 && encoding.Bits != 16 && encoding.Bits != 24 && encoding.Bits != 32 {
+	if encoding.Kind != audio.FloatPCM && encoding.Bits != 8 && encoding.Bits != 16 && encoding.Bits != 24 && encoding.Bits != 32 {
 		return nil, ErrUnsupportedFormat
 	}
 	offset, length := mediaChunkBounds(stream, stream.Size(), "SSND", binary.BigEndian)
@@ -61,14 +62,14 @@ func openAIFF(ctx context.Context, stream *io.SectionReader, compressed bool) (*
 	}
 	layout := codecpcm.Layout(channels, 0)
 	if channels == 6 {
-		layout = pcm.ChannelLayout{
-			pcm.FrontLeft, codecpcm.FrontLeftOfCenter, pcm.FrontCenter,
-			pcm.FrontRight, codecpcm.FrontRightOfCenter, pcm.BackCenter,
+		layout = audio.Layout{
+			audio.FrontLeft, codecpcm.FrontLeftOfCenter, audio.FrontCenter,
+			audio.FrontRight, codecpcm.FrontRightOfCenter, audio.BackCenter,
 		}
 	}
 	return &aiffDecoder{
 		ctx: ctx, input: io.NewSectionReader(stream, offset+skip, dataBytes), remaining: dataBytes,
-		format: pcm.Format{RateHz: rate, Layout: layout, Encoding: encoding},
+		format: audio.Format{RateHz: rate, Layout: layout, Encoding: encoding},
 		pcm:    planarPCM{channels: channels, encoding: encoding, order: order},
 	}, nil
 }
@@ -82,8 +83,8 @@ func aiffSampleRate(common []byte) int {
 	return sourceFormat(CodecPCM, int(rate)).SampleRateHz
 }
 
-func (d *aiffDecoder) PCMFormat() pcm.Format { return d.format.Clone() }
-func (d *aiffDecoder) Close() error          { return nil }
+func (d *aiffDecoder) PCMFormat() audio.Format { return d.format.Clone() }
+func (d *aiffDecoder) Close() error            { return nil }
 
 func (d *aiffDecoder) FrameCount() (int64, bool) {
 	return d.input.Size() / int64(d.pcm.frameBytes()), true
@@ -130,7 +131,7 @@ func (d *aiffDecoder) NextBlock() (codecpcm.Block, error) {
 
 type planarPCM struct {
 	channels int
-	encoding pcm.Encoding
+	encoding audio.Encoding
 	order    binary.ByteOrder
 	block    codecpcm.Block
 }
@@ -142,14 +143,14 @@ func (p *planarPCM) unpack(data []byte) codecpcm.Block {
 	width := p.encoding.Bits / 8
 	frames := len(data) / stride
 	switch {
-	case p.encoding.Kind == pcm.FloatPCM && width == 8:
+	case p.encoding.Kind == audio.FloatPCM && width == 8:
 		p.block.Float64 = resizePlanes(p.block.Float64, p.channels, frames)
 		for ch, dst := range p.block.Float64 {
 			for i := range dst {
 				dst[i] = math.Float64frombits(p.order.Uint64(data[i*stride+ch*width:]))
 			}
 		}
-	case p.encoding.Kind == pcm.FloatPCM:
+	case p.encoding.Kind == audio.FloatPCM:
 		p.block.Float32 = resizePlanes(p.block.Float32, p.channels, frames)
 		for ch, dst := range p.block.Float32 {
 			for i := range dst {
@@ -171,7 +172,7 @@ func (p *planarPCM) unpack(data []byte) codecpcm.Block {
 func (p *planarPCM) unpackInt(data []byte) int32 {
 	switch len(data) {
 	case 1:
-		if p.encoding.Kind == pcm.UnsignedPCM {
+		if p.encoding.Kind == audio.UnsignedPCM {
 			return int32(data[0])
 		}
 		return int32(int8(data[0]))

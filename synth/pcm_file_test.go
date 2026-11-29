@@ -7,7 +7,10 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/BeatGlow/audio/pcm"
+	_ "github.com/BeatGlow/audio/codec/wave"
+
+	"github.com/BeatGlow/audio"
+
 	"github.com/BeatGlow/audio/synth"
 )
 
@@ -48,7 +51,7 @@ func TestLoadPCMInstrumentReleasesFileAndKeepsDecodedSamples(t *testing.T) {
 	}
 	requireSchedule(t, voice, synth.TriggerAt(0, synth.Pitch{Kind: synth.PitchHz, Value: 220}, 1, 0))
 	got := make([]float32, 5)
-	n, err := voice.ReadFrames(pcm.Buffer[float32]{got})
+	n, err := voice.ReadFrames(audio.Buffer[float32]{got})
 	if n != 5 || err != nil || !slices.Equal(got, []float32{.25, .5, -1, .5, -1}) {
 		t.Fatalf("decoded %v and read %d frames with %v", got, n, err)
 	}

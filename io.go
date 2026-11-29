@@ -113,7 +113,7 @@ func (s Samples[T]) EncodeToChunked(w io.Writer, order binary.ByteOrder, chunkSi
 /*
 // BufferReader can read deinterleaved audio samples.
 type BufferWriter[T Sample] interface {
-	WriteBuffer(pcm.Buffer[T]) (int, error)
+	WriteBuffer(Buffer[T]) (int, error)
 }
 
 type bufferWriter[T Sample] struct {
@@ -128,7 +128,7 @@ func NewBufferWriter[T Sample](w io.Writer, order binary.ByteOrder) BufferWriter
 	}
 }
 
-func (w bufferWriter[T]) WriteBuffer(buffer pcm.Buffer[T]) (int, error) {
+func (w bufferWriter[T]) WriteBuffer(buffer Buffer[T]) (int, error) {
 	switch len(buffer) {
 	case 0:
 		// Fast path, nothing to do.

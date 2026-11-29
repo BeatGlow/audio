@@ -10,7 +10,7 @@ import (
 	"time"
 	"unsafe"
 
-	"github.com/BeatGlow/audio/pcm"
+	"github.com/BeatGlow/audio"
 )
 
 func TestPlaybackCanContinueAfterAnUnderrunWhileWaiting(t *testing.T) {
@@ -38,10 +38,10 @@ func TestPlaybackCanContinueAfterAnUnderrunWhileWaiting(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
 	defer cancel()
-	playback := newPlayback[int16](ctx, backend, pcm.Format{
+	playback := newPlayback[int16](ctx, backend, audio.Format{
 		RateHz:   48000,
-		Layout:   pcm.ChannelLayout{pcm.FrontLeft, pcm.FrontRight},
-		Encoding: pcm.Encoding{Kind: pcm.SignedPCM, Bits: 16},
+		Layout:   audio.Layout{audio.FrontLeft, audio.FrontRight},
+		Encoding: audio.Encoding{Kind: audio.SignedPCM, Bits: 16},
 	}, 64)
 	t.Cleanup(func() {
 		if err := playback.Close(); err != nil {
@@ -49,7 +49,7 @@ func TestPlaybackCanContinueAfterAnUnderrunWhileWaiting(t *testing.T) {
 		}
 	})
 
-	n, err := playback.WriteFrames(pcm.Buffer[int16]{{1, 2}, {-3, -4}})
+	n, err := playback.WriteFrames(audio.Buffer[int16]{{1, 2}, {-3, -4}})
 	want := []int16{1, -3, 2, -4}
 	if n != 2 || err != nil || !slices.Equal(played, want) {
 		t.Fatalf("WriteFrames() after underrun wrote %d frames, audio %v, error %v; want 2, %v, nil", n, played, err, want)

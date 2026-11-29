@@ -10,9 +10,11 @@ import (
 	"os"
 	"testing"
 
-	"github.com/BeatGlow/audio/codec"
+	_ "github.com/BeatGlow/audio/codec/all"
+
+	"github.com/BeatGlow/audio"
+
 	"github.com/BeatGlow/audio/internal/heaac/adts"
-	"github.com/BeatGlow/audio/pcm"
 )
 
 func TestStandaloneAACPreservesSignedPCMAndPresentation(t *testing.T) {
@@ -30,8 +32,8 @@ func TestStandaloneAACPreservesSignedPCMAndPresentation(t *testing.T) {
 	stereo := fixture("aac-lc-stereo-44100.m4a")
 	raw := waveformADTS(t, stereo)
 	crcRaw := withADTSCRC(t, raw)
-	mono := pcm.ChannelLayout{pcm.Mono}
-	pair := pcm.ChannelLayout{pcm.FrontLeft, pcm.FrontRight}
+	mono := audio.Layout{audio.Mono}
+	pair := audio.Layout{audio.FrontLeft, audio.FrontRight}
 	const silence = "baa77244f2efc19264c8a09f7c9b0cf7de2287f972d7d8c9095e81d8f3000ce4"
 	const fullStereo = "4fd9009e658f71ebf855f9206dec430e56ea740777636336b4f203f3238ce65a"
 	// Hashes were recorded through codec.Open at revision acb2e17,
@@ -39,7 +41,7 @@ func TestStandaloneAACPreservesSignedPCMAndPresentation(t *testing.T) {
 	for _, tc := range []struct {
 		name   string
 		data   []byte
-		layout pcm.ChannelLayout
+		layout audio.Layout
 		rate   int
 		frames int64
 		known  bool
@@ -52,16 +54,16 @@ func TestStandaloneAACPreservesSignedPCMAndPresentation(t *testing.T) {
 		{"stereo ADTS with CRC field", crcRaw, pair, 44100, 17408, false, fullStereo},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			d, err := codec.Open(t.Context(), bytes.NewReader(tc.data))
+			d, err := audio.NewDecoderContext[int32](t.Context(), bytes.NewReader(tc.data), nil)
 			if err != nil {
 				t.Fatal(err)
 			}
 			defer func() { _ = d.Close() }()
-			want := streamFormat(tc.rate, tc.layout, pcm.SignedPCM, 16)
+			want := streamFormat(tc.rate, tc.layout, audio.SignedPCM, 16)
 			if got := d.PCMFormat(); !got.Equal(want) {
 				t.Fatalf("format = %+v, want %+v", got, want)
 			}
-			counter, ok := d.(codec.FrameCounter)
+			counter, ok := d.(audio.FrameCounter)
 			if !ok {
 				t.Fatal("decoder lacks FrameCount")
 			}
@@ -75,12 +77,12 @@ func TestStandaloneAACPreservesSignedPCMAndPresentation(t *testing.T) {
 				if err == io.EOF {
 					break
 				}
-				if err != nil || block.Frames() == 0 || len(block.Int32) != len(tc.layout) {
-					t.Fatalf("decoded %d frames across %d signed planes: %v", block.Frames(), len(block.Int32), err)
+				if err != nil || block.Frames() == 0 || len(block) != len(tc.layout) {
+					t.Fatalf("decoded %d frames across %d signed planes: %v", block.Frames(), len(block), err)
 				}
 				frames += int64(block.Frames())
 				for i := range block.Frames() {
-					for _, plane := range block.Int32 {
+					for _, plane := range block {
 						if plane[i] < -32768 || plane[i] > 32767 {
 							t.Fatalf("sample %d exceeds signed16", plane[i])
 						}
@@ -131,7 +133,7 @@ func TestStandaloneADTSRefusesAnEmbeddedSBRExtension(t *testing.T) {
 		t.Fatal(err)
 	}
 	frame := append(header, payload...)
-	d, err := codec.Open(t.Context(), bytes.NewReader(append(frame, frame...)))
+	d, err := audio.NewDecoderContext[int32](t.Context(), bytes.NewReader(append(frame, frame...)), nil)
 	if err != nil {
 		t.Fatal(err)
 	}

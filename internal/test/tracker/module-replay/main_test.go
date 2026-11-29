@@ -9,9 +9,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/BeatGlow/audio"
+
 	"github.com/BeatGlow/audio/internal/test/internal/demoplay"
 	"github.com/BeatGlow/audio/internal/test/internal/demoqa"
-	"github.com/BeatGlow/audio/pcm"
 	"github.com/BeatGlow/audio/tracker"
 	"github.com/BeatGlow/audio/tracker/it"
 	"github.com/BeatGlow/audio/tracker/mod"
@@ -130,7 +131,7 @@ func TestDeferredNativeCommandReportsItsLocation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if n, err := player.ReadFrames(pcm.Buffer[float32]{{0}, {0}}); n != 0 || err == nil ||
+	if n, err := player.ReadFrames(audio.Buffer[float32]{{0}, {0}}); n != 0 || err == nil ||
 		!strings.Contains(err.Error(), "pattern 0 row 0 channel 0: unsupported command 421") {
 		t.Fatalf("ReadFrames = %d, %v", n, err)
 	}
@@ -151,7 +152,7 @@ func TestS3MFineVolumeSlideMemory(t *testing.T) {
 	const row = 6 * tick
 	m.Speed, m.BPM = 6, 125
 	m.Samples[0].Volume = 40
-	m.Samples[0].PCM = pcm.Buffer[float64]{{0.5, 0.5}, {0.5, 0.5}}
+	m.Samples[0].PCM = audio.Buffer[float64]{{0.5, 0.5}, {0.5, 0.5}}
 	m.Samples[0].LoopStart, m.Samples[0].LoopEnd = 0, 2
 	replay, config, err := s3m.NewReplay[float32](m)
 	if err != nil {
@@ -161,7 +162,7 @@ func TestS3MFineVolumeSlideMemory(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	buf := pcm.Buffer[float32]{make([]float32, 3*row), make([]float32, 3*row)}
+	buf := audio.Buffer[float32]{make([]float32, 3*row), make([]float32, 3*row)}
 	if n, err := player.ReadFrames(buf); err != nil || n != 3*row {
 		t.Fatalf("ReadFrames = %d, %v", n, err)
 	}
@@ -214,7 +215,7 @@ func TestS3MHardwareTickBoundaries(t *testing.T) {
 			frame := 0
 			for i, boundary := range tc.frames {
 				for _, end := range []int{boundary - 1, boundary} {
-					buf := pcm.Buffer[float32]{make([]float32, end-frame), make([]float32, end-frame)}
+					buf := audio.Buffer[float32]{make([]float32, end-frame), make([]float32, end-frame)}
 					if n, err := player.ReadFrames(buf); err != nil || n != end-frame {
 						t.Fatalf("read to frame %d: %d, %v", end, n, err)
 					}
@@ -233,10 +234,10 @@ func TestS3MHardwareTickBoundaries(t *testing.T) {
 	}
 }
 
-func stereoFloat(rate int) pcm.Format {
-	return pcm.Format{
-		RateHz: rate, Layout: pcm.ChannelLayout{pcm.FrontLeft, pcm.FrontRight},
-		Encoding: pcm.Encoding{Kind: pcm.FloatPCM, Bits: 32},
+func stereoFloat(rate int) audio.Format {
+	return audio.Format{
+		RateHz: rate, Layout: audio.Layout{audio.FrontLeft, audio.FrontRight},
+		Encoding: audio.Encoding{Kind: audio.FloatPCM, Bits: 32},
 	}
 }
 
@@ -250,7 +251,7 @@ func TestModulePitchFollowsPlayerRateAndLoops(t *testing.T) {
 					t.Fatal(err)
 				}
 				frames := rate * 350 / 1000
-				buf := pcm.Buffer[float32]{make([]float32, frames), make([]float32, frames)}
+				buf := audio.Buffer[float32]{make([]float32, frames), make([]float32, frames)}
 				if n, err := player.ReadFrames(buf); err != nil || n != frames {
 					t.Fatalf("%d Hz: read %d frames, %v", rate, n, err)
 				}
@@ -271,7 +272,7 @@ func TestModulePitchFollowsPlayerRateAndLoops(t *testing.T) {
 				if err := player.Restart(); err != nil {
 					t.Fatal(err)
 				}
-				again := pcm.Buffer[float32]{make([]float32, 513), make([]float32, 513)}
+				again := audio.Buffer[float32]{make([]float32, 513), make([]float32, 513)}
 				if n, err := player.ReadFrames(again); err != nil || n != 513 ||
 					!slices.Equal(again[0], buf[0][:513]) || !slices.Equal(again[1], buf[1][:513]) {
 					t.Fatalf("%d Hz: restart changed opening PCM or failed: %d, %v", rate, n, err)
@@ -284,7 +285,7 @@ func TestModulePitchFollowsPlayerRateAndLoops(t *testing.T) {
 func TestModuleReplayWAVCoverage(t *testing.T) {
 	var output, trace bytes.Buffer
 	ctx := t.Context()
-	if err := demoplay.RenderWAV(ctx, &output, func(format pcm.Format) (pcm.Source[float32], int, error) {
+	if err := demoplay.RenderWAV(ctx, &output, func(format audio.Format) (audio.Source[float32], int, error) {
 		return arrange(ctx, format, "", false, "", 220, &trace)
 	}); err != nil {
 		t.Fatal(err)
@@ -386,7 +387,7 @@ func TestFixtureOnlyEndsAtWAVBoundary(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	block := pcm.Buffer[float32]{make([]float32, frames+1), make([]float32, frames+1)}
+	block := audio.Buffer[float32]{make([]float32, frames+1), make([]float32, frames+1)}
 	if n, err := source.ReadFrames(block); n != frames || err != io.EOF {
 		t.Fatalf("fixture returned %d frames and %v, want %d and EOF", n, err, frames)
 	}

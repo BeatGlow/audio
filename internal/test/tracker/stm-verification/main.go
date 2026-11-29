@@ -17,9 +17,10 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/BeatGlow/audio"
+
 	"github.com/BeatGlow/audio/internal/test/internal/demoplay"
 	"github.com/BeatGlow/audio/internal/test/tracker/internal/verify"
-	"github.com/BeatGlow/audio/pcm"
 	"github.com/BeatGlow/audio/tracker"
 	"github.com/BeatGlow/audio/tracker/stm"
 )
@@ -181,7 +182,7 @@ func audit(factory verify.Replay, locate verify.Locate, name, nativeDir, openmpt
 	defer func() { _ = openmptFile.Close() }()
 	nativePCM := verify.ComparePCM(nativeFile, nativeFrames, rate)
 	openmptPCM := verify.ComparePCM(openmptFile, openmptFrames, rate)
-	first, err := verify.Render(factory, locate, rate, 113, 600*rate, func(block pcm.Buffer[float32]) error {
+	first, err := verify.Render(factory, locate, rate, 113, 600*rate, func(block audio.Buffer[float32]) error {
 		if err := nativePCM.Add(block); err != nil {
 			return err
 		}
@@ -265,7 +266,7 @@ func compareTicks(path string, actual []verify.Tick) error {
 }
 
 func renderDemo(factory verify.Replay, dir, label string, rate int, start, length time.Duration) error {
-	phrase := func(format pcm.Format) (pcm.Source[float32], int, error) {
+	phrase := func(format audio.Format) (audio.Source[float32], int, error) {
 		r, config, err := factory()
 		if err != nil {
 			return nil, 0, err
@@ -302,11 +303,11 @@ func renderDemo(factory verify.Replay, dir, label string, rate int, start, lengt
 }
 
 type previewFade struct {
-	pcm.Source[float32]
+	audio.Source[float32]
 	frame, end, edge int
 }
 
-func (p *previewFade) ReadFrames(dst pcm.Buffer[float32]) (int, error) {
+func (p *previewFade) ReadFrames(dst audio.Buffer[float32]) (int, error) {
 	n, err := p.Source.ReadFrames(dst)
 	for i := range n {
 		frame := p.frame + i

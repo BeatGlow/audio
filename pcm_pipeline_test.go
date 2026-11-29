@@ -6,9 +6,9 @@ import (
 	"io"
 	"testing"
 
+	_ "github.com/BeatGlow/audio/codec/all"
+
 	"github.com/BeatGlow/audio"
-	"github.com/BeatGlow/audio/codec"
-	"github.com/BeatGlow/audio/pcm"
 	"github.com/BeatGlow/audio/synth"
 )
 
@@ -22,32 +22,32 @@ func TestPCMAdaptersConnectADecoderToADifferentSinkFormat(t *testing.T) {
 	for i := range input {
 		input[i] = 8192
 	}
-	decoder, err := codec.Open(t.Context(), bytes.NewReader(alacTestWAV([][]int32{input}, 16)))
+	decoder, err := audio.NewDecoderContext[int32](t.Context(), bytes.NewReader(alacTestWAV([][]int32{input}, 16)), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = decoder.Close() })
 
 	var output bytes.Buffer
-	format := streamFormat(outputRate, pcm.ChannelLayout{pcm.FrontLeft, pcm.FrontRight}, pcm.SignedPCM, 24)
-	sink, err := pcm.NewRawSink[int32](&output, format, binary.LittleEndian)
+	format := streamFormat(outputRate, audio.Layout{audio.FrontLeft, audio.FrontRight}, audio.SignedPCM, 24)
+	sink, err := audio.NewRawSink[int32](&output, format, binary.LittleEndian)
 	if err != nil {
 		t.Fatal(err)
 	}
 	target := sink.PCMFormat()
-	source, err := pcm.SourceFromDecoder[float32](decoder, pcm.Encoding{Kind: pcm.FloatPCM, Bits: 32})
+	source, err := audio.SourceFromDecoder[float32](decoder, audio.Encoding{Kind: audio.FloatPCM, Bits: 32})
 	if err != nil {
 		t.Fatal(err)
 	}
-	rated, err := pcm.ResampleSource(source, target.RateHz)
+	rated, err := audio.ResampleSource(source, target.RateHz)
 	if err != nil {
 		t.Fatal(err)
 	}
-	mapped, err := pcm.MapChannels(rated, target.Layout, [][]float64{{1}, {0.5}})
+	mapped, err := audio.MapChannels(rated, target.Layout, [][]float64{{1}, {0.5}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	converted, err := pcm.ConvertSource[int32](mapped, target.Encoding)
+	converted, err := audio.ConvertSource[int32](mapped, target.Encoding)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -62,11 +62,11 @@ func TestPCMAdaptersConnectADecoderToADifferentSinkFormat(t *testing.T) {
 		t.Fatalf("wrote %d packed PCM bytes, want %d", output.Len(), want)
 	}
 
-	reader, err := pcm.NewRawSource[int32](&output, format, binary.LittleEndian)
+	reader, err := audio.NewRawSource[int32](&output, format, binary.LittleEndian)
 	if err != nil {
 		t.Fatal(err)
 	}
-	pcmFrames := pcm.Buffer[int32]{make(audio.Samples[int32], outputFrames), make(audio.Samples[int32], outputFrames)}
+	pcmFrames := audio.Buffer[int32]{make(audio.Samples[int32], outputFrames), make(audio.Samples[int32], outputFrames)}
 	if n, err := reader.ReadFrames(pcmFrames); n != outputFrames || err != nil {
 		t.Fatalf("read %d frames from sink output: %v", n, err)
 	}
@@ -80,29 +80,29 @@ func TestPCMAdaptersConnectADecoderToADifferentSinkFormat(t *testing.T) {
 
 func TestPCMAdaptersReuseBuffersDuringStreaming(t *testing.T) {
 	const frames = 256
-	mono := streamFormat(48000, pcm.ChannelLayout{pcm.Mono}, pcm.FloatPCM, 32)
-	target := streamFormat(44117, pcm.ChannelLayout{pcm.FrontLeft, pcm.FrontRight}, pcm.SignedPCM, 16)
+	mono := streamFormat(48000, audio.Layout{audio.Mono}, audio.FloatPCM, 32)
+	target := streamFormat(44117, audio.Layout{audio.FrontLeft, audio.FrontRight}, audio.SignedPCM, 16)
 	tone, err := synth.NewTone[float32](mono, 1000, 0.5)
 	if err != nil {
 		t.Fatal(err)
 	}
-	rated, err := pcm.ResampleSource(tone, target.RateHz)
+	rated, err := audio.ResampleSource(tone, target.RateHz)
 	if err != nil {
 		t.Fatal(err)
 	}
-	mapped, err := pcm.MapChannels(rated, target.Layout, [][]float64{{1}, {1}})
+	mapped, err := audio.MapChannels(rated, target.Layout, [][]float64{{1}, {1}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	source, err := pcm.ConvertSource[int16](mapped, target.Encoding)
+	source, err := audio.ConvertSource[int16](mapped, target.Encoding)
 	if err != nil {
 		t.Fatal(err)
 	}
-	sink, err := pcm.NewRawSink[int16](io.Discard, target, binary.LittleEndian)
+	sink, err := audio.NewRawSink[int16](io.Discard, target, binary.LittleEndian)
 	if err != nil {
 		t.Fatal(err)
 	}
-	block := pcm.Buffer[int16]{make(audio.Samples[int16], frames), make(audio.Samples[int16], frames)}
+	block := audio.Buffer[int16]{make(audio.Samples[int16], frames), make(audio.Samples[int16], frames)}
 	allocations := testing.AllocsPerRun(50, func() {
 		if n, err := source.ReadFrames(block); n != frames || err != nil {
 			t.Fatalf("adapter read %d frames: %v", n, err)

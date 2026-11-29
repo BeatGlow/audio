@@ -5,7 +5,8 @@ import (
 	"math"
 	"testing"
 
-	"github.com/BeatGlow/audio/pcm"
+	"github.com/BeatGlow/audio"
+
 	"github.com/BeatGlow/audio/synth"
 	"github.com/BeatGlow/audio/tracker"
 	"github.com/BeatGlow/audio/tracker/it"
@@ -41,7 +42,7 @@ type observedInstrument struct {
 	replay *observedReplay
 }
 
-func (i observedInstrument) NewVoice(format pcm.Format) (synth.Voice[float32], error) {
+func (i observedInstrument) NewVoice(format audio.Format) (synth.Voice[float32], error) {
 	voice, err := i.Instrument.NewVoice(format)
 	if err != nil {
 		return nil, err
@@ -93,16 +94,16 @@ func observeReplay(t *testing.T, native tracker.Replay, config tracker.ReplayCon
 	for id, instrument := range config.Instruments {
 		config.Instruments[id] = observedInstrument{instrument, id, probe}
 	}
-	format := pcm.Format{RateHz: rate, Layout: pcm.ChannelLayout{pcm.FrontLeft, pcm.FrontRight},
-		Encoding: pcm.Encoding{Kind: pcm.FloatPCM, Bits: 32}}
+	format := audio.Format{RateHz: rate, Layout: audio.Layout{audio.FrontLeft, audio.FrontRight},
+		Encoding: audio.Encoding{Kind: audio.FloatPCM, Bits: 32}}
 	player, err := tracker.NewReplayPlayer(format, probe, config)
 	if err != nil {
 		t.Fatal(err)
 	}
-	block := pcm.Buffer[float32]{make([]float32, 256), make([]float32, 256)}
+	block := audio.Buffer[float32]{make([]float32, 256), make([]float32, 256)}
 	for remaining := frames; remaining > 0; {
 		count := min(remaining, 256)
-		got, err := player.ReadFrames(pcm.Buffer[float32]{block[0][:count], block[1][:count]})
+		got, err := player.ReadFrames(audio.Buffer[float32]{block[0][:count], block[1][:count]})
 		if got != count || err != nil {
 			t.Fatalf("rendered %d/%d input frames before %v", got, count, err)
 		}

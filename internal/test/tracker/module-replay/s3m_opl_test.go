@@ -5,8 +5,9 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/BeatGlow/audio"
+
 	"github.com/BeatGlow/audio/internal/test/internal/demoqa"
-	"github.com/BeatGlow/audio/pcm"
 	"github.com/BeatGlow/audio/tracker"
 	"github.com/BeatGlow/audio/tracker/s3m"
 )
@@ -21,7 +22,7 @@ func TestS3MMixesAdLibAndPCMAcrossNoteControls(t *testing.T) {
 	m.Speed, m.BPM = 6, 125
 	m.MasterVolume |= 128
 	m.ChannelSettings[1] = 16
-	m.Samples[0].PCM = pcm.Buffer[float64]{{.125, .125}}
+	m.Samples[0].PCM = audio.Buffer[float64]{{.125, .125}}
 	m.Samples[0].Flags = 1
 	m.Samples[0].LoopStart, m.Samples[0].LoopEnd = 0, 2
 	m.Samples = append(m.Samples, s3m.Sample{Type: 2, Volume: 63, C2Speed: 8363,
@@ -33,7 +34,7 @@ func TestS3MMixesAdLibAndPCMAcrossNoteControls(t *testing.T) {
 	m.Patterns[0][2][1] = s3m.Cell{HasNote: true, Note: 0x50}
 	m.Patterns[0][3][1] = s3m.Cell{HasNote: true, Note: 254}
 
-	render := func(block int) pcm.Buffer[float32] {
+	render := func(block int) audio.Buffer[float32] {
 		t.Helper()
 		replay, config, err := s3m.NewReplayWithClock[float32](m, s3m.SoundBlasterClock)
 		if err != nil {
@@ -43,10 +44,10 @@ func TestS3MMixesAdLibAndPCMAcrossNoteControls(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		rendered := pcm.Buffer[float32]{make([]float32, 4*row), make([]float32, 4*row)}
+		rendered := audio.Buffer[float32]{make([]float32, 4*row), make([]float32, 4*row)}
 		for start := 0; start < len(rendered[0]); {
 			end := min(len(rendered[0]), start+block)
-			dst := pcm.Buffer[float32]{rendered[0][start:end], rendered[1][start:end]}
+			dst := audio.Buffer[float32]{rendered[0][start:end], rendered[1][start:end]}
 			if n, err := player.ReadFrames(dst); err != nil || n != end-start {
 				t.Fatalf("ReadFrames = %d, %v", n, err)
 			}

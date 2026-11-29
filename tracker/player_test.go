@@ -8,7 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/BeatGlow/audio/pcm"
+	"github.com/BeatGlow/audio"
+
 	"github.com/BeatGlow/audio/synth"
 	"github.com/BeatGlow/audio/tracker"
 )
@@ -230,7 +231,7 @@ func TestTrackerNativeSampleStepUsesTheOutputRate(t *testing.T) {
 		clip[i] = float64(i) / 4096
 	}
 	instrument, err := synth.NewPCMInstrument[float64](synth.PCMInstrumentConfig[float64]{
-		Samples: pcm.Buffer[float64]{clip}, Format: trackerFormat(12000), RootHz: 440,
+		Samples: audio.Buffer[float64]{clip}, Format: trackerFormat(12000), RootHz: 440,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -281,17 +282,17 @@ func (effect gainEffect) Apply(ctx *tracker.TickContext) error {
 	return ctx.Emit(id, synth.SetGainAt(ctx.Frame(), float64(effect)))
 }
 
-func trackerFormat(rate int) pcm.Format {
-	return pcm.Format{
-		RateHz: rate, Layout: pcm.ChannelLayout{pcm.Mono},
-		Encoding: pcm.Encoding{Kind: pcm.FloatPCM, Bits: 64},
+func trackerFormat(rate int) audio.Format {
+	return audio.Format{
+		RateHz: rate, Layout: audio.Layout{audio.Mono},
+		Encoding: audio.Encoding{Kind: audio.FloatPCM, Bits: 64},
 	}
 }
 
 func constantInstrument(t *testing.T, level float64, envelope synth.Envelope) synth.Instrument[float64] {
 	t.Helper()
 	clip, err := synth.NewPCMInstrument[float64](synth.PCMInstrumentConfig[float64]{
-		Samples: pcm.Buffer[float64]{{level}}, Format: trackerFormat(8), RootHz: 2,
+		Samples: audio.Buffer[float64]{{level}}, Format: trackerFormat(8), RootHz: 2,
 		Envelope: envelope, Loop: &synth.SampleLoop{StartFrame: 0, EndFrame: 1},
 	})
 	if err != nil {
@@ -328,13 +329,13 @@ func renderTracker(t *testing.T, player *tracker.Player[float64], size int) []fl
 	var result []float64
 	block := make([]float64, size)
 	for len(result) < 10000 {
-		n, err := player.ReadFrames(pcm.Buffer[float64]{block})
+		n, err := player.ReadFrames(audio.Buffer[float64]{block})
 		result = append(result, block[:n]...)
 		if errors.Is(err, io.EOF) {
 			if n == 0 && len(result) > 0 {
 				t.Fatal("EOF did not accompany final PCM")
 			}
-			if final, err := player.ReadFrames(pcm.Buffer[float64]{block}); final != 0 || !errors.Is(err, io.EOF) {
+			if final, err := player.ReadFrames(audio.Buffer[float64]{block}); final != 0 || !errors.Is(err, io.EOF) {
 				t.Fatalf("read after EOF: %d frames, %v", final, err)
 			}
 			return result
@@ -390,7 +391,7 @@ func TestTrackerValidatesOnlyTheSelectedFlowTargetAtRowEnd(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			block := pcm.Buffer[float64]{make([]float64, 4)}
+			block := audio.Buffer[float64]{make([]float64, 4)}
 			n, err := player.ReadFrames(block)
 			if n != 2 {
 				t.Fatalf("read %d frames, want 2", n)

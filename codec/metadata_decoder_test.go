@@ -13,7 +13,9 @@ import (
 	"strconv"
 	"testing"
 
-	"github.com/BeatGlow/audio/codec"
+	"github.com/BeatGlow/audio"
+	_ "github.com/BeatGlow/audio/codec/all"
+
 	"github.com/BeatGlow/audio/tag"
 )
 
@@ -50,7 +52,7 @@ func TestHTTPICYMetadataFollowsDecodedAudio(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	decoder, err := codec.Open(t.Context(), res.Body, codec.WithICY(step, res.Header.Get("Icy-Name")))
+	decoder, err := audio.NewDecoderContext[int32](t.Context(), res.Body, nil, audio.WithICY(step, res.Header.Get("Icy-Name")))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -70,7 +72,7 @@ func TestHTTPICYMetadataFollowsDecodedAudio(t *testing.T) {
 			t.Fatal("a title from inside the first block was published before its boundary")
 		}
 		if block.Frames() > 0 {
-			samples = append(samples, block.Int32[0]...)
+			samples = append(samples, block[0]...)
 		}
 		for _, update := range decoder.TakeMetadataUpdates() {
 			if update.Exact || update.Frame <= lastFrame || update.Frame > int64(len(samples)) {
@@ -98,16 +100,16 @@ func TestMetadataPlaybackPreservesSeekingAndRejectsTruncatedICY(t *testing.T) {
 	const interval = 1024
 	input, want := metadataWave(3000)
 	t.Run("keeps the absolute presentation timeline after a seek", func(t *testing.T) {
-		decoder, err := codec.Open(t.Context(), bytes.NewReader(input))
+		decoder, err := audio.NewDecoderContext[int32](t.Context(), bytes.NewReader(input), nil)
 		if err != nil {
 			t.Fatal(err)
 		}
 		defer func() { _ = decoder.Close() }()
-		seeker, ok := decoder.(codec.FrameSeeker)
+		seeker, ok := decoder.(audio.FrameSeeker)
 		if !ok {
 			t.Fatal("metadata playback hid seeking")
 		}
-		counter, ok := decoder.(codec.FrameCounter)
+		counter, ok := decoder.(audio.FrameCounter)
 		if !ok {
 			t.Fatal("metadata playback hid duration")
 		}
@@ -118,7 +120,7 @@ func TestMetadataPlaybackPreservesSeekingAndRejectsTruncatedICY(t *testing.T) {
 			t.Fatal(err)
 		}
 		block, err := decoder.NextBlock()
-		if err != nil || !slices.Equal(block.Int32[0], want[112:]) {
+		if err != nil || !slices.Equal(block[0], want[112:]) {
 			t.Fatalf("seek did not resume at frame 112: %v", err)
 		}
 		updates := decoder.TakeMetadataUpdates()
@@ -128,7 +130,7 @@ func TestMetadataPlaybackPreservesSeekingAndRejectsTruncatedICY(t *testing.T) {
 	})
 	t.Run("reports broken transport framing", func(t *testing.T) {
 		broken := append(bytes.Clone(input[:interval]), 1, '\'')
-		decoder, err := codec.Open(t.Context(), bytes.NewBuffer(broken), codec.WithICY(interval, ""))
+		decoder, err := audio.NewDecoderContext[int32](t.Context(), bytes.NewBuffer(broken), nil, audio.WithICY(interval, ""))
 		if err == nil {
 			defer func() { _ = decoder.Close() }()
 			for err == nil {
@@ -139,6 +141,24 @@ func TestMetadataPlaybackPreservesSeekingAndRejectsTruncatedICY(t *testing.T) {
 			t.Fatalf("truncated ICY metadata returned %v", err)
 		}
 	})
+}
+
+func TestDecoderRecognizesWAVEWhenICYInterruptsTheHeader(t *testing.T) {
+	input, want := metadataWave(16)
+	const interval = 5
+	stream := interleaveICY(input, interval, nil)
+	decoder, err := audio.NewDecoder[int32](bytes.NewBuffer(stream), nil, audio.WithICY(interval, "Test Radio"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = decoder.Close() })
+	block, err := decoder.NextBlock()
+	if err != nil || len(block) != 1 || !slices.Equal(block[0], want) {
+		t.Fatalf("ICY-interleaved WAVE header returned %v, %v", block, err)
+	}
+	if station := decoder.Metadata().First(tag.Station); station != "Test Radio" {
+		t.Fatalf("station name = %q", station)
+	}
 }
 
 func metadataWave(frames int) ([]byte, []int32) {
@@ -157,16 +177,16 @@ func metadataWave(frames int) ([]byte, []int32) {
 	return header, samples
 }
 
-func interleaveICY(audio []byte, interval int, fields map[int]string) []byte {
+func interleaveICY(payload []byte, interval int, fields map[int]string) []byte {
 	var stream []byte
-	for i := 0; len(audio) >= interval; i++ {
-		stream = append(stream, audio[:interval]...)
-		audio = audio[interval:]
+	for i := 0; len(payload) >= interval; i++ {
+		stream = append(stream, payload[:interval]...)
+		payload = payload[interval:]
 		record := fields[i]
 		units := (len(record) + 15) / 16
 		stream = append(stream, byte(units))
 		stream = append(stream, record...)
 		stream = append(stream, make([]byte, units*16-len(record))...)
 	}
-	return append(stream, audio...)
+	return append(stream, payload...)
 }

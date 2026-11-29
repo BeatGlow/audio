@@ -7,9 +7,10 @@ import (
 	"fmt"
 	"io"
 
+	"github.com/BeatGlow/audio"
+
 	"github.com/BeatGlow/audio/internal/codecpcm"
 	"github.com/BeatGlow/audio/internal/flac"
-	"github.com/BeatGlow/audio/pcm"
 )
 
 const (
@@ -30,19 +31,19 @@ func newMatroskaLosslessDecoder(track matroskaPacketTrack) (packetPCMDecoder, er
 	if track.rate < 1 || track.channels < 1 || track.channels > 8 {
 		return nil, fmt.Errorf("%w: invalid Matroska PCM rate or channel count", ErrUnsupportedFormat)
 	}
-	encoding := pcm.Encoding{Kind: pcm.SignedPCM, Bits: track.bits}
+	encoding := audio.Encoding{Kind: audio.SignedPCM, Bits: track.bits}
 	var order binary.ByteOrder = binary.LittleEndian
 	switch track.codecID {
 	case matroskaPCMFloat:
 		if track.bits != 32 && track.bits != 64 {
 			return nil, fmt.Errorf("%w: Matroska float PCM bit depth %d", ErrUnsupportedFormat, track.bits)
 		}
-		encoding.Kind = pcm.FloatPCM
+		encoding.Kind = audio.FloatPCM
 	case matroskaPCMLittle, matroskaPCMBig:
 		switch track.bits {
 		case 8:
 			// The Matroska PCM mappings use unsigned sample codes at 8 bits.
-			encoding.Kind = pcm.UnsignedPCM
+			encoding.Kind = audio.UnsignedPCM
 		case 16, 24, 32:
 		default:
 			return nil, fmt.Errorf("%w: Matroska integer PCM bit depth %d", ErrUnsupportedFormat, track.bits)
@@ -54,17 +55,17 @@ func newMatroskaLosslessDecoder(track matroskaPacketTrack) (packetPCMDecoder, er
 		return nil, ErrUnsupportedFormat
 	}
 	return &matroskaRawPCM{
-		format: pcm.Format{RateHz: track.rate, Layout: codecpcm.Layout(track.channels, 0), Encoding: encoding},
+		format: audio.Format{RateHz: track.rate, Layout: codecpcm.Layout(track.channels, 0), Encoding: encoding},
 		pcm:    planarPCM{channels: track.channels, encoding: encoding, order: order},
 	}, nil
 }
 
 type matroskaRawPCM struct {
-	format pcm.Format
+	format audio.Format
 	pcm    planarPCM
 }
 
-func (d *matroskaRawPCM) PCMFormat() pcm.Format { return d.format.Clone() }
+func (d *matroskaRawPCM) PCMFormat() audio.Format { return d.format.Clone() }
 
 func (d *matroskaRawPCM) Decode(packet []byte) (codecpcm.Block, error) {
 	if len(packet) == 0 || len(packet)%d.pcm.frameBytes() != 0 {
@@ -106,10 +107,10 @@ func newMatroskaFLACDecoder(private []byte) (*matroskaFLACDecoder, error) {
 	return d, nil
 }
 
-func (d *matroskaFLACDecoder) PCMFormat() pcm.Format {
-	return pcm.Format{
+func (d *matroskaFLACDecoder) PCMFormat() audio.Format {
+	return audio.Format{
 		RateHz: d.info.SampleRate, Layout: codecpcm.Layout(d.info.Channels, 0),
-		Encoding: pcm.Encoding{Kind: pcm.SignedPCM, Bits: d.info.BitDepth},
+		Encoding: audio.Encoding{Kind: audio.SignedPCM, Bits: d.info.BitDepth},
 	}
 }
 

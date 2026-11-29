@@ -5,9 +5,9 @@ package alsa
 import (
 	"context"
 
-	"github.com/BeatGlow/audio/pcm"
+	"github.com/BeatGlow/audio"
 )
 
-func openPlaybackPCM(context.Context, PlaybackConfig, pcm.Encoding) (playbackPCM, pcm.Format, int, error) {
-	return nil, pcm.Format{}, 0, ErrPlaybackUnsupported
+func openPlaybackPCM(context.Context, PlaybackConfig, audio.Encoding) (playbackPCM, audio.Format, int, error) {
+	return nil, audio.Format{}, 0, ErrPlaybackUnsupported
 }

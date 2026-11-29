@@ -6,15 +6,16 @@ import (
 	"math/bits"
 	"slices"
 
+	"github.com/BeatGlow/audio"
+
 	"github.com/BeatGlow/audio/internal/codecpcm"
-	"github.com/BeatGlow/audio/pcm"
 )
 
 // Decoder reconstructs PCM from a supported DTS Core or XLL stream.
 type Decoder struct {
 	core       *coreDecoder
 	xllCore    *fixedCoreDecoder
-	format     pcm.Format
+	format     audio.Format
 	samples    []int32
 	lsbs       []int32
 	planes     [8][]int32
@@ -60,7 +61,7 @@ func NewDecoder(packet []byte) (*Decoder, error) {
 }
 
 // PCMFormat returns the rate, sample encoding and speaker order for Decode.
-func (d *Decoder) PCMFormat() pcm.Format { return d.format.Clone() }
+func (d *Decoder) PCMFormat() audio.Format { return d.format.Clone() }
 
 // Decode reconstructs one DTS packet. The PCM planes are borrowed until the
 // next Decode call and use the order reported by PCMFormat.
@@ -183,7 +184,7 @@ func (d *Decoder) decodeXLL(f *Frame) (codecpcm.Block, error) {
 		d.xllCore = nil
 	}
 	for i, speaker := range f.Fmt.Layout {
-		if speaker == pcm.Mono {
+		if speaker == audio.Mono {
 			d.planes[i] = speakers[bits.TrailingZeros32(speakerC)]
 			continue
 		}

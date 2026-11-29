@@ -5,8 +5,9 @@ import (
 	"math"
 	"time"
 
+	"github.com/BeatGlow/audio"
+
 	"github.com/BeatGlow/audio/internal/test/internal/demoplay"
-	"github.com/BeatGlow/audio/pcm"
 	"github.com/BeatGlow/audio/synth"
 )
 
@@ -37,9 +38,9 @@ func makeBank(ctx context.Context, path string, root float64) ([instrumentCount]
 	}
 	bank[bass] = synth.Sine[float32]{}
 
-	format := pcm.Format{
-		RateHz: clipRate, Layout: pcm.ChannelLayout{pcm.Mono},
-		Encoding: pcm.Encoding{Kind: pcm.FloatPCM, Bits: 32},
+	format := audio.Format{
+		RateHz: clipRate, Layout: audio.Layout{audio.Mono},
+		Encoding: audio.Encoding{Kind: audio.FloatPCM, Bits: 32},
 	}
 	loopClip := make([]float32, 4800)
 	for i := range loopClip {
@@ -50,7 +51,7 @@ func makeBank(ctx context.Context, path string, root float64) ([instrumentCount]
 		loopClip[i] = float32(.45 * (math.Cos(cycle) + .12*x*x*x) * texture * tail)
 	}
 	config := synth.PCMInstrumentConfig[float32]{
-		Samples: pcm.Buffer[float32]{loopClip}, Format: format, RootHz: 200,
+		Samples: audio.Buffer[float32]{loopClip}, Format: format, RootHz: 200,
 		Envelope: synth.ADSR{Attack: 8 * time.Millisecond, Decay: 55 * time.Millisecond, Sustain: .8, Release: 30 * time.Millisecond},
 		Loop:     &synth.SampleLoop{StartFrame: 600, EndFrame: 1500, Mode: synth.LoopForward},
 	}
@@ -96,7 +97,7 @@ func makeBank(ctx context.Context, path string, root float64) ([instrumentCount]
 	if err != nil {
 		return bank, err
 	}
-	samples := pcm.Buffer[float32]{make([]float32, clipRate/2)}
+	samples := audio.Buffer[float32]{make([]float32, clipRate/2)}
 	if _, err := tone.ReadFrames(samples); err != nil {
 		return bank, err
 	}

@@ -7,17 +7,16 @@ import (
 	"testing"
 
 	"github.com/BeatGlow/audio"
-	"github.com/BeatGlow/audio/pcm"
 )
 
 type testPCMSource struct {
-	format pcm.Format
+	format audio.Format
 	values []int16
 	chunk  int
 }
 
-func (s *testPCMSource) PCMFormat() pcm.Format { return s.format }
-func (s *testPCMSource) ReadFrames(dst pcm.Buffer[int16]) (int, error) {
+func (s *testPCMSource) PCMFormat() audio.Format { return s.format }
+func (s *testPCMSource) ReadFrames(dst audio.Buffer[int16]) (int, error) {
 	n := copy(dst[0][:min(s.chunk, len(dst[0]))], s.values)
 	s.values = s.values[n:]
 	if len(s.values) == 0 {
@@ -27,21 +26,21 @@ func (s *testPCMSource) ReadFrames(dst pcm.Buffer[int16]) (int, error) {
 }
 
 type testPCMSink struct {
-	format pcm.Format
+	format audio.Format
 	values []int16
 }
 
-func (s *testPCMSink) PCMFormat() pcm.Format     { return s.format }
+func (s *testPCMSink) PCMFormat() audio.Format   { return s.format }
 func (s *testPCMSink) PreferredBlockFrames() int { return 3 }
-func (s *testPCMSink) WriteFrames(src pcm.Buffer[int16]) (int, error) {
+func (s *testPCMSink) WriteFrames(src audio.Buffer[int16]) (int, error) {
 	s.values = append(s.values, src[0][0])
 	return 1, nil
 }
 
 func TestMixerKeepsLongerSourceAndClipsIntegerPeaks(t *testing.T) {
-	format := pcm.Format{
-		RateHz: 48000, Layout: pcm.ChannelLayout{pcm.Mono},
-		Encoding: pcm.Encoding{Kind: pcm.SignedPCM, Bits: 16},
+	format := audio.Format{
+		RateHz: 48000, Layout: audio.Layout{audio.Mono},
+		Encoding: audio.Encoding{Kind: audio.SignedPCM, Bits: 16},
 	}
 	sink := &testPCMSink{format: format}
 	a := &testPCMSource{format: format, values: []int16{30000, -30000}, chunk: 1}
@@ -59,23 +58,23 @@ func TestMixerKeepsLongerSourceAndClipsIntegerPeaks(t *testing.T) {
 }
 
 func TestMixerRejectsAFormatThatNeedsAnAdapter(t *testing.T) {
-	format := pcm.Format{
-		RateHz: 48000, Layout: pcm.ChannelLayout{pcm.FrontLeft, pcm.FrontRight},
-		Encoding: pcm.Encoding{Kind: pcm.SignedPCM, Bits: 16},
+	format := audio.Format{
+		RateHz: 48000, Layout: audio.Layout{audio.FrontLeft, audio.FrontRight},
+		Encoding: audio.Encoding{Kind: audio.SignedPCM, Bits: 16},
 	}
 	for _, test := range []struct {
 		name string
-		edit func(*pcm.Format)
+		edit func(*audio.Format)
 	}{
-		{"rate", func(f *pcm.Format) { f.RateHz = 44100 }},
-		{"layout order", func(f *pcm.Format) { f.Layout[0], f.Layout[1] = f.Layout[1], f.Layout[0] }},
-		{"valid bits", func(f *pcm.Format) { f.Encoding.Bits = 12 }},
+		{"rate", func(f *audio.Format) { f.RateHz = 44100 }},
+		{"layout order", func(f *audio.Format) { f.Layout[0], f.Layout[1] = f.Layout[1], f.Layout[0] }},
+		{"valid bits", func(f *audio.Format) { f.Encoding.Bits = 12 }},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			input := format.Clone()
 			test.edit(&input)
 			_, err := audio.NewMixer(&testPCMSink{format: format}, &testPCMSource{format: input})
-			if !errors.Is(err, pcm.ErrFormat) {
+			if !errors.Is(err, audio.ErrFormat) {
 				t.Fatalf("got %v, want a format error", err)
 			}
 		})

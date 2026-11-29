@@ -10,8 +10,9 @@ import (
 	"reflect"
 	"testing"
 
+	"github.com/BeatGlow/audio"
+
 	"github.com/BeatGlow/audio/internal/codecpcm"
-	"github.com/BeatGlow/audio/pcm"
 )
 
 func TestOpenMatroskaPreservesRawPCM(t *testing.T) {
@@ -22,28 +23,28 @@ func TestOpenMatroskaPreservesRawPCM(t *testing.T) {
 	}
 	for _, tc := range []struct {
 		name, id string
-		encoding pcm.Encoding
+		encoding audio.Encoding
 		packet   []byte
 		want     codecpcm.Block
 	}{
-		{"unsigned eight-bit", "A_PCM/INT/LIT", pcm.Encoding{Kind: pcm.UnsignedPCM, Bits: 8},
+		{"unsigned eight-bit", "A_PCM/INT/LIT", audio.Encoding{Kind: audio.UnsignedPCM, Bits: 8},
 			[]byte{0, 128, 255, 1}, codecpcm.Block{Int32: [][]int32{{0, 255}, {128, 1}}}},
-		{"signed little-endian", "A_PCM/INT/LIT", pcm.Encoding{Kind: pcm.SignedPCM, Bits: 24},
+		{"signed little-endian", "A_PCM/INT/LIT", audio.Encoding{Kind: audio.SignedPCM, Bits: 24},
 			[]byte{0, 0, 0x80, 0x78, 0x56, 0x34, 0xff, 0xff, 0x7f, 0xfe, 0xff, 0xff},
 			codecpcm.Block{Int32: [][]int32{{-8388608, 8388607}, {0x345678, -2}}}},
-		{"signed big-endian", "A_PCM/INT/BIG", pcm.Encoding{Kind: pcm.SignedPCM, Bits: 24},
+		{"signed big-endian", "A_PCM/INT/BIG", audio.Encoding{Kind: audio.SignedPCM, Bits: 24},
 			[]byte{0x80, 0, 0, 0x34, 0x56, 0x78, 0x7f, 0xff, 0xff, 0xff, 0xff, 0xfe},
 			codecpcm.Block{Int32: [][]int32{{-8388608, 8388607}, {0x345678, -2}}}},
-		{"binary32", "A_PCM/FLOAT/IEEE", pcm.Encoding{Kind: pcm.FloatPCM, Bits: 32},
+		{"binary32", "A_PCM/FLOAT/IEEE", audio.Encoding{Kind: audio.FloatPCM, Bits: 32},
 			[]byte{0, 0, 0x80, 0xbe, 0, 0, 0, 0x3f, 0, 0, 0x40, 0x3f, 0, 0, 0x80, 0xbf},
 			codecpcm.Block{Float32: [][]float32{{-0.25, 0.75}, {0.5, -1}}}},
-		{"binary64", "A_PCM/FLOAT/IEEE", pcm.Encoding{Kind: pcm.FloatPCM, Bits: 64},
+		{"binary64", "A_PCM/FLOAT/IEEE", audio.Encoding{Kind: audio.FloatPCM, Bits: 64},
 			float64Packet, codecpcm.Block{Float64: [][]float64{{float64Samples[0], float64Samples[2]}, {-0.25, -0.75}}}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			d := openMatroskaLosslessTest(t, tc.id, tc.encoding.Bits, nil, tc.packet, tc.packet[:len(tc.packet)-1])
-			wantFormat := pcm.Format{
-				RateHz: 48000, Layout: pcm.ChannelLayout{pcm.FrontLeft, pcm.FrontRight}, Encoding: tc.encoding,
+			wantFormat := audio.Format{
+				RateHz: 48000, Layout: audio.Layout{audio.FrontLeft, audio.FrontRight}, Encoding: tc.encoding,
 			}
 			if got := d.PCMFormat(); !got.Equal(wantFormat) {
 				t.Fatalf("format = %+v, want %+v", got, wantFormat)
@@ -80,9 +81,9 @@ func TestOpenMatroskaPreservesFLACSamples(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			d := openMatroskaLosslessTest(t, "A_FLAC", 16, tc.private, packet, append(bytes.Clone(packet), 0x11))
-			wantFormat := pcm.Format{
-				RateHz: 48000, Layout: pcm.ChannelLayout{pcm.FrontLeft, pcm.FrontRight},
-				Encoding: pcm.Encoding{Kind: pcm.SignedPCM, Bits: 16},
+			wantFormat := audio.Format{
+				RateHz: 48000, Layout: audio.Layout{audio.FrontLeft, audio.FrontRight},
+				Encoding: audio.Encoding{Kind: audio.SignedPCM, Bits: 16},
 			}
 			if got := d.PCMFormat(); !got.Equal(wantFormat) {
 				t.Fatalf("format = %+v, want %+v", got, wantFormat)

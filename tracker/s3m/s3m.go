@@ -8,7 +8,6 @@ import (
 	"math"
 
 	"github.com/BeatGlow/audio"
-	"github.com/BeatGlow/audio/pcm"
 	"github.com/BeatGlow/audio/synth"
 	"github.com/BeatGlow/audio/tracker"
 	"github.com/BeatGlow/audio/tracker/internal/module"
@@ -35,7 +34,7 @@ type Sample struct {
 	Name, Filename                                  string
 	Type, Volume, Packing, Flags                    uint8
 	Length, LoopStart, LoopEnd, C2Speed, DataOffset int64
-	PCM                                             pcm.Buffer[float64]
+	PCM                                             audio.Buffer[float64]
 	AdLib                                           [12]uint8
 }
 

@@ -4,7 +4,8 @@ import (
 	"math"
 	"testing"
 
-	"github.com/BeatGlow/audio/pcm"
+	"github.com/BeatGlow/audio"
+
 	"github.com/BeatGlow/audio/synth"
 	"github.com/BeatGlow/audio/tracker"
 	"github.com/BeatGlow/audio/tracker/it"
@@ -136,7 +137,7 @@ func createEffectTrace(t *testing.T, profile string) *observedReplay {
 	for i := range data {
 		data[i] = .3 * math.Sin(2*math.Pi*float64(i)/32)
 	}
-	clip := pcm.Buffer[float64]{data}
+	clip := audio.Buffer[float64]{data}
 	const rate, frames = 48000, 57600
 	memoryEffects := [][2]uint8{{3, 4}, {3, 0}, {1, 2}, {1, 0}, {2, 2}, {10, 2}, {10, 0}, {9, 2}, {9, 0}}
 	st3Effects := [][2]uint8{{7, 4}, {7, 0}, {6, 2}, {6, 0}, {5, 2}, {4, 2}, {4, 0}, {15, 2}, {15, 0}}
@@ -246,7 +247,7 @@ func traceEffectSong[M any, R tracker.Replay](
 func TestProTrackerOffsetLatchesFirstPassBeforeUpdatingSamplePointer(t *testing.T) {
 	song := &mod.Module{SongLength: 1, Patterns: make([]mod.Pattern, 1)}
 	song.Samples[0] = mod.Sample{Length: 2048, Volume: 50, LoopStart: 512, LoopLength: 1536,
-		PCM: pcm.Buffer[float64]{make([]float64, 2048)}}
+		PCM: audio.Buffer[float64]{make([]float64, 2048)}}
 	pattern := &song.Patterns[0]
 	pattern[0][0] = mod.Cell{Sample: 1, Period: 428, Effect: 9, Param: 2}
 	pattern[1][0] = mod.Cell{Period: 428}

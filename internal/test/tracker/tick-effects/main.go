@@ -11,9 +11,10 @@ import (
 	"os/signal"
 	"time"
 
+	"github.com/BeatGlow/audio"
+
 	"github.com/BeatGlow/audio/internal/pcmformat"
 	"github.com/BeatGlow/audio/internal/test/internal/demoplay"
-	"github.com/BeatGlow/audio/pcm"
 	"github.com/BeatGlow/audio/synth"
 	"github.com/BeatGlow/audio/tracker"
 )
@@ -30,7 +31,7 @@ func main() {
 	flag.Parse()
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
-	if err := demoplay.Run(ctx, *out, func(format pcm.Format) (pcm.Source[float32], int, error) {
+	if err := demoplay.Run(ctx, *out, func(format audio.Format) (audio.Source[float32], int, error) {
 		var log io.Writer
 		if *trace {
 			log = os.Stdout
@@ -48,8 +49,8 @@ func main() {
 }
 
 func arrange(
-	ctx context.Context, format pcm.Format, path string, root float64, log io.Writer, passes int,
-) (pcm.Source[float32], int, error) {
+	ctx context.Context, format audio.Format, path string, root float64, log io.Writer, passes int,
+) (audio.Source[float32], int, error) {
 	bank, err := makeInstruments(ctx, path, root)
 	if err != nil {
 		return nil, 0, err

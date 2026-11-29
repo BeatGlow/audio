@@ -8,12 +8,15 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/BeatGlow/audio"
+	_ "github.com/BeatGlow/audio/codec/all"
+
 	"github.com/BeatGlow/audio/codec"
 	"github.com/BeatGlow/audio/tag"
 )
 
 func TestMP4MetadataKeepsTrackPriorityAndOpensCoverOnlyOnDemand(t *testing.T) {
-	audio, err := os.ReadFile("../testdata/aac-lc-51.m4a")
+	samples, err := os.ReadFile("../testdata/aac-lc-51.m4a")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -41,7 +44,7 @@ func TestMP4MetadataKeepsTrackPriorityAndOpensCoverOnlyOnDemand(t *testing.T) {
 		mp4TestAtom("keys", keys),
 	))
 	trackTags := mp4TestMeta(mp4TestAtom("\xa9nam", mp4TestValue(1, 0, []byte("Selected track title"))))
-	data := mp4TestWithMetadata(audio, trackTags, append(movieTags, keyed...))
+	data := mp4TestWithMetadata(samples, trackTags, append(movieTags, keyed...))
 	imageOffset := bytes.Index(data, image)
 	if imageOffset < 0 {
 		t.Fatal("artwork fixture missing")
@@ -70,7 +73,7 @@ func TestMP4MetadataKeepsTrackPriorityAndOpensCoverOnlyOnDemand(t *testing.T) {
 		t.Fatalf("missing freeform field: %+v", metadata.SourceTags())
 	}
 	artwork := metadata.Artwork()
-	if source.reads != 0 || len(artwork) != 1 || artwork[0].MIMEType != "image/png" || artwork[0].Role != codec.ArtworkFront {
+	if source.reads != 0 || len(artwork) != 1 || artwork[0].MIMEType != "image/png" || artwork[0].Role != audio.ArtworkFront {
 		t.Fatalf("artwork = %+v after %d image reads", artwork, source.reads)
 	}
 	reader, err := artwork[0].Open(t.Context())
@@ -82,7 +85,7 @@ func TestMP4MetadataKeepsTrackPriorityAndOpensCoverOnlyOnDemand(t *testing.T) {
 	if err != nil || !bytes.Equal(got, image) {
 		t.Fatalf("artwork bytes = %x, err %v", got, err)
 	}
-	decoder, err := codec.Open(t.Context(), bytes.NewReader(data))
+	decoder, err := audio.NewDecoderContext[float32](t.Context(), bytes.NewReader(data), nil)
 	if err != nil {
 		t.Fatal(err)
 	}

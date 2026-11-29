@@ -11,10 +11,28 @@ Go 1.27.3 or later. The module builds with `CGO_ENABLED=0`.
   one forward scan per referenced FILE group.
 - `dsp` provides stereo spectrum analysis, decimation, and RMS power. The `purego` build tag selects scalar DSP and codec kernels.
 
+## Decoding files and tracker modules
+
+Import the formats you use. Import `github.com/BeatGlow/audio/codec/all` for
+all built-in file codecs and `github.com/BeatGlow/audio/tracker/all` for all
+tracker modules. Individual packages such as `codec/wave` and `tracker/mod`
+register their own formats.
+
+```go
+decoder, err := audio.NewDecoderContext[float32](ctx, input, nil, audio.WithBlockConversion())
+```
+
+Use `audio.NewDecoder` when you do not need a context. The nil block lets the
+decoder manage its sample planes. Supply an `audio.Block[T]` to reuse your own
+storage. Each plane must have the same nonzero length, and the plane count must
+match the decoded layout. `audio.WithBlockConversion()` permits a different
+sample encoding. `audio.WithResampling()` permits a different sample rate
+requested with `audio.WithSampleRate(rate)`.
+
 ## Sources, sinks, and mixing
 
-`pcm.Source[T]` and `pcm.Sink[T]` exchange planar PCM and report counts in
-frames. The `pcm.Format` returned by `PCMFormat()` specifies the rate, ordered channel layout, and
+`audio.Source[T]` and `audio.Sink[T]` exchange planar PCM and report counts in
+frames. The `audio.Format` returned by `PCMFormat()` specifies the rate, ordered channel layout, and
 encoding. The Go type describes storage. For example, signed 24-bit PCM uses
 right-justified values in `int32`.
 
@@ -23,10 +41,10 @@ format, then mixes with reusable buffers in `Run(ctx)`. The sink can suggest a
 block size. Short I/O is handled in frames, and an exhausted source becomes
 silent while the other sources continue. A canceled run returns the context
 error even if its final read reports EOF. Live sources and sinks can implement
-`pcm.ContextSource` and `pcm.ContextSink` so cancellation interrupts pending
+`audio.ContextSource` and `audio.ContextSink` so cancellation interrupts pending
 I/O. For plain sources and sinks, the caller must unblock any pending I/O.
 
-- `pcm.NewRawSource`, `pcm.NewRawReadSeeker`, and `pcm.NewRawSink` handle
+- `audio.NewRawSource`, `audio.NewRawReadSeeker`, and `audio.NewRawSink` handle
   interleaved raw PCM.
 - `synth.NewTone` generates mono PCM and supports phase-aligned time seeks.
   `synth.Sine[T]` creates voices that can start, change pitch, and stop on
@@ -37,7 +55,7 @@ I/O. For plain sources and sinks, the caller must unblock any pending I/O.
   fixed duration. Give the score enough time for any release tails.
 - `tracker.NewReplayPlayer` plays a tick-based replay with scheduled synth
   voices, tempo changes, and order and row transitions. Its player implements
-  `pcm.Source[T]`, `pcm.TimeSeeker`, and `pcm.BlockSizeHint`. Forward seeks
+  `audio.Source[T]`, `audio.TimeSeeker`, and `audio.BlockSizeHint`. Forward seeks
   advance the current replay. Backward seeks rebuild replay state from the start.
 - `tracker/mod`, `tracker/xm`, `tracker/s3m`, and `tracker/it` load native
   tracker modules and build typed PCM replays. See the
@@ -46,7 +64,7 @@ I/O. For plain sources and sinks, the caller must unblock any pending I/O.
 - `tracker.NewSong` and `tracker.NewSongPlayer` edit patterns and play an
   independent snapshot. `synth.FM[T]` provides a two-operator instrument
   with scheduled controls and optional envelopes.
-- `codec.Open` pulls native decoder blocks. `pcm.SourceFromDecoder` bridges
+- `audio.NewDecoder` pulls typed decoder blocks. `audio.SourceFromDecoder` bridges
   them to a typed source at the decoded rate and channel layout.
 - `driver.OpenPlayback` opens a float32 sink on the default output using
   CoreAudio on macOS or ALSA on Linux AMD64 and ARM64.
@@ -63,8 +81,8 @@ device. Codec inputs and raw stream readers and writers remain caller-owned.
 ### Matching an opened sink
 
 Read the negotiated format from `sink.PCMFormat()`, then adapt each source
-before constructing the mixer. `pcm.ResampleSource` changes the sample rate,
-`pcm.MapChannels` applies a gain matrix, and `pcm.ConvertSource` changes the
+before constructing the mixer. `audio.ResampleSource` changes the sample rate,
+`audio.MapChannels` applies a gain matrix, and `audio.ConvertSource` changes the
 sample type and encoding. Keep the signal in floating-point PCM through
 resampling and channel mixing if you want to quantize to integer PCM once.
 
@@ -73,17 +91,17 @@ int16 sink. The two rows of the matrix each copy the mono input to one output
 plane in the sink's channel order.
 
 ```go
-func playMono(ctx context.Context, sink pcm.Sink[int16], source pcm.Source[float32]) error {
+func playMono(ctx context.Context, sink audio.Sink[int16], source audio.Source[float32]) error {
     target := sink.PCMFormat()
-    rated, err := pcm.ResampleSource(source, target.RateHz)
+    rated, err := audio.ResampleSource(source, target.RateHz)
     if err != nil {
         return err
     }
-    stereo, err := pcm.MapChannels(rated, target.Layout, [][]float64{{1}, {1}})
+    stereo, err := audio.MapChannels(rated, target.Layout, [][]float64{{1}, {1}})
     if err != nil {
         return err
     }
-    converted, err := pcm.ConvertSource[int16](stereo, target.Encoding)
+    converted, err := audio.ConvertSource[int16](stereo, target.Encoding)
     if err != nil {
         return err
     }
