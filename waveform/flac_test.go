@@ -1,8 +1,7 @@
-package audio_test
+package waveform_test
 
 import (
 	"bytes"
-	"context"
 	"encoding/binary"
 	"errors"
 	"io"
@@ -108,7 +107,7 @@ func TestFLACWaveFormMatchesOriginalPCM(t *testing.T) {
 		t.Run(format.name, func(t *testing.T) {
 			data, samples := encodeFLACWaveform(t, format, 8192+97, prediction)
 			assertFLACPCM(t, format, data, samples)
-			wav := wavFromFLACSamples(format, samples)
+			wav := testPCMWAVE(format.rate, int(format.bits), int(format.layout.Count()), samples)
 			want, err := waveform.WaveForm(t.Context(), bytes.NewReader(wav), int64(len(wav)), waveform.Options{})
 			if err != nil {
 				t.Fatal(err)
@@ -202,62 +201,6 @@ func decodeTestPCM(decoder audio.Decoder[int32], consume func([][]int32)) (err e
 		consume(block)
 	}
 }
-
-func TestFLACDecodeStopsBetweenBlocksWhenCanceled(t *testing.T) {
-	const frames = 8192
-	format := flacWaveformFormats[1]
-	data, _ := encodeFLACWaveform(t, format, frames, frame.PredConstant)
-	ctx, cancel := context.WithCancel(t.Context())
-	defer cancel()
-	decoder, err := core.Open(ctx, bytes.NewReader(data))
-	if err != nil {
-		t.Fatal(err)
-	}
-	var delivered int
-	err = decoder.Decode(func(block [][]int32) {
-		delivered += len(block[0])
-		cancel()
-	})
-	if !errors.Is(err, context.Canceled) || delivered != frames/2 {
-		t.Fatalf("decode after cancellation delivered %d frames and returned %v", delivered, err)
-	}
-}
-
-func TestCodecOpenReportsUnknownAndTruncatedSignatures(t *testing.T) {
-	for _, tc := range []struct {
-		name, header string
-		want         error
-	}{
-		{
-			"unknown",
-			"RIFF",
-			audio.ErrUnsupportedFormat,
-		},
-		{
-			"truncated",
-			"fLa",
-			io.ErrUnexpectedEOF,
-		},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			decoder, err := audio.NewDecoder[int32](t.Context(), bytes.NewBufferString(tc.header))
-			if decoder != nil || !errors.Is(err, tc.want) {
-				t.Fatalf("codec.Open = %v, %v, want nil, %v", decoder, err, tc.want)
-			}
-		})
-	}
-}
-
-func TestCodecOpenStopsWhenAStreamMakesNoProgress(t *testing.T) {
-	decoder, err := audio.NewDecoder[int32](t.Context(), emptyFLACReads{})
-	if decoder != nil || !errors.Is(err, io.ErrNoProgress) {
-		t.Fatalf("codec.Open = %v, %v, want nil, %v", decoder, err, io.ErrNoProgress)
-	}
-}
-
-type emptyFLACReads struct{}
-
-func (emptyFLACReads) Read([]byte) (int, error) { return 0, nil }
 
 func TestFLACWaveFormRejectsDamagedAudio(t *testing.T) {
 	format := flacWaveformFormat{
@@ -387,9 +330,8 @@ func encodeFLACWaveform(t testing.TB, format flacWaveformFormat, frames int, pre
 	return buffer.Bytes(), original
 }
 
-func wavFromFLACSamples(format flacWaveformFormat, samples []int32) []byte {
-	channels := uint16(format.layout.Count())
-	width := uint16((format.bits + 7) / 8)
+func testPCMWAVE(rate uint32, bits, channels int, samples []int32) []byte {
+	width := uint16((bits + 7) / 8)
 	pcmBytes := len(samples) * int(width)
 	wav := make([]byte, 44+pcmBytes)
 	le := binary.LittleEndian
@@ -398,16 +340,16 @@ func wavFromFLACSamples(format flacWaveformFormat, samples []int32) []byte {
 	copy(wav[8:], "WAVEfmt ")
 	le.PutUint32(wav[16:], 16)
 	le.PutUint16(wav[20:], 1)
-	le.PutUint16(wav[22:], channels)
-	le.PutUint32(wav[24:], format.rate)
-	le.PutUint32(wav[28:], format.rate*uint32(channels*width))
-	le.PutUint16(wav[32:], channels*width)
+	le.PutUint16(wav[22:], uint16(channels))
+	le.PutUint32(wav[24:], rate)
+	le.PutUint32(wav[28:], rate*uint32(uint16(channels)*width))
+	le.PutUint16(wav[32:], uint16(channels)*width)
 	le.PutUint16(wav[34:], width*8)
 	copy(wav[36:], "data")
 	le.PutUint32(wav[40:], uint32(pcmBytes))
 	pos := 44
 	for _, sample := range samples {
-		sample <<= width*8 - uint16(format.bits)
+		sample <<= width*8 - uint16(bits)
 		for j := range width {
 			wav[pos] = byte(sample >> (8 * j))
 			pos++

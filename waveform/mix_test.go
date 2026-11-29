@@ -1,4 +1,4 @@
-package audio_test
+package waveform_test
 
 import (
 	"bytes"

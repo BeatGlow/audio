@@ -1,4 +1,4 @@
-package audio_test
+package waveform_test
 
 import (
 	"bytes"
@@ -14,7 +14,7 @@ import (
 )
 
 func TestMatroskaTrueHDDecodesLosslessPCMAndProducesStereoWaveform(t *testing.T) {
-	const fixture = "testdata/matroska-truehd-51.mka"
+	const fixture = "../testdata/matroska-truehd-51.mka"
 	data, err := os.ReadFile(fixture)
 	if err != nil {
 		t.Fatal(err)
@@ -25,7 +25,7 @@ func TestMatroskaTrueHDDecodesLosslessPCMAndProducesStereoWaveform(t *testing.T)
 	}
 	defer func() { _ = d.Close() }()
 
-	want := streamFormat(48000, audio.Layout{
+	want := decodedFormat(48000, audio.Layout{
 		audio.FrontLeft,
 		audio.FrontRight,
 		audio.FrontCenter,

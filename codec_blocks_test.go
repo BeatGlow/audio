@@ -7,6 +7,7 @@ import (
 	"io"
 	"math"
 	"os"
+	"path/filepath"
 	"slices"
 	"testing"
 	"time"
@@ -20,13 +21,8 @@ func TestOpenReportsThePCMAvailableToPlayback(t *testing.T) {
 	stereo := audio.StereoLayout
 	mono := audio.MonoLayout
 	surround := audio.Surround51Layout
-	aacMP4, err := os.ReadFile("testdata/aac-48000-fragmented.m4a")
-	if err != nil {
-		t.Fatal(err)
-	}
+	aacMP4 := readDecoderFixture(t, "aac-48000-fragmented.m4a")
 	const precise = 1.0000000000000002
-	f64 := binary.LittleEndian.AppendUint64(nil, math.Float64bits(precise))
-	f64 = binary.LittleEndian.AppendUint64(f64, math.Float64bits(-2))
 	for _, tc := range []struct {
 		name   string
 		data   []byte
@@ -36,7 +32,7 @@ func TestOpenReportsThePCMAvailableToPlayback(t *testing.T) {
 	}{
 		{
 			"FLAC mono",
-			waveformFLAC(t),
+			readDecoderFixture(t, "mono-levels-16000.flac"),
 			streamFormat(16000, mono, audio.SignedPCM, 16),
 			16384,
 			func(t *testing.T, block any) {
@@ -47,7 +43,7 @@ func TestOpenReportsThePCMAvailableToPlayback(t *testing.T) {
 		},
 		{
 			"WAVE float64",
-			extensibleStereoWAVE(f64, 3, 3),
+			readDecoderFixture(t, "wave-float64-stereo.wav"),
 			streamFormat(48000, stereo, audio.FloatPCM, 64),
 			1,
 			func(t *testing.T, block any) {
@@ -69,14 +65,14 @@ func TestOpenReportsThePCMAvailableToPlayback(t *testing.T) {
 		},
 		{
 			"ALAC stereo",
-			waveformALAC(t),
+			readDecoderFixture(t, "alac-left-44100.m4a"),
 			streamFormat(44100, stereo, audio.SignedPCM, 16),
 			0,
 			nil,
 		},
 		{
 			"MP3 stereo",
-			waveformMP3Fixture(t, "mp3-left-44100.mp3"),
+			readDecoderFixture(t, "mp3-left-44100.mp3"),
 			streamFormat(44100, stereo, audio.FloatPCM, 32),
 			0,
 			nil,
@@ -90,14 +86,14 @@ func TestOpenReportsThePCMAvailableToPlayback(t *testing.T) {
 		},
 		{
 			"AAC ADTS mono",
-			waveformADTS(t, aacMP4),
+			readDecoderFixture(t, "aac-48000.adts"),
 			streamFormat(48000, mono, audio.SignedPCM, 16),
 			0,
 			nil,
 		},
 		{
 			"Matroska surround PCM",
-			waveformMatroskaPCM(t),
+			readDecoderFixture(t, "matroska-pcm-back-right.mka"),
 			streamFormat(48000, surround, audio.SignedPCM, 16),
 			0,
 			func(t *testing.T, block any) {
@@ -161,7 +157,7 @@ func checkNativeBlocks[T audio.Sample](t *testing.T, data []byte, expected audio
 }
 
 func TestDecoderSourcePreservesPendingFramesAndSeeksAtNativeRate(t *testing.T) {
-	data := alacTestWAV([][]int32{{0, 128, 255, 32, 64}}, 8)
+	data := pcmTestWAVE([][]int32{{0, 128, 255, 32, 64}}, 8)
 	reader := bytes.NewReader(data)
 	decoder, err := audio.NewDecoder[float64](t.Context(), reader)
 	if err != nil {
@@ -240,7 +236,7 @@ func BenchmarkReadyDecoderSource(b *testing.B) {
 	for i := range frames {
 		samples[0][i], samples[1][i] = int32(i&32767), -int32(i&32767)
 	}
-	data := alacTestWAV(samples, 16)
+	data := pcmTestWAVE(samples, 16)
 	b.Run("native signed 16-bit", func(b *testing.B) {
 		benchmarkReadyDecoderRead[int16](b, data)
 	})
@@ -278,4 +274,45 @@ func benchmarkReadyDecoderRead[T audio.Sample](b *testing.B, data []byte) {
 			b.Fatalf("decoded %d frames with error %v", n, err)
 		}
 	}
+}
+
+func readDecoderFixture(t *testing.T, name string) []byte {
+	t.Helper()
+	data, err := os.ReadFile(filepath.Join("testdata", name))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return data
+}
+
+func pcmTestWAVE(pcm [][]int32, depth int) []byte {
+	width := (depth + 7) / 8
+	channels := len(pcm)
+	stride := width * channels
+	size := stride * len(pcm[0])
+	wav := make([]byte, size+44)
+	le := binary.LittleEndian
+	copy(wav, "RIFF")
+	le.PutUint32(wav[4:], uint32(len(wav)-8))
+	copy(wav[8:], "WAVEfmt ")
+	le.PutUint32(wav[16:], 16)
+	le.PutUint16(wav[20:], 1)
+	le.PutUint16(wav[22:], uint16(channels))
+	le.PutUint32(wav[24:], 48000)
+	le.PutUint32(wav[28:], uint32(48000*stride))
+	le.PutUint16(wav[32:], uint16(stride))
+	le.PutUint16(wav[34:], uint16(width*8))
+	copy(wav[36:], "data")
+	le.PutUint32(wav[40:], uint32(size))
+	pos := 44
+	for i := range pcm[0] {
+		for ch := range pcm {
+			sample := uint32(pcm[ch][i]) << (width*8 - depth)
+			for j := range width {
+				wav[pos] = byte(sample >> (j * 8))
+				pos++
+			}
+		}
+	}
+	return wav
 }

@@ -1,4 +1,4 @@
-package audio_test
+package waveform_test
 
 import (
 	"bytes"
@@ -9,14 +9,37 @@ import (
 	"math"
 	"testing"
 
-	"github.com/mewkiz/flac"
-	"github.com/mewkiz/flac/frame"
-	"github.com/mewkiz/flac/meta"
-
 	"github.com/BeatGlow/audio"
 	_ "github.com/BeatGlow/audio/codec/all"
 	"github.com/BeatGlow/audio/waveform"
 )
+
+func TestWaveformFileAPIsRejectNilContextBeforeOpeningInput(t *testing.T) {
+	var ctx context.Context
+	for _, tc := range []struct {
+		name string
+		call func() error
+	}{
+		{"waveform", func() error {
+			_, err := waveform.WaveForm(ctx, nil, 0, waveform.Options{})
+			return err
+		}},
+		{"CUE track", func() error {
+			_, err := waveform.WaveFormCUE(ctx, nil, "disc.cue", 1, waveform.Options{})
+			return err
+		}},
+		{"CUE sheet", func() error {
+			_, err := waveform.WaveFormsCUE(ctx, nil, "disc.cue", waveform.Options{})
+			return err
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if err := tc.call(); !errors.Is(err, audio.ErrNilContext) {
+				t.Fatalf("nil context returned %v", err)
+			}
+		})
+	}
+}
 
 func TestWaveFormPreservesLoudAndQuietSectionsAcrossTheTrack(t *testing.T) {
 	for _, tc := range []struct {
@@ -29,7 +52,7 @@ func TestWaveFormPreservesLoudAndQuietSectionsAcrossTheTrack(t *testing.T) {
 		},
 		{
 			"FLAC",
-			waveformFLAC(t),
+			readMediaFixture(t, "mono-levels-16000.flac"),
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -168,24 +191,6 @@ func TestWaveFormKeepsWAVEChannelMasksAndUnclippedFloatMix(t *testing.T) {
 	}
 }
 
-func TestCodecOpenRecognizesWAVEFromAReader(t *testing.T) {
-	data := waveformWAV()
-	d, err := audio.NewDecoder[int32](
-		t.Context(),
-		struct{ io.Reader }{bytes.NewReader(data)},
-	)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if channels, depth := len(d.PCMFormat().Layout), d.PCMFormat().Encoding.Bits; channels != 1 || depth != 16 {
-		t.Fatalf("decoded format = %d channels at %d bits, want mono at 16 bits", channels, depth)
-	}
-	var frames int
-	if err := decodeTestPCM(d, func(block [][]int32) { frames += len(block[0]) }); err != nil || frames != (len(data)-44)/2 {
-		t.Fatalf("decoded %d frames with error %v, want %d frames", frames, err, (len(data)-44)/2)
-	}
-}
-
 func extensibleStereoWAVE(frame []byte, tag uint16, mask uint32) []byte {
 	const rate, channels = 48_000, 2
 	le := binary.LittleEndian
@@ -234,42 +239,6 @@ func waveformWAV() []byte {
 		binary.LittleEndian.PutUint16(data[44+2*i:], amplitude)
 	}
 	return data
-}
-
-func waveformFLAC(t *testing.T) []byte {
-	t.Helper()
-	const block = 4096
-	var buffer bytes.Buffer
-	encoder, err := flac.NewEncoder(&buffer, &meta.StreamInfo{
-		BlockSizeMin:  block,
-		BlockSizeMax:  block,
-		SampleRate:    16000,
-		NChannels:     1,
-		BitsPerSample: 16,
-		NSamples:      4 * block,
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, amplitude := range []int32{8192, 8192, -24576, -24576} {
-		samples := make([]int32, block)
-		for i := range samples {
-			samples[i] = amplitude
-		}
-		if err := encoder.WriteFrame(&frame.Frame{
-			Channels:      frame.ChannelsMono,
-			BlockSize:     block,
-			SampleRate:    16000,
-			BitsPerSample: 16,
-			Subframes:     []*frame.Subframe{{Samples: samples, NSamples: len(samples)}},
-		}); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if err := encoder.Close(); err != nil {
-		t.Fatal(err)
-	}
-	return buffer.Bytes()
 }
 
 func TestWaveFormOptionsChangePointCountAndResampleBeforeMeasuring(t *testing.T) {

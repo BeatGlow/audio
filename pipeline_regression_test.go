@@ -14,7 +14,6 @@ import (
 	"github.com/BeatGlow/audio/driver"
 	"github.com/BeatGlow/audio/driver/alsa"
 	"github.com/BeatGlow/audio/synth"
-	"github.com/BeatGlow/audio/waveform"
 )
 
 func TestRawMixerWritesTheFinalCompleteFrames(t *testing.T) {
@@ -79,7 +78,7 @@ func (r observedInput) Read(p []byte) (int, error) {
 
 func TestDecodeAndMixRejectNilContextWithoutConsumingInput(t *testing.T) {
 	var ctx context.Context
-	data := alacTestWAV([][]int32{{24, 42}}, 16)
+	data := pcmTestWAVE([][]int32{{24, 42}}, 16)
 	input := bytes.NewReader(data)
 	if decoder, err := audio.NewDecoder[int16](ctx, input); decoder != nil || !errors.Is(err, audio.ErrNilContext) || input.Len() != len(data) {
 		t.Fatalf("nil context open returned %v, %v, with %d bytes remaining", decoder, err, input.Len())
@@ -157,18 +156,6 @@ func TestFileAPIsRejectNilContextBeforeOpeningInput(t *testing.T) {
 	}{
 		{"metadata", func() error {
 			_, err := codec.ReadMetadata(ctx, nil, 0)
-			return err
-		}},
-		{"waveform", func() error {
-			_, err := waveform.WaveForm(ctx, nil, 0, waveform.Options{})
-			return err
-		}},
-		{"CUE track", func() error {
-			_, err := waveform.WaveFormCUE(ctx, nil, "disc.cue", 1, waveform.Options{})
-			return err
-		}},
-		{"CUE sheet", func() error {
-			_, err := waveform.WaveFormsCUE(ctx, nil, "disc.cue", waveform.Options{})
 			return err
 		}},
 		{"PCM instrument", func() error {

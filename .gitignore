@@ -38,6 +38,12 @@
 !/internal/heaac/UPSTREAM.md
 !/testdata/aac-48000-fragmented.m4a
 !/testdata/aac-48000-progressive.m4a
+!/testdata/aac-48000.adts
+!/testdata/alac-left-44100.m4a
+!/testdata/alac-multi-packet.m4a
+!/testdata/matroska-pcm-back-right.mka
+!/testdata/mono-levels-16000.flac
+!/testdata/wave-float64-stereo.wav
 !/testdata/aac-lc-51.m4a
 !/testdata/aac-lc-stereo-44100.m4a
 !/testdata/aac-lc-51.md

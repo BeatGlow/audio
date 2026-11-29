@@ -1,4 +1,4 @@
-package audio_test
+package waveform_test
 
 import (
 	"bytes"
@@ -42,7 +42,7 @@ func TestMatroskaDolbyKeepsSpeakerOrderAndFeedsTheWaveform(t *testing.T) {
 		},
 	} {
 		t.Run(tc.fixture, func(t *testing.T) {
-			data, err := os.ReadFile("testdata/" + tc.fixture)
+			data, err := os.ReadFile("../testdata/" + tc.fixture)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -51,7 +51,7 @@ func TestMatroskaDolbyKeepsSpeakerOrderAndFeedsTheWaveform(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer func() { _ = d.Close() }()
-			want := streamFormat(48000, tc.layout, audio.FloatPCM, 32)
+			want := decodedFormat(48000, tc.layout, audio.FloatPCM, 32)
 			if got := d.PCMFormat(); !got.Equal(want) {
 				t.Fatalf("format = %+v, want %+v", got, want)
 			}
@@ -88,7 +88,7 @@ func TestMatroskaDolbyKeepsSpeakerOrderAndFeedsTheWaveform(t *testing.T) {
 }
 
 func TestMatroskaEAC3DependentSubstreamProducesCompleteWaveform(t *testing.T) {
-	data, err := os.ReadFile("testdata/matroska-eac3-71.mka")
+	data, err := os.ReadFile("../testdata/matroska-eac3-71.mka")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -116,7 +116,7 @@ func dolbyPeaks(wave [][2]float32) [2]float32 {
 func BenchmarkMatroskaDolbyWaveform(b *testing.B) {
 	for _, fixture := range []string{"matroska-ac3.mka", "matroska-eac3.mka"} {
 		b.Run(fixture, func(b *testing.B) {
-			data, err := os.ReadFile("testdata/" + fixture)
+			data, err := os.ReadFile("../testdata/" + fixture)
 			if err != nil {
 				b.Fatal(err)
 			}

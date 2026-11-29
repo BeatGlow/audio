@@ -1,4 +1,4 @@
-package audio_test
+package waveform_test
 
 import (
 	"bytes"
@@ -14,7 +14,7 @@ import (
 )
 
 func TestMatroskaCorelessDTSHDProducesNativePCMAndWaveform(t *testing.T) {
-	data, err := os.ReadFile("testdata/matroska-dts-xll-51.mka")
+	data, err := os.ReadFile("../testdata/matroska-dts-xll-51.mka")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -23,7 +23,7 @@ func TestMatroskaCorelessDTSHDProducesNativePCMAndWaveform(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = d.Close() }()
-	want := streamFormat(48000, audio.Layout{
+	want := decodedFormat(48000, audio.Layout{
 		audio.FrontLeft,
 		audio.FrontRight,
 		audio.FrontCenter,
@@ -88,7 +88,7 @@ func TestMatroskaDTSCoreSurroundProducesCompleteWaveform(t *testing.T) {
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			data, err := os.ReadFile("testdata/" + tc.file)
+			data, err := os.ReadFile("../testdata/" + tc.file)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -107,7 +107,7 @@ func TestMatroskaDTSCoreSurroundProducesCompleteWaveform(t *testing.T) {
 }
 
 func TestMatroskaDTSHDCombinesCoreAndResidualForWaveform(t *testing.T) {
-	data, err := os.ReadFile("testdata/matroska-dts-xll-residual-71.mka")
+	data, err := os.ReadFile("../testdata/matroska-dts-xll-residual-71.mka")
 	if err != nil {
 		t.Fatal(err)
 	}

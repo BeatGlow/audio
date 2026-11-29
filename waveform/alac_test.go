@@ -1,8 +1,7 @@
-package audio_test
+package waveform_test
 
 import (
 	"bytes"
-	"context"
 	"encoding/binary"
 	"errors"
 	"fmt"
@@ -92,38 +91,6 @@ func TestALACDecoderAndWaveformPreserveTheRecordedChannels(t *testing.T) {
 	}
 }
 
-func TestALACPlaybackUsesTheSharedMP4MetadataReader(t *testing.T) {
-	const depth = 16
-	pcm := alacTestSamples(2, 4096, depth)
-	cookie, packets := alacTestPackets(t, pcm, depth, false)
-	data := alacTestMP4(cookie, packets, false)
-	movie := bytes.LastIndex(data, []byte("moov")) - 4
-	if movie < 0 {
-		t.Fatal("ALAC fixture is missing its movie box")
-	}
-	box := func(kind string, payload []byte) []byte {
-		head := binary.BigEndian.AppendUint32(nil, uint32(len(payload)+8))
-		return append(append(head, kind...), payload...)
-	}
-	value := append(binary.BigEndian.AppendUint32(make([]byte, 0, 8), 1), 0, 0, 0, 0)
-	value = append(value, "Lossless title"...)
-	meta := box("meta", append(make([]byte, 4), box("ilst", box("\xa9nam", box("data", value)))...))
-	data = append(data, box("udta", meta)...)
-	binary.BigEndian.PutUint32(data[movie:], uint32(len(data)-movie))
-	decoder, err := audio.NewDecoder[int32](t.Context(), bytes.NewReader(data))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = decoder.Close() }()
-	if got := decoder.Metadata().Title(); got != "Lossless title" {
-		t.Fatalf("ALAC title = %q", got)
-	}
-	block, err := decoder.NextBlock()
-	if err != nil || len(block) != 2 || !slices.Equal(block[0], pcm[0]) {
-		t.Fatalf("ALAC packet was changed by metadata reading: %v", err)
-	}
-}
-
 func TestWaveFormDecodesALACBeyondTheSourceFormatBoxBudget(t *testing.T) {
 	const depth = 16
 	pcm := alacTestSamples(2, 4096, depth)
@@ -135,7 +102,7 @@ func TestWaveFormDecodesALACBeyondTheSourceFormatBoxBudget(t *testing.T) {
 	}
 	// Keep all packet offsets intact while moving the track metadata past the
 	// inexpensive source format probe's box budget.
-	padding := bytes.Repeat(waveformMP4TestBox("free"), 256)
+	padding := bytes.Repeat(mp4TestBox("free"), 256)
 	padded := bytes.Join([][]byte{data[:movieStart], padding, data[movieStart:]}, nil)
 	reader := bytes.NewReader(padded)
 	if got := codec.ReadSourceFormat(reader); got != (codec.SourceFormat{}) {
@@ -196,71 +163,6 @@ func TestALACWaveformKeepsCenterSpeakersInBothSides(t *testing.T) {
 			}
 		})
 	}
-}
-
-func TestALACStopsDeliveringPCMWhenCanceledOrTruncated(t *testing.T) {
-	pcm := alacTestSamples(2, 8203, 16)
-	cookie, packets := alacTestPackets(t, pcm, 16, false)
-	t.Run("cancellation after first frame", func(t *testing.T) {
-		ctx, cancel := context.WithCancel(t.Context())
-		defer cancel()
-		decoder, err := alac.Open(ctx, bytes.NewReader(alacTestMP4(cookie, packets, false)))
-		if err != nil {
-			t.Fatal(err)
-		}
-		var received int
-		err = decoder.Decode(func(block [][]int32) {
-			received += len(block[0])
-			cancel()
-		})
-		if !errors.Is(err, context.Canceled) || received != 4096 {
-			t.Fatalf("decoded %d frames after cancellation, error %v", received, err)
-		}
-	})
-	t.Run("truncated packet cannot make a partial waveform", func(t *testing.T) {
-		damaged := slices.Clone(packets)
-		damaged[1] = damaged[1][:len(damaged[1])/2]
-		data := alacTestMP4(cookie, damaged, false)
-		points, err := waveform.WaveForm(t.Context(), bytes.NewReader(data), int64(len(data)), waveform.Options{})
-		if points != nil || !errors.Is(err, alac.ErrDecode) {
-			t.Fatalf("got %d waveform points and error %v for truncated packet", len(points), err)
-		}
-	})
-	t.Run("open requires seeking", func(t *testing.T) {
-		data := alacTestMP4(cookie, packets, false)
-		if _, err := audio.NewDecoder[int32](t.Context(), bytes.NewBuffer(data)); !errors.Is(err, audio.ErrSeekRequired) {
-			t.Fatalf("open returned %v, want the seek requirement", err)
-		}
-	})
-	t.Run("metadata box size must stay within the movie", func(t *testing.T) {
-		for _, tc := range []struct {
-			name  string
-			limit bool
-		}{
-			{
-				"oversized extended box",
-				false,
-			},
-			{
-				"header crossing its parent",
-				true,
-			},
-		} {
-			t.Run(tc.name, func(t *testing.T) {
-				data := alacTestMP4(cookie, packets, false)
-				table := bytes.LastIndex(data, []byte("stbl")) - 4
-				entry := table + 8 // stsd is the first child box.
-				binary.BigEndian.PutUint32(data[entry:], 1)
-				binary.BigEndian.PutUint64(data[entry+8:], 1<<63-1)
-				if tc.limit {
-					binary.BigEndian.PutUint32(data[table:], 20)
-				}
-				if _, err := alac.Open(t.Context(), bytes.NewReader(data)); !errors.Is(err, alac.ErrNoTrack) {
-					t.Fatalf("open returned %v for invalid MP4 bounds", err)
-				}
-			})
-		}
-	})
 }
 
 func BenchmarkALACWaveForm(b *testing.B) {
@@ -345,7 +247,7 @@ func alacTestPackets(t testing.TB, pcm [][]int32, depth int, compressed bool) ([
 		}
 		return cookie, packets
 	}
-	data, err := os.ReadFile(fmt.Sprintf("testdata/alac-compressed-%d-%d.bin", depth, len(pcm[0])))
+	data, err := os.ReadFile(fmt.Sprintf("../testdata/alac-compressed-%d-%d.bin", depth, len(pcm[0])))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -466,34 +368,24 @@ func alacTestMP4(cookie []byte, packets [][]byte, individualRuns bool) []byte {
 	return bytes.Join([][]byte{ftyp, box("mdat", packets...), moov}, nil)
 }
 
+func TestWaveFormRejectsTruncatedALACPacket(t *testing.T) {
+	pcm := alacTestSamples(2, 8203, 16)
+	cookie, packets := alacTestPackets(t, pcm, 16, false)
+	damaged := slices.Clone(packets)
+	damaged[1] = damaged[1][:len(damaged[1])/2]
+	data := alacTestMP4(cookie, damaged, false)
+	points, err := waveform.WaveForm(t.Context(), bytes.NewReader(data), int64(len(data)), waveform.Options{})
+	if points != nil || !errors.Is(err, alac.ErrDecode) {
+		t.Fatalf("got %d waveform points and error %v for truncated packet", len(points), err)
+	}
+}
+
 func alacTestWAV(pcm [][]int32, depth int) []byte {
-	width := (depth + 7) / 8
-	channels := len(pcm)
-	stride := width * channels
-	size := stride * len(pcm[0])
-	wav := make([]byte, size+44)
-	le := binary.LittleEndian
-	copy(wav, "RIFF")
-	le.PutUint32(wav[4:], uint32(len(wav)-8))
-	copy(wav[8:], "WAVEfmt ")
-	le.PutUint32(wav[16:], 16)
-	le.PutUint16(wav[20:], 1)
-	le.PutUint16(wav[22:], uint16(channels))
-	le.PutUint32(wav[24:], 48000)
-	le.PutUint32(wav[28:], uint32(48000*stride))
-	le.PutUint16(wav[32:], uint16(stride))
-	le.PutUint16(wav[34:], uint16(width*8))
-	copy(wav[36:], "data")
-	le.PutUint32(wav[40:], uint32(size))
-	pos := 44
+	samples := make([]int32, 0, len(pcm)*len(pcm[0]))
 	for i := range pcm[0] {
-		for ch := range pcm {
-			sample := uint32(pcm[ch][i]) << (width*8 - depth)
-			for j := range width {
-				wav[pos] = byte(sample >> (j * 8))
-				pos++
-			}
+		for _, channel := range pcm {
+			samples = append(samples, channel[i])
 		}
 	}
-	return wav
+	return testPCMWAVE(48_000, depth, len(pcm), samples)
 }

@@ -13,7 +13,7 @@ import (
 
 func TestDecoderSharesOneCursorAcrossReadMethods(t *testing.T) {
 	left, right := []int32{17, 19, 23, 29, 31}, []int32{-17, -19, -23, -29, -31}
-	input := alacTestWAV([][]int32{left, right}, 16)
+	input := pcmTestWAVE([][]int32{left, right}, 16)
 	d, err := audio.NewDecoder[int32](t.Context(), bytes.NewReader(input))
 	if err != nil {
 		t.Fatal(err)
@@ -46,7 +46,7 @@ func TestDecoderSharesOneCursorAcrossReadMethods(t *testing.T) {
 }
 
 func TestDecoderConvertsToTheRequestedSampleTypeAndRate(t *testing.T) {
-	input := alacTestWAV([][]int32{{-32768, 0, 16384}}, 16)
+	input := pcmTestWAVE([][]int32{{-32768, 0, 16384}}, 16)
 	d, err := audio.NewDecoder[float32](t.Context(), bytes.NewReader(input), audio.WithSampleRate(24000))
 	if err != nil {
 		t.Fatal(err)
