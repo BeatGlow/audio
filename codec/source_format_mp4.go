@@ -39,7 +39,7 @@ func inspectMP4Audio(file io.ReaderAt, size int64) (SourceFormat, int64) {
 				return true
 			}
 			return walkMediaAtoms(file, atom.body+8, atom.end, &budget, func(entry mediaAtom) bool {
-				if entry.name != "mp4a" && entry.name != "alac" {
+				if entry.name != "mp4a" && entry.name != "alac" && entry.name != "Opus" {
 					return false
 				}
 				format = inspectMP4AudioEntry(file, entry, &budget)
@@ -81,16 +81,26 @@ func inspectMP4AudioEntry(file io.ReaderAt, entry mediaAtom, budget *int) Source
 	if version != 0 {
 		return SourceFormat{}
 	}
+	configBox := "esds"
+	if entry.name == "Opus" {
+		configBox = "dOps"
+	}
 	var format SourceFormat
 	walkMediaAtoms(file, entry.body+int64(len(header)), entry.end, budget, func(atom mediaAtom) bool {
-		if atom.name != "esds" || atom.end-atom.start > 4096 {
+		if atom.name != configBox || atom.end-atom.start > 4096 {
 			return false
 		}
 		data := make([]byte, atom.end-atom.body)
 		if _, err := file.ReadAt(data, atom.body); err != nil {
 			return false
 		}
-		format = sourceFormat(CodecAAC, decodeAACDescriptor(data))
+		if entry.name == "Opus" {
+			if _, err := box.ParseDOps(data); err == nil {
+				format = sourceFormat(CodecOpus, 48000)
+			}
+		} else {
+			format = sourceFormat(CodecAAC, decodeAACDescriptor(data))
+		}
 		return format.Codec != ""
 	})
 	return format

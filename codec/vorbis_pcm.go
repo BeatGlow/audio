@@ -9,8 +9,6 @@ import (
 	"github.com/BeatGlow/audio"
 )
 
-const oggVorbisFormat = "Ogg/Vorbis"
-
 type vorbisPCM struct {
 	decoder *vorbis.Decoder
 	format  audio.Format

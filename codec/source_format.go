@@ -25,6 +25,7 @@ const (
 	CodecMP3    = "MP3"    // MPEG Audio Layer III.
 	CodecAAC    = "AAC"    // Advanced Audio Coding.
 	CodecALAC   = "ALAC"   // Apple Lossless Audio Codec.
+	CodecOpus   = "Opus"   // Opus audio.
 	CodecVorbis = "Vorbis" // Vorbis audio.
 )
 
@@ -40,7 +41,7 @@ const (
 	audioFileADTS
 	audioFileMP4
 	audioFileMatroska
-	audioFileOggVorbis
+	audioFileOgg
 )
 
 type audioFileHeader struct {
@@ -71,8 +72,8 @@ func (h audioFileHeader) formatName() string {
 		return "MP4"
 	case audioFileMatroska:
 		return "Matroska"
-	case audioFileOggVorbis:
-		return oggVorbisFormat
+	case audioFileOgg:
+		return "Ogg"
 	default:
 		return ""
 	}
@@ -159,9 +160,9 @@ func inspectAudioHeader(file io.ReaderAt, size int64) SourceFormat {
 	switch header.kind {
 	case audioFileMatroska:
 		return inspectMatroskaAudio(file, size)
-	case audioFileOggVorbis:
+	case audioFileOgg:
 		packets := oggPackets{source: io.NewSectionReader(file, 0, min(size, maxSourceFormatPrefix))}
-		format, _ := packets.selectVorbis()
+		format, _ := packets.selectAudio(nil)
 		return format
 	}
 	return header.format
@@ -186,7 +187,7 @@ func detectAudioFile(file io.ReaderAt, size int64) (audioFileHeader, error) {
 		}
 		return result, nil
 	case string(header[:4]) == oggSignature:
-		return audioFileHeader{kind: audioFileOggVorbis}, nil
+		return audioFileHeader{kind: audioFileOgg}, nil
 	case wave.Sniff(header[:]):
 		return audioFileHeader{
 			kind:   audioFileWAV,

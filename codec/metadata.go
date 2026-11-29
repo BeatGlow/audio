@@ -61,8 +61,8 @@ func readMetadata(ctx context.Context, src io.ReaderAt, size int64, selectedTrac
 				result, err = aiff.ReadTags(source, size)
 			case audioFileMP4:
 				result, err = box.ReadTags(source, size, header.trackOffset)
-			case audioFileOggVorbis:
-				result, err = readOggVorbisTags(io.NewSectionReader(source, 0, size))
+			case audioFileOgg:
+				result, format, err = readOggAudioTags(io.NewSectionReader(source, 0, size))
 			case audioFileMatroska:
 				result, err = readMatroskaTags(ctx, source, size, selectedTrack)
 			case audioFileUnknown:

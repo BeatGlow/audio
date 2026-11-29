@@ -48,13 +48,13 @@ type oggPage struct {
 	granule int64
 }
 
-func (p *oggPage) read(r io.Reader) error {
+func (p *oggPage) readHeader(r io.Reader) (uint32, error) {
 	header := p.data[:oggHeaderSize]
 	if _, err := io.ReadFull(r, header); err != nil {
-		return err
+		return 0, err
 	}
 	if string(header[:4]) != oggSignature || header[4] != 0 || header[5]&^byte(7) != 0 {
-		return errors.New("invalid Ogg page header")
+		return 0, errors.New("invalid Ogg page header")
 	}
 	p.flags = header[5]
 	p.granule = int64(binary.LittleEndian.Uint64(header[6:14]))
@@ -65,7 +65,7 @@ func (p *oggPage) read(r io.Reader) error {
 	bodyStart := oggHeaderSize + int(header[26])
 	p.laces = p.data[oggHeaderSize:bodyStart]
 	if _, err := io.ReadFull(r, p.laces); err != nil {
-		return oggRequired(err)
+		return 0, oggRequired(err)
 	}
 	size := 0
 	p.lastEnd = -1
@@ -76,20 +76,56 @@ func (p *oggPage) read(r io.Reader) error {
 		}
 	}
 	if p.flags&oggEOS != 0 && p.lastEnd != len(p.laces)-1 {
-		return io.ErrUnexpectedEOF
+		return 0, io.ErrUnexpectedEOF
 	}
 	p.body = p.data[bodyStart : bodyStart+size]
+	return wantCRC, nil
+}
+
+func (p *oggPage) read(r io.Reader) error {
+	wantCRC, err := p.readHeader(r)
+	if err != nil {
+		return err
+	}
 	if _, err := io.ReadFull(r, p.body); err != nil {
 		return oggRequired(err)
 	}
 	var crc uint32
-	for _, value := range p.data[:bodyStart+size] {
+	for _, value := range p.data[:oggHeaderSize+len(p.laces)+len(p.body)] {
 		crc = crc<<8 ^ oggCRCTable[byte(crc>>24)^value]
 	}
 	if crc != wantCRC {
 		return errors.New("invalid Ogg page checksum")
 	}
 	return nil
+}
+
+// Each supported Ogg mapping places its identification packet alone on its BOS page.
+func (p *oggPage) identificationPacket() bool {
+	if p.flags&oggContinued != 0 || p.lastEnd < 0 || p.lastEnd != len(p.laces)-1 {
+		return false
+	}
+	for _, lace := range p.laces[:p.lastEnd] {
+		if lace != 255 {
+			return false
+		}
+	}
+	return true
+}
+
+func inspectOggIdentification(packet []byte) SourceFormat {
+	switch {
+	case len(packet) >= 19 && string(packet[:8]) == "OpusHead" && packet[8]&0xf0 == 0 && packet[9] != 0:
+		return sourceFormat(CodecOpus, 48000)
+	case len(packet) >= 5 && string(packet[:5]) == "\x7fFLAC":
+		header, err := readOggFLACStreamInfo(packet)
+		if err == nil && header.MinBlockSize >= 16 && header.MaxBlockSize >= 16 {
+			return sourceFormat(CodecFLAC, header.SampleRate)
+		}
+		return SourceFormat{}
+	default:
+		return inspectVorbisIdentification(packet)
+	}
 }
 
 type oggPacket struct {
@@ -109,7 +145,7 @@ type oggPackets struct {
 	pending []byte
 }
 
-func (r *oggPackets) selectVorbis() (SourceFormat, error) {
+func (r *oggPackets) selectAudio(registered func(string) bool) (SourceFormat, error) {
 	for {
 		if err := r.page.read(r.source); err != nil {
 			return SourceFormat{}, oggRequired(err)
@@ -117,11 +153,10 @@ func (r *oggPackets) selectVorbis() (SourceFormat, error) {
 		if r.page.flags&oggBOS == 0 {
 			return SourceFormat{}, audio.ErrUnsupportedFormat
 		}
-		// A Vorbis identification packet occupies its own BOS page.
-		if r.page.flags&oggContinued != 0 || len(r.page.laces) != 1 || r.page.lastEnd != 0 {
+		if !r.page.identificationPacket() {
 			continue
 		}
-		if format := inspectVorbisIdentification(r.page.body); format.Codec != "" {
+		if format := inspectOggIdentification(r.page.body); format.Codec != "" && (registered == nil || registered(format.Codec)) {
 			r.serial, r.seq = r.page.serial, r.page.seq
 			return format, nil
 		}

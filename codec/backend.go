@@ -23,6 +23,7 @@ func RegisterBuiltinFormat(name string) {
 		audio.RegisterFormat(name, "FORM????AIFC", openBackend)
 	case CodecFLAC:
 		audio.RegisterFormat(name, "fLaC", openBackend)
+		audio.RegisterFormat(name, oggSignature, openBackend)
 	case CodecMP3:
 		audio.RegisterFormatProbe(name, 4, func(prefix []byte) bool {
 			if len(prefix) < 4 {
@@ -36,6 +37,9 @@ func RegisterBuiltinFormat(name string) {
 			return len(prefix) >= 7 && (string(prefix[:3]) == "ID3" ||
 				prefix[0] == 0xff && prefix[1]&0xf6 == 0xf0 || mp4.Sniff(prefix))
 		}, openBackend)
+	case CodecOpus:
+		audio.RegisterFormat(name, oggSignature, openBackend)
+		audio.RegisterFormatProbe(name, 12, mp4.Sniff, openBackend)
 	case CodecVorbis:
 		audio.RegisterFormat(name, oggSignature, openBackend)
 	case CodecALAC:

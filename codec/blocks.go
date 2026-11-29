@@ -10,6 +10,7 @@ import (
 
 	"github.com/BeatGlow/audio/internal/alac/mp4"
 	wave "github.com/BeatGlow/audio/internal/iffchunks"
+	"github.com/BeatGlow/audio/internal/m4a"
 	"github.com/BeatGlow/audio/internal/mp3"
 )
 
@@ -25,10 +26,6 @@ type nativeBlockReader interface {
 	NextBlock() (any, error)
 }
 
-// openNativeFile opens FLAC, WAVE, MP3, AIFF/AIFC, AAC-LC (ADTS or MP4), ALAC
-// (progressive MP4), Ogg Vorbis, or Matroska/WebM. AIFF, MP4, and Matroska
-// require a seekable reader. The audio starts at r's current
-// position, and the caller keeps r open until done with the decoder.
 func readNativeBlock(d nativeBlockDecoder) (any, error) {
 	switch d := d.(type) {
 	case interface {
@@ -53,6 +50,8 @@ func blockFrames(block any) int {
 	return 0
 }
 
+// openNativeFile opens a built-in codec at the reader's current position.
+// AIFF, MP4, and Matroska require a seekable reader. The caller owns r.
 func openNativeFile(ctx context.Context, r io.Reader) (nativeBlockDecoder, error) {
 	decoder, _, err := openWithFallback(ctx, r, nil, nil, 0)
 	return decoder, err
@@ -119,9 +118,9 @@ func openSeekableBlocks(ctx context.Context, source io.ReadSeeker, start int64, 
 	case audioFileFLAC, audioFileMP3:
 		decoder, err := openNativeBlocks(ctx, input)
 		return decoder, format, err
-	case audioFileOggVorbis:
-		decoder, err := openOggVorbis(ctx, input)
-		return decoder, format, err
+	case audioFileOgg:
+		opened, err := openOggAudio(ctx, input, registered)
+		return opened.decoder, opened.format, err
 	case audioFileAIFF, audioFileAIFC:
 		decoder, err := openAIFF(ctx, input, header.kind == audioFileAIFC)
 		if err != nil {
@@ -135,6 +134,10 @@ func openSeekableBlocks(ctx context.Context, source io.ReadSeeker, start int64, 
 		}
 		return decoder, format, nil
 	case audioFileMP4:
+		if header.format.Codec == CodecOpus {
+			decoder, err := openMP4Opus(ctx, input)
+			return decoder, "MP4/Opus", err
+		}
 		if header.format.Codec != CodecAAC && (registered == nil || registered("ALAC")) {
 			decoder, err := openALAC(ctx, input)
 			if err == nil {
@@ -144,10 +147,21 @@ func openSeekableBlocks(ctx context.Context, source io.ReadSeeker, start int64, 
 				return nil, "MP4/ALAC", err
 			}
 		}
-		if registered != nil && !registered("AAC") {
+		if registered != nil && !registered(CodecAAC) {
+			if header.format.Codec == "" && registered(CodecOpus) {
+				decoder, err := openMP4Opus(ctx, input)
+				return decoder, "MP4/Opus", err
+			}
 			return nil, format, audio.ErrUnsupportedFormat
 		}
 		decoder, err := openMP4AAC(ctx, input)
+		if err != nil && header.format.Codec == "" && (registered == nil || registered(CodecOpus)) &&
+			errors.Is(err, m4a.ErrUnsupported) {
+			decoder, opusErr := openMP4Opus(ctx, input)
+			if !errors.Is(opusErr, audio.ErrUnsupportedFormat) {
+				return decoder, "MP4/Opus", opusErr
+			}
+		}
 		if err != nil {
 			return nil, "MP4/AAC", err
 		}
@@ -181,16 +195,18 @@ func registeredFile(registered func(string) bool, header audioFileHeader) bool {
 		return registered("AAC")
 	case audioFileMatroska:
 		return registered("Matroska")
-	case audioFileOggVorbis:
-		return registered(CodecVorbis)
+	case audioFileOgg:
+		return registered(CodecVorbis) || registered(CodecOpus) || registered(CodecFLAC)
 	case audioFileMP4:
 		switch header.format.Codec {
 		case CodecALAC:
 			return registered("ALAC")
 		case CodecAAC:
-			return registered("AAC")
+			return registered(CodecAAC)
+		case CodecOpus:
+			return registered(CodecOpus)
 		default:
-			return registered("AAC") || registered("ALAC")
+			return registered(CodecAAC) || registered(CodecALAC) || registered(CodecOpus)
 		}
 	default:
 		return false
@@ -213,7 +229,8 @@ func openSequentialBlocks(ctx context.Context, r io.Reader, fallback fallback) (
 	case string(prefix[:4]) == "FORM", string(prefix[:4]) == "\x1a\x45\xdf\xa3", mp4.Sniff(prefix):
 		return nil, audio.ErrSeekRequired
 	case string(prefix[:4]) == oggSignature:
-		return openOggVorbis(ctx, stream)
+		opened, err := openOggAudio(ctx, stream, nil)
+		return opened.decoder, err
 	case string(prefix[:4]) == "fLaC", wave.Sniff(prefix):
 		return openNativeBlocks(ctx, stream)
 	}

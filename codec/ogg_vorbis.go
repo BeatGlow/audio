@@ -13,19 +13,14 @@ import (
 const maxOggPageSamples = 8 << 20
 
 type oggVorbisDecoder struct {
+	oggAudioState
 	*vorbisPCM
-	ctx       context.Context
-	packets   *oggPackets
-	tags      tagdata.Result
 	position  int64
 	haveStart bool
-	closed    bool
-	terminal  error
 }
 
-func openOggVorbis(ctx context.Context, source io.Reader) (*oggVorbisDecoder, error) {
-	packets := &oggPackets{}
-	headers, err := readOggVorbisHeaders(source, packets, 3)
+func openOggVorbis(ctx context.Context, packets *oggPackets) (*oggVorbisDecoder, error) {
+	headers, err := readOggVorbisHeaders(packets, 3)
 	if err != nil {
 		return nil, err
 	}
@@ -34,28 +29,26 @@ func openOggVorbis(ctx context.Context, source io.Reader) (*oggVorbisDecoder, er
 		return nil, err
 	}
 	tags, _ := readVorbisCommentPacket(headers[1])
-	return &oggVorbisDecoder{vorbisPCM: pcm, ctx: ctx, packets: packets, tags: tags}, nil
+	return &oggVorbisDecoder{
+		oggAudioState: oggAudioState{ctx: ctx, packets: packets, tags: tags},
+		vorbisPCM:     pcm,
+	}, nil
 }
 
-func readOggVorbisHeaders(source io.Reader, packets *oggPackets, count int) ([3][]byte, error) {
+func readOggVorbisHeaders(packets *oggPackets, count int) ([3][]byte, error) {
 	var headers [3][]byte
-	packets.source = &io.LimitedReader{R: source, N: oggMaxHeaderBytes}
-	if _, err := packets.selectVorbis(); err != nil {
-		return headers, err
-	}
 	for i := range count {
-		packet, err := packets.next()
+		packet, err := readOggHeaderPacket(packets)
 		if err != nil {
-			return headers, oggRequired(err)
+			return headers, err
 		}
-		headers[i] = bytes.Clone(packet.data)
+		headers[i] = bytes.Clone(packet)
 	}
-	packets.source = source
 	return headers, nil
 }
 
-func readOggVorbisTags(source io.Reader) (tagdata.Result, error) {
-	headers, err := readOggVorbisHeaders(source, new(oggPackets), 2)
+func readOggVorbisTags(packets *oggPackets) (tagdata.Result, error) {
+	headers, err := readOggVorbisHeaders(packets, 2)
 	if err != nil {
 		return tagdata.Result{}, err
 	}
@@ -63,28 +56,13 @@ func readOggVorbisTags(source io.Reader) (tagdata.Result, error) {
 }
 
 func readVorbisCommentPacket(packet []byte) (tagdata.Result, error) {
-	var tags tagdata.Result
 	if len(packet) < 8 || string(packet[:7]) != "\x03vorbis" || packet[len(packet)-1]&1 == 0 {
-		return tags, errors.New("invalid Vorbis comment header")
+		return tagdata.Result{}, errors.New("invalid Vorbis comment header")
 	}
-	payload := packet[7 : len(packet)-1]
-	err := tagdata.ReadVorbisComments(io.NewSectionReader(bytes.NewReader(payload), 0, int64(len(payload))), &tags)
-	return tags, err
-}
-
-func (d *oggVorbisDecoder) MetadataTags() tagdata.Result { return d.tags }
-
-func (d *oggVorbisDecoder) BufferedInput() int { return len(d.packets.page.body) - d.packets.offset }
-
-func (d *oggVorbisDecoder) Close() error {
-	d.closed = true
-	return nil
+	return readOggComments(packet[7 : len(packet)-1])
 }
 
 func (d *oggVorbisDecoder) NextBlock() (any, error) {
-	if d.closed {
-		return nil, io.ErrClosedPipe
-	}
 	if d.terminal != nil {
 		return nil, d.terminal
 	}

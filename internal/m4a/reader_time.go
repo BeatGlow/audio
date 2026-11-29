@@ -153,3 +153,45 @@ func locateTick(runs []box.SttsRun, target uint64) (sample int64, off uint64, ok
 	}
 	return 0, 0, false
 }
+
+// PresentationFrames returns the start and length of the presented media
+// window in PCM frames. The caller decodes from the beginning to prime codec
+// state before dropping the leading frames.
+func (rd *Reader) PresentationFrames() (start, count int64, err error) {
+	if rd.window.seekErr != nil {
+		return 0, 0, rd.window.seekErr
+	}
+	rate := uint32(rd.info.SampleRate)
+	first, okFirst := rescaleTicks(rd.window.start, rd.timescale, rate)
+	end, okEnd := rescaleTicks(rd.window.end, rd.timescale, rate)
+	if !okFirst || !okEnd || end > math.MaxInt64 || end < first {
+		return 0, 0, fmt.Errorf("go-m4a: presentation frame count out of range: %w", ErrCorrupt)
+	}
+	return int64(first), int64(end - first), nil
+}
+
+// SeekMediaFrame moves to the packet containing an absolute, decoded PCM frame
+// and returns the PCM position at the packet's start. Media frames include the
+// priming and padding outside the presentation window.
+func (rd *Reader) SeekMediaFrame(frame int64) (int64, error) {
+	rate := uint32(rd.info.SampleRate)
+	if frame < 0 || rate == 0 {
+		return 0, ErrOutOfRange
+	}
+	tick, ok := rescaleTicks(uint64(frame), rate, rd.timescale)
+	if !ok {
+		return 0, ErrOutOfRange
+	}
+	index, offset, ok := locateTick(rd.timeRuns, tick)
+	if !ok || index >= int64(rd.sampleCount) {
+		return 0, ErrOutOfRange
+	}
+	start, ok := rescaleTicks(tick-offset, rd.timescale, rate)
+	if !ok || start > uint64(frame) {
+		return 0, ErrOutOfRange
+	}
+	if err := rd.SeekSample(int(index)); err != nil {
+		return 0, err
+	}
+	return int64(start), nil
+}
