@@ -292,7 +292,7 @@ func newMatroskaAACDecoder(track matroskaPacketTrack) (packetPCMDecoder, error) 
 			audio.FrontLeft,
 			audio.FrontRight,
 			audio.FrontCenter,
-			audio.LFE,
+			audio.Subwoofer,
 			audio.BackLeft,
 			audio.BackRight,
 			audio.BackCenter,

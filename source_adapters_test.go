@@ -221,7 +221,7 @@ func TestMapChannelsRoutesAndMixesUsingTheSourceEncoding(t *testing.T) {
 			audio.FrontRight,
 			audio.FrontLeft,
 			audio.BackLeft,
-			audio.LFE,
+			audio.Subwoofer,
 			audio.Mono,
 		}
 		matrix := [][]float64{{0, 1}, {1, 0}, {1, 0}, {0, 0}, {.5, 1}}
@@ -255,7 +255,7 @@ func TestMapChannelsRoutesAndMixesUsingTheSourceEncoding(t *testing.T) {
 		}
 		mapped, err := audio.MapChannels(source, audio.Layout{
 			audio.Mono,
-			audio.LFE,
+			audio.Subwoofer,
 		}, [][]float64{{-4, 0}, {0, .5}})
 		if err != nil {
 			t.Fatal(err)

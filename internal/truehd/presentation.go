@@ -74,7 +74,7 @@ func assignmentLayout(assignment uint16) audio.Layout {
 		layout = append(layout, audio.FrontCenter)
 	}
 	if assignment&0x04 != 0 {
-		layout = append(layout, audio.LFE)
+		layout = append(layout, audio.Subwoofer)
 	}
 	if assignment&0x08 != 0 {
 		layout = append(layout, audio.SideLeft, audio.SideRight)

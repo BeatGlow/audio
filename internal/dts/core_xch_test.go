@@ -31,7 +31,7 @@ func TestDTSXChReconstructsLosslessCenterSurround(t *testing.T) {
 			audio.FrontLeft,
 			audio.FrontRight,
 			audio.FrontCenter,
-			audio.LFE,
+			audio.Subwoofer,
 			audio.BackCenter,
 			audio.SideLeft,
 			audio.SideRight,

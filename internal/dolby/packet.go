@@ -270,7 +270,7 @@ func (d *Decoder) setLayout() {
 		}
 	}
 	if d.lfe {
-		add(audio.LFE, LFE)
+		add(audio.Subwoofer, LFE)
 	}
 	switch d.mode {
 	case Mode21, Mode31:

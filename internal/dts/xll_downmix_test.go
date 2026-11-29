@@ -91,7 +91,7 @@ func TestIndependentXLLDownmixRestoresOriginalPCM(t *testing.T) {
 			audio.FrontLeft,
 			audio.FrontRight,
 			audio.FrontCenter,
-			audio.LFE,
+			audio.Subwoofer,
 			audio.SideLeft,
 			audio.SideRight,
 		},

@@ -31,7 +31,7 @@ func waveformSpeaker(speaker audio.Channel) audio.StereoSample {
 		return audio.StereoSample{Left: surround}
 	case audio.BackRight, audio.SideRight, audio.FrontRightOfCenter, audio.TopFrontRight, audio.TopBackRight:
 		return audio.StereoSample{Right: surround}
-	case audio.LFE:
+	case audio.Subwoofer:
 		return audio.StereoSample{}
 	case audio.FrontCenter, audio.BackCenter, audio.TopCenter, audio.TopFrontCenter, audio.TopBackCenter:
 		return audio.StereoSample{

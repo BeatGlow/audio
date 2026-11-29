@@ -32,7 +32,7 @@ func TestAACLC51MP4KeepsEachSpeakerInItsOwnPlane(t *testing.T) {
 			audio.FrontLeft,
 			audio.FrontRight,
 			audio.FrontCenter,
-			audio.LFE,
+			audio.Subwoofer,
 			audio.BackLeft,
 			audio.BackRight,
 		},

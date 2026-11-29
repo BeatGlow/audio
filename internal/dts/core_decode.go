@@ -166,7 +166,7 @@ func readCoreCoding(f Frame) (bitReader, coreCoding, error) {
 	order := corePrimaryOrder[mode]
 	if coding.lfe {
 		want--
-		coding.lfePlane = slices.Index(f.Fmt.Layout, audio.LFE)
+		coding.lfePlane = slices.Index(f.Fmt.Layout, audio.Subwoofer)
 		if coding.lfePlane < 0 {
 			return r, coreCoding{}, fmt.Errorf("%w: DTS Core layout omits LFE", ErrInvalid)
 		}

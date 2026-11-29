@@ -83,7 +83,7 @@ func BenchmarkPCMChannelAdapter(b *testing.B) {
 					audio.FrontLeft,
 					audio.FrontRight,
 					audio.FrontCenter,
-					audio.LFE,
+					audio.Subwoofer,
 					audio.SideLeft,
 					audio.SideRight,
 				},

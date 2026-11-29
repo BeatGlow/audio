@@ -99,7 +99,7 @@ func parseCore(data []byte) (Frame, int, error) {
 			"B",
 		}, nil
 		if lfe != 0 {
-			layout = append(layout, audio.LFE)
+			layout = append(layout, audio.Subwoofer)
 		}
 	}
 	if err != nil {
@@ -144,7 +144,7 @@ var speakerPositions = [...]struct {
 	},
 	{
 		speakerLFE,
-		audio.LFE,
+		audio.Subwoofer,
 	},
 	{
 		speakerLSR,

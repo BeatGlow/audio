@@ -9,16 +9,11 @@ import (
 type Channel string
 
 const (
-	Mono        Channel = "M"
-	FrontLeft   Channel = "FL"
-	FrontRight  Channel = "FR"
-	FrontCenter Channel = "FC"
-
-	// Subwoofer is the low-frequency effects channel position.
-	Subwoofer Channel = "LFE"
-	// LFE is the low-frequency effects name for the Subwoofer position.
-	LFE Channel = Subwoofer
-
+	Mono               Channel = "M"
+	FrontLeft          Channel = "FL"
+	FrontRight         Channel = "FR"
+	FrontCenter        Channel = "FC"
+	Subwoofer          Channel = "LFE"
 	BackLeft           Channel = "BL"
 	BackRight          Channel = "BR"
 	FrontLeftOfCenter  Channel = "FLC"
@@ -42,17 +37,20 @@ type Layout []Channel
 var (
 	// MonoLayout carries one monaural channel.
 	MonoLayout = Layout{Mono}
+
 	// StereoLayout carries front left and front right.
 	StereoLayout = Layout{
 		FrontLeft,
 		FrontRight,
 	}
+
 	// StereoSubwooferLayout carries 2.1 audio in left, right, LFE order.
 	StereoSubwooferLayout = Layout{
 		FrontLeft,
 		FrontRight,
 		Subwoofer,
 	}
+
 	// Surround51Layout carries 5.1 audio with a back speaker pair.
 	Surround51Layout = Layout{
 		FrontLeft,
@@ -62,6 +60,7 @@ var (
 		BackLeft,
 		BackRight,
 	}
+
 	// Surround71Layout carries 7.1 audio with both back and side speaker pairs.
 	Surround71Layout = Layout{
 		FrontLeft,
@@ -91,7 +90,7 @@ func LayoutFromMask(channels int, mask uint32) Layout {
 		FrontLeft,
 		FrontRight,
 		FrontCenter,
-		LFE,
+		Subwoofer,
 		BackLeft,
 		BackRight,
 		FrontLeftOfCenter,

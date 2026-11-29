@@ -19,7 +19,7 @@ func TestEAC3DependentSubstreamPreservesSevenPointOne(t *testing.T) {
 		audio.FrontLeft,
 		audio.FrontRight,
 		audio.FrontCenter,
-		audio.LFE,
+		audio.Subwoofer,
 		audio.BackLeft,
 		audio.BackRight,
 		audio.SideLeft,

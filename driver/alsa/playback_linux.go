@@ -380,7 +380,7 @@ func (p *alsaPlaybackPCM) channelLayout(channels int) (audio.Layout, error) {
 		5:  audio.BackLeft,
 		6:  audio.BackRight,
 		7:  audio.FrontCenter,
-		8:  audio.LFE,
+		8:  audio.Subwoofer,
 		9:  audio.SideLeft,
 		10: audio.SideRight,
 		11: audio.BackCenter,

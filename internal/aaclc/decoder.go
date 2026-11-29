@@ -93,7 +93,7 @@ func (d *Decoder) PCMFormat() audio.Format {
 			audio.FrontLeft,
 			audio.FrontRight,
 			audio.FrontCenter,
-			audio.LFE,
+			audio.Subwoofer,
 			audio.BackLeft,
 			audio.BackRight,
 		},
