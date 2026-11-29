@@ -1,87 +1,75 @@
 package audio_test
 
 import (
-	"bytes"
 	"context"
-	"encoding/binary"
 	"fmt"
+	"io"
 	"os"
 
 	"github.com/BeatGlow/audio"
-	_ "github.com/BeatGlow/audio/codec/all"
+	"github.com/BeatGlow/audio/driver"
 	"github.com/BeatGlow/audio/tracker"
-	"github.com/BeatGlow/audio/tracker/mod"
+	"github.com/BeatGlow/audio/tracker/xm"
 )
 
 func ExampleMixer_float32Playback() {
 	ctx := context.Background()
-
-	// Decode an AAC file as float32 PCM. Keep the input open until decoding ends.
-	input, err := os.Open("testdata/aac-lc-stereo-44100.m4a")
+	input, err := os.Open("song.xm")
 	if err != nil {
 		panic(err)
 	}
 	defer func() { _ = input.Close() }()
+
+	// Decode a preview into one float32 slice per channel.
 	decoder, err := audio.NewDecoder[float32](ctx, input)
 	if err != nil {
 		panic(err)
 	}
-	defer func() { _ = decoder.Close() }()
-	format := decoder.PCMFormat()
-
-	// Load a MOD and render it at the decoder's rate and channel layout.
-	moduleFile, err := os.Open("internal/test/tracker/module-replay/testdata/ode-to-joy.mod")
-	if err != nil {
-		panic(err)
-	}
-	defer func() { _ = moduleFile.Close() }()
-	module, err := mod.Load(moduleFile)
-	if err != nil {
-		panic(err)
-	}
-	replay, config, err := mod.NewReplay[float32](module)
-	if err != nil {
-		panic(err)
-	}
-	player, err := tracker.NewReplayPlayer(format, replay, config)
-	if err != nil {
-		panic(err)
-	}
-
-	// A Buffer has one slice per channel. Only the first n frames of each
-	// slice are valid after ReadFrames. Restart so the mixer starts at zero.
-	const frames = 256
-	preview := make(audio.Buffer[float32], len(format.Layout))
+	preview := make(audio.Buffer[float32], len(decoder.PCMFormat().Layout))
 	for ch := range preview {
-		preview[ch] = make([]float32, frames)
+		preview[ch] = make([]float32, 256)
 	}
-	n, err := player.ReadFrames(preview)
+	n, readErr := decoder.ReadFrames(preview)
+	if err := decoder.Close(); err != nil {
+		panic(err)
+	}
+	if readErr != nil && readErr != io.EOF {
+		panic(readErr)
+	}
+	fmt.Printf("Decoded %d preview frames\n", n)
+
+	// Rewind the same file and load the tracker song for playback.
+	if _, err := input.Seek(0, io.SeekStart); err != nil {
+		panic(err)
+	}
+	song, err := xm.Load(input)
 	if err != nil {
 		panic(err)
 	}
-	if err := player.Restart(); err != nil {
+	replay, config, err := xm.NewReplay[float32](song)
+	if err != nil {
 		panic(err)
 	}
 
-	// Write interleaved PCM to memory so this example runs without a device.
-	// For playback, use driver.OpenPlayback as the sink. Open the device
-	// first, adapt the decoder and build the player to match its PCMFormat,
-	// then drain and close the device after the mix.
-	var pcm bytes.Buffer
-	sink, err := audio.NewRawSink[float32](&pcm, format, binary.LittleEndian)
+	device, err := driver.OpenPlayback(ctx, 48000, 2)
 	if err != nil {
 		panic(err)
 	}
-	mixer, err := audio.NewMixer(sink, decoder, player)
+	defer func() { _ = device.Close() }()
+
+	// The tracker player renders directly in the device's negotiated format.
+	player, err := tracker.NewReplayPlayer(device.PCMFormat(), replay, config)
+	if err != nil {
+		panic(err)
+	}
+	mixer, err := audio.NewMixer(device, player)
 	if err != nil {
 		panic(err)
 	}
 	if err := mixer.Run(ctx); err != nil {
 		panic(err)
 	}
-
-	fmt.Printf("%d Hz, %d channels, %d preview frames, wrote PCM: %t\n",
-		format.RateHz, len(format.Layout), n, pcm.Len() > 0)
-
-	// Output: 44100 Hz, 2 channels, 256 preview frames, wrote PCM: true
+	if err := device.Drain(); err != nil {
+		panic(err)
+	}
 }

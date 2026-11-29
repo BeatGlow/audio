@@ -37,131 +37,117 @@ if the sample type or encoding differs.
 
 ## Examples
 
-<!-- markdownlint-disable MD033 -->
-
-### [Mix a float32 decoder and tracker player](https://pkg.go.dev/github.com/BeatGlow/audio#example-Mixer-Float32Playback)
-
-<details>
-<summary>Example code</summary>
+### [Playback a module](https://pkg.go.dev/github.com/BeatGlow/audio#example-Mixer-Float32Playback)
 
 ```go
 package main
 
 import (
-    "bytes"
     "context"
-    "encoding/binary"
     "fmt"
+    "io"
     "os"
 
     "github.com/BeatGlow/audio"
-    _ "github.com/BeatGlow/audio/codec/all"
+    "github.com/BeatGlow/audio/driver"
     "github.com/BeatGlow/audio/tracker"
-    "github.com/BeatGlow/audio/tracker/mod"
+    "github.com/BeatGlow/audio/tracker/xm"
 )
 
 func main() {
     ctx := context.Background()
-
-    // Decode an AAC file as float32 PCM. Keep the input open until decoding ends.
-    input, err := os.Open("testdata/aac-lc-stereo-44100.m4a")
+    input, err := os.Open("song.xm")
     if err != nil {
         panic(err)
     }
     defer func() { _ = input.Close() }()
+
+    // Decode a preview into one float32 slice per channel.
     decoder, err := audio.NewDecoder[float32](ctx, input)
     if err != nil {
         panic(err)
     }
-    defer func() { _ = decoder.Close() }()
-    format := decoder.PCMFormat()
-
-    // Load a MOD and render it at the decoder's rate and channel layout.
-    moduleFile, err := os.Open("internal/test/tracker/module-replay/testdata/ode-to-joy.mod")
-    if err != nil {
-        panic(err)
-    }
-    defer func() { _ = moduleFile.Close() }()
-    module, err := mod.Load(moduleFile)
-    if err != nil {
-        panic(err)
-    }
-    replay, config, err := mod.NewReplay[float32](module)
-    if err != nil {
-        panic(err)
-    }
-    player, err := tracker.NewReplayPlayer(format, replay, config)
-    if err != nil {
-        panic(err)
-    }
-
-    // A Buffer has one slice per channel. Only the first n frames of each
-    // slice are valid after ReadFrames. Restart so the mixer starts at zero.
-    const frames = 256
-    preview := make(audio.Buffer[float32], len(format.Layout))
+    preview := make(audio.Buffer[float32], len(decoder.PCMFormat().Layout))
     for ch := range preview {
-        preview[ch] = make([]float32, frames)
+        preview[ch] = make([]float32, 256)
     }
-    n, err := player.ReadFrames(preview)
+    n, readErr := decoder.ReadFrames(preview)
+    if err := decoder.Close(); err != nil {
+        panic(err)
+    }
+    if readErr != nil && readErr != io.EOF {
+        panic(readErr)
+    }
+    fmt.Printf("Decoded %d preview frames\n", n)
+
+    // Rewind the same file and load the tracker song for playback.
+    if _, err := input.Seek(0, io.SeekStart); err != nil {
+        panic(err)
+    }
+    song, err := xm.Load(input)
     if err != nil {
         panic(err)
     }
-    if err := player.Restart(); err != nil {
+    replay, config, err := xm.NewReplay[float32](song)
+    if err != nil {
         panic(err)
     }
 
-    // Write interleaved PCM to memory so this example runs without a device.
-    // For playback, use driver.OpenPlayback as the sink. Open the device
-    // first, adapt the decoder and build the player to match its PCMFormat,
-    // then drain and close the device after the mix.
-    var pcm bytes.Buffer
-    sink, err := audio.NewRawSink[float32](&pcm, format, binary.LittleEndian)
+    device, err := driver.OpenPlayback(ctx, 48000, 2)
     if err != nil {
         panic(err)
     }
-    mixer, err := audio.NewMixer(sink, decoder, player)
+    defer func() { _ = device.Close() }()
+
+    // The tracker player renders directly in the device's negotiated format.
+    player, err := tracker.NewReplayPlayer(device.PCMFormat(), replay, config)
+    if err != nil {
+        panic(err)
+    }
+    mixer, err := audio.NewMixer(device, player)
     if err != nil {
         panic(err)
     }
     if err := mixer.Run(ctx); err != nil {
         panic(err)
     }
-
-    fmt.Printf("%d Hz, %d channels, %d preview frames, wrote PCM: %t\n",
-        format.RateHz, len(format.Layout), n, pcm.Len() > 0)
+    if err := device.Drain(); err != nil {
+        panic(err)
+    }
 }
+
 ```
 
-</details>
-
-### [Play three chords with an int16 synth](https://pkg.go.dev/github.com/BeatGlow/audio/synth#example-NewSequencer-ThreeChords)
-
-<details>
-<summary>Example code</summary>
+### [Synthesize coords](https://pkg.go.dev/github.com/BeatGlow/audio/synth#example-NewSequencer-ThreeChords)
 
 ```go
 package main
 
 import (
-    "bytes"
     "context"
-    "encoding/binary"
-    "fmt"
     "time"
 
     "github.com/BeatGlow/audio"
+    "github.com/BeatGlow/audio/driver"
     "github.com/BeatGlow/audio/synth"
 )
 
 func main() {
-    format := audio.Format{
-        RateHz: 48000,
-        Layout: audio.MonoLayout,
-        Encoding: audio.Encoding{
-            Kind: audio.SignedPCM,
-            Bits: 16,
-        },
+    ctx := context.Background()
+    device, err := driver.OpenPlayback(ctx, 48000, 2)
+    if err != nil {
+        panic(err)
     }
+    defer func() { _ = device.Close() }()
+
+    // Synthesize int16 PCM at the device's rate and channel layout.
+    output := device.PCMFormat()
+    format := output
+    format.Encoding = audio.Encoding{
+        Kind: audio.SignedPCM,
+        Bits: 16,
+    }
+
     const chordLength = 500 * time.Millisecond
     chords := [][3]float64{
         {261.63, 329.63, 392.00}, // C major: C4, E4, G4.
@@ -169,8 +155,7 @@ func main() {
         {392.00, 493.88, 587.33}, // G major: G4, B4, D5.
     }
 
-    // Each track has one voice. Start all three tracks together so the
-    // notes within each chord sound at the same time.
+    // Each track plays one note from each chord. The tracks share a start time.
     var tracks [3]synth.Track[int16]
     for voice := range tracks {
         tracks[voice].Instrument = synth.Sine[int16]{}
@@ -188,27 +173,21 @@ func main() {
         panic(err)
     }
 
-    // Run the score into a raw PCM sink so no audio device is required.
-    // On Linux, alsa.OpenPlayback[int16] can provide a device sink. Use
-    // its negotiated format to build the score and drain it after playback.
-    var pcm bytes.Buffer
-    sink, err := audio.NewRawSink[int16](&pcm, format, binary.LittleEndian)
+    // The default output accepts float32 PCM.
+    source, err := audio.ConvertSource[float32](score, output.Encoding)
     if err != nil {
         panic(err)
     }
-    mixer, err := audio.NewMixer(sink, score)
+    mixer, err := audio.NewMixer(device, source)
     if err != nil {
         panic(err)
     }
-    if err := mixer.Run(context.Background()); err != nil {
+    if err := mixer.Run(ctx); err != nil {
         panic(err)
     }
-
-    // Mono signed 16-bit PCM stores one two-byte sample in each frame.
-    fmt.Printf("%d chords, %d mono int16 frames\n", len(chords), pcm.Len()/2)
+    if err := device.Drain(); err != nil {
+        panic(err)
+    }
 }
+
 ```
-
-</details>
-
-<!-- markdownlint-enable MD033 -->
