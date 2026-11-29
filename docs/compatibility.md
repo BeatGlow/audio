@@ -64,7 +64,7 @@ recognize an unsupported format. Keep bandwidth shaping in the caller's
 `io.ReaderAt` for remote files, and use transport cancellation to unblock
 remote reads.
 
-Use [WaveFormWithPacketLimit](../waveform/file.go) to bound the number of
+Use [WaveFormWithMatroskaPacketLimit](../waveform/file.go) to bound the number of
 Matroska or WebM audio packets a waveform job can read. The limit includes
 packets read during track selection and each frame in a lace. Other tracks
 do not count. An exact fit succeeds. If another selected packet exceeds

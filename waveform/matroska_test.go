@@ -14,7 +14,7 @@ import (
 	"github.com/BeatGlow/audio/waveform"
 )
 
-func TestWaveFormWithPacketLimit(t *testing.T) {
+func TestWaveFormWithMatroskaPacketLimit(t *testing.T) {
 	first := bytes.Repeat([]byte{0, 64}, 64)
 	second := bytes.Repeat([]byte{0, 32}, 64)
 	rate, channels, depth := float64(48000), uint8(1), uint8(16)
@@ -73,7 +73,7 @@ func TestWaveFormWithPacketLimit(t *testing.T) {
 		{name: "negative limit", limit: -1, err: waveform.ErrOptions},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			got, err := waveform.WaveFormWithPacketLimit(t.Context(), src, src.Size(), opts, tc.limit)
+			got, err := waveform.WaveFormWithMatroskaPacketLimit(t.Context(), src, src.Size(), opts, tc.limit)
 			if !errors.Is(err, tc.err) || (tc.err != nil && got != nil) || (tc.err == nil && !slices.Equal(got, want)) {
 				t.Fatalf("waveform = %v, %v, want error %v or complete peaks %v", got, err, tc.err, want)
 			}
@@ -91,7 +91,7 @@ func TestWaveFormWithPacketLimit(t *testing.T) {
 			cancel: cancel,
 			offset: int64(offset),
 		}
-		got, err := waveform.WaveFormWithPacketLimit(ctx, input, src.Size(), opts, 1)
+		got, err := waveform.WaveFormWithMatroskaPacketLimit(ctx, input, src.Size(), opts, 1)
 		if got != nil || !errors.Is(err, context.Canceled) {
 			t.Fatalf("waveform = %v, %v, want cancellation with no peaks", got, err)
 		}

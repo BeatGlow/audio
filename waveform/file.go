@@ -27,7 +27,7 @@ func WaveForm(ctx context.Context, stream io.ReaderAt, size int64, options Optio
 	return waveForm(ctx, stream, size, options, 0)
 }
 
-// WaveFormWithPacketLimit behaves like [WaveForm] with a cumulative packet
+// WaveFormWithMatroskaPacketLimit behaves like [WaveForm] with a cumulative packet
 // limit for built-in Matroska and WebM decoding. A zero limit leaves the
 // cumulative limit unset. A negative limit returns [ErrOptions].
 //
@@ -35,7 +35,7 @@ func WaveForm(ctx context.Context, stream io.ReaderAt, size int64, options Optio
 // in a lace. Unrelated tracks do not count. If another selected packet would
 // exceed the limit, the function returns [audio.ErrMatroskaPacketLimit] and
 // no peaks. Other formats ignore the limit.
-func WaveFormWithPacketLimit(
+func WaveFormWithMatroskaPacketLimit(
 	ctx context.Context,
 	stream io.ReaderAt,
 	size int64,

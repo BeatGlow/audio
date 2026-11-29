@@ -35,7 +35,7 @@ func ExampleWaveForm() {
 	// Output: AAC at 44100 Hz, 2048 stereo peaks
 }
 
-func ExampleWaveFormWithPacketLimit() {
+func ExampleWaveFormWithMatroskaPacketLimit() {
 	ctx := context.Background()
 	input, err := os.Open("../testdata/matroska-pcm-back-right.mka")
 	if err != nil {
@@ -48,7 +48,7 @@ func ExampleWaveFormWithPacketLimit() {
 		panic(err)
 	}
 	// Allow this fixture's single audio packet.
-	peaks, err := waveform.WaveFormWithPacketLimit(
+	peaks, err := waveform.WaveFormWithMatroskaPacketLimit(
 		ctx,
 		input,
 		info.Size(),
