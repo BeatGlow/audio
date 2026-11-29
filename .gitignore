@@ -44,6 +44,12 @@
 !/testdata/matroska-pcm-back-right.mka
 !/testdata/mono-levels-16000.flac
 !/testdata/wave-float64-stereo.wav
+!/testdata/vorbis-51.ogg
+!/testdata/vorbis-51.s16le
+!/testdata/vorbis-stereo.ogg
+!/testdata/vorbis-stereo.s16le
+!/testdata/vorbis-stereo.webm
+!/testdata/vorbis.md
 !/testdata/aac-lc-51.m4a
 !/testdata/aac-lc-stereo-44100.m4a
 !/testdata/aac-lc-51.md

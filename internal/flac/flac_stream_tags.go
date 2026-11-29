@@ -7,7 +7,6 @@ import (
 	"strings"
 
 	"github.com/BeatGlow/audio/internal/tagdata"
-	"github.com/BeatGlow/audio/tag"
 )
 
 const (
@@ -17,21 +16,6 @@ const (
 	vorbisCommentType = 4
 	pictureBlockType  = 6
 )
-
-type vorbisField string
-
-const (
-	vorbisTitle       vorbisField = "TITLE"
-	vorbisArtist      vorbisField = "ARTIST"
-	vorbisAlbum       vorbisField = "ALBUM"
-	vorbisAlbumArtist vorbisField = "ALBUMARTIST"
-	vorbisGenre       vorbisField = "GENRE"
-	vorbisDate        vorbisField = "DATE"
-	vorbisTrackNumber vorbisField = "TRACKNUMBER"
-	vorbisDiscNumber  vorbisField = "DISCNUMBER"
-)
-
-const vorbisNamespace = "vorbis"
 
 // ReadTags reads the leading FLAC metadata blocks through a bounded view.
 // The returned pictures refer to the encoded bytes in source.
@@ -79,7 +63,7 @@ func readTagBlock(result *tagdata.Result, source io.ReaderAt, offset, length int
 		if length > maxCommentBytes {
 			return fmt.Errorf("FLAC comments exceed metadata limit")
 		}
-		return readComments(block, result)
+		return tagdata.ReadVorbisComments(block, result)
 	case pictureBlockType:
 		picture, ok, err := readPicture(block, source, offset)
 		if err != nil {
@@ -90,68 +74,6 @@ func readTagBlock(result *tagdata.Result, source io.ReaderAt, offset, length int
 		}
 	}
 	return nil
-}
-
-func readComments(block *io.SectionReader, result *tagdata.Result) error {
-	vendor, err := readUint32(block, binary.LittleEndian)
-	if err != nil {
-		return err
-	}
-	if int64(vendor) > block.Size()-8 {
-		return io.ErrUnexpectedEOF
-	}
-	if _, err := block.Seek(int64(vendor), io.SeekCurrent); err != nil {
-		return err
-	}
-	count, err := readUint32(block, binary.LittleEndian)
-	if err != nil {
-		return err
-	}
-	if count > maxMetadataBlocks {
-		return fmt.Errorf("FLAC comment count exceeds metadata limit")
-	}
-	for range count {
-		value, err := readTagString(block, binary.LittleEndian, maxCommentBytes)
-		if err != nil {
-			return err
-		}
-		name, value, found := strings.Cut(value, "=")
-		if !found || name == "" {
-			continue
-		}
-		result.Texts = append(result.Texts, tagdata.Text{
-			SourceTag: tagdata.SourceTag{
-				Namespace: vorbisNamespace,
-				Name:      name,
-				Values:    []string{value},
-			},
-			Key: vorbisKey(name),
-		})
-	}
-	return nil
-}
-
-func vorbisKey(name string) tag.Key {
-	switch vorbisField(strings.ToUpper(name)) {
-	case vorbisGenre:
-		return tag.Genres
-	case vorbisDate:
-		return tag.Date
-	case vorbisTrackNumber:
-		return tag.TrackNumber
-	case vorbisDiscNumber:
-		return tag.DiscNumber
-	case vorbisTitle:
-		return tag.Title
-	case vorbisArtist:
-		return tag.Artists
-	case vorbisAlbum:
-		return tag.Album
-	case vorbisAlbumArtist:
-		return tag.AlbumArtists
-	default:
-		return tag.Unknown
-	}
 }
 
 func readPicture(block *io.SectionReader, source io.ReaderAt, offset int64) (tagdata.Artwork, bool, error) {

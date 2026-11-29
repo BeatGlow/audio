@@ -28,6 +28,7 @@ const (
 	matroskaDTS    = "A_DTS"
 	matroskaAAC    = "A_AAC"
 	matroskaOpus   = "A_OPUS"
+	matroskaVorbis = "A_VORBIS"
 )
 
 func matroskaAudioTracks(ctx context.Context, input *io.SectionReader) (*matroskaPacketInput, []matroskaPacketTrack, error) {
@@ -36,7 +37,7 @@ func matroskaAudioTracks(ctx context.Context, input *io.SectionReader) (*matrosk
 
 func matroskaAudioCodecs() []string {
 	return []string{
-		matroskaFLAC, matroskaPCMLittle, matroskaPCMBig, matroskaPCMFloat, matroskaAAC, matroskaOpus,
+		matroskaFLAC, matroskaPCMLittle, matroskaPCMBig, matroskaPCMFloat, matroskaAAC, matroskaOpus, matroskaVorbis,
 		matroskaAC3, matroskaEAC3, matroskaTrueHD, matroskaDTS,
 	}
 }
@@ -117,6 +118,8 @@ func newMatroskaNativeDecoder(track matroskaPacketTrack, firstPacket []byte) (pa
 		return dolby.NewDecoder(firstPacket, track.codecID == matroskaEAC3)
 	case track.codecID == matroskaOpus:
 		return opus.NewDecoder(track.codecPrivate)
+	case track.codecID == matroskaVorbis:
+		return newMatroskaVorbis(track.codecPrivate)
 	case track.codecID == matroskaAAC || strings.HasPrefix(track.codecID, matroskaAAC+"/"):
 		return newMatroskaAACDecoder(track)
 	default:
