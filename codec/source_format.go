@@ -79,6 +79,11 @@ func (h audioFileHeader) formatName() string {
 // A nonseekable input may be consumed by up to 64 KiB. Unrecognized or
 // unreadable headers return a zero SourceFormat. No decoder imports are
 // needed for this header inspection.
+//
+// For Matroska and WebM, the probe uses track metadata before the first
+// cluster. It reports the preferred supported audio track's SamplingFrequency
+// field, with the Matroska default when omitted. OutputSamplingFrequency and
+// the sample rate of decoded PCM can differ.
 func ReadSourceFormat(r io.Reader) SourceFormat {
 	if r == nil {
 		return SourceFormat{}
@@ -147,11 +152,14 @@ func (s seekerAt) ReadAt(dst []byte, offset int64) (int, error) {
 
 func inspectAudioHeader(file io.ReaderAt, size int64) SourceFormat {
 	header, _ := detectAudioFile(file, size)
+	if header.kind == audioFileMatroska {
+		return inspectMatroskaAudio(file, size)
+	}
 	return header.format
 }
 
 // detectAudioFile identifies the container and any supported codec from its
-// bytes. Waveform decoding and the now-playing format probe use the same rules.
+// bytes. The public probe reads Matroska track metadata separately.
 func detectAudioFile(file io.ReaderAt, size int64) (audioFileHeader, error) {
 	var header [12]byte
 	if size < int64(len(header)) {

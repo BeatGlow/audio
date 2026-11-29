@@ -78,7 +78,10 @@ and [MTM generator](../internal/test/tracker/mtm-verification/reference/generate
 `codec.ReadSourceFormat` inspects the encoded codec and native sample rate
 from the reader's current position. It restores a seekable reader's
 position. A nonseekable input can be consumed by up to 64 KiB. Header
-inspection works without decoder registration.
+inspection works without decoder registration. For Matroska and WebM, the
+probe uses track metadata before the first cluster and reports the preferred
+supported audio track's encoded SamplingFrequency. The separately declared
+OutputSamplingFrequency and the decoded PCM rate can differ.
 
 `codec.ReadMetadata` reads tags through an existing `io.ReaderAt` without
 changing the file position or decoding PCM. It returns a `tag.Metadata`

@@ -97,13 +97,22 @@ func readMatroskaPacketTracks(input *matroskaPacketInput, codecs []string) ([]ma
 		return nil, err
 	}
 	budget := maxMatroskaElements
+	return readMatroskaTrackTables(input, tables, codecs, &budget)
+}
+
+func readMatroskaTrackTables(
+	input io.ReaderAt,
+	tables []matroskaElement,
+	codecs []string,
+	budget *int,
+) ([]matroskaPacketTrack, error) {
 	// Preserve the original codec group preference, and prefer the
 	// default tracks within each group.
 	var byPreference [4][]matroskaPacketTrack
 	seen := make(map[uint64]bool)
 	for _, table := range tables {
 		for pos := table.body; pos < table.end; {
-			entry, err := readMatroskaTrackElement(input, pos, table.end, &budget)
+			entry, err := readMatroskaTrackElement(input, pos, table.end, budget)
 			if err != nil {
 				return nil, err
 			}
@@ -111,7 +120,7 @@ func readMatroskaPacketTracks(input *matroskaPacketInput, codecs []string) ([]ma
 			if entry.id != matroskaTrack {
 				continue
 			}
-			track, isDefault, err := readMatroskaPacketTrack(input, entry, &budget, codecs)
+			track, isDefault, err := readMatroskaPacketTrack(input, entry, budget, codecs)
 			if err != nil {
 				return nil, err
 			}
@@ -228,6 +237,10 @@ func (t *matroskaPacketTrack) readMetadata(input io.ReaderAt, budget *int) error
 			return err
 		}
 	}
+	return t.readAudioMetadata(input, budget)
+}
+
+func (t *matroskaPacketTrack) readAudioMetadata(input io.ReaderAt, budget *int) error {
 	t.rate, t.channels = 8000, 1 // Matroska defaults.
 	for pos := t.audio.body; pos < t.audio.end; {
 		field, err := readMatroskaTrackElement(input, pos, t.audio.end, budget)

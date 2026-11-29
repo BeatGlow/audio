@@ -31,9 +31,14 @@ const (
 )
 
 func matroskaAudioTracks(ctx context.Context, input *io.SectionReader) (*matroskaPacketInput, []matroskaPacketTrack, error) {
-	return openMatroskaPacketTracks(ctx, input,
+	return openMatroskaPacketTracks(ctx, input, matroskaAudioCodecs()...)
+}
+
+func matroskaAudioCodecs() []string {
+	return []string{
 		matroskaFLAC, matroskaPCMLittle, matroskaPCMBig, matroskaPCMFloat, matroskaAAC, matroskaOpus,
-		matroskaAC3, matroskaEAC3, matroskaTrueHD, matroskaDTS)
+		matroskaAC3, matroskaEAC3, matroskaTrueHD, matroskaDTS,
+	}
 }
 
 func openMatroskaAudio(ctx context.Context, input *io.SectionReader, packetLimit int) (nativeBlockDecoder, string, error) {
