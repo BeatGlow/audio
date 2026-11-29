@@ -16,7 +16,7 @@ import (
 // ErrUnsupportedSampleRate means the decoder cannot provide the requested rate.
 var ErrUnsupportedSampleRate = errors.New("audio: unsupported sample rate")
 
-// DecodeOption configures a decoder before its factory opens the input.
+// DecodeOption configures a decoder before it opens the input.
 type DecodeOption func(*DecodeConfig) error
 
 // WithSampleRate requests output at rate Hz. The decoder uses that rate

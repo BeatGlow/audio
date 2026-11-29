@@ -111,6 +111,8 @@ limits of each comparison.
 - Import `github.com/BeatGlow/audio/tag` for metadata snapshots, updates,
   original fields, and artwork. Read file tags with `codec.ReadMetadata`
   or use `Metadata()` on an open decoder.
+- Use `audio.OpenDecoderFunc` for callbacks passed to `audio.RegisterFormat`
+  or `audio.RegisterFormatProbe`.
 - Use `audio.NewRawSource` for raw frame pipelines. Seek capability comes
   from the underlying input. The sample-word `audio.Reader` and
   `audio.Writer` remain available for existing code such as `filter.Delay`.

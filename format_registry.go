@@ -18,7 +18,7 @@ var ErrUnsupportedFormat = errors.New("audio: unsupported audio codec format")
 // ErrSeekRequired means the container needs random access to the input.
 var ErrSeekRequired = errors.New("audio: container requires a seekable reader")
 
-// DecodeConfig holds the options passed to a format's decoder factory.
+// DecodeConfig holds the options passed to an [OpenDecoderFunc].
 type DecodeConfig struct {
 	// SampleRate is the requested output rate, or zero for the native default.
 	SampleRate int
@@ -29,7 +29,7 @@ type DecodeConfig struct {
 }
 
 // FormatRegistered reports whether another format can participate in a
-// shared container or transport handled by the factory.
+// shared container or transport handled by the decoder.
 func (c DecodeConfig) FormatRegistered(name string) bool {
 	for _, format := range c.registered {
 		if format.name == name {
@@ -44,8 +44,8 @@ func (c DecodeConfig) FormatRegistered(name string) bool {
 // integer samples use the bit pattern of int32. Read and Close are required.
 // Read may return PCM with its final error. The planes remain valid until the
 // next read, seek or close. Optional metadata updates use native output
-// frames and arrive in presentation order. The factory retains ownership
-// of its decoder resources while the caller retains ownership of the input.
+// frames and arrive in presentation order. Close releases the backend's
+// resources. The caller owns the input.
 type DecodeBackend struct {
 	Format              Format
 	Read                func() (any, error)
@@ -56,14 +56,15 @@ type DecodeBackend struct {
 	SeekFrame           func(int64) error
 }
 
-// DecodeFactory opens the selected format at the input's original position.
-type DecodeFactory func(context.Context, io.Reader, DecodeConfig) (DecodeBackend, error)
+// OpenDecoderFunc opens a registered decoder at the input's original position.
+// The caller owns the input. Return a backend that releases its own resources.
+type OpenDecoderFunc func(context.Context, io.Reader, DecodeConfig) (DecodeBackend, error)
 
 type registeredFormat struct {
 	name  string
 	size  int
 	match func([]byte) bool
-	open  DecodeFactory
+	open  OpenDecoderFunc
 }
 
 var formatRegistry struct {
@@ -73,7 +74,7 @@ var formatRegistry struct {
 
 // RegisterFormat registers a decoder for magic at the start of an input.
 // A '?' in magic matches any byte, as in image.RegisterFormat.
-func RegisterFormat(name, magic string, open DecodeFactory) {
+func RegisterFormat(name, magic string, open OpenDecoderFunc) {
 	RegisterFormatProbe(name, len(magic), func(prefix []byte) bool {
 		return len(prefix) >= len(magic) && magicMatch(magic, prefix)
 	}, open)
@@ -91,8 +92,8 @@ func magicMatch(magic string, prefix []byte) bool {
 // RegisterFormatProbe registers a decoder using a bounded prefix probe.
 // The first matching registration supplies the decoder. Probe may receive
 // a shorter prefix at EOF and must treat it as read-only. A missing name,
-// nonpositive size, nil probe, or nil factory panics.
-func RegisterFormatProbe(name string, size int, probe func([]byte) bool, open DecodeFactory) {
+// nonpositive size, nil probe, or nil opener panics.
+func RegisterFormatProbe(name string, size int, probe func([]byte) bool, open OpenDecoderFunc) {
 	if name == "" || size < 1 || probe == nil || open == nil {
 		panic("audio: invalid format registration")
 	}
