@@ -33,7 +33,7 @@
 //
 // # Analyzing live PCM
 //
-// Feed caller-owned 48 kHz stereo PCM to [StreamWaveForm] for peak points and
-// to [History] for sample windows. The runnable [StreamBatch] example shows
-// how to keep the capture frame count across drops and reset it on restart.
+// Feed stereo batches to [StreamWaveForm] for peak points. Use [History] for
+// typed planar sample windows in any fixed PCM layout. The runnable [StreamBatch]
+// example shows how to keep the capture frame count across drops and reset it on restart.
 package audio
