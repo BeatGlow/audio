@@ -3,11 +3,10 @@ package aiff
 
 import (
 	"github.com/BeatGlow/audio"
-	"github.com/BeatGlow/audio/internal/audiocodec"
+	"github.com/BeatGlow/audio/codec"
 )
 
 func init() {
-	audio.RegisterFormat("AIFF", "FORM????AIFF", audiocodec.OpenBackend)
-	audio.RegisterFormat("AIFF", "FORM????AIFC", audiocodec.OpenBackend)
-	audiocodec.RegisterSourceProbe()
+	audio.RegisterFormat("AIFF", "FORM????AIFF", codec.OpenBackend)
+	audio.RegisterFormat("AIFF", "FORM????AIFC", codec.OpenBackend)
 }

@@ -1,4 +1,4 @@
-package audiocodec
+package codec
 
 import (
 	"bufio"
@@ -121,7 +121,7 @@ func parseADTS(data []byte) (adts.Header, error) {
 	if frame.Profile != aacLCADTSProfile || frame.NumRawDataBlocks != 0 ||
 		!validADTSChannels(frame.ChannelConfiguration) ||
 		frame.FrameLength <= frame.PayloadOffset() {
-		return adts.Header{}, ErrUnsupportedFormat
+		return adts.Header{}, audio.ErrUnsupportedFormat
 	}
 	return frame, nil
 }
@@ -295,7 +295,7 @@ func aacLCConfig(asc []byte) (rate, channels int, err error) {
 		flagsByte += 3
 	}
 	if len(asc) <= flagsByte || asc[flagsByte]&0x06 != 0 {
-		return 0, 0, ErrUnsupportedFormat
+		return 0, 0, audio.ErrUnsupportedFormat
 	}
 	config, err := mp4aac.DecodeAudioSpecificConfig(bytes.NewReader(asc))
 	if err != nil {
@@ -304,7 +304,7 @@ func aacLCConfig(asc []byte) (rate, channels int, err error) {
 	_, known := mp4aac.ReverseFrequencies[config.SamplingFrequency]
 	if !known || config.ObjectType != mp4aac.AAClc ||
 		(!validADTSChannels(config.ChannelConfiguration) && config.ChannelConfiguration != aac51Config) {
-		return 0, 0, ErrUnsupportedFormat
+		return 0, 0, audio.ErrUnsupportedFormat
 	}
 	return config.SamplingFrequency, int(config.ChannelConfiguration), nil
 }

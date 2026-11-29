@@ -1,4 +1,4 @@
-package audiocodec
+package codec
 
 import (
 	"bytes"

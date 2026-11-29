@@ -3,10 +3,9 @@ package matroska
 
 import (
 	"github.com/BeatGlow/audio"
-	"github.com/BeatGlow/audio/internal/audiocodec"
+	"github.com/BeatGlow/audio/codec"
 )
 
 func init() {
-	audio.RegisterFormat("Matroska", "\x1a\x45\xdf\xa3", audiocodec.OpenBackend)
-	audiocodec.RegisterSourceProbe()
+	audio.RegisterFormat("Matroska", "\x1a\x45\xdf\xa3", codec.OpenBackend)
 }

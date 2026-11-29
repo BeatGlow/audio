@@ -1,4 +1,4 @@
-package audiocodec
+package codec
 
 import (
 	"bufio"
@@ -16,10 +16,7 @@ import (
 	"github.com/BeatGlow/audio/internal/mp3"
 )
 
-// ErrUnsupportedFormat means no codec recognizes the input format.
-var ErrUnsupportedFormat = audio.ErrUnsupportedFormat
-
-func openNative(ctx context.Context, r io.Reader) (BlockDecoder, error) {
+func openNative(ctx context.Context, r io.Reader) (nativeBlockDecoder, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -34,7 +31,7 @@ func openNative(ctx context.Context, r io.Reader) (BlockDecoder, error) {
 		}
 		return nil, err
 	}
-	var decoder BlockDecoder
+	var decoder nativeBlockDecoder
 	switch string(header) {
 	case flac.Signature:
 		decoder, err = flac.Open(ctx, stream)
@@ -53,7 +50,7 @@ func openNative(ctx context.Context, r io.Reader) (BlockDecoder, error) {
 		case mp4.Sniff(prefix):
 			decoder, err = openALAC(ctx, r)
 		default:
-			return nil, ErrUnsupportedFormat
+			return nil, audio.ErrUnsupportedFormat
 		}
 	}
 	if err != nil {
@@ -66,7 +63,7 @@ func openALAC(ctx context.Context, input io.Reader) (*alac.Decoder, error) {
 	// Pass the original reader so ALAC can seek from the start of the MP4.
 	decoder, err := alac.Open(ctx, input)
 	if errors.Is(err, mp4.ErrNoALACTrack) {
-		return nil, fmt.Errorf("%w: %w", ErrUnsupportedFormat, err)
+		return nil, fmt.Errorf("%w: %w", audio.ErrUnsupportedFormat, err)
 	}
 	return decoder, err
 }
@@ -91,7 +88,7 @@ func openMP3(ctx context.Context, input io.Reader, stream *bufio.Reader, tagged 
 		var ok bool
 		offset, ok = mp3.ID3v2Size(header)
 		if !ok {
-			return nil, ErrUnsupportedFormat
+			return nil, audio.ErrUnsupportedFormat
 		}
 		if source, ok := input.(readSeekerAt); ok {
 			if position, err := source.Seek(0, io.SeekCurrent); err == nil {
@@ -114,7 +111,7 @@ type readSeekerAt interface {
 
 func openTaggedMP3(ctx context.Context, source readSeekerAt, start, offset int64) (*mp3.StreamDecoder, error) {
 	if start < 0 || start > math.MaxInt64-offset {
-		return nil, ErrUnsupportedFormat
+		return nil, audio.ErrUnsupportedFormat
 	}
 	frameStart := start + offset
 	// Probe reads at most two headers. ReadAt detects EOF without a size
@@ -150,7 +147,7 @@ func probeError(ctx context.Context, err error) error {
 	if err != nil && !errors.Is(err, io.EOF) {
 		return err
 	}
-	return ErrUnsupportedFormat
+	return audio.ErrUnsupportedFormat
 }
 
 type probeReader struct {

@@ -1,4 +1,4 @@
-package audiocodec
+package codec
 
 import (
 	"bytes"
@@ -106,7 +106,7 @@ func TestOpenMatroskaPreservesFLACSamples(t *testing.T) {
 	}
 }
 
-func openMatroskaLosslessTest(t *testing.T, id string, bits int, private []byte, packets ...[]byte) BlockDecoder {
+func openMatroskaLosslessTest(t *testing.T, id string, bits int, private []byte, packets ...[]byte) nativeBlockDecoder {
 	t.Helper()
 	rate := binary.BigEndian.AppendUint64(nil, math.Float64bits(48000))
 	audio := matroskaPacketTestElement(0xb5, rate)
@@ -122,7 +122,7 @@ func openMatroskaLosslessTest(t *testing.T, id string, bits int, private []byte,
 		block := append([]byte{0x81, 0, byte(i), 0x80}, packet...)
 		blocks = append(blocks, matroskaPacketTestElement(0xa3, block))
 	}
-	d, err := Open(t.Context(), bytes.NewReader(matroskaPacketTestFile(track, blocks...)))
+	d, err := openNativeFile(t.Context(), bytes.NewReader(matroskaPacketTestFile(track, blocks...)))
 	if err != nil {
 		t.Fatal(err)
 	}

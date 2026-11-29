@@ -5,13 +5,12 @@ import (
 	"io"
 
 	"github.com/BeatGlow/audio"
-	"github.com/BeatGlow/audio/internal/audiocodec"
+	"github.com/BeatGlow/audio/codec"
 	impl "github.com/BeatGlow/audio/internal/mp3"
 	"github.com/BeatGlow/audio/internal/tagdata"
 )
 
 func init() {
-	audiocodec.RegisterSourceProbe()
 
 	audio.RegisterFormatProbe("MP3", 4, func(prefix []byte) bool {
 		if len(prefix) < 4 {
@@ -19,7 +18,7 @@ func init() {
 		}
 		frames, _ := impl.FrameFormat(prefix)
 		return string(prefix[:3]) == impl.ID3Signature || frames != 0
-	}, audiocodec.OpenBackend)
+	}, codec.OpenBackend)
 }
 
 // Decoder reads one stream of native MP3 PCM.

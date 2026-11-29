@@ -1,4 +1,4 @@
-package audiocodec
+package codec
 
 import (
 	"context"
@@ -28,7 +28,7 @@ func readMetadata(ctx context.Context, src io.ReaderAt, size int64, selectedTrac
 		return tagdata.Result{}, err
 	}
 	if src == nil || size < 0 {
-		return tagdata.Result{}, ErrUnsupportedFormat
+		return tagdata.Result{}, audio.ErrUnsupportedFormat
 	}
 	source := tagdata.WithReadContext(ctx, io.NewSectionReader(src, 0, size))
 	var prefix [4]byte
@@ -56,7 +56,7 @@ func readMetadata(ctx context.Context, src io.ReaderAt, size int64, selectedTrac
 			case audioFileMatroska:
 				result, err = readMatroskaTags(ctx, source, size, selectedTrack)
 			case audioFileUnknown:
-				err = ErrUnsupportedFormat
+				err = audio.ErrUnsupportedFormat
 			}
 		}
 	}

@@ -1,9 +1,11 @@
-package audiocodec
+package codec
 
 import (
 	"errors"
 	"io"
 	"math/bits"
+
+	"github.com/BeatGlow/audio"
 )
 
 const (
@@ -34,7 +36,7 @@ func readMatroskaTrackElement(source io.ReaderAt, offset, end int64, budget *int
 		return matroskaElement{}, err
 	}
 	if element.unknown {
-		return matroskaElement{}, ErrUnsupportedFormat
+		return matroskaElement{}, audio.ErrUnsupportedFormat
 	}
 	return element, nil
 }
@@ -42,11 +44,11 @@ func readMatroskaTrackElement(source io.ReaderAt, offset, end int64, budget *int
 func findMatroskaTracks(source io.ReaderAt, size int64) (int64, []matroskaElement, error) {
 	header, err := readMatroskaElement(source, 0, size)
 	if err != nil || header.id != matroskaEBML || header.unknown {
-		return 0, nil, ErrUnsupportedFormat
+		return 0, nil, audio.ErrUnsupportedFormat
 	}
 	segment, err := readMatroskaElement(source, header.end, size)
 	if err != nil || segment.id != matroskaSegment {
-		return 0, nil, ErrUnsupportedFormat
+		return 0, nil, audio.ErrUnsupportedFormat
 	}
 	var tables []matroskaElement
 	offset := segment.body
@@ -62,7 +64,7 @@ func findMatroskaTracks(source io.ReaderAt, size int64) (int64, []matroskaElemen
 			return element.body, tables, nil
 		}
 		if element.id == matroskaCluster || element.unknown {
-			return 0, nil, ErrUnsupportedFormat
+			return 0, nil, audio.ErrUnsupportedFormat
 		}
 		if element.id == matroskaTracks {
 			tables = append(tables, element)

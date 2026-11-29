@@ -14,6 +14,11 @@ import (
 )
 
 // RegisterFormat enables a native module format in audio.NewDecoder.
+// probe inspects up to size bytes. titleStart and titleEnd give the byte range
+// of the module title, or can both be zero for a format with no header title.
+// load reads the module from its beginning, and newReplay supplies its player
+// configuration. The decoder renders signed 16-bit stereo at a requested rate
+// or at 48 kHz by default.
 func RegisterFormat[M any, R Replay](name string, size int, probe func([]byte) bool, titleStart, titleEnd int, load func(io.Reader) (*M, error), newReplay func(*M) (R, ReplayConfig[int32], error)) {
 	audio.RegisterFormatProbe(name, size, probe, func(ctx context.Context, input io.Reader, config audio.DecodeConfig) (audio.DecodeBackend, error) {
 		const defaultRate = 48000

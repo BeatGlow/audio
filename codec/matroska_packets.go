@@ -1,4 +1,4 @@
-package audiocodec
+package codec
 
 import (
 	"context"
@@ -9,6 +9,8 @@ import (
 	"math"
 	"slices"
 	"strings"
+
+	"github.com/BeatGlow/audio"
 
 	"github.com/gravity-zero/mkvgo/mkv"
 	"github.com/gravity-zero/mkvgo/mkv/reader"
@@ -124,7 +126,7 @@ func readMatroskaPacketTracks(input *matroskaPacketInput, codecs []string) ([]ma
 	}
 	tracks := slices.Concat(byPreference[:]...)
 	if len(tracks) == 0 {
-		return nil, ErrUnsupportedFormat
+		return nil, audio.ErrUnsupportedFormat
 	}
 	return tracks, nil
 }
@@ -235,10 +237,10 @@ func (t *matroskaPacketTrack) readMetadata(input io.ReaderAt, budget *int) error
 			if field.end-field.body == 4 {
 				rate = float64(math.Float32frombits(uint32(value)))
 			} else if field.end-field.body != 8 {
-				return ErrUnsupportedFormat
+				return audio.ErrUnsupportedFormat
 			}
 			if !(rate >= 1 && rate <= float64(math.MaxInt32)) || math.Trunc(rate) != rate {
-				return ErrUnsupportedFormat
+				return audio.ErrUnsupportedFormat
 			}
 			t.rate = int(rate)
 		case mkv.IDChannels, mkv.IDBitDepth:
@@ -247,7 +249,7 @@ func (t *matroskaPacketTrack) readMetadata(input io.ReaderAt, budget *int) error
 				return err
 			}
 			if value > math.MaxInt32 {
-				return ErrUnsupportedFormat
+				return audio.ErrUnsupportedFormat
 			}
 			if field.id == mkv.IDChannels {
 				t.channels = int(value)

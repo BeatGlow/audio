@@ -5,14 +5,13 @@ import (
 	"io"
 
 	"github.com/BeatGlow/audio"
-	"github.com/BeatGlow/audio/internal/audiocodec"
+	"github.com/BeatGlow/audio/codec"
 	impl "github.com/BeatGlow/audio/internal/flac"
 	"github.com/BeatGlow/audio/internal/tagdata"
 )
 
 func init() {
-	audiocodec.RegisterSourceProbe()
-	audio.RegisterFormat("FLAC", "fLaC", audiocodec.OpenBackend)
+	audio.RegisterFormat("FLAC", "fLaC", codec.OpenBackend)
 }
 
 // Decoder reads one stream of native FLAC PCM.

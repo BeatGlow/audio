@@ -1,4 +1,4 @@
-package audiocodec
+package codec
 
 import (
 	"context"
@@ -33,7 +33,7 @@ func matroskaAudioTracks(ctx context.Context, input *io.SectionReader) (*matrosk
 		matroskaAC3, matroskaEAC3, matroskaTrueHD, matroskaDTS)
 }
 
-func openMatroskaAudio(ctx context.Context, input *io.SectionReader) (BlockDecoder, error) {
+func openMatroskaAudio(ctx context.Context, input *io.SectionReader) (nativeBlockDecoder, error) {
 	packetInput, tracks, err := matroskaAudioTracks(ctx, input)
 	if err != nil {
 		return nil, err
@@ -206,7 +206,7 @@ func (d *matroskaPacketPCM) trim(block codecpcm.Block, discardNS int64) (codecpc
 
 func classifyPacketPCMError(err error) error {
 	if errors.Is(err, dolby.ErrUnsupported) || errors.Is(err, truehd.ErrUnsupported) || errors.Is(err, dts.ErrUnsupported) || errors.Is(err, opus.ErrUnsupported) {
-		return fmt.Errorf("%w: %w", ErrUnsupportedFormat, err)
+		return fmt.Errorf("%w: %w", audio.ErrUnsupportedFormat, err)
 	}
 	return err
 }

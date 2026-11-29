@@ -1,4 +1,4 @@
-package audiocodec
+package codec
 
 import (
 	"bytes"
@@ -29,14 +29,14 @@ func newMatroskaLosslessDecoder(track matroskaPacketTrack) (packetPCMDecoder, er
 		return d, nil
 	}
 	if track.rate < 1 || track.channels < 1 || track.channels > 8 {
-		return nil, fmt.Errorf("%w: invalid Matroska PCM rate or channel count", ErrUnsupportedFormat)
+		return nil, fmt.Errorf("%w: invalid Matroska PCM rate or channel count", audio.ErrUnsupportedFormat)
 	}
 	encoding := audio.Encoding{Kind: audio.SignedPCM, Bits: track.bits}
 	var order binary.ByteOrder = binary.LittleEndian
 	switch track.codecID {
 	case matroskaPCMFloat:
 		if track.bits != 32 && track.bits != 64 {
-			return nil, fmt.Errorf("%w: Matroska float PCM bit depth %d", ErrUnsupportedFormat, track.bits)
+			return nil, fmt.Errorf("%w: Matroska float PCM bit depth %d", audio.ErrUnsupportedFormat, track.bits)
 		}
 		encoding.Kind = audio.FloatPCM
 	case matroskaPCMLittle, matroskaPCMBig:
@@ -46,13 +46,13 @@ func newMatroskaLosslessDecoder(track matroskaPacketTrack) (packetPCMDecoder, er
 			encoding.Kind = audio.UnsignedPCM
 		case 16, 24, 32:
 		default:
-			return nil, fmt.Errorf("%w: Matroska integer PCM bit depth %d", ErrUnsupportedFormat, track.bits)
+			return nil, fmt.Errorf("%w: Matroska integer PCM bit depth %d", audio.ErrUnsupportedFormat, track.bits)
 		}
 		if track.codecID == matroskaPCMBig {
 			order = binary.BigEndian
 		}
 	default:
-		return nil, ErrUnsupportedFormat
+		return nil, audio.ErrUnsupportedFormat
 	}
 	return &matroskaRawPCM{
 		format: audio.Format{RateHz: track.rate, Layout: codecpcm.Layout(track.channels, 0), Encoding: encoding},
@@ -100,7 +100,7 @@ func newMatroskaFLACDecoder(private []byte) (*matroskaFLACDecoder, error) {
 		return nil, err
 	}
 	if header.SampleRate == 0 || header.BitDepth < 4 {
-		return nil, fmt.Errorf("%w: Matroska FLAC STREAMINFO rate or bit depth", ErrUnsupportedFormat)
+		return nil, fmt.Errorf("%w: Matroska FLAC STREAMINFO rate or bit depth", audio.ErrUnsupportedFormat)
 	}
 	d := &matroskaFLACDecoder{info: header.StreamInfo}
 	d.reader = flac.NewReaderSize(&d.input, 4<<10)
@@ -123,7 +123,7 @@ func (d *matroskaFLACDecoder) Decode(packet []byte) (codecpcm.Block, error) {
 		case errors.Is(err, io.EOF):
 			return codecpcm.Block{}, io.ErrUnexpectedEOF
 		case errors.Is(err, flac.ErrUnsupported):
-			return codecpcm.Block{}, fmt.Errorf("%w: %w", ErrUnsupportedFormat, err)
+			return codecpcm.Block{}, fmt.Errorf("%w: %w", audio.ErrUnsupportedFormat, err)
 		default:
 			return codecpcm.Block{}, err
 		}

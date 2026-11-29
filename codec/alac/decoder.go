@@ -5,14 +5,13 @@ import (
 	"io"
 
 	"github.com/BeatGlow/audio"
+	"github.com/BeatGlow/audio/codec"
 	impl "github.com/BeatGlow/audio/internal/alac"
 	"github.com/BeatGlow/audio/internal/alac/mp4"
-	"github.com/BeatGlow/audio/internal/audiocodec"
 )
 
 func init() {
-	audiocodec.RegisterSourceProbe()
-	audio.RegisterFormatProbe("ALAC", 12, mp4.Sniff, audiocodec.OpenBackend)
+	audio.RegisterFormatProbe("ALAC", 12, mp4.Sniff, codec.OpenBackend)
 }
 
 // Decoder reads one stream of native ALAC PCM.

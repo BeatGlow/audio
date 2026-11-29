@@ -1,4 +1,4 @@
-package audiocodec
+package codec
 
 import (
 	"bufio"
@@ -14,8 +14,8 @@ import (
 	"github.com/BeatGlow/audio/internal/mp3"
 )
 
-// BlockDecoder pulls native PCM synchronously, on one goroutine at a time.
-type BlockDecoder interface {
+// nativeBlockDecoder pulls native PCM synchronously, on one goroutine at a time.
+type nativeBlockDecoder interface {
 	PCMFormat() audio.Format
 
 	// NextBlock returns a nonempty block or a terminal error. End of input is
@@ -26,38 +26,23 @@ type BlockDecoder interface {
 	Close() error
 }
 
-// FrameCounter optionally reports the decoded presentation frame count. The
-// boolean is false when the count is unavailable.
-type FrameCounter interface {
-	FrameCount() (int64, bool)
-}
-
-// FrameSeeker optionally seeks to an exact zero-based presentation frame.
-// Seeking to the frame count positions the decoder at the end of its input.
-type FrameSeeker interface {
-	SeekFrame(int64) error
-}
-
-// ErrSeekRequired indicates that the container needs random access.
-var ErrSeekRequired = audio.ErrSeekRequired
-
-// Open opens FLAC, WAVE, MP3, AIFF/AIFC, AAC-LC (ADTS or MP4), ALAC
+// openNativeFile opens FLAC, WAVE, MP3, AIFF/AIFC, AAC-LC (ADTS or MP4), ALAC
 // (progressive MP4), or Matroska/WebM (PCM, FLAC, AAC, or Opus). AIFF, MP4,
 // and Matroska require a seekable reader. The audio starts at r's current
 // position, and the caller keeps r open until done with the decoder.
-func Open(ctx context.Context, r io.Reader) (BlockDecoder, error) {
+func openNativeFile(ctx context.Context, r io.Reader) (nativeBlockDecoder, error) {
 	return openWithFallback(ctx, r, nil, nil)
 }
 
-// Fallback opens additional formats from the beginning of unrecognized input.
-type Fallback func(context.Context, io.Reader) (BlockDecoder, error)
+// fallback opens additional formats from the beginning of unrecognized input.
+type fallback func(context.Context, io.Reader) (nativeBlockDecoder, error)
 
-func openWithFallback(ctx context.Context, r io.Reader, fallback Fallback, registered func(string) bool) (BlockDecoder, error) {
+func openWithFallback(ctx context.Context, r io.Reader, fallback fallback, registered func(string) bool) (nativeBlockDecoder, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
 	if r == nil {
-		return nil, ErrUnsupportedFormat
+		return nil, audio.ErrUnsupportedFormat
 	}
 	if source, ok := r.(io.ReadSeeker); ok {
 		start, err := source.Seek(0, io.SeekCurrent)
@@ -69,7 +54,7 @@ func openWithFallback(ctx context.Context, r io.Reader, fallback Fallback, regis
 	return openSequentialBlocks(ctx, r, fallback)
 }
 
-func openSeekableBlocks(ctx context.Context, source io.ReadSeeker, start int64, fallback Fallback, registered func(string) bool) (BlockDecoder, error) {
+func openSeekableBlocks(ctx context.Context, source io.ReadSeeker, start int64, fallback fallback, registered func(string) bool) (nativeBlockDecoder, error) {
 	end, err := source.Seek(0, io.SeekEnd)
 	if err != nil {
 		return nil, err
@@ -93,7 +78,7 @@ func openSeekableBlocks(ctx context.Context, source io.ReadSeeker, start int64, 
 		return nil, err
 	}
 	if !registeredFile(registered, header) {
-		return nil, ErrUnsupportedFormat
+		return nil, audio.ErrUnsupportedFormat
 	}
 	switch header.kind {
 	case audioFileWAV:
@@ -109,17 +94,17 @@ func openSeekableBlocks(ctx context.Context, source io.ReadSeeker, start int64, 
 	case audioFileADTS:
 		return openADTS(ctx, io.NewSectionReader(input, header.offset, input.Size()-header.offset))
 	case audioFileMP4:
-		if header.format.Codec != CodecAAC && (registered == nil || registered("ALAC")) {
+		if header.format.Codec != audio.CodecAAC && (registered == nil || registered("ALAC")) {
 			decoder, err := openALAC(ctx, input)
 			if err == nil {
 				return decoder, nil
 			}
-			if !errors.Is(err, ErrUnsupportedFormat) || header.format.Codec == CodecALAC {
+			if !errors.Is(err, audio.ErrUnsupportedFormat) || header.format.Codec == audio.CodecALAC {
 				return nil, err
 			}
 		}
 		if registered != nil && !registered("AAC") {
-			return nil, ErrUnsupportedFormat
+			return nil, audio.ErrUnsupportedFormat
 		}
 		return openMP4AAC(ctx, input)
 	case audioFileMatroska:
@@ -129,7 +114,7 @@ func openSeekableBlocks(ctx context.Context, source io.ReadSeeker, start int64, 
 		if fallback != nil {
 			return fallback(ctx, input)
 		}
-		return nil, ErrUnsupportedFormat
+		return nil, audio.ErrUnsupportedFormat
 	}
 }
 
@@ -152,9 +137,9 @@ func registeredFile(registered func(string) bool, header audioFileHeader) bool {
 		return registered("Matroska")
 	case audioFileMP4:
 		switch header.format.Codec {
-		case CodecALAC:
+		case audio.CodecALAC:
 			return registered("ALAC")
-		case CodecAAC:
+		case audio.CodecAAC:
 			return registered("AAC")
 		default:
 			return registered("AAC") || registered("ALAC")
@@ -164,7 +149,7 @@ func registeredFile(registered func(string) bool, header audioFileHeader) bool {
 	}
 }
 
-func openSequentialBlocks(ctx context.Context, r io.Reader, fallback Fallback) (BlockDecoder, error) {
+func openSequentialBlocks(ctx context.Context, r io.Reader, fallback fallback) (nativeBlockDecoder, error) {
 	stream := bufio.NewReaderSize(probeReader{ctx: ctx, reader: r}, maxMP3Probe)
 	prefix, err := stream.Peek(12)
 	if err != nil && (!errors.Is(err, io.EOF) || len(prefix) < 4) {
@@ -175,7 +160,7 @@ func openSequentialBlocks(ctx context.Context, r io.Reader, fallback Fallback) (
 	}
 	switch {
 	case string(prefix[:4]) == "FORM", string(prefix[:4]) == "\x1a\x45\xdf\xa3", mp4.Sniff(prefix):
-		return nil, ErrSeekRequired
+		return nil, audio.ErrSeekRequired
 	case string(prefix[:4]) == "fLaC", wave.Sniff(prefix):
 		return openNativeBlocks(ctx, stream)
 	}
@@ -185,7 +170,7 @@ func openSequentialBlocks(ctx context.Context, r io.Reader, fallback Fallback) (
 		var ok bool
 		offset, ok = mp3.ID3v2Size(prefix)
 		if !ok || offset > maxMP3Probe-7 {
-			return nil, ErrUnsupportedFormat
+			return nil, audio.ErrUnsupportedFormat
 		}
 	}
 	header, peekErr := stream.Peek(int(offset) + 7)
@@ -203,7 +188,7 @@ func openSequentialBlocks(ctx context.Context, r io.Reader, fallback Fallback) (
 	return openNativeBlocks(ctx, stream)
 }
 
-func openNativeBlocks(ctx context.Context, source io.Reader) (BlockDecoder, error) {
+func openNativeBlocks(ctx context.Context, source io.Reader) (nativeBlockDecoder, error) {
 	decoder, err := openNative(ctx, source)
 	if err != nil {
 		return nil, err
@@ -214,13 +199,13 @@ func openNativeBlocks(ctx context.Context, source io.Reader) (BlockDecoder, erro
 	return decoder, nil
 }
 
-func waveBlocks(decoder *wave.Decoder) BlockDecoder {
+func waveBlocks(decoder *wave.Decoder) nativeBlockDecoder {
 	if decoder.CanSeek() {
 		return decoder
 	}
 	return struct {
-		BlockDecoder
-		FrameCounter
+		nativeBlockDecoder
+		audio.FrameCounter
 	}{decoder, decoder}
 }
 

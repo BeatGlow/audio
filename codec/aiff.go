@@ -1,4 +1,4 @@
-package audiocodec
+package codec
 
 import (
 	"context"
@@ -30,14 +30,14 @@ func openAIFF(ctx context.Context, stream *io.SectionReader, compressed bool) (*
 	channels := int(binary.BigEndian.Uint16(common[:]))
 	rate := aiffSampleRate(common[:])
 	if channels < 1 || channels > 32 || rate == 0 {
-		return nil, ErrUnsupportedFormat
+		return nil, audio.ErrUnsupportedFormat
 	}
 	encoding := audio.Encoding{Kind: audio.SignedPCM, Bits: int(binary.BigEndian.Uint16(common[6:]))}
 	var order binary.ByteOrder = binary.BigEndian
 	if compressed {
 		encodingOrder, floatBits, ok := aifcPCMEncoding(string(common[18:]))
 		if !ok {
-			return nil, ErrUnsupportedFormat
+			return nil, audio.ErrUnsupportedFormat
 		}
 		order = encodingOrder
 		if floatBits != 0 {
@@ -45,7 +45,7 @@ func openAIFF(ctx context.Context, stream *io.SectionReader, compressed bool) (*
 		}
 	}
 	if encoding.Kind != audio.FloatPCM && encoding.Bits != 8 && encoding.Bits != 16 && encoding.Bits != 24 && encoding.Bits != 32 {
-		return nil, ErrUnsupportedFormat
+		return nil, audio.ErrUnsupportedFormat
 	}
 	offset, length := mediaChunkBounds(stream, stream.Size(), "SSND", binary.BigEndian)
 	var sound [8]byte
@@ -80,7 +80,7 @@ func aiffSampleRate(common []byte) int {
 		return 0
 	}
 	rate := math.Ldexp(float64(binary.BigEndian.Uint64(common[10:18])), exponent-16_383-63)
-	return sourceFormat(CodecPCM, int(rate)).SampleRateHz
+	return sourceFormat(audio.CodecPCM, int(rate)).SampleRateHz
 }
 
 func (d *aiffDecoder) PCMFormat() audio.Format { return d.format.Clone() }

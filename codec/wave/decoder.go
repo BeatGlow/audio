@@ -5,14 +5,13 @@ import (
 	"io"
 
 	"github.com/BeatGlow/audio"
-	"github.com/BeatGlow/audio/internal/audiocodec"
+	"github.com/BeatGlow/audio/codec"
 	impl "github.com/BeatGlow/audio/internal/iffchunks"
 	"github.com/BeatGlow/audio/internal/tagdata"
 )
 
 func init() {
-	audiocodec.RegisterSourceProbe()
-	audio.RegisterFormatProbe("WAVE", 12, impl.Sniff, audiocodec.OpenBackend)
+	audio.RegisterFormatProbe("WAVE", 12, impl.Sniff, codec.OpenBackend)
 }
 
 // Decoder reads one stream of native WAVE PCM.

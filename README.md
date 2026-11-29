@@ -18,6 +18,10 @@ all built-in file codecs and `github.com/BeatGlow/audio/tracker/all` for all
 tracker modules. Individual packages such as `codec/wave` and `tracker/mod`
 register their own formats.
 
+Applications can register custom codecs with `audio.RegisterFormat` or
+`audio.RegisterFormatProbe`. Use `tracker.RegisterFormat` to register a module
+loader and replay implementation.
+
 ```go
 decoder, err := audio.NewDecoderContext[float32](ctx, input, nil, audio.WithBlockConversion())
 ```

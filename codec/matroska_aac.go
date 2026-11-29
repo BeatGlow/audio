@@ -1,4 +1,4 @@
-package audiocodec
+package codec
 
 import (
 	"errors"
@@ -66,7 +66,7 @@ func newMatroskaAACDecoder(track matroskaPacketTrack) (packetPCMDecoder, error) 
 			}
 		}
 		if len(d.format.Layout) != channels {
-			return nil, fmt.Errorf("%w: unknown HE-AAC channel layout", ErrUnsupportedFormat)
+			return nil, fmt.Errorf("%w: unknown HE-AAC channel layout", audio.ErrUnsupportedFormat)
 		}
 	}
 	return d, nil
@@ -74,7 +74,7 @@ func newMatroskaAACDecoder(track matroskaPacketTrack) (packetPCMDecoder, error) 
 
 func matroskaAACError(err error) error {
 	if errors.Is(err, errors.ErrUnsupported) {
-		return fmt.Errorf("%w: %w", ErrUnsupportedFormat, err)
+		return fmt.Errorf("%w: %w", audio.ErrUnsupportedFormat, err)
 	}
 	return err
 }

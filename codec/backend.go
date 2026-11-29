@@ -1,16 +1,15 @@
-package audiocodec
+package codec
 
 import (
 	"context"
 	"io"
-	"sync"
 
 	"github.com/BeatGlow/audio"
 )
 
 // OpenBackend opens one recognized native file for the audio registry.
 func OpenBackend(ctx context.Context, r io.Reader, cfg audio.DecodeConfig) (audio.DecodeBackend, error) {
-	native, err := OpenWithMetadata(ctx, r, MetadataOptions{
+	native, err := openWithMetadata(ctx, r, metadataOptions{
 		ICYInterval: cfg.ICYInterval, ICYStationName: cfg.ICYStationName, registered: cfg.FormatRegistered,
 	}, nil)
 	if err != nil {
@@ -34,22 +33,15 @@ func OpenBackend(ctx context.Context, r io.Reader, cfg audio.DecodeConfig) (audi
 		Metadata:            native.Metadata,
 		TakeMetadataUpdates: native.TakeMetadataUpdates,
 	}
-	if d, ok := native.(FrameCounter); ok {
+	if d, ok := native.(audio.FrameCounter); ok {
 		backend.FrameCount = d.FrameCount
 	}
-	if d, ok := native.(FrameSeeker); ok {
+	if d, ok := native.(audio.FrameSeeker); ok {
 		backend.SeekFrame = d.SeekFrame
 	}
 	return backend, nil
 }
 
-var sourceProbeRegistration sync.Once
-
-// RegisterSourceProbe installs the header inspector shared by the file codecs.
-func RegisterSourceProbe() {
-	sourceProbeRegistration.Do(func() {
-		audio.RegisterSourceFormatProbe(func(r io.Reader) audio.SourceFormat {
-			return audio.SourceFormat(ReadSourceFormat(r))
-		})
-	})
+func init() {
+	audio.RegisterSourceFormatProbe(readSourceFormat)
 }

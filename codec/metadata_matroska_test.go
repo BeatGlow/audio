@@ -1,4 +1,4 @@
-package audiocodec
+package codec
 
 import (
 	"bytes"
@@ -14,7 +14,7 @@ import (
 )
 
 func TestMatroskaMetadataSelectedTrackAndLazyArtwork(t *testing.T) {
-	packets := matroskaFallbackFixture(t, "../dolby/testdata/tones-5.1.ac3")
+	packets := matroskaFallbackFixture(t, "../internal/dolby/testdata/tones-5.1.ac3")
 	bad := bytes.Clone(packets[:len(packets)/2])
 	bad[len(bad)-1] ^= 1
 	tracks := append(
@@ -81,7 +81,7 @@ func TestMatroskaMetadataSelectedTrackAndLazyArtwork(t *testing.T) {
 	if !bytes.Equal(gotPicture, picture.Bytes()) {
 		t.Fatal("original image bytes do not match")
 	}
-	d, err := OpenWithMetadata(t.Context(), bytes.NewReader(data), MetadataOptions{}, nil)
+	d, err := openWithMetadata(t.Context(), bytes.NewReader(data), metadataOptions{}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -109,13 +109,13 @@ func TestMatroskaMetadataSelectedTrackAndLazyArtwork(t *testing.T) {
 }
 
 func TestMatroskaMalformedOptionalTagsLeavePCMAvailable(t *testing.T) {
-	packets := matroskaFallbackFixture(t, "../dolby/testdata/tones-5.1.ac3")
+	packets := matroskaFallbackFixture(t, "../internal/dolby/testdata/tones-5.1.ac3")
 	source := matroskaPacketTestFile(matroskaPacketTestTrack(1, 2, matroskaAC3, nil), matroskaFallbackBlock(1, packets[:len(packets)/2]))
 	data := matroskaMetadataTestFile(t, source, matroskaPacketTestElement(matroskaTags, []byte{0x73, 0x73, 0x85}), false)
 	if _, err := ReadMetadata(t.Context(), bytes.NewReader(data), int64(len(data))); !errors.Is(err, io.ErrUnexpectedEOF) {
 		t.Fatalf("malformed tags error = %v, want unexpected EOF", err)
 	}
-	d, err := OpenWithMetadata(t.Context(), bytes.NewReader(data), MetadataOptions{}, nil)
+	d, err := openWithMetadata(t.Context(), bytes.NewReader(data), metadataOptions{}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
