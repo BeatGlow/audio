@@ -90,12 +90,14 @@ func (s Samples[T]) BitsPerSample() int {
 	return int(reflect.TypeFor[T]().Size()) * 8
 }
 
-// Deinterleave splits interleaved samples into a multi channel buffer.
+// Deinterleave splits complete interleaved frames into channel planes.
 //
-// The provided buffer dst should be nil, or adequately sized to fit channels of samples.
+// Pass nil dst to allocate, or supply at least channels planes with room
+// for all frames. The source and destination must use separate storage.
+// Invalid channel counts, partial frames, and short destinations return
+// nil before writing any samples.
 func Deinterleave[T Sample](dst Buffer[T], src Samples[T], channels int) Buffer[T] {
-	// Fast path
-	if channels == 0 {
+	if channels <= 0 || len(src)%channels != 0 {
 		return nil
 	}
 
@@ -105,6 +107,15 @@ func Deinterleave[T Sample](dst Buffer[T], src Samples[T], channels int) Buffer[
 		dst = make(Buffer[T], channels)
 		for i := range channels {
 			dst[i] = make(Samples[T], samples)
+		}
+	} else {
+		if len(dst) < channels {
+			return nil
+		}
+		for _, plane := range dst[:channels] {
+			if len(plane) < samples {
+				return nil
+			}
 		}
 	}
 
@@ -119,9 +130,11 @@ func Deinterleave[T Sample](dst Buffer[T], src Samples[T], channels int) Buffer[
 	return dst
 }
 
-// Interleave a buffer into a single samples slice.
+// Interleave copies equal-length channel planes into one interleaved slice.
 //
-// The provided samples dst should be nil, or adequately sized to fit channels of samples.
+// Pass nil dst to allocate, or supply room for all samples. The source and
+// destination must use separate storage. Unequal planes and short
+// destinations return nil before writing any samples.
 func Interleave[T Sample](dst Samples[T], src Buffer[T]) Samples[T] {
 	if len(src) == 0 {
 		return dst
@@ -129,9 +142,15 @@ func Interleave[T Sample](dst Samples[T], src Buffer[T]) Samples[T] {
 
 	channels := len(src)
 	samples := len(src[0])
+	if samples > math.MaxInt/channels || !validPlanes(src, channels, samples) {
+		return nil
+	}
+	total := channels * samples
 
 	if dst == nil {
-		dst = make(Samples[T], channels*samples)
+		dst = make(Samples[T], total)
+	} else if len(dst) < total {
+		return nil
 	}
 
 	for i := range samples {
