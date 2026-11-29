@@ -27,14 +27,15 @@ const (
 	maxLeadingID3Tags  = 8
 )
 
-// metadataOptions controls metadata extraction during audio decoding.
+// metadataOptions controls file and stream opening with metadata.
 type metadataOptions struct {
 	// ICYInterval is the number of audio bytes between ICY records. Zero
 	// means the input carries ordinary audio bytes.
 	ICYInterval int
 	// ICYStationName is the optional station name supplied by the transport.
-	ICYStationName string
-	registered     func(string) bool
+	ICYStationName      string
+	registered          func(string) bool
+	matroskaPacketLimit int
 }
 
 // nativeMetadataDecoder pulls PCM and reports metadata on the caller's goroutine.
@@ -63,14 +64,14 @@ func openWithMetadata(ctx context.Context, r io.Reader, opts metadataOptions, fa
 	if opts.ICYInterval == 0 {
 		if source, ok := r.(io.ReadSeeker); ok {
 			if start, err := source.Seek(0, io.SeekCurrent); err == nil {
-				return openMetadataFile(ctx, source, start, fallback, opts.registered)
+				return openMetadataFile(ctx, source, start, fallback, opts)
 			}
 		}
 	}
 	return openMetadataStream(ctx, r, opts, fallback)
 }
 
-func openMetadataFile(ctx context.Context, source io.ReadSeeker, start int64, fallback fallback, registered func(string) bool) (nativeMetadataDecoder, string, error) {
+func openMetadataFile(ctx context.Context, source io.ReadSeeker, start int64, fallback fallback, opts metadataOptions) (nativeMetadataDecoder, string, error) {
 	end, err := source.Seek(0, io.SeekEnd)
 	if err != nil {
 		return nil, "", err
@@ -86,7 +87,7 @@ func openMetadataFile(ctx context.Context, source io.ReadSeeker, start int64, fa
 		reader = &lockedMetadataReaderAt{source: source}
 	}
 	input := io.NewSectionReader(reader, start, end-start)
-	decoder, format, err := openWithFallback(ctx, input, fallback, registered)
+	decoder, format, err := openWithFallback(ctx, input, fallback, opts.registered, opts.matroskaPacketLimit)
 	if err != nil {
 		return nil, format, err
 	}

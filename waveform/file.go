@@ -24,11 +24,36 @@ var ErrWaveformFormat = errors.New("waveform: unsupported audio format")
 // If a ReadAt is blocked, the caller must unblock or cancel the transport.
 // A nil context returns [audio.ErrNilContext].
 func WaveForm(ctx context.Context, stream io.ReaderAt, size int64, options Options) ([][Channels]float32, error) {
+	return waveForm(ctx, stream, size, options, 0)
+}
+
+// WaveFormWithPacketLimit behaves like [WaveForm] with a cumulative packet
+// limit for built-in Matroska and WebM decoding. A zero limit leaves the
+// cumulative limit unset. A negative limit returns [ErrOptions].
+//
+// The limit includes packets read during audio track selection and each frame
+// in a lace. Unrelated tracks do not count. If another selected packet would
+// exceed the limit, the function returns [audio.ErrMatroskaPacketLimit] and
+// no peaks. Other formats ignore the limit.
+func WaveFormWithPacketLimit(
+	ctx context.Context,
+	stream io.ReaderAt,
+	size int64,
+	options Options,
+	limit int,
+) ([][Channels]float32, error) {
+	return waveForm(ctx, stream, size, options, limit)
+}
+
+func waveForm(ctx context.Context, stream io.ReaderAt, size int64, options Options, limit int) ([][Channels]float32, error) {
 	if ctx == nil {
 		return nil, audio.ErrNilContext
 	}
 	if err := ctx.Err(); err != nil {
 		return nil, err
+	}
+	if limit < 0 {
+		return nil, fmt.Errorf("%w: negative Matroska packet limit %d", ErrOptions, limit)
 	}
 	options, err := options.fileOptions()
 	if err != nil {
@@ -37,7 +62,11 @@ func WaveForm(ctx context.Context, stream io.ReaderAt, size int64, options Optio
 	if stream == nil || size < 0 {
 		return nil, ErrWaveformFormat
 	}
-	decoder, err := openDecoder(ctx, io.NewSectionReader(stream, 0, size), options.SampleRate)
+	var decodeOptions []audio.DecodeOption
+	if limit > 0 {
+		decodeOptions = append(decodeOptions, audio.WithMatroskaPacketLimit(limit))
+	}
+	decoder, err := openDecoder(ctx, io.NewSectionReader(stream, 0, size), options.SampleRate, decodeOptions...)
 	if err != nil {
 		switch {
 		case errors.Is(err, audio.ErrUnsupportedFormat):
@@ -53,8 +82,7 @@ func WaveForm(ctx context.Context, stream io.ReaderAt, size int64, options Optio
 	return cursor.measure(ctx, 0, -1, options.Points)
 }
 
-func openDecoder(ctx context.Context, input io.Reader, sampleRate int) (audio.Decoder[float32], error) {
-	var options []audio.DecodeOption
+func openDecoder(ctx context.Context, input io.Reader, sampleRate int, options ...audio.DecodeOption) (audio.Decoder[float32], error) {
 	if sampleRate != DefaultFileSampleRate {
 		options = append(options, audio.WithSampleRate(sampleRate))
 	}

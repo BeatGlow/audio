@@ -54,14 +54,14 @@ func blockFrames(block any) int {
 }
 
 func openNativeFile(ctx context.Context, r io.Reader) (nativeBlockDecoder, error) {
-	decoder, _, err := openWithFallback(ctx, r, nil, nil)
+	decoder, _, err := openWithFallback(ctx, r, nil, nil, 0)
 	return decoder, err
 }
 
 // fallback opens additional formats from the beginning of unrecognized input.
 type fallback func(context.Context, io.Reader) (nativeBlockDecoder, error)
 
-func openWithFallback(ctx context.Context, r io.Reader, fallback fallback, registered func(string) bool) (nativeBlockDecoder, string, error) {
+func openWithFallback(ctx context.Context, r io.Reader, fallback fallback, registered func(string) bool, matroskaPacketLimit int) (nativeBlockDecoder, string, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, "", err
 	}
@@ -71,7 +71,7 @@ func openWithFallback(ctx context.Context, r io.Reader, fallback fallback, regis
 	if source, ok := r.(io.ReadSeeker); ok {
 		start, err := source.Seek(0, io.SeekCurrent)
 		if err == nil {
-			return openSeekableBlocks(ctx, source, start, fallback, registered)
+			return openSeekableBlocks(ctx, source, start, fallback, registered, matroskaPacketLimit)
 		}
 		// Pipes can implement Seek while rejecting it.
 	}
@@ -79,7 +79,7 @@ func openWithFallback(ctx context.Context, r io.Reader, fallback fallback, regis
 	return decoder, "", err
 }
 
-func openSeekableBlocks(ctx context.Context, source io.ReadSeeker, start int64, fallback fallback, registered func(string) bool) (nativeBlockDecoder, string, error) {
+func openSeekableBlocks(ctx context.Context, source io.ReadSeeker, start int64, fallback fallback, registered func(string) bool, matroskaPacketLimit int) (nativeBlockDecoder, string, error) {
 	end, err := source.Seek(0, io.SeekEnd)
 	if err != nil {
 		return nil, "", err
@@ -151,7 +151,7 @@ func openSeekableBlocks(ctx context.Context, source io.ReadSeeker, start int64, 
 		return decoder, "MP4/AAC", nil
 	case audioFileMatroska:
 		input = matroskaFileReadWindow(ctx, input, reader)
-		return openMatroskaAudio(ctx, input)
+		return openMatroskaAudio(ctx, input, matroskaPacketLimit)
 	default:
 		if fallback != nil {
 			decoder, err := fallback(ctx, input)

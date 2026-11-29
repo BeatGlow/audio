@@ -47,9 +47,10 @@ func RegisterBuiltinFormat(name string) {
 
 func openBackend(ctx context.Context, r io.Reader, cfg audio.DecodeConfig) (audio.DecodeBackend, error) {
 	native, format, err := openWithMetadata(ctx, r, metadataOptions{
-		ICYInterval:    cfg.ICYInterval,
-		ICYStationName: cfg.ICYStationName,
-		registered:     cfg.FormatRegistered,
+		ICYInterval:         cfg.ICYInterval,
+		ICYStationName:      cfg.ICYStationName,
+		registered:          cfg.FormatRegistered,
+		matroskaPacketLimit: cfg.MatroskaPacketLimit(),
 	}, nil)
 	if err != nil {
 		return audio.DecodeBackend{}, codecError("open", format, err)

@@ -42,6 +42,27 @@ func WithICY(interval int, stationName string) DecodeOption {
 	}
 }
 
+// ErrMatroskaPacketLimit indicates that decoding would exceed the configured
+// cumulative Matroska or WebM packet limit.
+var ErrMatroskaPacketLimit = errors.New("audio: Matroska packet limit exceeded")
+
+// WithMatroskaPacketLimit bounds the number of packets read by the built-in
+// Matroska or WebM decoder. Zero leaves the cumulative limit unset. Negative
+// limits are invalid. Other decoder formats ignore this option.
+//
+// Each selected packet counts, including each frame of a lace and any packets
+// read while opening candidate audio tracks. The decoder returns
+// [ErrMatroskaPacketLimit] if another selected packet would exceed the limit.
+func WithMatroskaPacketLimit(limit int) DecodeOption {
+	return func(c *DecodeConfig) error {
+		if limit < 0 {
+			return errors.New("audio: Matroska packet limit must be nonnegative")
+		}
+		c.matroskaPacketLimit = limit
+		return nil
+	}
+}
+
 // FrameCounter reports the presentation frame count at the output sample rate.
 // The boolean is false when the count is unknown.
 type FrameCounter interface {

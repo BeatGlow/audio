@@ -35,6 +35,33 @@ func ExampleWaveForm() {
 	// Output: AAC at 44100 Hz, 2048 stereo peaks
 }
 
+func ExampleWaveFormWithPacketLimit() {
+	ctx := context.Background()
+	input, err := os.Open("../testdata/matroska-pcm-back-right.mka")
+	if err != nil {
+		panic(err)
+	}
+	defer func() { _ = input.Close() }()
+
+	info, err := input.Stat()
+	if err != nil {
+		panic(err)
+	}
+	// Allow this fixture's single audio packet.
+	peaks, err := waveform.WaveFormWithPacketLimit(
+		ctx,
+		input,
+		info.Size(),
+		waveform.Options{},
+		1,
+	)
+	if err != nil {
+		panic(err)
+	}
+	fmt.Printf("%d stereo peaks\n", len(peaks))
+	// Output: 2048 stereo peaks
+}
+
 func TestWaveFormReportsCancellationDuringRemoteRead(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()

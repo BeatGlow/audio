@@ -64,6 +64,13 @@ recognize an unsupported format. Keep bandwidth shaping in the caller's
 `io.ReaderAt` for remote files, and use transport cancellation to unblock
 remote reads.
 
+Use [WaveFormWithPacketLimit](../waveform/file.go) to bound the number of
+Matroska or WebM audio packets a waveform job can read. The limit includes
+packets read during track selection and each frame in a lace. Other tracks
+do not count. An exact fit succeeds. If another selected packet exceeds
+the budget, the call returns `audio.ErrMatroskaPacketLimit` and no peaks.
+Continue to cancel the transport if a remote read blocks.
+
 For AAC in fragmented MP4, the decoder applies its sample-count limit to
 both the selected track's initialization table and its fragment samples.
 

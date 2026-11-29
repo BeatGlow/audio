@@ -36,11 +36,12 @@ func matroskaAudioTracks(ctx context.Context, input *io.SectionReader) (*matrosk
 		matroskaAC3, matroskaEAC3, matroskaTrueHD, matroskaDTS)
 }
 
-func openMatroskaAudio(ctx context.Context, input *io.SectionReader) (nativeBlockDecoder, string, error) {
+func openMatroskaAudio(ctx context.Context, input *io.SectionReader, packetLimit int) (nativeBlockDecoder, string, error) {
 	packetInput, tracks, err := matroskaAudioTracks(ctx, input)
 	if err != nil {
 		return nil, "Matroska", err
 	}
+	packetInput.packetLimit = packetLimit
 	var firstCodecErr error
 	var firstCodecFormat string
 	for _, track := range tracks {

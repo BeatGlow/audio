@@ -320,6 +320,12 @@ func (c *matroskaPacketCursor) nextPacket() (packet matroskaPacket, err error) {
 	if block.Size <= 0 || block.DataOffset < 0 || block.DataOffset > c.input.Size()-block.Size {
 		return matroskaPacket{}, io.ErrUnexpectedEOF
 	}
+	if c.input.packetLimit > 0 {
+		if c.input.packetsRead == c.input.packetLimit {
+			return matroskaPacket{}, audio.ErrMatroskaPacketLimit
+		}
+		c.input.packetsRead++
+	}
 	offset := c.blocks.Pos().Off
 	padding := block.DiscardPaddingNs
 	if block.Laced {
@@ -384,6 +390,9 @@ type matroskaPacketInput struct {
 	remaining int64
 	calls     int
 	exhausted bool
+
+	packetLimit int
+	packetsRead int
 }
 
 func (r *matroskaPacketInput) resetBudget() {

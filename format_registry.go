@@ -23,7 +23,14 @@ type DecodeConfig struct {
 	SampleRate     int    // Requested output rate, or zero for the native rate.
 	ICYInterval    int    // Audio bytes between ICY records, or zero.
 	ICYStationName string // Optional ICY station name.
-	registered     []registeredFormat
+
+	matroskaPacketLimit int
+	registered          []registeredFormat
+}
+
+// MatroskaPacketLimit reports the cumulative packet limit, or zero if unset.
+func (c DecodeConfig) MatroskaPacketLimit() int {
+	return c.matroskaPacketLimit
 }
 
 // FormatRegistered reports whether another format can participate in a
