@@ -64,6 +64,9 @@ recognize an unsupported format. Keep bandwidth shaping in the caller's
 `io.ReaderAt` for remote files, and use transport cancellation to unblock
 remote reads.
 
+For AAC in fragmented MP4, the decoder applies its sample-count limit to
+both the selected track's initialization table and its fragment samples.
+
 Player owns its post-EQ ALSA capture PCM named `tap` at 48 kHz stereo
 S32_LE, along with route selection, session demand, and subscriber
 fan-out. The capture remains in Player. Feed the same normalized left and

@@ -32,6 +32,11 @@ func (rd *Reader) parseFragmented(moov []byte, moofs []moofExtent, src *openRead
 	if err := validateCodec(tr); err != nil {
 		return err
 	}
+	// Enforce the sample limit on the selected track's declared init table
+	// even though playback reads the actual sample geometry from fragments.
+	if rd.sampleSizeTableExceedsLimit(tr.stsz) {
+		return ErrSampleLimit
+	}
 	rd.fillFormatInfo(tr)
 	runs, err := rd.buildFragmentGeometry(moofs, tr, trex, src)
 	if err != nil {

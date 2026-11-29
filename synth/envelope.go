@@ -9,19 +9,24 @@ import (
 
 // Envelope configures independently initialized modulation for each voice.
 type Envelope interface {
+	// NewState creates modulation state for one voice at rateHz.
 	NewState(rateHz int) (EnvelopeState, error)
 }
 
 // EnvelopeState evaluates a note's modulation in voice-local output frames.
 type EnvelopeState interface {
+	// NoteOn starts modulation at frame.
 	NoteOn(frame int64)
+	// NoteOff starts release at frame.
 	NoteOff(frame int64)
+	// FillValues writes one value per frame, starting at firstFrame.
 	FillValues(firstFrame int64, dst []float64)
 }
 
 // TickEnvelopeState receives each tick after its first-frame note controls.
 type TickEnvelopeState interface {
 	EnvelopeState
+	// AdvanceTick advances modulation for the half-open interval [firstFrame, endFrame).
 	AdvanceTick(firstFrame, endFrame int64)
 }
 

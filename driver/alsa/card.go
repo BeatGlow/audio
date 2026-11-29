@@ -69,17 +69,20 @@ func OpenDriver(name string) (*Card, error) {
 	if err != nil {
 		return nil, err
 	}
+	defer func() { _ = f.Close() }()
 
 	s := bufio.NewScanner(f)
 	for s.Scan() {
-		line := strings.Split(strings.TrimSpace(s.Text()), " ")
-		if len(line) < 2 {
+		fields := strings.Fields(s.Text())
+		if len(fields) < 2 {
 			continue
 		}
-		if index, err := strconv.Atoi(line[0]); err == nil && strings.EqualFold(line[1], name) {
-			_ = f.Close()
+		if index, err := strconv.Atoi(fields[0]); err == nil && strings.EqualFold(fields[1], name) {
 			return Open(index)
 		}
+	}
+	if err := s.Err(); err != nil {
+		return nil, fmt.Errorf("alsa: scan card modules: %w", err)
 	}
 
 	return nil, fmt.Errorf("alsa: no card for driver %q was found", name)

@@ -23,7 +23,7 @@ func TestPCMAdaptersConnectADecoderToADifferentSinkFormat(t *testing.T) {
 	for i := range input {
 		input[i] = 8192
 	}
-	decoder, err := audio.NewDecoder[float32](t.Context(), bytes.NewReader(alacTestWAV([][]int32{input}, 16)))
+	decoder, err := audio.NewDecoder[float32](t.Context(), bytes.NewReader(pcmTestWAVE([][]int32{input}, 16)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -130,7 +130,7 @@ func TestDecodedSeekThroughConversionMappingAndResamplingMatchesContinuousPCM(t 
 	for i := range input {
 		input[i] = int32(i%317-158) * 64
 	}
-	data := alacTestWAV([][]int32{input}, 16)
+	data := pcmTestWAVE([][]int32{input}, 16)
 	decoder, err := audio.NewDecoder[int16](t.Context(), bytes.NewReader(data))
 	if err != nil {
 		t.Fatal(err)

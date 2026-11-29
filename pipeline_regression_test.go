@@ -9,12 +9,7 @@ import (
 	"testing"
 
 	"github.com/BeatGlow/audio"
-	"github.com/BeatGlow/audio/codec"
 	_ "github.com/BeatGlow/audio/codec/wave"
-	"github.com/BeatGlow/audio/driver"
-	"github.com/BeatGlow/audio/driver/alsa"
-	"github.com/BeatGlow/audio/synth"
-	"github.com/BeatGlow/audio/waveform"
 )
 
 func TestRawMixerWritesTheFinalCompleteFrames(t *testing.T) {
@@ -79,7 +74,7 @@ func (r observedInput) Read(p []byte) (int, error) {
 
 func TestDecodeAndMixRejectNilContextWithoutConsumingInput(t *testing.T) {
 	var ctx context.Context
-	data := alacTestWAV([][]int32{{24, 42}}, 16)
+	data := pcmTestWAVE([][]int32{{24, 42}}, 16)
 	input := bytes.NewReader(data)
 	if decoder, err := audio.NewDecoder[int16](ctx, input); decoder != nil || !errors.Is(err, audio.ErrNilContext) || input.Len() != len(data) {
 		t.Fatalf("nil context open returned %v, %v, with %d bytes remaining", decoder, err, input.Len())
@@ -136,50 +131,4 @@ func (s contextPCM) ReadFramesContext(ctx context.Context, dst audio.Buffer[int1
 		return 0, err
 	}
 	return s.ReadFrames(dst)
-}
-
-func TestPlaybackEntriesRejectNilContext(t *testing.T) {
-	var ctx context.Context
-	// Reject nil before testing the format or opening a physical device.
-	if sink, err := driver.OpenPlayback(ctx, 0, 2); sink != nil || !errors.Is(err, audio.ErrNilContext) {
-		t.Fatalf("nil context default playback returned %v, %v", sink, err)
-	}
-	if sink, err := alsa.OpenPlayback[int16](ctx, alsa.PlaybackConfig{}); sink != nil || !errors.Is(err, audio.ErrNilContext) {
-		t.Fatalf("nil context ALSA playback returned %v, %v", sink, err)
-	}
-}
-
-func TestFileAPIsRejectNilContextBeforeOpeningInput(t *testing.T) {
-	var ctx context.Context
-	for _, tc := range []struct {
-		name string
-		call func() error
-	}{
-		{"metadata", func() error {
-			_, err := codec.ReadMetadata(ctx, nil, 0)
-			return err
-		}},
-		{"waveform", func() error {
-			_, err := waveform.WaveForm(ctx, nil, 0, waveform.Options{})
-			return err
-		}},
-		{"CUE track", func() error {
-			_, err := waveform.WaveFormCUE(ctx, nil, "disc.cue", 1, waveform.Options{})
-			return err
-		}},
-		{"CUE sheet", func() error {
-			_, err := waveform.WaveFormsCUE(ctx, nil, "disc.cue", waveform.Options{})
-			return err
-		}},
-		{"PCM instrument", func() error {
-			_, err := synth.LoadPCMInstrument[float32](ctx, "clip.wav", synth.PCMFileOptions{})
-			return err
-		}},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			if err := tc.call(); !errors.Is(err, audio.ErrNilContext) {
-				t.Fatalf("nil context returned %v", err)
-			}
-		})
-	}
 }

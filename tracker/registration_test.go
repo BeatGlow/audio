@@ -1,4 +1,4 @@
-package codec_test
+package tracker_test
 
 import (
 	"bytes"
@@ -9,6 +9,7 @@ import (
 	"math"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/BeatGlow/audio"
@@ -16,54 +17,6 @@ import (
 	"github.com/BeatGlow/audio/tag"
 	"github.com/BeatGlow/audio/tracker"
 )
-
-func TestApplicationCanRegisterItsOwnDecoder(t *testing.T) {
-	const magic = "BG-CUSTOM-PCM"
-	audio.RegisterFormat(
-		"custom PCM",
-		magic,
-		func(_ context.Context, r io.Reader, cfg audio.DecodeConfig) (audio.DecodeBackend, error) {
-			if _, err := io.ReadFull(r, make([]byte, len(magic))); err != nil {
-				return audio.DecodeBackend{}, err
-			}
-			return audio.DecodeBackend{
-				Format: audio.Format{
-					RateHz: cfg.SampleRate,
-					Layout: audio.Layout{audio.Mono},
-					Encoding: audio.Encoding{
-						Kind: audio.SignedPCM,
-						Bits: 16,
-					},
-				},
-				Read: func() (any, error) {
-					var frame [2]byte
-					if _, err := io.ReadFull(r, frame[:]); err != nil {
-						return nil, err
-					}
-					return audio.Buffer[int32]{{int32(int16(binary.LittleEndian.Uint16(frame[:])))}}, nil
-				},
-				Close: func() error { return nil },
-			}, nil
-		},
-	)
-
-	input := append([]byte(magic), 0x00, 0x10, 0x00, 0xc0)
-	d, err := audio.NewDecoder[int32](t.Context(), bytes.NewBuffer(input),
-
-		audio.WithSampleRate(32000),
-	)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = d.Close() })
-	if format := d.PCMFormat(); format.RateHz != 32000 || !slices.Equal(format.Layout, audio.Layout{audio.Mono}) {
-		t.Fatalf("custom decoder format = %+v", format)
-	}
-	block := audio.Buffer[int32]{make([]int32, 2)}
-	if n, err := d.ReadFrames(block); err != nil || n != 2 || !slices.Equal(block[0], []int32{4096, -16384}) {
-		t.Fatalf("custom decoder returned %d frames, %v, %v", n, block, err)
-	}
-}
 
 func TestApplicationCanRegisterItsOwnTracker(t *testing.T) {
 	const magic, songName = "BG-TRACK", "Test tune"
@@ -148,6 +101,48 @@ func TestApplicationCanRegisterItsOwnTracker(t *testing.T) {
 	t.Cleanup(func() { _ = bad.Close() })
 	if _, err := bad.NextBlock(); !errors.Is(err, errors.ErrUnsupported) || !strings.HasPrefix(err.Error(), "tracker: replay custom tracker: ") {
 		t.Errorf("rendering the invalid module returned %v", err)
+	}
+}
+
+var trackerCancellationTestID atomic.Uint64
+
+func TestRegisteredTrackerStopsReadingOnCancellation(t *testing.T) {
+	// The decoder registry retains registrations for the life of the process.
+	// Use a fresh signature when the Go test runner repeats this test.
+	magic := string(binary.BigEndian.AppendUint64(
+		[]byte("AUDIT-TRACKER-CANCEL"),
+		trackerCancellationTestID.Add(1),
+	))
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	input := strings.NewReader(magic + "payload")
+	positionBeforeCancel := 0
+	tracker.RegisterFormat(
+		"cancelable tracker",
+		len(magic),
+		func(prefix []byte) bool { return string(prefix) == magic },
+		func(r io.Reader) (*byte, error) {
+			header := make([]byte, len(magic))
+			if _, err := io.ReadFull(r, header); err != nil {
+				return nil, err
+			}
+			positionBeforeCancel = input.Len()
+			cancel()
+			var payload [1]byte
+			_, err := io.ReadFull(r, payload[:])
+			return &payload[0], err
+		},
+		func(*byte) (customReplay, tracker.ReplayConfig[int32], error) {
+			return customReplay{}, tracker.ReplayConfig[int32]{}, errors.New("configured a canceled tracker")
+		},
+		nil,
+	)
+	decoder, err := audio.NewDecoder[int16](ctx, input)
+	if decoder != nil {
+		_ = decoder.Close()
+	}
+	if !errors.Is(err, context.Canceled) || positionBeforeCancel != len("payload") || input.Len() != positionBeforeCancel {
+		t.Fatalf("decoder returned %v with %d bytes remaining, want cancellation with the payload unread", err, input.Len())
 	}
 }
 

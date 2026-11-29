@@ -11,12 +11,15 @@ import (
 // Replay supplies the notes and effects for each logical tick. The player
 // owns the replay instance and calls Reset before each pass and restart.
 type Replay interface {
+	// Reset restores the playback state at the start of the module or song.
 	Reset() error
+	// StepTick schedules the next logical tick. The context is valid until the call returns.
 	StepTick(ctx *TickContext) error
 }
 
 // Effect applies a replay operation to a tick, optionally scoped to a channel.
 type Effect interface {
+	// Apply schedules an effect during the current logical tick.
 	Apply(ctx *TickContext) error
 }
 

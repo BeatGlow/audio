@@ -11,6 +11,17 @@ import (
 	_ "github.com/BeatGlow/audio/codec/all"
 )
 
+func ExampleDeinterleave() {
+	pcm := audio.Samples[int16]{1, 10, 2, 20}
+	planes := audio.Deinterleave(nil, pcm, 2)
+	fmt.Println(planes[0], planes[1])
+	fmt.Println(audio.Interleave(nil, planes))
+
+	// Output:
+	// [1 2] [10 20]
+	// [1 10 2 20]
+}
+
 func ExampleNewDecoder() {
 	ctx := context.Background()
 	input, err := os.Open("testdata/aac-lc-stereo-44100.m4a")

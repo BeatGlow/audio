@@ -16,6 +16,8 @@ import (
 // the loaded module. Pass nil for metadata if the format supplies no tags.
 // The decoder renders signed 16-bit stereo at the requested rate or at 48 kHz
 // by default.
+// Loading observes the decoder context between reads. The caller must
+// interrupt any underlying read that remains blocked after cancellation.
 func RegisterFormat[M any, R Replay](
 	name string, size int, probe func([]byte) bool,
 	load func(io.Reader) (*M, error),
@@ -31,11 +33,20 @@ func RegisterFormat[M any, R Replay](
 			if config.ICYInterval != 0 {
 				return audio.DecodeBackend{}, fmt.Errorf("tracker: open %s: ICY metadata is unavailable for tracker modules", name)
 			}
-			module, err := load(input)
+			module, err := load(moduleReader{
+				ctx:   ctx,
+				input: input,
+			})
+			if ctxErr := ctx.Err(); ctxErr != nil {
+				return audio.DecodeBackend{}, ctxErr
+			}
 			if err != nil {
 				return audio.DecodeBackend{}, fmt.Errorf("tracker: open %s: %w", name, err)
 			}
 			replay, settings, err := newReplay(module)
+			if ctxErr := ctx.Err(); ctxErr != nil {
+				return audio.DecodeBackend{}, ctxErr
+			}
 			if err != nil {
 				return audio.DecodeBackend{}, fmt.Errorf("tracker: configure %s replay: %w", name, err)
 			}
@@ -94,6 +105,18 @@ func RegisterFormat[M any, R Replay](
 			}, nil
 		},
 	)
+}
+
+type moduleReader struct {
+	ctx   context.Context
+	input io.Reader
+}
+
+func (r moduleReader) Read(p []byte) (int, error) {
+	if err := r.ctx.Err(); err != nil {
+		return 0, err
+	}
+	return r.input.Read(p)
 }
 
 func trackerFormatError(operation, name string, err error) error {

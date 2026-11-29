@@ -1,4 +1,4 @@
-package audio_test
+package waveform_test
 
 import (
 	"bytes"
@@ -116,7 +116,7 @@ func TestMatroskaAACProducesNativePCMAndWaveforms(t *testing.T) {
 			name += "/ASC-" + tc.replace
 		}
 		t.Run(name, func(t *testing.T) {
-			base := "testdata/matroska-aac-" + tc.name
+			base := "../testdata/matroska-aac-" + tc.name
 			data, err := os.ReadFile(base + ".mka")
 			if err != nil {
 				t.Fatal(err)
@@ -142,7 +142,7 @@ func TestMatroskaAACProducesNativePCMAndWaveforms(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer func() { _ = d.Close() }()
-			want := streamFormat(tc.rate, tc.layout, audio.FloatPCM, 32)
+			want := decodedFormat(tc.rate, tc.layout, audio.FloatPCM, 32)
 			if got := d.PCMFormat(); !got.Equal(want) {
 				t.Fatalf("format = %+v, want %+v", got, want)
 			}

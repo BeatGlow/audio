@@ -389,6 +389,27 @@ func TestInterleaveNil(t *testing.T) {
 	}
 }
 
+func TestInterleaveRejectsInvalidBuffersBeforeWriting(t *testing.T) {
+	dst := []byte{9, 9}
+	unequal := audio.Buffer[byte]{
+		{1, 2},
+		{3},
+	}
+	if got := audio.Interleave(dst, unequal); got != nil {
+		t.Fatalf("unequal channel planes returned %v", got)
+	}
+	stereo := audio.Buffer[byte]{
+		{1, 2},
+		{3, 4},
+	}
+	if got := audio.Interleave(dst, stereo); got != nil {
+		t.Fatalf("short destination returned %v", got)
+	}
+	if !bytes.Equal(dst, []byte{9, 9}) {
+		t.Fatalf("invalid interleave modified the destination: %v", dst)
+	}
+}
+
 func TestInterleaveDstNil(t *testing.T) {
 	test := [][]byte{
 		{0, 0, 0, 0},
@@ -479,6 +500,29 @@ func TestDeinterleaveNil(t *testing.T) {
 	var test []byte
 	if v := audio.Deinterleave(nil, test, 0); v != nil {
 		t.Fatalf("expected Deinterleave(nil) to return nil, got %#+v", v)
+	}
+}
+
+func TestDeinterleaveRejectsInvalidBuffersBeforeWriting(t *testing.T) {
+	dst := audio.Buffer[byte]{
+		{9, 9},
+		{9},
+	}
+	stereo := []byte{1, 2, 3, 4}
+	if got := audio.Deinterleave(dst, stereo, -2); got != nil {
+		t.Fatalf("negative channel count returned %v", got)
+	}
+	if got := audio.Deinterleave(dst, stereo[:3], 2); got != nil {
+		t.Fatalf("partial frame returned %v", got)
+	}
+	if got := audio.Deinterleave(dst, stereo, 2); got != nil {
+		t.Fatalf("short destination plane returned %v", got)
+	}
+	if got := audio.Deinterleave(dst[:1], stereo, 2); got != nil {
+		t.Fatalf("missing destination plane returned %v", got)
+	}
+	if !bytes.Equal(dst[0], []byte{9, 9}) || dst[1][0] != 9 {
+		t.Fatalf("invalid deinterleave modified the destination: %v", dst)
 	}
 }
 

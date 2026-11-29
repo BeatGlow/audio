@@ -1,7 +1,9 @@
 package synth_test
 
 import (
+	"context"
 	"encoding/binary"
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
@@ -61,5 +63,12 @@ func TestLoadPCMInstrumentReleasesFileAndKeepsDecodedSamples(t *testing.T) {
 	n, err := voice.ReadFrames(audio.Buffer[float32]{got})
 	if n != 5 || err != nil || !slices.Equal(got, []float32{.25, .5, -1, .5, -1}) {
 		t.Fatalf("decoded %v and read %d frames with %v", got, n, err)
+	}
+}
+
+func TestLoadPCMInstrumentRejectsNilContextBeforeOpeningInput(t *testing.T) {
+	var ctx context.Context
+	if _, err := synth.LoadPCMInstrument[float32](ctx, "clip.wav", synth.PCMFileOptions{}); !errors.Is(err, audio.ErrNilContext) {
+		t.Fatalf("nil context returned %v", err)
 	}
 }

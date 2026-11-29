@@ -1,6 +1,7 @@
 package dsp_test
 
 import (
+	"fmt"
 	"math"
 	"slices"
 	"strconv"
@@ -8,6 +9,43 @@ import (
 
 	"github.com/BeatGlow/audio/dsp"
 )
+
+func ExampleNewFFT() {
+	fft, err := dsp.NewFFT(4, dsp.Rectangular)
+	if err != nil {
+		panic(err)
+	}
+	// One full-scale cycle in the left channel and silence on the right.
+	pcm := []dsp.Stereo{
+		{1, 0},
+		{0, 0},
+		{-1, 0},
+		{0, 0},
+	}
+	var left, right [3]float32
+	fft.Spectrum(left[:], right[:], pcm)
+	fmt.Printf("First harmonic: left %.1f, right %.1f\n", left[1], right[1])
+
+	// Output: First harmonic: left 1.0, right 0.0
+}
+
+func ExampleNewDecimator() {
+	decimator, err := dsp.NewDecimator(dsp.DecimationProfile{
+		InputHz:    48000,
+		OutputHz:   24000,
+		PassbandHz: 6000,
+	})
+	if err != nil {
+		panic(err)
+	}
+	// Keep the decimator and reuse output storage for subsequent PCM blocks.
+	pcm := make([]dsp.Stereo, 8)
+	output := make([]dsp.Stereo, len(pcm))
+	n := decimator.Process(output, pcm)
+	fmt.Printf("%d frames at %d Hz\n", n, decimator.OutputHz())
+
+	// Output: 4 frames at 24000 Hz
+}
 
 func TestStereoSpectrumMatchesDFT(t *testing.T) {
 	// Small transforms exercise scalar tails and the first mixed vector/tail size.

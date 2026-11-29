@@ -1,6 +1,8 @@
 package alsa_test
 
 import (
+	"context"
+	"errors"
 	"io"
 	"testing"
 
@@ -24,5 +26,12 @@ func TestDeviceIsADiscoveryDescriptor(t *testing.T) {
 	}
 	if _, ok := device.(interface{ BufferFormat() (audio.Format, error) }); ok {
 		t.Error("ALSA Device advertises format negotiation")
+	}
+}
+
+func TestOpenPlaybackRejectsNilContextBeforeOpeningDevice(t *testing.T) {
+	var ctx context.Context
+	if sink, err := alsa.OpenPlayback[int16](ctx, alsa.PlaybackConfig{}); sink != nil || !errors.Is(err, audio.ErrNilContext) {
+		t.Fatalf("nil context ALSA playback returned %v, %v", sink, err)
 	}
 }

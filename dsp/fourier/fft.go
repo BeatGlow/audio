@@ -7,18 +7,14 @@ import (
 	"math"
 )
 
-const (
-	tau = 2 * math.Pi
+const tau = 2 * math.Pi
 
-	DefaultMagnitudeThreshold = 10 // Minimum relevant spectrum magnitude.
-)
-
-// FFT applies a Fast Fourier Transform to the input slice of complex128 values, to
-// retrieve the frequency spectrum of a digital signal.
+// FFT returns the frequency spectrum of src without modifying src.
+// Use a power-of-two input length. Calls may run concurrently.
 func FFT(src []complex128) []complex128 {
 	var (
 		valueLen = len(src)
-		factors  = GetRadix2Factors(valueLen)
+		factors  = factorsFor(valueLen)
 		temp     = make([]complex128, valueLen) // temp
 	)
 
