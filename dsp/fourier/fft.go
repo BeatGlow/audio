@@ -1,3 +1,6 @@
+// Package fourier computes forward and inverse discrete Fourier transforms
+// over complex samples. Use equal power-of-two lengths for circular
+// convolution with [Convolve].
 package fourier
 
 import (

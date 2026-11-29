@@ -1,3 +1,6 @@
+// Package window generates weights for time-domain samples. [Hann], [Hamming],
+// and [Blackman] construct windows, and [Window.Apply] multiplies a sample
+// slice by its window weights in place.
 package window
 
 import (

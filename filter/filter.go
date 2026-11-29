@@ -1,3 +1,6 @@
+// Package filter provides low-pass and high-pass filters for sample slices
+// and a fixed delay for sample readers. Use [NewDelay] to delay an existing
+// audio reader.
 package filter
 
 import (

@@ -1,3 +1,6 @@
+// Package filter designs and applies finite impulse response filters. [Sinc]
+// calculates windowed low-pass and high-pass coefficients, and [FIR] applies
+// them to a sample slice.
 package filter
 
 import (
