@@ -47,7 +47,7 @@ type resampleSource[T Sample] struct {
 // the next read can resume with a fresh context and retain buffered PCM.
 func ResampleSource[T Sample](source Source[T], outputHz int) (Source[T], error) {
 	if source == nil {
-		return nil, errors.New("PCM resampler requires a source")
+		return nil, errors.New("audio: PCM resampler requires a source")
 	}
 	format := source.PCMFormat()
 	if err := ValidateFormat[T](format); err != nil {
@@ -102,55 +102,11 @@ func ResampleSource[T Sample](source Source[T], outputHz int) (Source[T], error)
 		}
 	}
 	s.input = newResampleBuffer[T](channels)
-	adapted := preserveSourceCapabilities(s, source, false)
-	seeker, ok := source.(FrameSeeker)
-	if !ok {
-		return adapted, nil
+	var seeker FrameSeeker
+	if native, ok := source.(FrameSeeker); ok {
+		seeker = resampleSeeker[T]{source: s, native: native}
 	}
-	seekable := resampleSeeker[T]{
-		s,
-		seeker,
-	}
-	duration, reports := adapted.(DurationSource)
-	contextual, readsContext := adapted.(ContextSource[T])
-	switch {
-	case readsContext && reports:
-		return struct {
-			ContextSource[T]
-			DurationSource
-			FrameSeeker
-		}{
-			contextual,
-			duration,
-			seekable,
-		}, nil
-	case readsContext:
-		return struct {
-			ContextSource[T]
-			FrameSeeker
-		}{
-			contextual,
-			seekable,
-		}, nil
-	case reports:
-		return struct {
-			Source[T]
-			DurationSource
-			FrameSeeker
-		}{
-			adapted,
-			duration,
-			seekable,
-		}, nil
-	default:
-		return struct {
-			Source[T]
-			FrameSeeker
-		}{
-			adapted,
-			seekable,
-		}, nil
-	}
+	return preserveSourceCapabilities(s, source, seeker), nil
 }
 
 type resampleSeeker[T Sample] struct {
@@ -200,7 +156,7 @@ func (s *resampleSource[T]) readFrames(ctx context.Context, dst Buffer[T], readF
 	if dst.Channels() != len(s.format.Layout) {
 		return 0, fmt.Errorf("%w: resampling buffer has wrong channel count", ErrFormat)
 	}
-	frames := dst.Samples()
+	frames := dst.Frames()
 	written := 0
 	for written < frames {
 		if err := ctx.Err(); err != nil {

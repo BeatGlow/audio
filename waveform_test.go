@@ -170,11 +170,9 @@ func TestWaveFormKeepsWAVEChannelMasksAndUnclippedFloatMix(t *testing.T) {
 
 func TestCodecOpenRecognizesWAVEFromAReader(t *testing.T) {
 	data := waveformWAV()
-	d, err := audio.NewDecoderContext[int32](
+	d, err := audio.NewDecoder[int32](
 		t.Context(),
 		struct{ io.Reader }{bytes.NewReader(data)},
-		nil,
-		audio.WithBlockConversion(),
 	)
 	if err != nil {
 		t.Fatal(err)

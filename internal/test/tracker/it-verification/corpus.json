@@ -1,0 +1,112 @@
+[
+  {
+    "rank": 1,
+    "chart_page": 2,
+    "archive_id": 34143,
+    "filename": "astralrm.it",
+    "downloads": 39050,
+    "sha256": "8f1865861d0805e2de0f570f0c7d46d8e6206300ab3428fa29fa73f1d2a8c9c8",
+    "source": "https://api.modarchive.org/downloads.php?moduleid=34143",
+    "native_title": "Crossing the astral plane",
+    "flags": 13
+  },
+  {
+    "rank": 2,
+    "chart_page": 2,
+    "archive_id": 32547,
+    "filename": "a-windf.it",
+    "downloads": 38331,
+    "sha256": "c7e4176e04c30fcc243a31f41e6d728eae427a88b7d3e1d5de93b7e6372463d1",
+    "source": "https://api.modarchive.org/downloads.php?moduleid=32547",
+    "native_title": "Winds of Fjords",
+    "flags": 13
+  },
+  {
+    "rank": 3,
+    "chart_page": 2,
+    "archive_id": 39657,
+    "filename": "bz_fil.it",
+    "downloads": 37636,
+    "sha256": "59d87e2cb074ec9e846b361221251a1388f7e87e178a11af4767e80dd6cf9c30",
+    "source": "https://api.modarchive.org/downloads.php?moduleid=39657",
+    "native_title": "Prelude to war",
+    "flags": 13
+  },
+  {
+    "rank": 4,
+    "chart_page": 2,
+    "archive_id": 156184,
+    "filename": "beyond_the_network.it",
+    "downloads": 37450,
+    "sha256": "15d29aa97be030b81b7079e0591286ee38dcac0c7a62d2811c9d63bfdfeb72a5",
+    "source": "https://api.modarchive.org/downloads.php?moduleid=156184",
+    "native_title": "Beyond the Network",
+    "flags": 4109
+  },
+  {
+    "rank": 5,
+    "chart_page": 2,
+    "archive_id": 39717,
+    "filename": "bz_pif.it",
+    "downloads": 32948,
+    "sha256": "201d32b10fd0152a4379064ed6a7daebae4cf28e13dca15ad9744859e3d21e66",
+    "source": "https://api.modarchive.org/downloads.php?moduleid=39717",
+    "native_title": "The Great Strategy",
+    "flags": 13
+  },
+  {
+    "rank": 6,
+    "chart_page": 2,
+    "archive_id": 32786,
+    "filename": "ace_unrel.it",
+    "downloads": 32197,
+    "sha256": "c71fb807dee901297174e11ef95dd65f5f5965a28f393f38bee40a3876db6973",
+    "source": "https://api.modarchive.org/downloads.php?moduleid=32786",
+    "native_title": "Unreleased",
+    "flags": 4157
+  },
+  {
+    "rank": 7,
+    "chart_page": 2,
+    "archive_id": 189056,
+    "filename": "retro_expirement.it",
+    "downloads": 30367,
+    "sha256": "494a684c8c0cdcadad080c592283bfa7f2820c5d99f44f66b6e7c7a0f2c0c469",
+    "source": "https://api.modarchive.org/downloads.php?moduleid=189056",
+    "native_title": "",
+    "flags": 73
+  },
+  {
+    "rank": 8,
+    "chart_page": 3,
+    "archive_id": 32636,
+    "filename": "aard_hot.it",
+    "downloads": 28845,
+    "sha256": "1d712e4a4b86d9cbb9d5b7936918482eac209b125405f5ea643618d305c59efb",
+    "source": "https://api.modarchive.org/downloads.php?moduleid=32636",
+    "native_title": "Hour of Truth  /AaRD/",
+    "flags": 61
+  },
+  {
+    "rank": 9,
+    "chart_page": 3,
+    "archive_id": 34496,
+    "filename": "aym_uofp.it",
+    "downloads": 26821,
+    "sha256": "77f938f5d67ba88a66e5c75174eb16c2e82ffedeecb081b92701761709e58128",
+    "source": "https://api.modarchive.org/downloads.php?moduleid=34496",
+    "native_title": "\"The Use Of Power\"",
+    "flags": 13
+  },
+  {
+    "rank": 10,
+    "chart_page": 3,
+    "archive_id": 32516,
+    "filename": "a-polar.it",
+    "downloads": 26026,
+    "sha256": "f76833103e622b024ce4bb6f8e8684fd588aaeae9b02a64b67093006429a81e6",
+    "source": "https://api.modarchive.org/downloads.php?moduleid=32516",
+    "native_title": "\"Polar Wind\"",
+    "flags": 45
+  }
+]

@@ -14,7 +14,7 @@ import (
 )
 
 // Profile is the name of the supported playback profile.
-const Profile = "XM 1.04 PCM with keymaps and volume envelopes"
+const Profile = "FastTracker 2 XM 1.04 PCM"
 
 const sampleRate = 8363
 
@@ -274,18 +274,24 @@ func readEnvelope(data []byte, count uint8, indices []byte, flags uint8) (Envelo
 			Value: module.U16(data[4*i+2:]),
 		})
 	}
-	if flags&1 != 0 {
-		if count == 0 || flags&2 != 0 && e.Sustain >= count ||
-			flags&4 != 0 && (e.LoopEnd >= count || e.LoopStart > e.LoopEnd) {
-			return e, errors.New("invalid envelope loop or sustain index")
-		}
-		for i, point := range e.Points {
-			if point.Value > 64 || (i == 0 && point.Tick != 0) || (i > 0 && point.Tick <= e.Points[i-1].Tick) {
-				return e, fmt.Errorf("invalid envelope point %d", i)
-			}
+	return e, validateEnvelope(e)
+}
+
+func validateEnvelope(e Envelope) error {
+	if e.Flags&1 == 0 {
+		return nil
+	}
+	count := len(e.Points)
+	if count == 0 || count > 12 || e.Flags&2 != 0 && int(e.Sustain) >= count ||
+		e.Flags&4 != 0 && (int(e.LoopEnd) >= count || e.LoopStart > e.LoopEnd) {
+		return errors.New("invalid envelope loop or sustain index")
+	}
+	for i, point := range e.Points {
+		if point.Value < 0 || point.Value > 64 || (i == 0 && point.Tick != 0) || (i > 0 && point.Tick <= e.Points[i-1].Tick) {
+			return fmt.Errorf("invalid envelope point %d", i)
 		}
 	}
-	return e, nil
+	return nil
 }
 
 func readSample(h, data []byte, offset int64, budget *int64) (Sample, error) {
@@ -336,62 +342,67 @@ func clipLoop(s Sample) *synth.SampleLoop {
 		EndFrame:   (s.LoopStart + s.LoopLength) / width,
 	}
 	if s.Type&3 == 2 {
-		loop.Mode = synth.LoopPingPong
+		loop.Mode = synth.LoopPingPongExclusiveEnd
 	}
 	return loop
 }
 
-func pointEnvelope(e Envelope) (synth.Envelope, error) {
-	if e.Flags&1 == 0 {
-		return nil, nil
-	}
-	if len(e.Points) == 0 || e.Flags&2 != 0 && int(e.Sustain) >= len(e.Points) ||
-		e.Flags&4 != 0 && (int(e.LoopEnd) >= len(e.Points) || e.LoopStart > e.LoopEnd) {
-		return nil, errors.New("invalid volume envelope")
-	}
-	curve := synth.PointEnvelope{Points: make([]synth.EnvelopePoint, len(e.Points))}
-	for i, point := range e.Points {
-		curve.Points[i] = synth.EnvelopePoint{
-			Tick:  point.Tick,
-			Value: float64(point.Value) / 64,
-		}
-	}
-	if e.Flags&2 != 0 {
-		tick := e.Points[e.Sustain].Tick
-		curve.Sustain = &synth.EnvelopeLoop{
-			StartTick: tick,
-			EndTick:   tick,
-		}
-	}
-	if e.Flags&4 != 0 {
-		curve.Loop = &synth.EnvelopeLoop{
-			StartTick: e.Points[e.LoopStart].Tick,
-			EndTick:   e.Points[e.LoopEnd].Tick,
-		}
-	}
-	_, err := curve.NewState(sampleRate)
-	return curve, err
-}
-
 type channelState struct {
-	instrument, note                     uint8
-	volume                               int
-	relative, fineTune                   int8
-	period, target                       int
+	instrument, note, sample                             uint8
+	gain                                                 int64
+	volume, playbackVolume                               int
+	pan, samplePan, sampleVolume                         int
+	finePitchUp, finePitchDown                           uint8
+	extraPitchUp, extraPitchDown                         uint8
+	loopStart, loopRemaining                             int
+	portaDirection, tremorMemory                         uint8
+	glissando, tremorOn                                  bool
+	tremorRemaining                                      int
+	autoPhase                                            uint8
+	autoAmplitude, autoSweep                             int
+	playingInstrument                                    *Instrument
+	panEnvelope, volumeEnv                               nativeEnvelope
+	mixedPan, fade, fadeoutSpeed                         int
+	panDirty                                             bool
+	released                                             bool
+	retriggerCounter, retriggerInterval, retriggerVolume uint8
+	globalVolumeSlide                                    uint8
+	panSlide, fineVolumeUp, fineVolumeDown               uint8
+	relative, fineTune                                   int8
+	period, target, outputPeriod, playbackPeriod         int
+	vibrato, tremolo                                     modulationState
+	previousArpeggio                                     bool
+	previousEffect                                       uint8
+
 	up, down, porta, offset, volumeSlide uint8
 }
 
 // Replay implements the XM PCM profile.
 type Replay[T audio.Sample] struct {
-	module   *Module
-	channels []channelState
+	module              *Module
+	channels            []channelState
+	speed, globalVolume int
+	options             ReplayOptions
+	remainingPlays      int
+	tempo               int
+	wavClockFraction    uint64
+	flow                nativeRowFlow
 }
 
 // NewReplay builds a typed bank of samples with their instrument envelopes.
 func NewReplay[T audio.Sample](m *Module) (*Replay[T], tracker.ReplayConfig[T], error) {
+	return NewReplayWithOptions[T](m, ReplayOptions{})
+}
+
+// NewReplayWithOptions builds the XM sample bank and replay with the
+// selected timing and native restart behavior.
+func NewReplayWithOptions[T audio.Sample](m *Module, options ReplayOptions) (*Replay[T], tracker.ReplayConfig[T], error) {
 	var config tracker.ReplayConfig[T]
 	if m == nil || len(m.Orders) == 0 || m.Channels < 1 || m.Channels > 32 || m.Speed < 1 || m.BPM < 32 {
 		return nil, config, errors.New("XM replay requires a parsed song with playable orders")
+	}
+	if options.AdditionalPlays < 0 {
+		return nil, config, errors.New("XM additional play count must be nonnegative")
 	}
 	config.Channels, config.VoiceLimit = m.Channels, m.Channels
 	config.InitialTiming = tracker.TickTiming{
@@ -411,15 +422,24 @@ func NewReplay[T audio.Sample](m *Module) (*Replay[T], tracker.ReplayConfig[T], 
 	}
 	config.Instruments = make(map[tracker.InstrumentID]synth.Instrument[T])
 	for i, inst := range m.Instruments {
-		envelope, err := pointEnvelope(inst.Volume)
-		if err != nil {
-			return nil, config, fmt.Errorf("XM instrument %d: %w", i+1, err)
+		if err := validateEnvelope(inst.Pan); err != nil {
+			return nil, config, fmt.Errorf("XM instrument %d pan: %w", i+1, err)
+		}
+		if err := validateEnvelope(inst.Volume); err != nil {
+			return nil, config, fmt.Errorf("XM instrument %d volume: %w", i+1, err)
 		}
 		for s, sample := range inst.Samples {
-			if sample.PCM.Samples() == 0 {
+			if sample.PCM.Frames() == 0 {
 				continue
 			}
-			voice, err := module.Instrument[T](sample.PCM, sampleRate, clipLoop(sample), nil, envelope)
+			voice, err := synth.NewPCMInstrument[T](synth.PCMInstrumentConfig[float64]{
+				Samples: sample.PCM, RootHz: 440, Loop: clipLoop(sample),
+				PanLaw: synth.PCMSquareRootPan,
+				Format: audio.Format{
+					RateHz: sampleRate, Layout: audio.Layout{audio.Mono},
+					Encoding: audio.Encoding{Kind: audio.FloatPCM, Bits: 64},
+				},
+			})
 			if err != nil {
 				return nil, config, fmt.Errorf("XM instrument %d sample %d: %w", i+1, s, err)
 			}
@@ -429,6 +449,7 @@ func NewReplay[T audio.Sample](m *Module) (*Replay[T], tracker.ReplayConfig[T], 
 	return &Replay[T]{
 		module:   m,
 		channels: make([]channelState, m.Channels),
+		options:  options,
 	}, config, nil
 }
 
@@ -439,6 +460,13 @@ func instrumentID(inst, slot uint8) tracker.InstrumentID {
 // Reset clears channel state before a pass through the song.
 func (r *Replay[T]) Reset() error {
 	clear(r.channels)
+	r.speed, r.globalVolume = r.module.Speed, 64
+	r.flow = nativeRowFlow{}
+	r.remainingPlays, r.tempo, r.wavClockFraction = r.options.AdditionalPlays, r.module.BPM, 0
+	for i := range r.channels {
+		r.channels[i].pan, r.channels[i].samplePan, r.channels[i].mixedPan = 128, 128, 128
+		r.channels[i].panEnvelope.level, r.channels[i].volumeEnv.level = 32*256, fullEnvelope
+	}
 	return nil
 }
 
@@ -446,28 +474,74 @@ func (r *Replay[T]) Reset() error {
 func (r *Replay[T]) StepTick(ctx *tracker.TickContext) error {
 	pos := ctx.Position()
 	pattern := r.module.Orders[pos.Order]
+	newRow := pos.Tick == 0 && ctx.RowRepeat() == 0
+	if newRow {
+		r.flow.loop, r.flow.jump = false, false
+		r.flow.order = pos.Order + 1
+	}
 	for ch, cell := range r.module.Patterns[pattern][pos.Row] {
 		var err error
-		if pos.Tick == 0 {
-			err = r.playCell(ctx, ch, cell)
+		if newRow {
+			err = r.playCell(ctx, ch, cell, readRowNote)
 		} else {
 			err = r.slide(ctx, ch, cell)
+		}
+		if err == nil {
+			err = r.updateLevels(ctx, ch)
 		}
 		if err != nil {
 			return fmt.Errorf("XM pattern %d row %d channel %d: %w", pattern, pos.Row, ch, err)
 		}
 	}
+	if r.options.FastTrackerWAV {
+		if err := ctx.SetTickDuration(r.advanceWAVClock(ctx.RateHz())); err != nil {
+			return err
+		}
+	}
+	if newRow {
+		return r.commitRowFlow(ctx, len(r.module.Patterns[pattern]))
+	}
 	return nil
 }
 
-func (r *Replay[T]) playCell(ctx *tracker.TickContext, index int, cell Cell) error {
+type noteAction uint8
+
+const (
+	readRowNote noteAction = iota
+	retriggerNote
+	retriggerInstrument
+)
+
+func (r *Replay[T]) playCell(ctx *tracker.TickContext, index int, cell Cell, action noteAction) error {
 	state := &r.channels[index]
 	ch := tracker.ChannelID(index)
+	restorePeriod := false
+	if action == readRowNote {
+		previousEffect, previousArpeggio := state.previousEffect, state.previousArpeggio
+		state.previousEffect, state.previousArpeggio = cell.Effect, cell.Effect == 0 && cell.Param != 0
+		restorePeriod = previousArpeggio || (previousEffect == 4 || previousEffect == 6) && cell.Effect != 4 && cell.Effect != 6
+	}
+	if cell.Effect == 0x0e && cell.Param > 0xd0 && cell.Param <= 0xdf {
+		if cell.Instrument != 0 {
+			state.instrument = cell.Instrument
+		}
+		if restorePeriod {
+			state.outputPeriod = state.period
+		}
+		return nil
+	}
+	if cell.Effect == 0x0e && cell.Param == 0x90 && cell.Note == 0 {
+		cell.Note = state.note
+	}
+	keyOff := cell.Note == 97 || cell.Effect == 0x14 && cell.Param == 0
 	if cell.Instrument != 0 {
 		state.instrument = cell.Instrument
 	}
-	noteOn := cell.Note > 0 && cell.Note <= 96
-	tonePorta := cell.Effect == 3 || cell.Volume>>4 == 0xf
+	if keyOff {
+		state.keyOff()
+	}
+	noteOn := !keyOff && cell.Note > 0 && cell.Note <= 96
+	tonePorta := cell.Effect == 3 || cell.Effect == 5 || cell.Volume>>4 == 0xf
 	note := state.note
 	if noteOn && !tonePorta {
 		note, state.note = cell.Note, cell.Note
@@ -481,166 +555,449 @@ func (r *Replay[T]) playCell(ctx *tracker.TickContext, index int, cell Cell) err
 			sample = &inst.Samples[slot]
 		}
 	}
-	setVolume := cell.Instrument != 0 && sample != nil
-	if setVolume {
-		state.volume = int(sample.Volume)
+	if noteOn && !tonePorta && sample != nil {
+		transposed := int(cell.Note) + int(sample.RelativeNote)
+		if transposed < 0 || transposed >= 120 {
+			state.sample, state.relative = slot, sample.RelativeNote
+			noteOn = false
+		} else {
+			state.samplePan, state.sampleVolume = int(sample.Pan), int(sample.Volume)
+		}
+	}
+	if cell.Instrument != 0 {
+		state.setPan(state.samplePan)
+		state.setVolume(state.sampleVolume)
+	}
+	resetInstrument := action == retriggerInstrument || cell.Instrument != 0 && !keyOff
+	if resetInstrument {
+		state.vibrato.reset()
+		state.tremolo.reset()
+		state.tremorRemaining, state.tremorOn = 0, false
+		if !noteOn || tonePorta {
+			state.resetInstrumentEnvelopes()
+		}
 	}
 	if cell.Volume != 0 {
 		switch {
 		case cell.Volume >= 0x10 && cell.Volume <= 0x50:
-			state.volume, setVolume = int(cell.Volume-0x10), true
+			state.setVolume(int(cell.Volume - 0x10))
 		case cell.Volume>>4 == 6, cell.Volume>>4 == 7:
+		case cell.Volume>>4 == 8:
+			state.setVolume(max(0, state.volume-int(cell.Volume&15)))
+		case cell.Volume>>4 == 9:
+			state.setVolume(min(64, state.volume+int(cell.Volume&15)))
+		case cell.Volume>>4 == 0xa:
+			module.Remember(&state.vibrato.speed, (cell.Volume&15)*4)
+		case cell.Volume>>4 == 0xb:
+		case cell.Volume>>4 == 0xc:
+			pan := int(cell.Volume&15) * 16
+			if action == retriggerInstrument {
+				// EDx writes the pan register without requesting a mixer update.
+				state.pan = pan
+			} else {
+				state.setPan(pan)
+			}
+		case cell.Volume>>4 == 0xd, cell.Volume>>4 == 0xe:
 		case cell.Volume>>4 == 0xf:
 			module.Remember(&state.porta, (cell.Volume&15)<<4)
 		default:
 			return fmt.Errorf("unsupported volume-column command %02X", cell.Volume)
 		}
 	}
+	pitchDelta := 0
 	switch cell.Effect {
 	case 0:
-		if cell.Param != 0 {
-			return fmt.Errorf("unsupported arpeggio %02X", cell.Param)
-		}
-	case 1:
-		module.Remember(&state.up, cell.Param)
-	case 2:
-		module.Remember(&state.down, cell.Param)
+	case 1, 2:
+		// These slides remember their parameters on later ticks.
 	case 3:
-		module.Remember(&state.porta, cell.Param)
+		// The volume column supplies the shared memory when both columns
+		// contain tone portamento. Both still slide on later ticks.
+		if cell.Volume>>4 != 0xf {
+			module.Remember(&state.porta, cell.Param)
+		}
+	case 4:
+		// 4xy updates vibrato memory on its first sliding tick.
+	case 5, 6:
+		// Combined slides apply on later ticks.
+	case 7:
+		// 7xy updates tremolo memory on its first sliding tick.
+	case 8:
+		state.setPan(int(cell.Param))
 	case 9:
-		if noteOn && !tonePorta && sample != nil && sample.PCM.Samples() > 0 {
+		if noteOn && !tonePorta && sample != nil && sample.PCM.Frames() > 0 {
 			module.Remember(&state.offset, cell.Param)
 		}
 	case 0xa:
-		module.Remember(&state.volumeSlide, cell.Param)
+		// Regular volume slides remember their parameters on later ticks.
 	case 0xb:
-		if int(cell.Param) >= len(r.module.Orders) {
-			ctx.EndSong()
-		} else {
-			if err := ctx.JumpOrder(int(cell.Param)); err != nil {
-				return err
-			}
-			if err := ctx.BreakPattern(0); err != nil {
-				return err
-			}
+		r.flow.jump = true
+		r.flow.order, r.flow.row = int(cell.Param), 0
+		if r.flow.order > len(r.module.Orders) {
+			r.flow.order = 0
 		}
 	case 0xc:
-		state.volume, setVolume = min(int(cell.Param), 64), true
+		state.setVolume(min(int(cell.Param), 64))
 	case 0xd:
-		row := module.DecimalRow(cell.Param)
-		if row >= 64 {
-			row = 0
+		r.flow.jump = true
+		r.flow.row = module.DecimalRow(cell.Param)
+		if r.flow.row >= 64 {
+			r.flow.row = 0
 		}
-		if err := ctx.BreakPattern(row); err != nil {
-			return err
+	case 0x0e:
+		switch cell.Param >> 4 {
+		case 0, 8, 0xf:
+			// Reserved extended commands are ignored by FastTracker 2.
+		case 1:
+			module.Remember(&state.finePitchUp, cell.Param&15)
+			pitchDelta = -4 * int(state.finePitchUp)
+		case 2:
+			module.Remember(&state.finePitchDown, cell.Param&15)
+			pitchDelta = 4 * int(state.finePitchDown)
+		case 3:
+			state.glissando = cell.Param&15 != 0
+		case 4:
+			state.vibrato.waveform = cell.Param & 15
+		case 5, 9:
+		case 6:
+			r.patternLoop(ctx.Position().Row, state, int(cell.Param&15))
+		case 7:
+			state.tremolo.waveform = cell.Param & 15
+		case 0xa:
+			module.Remember(&state.fineVolumeUp, cell.Param&15)
+			state.setVolume(min(64, state.volume+int(state.fineVolumeUp)))
+		case 0xb:
+			module.Remember(&state.fineVolumeDown, cell.Param&15)
+			state.setVolume(max(0, state.volume-int(state.fineVolumeDown)))
+		case 0xc:
+			if cell.Param == 0xc0 {
+				state.setVolume(0)
+			}
+		case 0xd:
+		case 0xe:
+			if err := ctx.RepeatRow(int(cell.Param & 15)); err != nil {
+				return err
+			}
+		default:
+			return fmt.Errorf("unsupported command %02X %02X", cell.Effect, cell.Param)
 		}
 	case 0x0f:
 		switch {
 		case cell.Param == 0:
+			r.speed = 1
+			if err := ctx.SetSpeed(1); err != nil {
+				return err
+			}
 			ctx.EndSong()
 		case cell.Param < 32:
 			if err := ctx.SetSpeed(int(cell.Param)); err != nil {
 				return err
 			}
+			r.speed = int(cell.Param)
 		default:
-			if err := ctx.SetTickDuration(2.5 / float64(cell.Param)); err != nil {
-				return err
+			r.tempo = int(cell.Param)
+			if !r.options.FastTrackerWAV {
+				if err := ctx.SetTickDuration(2.5 / float64(r.tempo)); err != nil {
+					return err
+				}
 			}
 		}
+	case 0x10:
+		r.globalVolume = min(64, int(cell.Param))
+	case 0x11:
+		// Hxy updates memory on later ticks, when it actually slides.
+	case 0x14:
+		// K00 is handled before volume commands; Kxx waits for its tick.
+	case 0x15:
+		// Lxx is emitted after a same-row note has been started.
+	case 0x19:
+		// Pxy updates memory on later ticks, when it actually slides.
+	case 0x1b:
+		module.Remember(&state.retriggerInterval, cell.Param&15)
+		module.Remember(&state.retriggerVolume, cell.Param>>4)
+	case 0x1d:
+		// Tremor starts counting on the first later tick.
+	case 0x21:
+		switch cell.Param >> 4 {
+		case 1:
+			module.Remember(&state.extraPitchUp, cell.Param&15)
+			pitchDelta = -int(state.extraPitchUp)
+		case 2:
+			module.Remember(&state.extraPitchDown, cell.Param&15)
+			pitchDelta = int(state.extraPitchDown)
+		}
+	case 0x12, 0x13, 0x16, 0x17, 0x18, 0x1a, 0x1c, 0x1e, 0x1f, 0x20, 0x22, 0x23:
+		// These effect letters have no operation in FastTracker 2.
 	default:
 		return fmt.Errorf("unsupported command %02X %02X", cell.Effect, cell.Param)
 	}
-	if cell.Note == 97 {
-		return module.Emit(ctx, ch, synth.ReleaseAt(ctx.Frame()))
+	if (!noteOn || tonePorta) && restorePeriod {
+		state.outputPeriod = state.period
 	}
-	gain := float64(state.volume) / 64
 	if noteOn && tonePorta {
-		if state.period != 0 {
+		if idx := (int(cell.Note)-1+int(state.relative))*16 + (int(state.fineTune) >> 3) + 16; idx >= 0 && idx < len(amigaPeriods) {
 			state.target = r.notePeriod(cell.Note, state.relative, state.fineTune)
+			switch {
+			case state.target == state.period:
+				state.portaDirection = 0
+			case state.target > state.period:
+				state.portaDirection = 1
+			default:
+				state.portaDirection = 2
+			}
 		}
 	} else if noteOn {
-		if sample == nil || sample.PCM.Samples() == 0 {
-			state.period = 0
+		if sample == nil {
+			state.relative, state.fineTune = 0, 0
+			state.period = r.notePeriod(cell.Note, 0, 0)
+			state.outputPeriod, state.playbackPeriod = state.period, state.period
 			return module.Emit(ctx, ch, synth.CutAt(ctx.Frame()))
 		}
-		state.relative, state.fineTune = sample.RelativeNote, sample.FineTune
-		state.period = r.notePeriod(cell.Note, state.relative, state.fineTune)
+		state.setPlayingInstrument(&r.module.Instruments[state.instrument-1])
+		if resetInstrument {
+			state.resetInstrumentEnvelopes()
+		}
+		state.relative, state.fineTune, state.sample = sample.RelativeNote, sample.FineTune, slot
+		if cell.Effect == 0x0e && cell.Param>>4 == 5 {
+			state.fineTune = int8(int(cell.Param&15)*16 - 128)
+		}
+		if int(cell.Note)+int(state.relative) != 0 {
+			state.period = applyPitchDelta(r.notePeriod(cell.Note, state.relative, state.fineTune), pitchDelta)
+			state.outputPeriod = state.period
+		}
+		state.playbackPeriod = state.outputPeriod
 		var offset int64
 		if cell.Effect == 9 {
 			offset = int64(state.offset) * 256
 		}
-		if offset >= int64(sample.PCM.Samples()) {
+		sampleEnd := int64(sample.PCM.Frames())
+		if loop := clipLoop(*sample); loop != nil {
+			sampleEnd = loop.EndFrame
+		}
+		if offset >= sampleEnd {
 			return module.Emit(ctx, ch, synth.CutAt(ctx.Frame()))
 		}
-		pan := float64(int(sample.Pan)-128) / 128
-		return module.TriggerAtOffset(
-			ctx,
-			ch,
-			instrumentID(state.instrument, slot),
-			r.sourceRate(state.period),
-			gain,
-			pan,
-			offset,
-		)
+		volume := fullEnvelope
+		if state.volumeEnv.curve != nil {
+			volume = state.volumeEnv.level
+		}
+		state.gain = r.trackGain(state, volume)
+		state.mixedPan = state.pan
+		if err := module.TriggerAtOffset(ctx, ch, instrumentID(state.instrument, slot), r.sourceRate(state.outputPeriod, ctx.RateHz()), float64(state.gain)/maxVoiceGain, normalizedPan(state.pan), offset); err != nil {
+			return err
+		}
 	}
-	if setVolume {
-		return module.Emit(ctx, ch, synth.SetGainAt(ctx.Frame(), gain))
+	if pitchDelta != 0 && state.period != 0 && (!noteOn || tonePorta) {
+		state.period = applyPitchDelta(state.period, pitchDelta)
+		state.outputPeriod = state.period
+	}
+	if cell.Effect == 0x15 {
+		state.positionEnvelopes(int(cell.Param))
+	}
+	if cell.Effect == 0x1b && state.retriggerAtTickZero(cell.Volume) {
+		return r.multiRetrigger(ctx, index, cell.Volume)
 	}
 	return nil
 }
 
+func applyPitchDelta(period, delta int) int {
+	if delta == 0 {
+		return period
+	}
+	stepped := uint16(period + delta)
+	if delta < 0 && int16(stepped) < 1 {
+		return 1
+	}
+	if delta > 0 && int16(stepped) >= 32000 {
+		return 31999
+	}
+	return int(stepped)
+}
+
+func (state *channelState) keyOff() {
+	state.released = true
+	if state.volumeEnv.curve != nil {
+		state.volumeEnv.releaseSustain()
+	} else {
+		// Subsequent volume commands can recover the still-playing cursor.
+		state.setVolume(0)
+	}
+}
+
+func (s *channelState) setPan(pan int) {
+	s.pan, s.panDirty = pan, true
+}
+
+func (s *channelState) setVolume(volume int) {
+	s.volume, s.playbackVolume = volume, volume
+}
+
 func (r *Replay[T]) slide(ctx *tracker.TickContext, index int, cell Cell) error {
 	state := &r.channels[index]
-	ch := tracker.ChannelID(index)
-	before := state.volume
 	switch cell.Volume >> 4 {
 	case 6:
-		state.volume = max(0, state.volume-int(cell.Volume&15))
+		state.setVolume(max(0, state.volume-int(cell.Volume&15)))
 	case 7:
-		state.volume = min(64, state.volume+int(cell.Volume&15))
+		state.setVolume(min(64, state.volume+int(cell.Volume&15)))
+	case 0xd:
+		// FastTracker 2's D0 volume-column command jumps to hard left.
+		if step := int(cell.Volume & 15); step != 0 {
+			state.setPan(max(0, state.pan-step))
+		} else {
+			state.setPan(0)
+		}
+	case 0xe:
+		state.setPan(min(255, state.pan+int(cell.Volume&15)))
 	}
-	if cell.Effect == 0xa {
-		state.volume = module.SlideVolume(state.volume, state.volumeSlide)
+	columnPeriod := state.outputPeriod
+	if cell.Volume>>4 == 0xb {
+		module.Remember(&state.vibrato.depth, cell.Volume&15)
+		columnPeriod = state.period + state.vibrato.advance(5, state.vibrato.position)
 	}
-	if before != state.volume {
-		if err := module.Emit(ctx, ch, synth.SetGainAt(ctx.Frame(), float64(state.volume)/64)); err != nil {
+	if cell.Volume>>4 == 0xf {
+		columnPeriod = r.tonePortamento(state, columnPeriod)
+	}
+	state.outputPeriod = int(uint16(columnPeriod))
+	if cell.Effect == 0x19 {
+		module.Remember(&state.panSlide, cell.Param)
+		if right := int(state.panSlide >> 4); right != 0 {
+			state.setPan(min(255, state.pan+right))
+		} else {
+			state.setPan(max(0, state.pan-int(state.panSlide&15)))
+		}
+	}
+	if cell.Effect == 0xa || cell.Effect == 5 || cell.Effect == 6 {
+		module.Remember(&state.volumeSlide, cell.Param)
+		state.setVolume(module.SlideVolume(state.volume, state.volumeSlide))
+	}
+	if cell.Effect == 7 {
+		module.Remember(&state.tremolo.speed, (cell.Param>>4)*4)
+		module.Remember(&state.tremolo.depth, cell.Param&15)
+		delta := state.tremolo.advance(6, state.vibrato.position)
+		state.playbackVolume = min(64, max(0, state.volume+delta))
+	}
+	if cell.Effect == 0x1d {
+		module.Remember(&state.tremorMemory, cell.Param)
+		state.tremorRemaining--
+		if state.tremorRemaining < 0 {
+			state.tremorOn = !state.tremorOn
+			state.tremorRemaining = int(state.tremorMemory & 15)
+			if state.tremorOn {
+				state.tremorRemaining = int(state.tremorMemory >> 4)
+			}
+		}
+		state.playbackVolume = 0
+		if state.tremorOn {
+			state.playbackVolume = state.volume
+		}
+	}
+	if cell.Effect == 0x11 {
+		module.Remember(&state.globalVolumeSlide, cell.Param)
+		r.globalVolume = module.SlideVolume(r.globalVolume, state.globalVolumeSlide)
+	}
+	if cell.Effect == 0x14 && ctx.Tick() == int(cell.Param&31) {
+		state.keyOff()
+	}
+	if cell.Effect == 0x0e {
+		tick, param := ctx.Position().Tick, int(cell.Param&15)
+		switch cell.Param >> 4 {
+		case 9:
+			if param != 0 && tick%param == 0 {
+				return r.playCell(ctx, index, Cell{Note: state.note}, retriggerInstrument)
+			}
+		case 0xc:
+			if tick == param {
+				state.setVolume(0)
+			}
+		case 0xd:
+			if tick == param {
+				if cell.Note == 0 {
+					cell.Note = state.note
+				}
+				if (cell.Volume < 0x10 || cell.Volume > 0x50) && cell.Volume>>4 != 0xc {
+					cell.Volume = 0
+				}
+				cell.Effect, cell.Param = 0, 0
+				return r.playCell(ctx, index, cell, retriggerInstrument)
+			}
+		}
+	}
+	if cell.Effect == 0x1b {
+		if err := r.multiRetrigger(ctx, index, cell.Volume); err != nil {
 			return err
 		}
 	}
-	if state.period == 0 {
-		return nil
-	}
-	old := state.period
-	if cell.Volume>>4 == 0xf && state.target != 0 {
-		state.period = module.Approach(state.period, state.target, int(state.porta)*4)
-	}
+	output := state.outputPeriod
 	switch cell.Effect {
 	case 1:
-		state.period = max(1, state.period-int(state.up)*4)
+		module.Remember(&state.up, cell.Param)
+		state.period = applyPitchDelta(state.period, -int(state.up)*4)
+		output = state.period
 	case 2:
-		state.period = min(32767, state.period+int(state.down)*4)
-	case 3:
-		if state.target != 0 {
-			state.period = module.Approach(state.period, state.target, int(state.porta)*4)
+		module.Remember(&state.down, cell.Param)
+		state.period = applyPitchDelta(state.period, int(state.down)*4)
+		output = state.period
+	case 3, 5:
+		output = r.tonePortamento(state, output)
+	}
+	switch cell.Effect {
+	case 0:
+		if cell.Param != 0 {
+			remaining := (r.speed - ctx.Position().Tick) & 31
+			output = r.arpeggioPeriod(state, remaining, cell.Param)
 		}
+	case 4:
+		module.Remember(&state.vibrato.speed, (cell.Param>>4)*4)
+		module.Remember(&state.vibrato.depth, cell.Param&15)
+		output = state.period + state.vibrato.advance(5, state.vibrato.position)
+	case 6:
+		output = state.period + state.vibrato.advance(5, state.vibrato.position)
 	}
-	if old != state.period {
-		return module.SetSourceRate(ctx, ch, r.sourceRate(state.period))
-	}
+	state.outputPeriod = int(uint16(output))
 	return nil
+}
+
+func (r *Replay[T]) tonePortamento(state *channelState, previous int) int {
+	speed := int(state.porta) * 4
+	switch state.portaDirection {
+	case 1:
+		state.period = min(state.target, state.period+speed)
+	case 2:
+		state.period = max(state.target, state.period-speed)
+		if state.period == state.target {
+			state.portaDirection = 1
+		}
+	default:
+		return previous
+	}
+	if state.glissando {
+		return r.quantizedPeriod(state, 0)
+	}
+	return state.period
 }
 
 func (r *Replay[T]) notePeriod(note uint8, relative, fineTune int8) int {
 	key := int(note) - 49 + int(relative)
 	if r.module.Flags&1 != 0 {
-		return max(1, 4608-key*64-(int(fineTune)>>1))
+		return max(1, 4608-key*64-(int(fineTune)>>3)*4)
+	}
+	// This index uses the same finetune quantization as linear periods.
+	index := (int(note)-1+int(relative))*16 + (int(fineTune) >> 3) + 16
+	if index >= 0 && index < len(amigaPeriods) {
+		return max(1, int(amigaPeriods[index]))
 	}
 	semitones := float64(key) + float64(fineTune)/128
 	return max(1, int(math.Round(1712*math.Exp2(-semitones/12))))
 }
 
-func (r *Replay[T]) sourceRate(period int) float64 {
-	if r.module.Flags&1 != 0 {
+func (r *Replay[T]) sourceRate(period, outputRate int) float64 {
+	if period == 0 {
+		return 0
+	}
+	linear := r.module.Flags&1 != 0
+	if r.options.FastTrackerWAV {
+		return fastTrackerSourceRate(period, outputRate, linear)
+	}
+	if linear {
 		return sampleRate * math.Exp2(float64(4608-period)/768)
 	}
 	return sampleRate * 1712 / float64(period)

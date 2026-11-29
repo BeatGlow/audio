@@ -44,7 +44,7 @@ func TestNativeModuleData(t *testing.T) {
 				Period: 339,
 			}) ||
 			m.Samples[0].FineTune != 1 || m.Samples[0].LoopStart != 1536 ||
-			m.Samples[0].PCM.Samples() != 2048 || m.Samples[0].PCM[0][23] >= 0 {
+			m.Samples[0].PCM.Frames() != 2048 || m.Samples[0].PCM[0][23] >= 0 {
 			t.Fatal("MOD period, CIA command or signed sample metadata changed")
 		}
 	})
@@ -60,7 +60,7 @@ func TestNativeModuleData(t *testing.T) {
 			Tick:  8,
 			Value: 40,
 		}) ||
-			instrument.Samples[0].PCM.Samples() != 2048 || instrument.Samples[1].PCM.Samples() != 2048 ||
+			instrument.Samples[0].PCM.Frames() != 2048 || instrument.Samples[1].PCM.Frames() != 2048 ||
 			instrument.Samples[1].Type != 0x11 || instrument.Samples[1].PCM[0][102] <= 0 {
 			t.Fatal("XM packed note, envelope, keymap or delta PCM changed")
 		}
@@ -429,7 +429,8 @@ func TestModuleReplayWAVCoverage(t *testing.T) {
 		low < 1.5*band(right, xmStart, 40, 32, 330) || high < 1.5*band(left, xmStart, 990, 32, 349) {
 		t.Error("XM keymap did not switch between the left and right samples")
 	}
-	if held, released := band(left, xmStart, 285, 35, 330), band(left, xmStart, 438, 35, 330); held < .035 || released > .012 {
+	// FastTracker holds the sustain value on key-off before advancing the release.
+	if held, released := band(left, xmStart, 285, 35, 330), band(left, xmStart, 458, 35, 330); held < .035 || released > .012 {
 		t.Errorf("XM envelope: held %.3f, released %.3f", held, released)
 	}
 	s3mStart := starts[2]

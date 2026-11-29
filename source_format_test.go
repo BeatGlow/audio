@@ -7,9 +7,7 @@ import (
 	"os"
 	"testing"
 
-	_ "github.com/BeatGlow/audio/codec/all"
-
-	"github.com/BeatGlow/audio"
+	"github.com/BeatGlow/audio/codec"
 )
 
 func TestReadSourceFormatProbesStreamsAndPreservesSeekablePosition(t *testing.T) {
@@ -18,23 +16,23 @@ func TestReadSourceFormatProbesStreamsAndPreservesSeekablePosition(t *testing.T)
 	binary.BigEndian.PutUint16(flac[8:], 4096)
 	binary.BigEndian.PutUint16(flac[10:], 4096)
 	binary.BigEndian.PutUint32(flac[18:], (48_000<<12)|(1<<9)|(23<<4))
-	want := audio.SourceFormat{
+	want := codec.SourceFormat{
 		Codec:        "FLAC",
 		SampleRateHz: 48_000,
 	}
 	t.Run("buffer consumes only the header", func(t *testing.T) {
 		tail := "untouched samples"
 		stream := bytes.NewBuffer(append(append([]byte(nil), flac...), tail...))
-		if got := audio.ReadSourceFormat(stream); got != want || stream.String() != tail {
+		if got := codec.ReadSourceFormat(stream); got != want || stream.String() != tail {
 			t.Fatalf("quality = %+v, remaining buffer = %q, want %+v and %q", got, stream, want, tail)
 		}
 	})
 	t.Run("seekable source restores the position", func(t *testing.T) {
-		stream := bytes.NewReader(flac)
+		stream := bytes.NewReader(append([]byte("prefix data "), flac...))
 		if _, err := stream.Seek(12, io.SeekStart); err != nil {
 			t.Fatal(err)
 		}
-		if got := audio.ReadSourceFormat(stream); got != want {
+		if got := codec.ReadSourceFormat(stream); got != want {
 			t.Fatalf("quality = %+v, want %+v", got, want)
 		}
 		if offset, err := stream.Seek(0, io.SeekCurrent); offset != 12 || err != nil {
@@ -58,7 +56,7 @@ func TestReadSourceFormatProbesStreamsAndPreservesSeekablePosition(t *testing.T)
 		if err := writer.Close(); err != nil {
 			t.Fatal(err)
 		}
-		if got := audio.ReadSourceFormat(reader); got != want {
+		if got := codec.ReadSourceFormat(reader); got != want {
 			t.Fatalf("pipe quality = %+v, want %+v", got, want)
 		}
 	})

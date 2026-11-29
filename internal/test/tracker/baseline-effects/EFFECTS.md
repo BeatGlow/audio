@@ -17,7 +17,9 @@ S3M PCM, and IT PCM sample mode. Playback uses the typed instrument bank and
 | Key-off or cut events | Sample replacement | Note `97` releases the XM envelope | Note `254` cuts PCM | Note `255` releases the sustain loop, note `254` cuts PCM | The focused replays check emitted controls. The [module-replay test](../module-replay/README.md#coverage-checklist) also checks the XM tail and the IT ending in rendered PCM. |
 
 The replay reports an unsupported command with its zero-based native pattern,
-row and channel. The parsed cells retain the command and parameter.
-Fine and extra-fine slides, effect combinations, and extended delay or cut
-commands belong to the later compatibility milestones. See the
-[reference gates](reference/README.md) for trace and PCM comparisons.
+row and channel. The parsed cells retain the command and parameter. The
+baseline gate covers the effects in this table. The format-specific suites
+cover additional effects such as fine slides, combined commands, delays
+and cuts. [Baseline reference gates](reference/README.md),
+[XM verification](../xm-verification/README.md) and
+[IT verification](../it-verification/README.md).

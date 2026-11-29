@@ -117,7 +117,7 @@ type fixedCoreDecoder struct {
 	scalars coreScalars
 }
 
-func (d *fixedCoreDecoder) decode(f Frame) (audio.Block[int32], error) {
+func (d *fixedCoreDecoder) decode(f Frame) (audio.Buffer[int32], error) {
 	r, coding, err := readCoreCoding(f)
 	if err != nil {
 		return nil, err
@@ -135,7 +135,7 @@ func (d *fixedCoreDecoder) decode(f Frame) (audio.Block[int32], error) {
 	channels := len(f.Fmt.Layout)
 	size := channels * f.Samples
 	d.samples = slices.Grow(d.samples[:0], size)[:size]
-	planes := audio.BlockPlanes(d.planes[:channels], d.samples, f.Samples, f.Samples)
+	planes := audio.BufferPlanes(d.planes[:channels], d.samples, f.Samples, f.Samples)
 	window := &coreFixedNonPerfectFIR
 	if coding.perfect {
 		window = &coreFixedPerfectFIR
@@ -156,5 +156,5 @@ func (d *fixedCoreDecoder) decode(f Frame) (audio.Block[int32], error) {
 		}
 	}
 	// Preserve the embedded center-surround fold for XLL residual synthesis.
-	return audio.Block[int32](planes), nil
+	return audio.Buffer[int32](planes), nil
 }

@@ -1,28 +1,31 @@
-package audio
+package dsp
 
 import (
 	"math"
+	"reflect"
 )
 
 // MixBuffer holds one reusable mix block in the negotiated encoding.
-type MixBuffer[T Sample] struct {
+type MixBuffer[T sample] struct {
 	frames                       int
 	floats                       []float64
 	ints                         []int64
 	midpoint, minValue, maxValue int64
 }
 
-// NewMixBuffer allocates accumulation space for a validated PCM format and block size.
-func NewMixBuffer[T Sample](format Format, frames int) MixBuffer[T] {
+// NewMixBuffer allocates accumulation space for one planar PCM block.
+// The caller supplies positive dimensions and a valid sample depth for T.
+func NewMixBuffer[T sample](channels, frames, sampleBits int) MixBuffer[T] {
 	s := MixBuffer[T]{frames: frames}
-	size := len(format.Layout) * frames
-	if format.Encoding.Kind == FloatPCM {
+	size := channels * frames
+	kind := reflect.TypeFor[T]().Kind()
+	if kind == reflect.Float32 || kind == reflect.Float64 {
 		s.floats = make([]float64, size)
 	} else {
 		s.ints = make([]int64, size)
-		half := int64(1) << (format.Encoding.Bits - 1)
+		half := int64(1) << (sampleBits - 1)
 		s.minValue, s.maxValue = -half, half-1
-		if format.Encoding.Kind == UnsignedPCM {
+		if kind >= reflect.Uint && kind <= reflect.Uintptr {
 			s.midpoint = half
 		}
 	}
@@ -35,7 +38,7 @@ func (s *MixBuffer[T]) Reset() {
 	clear(s.ints)
 }
 
-// Add sums the first frames of an input block.
+// Add sums the first frames of an input block. The block must fit the mix.
 func (s *MixBuffer[T]) Add(src [][]T, frames int) {
 	if s.floats != nil {
 		for ch, plane := range src {
@@ -74,7 +77,35 @@ func (s *MixBuffer[T]) Scale(gain float64, frames int) {
 	}
 }
 
-// Render clips the accumulated block into the first frames of dst.
+// Wrap folds the first frames of each accumulated plane into [-limit, limit)
+// in normalized PCM units. The caller supplies a positive power of two.
+func (s *MixBuffer[T]) Wrap(limit, frames int) {
+	if s.floats != nil {
+		magnitude := float64(limit)
+		width := 2 * magnitude
+		for start := 0; start < len(s.floats); start += s.frames {
+			plane := s.floats[start : start+frames]
+			for i, value := range plane {
+				if value < -magnitude || value >= magnitude {
+					plane[i] = value - width*math.Floor((value+magnitude)/width)
+				}
+			}
+		}
+		return
+	}
+	if s.minValue == 0 || int64(limit) > math.MaxInt64/-s.minValue {
+		return
+	}
+	magnitude := int64(limit) * -s.minValue
+	for start := 0; start < len(s.ints); start += s.frames {
+		plane := s.ints[start : start+frames]
+		for i, value := range plane {
+			plane[i] = ((value + magnitude) & (2*magnitude - 1)) - magnitude
+		}
+	}
+}
+
+// Render clips the accumulated block into dst, which must fit the mix.
 func (s *MixBuffer[T]) Render(dst [][]T, frames int) {
 	if s.floats != nil {
 		for ch, plane := range dst {
@@ -95,3 +126,16 @@ func (s *MixBuffer[T]) Render(dst [][]T, frames int) {
 		}
 	}
 }
+
+// AddNormalized adds a linear PCM sample to the mix before clipping.
+func (s *MixBuffer[T]) AddNormalized(channel, frame int, value float64) {
+	index := channel*s.frames + frame
+	if s.floats != nil {
+		s.floats[index] += value
+	} else {
+		s.ints[index] += int64(math.Round(value * float64(-s.minValue)))
+	}
+}
+
+// TrackerClickDecay approximates the WAV driver's integer click-removal decay.
+const TrackerClickDecay = 4095.0 / 4096

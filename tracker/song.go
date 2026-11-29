@@ -22,11 +22,11 @@ type Timing struct {
 
 func (t Timing) tickTiming() (TickTiming, error) {
 	if !(t.BPM > 0) || math.IsInf(t.BPM, 0) || t.RowsPerBeat <= 0 || t.TicksPerRow <= 0 {
-		return TickTiming{}, errors.New("tracker timing requires finite positive BPM, rows per beat, and ticks per row")
+		return TickTiming{}, errors.New("tracker: timing requires finite positive BPM, rows per beat, and ticks per row")
 	}
 	seconds := 60 / t.BPM / float64(t.RowsPerBeat) / float64(t.TicksPerRow)
 	if !(seconds > 0) || math.IsInf(seconds, 0) {
-		return TickTiming{}, errors.New("authored tick duration is not representable")
+		return TickTiming{}, errors.New("tracker: authored tick duration is not representable")
 	}
 	return TickTiming{
 		SecondsPerTick: seconds,
@@ -38,10 +38,10 @@ func (t Timing) tickTiming() (TickTiming, error) {
 type NoteAction uint8
 
 const (
-	NoteUnchanged NoteAction = iota
-	NoteTrigger
-	NoteRelease
-	NoteCut
+	NoteUnchanged NoteAction = iota // Keep the current note.
+	NoteTrigger                     // Start a new note.
+	NoteRelease                     // Release the current note.
+	NoteCut                         // Stop the current note immediately.
 )
 
 // EffectSpec creates an effect for a single authored cell slot. Specs are
@@ -52,13 +52,12 @@ type EffectSpec interface {
 }
 
 // Cell holds one channel's settings and note action on a pattern row. An
-// empty cell holds the current state. Key is a MIDI key used by NoteTrigger.
-// Instrument zero and nil Gain keep the previous channel settings.
+// empty cell holds the current state.
 type Cell struct {
 	Action     NoteAction
-	Key        uint8
-	Instrument InstrumentID
-	Gain       *float64
+	Key        uint8        // MIDI key for NoteTrigger.
+	Instrument InstrumentID // Zero keeps the current instrument.
+	Gain       *float64     // Nil keeps the current channel gain.
 	Effects    []EffectSpec
 }
 
@@ -81,7 +80,7 @@ type Song[T audio.Sample] struct {
 // NewSong creates an empty authored song.
 func NewSong[T audio.Sample](channels int, timing Timing) (*Song[T], error) {
 	if channels <= 0 || uint64(channels) > math.MaxUint32 {
-		return nil, errors.New("invalid authored channel count")
+		return nil, errors.New("tracker: invalid authored channel count")
 	}
 	if _, err := timing.tickTiming(); err != nil {
 		return nil, err
@@ -95,10 +94,10 @@ func NewSong[T audio.Sample](channels int, timing Timing) (*Song[T], error) {
 // AddInstrument adds a reusable instrument and returns its nonzero ID.
 func (s *Song[T]) AddInstrument(instrument synth.Instrument[T]) (InstrumentID, error) {
 	if instrument == nil {
-		return 0, errors.New("cannot add a nil instrument")
+		return 0, errors.New("tracker: cannot add a nil instrument")
 	}
 	if uint64(len(s.instruments)) >= math.MaxUint32 {
-		return 0, errors.New("authored instrument ID space exhausted")
+		return 0, errors.New("tracker: authored instrument ID space exhausted")
 	}
 	s.instruments = append(s.instruments, instrument)
 	return InstrumentID(len(s.instruments)), nil
@@ -107,10 +106,10 @@ func (s *Song[T]) AddInstrument(instrument synth.Instrument[T]) (InstrumentID, e
 // AddPattern creates a blank pattern with the song's channel count.
 func (s *Song[T]) AddPattern(rows int) (PatternID, error) {
 	if s.channels <= 0 || rows <= 0 || rows > math.MaxInt/s.channels {
-		return 0, errors.New("invalid authored pattern dimensions")
+		return 0, errors.New("tracker: invalid authored pattern dimensions")
 	}
 	if uint64(len(s.patterns)) >= math.MaxUint32 {
-		return 0, errors.New("authored pattern ID space exhausted")
+		return 0, errors.New("tracker: authored pattern ID space exhausted")
 	}
 	s.patterns = append(s.patterns, pattern{
 		rows:  rows,
@@ -132,7 +131,7 @@ func (s *Song[T]) SetOrder(order []PatternID) error {
 
 func (s *Song[T]) pattern(id PatternID) (*pattern, error) {
 	if id == 0 || uint64(id) > uint64(len(s.patterns)) {
-		return nil, fmt.Errorf("unknown authored pattern %d", id)
+		return nil, fmt.Errorf("tracker: unknown authored pattern %d", id)
 	}
 	return &s.patterns[int(id)-1], nil
 }
@@ -143,7 +142,7 @@ func (s *Song[T]) cell(id PatternID, row, channel int) (*Cell, error) {
 		return nil, err
 	}
 	if row < 0 || row >= p.rows || channel < 0 || channel >= s.channels {
-		return nil, fmt.Errorf("pattern %d cell (%d, %d) is out of range", id, row, channel)
+		return nil, fmt.Errorf("tracker: pattern %d cell (%d, %d) is out of range", id, row, channel)
 	}
 	return &p.cells[row*s.channels+channel], nil
 }
@@ -182,20 +181,20 @@ func (s *Song[T]) SetCell(id PatternID, row, channel int, cell Cell) error {
 
 func validateCell(cell Cell, instruments int) error {
 	if cell.Action > NoteCut {
-		return errors.New("unknown authored note action")
+		return errors.New("tracker: unknown authored note action")
 	}
 	if cell.Action == NoteTrigger && cell.Key > 127 {
-		return errors.New("authored note key is outside the MIDI range")
+		return errors.New("tracker: authored note key is outside the MIDI range")
 	}
 	if uint64(cell.Instrument) > uint64(instruments) {
-		return fmt.Errorf("unknown authored instrument %d", cell.Instrument)
+		return fmt.Errorf("tracker: unknown authored instrument %d", cell.Instrument)
 	}
 	if cell.Gain != nil && !validGain(*cell.Gain) {
-		return errors.New("authored gain must be in [0, 1]")
+		return errors.New("tracker: authored gain must be in [0, 1]")
 	}
 	for i, spec := range cell.Effects {
 		if spec == nil {
-			return fmt.Errorf("authored effect %d is nil", i)
+			return fmt.Errorf("tracker: authored effect %d is nil", i)
 		}
 	}
 	return nil
@@ -209,7 +208,7 @@ func (s *Song[T]) SetRowTiming(id PatternID, row int, timing Timing) error {
 		return err
 	}
 	if row < 0 || row >= p.rows {
-		return fmt.Errorf("pattern %d row %d is out of range", id, row)
+		return fmt.Errorf("tracker: pattern %d row %d is out of range", id, row)
 	}
 	if _, err := timing.tickTiming(); err != nil {
 		return err
@@ -225,7 +224,7 @@ func (s *Song[T]) SetRowTiming(id PatternID, row int, timing Timing) error {
 // Schedule a trigger and release or cut on the returned voice to play it.
 func (s *Song[T]) PreviewInstrument(id InstrumentID, format audio.Format) (synth.Voice[T], error) {
 	if id == 0 || uint64(id) > uint64(len(s.instruments)) {
-		return nil, fmt.Errorf("unknown authored instrument %d", id)
+		return nil, fmt.Errorf("tracker: unknown authored instrument %d", id)
 	}
 	if err := audio.ValidateFormat[T](format); err != nil {
 		return nil, err

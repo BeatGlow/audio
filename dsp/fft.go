@@ -1,4 +1,6 @@
-// Package dsp provides reusable audio spectrum analysis and sample-rate reduction.
+// Package dsp analyzes, mixes, and resamples PCM. Use [NewFFT] for stereo
+// amplitude spectra, [NewDecimator] to reduce the sample rate of stereo PCM,
+// and [NewPlanarResampler] to change the rate of channel planes.
 package dsp
 
 import (

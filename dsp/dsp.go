@@ -20,11 +20,9 @@ type FrequencyPower struct {
 }
 
 type FrequencyPowerCalculator[T sample] struct {
-	// SampleRate in samples per second.
-	SampleRate int
+	SampleRate int // Samples per second.
 
-	// Window function
-	Window window.Window
+	Window window.Window // Optional window function.
 
 	// buffer gets dynamically allocated
 	samples []float64

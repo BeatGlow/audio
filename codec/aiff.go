@@ -98,7 +98,7 @@ func aiffSampleRate(common []byte) int {
 		return 0
 	}
 	rate := math.Ldexp(float64(binary.BigEndian.Uint64(common[10:18])), exponent-16_383-63)
-	return sourceFormat(audio.CodecPCM, int(rate)).SampleRateHz
+	return sourceFormat(CodecPCM, int(rate)).SampleRateHz
 }
 
 func (d *aiffDecoder) PCMFormat() audio.Format { return d.format.Clone() }
@@ -162,7 +162,7 @@ func (p *planarPCM) unpack(data []byte) any {
 	frames := len(data) / stride
 	switch {
 	case p.encoding.Kind == audio.FloatPCM && width == 8:
-		planes, _ := p.block.(audio.Block[float64])
+		planes, _ := p.block.(audio.Buffer[float64])
 		planes = resizePlanes(planes, p.channels, frames)
 		p.block = planes
 		for ch, dst := range planes {
@@ -171,7 +171,7 @@ func (p *planarPCM) unpack(data []byte) any {
 			}
 		}
 	case p.encoding.Kind == audio.FloatPCM:
-		planes, _ := p.block.(audio.Block[float32])
+		planes, _ := p.block.(audio.Buffer[float32])
 		planes = resizePlanes(planes, p.channels, frames)
 		p.block = planes
 		for ch, dst := range planes {
@@ -180,7 +180,7 @@ func (p *planarPCM) unpack(data []byte) any {
 			}
 		}
 	default:
-		planes, _ := p.block.(audio.Block[int32])
+		planes, _ := p.block.(audio.Buffer[int32])
 		planes = resizePlanes(planes, p.channels, frames)
 		p.block = planes
 		for ch, dst := range planes {

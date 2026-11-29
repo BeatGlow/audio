@@ -3,6 +3,7 @@
 
 import argparse
 import gzip
+import struct
 from pathlib import Path
 
 
@@ -17,10 +18,14 @@ def freeze(capture, folder):
                 with gzip.GzipFile(filename="", mode="wb", fileobj=output, mtime=0) as compressed:
                     compressed.write(trace)
         start = {"mod": 17, "xm": 0, "s3m": 0, "it": 1208640}[profile]
-        data = (capture / f"{stem}-48000.raw").read_bytes()
+        pcm_stem = "xm-ft2" if profile == "xm" else stem
+        data = (capture / f"{pcm_stem}-48000.raw").read_bytes()
         pcm = data[4 * start:4 * (start + 12000)]
         if len(pcm) != 48000:
             raise ValueError(f"{profile} PCM excerpt is truncated")
+        if profile == "xm":
+            samples = struct.unpack("<24000h", pcm)
+            pcm = struct.pack("<24000h", *(round(sample * 0.58) for sample in samples))
         (folder / f"{profile}-48000.s16le").write_bytes(pcm)
 
 

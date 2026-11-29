@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/binary"
 	"io"
+	"slices"
 	"testing"
 
 	_ "github.com/BeatGlow/audio/codec/all"
@@ -22,7 +23,7 @@ func TestPCMAdaptersConnectADecoderToADifferentSinkFormat(t *testing.T) {
 	for i := range input {
 		input[i] = 8192
 	}
-	decoder, err := audio.NewDecoderContext[int32](t.Context(), bytes.NewReader(alacTestWAV([][]int32{input}, 16)), nil)
+	decoder, err := audio.NewDecoder[float32](t.Context(), bytes.NewReader(alacTestWAV([][]int32{input}, 16)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -38,14 +39,7 @@ func TestPCMAdaptersConnectADecoderToADifferentSinkFormat(t *testing.T) {
 		t.Fatal(err)
 	}
 	target := sink.PCMFormat()
-	source, err := audio.SourceFromDecoder[float32](decoder, audio.Encoding{
-		Kind: audio.FloatPCM,
-		Bits: 32,
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	rated, err := audio.ResampleSource(source, target.RateHz)
+	rated, err := audio.ResampleSource(decoder, target.RateHz)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -128,5 +122,51 @@ func TestPCMAdaptersReuseBuffersDuringStreaming(t *testing.T) {
 	})
 	if allocations != 0 {
 		t.Fatalf("streaming allocated %.2f times per block, want zero", allocations)
+	}
+}
+
+func TestDecodedSeekThroughConversionMappingAndResamplingMatchesContinuousPCM(t *testing.T) {
+	input := make([]int32, 2000)
+	for i := range input {
+		input[i] = int32(i%317-158) * 64
+	}
+	data := alacTestWAV([][]int32{input}, 16)
+	decoder, err := audio.NewDecoder[int16](t.Context(), bytes.NewReader(data))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = decoder.Close() })
+	converted, err := audio.ConvertSource[float32](decoder, pcmF32)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mapped, err := audio.MapChannels(converted, audio.Layout{audio.FrontLeft, audio.FrontRight}, [][]float64{{1}, {0.5}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	source, err := audio.ResampleSource(mapped, 96000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	seeker, ok := source.(audio.FrameSeeker)
+	if !ok {
+		t.Fatal("the decoded source lost its exact seek through the adapters")
+	}
+	const start, frames = 2003, 37
+	want := audio.Buffer[float32]{make([]float32, start+frames), make([]float32, start+frames)}
+	if n, err := source.ReadFrames(want); n != start+frames || err != nil {
+		t.Fatalf("continuous read = %d frames, %v", n, err)
+	}
+	if err := seeker.SeekFrame(start); err != nil {
+		t.Fatal(err)
+	}
+	got := audio.Buffer[float32]{make([]float32, frames), make([]float32, frames)}
+	if n, err := source.ReadFrames(got); n != frames || err != nil {
+		t.Fatalf("seeked read = %d frames, %v", n, err)
+	}
+	for ch := range got {
+		if !slices.Equal(got[ch], want[ch][start:]) {
+			t.Fatalf("seeked channel %d differs from continuous playback", ch)
+		}
 	}
 }

@@ -1,3 +1,6 @@
+// Package fourier computes forward and inverse discrete Fourier transforms
+// over complex samples. Use equal power-of-two lengths for circular
+// convolution with [Convolve].
 package fourier
 
 import (
@@ -7,9 +10,7 @@ import (
 const (
 	tau = 2 * math.Pi
 
-	// DefaultMagnitudeThreshold describes the default value where a certain
-	// frequency is strong enough to be considered relevant to the spectrum filter.
-	DefaultMagnitudeThreshold = 10
+	DefaultMagnitudeThreshold = 10 // Minimum relevant spectrum magnitude.
 )
 
 // FFT applies a Fast Fourier Transform to the input slice of complex128 values, to

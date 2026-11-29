@@ -57,7 +57,7 @@ func TestWAVEMetadataReadsLeadingAndTrailingInfoWithoutChangingPCM(t *testing.T)
 				metadata.TrackNumber() != "4" || metadata.DiscNumber() != "" {
 				t.Fatalf("release metadata = %+v", metadata.SourceTags())
 			}
-			stream, err := audio.NewDecoderContext[int32](t.Context(), bytes.NewBuffer(tc.data), nil)
+			stream, err := audio.NewDecoder[int32](t.Context(), bytes.NewBuffer(tc.data))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -71,6 +71,31 @@ func TestWAVEMetadataReadsLeadingAndTrailingInfoWithoutChangingPCM(t *testing.T)
 			}
 		})
 	}
+}
+
+func TestForwardOnlyWAVEKeepsLeadingArtworkAfterClose(t *testing.T) {
+	wav, wantPCM := metadataWave(32)
+	image := []byte{0xff, 0xd8, 0xff, 0xd9}
+	apic := append([]byte("\x00image/jpeg\x00\x03\x00"), image...)
+	frame := append([]byte{'A', 'P', 'I', 'C', 0, 0, 0, byte(len(apic)), 0, 0}, apic...)
+	id3 := append([]byte{'I', 'D', '3', 4, 0, 0, 0, 0, 0, byte(len(frame))}, frame...)
+	order := binary.LittleEndian
+	data := slices.Concat(wav[:36], metadataChunk(order, "id3 ", id3), wav[36:])
+	order.PutUint32(data[4:], uint32(len(data)-8))
+
+	decoder, err := audio.NewDecoder[int32](t.Context(), bytes.NewBuffer(data))
+	if err != nil {
+		t.Fatal(err)
+	}
+	cover := decoder.Metadata().Artwork()
+	pcm, err := decoder.NextBlock()
+	if err != nil || !slices.Equal(pcm[0], wantPCM) {
+		t.Fatalf("stream PCM = %+v, %v", pcm, err)
+	}
+	if err := decoder.Close(); err != nil {
+		t.Fatal(err)
+	}
+	checkStreamArtwork(t, cover, image)
 }
 
 func TestAIFFMetadataKeepsNativeAuthorAndPostAudioComments(t *testing.T) {
@@ -87,7 +112,7 @@ func TestAIFFMetadataKeepsNativeAuthorAndPostAudioComments(t *testing.T) {
 		metadataChunk(order, "COMT", comment),
 	)
 	order.PutUint32(data[4:], uint32(len(data)-8))
-	decoder, err := audio.NewDecoderContext[int32](t.Context(), bytes.NewReader(data), nil)
+	decoder, err := audio.NewDecoder[int32](t.Context(), bytes.NewReader(data))
 	if err != nil {
 		t.Fatal(err)
 	}

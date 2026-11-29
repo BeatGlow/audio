@@ -258,13 +258,13 @@ func compare(m *mtm.Module, locate verify.Locate, rate int, openmpt, native, goP
 			600*rate,
 			func(block audio.Buffer[float32]) error {
 				if capture != nil && mode.timing == mtm.RenaissanceGUS {
-					for i := range block.Samples() {
+					for i := range block.Frames() {
 						for ch := range 2 {
 							value := math.Round(float64(block[ch][i]) * 32768)
 							binary.LittleEndian.PutUint16(raw[4*i+2*ch:], uint16(int16(min(max(value, -32768), 32767))))
 						}
 					}
-					if _, err := capture.Write(raw[:4*block.Samples()]); err != nil {
+					if _, err := capture.Write(raw[:4*block.Frames()]); err != nil {
 						return err
 					}
 				}

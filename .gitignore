@@ -24,6 +24,8 @@
 !go.mod
 
 !README.md
+!/docs/compatibility.md
+!/docs/releasing.md
 !LICENSE
 !LICENSE.*
 !/codec/alac/NOTICE.md
@@ -138,3 +140,21 @@
 !/internal/test/tracker/mtm-verification/reference/capture-staging.py
 !/internal/test/tracker/mtm-verification/reference/dosbox-staging-0.83.1-capture.patch
 !/internal/test/tracker/mtm-verification/RESULTS.md
+
+!/internal/test/tracker/xm-verification/corpus.json
+!/internal/test/tracker/xm-verification/suite.json
+!/internal/test/tracker/xm-verification/reference/generate-fixtures.py
+!/internal/test/tracker/xm-verification/reference/ft2-audit.patch
+!/internal/test/tracker/xm-verification/reference/testdata/calibration.xm
+!/internal/test/tracker/xm-verification/reference/testdata/korobeiniki.xm
+!/internal/test/tracker/xm-verification/reference/testdata/baseline-check.xm
+!/internal/test/tracker/xm-verification/reference/testdata/calibration-44100.s16le
+!/internal/test/tracker/xm-verification/reference/testdata/calibration-48000.s16le
+!/internal/test/tracker/xm-verification/reference/testdata/baseline-check-44100.csv
+!/internal/test/tracker/xm-verification/reference/testdata/baseline-check-48000.csv
+
+!/internal/test/tracker/it-verification/corpus.json
+!/internal/test/tracker/it-verification/suite.json
+!/internal/test/tracker/it-verification/reference/generate-it-effects.py
+!/internal/test/tracker/it-verification/reference/it2play-empty-sample.patch
+!/internal/test/tracker/it-verification/reference/it2play-extended-sample-table.patch

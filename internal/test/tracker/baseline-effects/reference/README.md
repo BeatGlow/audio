@@ -43,6 +43,7 @@ oversampling, and the clone's output gain and fixed dither seed.
 
 ```sh
 "$pt2_bin" "$rate" 18 ../testdata/k0w-rsnd.mod "$capture/pt2-$rate.csv" "$capture/pt2-$rate.raw"
+"$ft2_bin" --audit-render 48000 1 ../testdata/tgm-tiny_fm.xm "$capture/xm-ft2-48000.csv" "$capture/xm-ft2-48000.raw"
 python3 freeze.py "$capture"
 ```
 
@@ -57,6 +58,14 @@ The tests apply BeatGlow's rounding policy to the references' reported BPM
 timeline before comparing event frames. MOD uses the clock latch and
 underflow interval from the clone. S3M and IT positions use native order
 indices for comparison.
+
+The XM PCM excerpt uses the [pinned FastTracker 2 clone](../../xm-verification/reference/README.md)
+because it uses the native square-root stereo panning law. The XM tick
+fixtures still come from libxmp. The 12000-frame PCM excerpt starts at the
+same position and its tolerances are unchanged. Render the CC0 input with
+the clone at 48 kHz, take the first 12000 stereo frames, and scale each
+signed 16-bit sample by 0.58 with nearest-integer rounding. The capture
+harness uses 0.5 gain and the original BeatGlow fixture uses 0.29.
 
 The PCM excerpt fixtures contain 12000 stereo frames at 48 kHz. Tests
 compare full-scale RMS and peak error and waveform correlation. They allow

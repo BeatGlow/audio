@@ -15,7 +15,7 @@ import (
 	"path/filepath"
 
 	"github.com/BeatGlow/audio"
-
+	"github.com/BeatGlow/audio/internal/test/tracker/internal/verify"
 	"github.com/BeatGlow/audio/tracker"
 	"github.com/BeatGlow/audio/tracker/mod"
 )
@@ -88,14 +88,14 @@ func run(dir string, references referencePaths, seconds int, out io.Writer) erro
 	}
 	var failures error
 	for _, entry := range corpus.Modules {
-		if err := verify(entry, dir, references, seconds, out); err != nil {
+		if err := verifyEntry(entry, dir, references, seconds, out); err != nil {
 			failures = errors.Join(failures, fmt.Errorf("%s: %w", entry.Filename, err))
 		}
 	}
 	return failures
 }
 
-func verify(entry archiveModule, dir string, references referencePaths, seconds int, out io.Writer) error {
+func verifyEntry(entry archiveModule, dir string, references referencePaths, seconds int, out io.Writer) error {
 	data, err := readArchiveFile(entry, dir)
 	if err != nil {
 		return err
@@ -138,11 +138,11 @@ func verify(entry archiveModule, dir string, references referencePaths, seconds 
 			if _, err := fmt.Fprintf(out, "    ProTracker 2: %s\n    Registers: %s\n", status, registers); err != nil {
 				return err
 			}
-			pcm, err := comparePCM(references.proTracker, entry.ID, rate, (17*rate+24000)/48000, first.Samples)
+			pcm, err := verify.ComparePCMFile(references.proTracker, entry.ID, rate, (17*rate+24000)/48000, first.Samples)
 			if err != nil {
 				return err
 			}
-			if err := printPCM(out, pcm, rate); err != nil {
+			if err := verify.PrintPCM(out, pcm, rate); err != nil {
 				return err
 			}
 		}
@@ -164,48 +164,23 @@ func verify(entry archiveModule, dir string, references referencePaths, seconds 
 			if secondary.path == "" {
 				continue
 			}
-			rows, err := openMPTRows(secondary.path, entry.ID, rate, first.Ticks)
+			rows, err := verify.OpenMPTRows(secondary.path, entry.ID, rate, rowAnchors(first.Ticks))
 			if err != nil {
 				return err
 			}
 			if _, err := fmt.Fprintf(out, "    OpenMPT %s: %s\n", secondary.mode, rows); err != nil {
 				return err
 			}
-			pcm, err := comparePCM(secondary.path, entry.ID, rate, secondary.delay, first.Samples)
+			pcm, err := verify.ComparePCMFile(secondary.path, entry.ID, rate, secondary.delay, first.Samples)
 			if err != nil {
 				return err
 			}
-			if err := printPCM(out, pcm, rate); err != nil {
+			if err := verify.PrintPCM(out, pcm, rate); err != nil {
 				return err
 			}
 		}
 	}
 	return nil
-}
-
-func printPCM(out io.Writer, pcm pcmComparison, rate int) error {
-	if pcm.Frames == 0 {
-		_, err := fmt.Fprintln(out, "    PCM: no playable frames before deferred command")
-		return err
-	}
-	summary := "all windows within bounds"
-	if pcm.Failed > 0 {
-		summary = fmt.Sprintf(
-			"%d/%d windows exceed bounds, first at %.3f s",
-			pcm.Failed,
-			pcm.Windows,
-			float64(pcm.FirstFailed)/float64(rate),
-		)
-	}
-	_, err := fmt.Fprintf(
-		out,
-		"    PCM: RMS error %.5f, peak error %.5f, correlation %.4f (%s)\n",
-		pcm.RMS,
-		pcm.Peak,
-		pcm.Correlation,
-		summary,
-	)
-	return err
 }
 
 func readArchiveFile(entry archiveModule, dir string) ([]byte, error) {
@@ -335,4 +310,14 @@ func main() {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
+}
+
+func rowAnchors(ticks []tick) []verify.RowAnchor {
+	var anchors []verify.RowAnchor
+	for _, tick := range ticks {
+		if tick.Position.Tick == 0 {
+			anchors = append(anchors, verify.RowAnchor{Frame: tick.Frame, Order: tick.Position.Order, Row: tick.Position.Row})
+		}
+	}
+	return anchors
 }

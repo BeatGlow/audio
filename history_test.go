@@ -97,7 +97,7 @@ func addStereo(t *testing.T, h *audio.History[float32], epoch, first uint64, val
 	for i, value := range values {
 		right[i] = -value
 	}
-	if err := h.AddBlock(audio.Block[float32]{values, right}, epoch, first); err != nil {
+	if err := h.AddBlock(audio.Buffer[float32]{values, right}, epoch, first); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -131,15 +131,15 @@ func TestHistoryWrapsMultichannelPlanesAndFillsGapsWithPCMSilence(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	first := audio.Block[uint8]{{1, 2}, {3, 4}, {5, 6}}
+	first := audio.Buffer[uint8]{{1, 2}, {3, 4}, {5, 6}}
 	if err := h.AddBlock(first, 2, 10); err != nil {
 		t.Fatal(err)
 	}
 	first[0][1] = 99 // History owns a copy of the submitted samples.
-	if err := h.AddBlock(audio.Block[uint8]{{7, 8}, {9, 10}, {11, 12}}, 2, 13); err != nil {
+	if err := h.AddBlock(audio.Buffer[uint8]{{7, 8}, {9, 10}, {11, 12}}, 2, 13); err != nil {
 		t.Fatal(err)
 	}
-	if err := h.AddBlock(audio.Block[uint8]{{1}, {2, 3}, {4}}, 3, 0); !errors.Is(err, audio.ErrFormat) {
+	if err := h.AddBlock(audio.Buffer[uint8]{{1}, {2, 3}, {4}}, 3, 0); !errors.Is(err, audio.ErrFormat) {
 		t.Fatalf("ragged block returned %v", err)
 	}
 	got := audio.Buffer[uint8]{make([]uint8, 4), make([]uint8, 4), make([]uint8, 4)}

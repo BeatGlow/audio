@@ -92,7 +92,7 @@ func (v *sineVoice[T]) ReadFrames(dst audio.Buffer[T]) (int, error) {
 	if dst.Channels() != len(v.format.Layout) {
 		return 0, fmt.Errorf("%w: %s buffer has wrong channel count", audio.ErrFormat, v.kind())
 	}
-	frames := dst.Samples()
+	frames := dst.Frames()
 	if err := v.timeline.validateRead(frames); err != nil {
 		return 0, err
 	}

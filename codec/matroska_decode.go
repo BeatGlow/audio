@@ -36,36 +36,41 @@ func matroskaAudioTracks(ctx context.Context, input *io.SectionReader) (*matrosk
 		matroskaAC3, matroskaEAC3, matroskaTrueHD, matroskaDTS)
 }
 
-func openMatroskaAudio(ctx context.Context, input *io.SectionReader) (nativeBlockDecoder, error) {
+func openMatroskaAudio(ctx context.Context, input *io.SectionReader) (nativeBlockDecoder, string, error) {
 	packetInput, tracks, err := matroskaAudioTracks(ctx, input)
 	if err != nil {
-		return nil, err
+		return nil, "Matroska", err
 	}
 	var firstCodecErr error
+	var firstCodecFormat string
 	for _, track := range tracks {
+		format := "Matroska/" + strings.TrimPrefix(track.codecID, "A_")
+		if strings.HasPrefix(track.codecID, matroskaAAC+"/") {
+			format = "Matroska/AAC"
+		}
 		packets, err := newMatroskaPacketCursor(packetInput, track)
 		if err != nil {
-			return nil, err
+			return nil, format, err
 		}
 		packet, err := packets.nextPacket()
 		if err == io.EOF {
-			return nil, io.ErrUnexpectedEOF
+			return nil, format, io.ErrUnexpectedEOF
 		}
 		if err != nil {
-			return nil, err
+			return nil, format, err
 		}
 		decoder, err := openMatroskaPacketPCM(ctx, packets, packet)
 		if ctxErr := ctx.Err(); ctxErr != nil {
-			return nil, ctxErr
+			return nil, format, ctxErr
 		}
 		if err == nil {
-			return decoder, nil
+			return decoder, format, nil
 		}
 		if firstCodecErr == nil {
-			firstCodecErr = err
+			firstCodecErr, firstCodecFormat = err, format
 		}
 	}
-	return nil, firstCodecErr
+	return nil, firstCodecFormat, firstCodecErr
 }
 
 // openMatroskaPacketPCM primes a decoder from a packet already read from the
@@ -131,11 +136,11 @@ type matroskaPacketPCM struct {
 func decodePacket(d packetPCMDecoder, packet []byte) (any, error) {
 	switch d := d.(type) {
 	case interface {
-		Decode([]byte) (audio.Block[int32], error)
+		Decode([]byte) (audio.Buffer[int32], error)
 	}:
 		return d.Decode(packet)
 	case interface {
-		Decode([]byte) (audio.Block[float32], error)
+		Decode([]byte) (audio.Buffer[float32], error)
 	}:
 		return d.Decode(packet)
 	case interface{ Decode([]byte) (any, error) }:
@@ -216,17 +221,17 @@ func (d *matroskaPacketPCM) trim(block any, discardNS int64) (any, error) {
 		return block, nil
 	}
 	switch block := block.(type) {
-	case audio.Block[int32]:
+	case audio.Buffer[int32]:
 		trimPacketPlanes(block, start, end)
-	case audio.Block[float32]:
+	case audio.Buffer[float32]:
 		trimPacketPlanes(block, start, end)
-	case audio.Block[float64]:
+	case audio.Buffer[float64]:
 		trimPacketPlanes(block, start, end)
 	}
 	return block, nil
 }
 
-func trimPacketPlanes[T audio.Sample](block audio.Block[T], start, end int64) {
+func trimPacketPlanes[T audio.Sample](block audio.Buffer[T], start, end int64) {
 	for ch, samples := range block {
 		block[ch] = samples[start:end:end]
 	}
@@ -320,7 +325,7 @@ func matroskaAACError(err error) error {
 
 func (d *matroskaAACDecoder) PCMFormat() audio.Format { return d.format.Clone() }
 
-func (d *matroskaAACDecoder) Decode(packet []byte) (audio.Block[float32], error) {
+func (d *matroskaAACDecoder) Decode(packet []byte) (audio.Buffer[float32], error) {
 	if d.err != nil {
 		return nil, d.err
 	}
@@ -345,7 +350,7 @@ func (d *matroskaAACDecoder) Decode(packet []byte) (audio.Block[float32], error)
 			d.plane[ch][i] = samples[i*channels+d.order[ch]]
 		}
 	}
-	return audio.Block[float32](d.plane[:channels]), nil
+	return audio.Buffer[float32](d.plane[:channels]), nil
 }
 
 const (
@@ -464,7 +469,7 @@ func (d *matroskaFLACDecoder) PCMFormat() audio.Format {
 	}
 }
 
-func (d *matroskaFLACDecoder) Decode(packet []byte) (audio.Block[int32], error) {
+func (d *matroskaFLACDecoder) Decode(packet []byte) (audio.Buffer[int32], error) {
 	d.input.Reset(packet)
 	defer d.input.Reset(nil)
 	d.reader.Reset(&d.input)
@@ -486,5 +491,5 @@ func (d *matroskaFLACDecoder) Decode(packet []byte) (audio.Block[int32], error) 
 		return nil, errors.New("matroska FLAC frame format disagrees with STREAMINFO")
 	}
 	copy(d.planes[:], frame.Channels)
-	return audio.Block[int32](d.planes[:d.info.Channels]), nil
+	return audio.Buffer[int32](d.planes[:d.info.Channels]), nil
 }

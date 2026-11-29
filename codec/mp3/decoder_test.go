@@ -7,7 +7,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/BeatGlow/audio/codec/mp3"
+	"github.com/BeatGlow/audio/internal/mp3"
 )
 
 func TestDecodePlaysEightKilohertzMixedBlocks(t *testing.T) {

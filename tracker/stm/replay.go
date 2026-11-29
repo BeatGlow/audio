@@ -1,5 +1,6 @@
 // The STM replay arithmetic is adapted from st2play (Copyright 2017
 // Sergei "x0r" Kolzun). See LICENSE.st2play.
+
 package stm
 
 import (
@@ -19,12 +20,9 @@ const Profile = "STM mono"
 type Driver uint8
 
 const (
-	// ST22 matches the original 2.2 replay in st2play's master branch.
-	ST22 Driver = iota
-	// ST224 adds the Scream Tracker 2.24 arpeggio and sample tuning.
-	ST224
-	// ST23 uses the Scream Tracker 2.3 clock, mixer and combined effects.
-	ST23
+	ST22  Driver = iota // Original 2.2 replay from st2play's master branch.
+	ST224               // 2.24 arpeggio and sample tuning.
+	ST23                // 2.3 clock, mixer, and combined effects.
 )
 
 // Replay applies native STM row and tick rules over a single mono PCM mixer.

@@ -222,7 +222,7 @@ func TestRenaissanceGUSUsesIndependentPanForAReusedTrack(t *testing.T) {
 		t.Fatal(err)
 	}
 	block := audio.Buffer[float32]{make([]float32, 7000), make([]float32, 7000)}
-	if n, err := player.ReadFrames(block); err != nil || n != block.Samples() {
+	if n, err := player.ReadFrames(block); err != nil || n != block.Frames() {
 		t.Fatalf("ReadFrames returned %d, %v", n, err)
 	}
 	// The editor converts the sample to 8-bit before applying 901 at
@@ -289,7 +289,7 @@ func TestRenaissanceGUSComplementsSampleAndRampsBeforeTheFirstEffectTick(t *test
 		t.Fatal(err)
 	}
 	buffer := audio.Buffer[float32]{make([]float32, 480), make([]float32, 480)}
-	if n, err := player.ReadFrames(buffer); err != nil || n != buffer.Samples() {
+	if n, err := player.ReadFrames(buffer); err != nil || n != buffer.Frames() {
 		t.Fatalf("ReadFrames returned %d, %v", n, err)
 	}
 	for channel, pcm := range buffer {

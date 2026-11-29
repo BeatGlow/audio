@@ -56,10 +56,9 @@ func TestHTTPICYMetadataFollowsDecodedAudio(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	decoder, err := audio.NewDecoderContext[int32](
+	decoder, err := audio.NewDecoder[int32](
 		t.Context(),
 		res.Body,
-		nil,
 		audio.WithICY(step, res.Header.Get("Icy-Name")),
 	)
 	if err != nil {
@@ -109,7 +108,7 @@ func TestMetadataPlaybackPreservesSeekingAndRejectsTruncatedICY(t *testing.T) {
 	const interval = 1024
 	input, want := metadataWave(3000)
 	t.Run("keeps the absolute presentation timeline after a seek", func(t *testing.T) {
-		decoder, err := audio.NewDecoderContext[int32](t.Context(), bytes.NewReader(input), nil)
+		decoder, err := audio.NewDecoder[int32](t.Context(), bytes.NewReader(input))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -139,10 +138,9 @@ func TestMetadataPlaybackPreservesSeekingAndRejectsTruncatedICY(t *testing.T) {
 	})
 	t.Run("reports broken transport framing", func(t *testing.T) {
 		broken := append(bytes.Clone(input[:interval]), 1, '\'')
-		decoder, err := audio.NewDecoderContext[int32](
+		decoder, err := audio.NewDecoder[int32](
 			t.Context(),
 			bytes.NewBuffer(broken),
-			nil,
 			audio.WithICY(interval, ""),
 		)
 		if err == nil {
@@ -161,7 +159,7 @@ func TestDecoderRecognizesWAVEWhenICYInterruptsTheHeader(t *testing.T) {
 	input, want := metadataWave(16)
 	const interval = 5
 	stream := interleaveICY(input, interval, nil)
-	decoder, err := audio.NewDecoder[int32](bytes.NewBuffer(stream), nil, audio.WithICY(interval, "Test Radio"))
+	decoder, err := audio.NewDecoder[int32](t.Context(), bytes.NewBuffer(stream), audio.WithICY(interval, "Test Radio"))
 	if err != nil {
 		t.Fatal(err)
 	}

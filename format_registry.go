@@ -8,26 +8,26 @@ import (
 	"fmt"
 	"io"
 	"sync"
+
+	"github.com/BeatGlow/audio/tag"
 )
 
 // ErrUnsupportedFormat means no registered decoder recognized the input.
-var ErrUnsupportedFormat = errors.New("unsupported audio codec format")
+var ErrUnsupportedFormat = errors.New("audio: unsupported audio codec format")
 
 // ErrSeekRequired means the container needs random access to the input.
-var ErrSeekRequired = errors.New("audio container requires a seekable reader")
+var ErrSeekRequired = errors.New("audio: container requires a seekable reader")
 
-// DecodeConfig holds the options passed to a format's decoder factory.
+// DecodeConfig holds the options passed to an [OpenDecoderFunc].
 type DecodeConfig struct {
-	SampleRate      int
-	Resampling      bool
-	BlockConversion bool
-	ICYInterval     int
-	ICYStationName  string
-	registered      []registeredFormat
+	SampleRate     int    // Requested output rate, or zero for the native rate.
+	ICYInterval    int    // Audio bytes between ICY records, or zero.
+	ICYStationName string // Optional ICY station name.
+	registered     []registeredFormat
 }
 
 // FormatRegistered reports whether another format can participate in a
-// shared container or transport handled by the factory.
+// shared container or transport handled by the decoder.
 func (c DecodeConfig) FormatRegistered(name string) bool {
 	for _, format := range c.registered {
 		if format.name == name {
@@ -38,27 +38,31 @@ func (c DecodeConfig) FormatRegistered(name string) bool {
 }
 
 // DecodeBackend provides the native operations for one registered stream.
-// Read returns Block[int32], Block[float32], or Block[float64]. Unsigned native
-// integer samples use the bit pattern of int32. Metadata and seek operations
-// are optional.
+// Read returns Buffer[int32], Buffer[float32], or Buffer[float64]. Unsigned native
+// integer samples use the bit pattern of int32. Read and Close are required.
+// Read may return PCM with its final error. The planes remain valid until the
+// next read, seek or close. Optional metadata updates use native output
+// frames and arrive in presentation order. Close releases the backend's
+// resources. The caller owns the input.
 type DecodeBackend struct {
 	Format              Format
 	Read                func() (any, error)
 	Close               func() error
-	Metadata            func() Metadata
-	TakeMetadataUpdates func() []MetadataUpdate
+	Metadata            func() tag.Metadata
+	TakeMetadataUpdates func() []tag.Update
 	FrameCount          func() (int64, bool)
 	SeekFrame           func(int64) error
 }
 
-// DecodeFactory opens the selected format at the input's original position.
-type DecodeFactory func(context.Context, io.Reader, DecodeConfig) (DecodeBackend, error)
+// OpenDecoderFunc opens a registered decoder at the input's original position.
+// The caller owns the input. Return a backend that releases its own resources.
+type OpenDecoderFunc func(context.Context, io.Reader, DecodeConfig) (DecodeBackend, error)
 
 type registeredFormat struct {
 	name  string
 	size  int
 	match func([]byte) bool
-	open  DecodeFactory
+	open  OpenDecoderFunc
 }
 
 var formatRegistry struct {
@@ -68,7 +72,7 @@ var formatRegistry struct {
 
 // RegisterFormat registers a decoder for magic at the start of an input.
 // A '?' in magic matches any byte, as in image.RegisterFormat.
-func RegisterFormat(name, magic string, open DecodeFactory) {
+func RegisterFormat(name, magic string, open OpenDecoderFunc) {
 	RegisterFormatProbe(name, len(magic), func(prefix []byte) bool {
 		return len(prefix) >= len(magic) && magicMatch(magic, prefix)
 	}, open)
@@ -84,8 +88,10 @@ func magicMatch(magic string, prefix []byte) bool {
 }
 
 // RegisterFormatProbe registers a decoder using a bounded prefix probe.
-// Probe may receive a shorter prefix if the input ends before size bytes.
-func RegisterFormatProbe(name string, size int, probe func([]byte) bool, open DecodeFactory) {
+// The first matching registration supplies the decoder. Probe may receive
+// a shorter prefix at EOF and must treat it as read-only. A missing name,
+// nonpositive size, nil probe, or nil opener panics.
+func RegisterFormatProbe(name string, size int, probe func([]byte) bool, open OpenDecoderFunc) {
 	if name == "" || size < 1 || probe == nil || open == nil {
 		panic("audio: invalid format registration")
 	}
@@ -99,10 +105,16 @@ func RegisterFormatProbe(name string, size int, probe func([]byte) bool, open De
 	})
 }
 
-func detectRegisteredFormat(r *bufio.Reader, formats []registeredFormat) (registeredFormat, error) {
+func detectRegisteredFormat(ctx context.Context, r *bufio.Reader, formats []registeredFormat) (registeredFormat, error) {
 	short := false
 	for _, format := range formats {
+		if err := ctx.Err(); err != nil {
+			return registeredFormat{}, err
+		}
 		prefix, err := r.Peek(format.size)
+		if canceled := ctx.Err(); canceled != nil {
+			return registeredFormat{}, canceled
+		}
 		if err != nil && !errors.Is(err, io.EOF) {
 			return registeredFormat{}, err
 		}
@@ -155,7 +167,7 @@ func openRegisteredDecoder(ctx context.Context, input io.Reader, config DecodeCo
 		}
 	}
 	reader := bufio.NewReaderSize(probeInput, maxSize)
-	format, err := detectRegisteredFormat(reader, formats)
+	format, err := detectRegisteredFormat(ctx, reader, formats)
 	if seekable {
 		_, restoreErr := seeker.Seek(start, io.SeekStart)
 		err = errors.Join(err, restoreErr)
@@ -225,23 +237,23 @@ func (d *registeredDecoder) NextBlock() (decodedBlock, error) {
 	channels := len(d.backend.Format.Layout)
 	encoding := d.backend.Format.Encoding
 	switch block := block.(type) {
-	case Block[int32]:
+	case Buffer[int32]:
 		if len(block) == 0 || encoding.Kind != FloatPCM && validPlanes(block, channels, block.Frames()) {
-			return Block[int32](block), err
+			return Buffer[int32](block), err
 		}
-	case Block[float32]:
+	case Buffer[float32]:
 		if len(block) == 0 || encoding == (Encoding{
 			Kind: FloatPCM,
 			Bits: 32,
 		}) && validPlanes(block, channels, block.Frames()) {
-			return Block[float32](block), err
+			return Buffer[float32](block), err
 		}
-	case Block[float64]:
+	case Buffer[float64]:
 		if len(block) == 0 || encoding == (Encoding{
 			Kind: FloatPCM,
 			Bits: 64,
 		}) && validPlanes(block, channels, block.Frames()) {
-			return Block[float64](block), err
+			return Buffer[float64](block), err
 		}
 	case nil:
 		if err != nil {
@@ -249,37 +261,4 @@ func (d *registeredDecoder) NextBlock() (decodedBlock, error) {
 		}
 	}
 	return nil, fmt.Errorf("%w: %s returned an invalid PCM block", ErrFormat, d.name)
-}
-
-var sourceProbes struct {
-	sync.RWMutex
-	read []func(io.Reader) SourceFormat
-}
-
-// RegisterSourceFormatProbe registers a header reader for ReadSourceFormat.
-func RegisterSourceFormatProbe(probe func(io.Reader) SourceFormat) {
-	sourceProbes.Lock()
-	defer sourceProbes.Unlock()
-	sourceProbes.read = append(sourceProbes.read, probe)
-}
-
-func readRegisteredSourceFormat(input io.Reader) SourceFormat {
-	if input == nil {
-		return SourceFormat{}
-	}
-	sourceProbes.RLock()
-	probes := append([]func(io.Reader) SourceFormat(nil), sourceProbes.read...)
-	sourceProbes.RUnlock()
-	if len(probes) != 0 {
-		if seeker, ok := input.(io.ReadSeeker); ok {
-			for _, probe := range probes {
-				if f := probe(seeker); f.Codec != "" {
-					return f
-				}
-			}
-			return SourceFormat{}
-		}
-		return probes[0](input)
-	}
-	return SourceFormat{}
 }

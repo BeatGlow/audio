@@ -6,9 +6,7 @@ import (
 	"os"
 	"testing"
 
-	_ "github.com/BeatGlow/audio/codec/all"
-
-	"github.com/BeatGlow/audio"
+	"github.com/BeatGlow/audio/codec"
 )
 
 func TestReadSourceFormatFindsAACWithLeadingPadding(t *testing.T) {
@@ -32,14 +30,14 @@ func TestReadSourceFormatFindsAACWithLeadingPadding(t *testing.T) {
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			want := audio.SourceFormat{
+			want := codec.SourceFormat{
 				Codec:        "AAC",
 				SampleRateHz: 48_000,
 			}
-			if got := audio.ReadSourceFormat(bytes.NewReader(tc.data)); got != want {
+			if got := codec.ReadSourceFormat(bytes.NewReader(tc.data)); got != want {
 				t.Errorf("source format = %+v, want %+v", got, want)
 			}
-			if got := audio.ReadSourceFormat(bytes.NewBuffer(tc.data)); got != want {
+			if got := codec.ReadSourceFormat(bytes.NewBuffer(tc.data)); got != want {
 				t.Errorf("buffer source format = %+v, want %+v", got, want)
 			}
 		})
@@ -56,21 +54,21 @@ func TestReadSourceFormatRequiresBoundedAACDescriptorLengths(t *testing.T) {
 	for _, tc := range []struct {
 		name string
 		size []byte
-		want audio.SourceFormat
+		want codec.SourceFormat
 	}{
 		{
 			name: "four-byte length",
 			size: []byte{0x80, 0x80, 0x80, byte(len(descriptor))},
-			want: audio.SourceFormat{
-				Codec:        audio.CodecAAC,
+			want: codec.SourceFormat{
+				Codec:        codec.CodecAAC,
 				SampleRateHz: 48_000,
 			},
 		},
 		{
 			name: "five-byte length with zero padding",
 			size: []byte{0x80, 0x80, 0x80, 0x80, byte(len(descriptor))},
-			want: audio.SourceFormat{
-				Codec:        audio.CodecAAC,
+			want: codec.SourceFormat{
+				Codec:        codec.CodecAAC,
 				SampleRateHz: 48_000,
 			},
 		},
@@ -90,7 +88,7 @@ func TestReadSourceFormatRequiresBoundedAACDescriptorLengths(t *testing.T) {
 			for _, name := range []string{"stbl", "minf", "mdia", "trak", "moov"} {
 				stsd = waveformMP4TestBox(name, stsd)
 			}
-			if got := audio.ReadSourceFormat(bytes.NewReader(stsd)); got != tc.want {
+			if got := codec.ReadSourceFormat(bytes.NewReader(stsd)); got != tc.want {
 				t.Fatalf("source format = %+v, want %+v", got, tc.want)
 			}
 		})

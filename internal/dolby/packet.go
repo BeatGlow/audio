@@ -85,7 +85,7 @@ func (d *Decoder) PCMFormat() audio.Format { return d.format.Clone() }
 
 // Decode decodes every syncframe in one packet. A decode error is terminal
 // because future packets depend on the overlap and dither state.
-func (d *Decoder) Decode(packet []byte) (audio.Block[float32], error) {
+func (d *Decoder) Decode(packet []byte) (audio.Buffer[float32], error) {
 	if d.failed != nil {
 		return nil, d.failed
 	}
@@ -94,8 +94,8 @@ func (d *Decoder) Decode(packet []byte) (audio.Block[float32], error) {
 		d.failed = err
 		return nil, err
 	}
-	planes := audio.BlockPlanes(d.planes[:len(d.format.Layout)], d.samples, frames, frames)
-	return audio.Block[float32](planes), nil
+	planes := audio.BufferPlanes(d.planes[:len(d.format.Layout)], d.samples, frames, frames)
+	return audio.Buffer[float32](planes), nil
 }
 
 func (d *Decoder) decodePacket(packet []byte) (int, error) {

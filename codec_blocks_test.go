@@ -40,7 +40,7 @@ func TestOpenReportsThePCMAvailableToPlayback(t *testing.T) {
 			streamFormat(16000, mono, audio.SignedPCM, 16),
 			16384,
 			func(t *testing.T, block any) {
-				if block.(audio.Block[int32])[0][0] != 8192 {
+				if block.(audio.Buffer[int32])[0][0] != 8192 {
 					t.Fatal("FLAC lost its right-justified sample")
 				}
 			},
@@ -51,7 +51,7 @@ func TestOpenReportsThePCMAvailableToPlayback(t *testing.T) {
 			streamFormat(48000, stereo, audio.FloatPCM, 64),
 			1,
 			func(t *testing.T, block any) {
-				if block.(audio.Block[float64])[0][0] != precise || block.(audio.Block[float64])[1][0] != -2 {
+				if block.(audio.Buffer[float64])[0][0] != precise || block.(audio.Buffer[float64])[1][0] != -2 {
 					t.Fatal("WAVE narrowed or clipped native float64 PCM")
 				}
 			},
@@ -62,7 +62,7 @@ func TestOpenReportsThePCMAvailableToPlayback(t *testing.T) {
 			streamFormat(48000, stereo, audio.FloatPCM, 64),
 			1,
 			func(t *testing.T, block any) {
-				if block.(audio.Block[float64])[0][0] != precise || block.(audio.Block[float64])[1][0] != -2 {
+				if block.(audio.Buffer[float64])[0][0] != precise || block.(audio.Buffer[float64])[1][0] != -2 {
 					t.Fatal("AIFC narrowed or clipped native float64 PCM")
 				}
 			},
@@ -101,7 +101,7 @@ func TestOpenReportsThePCMAvailableToPlayback(t *testing.T) {
 			streamFormat(48000, surround, audio.SignedPCM, 16),
 			0,
 			func(t *testing.T, block any) {
-				if block.(audio.Block[int32])[0][0] != 0 || block.(audio.Block[int32])[5][0] != 16384 {
+				if block.(audio.Buffer[int32])[0][0] != 0 || block.(audio.Buffer[int32])[5][0] != 16384 {
 					t.Fatal("Matroska rear-right signal moved to another speaker")
 				}
 			},
@@ -128,7 +128,7 @@ func TestOpenReportsThePCMAvailableToPlayback(t *testing.T) {
 
 func checkNativeBlocks[T audio.Sample](t *testing.T, data []byte, expected audio.Format, expectedFrames int64, check func(*testing.T, any)) {
 	t.Helper()
-	decoder, err := audio.NewDecoderContext[T](t.Context(), bytes.NewReader(data), nil)
+	decoder, err := audio.NewDecoder[T](t.Context(), bytes.NewReader(data))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -163,46 +163,39 @@ func checkNativeBlocks[T audio.Sample](t *testing.T, data []byte, expected audio
 func TestDecoderSourcePreservesPendingFramesAndSeeksAtNativeRate(t *testing.T) {
 	data := alacTestWAV([][]int32{{0, 128, 255, 32, 64}}, 8)
 	reader := bytes.NewReader(data)
-	decoder, err := audio.NewDecoderContext[uint8](t.Context(), reader, nil)
+	decoder, err := audio.NewDecoder[float64](t.Context(), reader)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = decoder.Close() })
-	source, err := audio.SourceFromDecoder[float64](decoder, audio.Encoding{
-		Kind: audio.FloatPCM,
-		Bits: 64,
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
 	wantFormat := streamFormat(48000, audio.Layout{audio.Mono}, audio.FloatPCM, 64)
-	if got := source.PCMFormat(); !got.Equal(wantFormat) {
+	if got := decoder.PCMFormat(); !got.Equal(wantFormat) {
 		t.Fatalf("source format = %+v, want %+v", got, wantFormat)
 	}
 	out := audio.Buffer[float64]{make(audio.Samples[float64], 2)}
-	if n, err := source.ReadFrames(out); n != 2 || err != nil || !slices.Equal(out[0], []float64{-1, 0}) {
+	if n, err := decoder.ReadFrames(out); n != 2 || err != nil || !slices.Equal(out[0], []float64{-1, 0}) {
 		t.Fatalf("first read = %v, %d frames, %v", out, n, err)
 	}
-	if n, err := source.ReadFrames(out); n != 2 || err != nil || !slices.Equal(out[0], []float64{127.0 / 128, -0.75}) {
+	if n, err := decoder.ReadFrames(out); n != 2 || err != nil || !slices.Equal(out[0], []float64{127.0 / 128, -0.75}) {
 		t.Fatalf("second read = %v, %d frames, %v", out, n, err)
 	}
-	seeker, ok := source.(audio.TimeSeeker)
+	seeker, ok := decoder.(audio.FrameSeeker)
 	if !ok {
 		t.Fatal("seekable WAVE did not expose its exact timeline")
 	}
-	if actual, err := seeker.SeekTime(45 * time.Microsecond); actual != 41667*time.Nanosecond || err != nil {
-		t.Fatalf("seek returned %v, %v", actual, err)
+	if err := seeker.SeekFrame(2); err != nil {
+		t.Fatal(err)
 	}
-	duration, known := source.(audio.DurationSource).Duration()
+	duration, known := decoder.(audio.DurationSource).Duration()
 	if !known || duration != 104167*time.Nanosecond {
 		t.Fatalf("duration = %v, %v", duration, known)
 	}
 	out[0] = make(audio.Samples[float64], 5)
-	n, err := source.ReadFrames(out)
+	n, err := decoder.ReadFrames(out)
 	if n != 3 || !errors.Is(err, io.EOF) || !slices.Equal(out[0][:n], []float64{127.0 / 128, -0.75, -0.5}) {
 		t.Fatalf("read after seek = %v, %d frames, %v", out, n, err)
 	}
-	sequential, err := audio.NewDecoderContext[uint8](t.Context(), struct{ io.Reader }{bytes.NewReader(data)}, nil)
+	sequential, err := audio.NewDecoder[uint8](t.Context(), struct{ io.Reader }{bytes.NewReader(data)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -249,44 +242,34 @@ func BenchmarkReadyDecoderSource(b *testing.B) {
 	}
 	data := alacTestWAV(samples, 16)
 	b.Run("native signed 16-bit", func(b *testing.B) {
-		benchmarkReadyDecoderRead[int16](b, data, audio.Encoding{
-			Kind: audio.SignedPCM,
-			Bits: 16,
-		})
+		benchmarkReadyDecoderRead[int16](b, data)
 	})
 	b.Run("float32 conversion", func(b *testing.B) {
-		benchmarkReadyDecoderRead[float32](b, data, audio.Encoding{
-			Kind: audio.FloatPCM,
-			Bits: 32,
-		})
+		benchmarkReadyDecoderRead[float32](b, data)
 	})
 }
 
-func benchmarkReadyDecoderRead[T audio.Sample](b *testing.B, data []byte, encoding audio.Encoding) {
+func benchmarkReadyDecoderRead[T audio.Sample](b *testing.B, data []byte) {
 	const frames = 512
-	decoder, err := audio.NewDecoderContext[int32](b.Context(), bytes.NewReader(data), nil)
+	decoder, err := audio.NewDecoder[T](b.Context(), bytes.NewReader(data))
 	if err != nil {
 		b.Fatal(err)
 	}
 	b.Cleanup(func() { _ = decoder.Close() })
-	source, err := audio.SourceFromDecoder[T](decoder, encoding)
-	if err != nil {
-		b.Fatal(err)
-	}
-	seeker := source.(audio.TimeSeeker)
+	seeker := decoder.(audio.FrameSeeker)
 	out := audio.Buffer[T]{make(audio.Samples[T], frames), make(audio.Samples[T], frames)}
-	if _, err := source.ReadFrames(out); err != nil {
+	if _, err := decoder.ReadFrames(out); err != nil {
 		b.Fatal(err)
 	}
-	if _, err := seeker.SeekTime(0); err != nil {
+	if err := seeker.SeekFrame(0); err != nil {
 		b.Fatal(err)
 	}
 	b.ReportAllocs()
 	b.SetBytes(4 * frames)
 	for b.Loop() {
-		n, err := source.ReadFrames(out)
+		n, err := decoder.ReadFrames(out)
 		if err == io.EOF {
-			if _, err := seeker.SeekTime(0); err != nil {
+			if err := seeker.SeekFrame(0); err != nil {
 				b.Fatal(err)
 			}
 			continue

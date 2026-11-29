@@ -1,4 +1,4 @@
-package audio_test
+package waveform_test
 
 import (
 	"fmt"
@@ -23,26 +23,24 @@ func ExampleStreamBatch() {
 	}
 	var live waveform.StreamWaveForm
 	epoch, firstFrame := uint64(1), uint64(0)
-	planes := audio.Block[float32]{make([]float32, framesPerBatch), make([]float32, framesPerBatch)}
+	planes := audio.Buffer[float32]{
+		make([]float32, framesPerBatch),
+		make([]float32, framesPerBatch),
+	}
 
 	deliver := func(left, right float32) {
-		frames := make([]audio.StereoSample, framesPerBatch)
-		for i := range frames {
-			frames[i] = audio.StereoSample{
-				Left:  left,
-				Right: right,
-			}
+		for i := range framesPerBatch {
 			planes[0][i], planes[1][i] = left, right
 		}
-		batch := audio.StreamBatch{
-			Frames:     frames,
+		batch := waveform.StreamBatch{
+			PCM:        planes,
 			Epoch:      epoch,
 			FirstFrame: firstFrame,
 		}
 		if err := history.AddBlock(planes, epoch, firstFrame); err != nil {
 			panic(err)
 		}
-		firstFrame += uint64(len(frames))
+		firstFrame += uint64(planes.Frames())
 		live.AddBatch(batch)
 	}
 
@@ -55,7 +53,10 @@ func ExampleStreamBatch() {
 	n := live.ReadLatest(peaks[:])
 	fmt.Println("Web waveform:", peaks[:n])
 
-	screen := audio.Buffer[float32]{make([]float32, 2*framesPerBatch), make([]float32, 2*framesPerBatch)}
+	screen := audio.Buffer[float32]{
+		make([]float32, 2*framesPerBatch),
+		make([]float32, 2*framesPerBatch),
+	}
 	_, ready := history.SnapshotConsecutive(screen)
 	fmt.Println("Consecutive screen samples after the gap:", ready)
 
@@ -66,7 +67,10 @@ func ExampleStreamBatch() {
 
 	n = live.ReadLatest(peaks[:])
 	fmt.Println("Web waveform after restart:", peaks[:n])
-	_, ready = history.SnapshotConsecutive(audio.Buffer[float32]{screen[0][:framesPerBatch], screen[1][:framesPerBatch]})
+	_, ready = history.SnapshotConsecutive(audio.Buffer[float32]{
+		screen[0][:framesPerBatch],
+		screen[1][:framesPerBatch],
+	})
 	fmt.Println("Consecutive screen samples after restart:", ready)
 
 	// Output:

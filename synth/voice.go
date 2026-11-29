@@ -38,8 +38,8 @@ type Control interface {
 type PitchKind uint8
 
 const (
-	PitchHz PitchKind = iota + 1
-	PitchSampleStep
+	PitchHz         PitchKind = iota + 1 // Frequency in Hertz.
+	PitchSampleStep                      // Source frames per output frame.
 )
 
 // Pitch is a frequency in Hertz or a step in source frames per output frame.
@@ -67,6 +67,7 @@ type Retrigger struct {
 }
 
 // SetPitch changes the pitch without resetting the phase or sample cursor.
+// A zero sample step holds the cursor of a PCM voice.
 type SetPitch struct{ Pitch Pitch }
 
 // SetGain sets the voice's linear gain independently of its envelope.
@@ -83,6 +84,31 @@ type Cut struct{}
 
 // Fade fades out the current note over a positive number of output frames.
 type Fade struct{ Frames int64 }
+
+// PCMFilter sets the Impulse Tracker resonant low-pass filter on a PCM voice.
+type PCMFilter struct {
+	Cutoff, Resonance, Envelope uint8
+}
+
+// PCMSurround reverses the phase of the right channel of a PCM voice.
+type PCMSurround struct {
+	Enabled bool
+}
+
+// PCMTrackerCut ramps the tail of an Impulse Tracker PCM voice for the
+// remainder of the current tracker tick.
+type PCMTrackerCut struct{}
+
+// PCMTrackerResetMix resets the WAV voice's gain ramp and filter history
+// while preserving the clip and its current playback position.
+type PCMTrackerResetMix struct{}
+
+func (PCMTrackerCut) voiceControl() {}
+
+func (PCMTrackerResetMix) voiceControl() {}
+
+func (PCMFilter) voiceControl()   {}
+func (PCMSurround) voiceControl() {}
 
 func (PCMFirstPass) voiceControl() {}
 func (Trigger) voiceControl()      {}

@@ -3,6 +3,7 @@
 package coreaudio_test
 
 import (
+	"context"
 	"errors"
 	"os"
 	"testing"
@@ -101,5 +102,13 @@ func TestIdlePlaybackReportsFormatAndReleasesQueueOnClose(t *testing.T) {
 	}
 	if n, err := p.WriteFrames(audio.Buffer[float32]{{1}, {1}}); n != 0 || !errors.Is(err, os.ErrClosed) {
 		t.Fatalf("closed sink wrote %d frames, error %v", n, err)
+	}
+}
+
+func TestOpenPlaybackRejectsNilContextBeforeOpeningDevice(t *testing.T) {
+	var ctx context.Context
+	if p, err := coreaudio.OpenPlayback(ctx, audio.Format{}, coreaudio.PlaybackOptions{}); p != nil ||
+		!errors.Is(err, audio.ErrNilContext) {
+		t.Fatalf("nil context CoreAudio playback returned %v, %v", p, err)
 	}
 }

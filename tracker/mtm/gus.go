@@ -59,7 +59,7 @@ func newGUSBus(m *Module) *gusBus {
 	}
 	var previous []int16
 	for i, sample := range m.Samples {
-		frames := sample.PCM.Samples()
+		frames := sample.PCM.Frames()
 		if frames == 0 {
 			continue
 		}
@@ -235,7 +235,7 @@ func (m *gusMixer) ReadFrames(dst audio.Buffer[float64]) (int, error) {
 	if dst.Channels() != len(m.format.Layout) {
 		return 0, audio.ErrFormat
 	}
-	for i := range dst.Samples() {
+	for i := range dst.Frames() {
 		var frame st3sinc.Frame
 		if m.active {
 			frame = m.resampler.Sample(m.bus.sample)
@@ -247,5 +247,5 @@ func (m *gusMixer) ReadFrames(dst audio.Buffer[float64]) (int, error) {
 			dst[1-m.left][i] = float64(frame[1])
 		}
 	}
-	return dst.Samples(), nil
+	return dst.Frames(), nil
 }

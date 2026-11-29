@@ -11,22 +11,21 @@ import (
 type Kind uint8
 
 const (
-	SignedPCM Kind = iota + 1
-	UnsignedPCM
-	FloatPCM
+	SignedPCM   Kind = iota + 1 // Signed integer PCM.
+	UnsignedPCM                 // Unsigned integer PCM.
+	FloatPCM                    // Floating-point PCM.
 )
 
 // Encoding describes right-justified integer PCM or floating-point PCM.
-// Bits is the valid integer depth or the IEEE float width.
 type Encoding struct {
 	Kind Kind
-	Bits int
+	Bits int // Valid integer depth or IEEE float width.
 }
 
 // Format describes the samples crossing a PCM endpoint.
 type Format struct {
-	RateHz   int
-	Layout   Layout
+	RateHz   int    // Samples per second per channel.
+	Layout   Layout // Channel labels in plane order.
 	Encoding Encoding
 }
 
@@ -42,7 +41,7 @@ func (f Format) Equal(other Format) bool {
 }
 
 // ErrFormat indicates an invalid or incompatible PCM format.
-var ErrFormat = errors.New("invalid PCM format")
+var ErrFormat = errors.New("audio: invalid PCM format")
 
 // ValidateFormat checks the metadata and whether T can represent the samples.
 func ValidateFormat[T Sample](format Format) error {

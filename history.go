@@ -36,7 +36,7 @@ func NewHistory[T Sample](format Format, capacityFrames int) (*History[T], error
 		return nil, fmt.Errorf("%w: history capacity is too large", ErrFormat)
 	}
 	planes := make(Buffer[T], channels)
-	BlockPlanes(planes, make([]T, capacity*channels), capacity, capacity)
+	BufferPlanes(planes, make([]T, capacity*channels), capacity, capacity)
 	h := &History[T]{
 		format:   format.Clone(),
 		planes:   planes,
@@ -54,7 +54,7 @@ func (h *History[T]) PCMFormat() Format { return h.format.Clone() }
 // AddBlock copies frames in the history's plane order at firstFrame within epoch.
 // Short gaps are filled with silence. Gaps at least as large as the capacity
 // discard previous frames. Older capture epochs and duplicate frames are ignored.
-func (h *History[T]) AddBlock(block Block[T], epoch, firstFrame uint64) error {
+func (h *History[T]) AddBlock(block Buffer[T], epoch, firstFrame uint64) error {
 	if len(block) == 0 || h.capacity == 0 {
 		return nil
 	}

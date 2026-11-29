@@ -32,7 +32,7 @@ type Decoder struct {
 // Decode consumes one access unit, returning its borrowed planar PCM.
 // The planes are valid until the next Decode. An error is terminal for this
 // decoder because later access units can depend on the damaged predictor.
-func (d *Decoder) Decode(data []byte) (audio.Block[int32], error) {
+func (d *Decoder) Decode(data []byte) (audio.Buffer[int32], error) {
 	if d.err != nil {
 		return nil, d.err
 	}
@@ -44,7 +44,7 @@ func (d *Decoder) Decode(data []byte) (audio.Block[int32], error) {
 // PCMFormat describes the decoded output after the first successful Decode.
 func (d *Decoder) PCMFormat() audio.Format { return d.format.Clone() }
 
-func (d *Decoder) decode(data []byte) (audio.Block[int32], error) {
+func (d *Decoder) decode(data []byte) (audio.Buffer[int32], error) {
 	unit, err := d.parser.Parse(data)
 	if err != nil {
 		return nil, err
@@ -85,7 +85,7 @@ func (d *Decoder) decode(data []byte) (audio.Block[int32], error) {
 	for ch := range d.format.Layout {
 		d.planes[ch] = d.output[ch][:frames:frames]
 	}
-	return audio.Block[int32](d.planes[:len(d.format.Layout)]), nil
+	return audio.Buffer[int32](d.planes[:len(d.format.Layout)]), nil
 }
 
 type channelLayer struct {

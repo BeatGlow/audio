@@ -1,7 +1,6 @@
 package audio
 
 import (
-	"errors"
 	"fmt"
 	"io"
 	"time"
@@ -26,70 +25,6 @@ type decoderSource[T Sample] struct {
 	start, end int
 	terminal   error
 	conversion pcmConversion
-}
-
-// SourceFromDecoder adapts a typed decoder to caller-owned channel planes.
-// The decoder remains caller-owned. Its seek and duration capabilities are
-// preserved. The encoding specifies the sample representation in the planes.
-func SourceFromDecoder[T, From Sample](decoder BlockDecoder[From], encoding Encoding) (Source[T], error) {
-	if decoder == nil {
-		return nil, errors.New("PCM source requires a block decoder")
-	}
-	format := decoder.PCMFormat()
-	if err := ValidateFormat[From](format); err != nil {
-		return nil, err
-	}
-	var codes [][]int32
-	var floats32 [][]float32
-	var floats64 [][]float64
-	next := func() (decodedBlock, error) {
-		block, err := decoder.NextBlock()
-		if len(block) == 0 {
-			return nil, err
-		}
-		switch block := any(block).(type) {
-		case Block[float32]:
-			return Block[float32](block), err
-		case Block[float64]:
-			return Block[float64](block), err
-		case Block[int32]:
-			return Block[int32](block), err
-		}
-		switch format.Encoding {
-		case (Encoding{
-			Kind: FloatPCM,
-			Bits: 32,
-		}):
-			floats32 = castBlock(floats32, block)
-			return Block[float32](floats32), err
-		case (Encoding{
-			Kind: FloatPCM,
-			Bits: 64,
-		}):
-			floats64 = castBlock(floats64, block)
-			return Block[float64](floats64), err
-		default:
-			codes = castBlock(codes, block)
-			return Block[int32](codes), err
-		}
-	}
-	return newDecoderSource[T](decoder, format, next, encoding)
-}
-
-func castBlock[To, From Sample](dst [][]To, block Block[From]) [][]To {
-	if len(dst) != len(block) {
-		dst = make([][]To, len(block))
-	}
-	for ch, plane := range block {
-		if cap(dst[ch]) < len(plane) {
-			dst[ch] = make([]To, len(plane))
-		}
-		dst[ch] = dst[ch][:len(plane)]
-		for i, sample := range plane {
-			dst[ch][i] = To(sample)
-		}
-	}
-	return dst
 }
 
 func newDecoderSource[T Sample](decoder any, native Format, next func() (decodedBlock, error), encoding Encoding) (Source[T], error) {
@@ -172,7 +107,7 @@ func (s *decoderSource[T]) ReadFrames(dst Buffer[T]) (int, error) {
 	if dst.Channels() != len(s.format.Layout) {
 		return 0, fmt.Errorf("%w: decoder PCM buffer has wrong channel count", ErrFormat)
 	}
-	total := dst.Samples()
+	total := dst.Frames()
 	written := 0
 	for written < total {
 		if s.start == s.end {
@@ -205,14 +140,14 @@ func (s *decoderSource[T]) ReadFrames(dst Buffer[T]) (int, error) {
 func (s *decoderSource[T]) validBlock(block decodedBlock, frames int) bool {
 	channels := len(s.format.Layout)
 	switch b := block.(type) {
-	case Block[int32]:
+	case Buffer[int32]:
 		return s.native.Kind != FloatPCM && validPlanes(b, channels, frames)
-	case Block[float32]:
+	case Buffer[float32]:
 		return s.native == (Encoding{
 			Kind: FloatPCM,
 			Bits: 32,
 		}) && validPlanes(b, channels, frames)
-	case Block[float64]:
+	case Buffer[float64]:
 		return s.native == (Encoding{
 			Kind: FloatPCM,
 			Bits: 64,
@@ -239,11 +174,11 @@ func (s *decoderSource[T]) copyFrames(dst Buffer[T], offset, frames int) {
 	for ch, plane := range dst {
 		out := plane[offset : offset+frames]
 		switch block := s.block.(type) {
-		case Block[float32]:
+		case Buffer[float32]:
 			copyPCM[T, float32](out, block[ch][start:end], s.conversion)
-		case Block[float64]:
+		case Buffer[float64]:
 			copyPCM[T, float64](out, block[ch][start:end], s.conversion)
-		case Block[int32]:
+		case Buffer[int32]:
 			if s.native.Kind == UnsignedPCM {
 				copyPCM[T, uint32](out, block[ch][start:end], s.conversion)
 			} else {
@@ -265,21 +200,6 @@ func (d decoderDuration) Duration() (time.Duration, bool) {
 type seekableDecoderSource[T Sample] struct {
 	*decoderSource[T]
 	seeker FrameSeeker
-}
-
-func (s *seekableDecoderSource[T]) SeekTime(at time.Duration) (time.Duration, error) {
-	frame, ok := FrameAt(at, s.format.RateHz)
-	if !ok {
-		return 0, errors.New("invalid decoder seek time")
-	}
-	actual, ok := TimeAtFrame(frame, s.format.RateHz)
-	if !ok {
-		return 0, errors.New("decoder seek time overflow")
-	}
-	if err := s.SeekFrame(frame); err != nil {
-		return 0, err
-	}
-	return actual, nil
 }
 
 func (s *seekableDecoderSource[T]) SeekFrame(frame int64) error {

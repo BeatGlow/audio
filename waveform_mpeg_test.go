@@ -13,6 +13,7 @@ import (
 	"github.com/Eyevinn/mp4ff/aac"
 
 	"github.com/BeatGlow/audio"
+	"github.com/BeatGlow/audio/codec"
 	_ "github.com/BeatGlow/audio/codec/all"
 	"github.com/BeatGlow/audio/internal/heaac/adts"
 	"github.com/BeatGlow/audio/internal/m4a"
@@ -41,38 +42,38 @@ func TestWaveFormDecodesCompressedLibraryTracks(t *testing.T) {
 	}{
 		{
 			"stereo MP3",
-			audio.CodecMP3,
+			codec.CodecMP3,
 			44_100,
 			waveformMP3Fixture(t, "mp3-left-44100.mp3"),
 		},
 		{
 			"fragmented M4A",
-			audio.CodecAAC,
+			codec.CodecAAC,
 			48_000,
 			m4a,
 		},
 		{
 			"progressive M4A",
-			audio.CodecAAC,
+			codec.CodecAAC,
 			48_000,
 			progressive,
 		},
 		{
 			"raw ADTS AAC",
-			audio.CodecAAC,
+			codec.CodecAAC,
 			48_000,
 			rawADTS,
 		},
 		{
 			"single ADTS frame",
-			audio.CodecAAC,
+			codec.CodecAAC,
 			48_000,
 			rawADTS[:first.FrameLength],
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			reader := bytes.NewReader(tc.data)
-			format := audio.ReadSourceFormat(reader)
+			format := codec.ReadSourceFormat(reader)
 			if format.Codec != tc.codec || format.SampleRateHz != tc.rate {
 				t.Fatalf("format = %+v, want %s at %d Hz", format, tc.codec, tc.rate)
 			}
@@ -89,7 +90,7 @@ func TestWaveFormDecodesCompressedLibraryTracks(t *testing.T) {
 				maxLeft = max(maxLeft, peak[0])
 				maxRight = max(maxRight, peak[1])
 			}
-			if tc.codec == audio.CodecMP3 {
+			if tc.codec == codec.CodecMP3 {
 				if maxLeft < 0.35 || maxRight > 0.05 {
 					t.Fatalf("left-only MP3 decoded to peaks %g and %g", maxLeft, maxRight)
 				}
@@ -105,7 +106,7 @@ func TestCodecOpenKeepsTaggedMP3GaplessAndDistinguishesTaggedAAC(t *testing.T) {
 	t.Run("tagged mono MP3", func(t *testing.T) {
 		data := waveformMP3Fixture(t, "mp3-gapless-mono-44100.mp3")
 		source := struct{ io.Reader }{bytes.NewReader(data)}
-		decoder, err := audio.NewDecoderContext[float32](t.Context(), source, nil)
+		decoder, err := audio.NewDecoder[float32](t.Context(), source)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -139,7 +140,7 @@ func TestCodecOpenKeepsTaggedMP3GaplessAndDistinguishesTaggedAAC(t *testing.T) {
 			t.Fatal(err)
 		}
 		data := append([]byte("ID3\x04\x00\x00\x00\x00\x00\x00"), waveformADTS(t, m4a)...)
-		decoder, err := audio.NewDecoderContext[int32](t.Context(), bytes.NewReader(data), nil)
+		decoder, err := audio.NewDecoder[int32](t.Context(), bytes.NewReader(data))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -147,7 +148,7 @@ func TestCodecOpenKeepsTaggedMP3GaplessAndDistinguishesTaggedAAC(t *testing.T) {
 		if block, err := decoder.NextBlock(); err != nil || block.Frames() == 0 {
 			t.Fatalf("tagged AAC produced %d frames with %v", block.Frames(), err)
 		}
-		if got := audio.ReadSourceFormat(bytes.NewReader(data)); got.Codec != audio.CodecAAC || got.SampleRateHz != 48_000 {
+		if got := codec.ReadSourceFormat(bytes.NewReader(data)); got.Codec != codec.CodecAAC || got.SampleRateHz != 48_000 {
 			t.Fatalf("tagged AAC source format = %+v", got)
 		}
 	})
@@ -161,7 +162,7 @@ func TestCodecOpenSkipsLargeMP3Artwork(t *testing.T) {
 	data := append(tag, raw...)
 	decode := func(t *testing.T, source io.Reader) {
 		t.Helper()
-		decoder, err := audio.NewDecoderContext[float32](t.Context(), source, nil)
+		decoder, err := audio.NewDecoder[float32](t.Context(), source)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -208,7 +209,7 @@ func TestCodecOpenSkipsLargeMP3Artwork(t *testing.T) {
 	})
 }
 
-func countTestBlocks[T audio.Sample](decoder audio.BlockDecoder[T]) (total int, err error) {
+func countTestBlocks[T audio.Sample](decoder audio.Decoder[T]) (total int, err error) {
 	defer func() { err = errors.Join(err, decoder.Close()) }()
 	for {
 		block, err := decoder.NextBlock()
@@ -240,7 +241,7 @@ func TestCodecOpenDecodesAACInMP4(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	decoder, err := audio.NewDecoderContext[int32](t.Context(), bytes.NewReader(data), nil)
+	decoder, err := audio.NewDecoder[int32](t.Context(), bytes.NewReader(data))
 	if err != nil {
 		t.Fatal(err)
 	}

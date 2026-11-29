@@ -17,7 +17,6 @@ import (
 
 	"github.com/BeatGlow/audio"
 	_ "github.com/BeatGlow/audio/codec/all"
-	"github.com/BeatGlow/audio/codec/flac"
 	core "github.com/BeatGlow/audio/internal/flac"
 	"github.com/BeatGlow/audio/waveform"
 )
@@ -157,7 +156,7 @@ func assertFLACPCM(t *testing.T, format flacWaveformFormat, data []byte, samples
 	t.Helper()
 	// Supply only io.Reader to exercise format detection on a stream.
 	stream := struct{ io.Reader }{bytes.NewReader(data)}
-	decoder, err := audio.NewDecoderContext[int32](t.Context(), stream, nil)
+	decoder, err := audio.NewDecoder[int32](t.Context(), stream)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -190,7 +189,7 @@ func assertFLACPCM(t *testing.T, format flacWaveformFormat, data []byte, samples
 	}
 }
 
-func decodeTestPCM(decoder audio.BlockDecoder[int32], consume func([][]int32)) (err error) {
+func decodeTestPCM(decoder audio.Decoder[int32], consume func([][]int32)) (err error) {
 	defer func() { err = errors.Join(err, decoder.Close()) }()
 	for {
 		block, err := decoder.NextBlock()
@@ -210,7 +209,7 @@ func TestFLACDecodeStopsBetweenBlocksWhenCanceled(t *testing.T) {
 	data, _ := encodeFLACWaveform(t, format, frames, frame.PredConstant)
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
-	decoder, err := flac.Open(ctx, bytes.NewReader(data))
+	decoder, err := core.Open(ctx, bytes.NewReader(data))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -241,7 +240,7 @@ func TestCodecOpenReportsUnknownAndTruncatedSignatures(t *testing.T) {
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			decoder, err := audio.NewDecoderContext[int32](t.Context(), bytes.NewBufferString(tc.header), nil)
+			decoder, err := audio.NewDecoder[int32](t.Context(), bytes.NewBufferString(tc.header))
 			if decoder != nil || !errors.Is(err, tc.want) {
 				t.Fatalf("codec.Open = %v, %v, want nil, %v", decoder, err, tc.want)
 			}
@@ -250,7 +249,7 @@ func TestCodecOpenReportsUnknownAndTruncatedSignatures(t *testing.T) {
 }
 
 func TestCodecOpenStopsWhenAStreamMakesNoProgress(t *testing.T) {
-	decoder, err := audio.NewDecoderContext[int32](t.Context(), emptyFLACReads{}, nil)
+	decoder, err := audio.NewDecoder[int32](t.Context(), emptyFLACReads{})
 	if decoder != nil || !errors.Is(err, io.ErrNoProgress) {
 		t.Fatalf("codec.Open = %v, %v, want nil, %v", decoder, err, io.ErrNoProgress)
 	}

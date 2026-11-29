@@ -1,15 +1,6 @@
 // Package aac registers AAC in ADTS and MP4 with audio.
 package aac
 
-import (
-	"github.com/BeatGlow/audio"
-	"github.com/BeatGlow/audio/codec"
-	"github.com/BeatGlow/audio/internal/alac/mp4"
-)
+import "github.com/BeatGlow/audio/codec"
 
-func init() {
-	audio.RegisterFormatProbe("AAC", 12, func(prefix []byte) bool {
-		return len(prefix) >= 7 && (string(prefix[:3]) == "ID3" ||
-			prefix[0] == 0xff && prefix[1]&0xf6 == 0xf0 || mp4.Sniff(prefix))
-	}, codec.OpenBackend)
-}
+func init() { codec.RegisterBuiltinFormat(codec.CodecAAC) }

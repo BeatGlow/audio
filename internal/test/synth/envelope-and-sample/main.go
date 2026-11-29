@@ -423,12 +423,12 @@ func (s *sequence) ReadFrames(dst audio.Buffer[float32]) (int, error) {
 	var planes, mixPlanes [2][]float32
 	var mix [2][256]float32
 	total := 0
-	for total < dst.Samples() {
+	for total < dst.Frames() {
 		if len(s.parts) == 0 {
 			return total, io.EOF
 		}
 		current := &s.parts[0]
-		block := min(current.remaining, dst.Samples()-total, len(mix[0]))
+		block := min(current.remaining, dst.Frames()-total, len(mix[0]))
 		for ch := range dst {
 			planes[ch] = dst[ch][total : total+block]
 			mixPlanes[ch] = mix[ch][:block]

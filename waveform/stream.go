@@ -7,17 +7,26 @@ import (
 	"github.com/BeatGlow/audio"
 )
 
+// StreamBatch describes a run of consecutive stereo PCM frames. Count
+// dropped frames in the next FirstFrame. On restart, increase Epoch and
+// start FirstFrame at zero.
+type StreamBatch struct {
+	PCM        audio.Buffer[float32] // Equal-length normalized left and right planes.
+	Epoch      uint64                // Increases when the stream restarts.
+	FirstFrame uint64                // Frame offset within the epoch.
+}
+
 // StreamWaveForm retains the latest stereo PCM peaks. Its zero value uses the
 // default live options. One consumer owns it and must serialize its methods.
 // It must not be copied after first use.
 type StreamWaveForm struct {
-	peaks                 []audio.StereoSample
+	peaks                 []stereoSample
 	next, count           int
 	epoch, end            uint64
 	sampleRate, pointRate uint64
 	windowFrames          uint64
 	phase                 uint64
-	peak                  audio.StereoSample
+	peak                  stereoSample
 }
 
 // NewStreamWaveForm configures a live waveform for the supplied PCM rate.
@@ -50,19 +59,24 @@ func NewStreamWaveForm(options Options) (*StreamWaveForm, error) {
 
 func newStreamWaveForm(sampleRate, pointRate uint64, points int) StreamWaveForm {
 	return StreamWaveForm{
-		peaks:        make([]audio.StereoSample, points),
+		peaks:        make([]stereoSample, points),
 		sampleRate:   sampleRate,
 		pointRate:    pointRate,
 		windowFrames: 1 + (uint64(points)*sampleRate-1)/pointRate,
 	}
 }
 
-// AddBatch accepts consecutive samples from a PCM stream. A new epoch clears
-// the old waveform. Missing samples advance it through silence.
-func (w *StreamWaveForm) AddBatch(batch audio.StreamBatch) {
-	size := uint64(len(batch.Frames))
-	end := batch.FirstFrame + size
-	if size == 0 || end < batch.FirstFrame || batch.Epoch < w.epoch {
+// AddBatch consumes consecutive stereo samples without retaining the PCM.
+// It ignores batches without two equal-length planes. A new epoch clears
+// the old waveform. Missing frames advance it through silence.
+func (w *StreamWaveForm) AddBatch(batch StreamBatch) {
+	if len(batch.PCM) != Channels {
+		return
+	}
+	left, right := batch.PCM[0], batch.PCM[1]
+	size := len(left)
+	end := batch.FirstFrame + uint64(size)
+	if size == 0 || size != len(right) || end < batch.FirstFrame || batch.Epoch < w.epoch {
 		return
 	}
 	if w.peaks == nil {
@@ -70,24 +84,28 @@ func (w *StreamWaveForm) AddBatch(batch audio.StreamBatch) {
 	}
 	if batch.Epoch != w.epoch || batch.FirstFrame > w.end && batch.FirstFrame-w.end >= w.windowFrames {
 		w.next, w.count, w.phase = 0, 0, 0
-		w.peak = audio.StereoSample{}
+		w.peak = stereoSample{}
 		w.epoch, w.end = batch.Epoch, batch.FirstFrame
 	}
 	if end <= w.end {
 		return
 	}
-	frames := batch.Frames
+	start := 0
 	if batch.FirstFrame < w.end {
-		frames = frames[w.end-batch.FirstFrame:]
+		start = int(w.end - batch.FirstFrame)
 	} else if w.end != 0 {
 		w.advanceGap(batch.FirstFrame - w.end)
 	}
-	for _, frame := range frames {
+	for i := start; i < size; i++ {
+		frame := stereoSample{
+			left:  left[i],
+			right: right[i],
+		}
 		w.peak = waveformPeak(w.peak, waveformStereoMagnitude(frame))
 		w.phase += w.pointRate
 		if w.phase >= w.sampleRate {
 			w.appendPeak(w.peak)
-			w.peak = audio.StereoSample{}
+			w.peak = stereoSample{}
 			w.phase -= w.sampleRate
 		}
 	}
@@ -101,14 +119,14 @@ func (w *StreamWaveForm) advanceGap(frames uint64) {
 	if complete := w.phase / w.sampleRate; complete > 0 {
 		w.appendPeak(w.peak)
 		for range complete - 1 {
-			w.appendPeak(audio.StereoSample{})
+			w.appendPeak(stereoSample{})
 		}
-		w.peak = audio.StereoSample{}
+		w.peak = stereoSample{}
 	}
 	w.phase %= w.sampleRate
 }
 
-func (w *StreamWaveForm) appendPeak(peak audio.StereoSample) {
+func (w *StreamWaveForm) appendPeak(peak stereoSample) {
 	w.peaks[w.next] = peak
 	w.next = (w.next + 1) % len(w.peaks)
 	w.count = min(w.count+1, len(w.peaks))
@@ -124,7 +142,7 @@ func (w *StreamWaveForm) ReadLatest(dst [][Channels]float32) int {
 	first := (w.next - count + len(w.peaks)) % len(w.peaks)
 	for i := range count {
 		peak := w.peaks[(first+i)%len(w.peaks)]
-		dst[i] = [Channels]float32{peak.Left, peak.Right}
+		dst[i] = [Channels]float32{peak.left, peak.right}
 	}
 	return count
 }

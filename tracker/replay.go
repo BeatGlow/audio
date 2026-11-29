@@ -39,39 +39,40 @@ type Position struct {
 type TickTiming struct {
 	SecondsPerTick float64
 	TicksPerRow    int
-	// TruncateFrames floors accumulated tick boundaries to whole frames.
-	// The default rounds them to the nearest frame.
-	TruncateFrames bool
+	TruncateFrames bool // Floor accumulated tick boundaries instead of rounding to nearest.
 }
 
-// ReplayConfig describes the shared topology and timing of a replay. OrderRows
-// gives the row count of each playable order. RepeatCount counts additional
-// passes after the first. MixGain attenuates the summed output before clipping;
-// zero uses unity gain. Native pattern and cell data belong to the replay.
+// ReplayConfig describes the shared topology and timing of a replay. Native
+// pattern and cell data belong to the replay.
 type ReplayConfig[T audio.Sample] struct {
 	Channels      int
-	OrderRows     []int
+	OrderRows     []int // Row count for each playable order.
 	Instruments   map[InstrumentID]synth.Instrument[T]
 	InitialTiming TickTiming
 	VoiceLimit    int
-	RepeatCount   int
-	MixGain       float64
+	RepeatCount   int     // Additional passes after the first.
+	MixGain       float64 // Gain before clipping, or zero for unity gain.
 	// StopAtOrderLoop ends a pass when an order jump returns to an already
 	// visited row. Pattern loops requested through LoopRow still play out.
 	StopAtOrderLoop bool
+	// WrapWAVMixAccumulator reproduces the Impulse Tracker WAV mixer's
+	// signed 32-bit overflow before applying MixGain and clipping.
+	WrapWAVMixAccumulator bool
 }
 
 // PriorVoice selects what happens to the previous foreground voice.
 type PriorVoice uint8
 
 const (
-	CutPrior PriorVoice = iota
-	ReleasePrior
-	KeepPrior
+	CutPrior     PriorVoice = iota // Stop the previous voice immediately.
+	ReleasePrior                   // Let the previous voice complete its release.
+	KeepPrior                      // Leave the previous voice playing.
 )
 
 type tickHost interface {
 	foregroundVoice(ChannelID) (VoiceID, bool)
+	voicePresent(VoiceID) bool
+	voiceRunningBackward(VoiceID) bool
 	startVoice(ChannelID, InstrumentID, synth.Trigger, PriorVoice) (VoiceID, error)
 	emit(VoiceID, synth.VoiceEvent) error
 }
@@ -88,7 +89,7 @@ type tickState struct {
 	rowRepeats int
 }
 
-var errTickContext = errors.New("tracker tick context is outside StepTick")
+var errTickContext = errors.New("tracker: tick context is outside StepTick")
 
 // TickContext exposes one tick's position and accepts playback requests.
 // The context and channel-scoped copies are valid only during StepTick.
@@ -137,7 +138,7 @@ func (ctx *TickContext) WithChannel(channel ChannelID) (TickContext, error) {
 		return TickContext{}, errTickContext
 	}
 	if uint64(channel) >= uint64(ctx.state.channels) {
-		return TickContext{}, errors.New("tracker channel is out of range")
+		return TickContext{}, errors.New("tracker: channel is out of range")
 	}
 	scoped := *ctx
 	scoped.channel, scoped.scoped = channel, true
@@ -150,6 +151,16 @@ func (ctx *TickContext) ForegroundVoice(channel ChannelID) (VoiceID, bool) {
 		return 0, false
 	}
 	return ctx.state.host.foregroundVoice(channel)
+}
+
+// VoicePresent reports whether a foreground or detached voice is still playing.
+func (ctx *TickContext) VoicePresent(voice VoiceID) bool {
+	return ctx.valid() && ctx.state.host.voicePresent(voice)
+}
+
+// VoiceRunningBackward reports the cursor direction of a PCM voice.
+func (ctx *TickContext) VoiceRunningBackward(voice VoiceID) bool {
+	return ctx.valid() && ctx.state.host.voiceRunningBackward(voice)
 }
 
 // StartVoice installs a new foreground voice at this tick's first frame.
@@ -168,7 +179,7 @@ func (ctx *TickContext) Emit(voice VoiceID, event synth.VoiceEvent) error {
 		return errTickContext
 	}
 	if event.Frame != ctx.frame {
-		return errors.New("tracker voice event must be on the current tick boundary")
+		return errors.New("tracker: voice event must be on the current tick boundary")
 	}
 	return ctx.state.host.emit(voice, event)
 }
@@ -193,7 +204,7 @@ func (ctx *TickContext) SetTickFrames(frames int64) error {
 		return errTickContext
 	}
 	if frames <= 0 || frames >= 1<<32 {
-		return errors.New("tracker tick must contain between 1 and 4294967295 frames")
+		return errors.New("tracker: tick must contain between 1 and 4294967295 frames")
 	}
 	ctx.state.length = fixedTick(uint64(frames) << 32)
 	return nil
@@ -205,9 +216,22 @@ func (ctx *TickContext) SetSpeed(ticksPerRow int) error {
 		return errTickContext
 	}
 	if ticksPerRow <= 0 {
-		return errors.New("tracker speed must be positive")
+		return errors.New("tracker: speed must be positive")
 	}
 	ctx.state.speed = ticksPerRow
+	return nil
+}
+
+// ExtendRow sets the number of extra ticks for this row. The next row
+// starts at the normal speed.
+func (ctx *TickContext) ExtendRow(extraTicks int) error {
+	if !ctx.valid() {
+		return errTickContext
+	}
+	if extraTicks < 0 {
+		return errors.New("tracker: extra row ticks must be nonnegative")
+	}
+	ctx.state.flow.extraTicks = extraTicks
 	return nil
 }
 
@@ -217,7 +241,7 @@ func (ctx *TickContext) JumpOrder(order int) error {
 		return errTickContext
 	}
 	if order < 0 {
-		return errors.New("tracker jump order must be nonnegative")
+		return errors.New("tracker: jump order must be nonnegative")
 	}
 	ctx.state.flow.jump = order
 	return nil
@@ -229,7 +253,7 @@ func (ctx *TickContext) BreakPattern(row int) error {
 		return errTickContext
 	}
 	if row < 0 {
-		return errors.New("tracker break row must be nonnegative")
+		return errors.New("tracker: break row must be nonnegative")
 	}
 	ctx.state.flow.breakRow = row
 	return nil
@@ -241,7 +265,7 @@ func (ctx *TickContext) LoopRow(row int) error {
 		return errTickContext
 	}
 	if row < 0 {
-		return errors.New("tracker loop row must be nonnegative")
+		return errors.New("tracker: loop row must be nonnegative")
 	}
 	ctx.state.flow.loop = row
 	return nil
@@ -254,7 +278,7 @@ func (ctx *TickContext) RepeatRow(count int) error {
 		return errTickContext
 	}
 	if count < 0 {
-		return errors.New("tracker row repeat count must be nonnegative")
+		return errors.New("tracker: row repeat count must be nonnegative")
 	}
 	ctx.state.rowRepeats = count
 	return nil

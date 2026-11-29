@@ -72,7 +72,7 @@ func (m *monoMixer) ReadFrames(dst audio.Buffer[float64]) (int, error) {
 	if dst.Channels() != len(m.format.Layout) {
 		return 0, audio.ErrFormat
 	}
-	for i := range dst.Samples() {
+	for i := range dst.Frames() {
 		value := 0.0
 		if m.active {
 			value = m.sample()
@@ -81,7 +81,7 @@ func (m *monoMixer) ReadFrames(dst audio.Buffer[float64]) (int, error) {
 			plane[i] = value
 		}
 	}
-	return dst.Samples(), nil
+	return dst.Frames(), nil
 }
 
 func (m *monoMixer) sample() float64 {

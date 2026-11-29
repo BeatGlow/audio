@@ -1,48 +1,47 @@
-package audio
+package tag
 
 import (
 	"context"
+	"errors"
 	"io"
 	"slices"
 	"strconv"
 	"strings"
-
-	"github.com/BeatGlow/audio/tag"
 )
 
-// TagScope identifies the part of the source a tag describes.
-type TagScope uint8
+// ErrNilContext reports that opening artwork requires a non-nil context.
+var ErrNilContext = errors.New("tag: nil context")
+
+// Scope identifies the part of the source a tag describes.
+type Scope uint8
 
 const (
-	TagScopeFile TagScope = iota
-	TagScopeTrack
-	TagScopeAlbum
-	TagScopeStream
+	ScopeFile   Scope = iota // Whole file or container.
+	ScopeTrack               // Selected audio track.
+	ScopeAlbum               // Containing album.
+	ScopeStream              // Live stream.
 )
 
 // SourceTag retains a text value in its native namespace.
 type SourceTag struct {
-	Namespace string
-	Name      string
-	Qualifier string
-	Values    []string
-	Language  string
-	// Locale is the native locale indicator when the format stores one.
-	Locale uint32
-	Scope  TagScope
-	// Key identifies the canonical field when the decoder recognizes one.
-	Key tag.Key
-	// Normalized contains decoded values when they differ from Values.
-	Normalized []string
+	Namespace  string
+	Name       string
+	Qualifier  string
+	Values     []string
+	Language   string
+	Locale     uint32 // Native locale indicator, if present.
+	Scope      Scope
+	Key        Key      // Canonical field, or Unknown.
+	Normalized []string // Decoded values when they differ from Values.
 }
 
 // ArtworkRole identifies how the source classified an image.
 type ArtworkRole uint8
 
 const (
-	ArtworkOther ArtworkRole = iota
-	ArtworkFront
-	ArtworkBack
+	ArtworkOther ArtworkRole = iota // Unspecified or different role.
+	ArtworkFront                    // Front cover.
+	ArtworkBack                     // Back cover.
 )
 
 // Artwork gives access to an original encoded image.
@@ -50,13 +49,21 @@ type Artwork struct {
 	MIMEType    string
 	Role        ArtworkRole
 	Description string
-	// Size is the length of the encoded image, or -1 when unknown until read.
-	Size int64
-	open func(context.Context) (io.ReadCloser, error)
+	Size        int64 // Encoded byte count, or -1 when unknown.
+	open        func(context.Context) (io.ReadCloser, error)
 }
 
-// Open returns an independent reader for the original encoded image.
+// Open returns a reader positioned at the start of the original encoded
+// image. Each call has its own cursor. Close the reader after use.
+// A nil context returns [ErrNilContext].
+//
+// Artwork retained by a forward-only decoder stays readable after the
+// decoder and its input close. For file-backed artwork, keep the input
+// open until the returned reader is closed.
 func (a Artwork) Open(ctx context.Context) (io.ReadCloser, error) {
+	if ctx == nil {
+		return nil, ErrNilContext
+	}
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -74,18 +81,18 @@ type Metadata struct {
 }
 
 // First returns the first nonempty value for key, or an empty string.
-func (m Metadata) First(key tag.Key) string {
-	if key == tag.Unknown {
+func (m Metadata) First(key Key) string {
+	if key == Unknown {
 		return ""
 	}
 	var first string
 	best := -1
-	for _, tag := range m.texts {
-		priority := tagPriority(key, tag.Scope)
-		if tag.Key != key || priority <= best {
+	for _, field := range m.texts {
+		priority := tagPriority(key, field.Scope)
+		if field.Key != key || priority <= best {
 			continue
 		}
-		for _, value := range lookupValues(tag) {
+		for _, value := range lookupValues(field) {
 			value = normalizedTagValue(key, value)
 			if value != "" {
 				first, best = value, priority
@@ -98,21 +105,21 @@ func (m Metadata) First(key tag.Key) string {
 
 // Values returns nonempty values at the most specific scope, in source order.
 // The returned slice belongs to the caller.
-func (m Metadata) Values(key tag.Key) []string {
-	if key == tag.Unknown {
+func (m Metadata) Values(key Key) []string {
+	if key == Unknown {
 		return nil
 	}
 	var values []string
 	best := -1
-	for _, tag := range m.texts {
-		if tag.Key != key {
+	for _, field := range m.texts {
+		if field.Key != key {
 			continue
 		}
-		priority := tagPriority(key, tag.Scope)
+		priority := tagPriority(key, field.Scope)
 		if priority < best {
 			continue
 		}
-		for _, value := range lookupValues(tag) {
+		for _, value := range lookupValues(field) {
 			value = normalizedTagValue(key, value)
 			if value == "" {
 				continue
@@ -126,8 +133,8 @@ func (m Metadata) Values(key tag.Key) []string {
 	return values
 }
 
-func normalizedTagValue(key tag.Key, value string) string {
-	if key != tag.TrackNumber && key != tag.DiscNumber {
+func normalizedTagValue(key Key, value string) string {
+	if key != TrackNumber && key != DiscNumber {
 		return value
 	}
 	number, _, _ := strings.Cut(value, "/")
@@ -138,16 +145,16 @@ func normalizedTagValue(key tag.Key, value string) string {
 	return strconv.FormatUint(index, 10)
 }
 
-func tagPriority(key tag.Key, scope TagScope) int {
-	if scope == TagScopeAlbum && (key == tag.Album || key == tag.AlbumArtists) {
+func tagPriority(key Key, scope Scope) int {
+	if scope == ScopeAlbum && (key == Album || key == AlbumArtists) {
 		return 4
 	}
 	switch scope {
-	case TagScopeStream:
+	case ScopeStream:
 		return 3
-	case TagScopeTrack:
+	case ScopeTrack:
 		return 2
-	case TagScopeFile:
+	case ScopeFile:
 		return 1
 	default:
 		return 0
@@ -155,28 +162,28 @@ func tagPriority(key tag.Key, scope TagScope) int {
 }
 
 // Title returns the title, or an empty string.
-func (m Metadata) Title() string { return m.First(tag.Title) }
+func (m Metadata) Title() string { return m.First(Title) }
 
 // Artists returns the performers in source order.
-func (m Metadata) Artists() []string { return m.Values(tag.Artists) }
+func (m Metadata) Artists() []string { return m.Values(Artists) }
 
 // Album returns the album, or an empty string.
-func (m Metadata) Album() string { return m.First(tag.Album) }
+func (m Metadata) Album() string { return m.First(Album) }
 
 // AlbumArtists returns the credited album artists in source order.
-func (m Metadata) AlbumArtists() []string { return m.Values(tag.AlbumArtists) }
+func (m Metadata) AlbumArtists() []string { return m.Values(AlbumArtists) }
 
 // Genres returns the musical styles in source order.
-func (m Metadata) Genres() []string { return m.Values(tag.Genres) }
+func (m Metadata) Genres() []string { return m.Values(Genres) }
 
 // Date returns the tagged release or recording date, or an empty string.
-func (m Metadata) Date() string { return m.First(tag.Date) }
+func (m Metadata) Date() string { return m.First(Date) }
 
 // TrackNumber returns the positive decimal track number, or an empty string.
-func (m Metadata) TrackNumber() string { return m.First(tag.TrackNumber) }
+func (m Metadata) TrackNumber() string { return m.First(TrackNumber) }
 
 // DiscNumber returns the positive decimal disc number, or an empty string.
-func (m Metadata) DiscNumber() string { return m.First(tag.DiscNumber) }
+func (m Metadata) DiscNumber() string { return m.First(DiscNumber) }
 
 // SourceTags returns copies of all parsed text tags, including empty values.
 func (m Metadata) SourceTags() []SourceTag { return cloneTags(m.texts) }
@@ -208,7 +215,8 @@ func NewMetadata(fields []SourceTag, artwork []Artwork) Metadata {
 	}
 }
 
-// NewArtwork describes artwork that open returns as an independent encoded stream.
+// NewArtwork describes an encoded image. The open function must return a
+// fresh reader positioned at the start of the same image on each call.
 func NewArtwork(mime string, role ArtworkRole, description string, size int64, open func(context.Context) (io.ReadCloser, error)) Artwork {
 	return Artwork{
 		MIMEType:    mime,
@@ -219,9 +227,9 @@ func NewArtwork(mime string, role ArtworkRole, description string, size int64, o
 	}
 }
 
-// MetadataUpdate describes a snapshot at a presentation frame.
-type MetadataUpdate struct {
-	Frame    int64
-	Exact    bool
-	Metadata Metadata
+// Update describes a metadata snapshot at a presentation frame.
+type Update struct {
+	Frame    int64    // Zero-based offset at the accompanying PCM rate.
+	Exact    bool     // Whether the presentation frame is precise.
+	Metadata Metadata // Snapshot at Frame.
 }

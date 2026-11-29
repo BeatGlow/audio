@@ -113,18 +113,18 @@ type xllSetDecoder struct {
 	width  int
 }
 
-func (d *Decoder) decodeXLL(f *Frame) (audio.Block[int32], error) {
+func (d *Decoder) decodeXLL(f *Frame) (audio.Buffer[int32], error) {
 	plan := &f.lossless
 	sets := plan.sets[:plan.precision.setCount]
 	channels := len(f.Fmt.Layout)
 	length := channels * f.Samples
 	d.samples = slices.Grow(d.samples[:0], length)[:length]
 	var storage [maxMappedAssetChannels][]int32
-	planes := audio.BlockPlanes(storage[:channels], d.samples, f.Samples, f.Samples)
+	planes := audio.BufferPlanes(storage[:channels], d.samples, f.Samples, f.Samples)
 	var lowStorage [maxMappedAssetChannels][]int32
 	if plan.scalable {
 		d.lsbs = slices.Grow(d.lsbs[:0], length)[:length]
-		audio.BlockPlanes(lowStorage[:channels], d.lsbs, f.Samples, f.Samples)
+		audio.BufferPlanes(lowStorage[:channels], d.lsbs, f.Samples, f.Samples)
 	}
 	var states [maxMappedAssetChannels]xllSetDecoder
 	first := 0
@@ -203,7 +203,7 @@ func (d *Decoder) decodeXLL(f *Frame) (audio.Block[int32], error) {
 			}
 		}
 	}
-	return audio.Block[int32](d.planes[:channels]), nil
+	return audio.Buffer[int32](d.planes[:channels]), nil
 }
 
 // Table 8-4 widens the ABIT coding fields for narrower storage units when

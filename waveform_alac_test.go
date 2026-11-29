@@ -15,8 +15,9 @@ import (
 	"github.com/icza/bitio"
 
 	"github.com/BeatGlow/audio"
-	"github.com/BeatGlow/audio/codec/alac"
+	"github.com/BeatGlow/audio/codec"
 	_ "github.com/BeatGlow/audio/codec/all"
+	"github.com/BeatGlow/audio/internal/alac"
 	"github.com/BeatGlow/audio/waveform"
 )
 
@@ -58,7 +59,7 @@ func TestALACDecoderAndWaveformPreserveTheRecordedChannels(t *testing.T) {
 			}
 			cookie, packets := alacTestPackets(t, pcm, tc.depth, tc.compressed)
 			data := alacTestMP4(cookie, packets, true)
-			decoder, err := audio.NewDecoderContext[int32](t.Context(), bytes.NewReader(data), nil)
+			decoder, err := audio.NewDecoder[int32](t.Context(), bytes.NewReader(data))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -109,7 +110,7 @@ func TestALACPlaybackUsesTheSharedMP4MetadataReader(t *testing.T) {
 	meta := box("meta", append(make([]byte, 4), box("ilst", box("\xa9nam", box("data", value)))...))
 	data = append(data, box("udta", meta)...)
 	binary.BigEndian.PutUint32(data[movie:], uint32(len(data)-movie))
-	decoder, err := audio.NewDecoderContext[int32](t.Context(), bytes.NewReader(data), nil)
+	decoder, err := audio.NewDecoder[int32](t.Context(), bytes.NewReader(data))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -137,7 +138,7 @@ func TestWaveFormDecodesALACBeyondTheSourceFormatBoxBudget(t *testing.T) {
 	padding := bytes.Repeat(waveformMP4TestBox("free"), 256)
 	padded := bytes.Join([][]byte{data[:movieStart], padding, data[movieStart:]}, nil)
 	reader := bytes.NewReader(padded)
-	if got := audio.ReadSourceFormat(reader); got != (audio.SourceFormat{}) {
+	if got := codec.ReadSourceFormat(reader); got != (codec.SourceFormat{}) {
 		t.Fatalf("source format read beyond its box budget: %+v", got)
 	}
 	want, err := waveform.WaveForm(t.Context(), bytes.NewReader(data), int64(len(data)), waveform.Options{})
@@ -227,7 +228,7 @@ func TestALACStopsDeliveringPCMWhenCanceledOrTruncated(t *testing.T) {
 	})
 	t.Run("open requires seeking", func(t *testing.T) {
 		data := alacTestMP4(cookie, packets, false)
-		if _, err := audio.NewDecoderContext[int32](t.Context(), bytes.NewBuffer(data), nil); !errors.Is(err, audio.ErrSeekRequired) {
+		if _, err := audio.NewDecoder[int32](t.Context(), bytes.NewBuffer(data)); !errors.Is(err, audio.ErrSeekRequired) {
 			t.Fatalf("open returned %v, want the seek requirement", err)
 		}
 	})

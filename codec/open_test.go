@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"slices"
+	"strings"
 	"testing"
 
 	_ "github.com/BeatGlow/audio/codec/all"
@@ -13,6 +14,34 @@ import (
 
 	"github.com/BeatGlow/audio"
 )
+
+func TestOpenReportsTheCodecOnInvalidFLAC(t *testing.T) {
+	data := make([]byte, 42)
+	copy(data, "fLaC")
+	for _, input := range []struct {
+		name   string
+		reader io.Reader
+	}{
+		{"file", bytes.NewReader(data)},
+		{"stream", bytes.NewBuffer(data)},
+	} {
+		t.Run(input.name, func(t *testing.T) {
+			_, err := audio.NewDecoder[int32](t.Context(), input.reader)
+			if err == nil || !strings.HasPrefix(err.Error(), "codec: open FLAC: ") {
+				t.Fatalf("opening invalid FLAC returned %v", err)
+			}
+		})
+	}
+}
+
+func TestOpenReportsTheCodecOnTruncatedFLAC(t *testing.T) {
+	data := make([]byte, 12)
+	copy(data, "fLaC")
+	_, err := audio.NewDecoder[int32](t.Context(), bytes.NewReader(data))
+	if !errors.Is(err, io.ErrUnexpectedEOF) || !strings.HasPrefix(err.Error(), "codec: open FLAC: ") {
+		t.Fatalf("opening truncated FLAC returned %v", err)
+	}
+}
 
 func TestOpenRendersTrackerModulesAtTheRequestedRate(t *testing.T) {
 	const demo = "../internal/test/tracker/module-replay/testdata/"
@@ -33,7 +62,7 @@ func TestOpenRendersTrackerModulesAtTheRequestedRate(t *testing.T) {
 					input = struct{ io.Reader }{input}
 					options = append(options, audio.WithSampleRate(rate))
 				}
-				d, err := audio.NewDecoderContext[int32](t.Context(), input, nil, options...)
+				d, err := audio.NewDecoder[int32](t.Context(), input, options...)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -81,10 +110,9 @@ func TestOpenHonorsTheBackingSampleRateAndStopsTrackerOrderLoops(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	d, err := audio.NewDecoderContext[float32](
+	d, err := audio.NewDecoder[float32](
 		t.Context(),
 		bytes.NewReader(mp3),
-		nil,
 		audio.WithSampleRate(44100),
 	)
 	if err != nil {
@@ -93,26 +121,26 @@ func TestOpenHonorsTheBackingSampleRateAndStopsTrackerOrderLoops(t *testing.T) {
 	if err := d.Close(); err != nil {
 		t.Fatal(err)
 	}
-	if d, err := audio.NewDecoderContext[float32](
-		t.Context(),
-		bytes.NewReader(mp3),
-		nil,
-		audio.WithSampleRate(48000),
-	); d != nil || !errors.Is(err, audio.ErrUnsupportedSampleRate) {
-		t.Fatalf("mismatched MP3 rate returned %v, %v", d, err)
+	d, err = audio.NewDecoder[float32](t.Context(), bytes.NewReader(mp3), audio.WithSampleRate(48000))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = d.Close() })
+	if got := d.PCMFormat().RateHz; got != 48000 {
+		t.Fatalf("requested 48000 Hz, decoder reports %d", got)
 	}
 
 	module, err := os.ReadFile("../internal/test/tracker/module-replay/testdata/ode-to-joy.mod")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if d, err := audio.NewDecoderContext[int32](t.Context(), bytes.NewReader(module), nil, audio.WithSampleRate(1)); d != nil || err == nil {
+	if d, err := audio.NewDecoder[int32](t.Context(), bytes.NewReader(module), audio.WithSampleRate(1)); d != nil || err == nil {
 		t.Fatalf("unrenderable tracker rate returned %v, %v", d, err)
 	}
 	const firstRowLastChannelEffect = 1084 + 3*4 + 2
 	module[firstRowLastChannelEffect] = module[firstRowLastChannelEffect]&0xf0 | 0x0b // B00 jumps to the first order.
 	module[firstRowLastChannelEffect+1] = 0
-	moduleDecoder, err := audio.NewDecoderContext[int32](t.Context(), bytes.NewReader(module), nil)
+	moduleDecoder, err := audio.NewDecoder[int32](t.Context(), bytes.NewReader(module))
 	if err != nil {
 		t.Fatal(err)
 	}

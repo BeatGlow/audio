@@ -563,7 +563,7 @@ func (coding *coreCoding) decodeSubframe(r *bitReader, output *coreScalars, hist
 	return r.err
 }
 
-func (d *coreDecoder) decode(f Frame) (audio.Block[float32], error) {
+func (d *coreDecoder) decode(f Frame) (audio.Buffer[float32], error) {
 	r, coding, err := readCoreCoding(f)
 	if err != nil {
 		return nil, err
@@ -580,7 +580,7 @@ func (d *coreDecoder) decode(f Frame) (audio.Block[float32], error) {
 	channels := len(f.Fmt.Layout)
 	size := channels * f.Samples
 	d.samples = slices.Grow(d.samples[:0], size)[:size]
-	planes := audio.BlockPlanes(d.planes[:channels], d.samples, f.Samples, f.Samples)
+	planes := audio.BufferPlanes(d.planes[:channels], d.samples, f.Samples, f.Samples)
 	fir := &coreNonPerfectFIR
 	if coding.perfect {
 		fir = &corePerfectFIR
@@ -599,7 +599,7 @@ func (d *coreDecoder) decode(f Frame) (audio.Block[float32], error) {
 	if coding.xch.data != nil {
 		restoreCoreXChFloat(f.Fmt.Layout, planes)
 	}
-	return audio.Block[float32](planes), nil
+	return audio.Buffer[float32](planes), nil
 }
 
 func coreOutputFormat(f Frame) audio.Format {

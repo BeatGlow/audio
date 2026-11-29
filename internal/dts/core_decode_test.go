@@ -206,7 +206,7 @@ func decodedFrames(block any) int {
 	return 0
 }
 
-func planesAs[T audio.Sample](block any) audio.Block[T] {
-	p, _ := block.(audio.Block[T])
+func planesAs[T audio.Sample](block any) audio.Buffer[T] {
+	p, _ := block.(audio.Buffer[T])
 	return p
 }

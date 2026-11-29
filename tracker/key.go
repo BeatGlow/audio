@@ -12,7 +12,7 @@ var keyNames = [...]string{"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A",
 // It accepts ASCII sharps and flats and returns a MIDI key from 0 to 127.
 func ParseNoteName(name string) (uint8, error) {
 	if len(name) < 2 {
-		return 0, fmt.Errorf("invalid note name %q", name)
+		return 0, fmt.Errorf("tracker: invalid note name %q", name)
 	}
 	var semitone int
 	switch name[0] {
@@ -31,7 +31,7 @@ func ParseNoteName(name string) (uint8, error) {
 	case 'B', 'b':
 		semitone = 11
 	default:
-		return 0, fmt.Errorf("invalid note name %q", name)
+		return 0, fmt.Errorf("tracker: invalid note name %q", name)
 	}
 	i := 1
 	switch name[i] {
@@ -44,11 +44,11 @@ func ParseNoteName(name string) (uint8, error) {
 	}
 	octave, err := strconv.Atoi(name[i:])
 	if err != nil || octave < -2 || octave > 9 {
-		return 0, fmt.Errorf("invalid note octave in %q", name)
+		return 0, fmt.Errorf("tracker: invalid note octave in %q", name)
 	}
 	key := (octave+1)*12 + semitone
 	if key < 0 || key > 127 {
-		return 0, fmt.Errorf("note %q is outside the MIDI range", name)
+		return 0, fmt.Errorf("tracker: note %q is outside the MIDI range", name)
 	}
 	return uint8(key), nil
 }
@@ -56,7 +56,7 @@ func ParseNoteName(name string) (uint8, error) {
 // FormatNoteName writes a MIDI key in scientific pitch notation using sharps.
 func FormatNoteName(key uint8) (string, error) {
 	if key > 127 {
-		return "", fmt.Errorf("key %d is outside the MIDI range", key)
+		return "", fmt.Errorf("tracker: key %d is outside the MIDI range", key)
 	}
 	return keyNames[key%12] + strconv.Itoa(int(key)/12-1), nil
 }
@@ -64,7 +64,7 @@ func FormatNoteName(key uint8) (string, error) {
 // KeyToFrequency converts a MIDI key to equal-tempered Hertz at A4 = 440 Hz.
 func KeyToFrequency(key uint8) (float64, error) {
 	if key > 127 {
-		return 0, fmt.Errorf("key %d is outside the MIDI range", key)
+		return 0, fmt.Errorf("tracker: key %d is outside the MIDI range", key)
 	}
 	return 440 * math.Exp2(float64(int(key)-69)/12), nil
 }

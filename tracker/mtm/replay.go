@@ -13,18 +13,16 @@ import (
 const sampleRate = 8363
 
 // ErrRenaissanceRows indicates a row count the original editor cannot load.
-var ErrRenaissanceRows = errors.New("MultiTracker Renaissance requires 64 rows per pattern; use the OpenMPT profile for shorter patterns")
+var ErrRenaissanceRows = errors.New("tracker/mtm: MultiTracker Renaissance requires 64 rows per pattern; use the OpenMPT profile for shorter patterns")
 
-// Profile selects a driver and its speed and tempo policy.
+// Profile selects a driver and its speed and tempo policy. RenaissanceGUS
+// uses separate row and effect timers and a 32-voice mixer with 64-row
+// patterns. OpenMPT preserves both commands when a row sets speed and tempo.
 type Profile uint8
 
 const (
-	// RenaissanceGUS uses the original editor's separate row and effect
-	// timers and 32-voice Gravis UltraSound mixer with 64-row patterns.
-	RenaissanceGUS Profile = iota
-	// OpenMPT preserves both values when the song contains a speed and
-	// tempo command on the same row, as expected by some MTM compositions.
-	OpenMPT
+	RenaissanceGUS Profile = iota // Original Gravis UltraSound replay.
+	OpenMPT                       // OpenMPT-compatible replay.
 )
 
 // Replay applies MultiTracker commands to the shared tick player.
@@ -89,10 +87,10 @@ func NewReplay[T audio.Sample](m *Module, profile Profile) (*Replay[T], tracker.
 	if profile == RenaissanceGUS {
 		var bytes int64
 		for i, sample := range m.Samples {
-			if sample.PCM.Samples() != 0 && sample.PCM.Channels() != 1 {
+			if sample.PCM.Frames() != 0 && sample.PCM.Channels() != 1 {
 				return nil, config, fmt.Errorf("MTM sample %d must be mono", i+1)
 			}
-			bytes += int64(sample.PCM.Samples()) * sample.frameBytes()
+			bytes += int64(sample.PCM.Frames()) * sample.frameBytes()
 		}
 		if bytes > 1<<20 {
 			return nil, config, errors.New("MTM sample bank exceeds 1 MiB Gravis UltraSound memory")
@@ -104,7 +102,7 @@ func NewReplay[T audio.Sample](m *Module, profile Profile) (*Replay[T], tracker.
 	}
 	config.MixGain = 3.0 / 8 // Default MTM software mixing level in libopenmpt.
 	for i, sample := range m.Samples {
-		if sample.PCM.Samples() == 0 {
+		if sample.PCM.Frames() == 0 {
 			continue
 		}
 		patch, err := module.Instrument[T](sample.PCM, sampleRate, sample.loop(), nil, nil)
@@ -163,7 +161,7 @@ func (s Sample) loop() *synth.SampleLoop {
 	endByte := max(s.LoopEnd, 1) - 1
 	width := s.frameBytes()
 	start := s.LoopStart / width
-	end := min(endByte/width, int64(s.PCM.Samples()))
+	end := min(endByte/width, int64(s.PCM.Frames()))
 	if endByte-s.LoopStart <= 4 || end <= start {
 		return nil
 	}
@@ -259,7 +257,7 @@ func (r *Replay[T]) trigger(ctx *tracker.TickContext, ch tracker.ChannelID, stat
 	}
 	sample := r.song.Samples[state.sample-1]
 	offset = sample.openMPTOffset(offset)
-	if offset >= int64(sample.PCM.Samples()) {
+	if offset >= int64(sample.PCM.Frames()) {
 		return module.Emit(ctx, ch, synth.CutAt(ctx.Frame()))
 	}
 	pan, gain := softwareBalance(state.softwarePan)

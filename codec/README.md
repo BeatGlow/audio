@@ -15,14 +15,13 @@ source and Apache-2.0 codebooks.
 
 `PCMFormat()` returns an `audio.Format` with the sample rate, speaker order,
 and decoded encoding.
-`NextBlock` returns one borrowed block at a time. Read or copy its planes
-before advancing, seeking, or closing the decoder. Pass nil at open for
-decoder-owned storage, or supply a block with one equally sized, nonempty
-plane per output channel. Its plane length caps the frames returned per call.
-`audio.WithBlockConversion()` permits a change to the sample encoding. Integer PCM is
-right-justified. Float32 and float64 blocks retain native headroom and
-precision. Decoders can expose a known frame count through `FrameCounter` or
-exact seeking through `FrameSeeker`. The caller owns and closes the input.
+`ReadFrames` fills caller-owned planes. `NextBlock` returns a read-only
+block that stays valid until the next read, seek, or close. Both advance
+the same decoder. The requested type `T` selects the output encoding.
+Integer PCM is right-justified. Floating-point output preserves headroom.
+The caller owns and closes the input. Seekable decoders can implement
+`audio.FrameSeeker`, while a known extent is available through
+`audio.FrameCounter` and `audio.DurationSource`.
 
 Matroska can also carry AC-3 or E-AC-3. The Dolby decoder publishes planar
 float32 at the sample rate and speaker layout signaled by the first syncframe.
@@ -48,19 +47,23 @@ a declared stereo presentation. See the [AAC source and fixture notes](../intern
 for the supported ASC and frame syntax. See the [Opus source and fixture notes](../internal/opus/UPSTREAM.md)
 for supported Opus mappings and decoder provenance.
 
-The individual native codecs expose synchronous signed `int32` callbacks.
-`wave.Decoder.DecodeFloat` provides a float32 callback.
-
 MOD (four-channel M.K.), XM, IT, S3M, STM, and MTM use stereo signed 16-bit
 PCM at 48 kHz by default. Pass `audio.WithSampleRate(rate)` to render a
-tracker at another rate or require a matching native file rate. Open
-returns an error if the decoder cannot supply the requested rate. Tracker
+tracker at another rate or require a matching native file rate. Tracker
 decoding reads the module at open and renders one pass on demand. Its
 initial metadata includes the module title. Use the individual tracker
 packages to select a specific replay profile or repeat behavior.
 
-Add `audio.WithResampling()` to allow conversion when the backing decoder
-cannot supply the requested rate. Matching rates skip resampling.
+XM supports FastTracker 2 XM 1.04 PCM with native effects and instrument
+envelopes. IT supports PCM sample and instrument modes, including note
+actions, envelopes and filter macros. The tracker packages expose optional
+FastTracker 2 and Impulse Tracker WAV replay settings. The verification
+guides describe the reference settings and comparison limits.
+[XM verification](../internal/test/tracker/xm-verification/README.md) and
+[IT verification](../internal/test/tracker/it-verification/README.md).
+
+If a decoder cannot supply the requested rate directly, `WithSampleRate`
+resamples. Matching rates skip resampling.
 Converted frame counts, metadata positions, and seeks use the
 output rate. For seekable inputs, the converter calculates the native frame
 offset and reads the samples needed to restore filter history. Forward-only
@@ -70,31 +73,42 @@ The STM and MTM integration fixtures in `testdata` come from the
 [STM generator](../internal/test/tracker/stm-verification/reference/generate-fixtures.py)
 and [MTM generator](../internal/test/tracker/mtm-verification/reference/generate-fixtures.py).
 
-## Metadata and artwork
+## Encoded format and metadata
+
+`codec.ReadSourceFormat` inspects the encoded codec and native sample rate
+from the reader's current position. It restores a seekable reader's
+position. A nonseekable input can be consumed by up to 64 KiB. Header
+inspection works without decoder registration.
 
 `codec.ReadMetadata` reads tags through an existing `io.ReaderAt` without
-changing the file position or decoding PCM. MP3 reads leading ID3v2 tags.
+changing the file position or decoding PCM. It returns a `tag.Metadata`
+snapshot. MP3 reads leading ID3v2 tags.
 FLAC reads Vorbis comments and picture blocks. WAVE reads RIFF INFO and
 embedded ID3, and AIFF reads native text and embedded ID3. Both chunk-based
 readers can report tags after the audio data. AAC and ALAC share the MP4
 reader for file and selected-track metadata, including iTunes and keyed
 QuickTime tags and embedded covers. Matroska reads file and selected-track
-tags, album-level targets, and embedded image attachments. Use the shared
-`audio/tag` keys for normalized lookups, or `SourceTags` for the original
-field names and values. `Metadata.Artwork` returns image descriptors. Call
-`Artwork.Open` to read the original encoded bytes and keep the input open
-while using those readers. When an older ID3 tag uses whole-tag
+tags, album-level targets, and embedded image attachments. Use the
+`tag` keys for normalized lookups or `Metadata.SourceTags` for the original
+field names and values. `Metadata.Artwork` returns `tag.Artwork` descriptors.
+Call `Artwork.Open` to read the original encoded bytes through an independent
+reader. Close that reader after use. Keep file-backed inputs open until the
+artwork reader closes. When an older ID3 tag uses whole-tag
 unsynchronization, metadata scanning stops at the first image because the
 image bytes determine the positions of later frames. ID3v2.4 can skip the
 image using the frame size. An unsynchronized frame without a data length
 indicator reports a picture size of -1.
 
-`audio.NewDecoderContext[T](ctx, r, nil)` returns a `audio.Decoder[T]` with an initial
-`Metadata` snapshot and a bounded `TakeMetadataUpdates` queue. Callers can
-pass this decoder to `audio.SourceFromDecoder` and drain updates on the same
-goroutine. When a seek succeeds, the decoder publishes its snapshot at the
-new presentation frame. Duration and seek capabilities are preserved.
-Forward-only WAVE playback reports the tags before its audio data chunk.
+On forward-only inputs, decoders retain leading ID3 artwork and FLAC picture
+blocks as they pass through the stream. An artwork snapshot can be reopened
+after the decoder and stream close. Leading ID3 and WAVE tag buffering use a
+16 MiB budget. FLAC artwork uses the decoder's 64 MiB metadata budget.
+
+A decoder exposes an initial `tag.Metadata` snapshot via `Metadata()`. Call
+`TakeMetadataUpdates()` on the decoding goroutine to drain `tag.Update` values through
+the output already read. A successful seek replaces the pending updates
+with a snapshot at the new frame. Forward-only WAVE playback reports the
+tags before its audio data chunk.
 
 For an HTTP body, pass the parsed ICY metadata interval and optional station
 name in `audio.WithICY(interval, stationName)`. The decoder strips the metadata records

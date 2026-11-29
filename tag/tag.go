@@ -1,30 +1,20 @@
-// Package tag defines the shared vocabulary for normalized audio metadata.
+// Package tag describes audio metadata, including normalized fields, native
+// tags, embedded artwork, and snapshots delivered during playback.
 package tag
 
 // Key identifies a normalized metadata field.
 type Key int
 
 const (
-	// Unknown marks a native field without a canonical mapping.
-	Unknown Key = iota
-	// Title identifies the title of the selected recording.
-	Title
-	// Artists identifies the performers credited on the selected recording.
-	Artists
-	// Album identifies the album containing the recording.
-	Album
-	// AlbumArtists identifies the performers credited for the album.
-	AlbumArtists
-	// NowPlaying identifies a live title supplied by a stream.
-	NowPlaying
-	// Station identifies the station or service carrying a stream.
-	Station
-	// Genres identifies musical styles listed for the recording.
-	Genres
-	// Date identifies the release or recording date as supplied by the source.
-	Date
-	// TrackNumber identifies the positive decimal position within a disc or release.
-	TrackNumber
-	// DiscNumber identifies the positive decimal position within a multi-disc release.
-	DiscNumber
+	Unknown      Key = iota // Native field without a canonical mapping.
+	Title                   // Selected recording title.
+	Artists                 // Performers credited on the recording.
+	Album                   // Album containing the recording.
+	AlbumArtists            // Performers credited for the album.
+	NowPlaying              // Current title supplied by a live stream.
+	Station                 // Station or service carrying the stream.
+	Genres                  // Musical styles listed for the recording.
+	Date                    // Release or recording date supplied by the source.
+	TrackNumber             // Positive decimal position within a disc or release.
+	DiscNumber              // Positive decimal position within a multi-disc release.
 )

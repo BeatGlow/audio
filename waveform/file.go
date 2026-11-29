@@ -12,13 +12,21 @@ import (
 )
 
 // ErrWaveformFormat indicates that the file has no supported PCM decoder.
-var ErrWaveformFormat = errors.New("unsupported waveform audio format")
+var ErrWaveformFormat = errors.New("waveform: unsupported audio format")
 
-// WaveForm returns chronological stereo peaks in the range zero to one.
+// WaveForm returns chronological left/right peak pairs in the range zero to
+// one. Zero options produce [DefaultPoints] pairs at the native sample rate.
 // Mono contributes equally to both sides. Multichannel PCM is downmixed by
 // speaker position and the LFE channel contributes nothing to the mix.
-// WaveForm reads from offset zero without moving or closing stream.
+//
+// WaveForm reads from offset zero without moving or closing stream. It
+// returns [ErrWaveformFormat] when no registered decoder recognizes the input.
+// If a ReadAt is blocked, the caller must unblock or cancel the transport.
+// A nil context returns [audio.ErrNilContext].
 func WaveForm(ctx context.Context, stream io.ReaderAt, size int64, options Options) ([][Channels]float32, error) {
+	if ctx == nil {
+		return nil, audio.ErrNilContext
+	}
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -46,21 +54,21 @@ func WaveForm(ctx context.Context, stream io.ReaderAt, size int64, options Optio
 }
 
 func openDecoder(ctx context.Context, input io.Reader, sampleRate int) (audio.Decoder[float32], error) {
-	options := []audio.DecodeOption{audio.WithBlockConversion()}
+	var options []audio.DecodeOption
 	if sampleRate != DefaultFileSampleRate {
-		options = append(options, audio.WithSampleRate(sampleRate), audio.WithResampling())
+		options = append(options, audio.WithSampleRate(sampleRate))
 	}
-	return audio.NewDecoderContext[float32](ctx, input, nil, options...)
+	return audio.NewDecoder[float32](ctx, input, options...)
 }
 
 // waveformCursor retains the unused part of a borrowed decoder block until
 // the next range consumes it.
 type waveformCursor struct {
 	decoder audio.Decoder[float32]
-	block   audio.Block[float32]
+	block   audio.Buffer[float32]
 	offset  int
 	frame   int64
-	mix     []audio.StereoSample
+	mix     []stereoSample
 }
 
 func newWaveformCursor(decoder audio.Decoder[float32]) waveformCursor {
@@ -75,10 +83,10 @@ func newWaveformCursor(decoder audio.Decoder[float32]) waveformCursor {
 func (c *waveformCursor) measure(ctx context.Context, start, count int64, points int) ([][Channels]float32, error) {
 	skip := start - c.frame
 	if skip < 0 {
-		return nil, fmt.Errorf("waveform range starts before frame %d", c.frame)
+		return nil, fmt.Errorf("waveform: range starts before frame %d", c.frame)
 	}
 	wave := fileWaveform{
-		peaks:        make([]audio.StereoSample, 2*points),
+		peaks:        make([]stereoSample, 2*points),
 		framesPerBin: 1,
 	}
 	for count != 0 {
@@ -120,12 +128,12 @@ func (c *waveformCursor) measure(ctx context.Context, start, count int64, points
 // Coalesce adjacent bins when the buffer fills. This keeps memory bounded
 // when a decoder cannot provide an exact frame count before reading the file.
 type fileWaveform struct {
-	peaks        []audio.StereoSample
+	peaks        []stereoSample
 	frames       int64
 	framesPerBin int64
 }
 
-func (w *fileWaveform) add(peak audio.StereoSample) {
+func (w *fileWaveform) add(peak stereoSample) {
 	bin := int(w.frames / w.framesPerBin)
 	if bin == len(w.peaks) {
 		bin = len(w.peaks) / 2
@@ -146,11 +154,11 @@ func (w *fileWaveform) points() [][Channels]float32 {
 		hi, lo := bits.Mul64(uint64(i+1), uint64(w.frames))
 		end, _ := bits.Div64(hi, lo, uint64(len(points)))
 		last := max(first, int64(end)-1)
-		var peak audio.StereoSample
+		var peak stereoSample
 		for bin := first / w.framesPerBin; bin <= last/w.framesPerBin; bin++ {
 			peak = waveformPeak(peak, w.peaks[bin])
 		}
-		points[i] = [Channels]float32{peak.Left, peak.Right}
+		points[i] = [Channels]float32{peak.left, peak.right}
 		first = int64(end)
 	}
 	return points

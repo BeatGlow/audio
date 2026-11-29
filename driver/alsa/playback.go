@@ -1,3 +1,9 @@
+// Package alsa discovers ALSA PCM endpoints and opens Linux playback streams.
+//
+// Use [List] and [Card.Devices] for discovery, and close each card when done.
+// [OpenPlayback] opens an int16 or float32 sink on Linux AMD64 and ARM64.
+// Read the negotiated format with [Playback.PCMFormat]. Call [Playback.Drain]
+// to play queued frames before releasing the device with [Playback.Close].
 package alsa
 
 import (
@@ -16,7 +22,7 @@ import (
 )
 
 // ErrPlaybackUnsupported indicates that ALSA playback is unavailable on this platform.
-var ErrPlaybackUnsupported = errors.New("ALSA playback requires Linux AMD64 or ARM64")
+var ErrPlaybackUnsupported = errors.New("alsa: playback requires Linux AMD64 or ARM64")
 
 // PlaybackSample describes the native PCM sample types supported by ALSA playback.
 type PlaybackSample interface {
@@ -59,22 +65,26 @@ var (
 
 // OpenPlayback opens a nonblocking ALSA playback PCM. The context governs both
 // opening and subsequent writes and drains. The sample type fixes the native
-// encoding; PCMFormat reports the negotiated rate and channel order.
+// encoding. PCMFormat reports the negotiated rate and channel order.
+// A nil context returns [audio.ErrNilContext].
 func OpenPlayback[T PlaybackSample](ctx context.Context, config PlaybackConfig) (*Playback[T], error) {
+	if ctx == nil {
+		return nil, audio.ErrNilContext
+	}
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
 	if config.RateHz < 1 || uint64(config.RateHz) > math.MaxUint32 {
-		return nil, fmt.Errorf("invalid ALSA playback rate %d", config.RateHz)
+		return nil, fmt.Errorf("alsa: invalid playback rate %d", config.RateHz)
 	}
 	if config.Channels < 1 || config.Channels > maxPlaybackChannels {
-		return nil, fmt.Errorf("invalid ALSA playback channel count %d", config.Channels)
+		return nil, fmt.Errorf("alsa: invalid playback channel count %d", config.Channels)
 	}
 	if config.PeriodFrames < 0 {
-		return nil, fmt.Errorf("invalid ALSA playback period %d", config.PeriodFrames)
+		return nil, fmt.Errorf("alsa: invalid playback period %d", config.PeriodFrames)
 	}
 	if strings.ContainsRune(config.Device, 0) {
-		return nil, errors.New("ALSA PCM name contains NUL")
+		return nil, errors.New("alsa: PCM name contains NUL")
 	}
 	if config.Device == "" {
 		config.Device = "default"
@@ -138,12 +148,12 @@ func (p *Playback[T]) WriteFrames(src audio.Buffer[T]) (int, error) {
 	}
 	channels := len(p.format.Layout)
 	if len(src) != channels {
-		return 0, fmt.Errorf("ALSA playback needs %d channels, got %d", channels, len(src))
+		return 0, fmt.Errorf("alsa: playback needs %d channels, got %d", channels, len(src))
 	}
 	frames := len(src[0])
 	for _, channel := range src[1:] {
 		if len(channel) != frames {
-			return 0, errors.New("ALSA playback channel lengths differ")
+			return 0, errors.New("alsa: playback channel lengths differ")
 		}
 	}
 	if frames == 0 {
@@ -169,7 +179,7 @@ func (p *Playback[T]) WriteFrames(src audio.Buffer[T]) (int, error) {
 			remaining := chunk - offset
 			n, err := p.pcm.writeFrames(p.ctx, unsafe.Pointer(&p.packed[offset*channels]), remaining)
 			if n < 0 || n > remaining || n == 0 && err == nil {
-				return written, fmt.Errorf("ALSA playback made invalid write progress %d of %d frames", n, remaining)
+				return written, fmt.Errorf("alsa: playback made invalid write progress %d of %d frames", n, remaining)
 			}
 			offset += n
 			written += n

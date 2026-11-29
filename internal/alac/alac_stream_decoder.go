@@ -100,7 +100,7 @@ func (d *Decoder) PCMFormat() audio.Format {
 func (d *Decoder) Close() error { return nil }
 
 // NextBlock returns the next ALAC packet as borrowed signed PCM planes.
-func (d *Decoder) NextBlock() (audio.Block[int32], error) {
+func (d *Decoder) NextBlock() (audio.Buffer[int32], error) {
 	if err := d.ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -140,7 +140,7 @@ func (d *Decoder) NextBlock() (audio.Block[int32], error) {
 		d.block[ch] = d.decoder.channels[ch][:n:n]
 	}
 	d.next++
-	return audio.Block[int32](d.block[:channels:channels]), nil
+	return audio.Buffer[int32](d.block[:channels:channels]), nil
 }
 
 // Decode delivers one block of signed, right-justified PCM at a time. The

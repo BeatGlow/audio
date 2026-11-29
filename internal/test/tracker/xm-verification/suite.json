@@ -1,0 +1,491 @@
+{
+  "source": "https://wiki.openmpt.org/Development:_Test_Cases/XM",
+  "modules": [
+    {
+      "fixture_id": 1,
+      "filename": "NoteOffFadeNoEnv.xm",
+      "sha256": "b373d1297dc67ade70443805fec33bf493cbb2342715b5cb5eaa1ecd598197d9",
+      "source": "https://resources.openmpt.org/player_tests/xm/NoteOffFadeNoEnv.xm"
+    },
+    {
+      "fixture_id": 2,
+      "filename": "OffsetRange.xm",
+      "sha256": "23922409e6bc884d96626460962144d2ed42332e613ea6594da6a322de59dcc1",
+      "source": "https://resources.openmpt.org/player_tests/xm/OffsetRange.xm"
+    },
+    {
+      "fixture_id": 3,
+      "filename": "OffsetWithoutNote.xm",
+      "sha256": "242df1af06d6d89ac37e6ff419f4a911a26dbc1828d1ae4b48574dea189a4e8c",
+      "source": "https://resources.openmpt.org/player_tests/xm/OffsetWithoutNote.xm"
+    },
+    {
+      "fixture_id": 4,
+      "filename": "Porta-Pickup.xm",
+      "sha256": "86cd7a80a9bd0fed943c4db7f5778bb771c76c8898d11e2df91787c78d3beac7",
+      "source": "https://resources.openmpt.org/player_tests/xm/Porta-Pickup.xm"
+    },
+    {
+      "fixture_id": 5,
+      "filename": "TonePortamentoMemory.xm",
+      "sha256": "f727615bdb11109425edd2a7613bd50af3636b1132ecba388e174e309f422fdd",
+      "source": "https://resources.openmpt.org/player_tests/xm/TonePortamentoMemory.xm"
+    },
+    {
+      "fixture_id": 6,
+      "filename": "pathead.xm",
+      "sha256": "900955c89128c3174cb8f513e79c812c12de9ceae9c36ccd6aa5658ab8524d88",
+      "source": "https://resources.openmpt.org/player_tests/xm/pathead.xm"
+    },
+    {
+      "fixture_id": 7,
+      "filename": "porta-offset.xm",
+      "sha256": "9bff06169d6e6a66f1df9e547ffd05fe3d6b801b9db4320ac0c05fd99c167600",
+      "source": "https://resources.openmpt.org/player_tests/xm/porta-offset.xm"
+    },
+    {
+      "fixture_id": 8,
+      "filename": "3xx-no-old-samp.xm",
+      "sha256": "ae234ff5f2dfcda2dc46b57d889229ffd404b8cd522e24745eda36a49893f427",
+      "source": "https://resources.openmpt.org/player_tests/xm/3xx-no-old-samp.xm"
+    },
+    {
+      "fixture_id": 9,
+      "filename": "3xxins.xm",
+      "sha256": "c8d568aee4dce9cf24b4caa37eb9c4aed59a2f45800f89be13d648ba560228f6",
+      "source": "https://resources.openmpt.org/player_tests/xm/3xxins.xm"
+    },
+    {
+      "fixture_id": 10,
+      "filename": "ArpSlide.xm",
+      "sha256": "45807cc74513b58992f7c9bff4b1e63c0d824c2a5aefbc142e5c8294dbd61a8b",
+      "source": "https://resources.openmpt.org/player_tests/xm/ArpSlide.xm"
+    },
+    {
+      "fixture_id": 11,
+      "filename": "Arpeggio.xm",
+      "sha256": "e559a3dae14f6bf3ed3682702c6bf91b11a9d5f24326d5826adfeb71abc02b13",
+      "source": "https://resources.openmpt.org/player_tests/xm/Arpeggio.xm"
+    },
+    {
+      "fixture_id": 12,
+      "filename": "ArpeggioClamp.xm",
+      "sha256": "5262c66de74d094485a85520d7d7d543a09ba38477dcf83c69e5ca5b14aa60a4",
+      "source": "https://resources.openmpt.org/player_tests/xm/ArpeggioClamp.xm"
+    },
+    {
+      "fixture_id": 13,
+      "filename": "AutoVibratoSweepKeyOff.xm",
+      "sha256": "314f2dfc2277f244f97ab485dd27a81c7d03588940804c1208c39a85b3575140",
+      "source": "https://resources.openmpt.org/player_tests/xm/AutoVibratoSweepKeyOff.xm"
+    },
+    {
+      "fixture_id": 14,
+      "filename": "BidiPrecision.xm",
+      "sha256": "ab12003286935008647f1eb6fb38f435adb01c98890539723602177e53e47c35",
+      "source": "https://resources.openmpt.org/player_tests/xm/BidiPrecision.xm"
+    },
+    {
+      "fixture_id": 15,
+      "filename": "DelayCombination.xm",
+      "sha256": "0eae2742c8a2f95ac8fb0b0967508bae5ae5f0362bb541b805832361cf077497",
+      "source": "https://resources.openmpt.org/player_tests/xm/DelayCombination.xm"
+    },
+    {
+      "fixture_id": 16,
+      "filename": "DelayVolume.xm",
+      "sha256": "3a1a76b6ca2db34a457e786422ec3189597979172c6f3c416bd754b797e9462e",
+      "source": "https://resources.openmpt.org/player_tests/xm/DelayVolume.xm"
+    },
+    {
+      "fixture_id": 17,
+      "filename": "E90.xm",
+      "sha256": "da06ea2793f0fea6afa8c15c16cddec2bb7a1b7709df8886f13bd65e39df0143",
+      "source": "https://resources.openmpt.org/player_tests/xm/E90.xm"
+    },
+    {
+      "fixture_id": 18,
+      "filename": "EnvLoops.xm",
+      "sha256": "b643645445852a567e7f82051d0e14d65ed094d3e79d90a30b9558f0657174c6",
+      "source": "https://resources.openmpt.org/player_tests/xm/EnvLoops.xm"
+    },
+    {
+      "fixture_id": 19,
+      "filename": "EnvOff.xm",
+      "sha256": "f45423f63158b9c9b01116ee0d2e3794f880db2331e7329f1af88b15574e164f",
+      "source": "https://resources.openmpt.org/player_tests/xm/EnvOff.xm"
+    },
+    {
+      "fixture_id": 20,
+      "filename": "FT2PanLaw.xm",
+      "sha256": "a1a3fb08341eb8af14af6b80292f11e404647ac79b2ac7d2163247dff6ff5323",
+      "source": "https://resources.openmpt.org/player_tests/xm/FT2PanLaw.xm"
+    },
+    {
+      "fixture_id": 21,
+      "filename": "FadeoutPickup.xm",
+      "sha256": "89821428bf0f66ca6c96bac74c25a4423af5b0ce4892706e6f0dfcddeab2f88f",
+      "source": "https://resources.openmpt.org/player_tests/xm/FadeoutPickup.xm"
+    },
+    {
+      "fixture_id": 22,
+      "filename": "FineVol-LinkMem.xm",
+      "sha256": "6264c3b1bac5210f538816ae3461a0813e6a69e343e5a86ab36a1e2e489fc332",
+      "source": "https://resources.openmpt.org/player_tests/xm/FineVol-LinkMem.xm"
+    },
+    {
+      "fixture_id": 23,
+      "filename": "Finetune-Precision.xm",
+      "sha256": "910cd0afe8959097a3c12f8906b03c60f9c3ef5754d86de558e0df90804a5a7b",
+      "source": "https://resources.openmpt.org/player_tests/xm/Finetune-Precision.xm"
+    },
+    {
+      "fixture_id": 24,
+      "filename": "FreqWraparound.xm",
+      "sha256": "717aa40109868ab4e7f40055c1eb050feb555ac562ae2765617d3483ba5002be",
+      "source": "https://resources.openmpt.org/player_tests/xm/FreqWraparound.xm"
+    },
+    {
+      "fixture_id": 25,
+      "filename": "Glissando.xm",
+      "sha256": "5d8f69aa240ad7b024180aaaf11763f8d84cd5e4098d5a91596fc1891121bbd9",
+      "source": "https://resources.openmpt.org/player_tests/xm/Glissando.xm"
+    },
+    {
+      "fixture_id": 26,
+      "filename": "GlobalVolume.xm",
+      "sha256": "e628a03ed56ffd597e0b3bcfd6f4b6f82aae875211ecb91f446e9654e6b73c0a",
+      "source": "https://resources.openmpt.org/player_tests/xm/GlobalVolume.xm"
+    },
+    {
+      "fixture_id": 27,
+      "filename": "KeyOff2.xm",
+      "sha256": "00356c96a5cacf4ac08ac5b16e9eb994635b225d03a57bcb8642c4811fd8d026",
+      "source": "https://resources.openmpt.org/player_tests/xm/KeyOff2.xm"
+    },
+    {
+      "fixture_id": 28,
+      "filename": "NoteLimit.xm",
+      "sha256": "942b96581e590a190b263b7ba0bb5aa1934efce08361c8f49b52c98fa20206bc",
+      "source": "https://resources.openmpt.org/player_tests/xm/NoteLimit.xm"
+    },
+    {
+      "fixture_id": 29,
+      "filename": "NoteLimit2.xm",
+      "sha256": "f724d5d488aa1f0cb8fdc32b2e3fde3dae6fefe71fe6d03bad0e420e103552fb",
+      "source": "https://resources.openmpt.org/player_tests/xm/NoteLimit2.xm"
+    },
+    {
+      "fixture_id": 30,
+      "filename": "NoteOff.xm",
+      "sha256": "aa42c906b5c0764763ca08eef8483df1c5939919fdef76c486038483d5b42e9c",
+      "source": "https://resources.openmpt.org/player_tests/xm/NoteOff.xm"
+    },
+    {
+      "fixture_id": 31,
+      "filename": "NoteOff2.xm",
+      "sha256": "8a6e7475eef31a2f081c7b976e9dd1c4193769cf297a738c2653624856f7581a",
+      "source": "https://resources.openmpt.org/player_tests/xm/NoteOff2.xm"
+    },
+    {
+      "fixture_id": 32,
+      "filename": "NoteOffInstrChange.xm",
+      "sha256": "dfe845ec4e0080a6245c8c3059295b299ac1591eb5bc4c7a093a341ab5e376ac",
+      "source": "https://resources.openmpt.org/player_tests/xm/NoteOffInstrChange.xm"
+    },
+    {
+      "fixture_id": 33,
+      "filename": "NoteOffVolume.xm",
+      "sha256": "ba9f275caee5451a513d6f895d17a0c9a66fce167a6c825e7d3eebbef577ea06",
+      "source": "https://resources.openmpt.org/player_tests/xm/NoteOffVolume.xm"
+    },
+    {
+      "fixture_id": 34,
+      "filename": "Off-Porta.xm",
+      "sha256": "5245ce5fad8dfe2527e28a2b143e165be7a60ddfa24587f4c8c5775b949e64e6",
+      "source": "https://resources.openmpt.org/player_tests/xm/Off-Porta.xm"
+    },
+    {
+      "fixture_id": 35,
+      "filename": "OffDelay.xm",
+      "sha256": "8e277f4d9317c16b93a406156c7ee3465c851e12ced813aea34bace889d2a74f",
+      "source": "https://resources.openmpt.org/player_tests/xm/OffDelay.xm"
+    },
+    {
+      "fixture_id": 36,
+      "filename": "PanMemory.xm",
+      "sha256": "04a72c59bee095ad26caecffa8469811345f760ec46b3764de7a71524c87f843",
+      "source": "https://resources.openmpt.org/player_tests/xm/PanMemory.xm"
+    },
+    {
+      "fixture_id": 37,
+      "filename": "PanMemory2.xm",
+      "sha256": "02db7a40cdd7e3613432bc660f892f24cd3577b7d29b13f21116110b319f53d3",
+      "source": "https://resources.openmpt.org/player_tests/xm/PanMemory2.xm"
+    },
+    {
+      "fixture_id": 38,
+      "filename": "PanOff.xm",
+      "sha256": "3ac4edde5dd17d88e0826a5f5ee6630d7ace355a53da6dcc159945e141c18955",
+      "source": "https://resources.openmpt.org/player_tests/xm/PanOff.xm"
+    },
+    {
+      "fixture_id": 39,
+      "filename": "PanSlideMem.xm",
+      "sha256": "110213b58caeec5bc1879d4d020f6eb3155597bade1c9dd93fc72e829146fcce",
+      "source": "https://resources.openmpt.org/player_tests/xm/PanSlideMem.xm"
+    },
+    {
+      "fixture_id": 40,
+      "filename": "PanSlideZero.xm",
+      "sha256": "9e83f426eb4a12fa94184b7eafdfe199fd738651f08223635550da43fc0e8305",
+      "source": "https://resources.openmpt.org/player_tests/xm/PanSlideZero.xm"
+    },
+    {
+      "fixture_id": 41,
+      "filename": "PanSustainRelease.xm",
+      "sha256": "837e84304de0b19ecea2687a67e44e1d0dd984a0f731098fd4be0ac5318ff170",
+      "source": "https://resources.openmpt.org/player_tests/xm/PanSustainRelease.xm"
+    },
+    {
+      "fixture_id": 42,
+      "filename": "PatLoop-Break.xm",
+      "sha256": "6da3e409e3a5aa0b119225c86e0af28abd6995cff895e728df7618b91ff06519",
+      "source": "https://resources.openmpt.org/player_tests/xm/PatLoop-Break.xm"
+    },
+    {
+      "fixture_id": 43,
+      "filename": "PatLoop-Infinite.xm",
+      "sha256": "49231b8d6bc3edeaac76ccd7842d79ec72f4bfc79cac98e3ca97663a72a54615",
+      "source": "https://resources.openmpt.org/player_tests/xm/PatLoop-Infinite.xm"
+    },
+    {
+      "fixture_id": 44,
+      "filename": "PatLoop-Jumps.xm",
+      "sha256": "823aee30ab7db06ba601135fd0e309b2078c0fdbb0a95ae102e65e8e6b8abd96",
+      "source": "https://resources.openmpt.org/player_tests/xm/PatLoop-Jumps.xm"
+    },
+    {
+      "fixture_id": 45,
+      "filename": "PatLoop-Nested.xm",
+      "sha256": "8e739efd997d072c7427b98823d828d17fbb4fea200447636f29930b4c4e58ed",
+      "source": "https://resources.openmpt.org/player_tests/xm/PatLoop-Nested.xm"
+    },
+    {
+      "fixture_id": 46,
+      "filename": "PatLoop-Overflow.xm",
+      "sha256": "e53e064e9f5426fe3ec8667a2a0791d98440352ca47fe4966d19f0abc367871c",
+      "source": "https://resources.openmpt.org/player_tests/xm/PatLoop-Overflow.xm"
+    },
+    {
+      "fixture_id": 47,
+      "filename": "PatLoop-Various.xm",
+      "sha256": "41757722e77170de49373926d663609da6d2956ecd505109266f3f054ddd3a57",
+      "source": "https://resources.openmpt.org/player_tests/xm/PatLoop-Various.xm"
+    },
+    {
+      "fixture_id": 48,
+      "filename": "PatLoop-Weird.xm",
+      "sha256": "d58b441ff1bf5ad75861e05e97feeb3ffe07f45f9fb4c6d704175a76066c7d48",
+      "source": "https://resources.openmpt.org/player_tests/xm/PatLoop-Weird.xm"
+    },
+    {
+      "fixture_id": 49,
+      "filename": "PatternDelay-NoteDelay.xm",
+      "sha256": "469ac9925f97cd05b995a7148a28f709d1b68b0ea831e1317e059e25ef39adf1",
+      "source": "https://resources.openmpt.org/player_tests/xm/PatternDelay-NoteDelay.xm"
+    },
+    {
+      "fixture_id": 50,
+      "filename": "PatternDelays.xm",
+      "sha256": "06b3ab23d007faf1dac37350976058a26c30e22b2d94be2eaafaf4efb770c746",
+      "source": "https://resources.openmpt.org/player_tests/xm/PatternDelays.xm"
+    },
+    {
+      "fixture_id": 51,
+      "filename": "PatternDelaysRetrig.xm",
+      "sha256": "6f66f5e1206193904a7bd548636858b073ec793e2f8ab163a4da08f4313a5be0",
+      "source": "https://resources.openmpt.org/player_tests/xm/PatternDelaysRetrig.xm"
+    },
+    {
+      "fixture_id": 52,
+      "filename": "Pickup.xm",
+      "sha256": "35108928c4daa50fdaf4b8394c072c5a8561395cb6ac195f877960d1465f36bf",
+      "source": "https://resources.openmpt.org/player_tests/xm/Pickup.xm"
+    },
+    {
+      "fixture_id": 53,
+      "filename": "Porta-LinkMem.xm",
+      "sha256": "28ba203081727ac6ffdd74bfcfc3f01af6d930d92e7fb4b746b76c7dbbc43f3f",
+      "source": "https://resources.openmpt.org/player_tests/xm/Porta-LinkMem.xm"
+    },
+    {
+      "fixture_id": 54,
+      "filename": "PortaDelay.xm",
+      "sha256": "b52960bedb0d10e78d34499293ff9455456a3a016c2a0937ef2b9f30475139eb",
+      "source": "https://resources.openmpt.org/player_tests/xm/PortaDelay.xm"
+    },
+    {
+      "fixture_id": 55,
+      "filename": "PortaJustStoppedNote.xm",
+      "sha256": "939b5587d5519b2f591b453f11b29c2251011405550e5207a9ad22e180128f35",
+      "source": "https://resources.openmpt.org/player_tests/xm/PortaJustStoppedNote.xm"
+    },
+    {
+      "fixture_id": 56,
+      "filename": "PortaResetDirection.xm",
+      "sha256": "f7c9eaf495bef6668db7dd0f50f36899f58605b401aad6bfa0dfc742f38edd94",
+      "source": "https://resources.openmpt.org/player_tests/xm/PortaResetDirection.xm"
+    },
+    {
+      "fixture_id": 57,
+      "filename": "RetrigFade.xm",
+      "sha256": "ab4db40a6b1ed157e76ae192ca565426137d36e2aa2957770ce5dd669f412732",
+      "source": "https://resources.openmpt.org/player_tests/xm/RetrigFade.xm"
+    },
+    {
+      "fixture_id": 58,
+      "filename": "RetrigTick0.xm",
+      "sha256": "029e2042754278edb1a80be92c0c7735f9193d49bf258f1ca081d489ab05ad79",
+      "source": "https://resources.openmpt.org/player_tests/xm/RetrigTick0.xm"
+    },
+    {
+      "fixture_id": 59,
+      "filename": "SampleChange.xm",
+      "sha256": "e576e465ad9c6ec8e57befb7fca56d5a0b9be06f859734bfd24e23691474f907",
+      "source": "https://resources.openmpt.org/player_tests/xm/SampleChange.xm"
+    },
+    {
+      "fixture_id": 60,
+      "filename": "SamplePortaInInstrument.xm",
+      "sha256": "b521dde90a44d79bc6de6f46e21544b24405b62c6ad34940db5f126d4fd66dd0",
+      "source": "https://resources.openmpt.org/player_tests/xm/SamplePortaInInstrument.xm"
+    },
+    {
+      "fixture_id": 61,
+      "filename": "SetEnvPos.xm",
+      "sha256": "62238c0631fab960a4e477f9122446fc2ffdc8e43cf100a2cb2f75570697f6dc",
+      "source": "https://resources.openmpt.org/player_tests/xm/SetEnvPos.xm"
+    },
+    {
+      "fixture_id": 62,
+      "filename": "TremoloVibrato.xm",
+      "sha256": "7caf25a5f6407e6920ff3896353eba9ac88696ee482caba7fca5d778f7192454",
+      "source": "https://resources.openmpt.org/player_tests/xm/TremoloVibrato.xm"
+    },
+    {
+      "fixture_id": 63,
+      "filename": "TremoloWaveforms.xm",
+      "sha256": "5dc4c7bd0d7d00ad7c41f2e2a0a442c3a5b6518d59e117c724ea9f16795844de",
+      "source": "https://resources.openmpt.org/player_tests/xm/TremoloWaveforms.xm"
+    },
+    {
+      "fixture_id": 64,
+      "filename": "Tremor.xm",
+      "sha256": "d3c81261b695209c167c4062d56c531ab0c57df61daa07404fbacdc2b5bb70e5",
+      "source": "https://resources.openmpt.org/player_tests/xm/Tremor.xm"
+    },
+    {
+      "fixture_id": 65,
+      "filename": "TremorInstr.xm",
+      "sha256": "8f15c251240c6e532223cc113ecf59444a0ffcf29c1c195e6dca11eaae8dcc40",
+      "source": "https://resources.openmpt.org/player_tests/xm/TremorInstr.xm"
+    },
+    {
+      "fixture_id": 66,
+      "filename": "TremorRecover.xm",
+      "sha256": "a82ba6f580d7977dc22905af580285e5f3adc6be5b53adceff0ec1a1fb7b4d3c",
+      "source": "https://resources.openmpt.org/player_tests/xm/TremorRecover.xm"
+    },
+    {
+      "fixture_id": 67,
+      "filename": "VibratoCombinations.xm",
+      "sha256": "1734de216b05e3c299364356fb8bcfef15487c1ea86e57ae89e7dadc4fb6ba7b",
+      "source": "https://resources.openmpt.org/player_tests/xm/VibratoCombinations.xm"
+    },
+    {
+      "fixture_id": 68,
+      "filename": "VibratoDouble.xm",
+      "sha256": "df6f8df5b4cd2af4616ea920c04921d75bc56d5811be49f377d6688c6b3e5046",
+      "source": "https://resources.openmpt.org/player_tests/xm/VibratoDouble.xm"
+    },
+    {
+      "fixture_id": 69,
+      "filename": "VibratoWaveforms.xm",
+      "sha256": "71d002ea7d8cafb4f6b364414a1ed6fc18b4f01ce34e960c77fc5e4e73a0efd4",
+      "source": "https://resources.openmpt.org/player_tests/xm/VibratoWaveforms.xm"
+    },
+    {
+      "fixture_id": 70,
+      "filename": "VolColDelay.xm",
+      "sha256": "fb9f97df89b1b7a0e1f0671cd7568b7f74a543bdf2e3ffb04ee51586bbad2571",
+      "source": "https://resources.openmpt.org/player_tests/xm/VolColDelay.xm"
+    },
+    {
+      "fixture_id": 71,
+      "filename": "delay1.xm",
+      "sha256": "c67ddc4e9941278c3063267645d9da60b68e8df5879ce87695963565db669d28",
+      "source": "https://resources.openmpt.org/player_tests/xm/delay1.xm"
+    },
+    {
+      "fixture_id": 72,
+      "filename": "delay2.xm",
+      "sha256": "c1743a10a444e4b16403cd114313757d03fcd0d17e44f8758cbf4f92067c45d2",
+      "source": "https://resources.openmpt.org/player_tests/xm/delay2.xm"
+    },
+    {
+      "fixture_id": 73,
+      "filename": "delay3.xm",
+      "sha256": "72e4cb924db4fc6dffb90804c985b3cfe6e8f3dd3e578e0f4570f752966fb9cf",
+      "source": "https://resources.openmpt.org/player_tests/xm/delay3.xm"
+    },
+    {
+      "fixture_id": 74,
+      "filename": "delaycut.xm",
+      "sha256": "ebc467f9a5a785129c16beee1b2ada4217c33df1d418d5f5ecf1b08b475e9889",
+      "source": "https://resources.openmpt.org/player_tests/xm/delaycut.xm"
+    },
+    {
+      "fixture_id": 75,
+      "filename": "envretrig.xm",
+      "sha256": "11a7ffa5797b097533015e2094622fdea2b705e49534abcfa8c2e944025a69fc",
+      "source": "https://resources.openmpt.org/player_tests/xm/envretrig.xm"
+    },
+    {
+      "fixture_id": 76,
+      "filename": "finetune.xm",
+      "sha256": "dffd4c14dd5e1615324bc87e25f4b182784835cef536eb1ca8f6df3d8fe02fcb",
+      "source": "https://resources.openmpt.org/player_tests/xm/finetune.xm"
+    },
+    {
+      "fixture_id": 77,
+      "filename": "key_off.xm",
+      "sha256": "09a0e9beb6bfc78bfd6af9b70db43f0ff052d1345bdf577a3c29027f3355c26f",
+      "source": "https://resources.openmpt.org/player_tests/xm/key_off.xm"
+    },
+    {
+      "fixture_id": 78,
+      "filename": "keyoff+instr.xm",
+      "sha256": "f7d2f91437eee87567caadcdf9fb8f7dd6e2616cb06ded6b29618939d6536e86",
+      "source": "https://resources.openmpt.org/player_tests/xm/keyoff+instr.xm"
+    },
+    {
+      "fixture_id": 79,
+      "filename": "lowest.xm",
+      "sha256": "9dfc089a71f09100369662b4af7e5782adb6f1e67c885564a6f4677cff000b10",
+      "source": "https://resources.openmpt.org/player_tests/xm/lowest.xm"
+    },
+    {
+      "fixture_id": 80,
+      "filename": "porta-delay.xm",
+      "sha256": "03724372631ff901e75371463ba0ce1b2f4043f3165ccd5ae3e4db7e0bbef2ed",
+      "source": "https://resources.openmpt.org/player_tests/xm/porta-delay.xm"
+    },
+    {
+      "fixture_id": 81,
+      "filename": "retrig.xm",
+      "sha256": "163d97f40412c8eb26680fd9e82341acd4a3c049474fe996f0ff8877df55cdf4",
+      "source": "https://resources.openmpt.org/player_tests/xm/retrig.xm"
+    }
+  ]
+}

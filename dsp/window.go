@@ -6,12 +6,9 @@ import "math"
 type Window uint8
 
 const (
-	// Hann applies a periodic Hann window.
-	Hann Window = iota
-	// Rectangular applies no weighting.
-	Rectangular
-	// Hamming applies a periodic Hamming window.
-	Hamming
+	Hann        Window = iota // Periodic Hann weighting.
+	Rectangular               // Uniform weighting.
+	Hamming                   // Periodic Hamming weighting.
 )
 
 // windowWeights orders the coefficients by FFT input position, so the window

@@ -3,7 +3,6 @@ package mtm
 import (
 	"errors"
 
-	"github.com/BeatGlow/audio"
 	"github.com/BeatGlow/audio/tag"
 	"github.com/BeatGlow/audio/tracker"
 )
@@ -15,11 +14,11 @@ func init() {
 }
 
 // Metadata returns the tags parsed from the MTM module.
-func (m *Module) Metadata() audio.Metadata {
+func (m *Module) Metadata() tag.Metadata {
 	if m.Title == "" {
-		return audio.Metadata{}
+		return tag.Metadata{}
 	}
-	return audio.NewMetadata([]audio.SourceTag{{
+	return tag.NewMetadata([]tag.SourceTag{{
 		Key:       tag.Title,
 		Namespace: "MTM",
 		Name:      "title",

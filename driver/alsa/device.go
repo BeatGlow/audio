@@ -5,8 +5,8 @@ import "fmt"
 type DeviceType int
 
 const (
-	UnknownDeviceType DeviceType = iota
-	PCM
+	UnknownDeviceType DeviceType = iota // Unrecognized device type.
+	PCM                                 // PCM device.
 )
 
 func (t DeviceType) String() string {
@@ -18,13 +18,13 @@ func (t DeviceType) String() string {
 	}
 }
 
-// Device describes one stream direction on an ALSA PCM device. Path is the
-// kernel device node. To play PCM, open a [Playback] with [OpenPlayback] and
+// Device describes one stream direction on an ALSA PCM device.
+// To play PCM, open a [Playback] with [OpenPlayback] and
 // read the negotiated format from [Playback.PCMFormat].
 type Device struct {
 	Type      DeviceType
 	Index     int
-	Path      string
+	Path      string // Kernel device node.
 	Name      string
 	CanPlay   bool
 	CanRecord bool

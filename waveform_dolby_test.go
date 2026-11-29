@@ -46,7 +46,7 @@ func TestMatroskaDolbyKeepsSpeakerOrderAndFeedsTheWaveform(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			d, err := audio.NewDecoderContext[float32](t.Context(), bytes.NewReader(data), nil)
+			d, err := audio.NewDecoder[float32](t.Context(), bytes.NewReader(data))
 			if err != nil {
 				t.Fatal(err)
 			}

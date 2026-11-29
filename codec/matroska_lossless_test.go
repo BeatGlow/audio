@@ -33,7 +33,7 @@ func TestOpenMatroskaPreservesRawPCM(t *testing.T) {
 				Bits: 8,
 			},
 			[]byte{0, 128, 255, 1},
-			audio.Block[int32]{{0, 255}, {128, 1}},
+			audio.Buffer[int32]{{0, 255}, {128, 1}},
 		},
 		{
 			"signed little-endian",
@@ -43,7 +43,7 @@ func TestOpenMatroskaPreservesRawPCM(t *testing.T) {
 				Bits: 24,
 			},
 			[]byte{0, 0, 0x80, 0x78, 0x56, 0x34, 0xff, 0xff, 0x7f, 0xfe, 0xff, 0xff},
-			audio.Block[int32]{{-8388608, 8388607}, {0x345678, -2}},
+			audio.Buffer[int32]{{-8388608, 8388607}, {0x345678, -2}},
 		},
 		{
 			"signed big-endian",
@@ -53,7 +53,7 @@ func TestOpenMatroskaPreservesRawPCM(t *testing.T) {
 				Bits: 24,
 			},
 			[]byte{0x80, 0, 0, 0x34, 0x56, 0x78, 0x7f, 0xff, 0xff, 0xff, 0xff, 0xfe},
-			audio.Block[int32]{{-8388608, 8388607}, {0x345678, -2}},
+			audio.Buffer[int32]{{-8388608, 8388607}, {0x345678, -2}},
 		},
 		{
 			"binary32",
@@ -63,7 +63,7 @@ func TestOpenMatroskaPreservesRawPCM(t *testing.T) {
 				Bits: 32,
 			},
 			[]byte{0, 0, 0x80, 0xbe, 0, 0, 0, 0x3f, 0, 0, 0x40, 0x3f, 0, 0, 0x80, 0xbf},
-			audio.Block[float32]{{-0.25, 0.75}, {0.5, -1}},
+			audio.Buffer[float32]{{-0.25, 0.75}, {0.5, -1}},
 		},
 		{
 			"binary64",
@@ -73,7 +73,7 @@ func TestOpenMatroskaPreservesRawPCM(t *testing.T) {
 				Bits: 64,
 			},
 			float64Packet,
-			audio.Block[float64]{{float64Samples[0], float64Samples[2]}, {-0.25, -0.75}},
+			audio.Buffer[float64]{{float64Samples[0], float64Samples[2]}, {-0.25, -0.75}},
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -200,7 +200,7 @@ func openMatroskaLosslessTest(t *testing.T, id string, bits int, private []byte,
 	return d
 }
 
-func planesAs[T audio.Sample](block any) audio.Block[T] {
-	p, _ := block.(audio.Block[T])
+func planesAs[T audio.Sample](block any) audio.Buffer[T] {
+	p, _ := block.(audio.Buffer[T])
 	return p
 }

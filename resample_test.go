@@ -25,12 +25,12 @@ type resampleInput[T audio.Sample] struct {
 func (s *resampleInput[T]) PCMFormat() audio.Format { return s.format }
 
 func (s *resampleInput[T]) ReadFrames(dst audio.Buffer[T]) (int, error) {
-	n := min(dst.Samples(), s.data.Samples()-s.position, s.step)
+	n := min(dst.Frames(), s.data.Frames()-s.position, s.step)
 	for ch := range dst {
 		copy(dst[ch][:n], s.data[ch][s.position:s.position+n])
 	}
 	s.position += n
-	if s.position == s.data.Samples() {
+	if s.position == s.data.Frames() {
 		return n, s.terminal
 	}
 	return n, nil
@@ -181,8 +181,8 @@ func TestResampleSourcePreservesStereoDecimatorOutput(t *testing.T) {
 	}
 	want := make([]dsp.Stereo, len(src))
 	count := reference.Process(want, src)
-	if got.Samples() != count {
-		t.Fatalf("decoded %d frames, want %d", got.Samples(), count)
+	if got.Frames() != count {
+		t.Fatalf("decoded %d frames, want %d", got.Frames(), count)
 	}
 	for i := range want[:count] {
 		if got[0][i] != want[i][0] || got[1][i] != want[i][1] {
@@ -227,8 +227,8 @@ func TestResampleSourceRejectsAliasesWithoutMixingChannels(t *testing.T) {
 		t.Fatal(err)
 	}
 	got, err := readResampled(t, adapted, 211)
-	if !errors.Is(err, io.EOF) || got.Samples() != frames/3 {
-		t.Fatalf("decoded %d frames with %v", got.Samples(), err)
+	if !errors.Is(err, io.EOF) || got.Frames() != frames/3 {
+		t.Fatalf("decoded %d frames with %v", got.Frames(), err)
 	}
 	for _, tc := range []struct {
 		channel int
@@ -266,7 +266,12 @@ func TestResampleSourceRejectsAliasesWithoutMixingChannels(t *testing.T) {
 			0,
 		},
 	} {
-		rms := audio.RMS(audio.Samples[float64](got[tc.channel][512:]))
+		signal := got[tc.channel][512:]
+		var squares float64
+		for _, sample := range signal {
+			squares += sample * sample
+		}
+		rms := math.Sqrt(squares / float64(len(signal)))
 		if math.Abs(rms-tc.rms) > tc.epsilon {
 			t.Errorf("channel %s RMS = %g, want %g ± %g", format.Layout[tc.channel], rms, tc.rms, tc.epsilon)
 		}
@@ -302,8 +307,8 @@ func TestResampleSourceKeepsRightJustifiedUnsignedPCM(t *testing.T) {
 		t.Fatal(err)
 	}
 	got, err := readResampled(t, adapted, 67)
-	if !errors.Is(err, io.EOF) || got.Samples() != frames*3/2 {
-		t.Fatalf("decoded %d frames with %v", got.Samples(), err)
+	if !errors.Is(err, io.EOF) || got.Frames() != frames*3/2 {
+		t.Fatalf("decoded %d frames with %v", got.Frames(), err)
 	}
 	for i, v := range got[0] {
 		if v != midpoint {
@@ -355,7 +360,7 @@ func TestResampleSourceKeepsMediaDurationAndRejectsEmptyProgress(t *testing.T) {
 	if got, known := known.Duration(); got != time.Second || !known {
 		t.Fatalf("resampled duration = %v, %v", got, known)
 	}
-	if _, ok := adapted.(audio.TimeSeeker); ok {
+	if _, ok := adapted.(audio.FrameSeeker); ok {
 		t.Fatal("causal resampling advertised seeking without a continuous history")
 	}
 	if n, err := adapted.ReadFrames(audio.Buffer[float32]{{}}); n != 0 || err != nil {
@@ -371,7 +376,7 @@ type cyclingResampleInput struct{ format audio.Format }
 func (s cyclingResampleInput) PCMFormat() audio.Format { return s.format }
 
 func (s cyclingResampleInput) ReadFrames(dst audio.Buffer[float32]) (int, error) {
-	frames := dst.Samples()
+	frames := dst.Frames()
 	for _, plane := range dst {
 		for i := range plane[:frames] {
 			plane[i] = float32(i%23) / 23
@@ -425,7 +430,7 @@ func BenchmarkResampleSource(b *testing.B) {
 			}
 			dst := audio.Buffer[float32]{make([]float32, tc.frames), make([]float32, tc.frames)}
 			b.ReportAllocs()
-			b.SetBytes(int64(dst.Samples()) * 8)
+			b.SetBytes(int64(dst.Frames()) * 8)
 			for b.Loop() {
 				n, err := source.ReadFrames(dst)
 				if n != tc.frames || err != nil {
@@ -594,7 +599,7 @@ func TestResampleSourceReadsWithFreshContextAfterPartialCancellation(t *testing.
 			}
 			dst := audio.Buffer[float32]{make([]float32, 9)}
 			n, err := source.ReadFramesContext(first, dst)
-			if n <= 0 || n >= dst.Samples() || !errors.Is(err, context.Canceled) {
+			if n <= 0 || n >= dst.Frames() || !errors.Is(err, context.Canceled) {
 				t.Fatalf("canceled read returned (%d, %v), want partial PCM and context.Canceled", n, err)
 			}
 			got := slices.Clone(dst[0][:n])

@@ -2,9 +2,10 @@ package tracker
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"io"
+
+	"github.com/BeatGlow/audio/tag"
 
 	"github.com/BeatGlow/audio"
 )
@@ -19,7 +20,7 @@ func RegisterFormat[M any, R Replay](
 	name string, size int, probe func([]byte) bool,
 	load func(io.Reader) (*M, error),
 	newReplay func(*M) (R, ReplayConfig[int32], error),
-	metadata func(*M) audio.Metadata,
+	metadata func(*M) tag.Metadata,
 ) {
 	audio.RegisterFormatProbe(
 		name,
@@ -28,15 +29,15 @@ func RegisterFormat[M any, R Replay](
 		func(ctx context.Context, input io.Reader, config audio.DecodeConfig) (audio.DecodeBackend, error) {
 			const defaultRate = 48000
 			if config.ICYInterval != 0 {
-				return audio.DecodeBackend{}, errors.New("ICY metadata is unavailable for tracker modules")
+				return audio.DecodeBackend{}, fmt.Errorf("tracker: open %s: ICY metadata is unavailable for tracker modules", name)
 			}
 			module, err := load(input)
 			if err != nil {
-				return audio.DecodeBackend{}, fmt.Errorf("open %s: %w", name, err)
+				return audio.DecodeBackend{}, fmt.Errorf("tracker: open %s: %w", name, err)
 			}
 			replay, settings, err := newReplay(module)
 			if err != nil {
-				return audio.DecodeBackend{}, err
+				return audio.DecodeBackend{}, fmt.Errorf("tracker: configure %s replay: %w", name, err)
 			}
 			rate := config.SampleRate
 			if rate == 0 {
@@ -58,7 +59,7 @@ func RegisterFormat[M any, R Replay](
 				ctx,
 				replay,
 			}, settings)
-			if err != nil && config.Resampling && rate != defaultRate {
+			if err != nil && rate != defaultRate {
 				output.RateHz = defaultRate
 				player, err = NewReplayPlayer(output, trackerContext{
 					ctx,
@@ -66,7 +67,7 @@ func RegisterFormat[M any, R Replay](
 				}, settings)
 			}
 			if err != nil {
-				return audio.DecodeBackend{}, fmt.Errorf("open %s at %d Hz: %w", name, output.RateHz, err)
+				return audio.DecodeBackend{}, fmt.Errorf("tracker: open %s at %d Hz: %w", name, output.RateHz, err)
 			}
 			frames := player.PreferredBlockFrames()
 			d := &trackerDecoder{
@@ -75,19 +76,33 @@ func RegisterFormat[M any, R Replay](
 				format: output,
 				buffer: audio.Buffer[int32]{make([]int32, frames), make([]int32, frames)},
 			}
-			var snapshot audio.Metadata
+			var snapshot tag.Metadata
 			if metadata != nil {
 				snapshot = metadata(module)
 			}
 			return audio.DecodeBackend{
-				Format:    output,
-				Read:      func() (any, error) { return d.NextBlock() },
-				Close:     d.Close,
-				Metadata:  func() audio.Metadata { return snapshot },
-				SeekFrame: d.SeekFrame,
+				Format: output,
+				Read: func() (any, error) {
+					block, err := d.NextBlock()
+					return block, trackerFormatError("replay", name, err)
+				},
+				Close:    d.Close,
+				Metadata: func() tag.Metadata { return snapshot },
+				SeekFrame: func(frame int64) error {
+					return trackerFormatError("seek", name, d.SeekFrame(frame))
+				},
 			}, nil
 		},
 	)
+}
+
+func trackerFormatError(operation, name string, err error) error {
+	switch err {
+	case nil, io.EOF, io.ErrClosedPipe, context.Canceled, context.DeadlineExceeded:
+		return err
+	default:
+		return fmt.Errorf("tracker: %s %s: %w", operation, name, err)
+	}
 }
 
 type trackerContext struct {
@@ -113,7 +128,7 @@ type trackerDecoder struct {
 
 func (d *trackerDecoder) PCMFormat() audio.Format { return d.format.Clone() }
 
-func (d *trackerDecoder) NextBlock() (audio.Block[int32], error) {
+func (d *trackerDecoder) NextBlock() (audio.Buffer[int32], error) {
 	if d.player == nil {
 		return nil, io.ErrClosedPipe
 	}
@@ -131,7 +146,7 @@ func (d *trackerDecoder) NextBlock() (audio.Block[int32], error) {
 	for i := range d.planes {
 		d.planes[i] = d.buffer[i][:n:n]
 	}
-	return audio.Block[int32](d.planes[:]), nil
+	return audio.Buffer[int32](d.planes[:]), nil
 }
 
 func (d *trackerDecoder) SeekFrame(frame int64) error {
@@ -141,13 +156,8 @@ func (d *trackerDecoder) SeekFrame(frame int64) error {
 	if err := d.ctx.Err(); err != nil {
 		return err
 	}
-	at, ok := audio.TimeAtFrame(frame, d.format.RateHz)
-	if !ok {
-		return fmt.Errorf("invalid tracker seek frame %d", frame)
-	}
 	d.terminal = nil
-	_, err := d.player.SeekTime(at)
-	return err
+	return d.player.SeekFrame(frame)
 }
 
 func (d *trackerDecoder) Close() error {
