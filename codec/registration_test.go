@@ -151,6 +151,42 @@ func TestApplicationCanRegisterItsOwnTracker(t *testing.T) {
 	}
 }
 
+func TestRegisteredTrackerStopsReadingOnCancellation(t *testing.T) {
+	const magic = "AUDIT-TRACKER-CANCEL"
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	input := strings.NewReader(magic + "payload")
+	positionBeforeCancel := 0
+	tracker.RegisterFormat(
+		"cancelable tracker",
+		len(magic),
+		func(prefix []byte) bool { return string(prefix) == magic },
+		func(r io.Reader) (*byte, error) {
+			header := make([]byte, len(magic))
+			if _, err := io.ReadFull(r, header); err != nil {
+				return nil, err
+			}
+			positionBeforeCancel = input.Len()
+			cancel()
+			var payload [1]byte
+			_, err := io.ReadFull(r, payload[:])
+			return &payload[0], err
+		},
+		func(*byte) (customReplay, tracker.ReplayConfig[int32], error) {
+			t.Error("configured a canceled tracker")
+			return customReplay{}, tracker.ReplayConfig[int32]{}, nil
+		},
+		nil,
+	)
+	decoder, err := audio.NewDecoder[int16](ctx, input)
+	if decoder != nil {
+		_ = decoder.Close()
+	}
+	if !errors.Is(err, context.Canceled) || positionBeforeCancel != len("payload") || input.Len() != positionBeforeCancel {
+		t.Fatalf("decoder returned %v with %d bytes remaining, want cancellation with the payload unread", err, input.Len())
+	}
+}
+
 type customReplay struct{ key byte }
 
 func (customReplay) Reset() error { return nil }
