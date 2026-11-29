@@ -46,22 +46,22 @@ func RegisterBuiltinFormat(name string) {
 }
 
 func openBackend(ctx context.Context, r io.Reader, cfg audio.DecodeConfig) (audio.DecodeBackend, error) {
-	native, err := openWithMetadata(ctx, r, metadataOptions{
+	native, format, err := openWithMetadata(ctx, r, metadataOptions{
 		ICYInterval:    cfg.ICYInterval,
 		ICYStationName: cfg.ICYStationName,
 		registered:     cfg.FormatRegistered,
 	}, nil)
 	if err != nil {
-		return audio.DecodeBackend{}, codecError("open", err)
+		return audio.DecodeBackend{}, codecError("open", format, err)
 	}
 	backend := audio.DecodeBackend{
 		Format: native.PCMFormat(),
 		Close: func() error {
-			return codecError("close", native.Close())
+			return codecError("close", format, native.Close())
 		},
 		Read: func() (any, error) {
 			block, err := native.NextBlock()
-			return block, codecError("decode", err)
+			return block, codecError("decode", format, err)
 		},
 		Metadata:            native.Metadata,
 		TakeMetadataUpdates: native.TakeMetadataUpdates,
@@ -71,18 +71,22 @@ func openBackend(ctx context.Context, r io.Reader, cfg audio.DecodeConfig) (audi
 	}
 	if d, ok := native.(audio.FrameSeeker); ok {
 		backend.SeekFrame = func(frame int64) error {
-			return codecError("seek", d.SeekFrame(frame))
+			return codecError("seek", format, d.SeekFrame(frame))
 		}
 	}
 	return backend, nil
 }
 
-// Keep standard I/O and context sentinels directly comparable.
-func codecError(operation string, err error) error {
+func codecError(operation, format string, err error) error {
 	switch err {
-	case nil, io.EOF, io.ErrUnexpectedEOF, io.ErrClosedPipe, context.Canceled, context.DeadlineExceeded:
+	case nil, io.EOF, io.ErrClosedPipe, context.Canceled, context.DeadlineExceeded:
 		return err
-	default:
+	}
+	if format == "" {
+		if err == io.ErrUnexpectedEOF {
+			return err
+		}
 		return fmt.Errorf("codec: %s: %w", operation, err)
 	}
+	return fmt.Errorf("codec: %s %s: %w", operation, format, err)
 }

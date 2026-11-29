@@ -22,33 +22,37 @@ func ReadMetadata(ctx context.Context, src io.ReaderAt, size int64) (audio.Metad
 	if ctx == nil {
 		return audio.Metadata{}, audio.ErrNilContext
 	}
-	result, err := readMetadata(ctx, src, size, 0)
-	return metadataSnapshot(result), codecError("read metadata", err)
+	result, format, err := readMetadata(ctx, src, size, 0)
+	return metadataSnapshot(result), codecError("read metadata", format, err)
 }
 
-func readMetadata(ctx context.Context, src io.ReaderAt, size int64, selectedTrack uint64) (tagdata.Result, error) {
+func readMetadata(ctx context.Context, src io.ReaderAt, size int64, selectedTrack uint64) (tagdata.Result, string, error) {
 	if err := ctx.Err(); err != nil {
-		return tagdata.Result{}, err
+		return tagdata.Result{}, "", err
 	}
 	if src == nil || size < 0 {
-		return tagdata.Result{}, audio.ErrUnsupportedFormat
+		return tagdata.Result{}, "", audio.ErrUnsupportedFormat
 	}
 	source := tagdata.WithReadContext(ctx, io.NewSectionReader(src, 0, size))
 	var prefix [4]byte
 	if _, err := source.ReadAt(prefix[:], 0); err != nil {
-		return tagdata.Result{}, err
+		return tagdata.Result{}, "", err
 	}
 	var result tagdata.Result
 	var err error
+	var format string
 	switch {
 	case string(prefix[:]) == flac.Signature:
+		format = CodecFLAC
 		result, err = flac.ReadTags(source, size)
 	case string(prefix[:len(mp3.ID3Signature)]) == mp3.ID3Signature:
+		format = "ID3"
 		result, err = mp3.ReadTags(source, size)
 	default:
 		var header audioFileHeader
 		header, err = detectAudioFile(source, size)
 		if err == nil {
+			format = header.formatName()
 			switch header.kind {
 			case audioFileWAV:
 				result, err = wave.ReadTags(source, size)
@@ -64,9 +68,9 @@ func readMetadata(ctx context.Context, src io.ReaderAt, size int64, selectedTrac
 		}
 	}
 	if ctxErr := ctx.Err(); ctxErr != nil {
-		return tagdata.Result{}, ctxErr
+		return tagdata.Result{}, format, ctxErr
 	}
-	return result, err
+	return result, format, err
 }
 
 func metadataSnapshot(result tagdata.Result) audio.Metadata {

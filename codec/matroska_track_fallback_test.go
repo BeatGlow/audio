@@ -6,8 +6,10 @@ import (
 	"io"
 	"os"
 	"slices"
+	"strings"
 	"testing"
 
+	"github.com/BeatGlow/audio"
 	"github.com/BeatGlow/audio/internal/dolby"
 	"github.com/BeatGlow/audio/internal/dts"
 )
@@ -65,9 +67,12 @@ func TestOpenMatroskaUsesPlayableTrackWhenDefaultCodecFails(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			file := matroskaPacketTestFile(tc.tracks, tc.blocks...)
-			decoder, err := openNativeFile(t.Context(), bytes.NewReader(file))
+			decoder, format, err := openWithMetadata(t.Context(), bytes.NewReader(file), metadataOptions{}, nil)
 			if err != nil {
 				t.Fatal(err)
+			}
+			if format != "Matroska/AC3" {
+				t.Fatalf("selected codec = %q, want Matroska/AC3", format)
 			}
 			t.Cleanup(func() { _ = decoder.Close() })
 			if got := decoder.PCMFormat(); !got.Equal(wantFormat) {
@@ -92,6 +97,7 @@ func TestOpenMatroskaUsesPlayableTrackWhenDefaultCodecFails(t *testing.T) {
 }
 
 func TestOpenMatroskaDoesNotHideDemuxOrMidstreamErrors(t *testing.T) {
+	RegisterBuiltinFormat("Matroska")
 	ac3 := matroskaFallbackFixture(t, "../internal/dolby/testdata/tones-5.1.ac3")
 	goodDTS := matroskaFallbackFixture(t, "../internal/dts/testdata/xll-51.dts")[:68]
 	badDTS := bytes.Clone(goodDTS)
@@ -129,9 +135,10 @@ func TestOpenMatroskaDoesNotHideDemuxOrMidstreamErrors(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			file := matroskaPacketTestFile(tracks, tc.blocks...)
-			decoder, err := openNativeFile(t.Context(), bytes.NewReader(file))
+			decoder, err := audio.NewDecoder[int32](t.Context(), bytes.NewReader(file))
 			if !tc.open {
-				if decoder != nil || !errors.Is(err, tc.want) || errors.Is(err, dolby.ErrFormat) {
+				if decoder != nil || !errors.Is(err, tc.want) || errors.Is(err, dolby.ErrFormat) ||
+					!strings.HasPrefix(err.Error(), "codec: open Matroska/DTS: ") {
 					t.Fatalf("open returned %v, want %v with no decoder", err, tc.want)
 				}
 				return
@@ -140,18 +147,19 @@ func TestOpenMatroskaDoesNotHideDemuxOrMidstreamErrors(t *testing.T) {
 				t.Fatal(err)
 			}
 			t.Cleanup(func() { _ = decoder.Close() })
-			if block, err := readNativeBlock(decoder); err != nil || blockFrames(block) != 1024 || len(planesAs[int32](block)) != 6 {
+			if block, err := decoder.NextBlock(); err != nil || block.Frames() != 1024 || len(block) != 6 {
 				t.Fatalf(
 					"expected default DTS PCM, got %d frames, %d integer planes, %v",
-					blockFrames(block),
+					block.Frames(),
 					len(planesAs[int32](block)),
 					err,
 				)
 			}
-			if block, err := readNativeBlock(decoder); blockFrames(block) != 0 || !errors.Is(err, tc.want) {
+			if block, err := decoder.NextBlock(); block.Frames() != 0 || !errors.Is(err, tc.want) ||
+				!strings.HasPrefix(err.Error(), "codec: decode Matroska/DTS: ") {
 				t.Fatalf(
 					"after the default track failed got %d samples, %v, want %v",
-					blockFrames(block),
+					block.Frames(),
 					err,
 					tc.want,
 				)

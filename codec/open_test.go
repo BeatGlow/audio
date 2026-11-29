@@ -18,9 +18,28 @@ import (
 func TestOpenReportsTheCodecOnInvalidFLAC(t *testing.T) {
 	data := make([]byte, 42)
 	copy(data, "fLaC")
+	for _, input := range []struct {
+		name   string
+		reader io.Reader
+	}{
+		{"file", bytes.NewReader(data)},
+		{"stream", bytes.NewBuffer(data)},
+	} {
+		t.Run(input.name, func(t *testing.T) {
+			_, err := audio.NewDecoder[int32](t.Context(), input.reader)
+			if err == nil || !strings.HasPrefix(err.Error(), "codec: open FLAC: ") {
+				t.Fatalf("opening invalid FLAC returned %v", err)
+			}
+		})
+	}
+}
+
+func TestOpenReportsTheCodecOnTruncatedFLAC(t *testing.T) {
+	data := make([]byte, 12)
+	copy(data, "fLaC")
 	_, err := audio.NewDecoder[int32](t.Context(), bytes.NewReader(data))
-	if err == nil || !strings.HasPrefix(err.Error(), "codec: open: ") {
-		t.Fatalf("opening invalid FLAC returned %v", err)
+	if !errors.Is(err, io.ErrUnexpectedEOF) || !strings.HasPrefix(err.Error(), "codec: open FLAC: ") {
+		t.Fatalf("opening truncated FLAC returned %v", err)
 	}
 }
 

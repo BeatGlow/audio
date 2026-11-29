@@ -94,7 +94,7 @@ func TestMatroskaMetadataSelectedTrackAndLazyArtwork(t *testing.T) {
 	if !bytes.Equal(gotPicture, picture.Bytes()) {
 		t.Fatal("original image bytes do not match")
 	}
-	d, err := openWithMetadata(t.Context(), bytes.NewReader(data), metadataOptions{}, nil)
+	d, _, err := openWithMetadata(t.Context(), bytes.NewReader(data), metadataOptions{}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -139,7 +139,7 @@ func TestMatroskaMalformedOptionalTagsLeavePCMAvailable(t *testing.T) {
 	if _, err := ReadMetadata(t.Context(), bytes.NewReader(data), int64(len(data))); !errors.Is(err, io.ErrUnexpectedEOF) {
 		t.Fatalf("malformed tags error = %v, want unexpected EOF", err)
 	}
-	d, err := openWithMetadata(t.Context(), bytes.NewReader(data), metadataOptions{}, nil)
+	d, _, err := openWithMetadata(t.Context(), bytes.NewReader(data), metadataOptions{}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

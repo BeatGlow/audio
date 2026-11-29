@@ -54,18 +54,19 @@ func blockFrames(block any) int {
 }
 
 func openNativeFile(ctx context.Context, r io.Reader) (nativeBlockDecoder, error) {
-	return openWithFallback(ctx, r, nil, nil)
+	decoder, _, err := openWithFallback(ctx, r, nil, nil)
+	return decoder, err
 }
 
 // fallback opens additional formats from the beginning of unrecognized input.
 type fallback func(context.Context, io.Reader) (nativeBlockDecoder, error)
 
-func openWithFallback(ctx context.Context, r io.Reader, fallback fallback, registered func(string) bool) (nativeBlockDecoder, error) {
+func openWithFallback(ctx context.Context, r io.Reader, fallback fallback, registered func(string) bool) (nativeBlockDecoder, string, error) {
 	if err := ctx.Err(); err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	if r == nil {
-		return nil, audio.ErrUnsupportedFormat
+		return nil, "", audio.ErrUnsupportedFormat
 	}
 	if source, ok := r.(io.ReadSeeker); ok {
 		start, err := source.Seek(0, io.SeekCurrent)
@@ -74,19 +75,20 @@ func openWithFallback(ctx context.Context, r io.Reader, fallback fallback, regis
 		}
 		// Pipes can implement Seek while rejecting it.
 	}
-	return openSequentialBlocks(ctx, r, fallback)
+	decoder, err := openSequentialBlocks(ctx, r, fallback)
+	return decoder, "", err
 }
 
-func openSeekableBlocks(ctx context.Context, source io.ReadSeeker, start int64, fallback fallback, registered func(string) bool) (nativeBlockDecoder, error) {
+func openSeekableBlocks(ctx context.Context, source io.ReadSeeker, start int64, fallback fallback, registered func(string) bool) (nativeBlockDecoder, string, error) {
 	end, err := source.Seek(0, io.SeekEnd)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	if _, err := source.Seek(start, io.SeekStart); err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	if start < 0 || end < start {
-		return nil, io.ErrUnexpectedEOF
+		return nil, "", io.ErrUnexpectedEOF
 	}
 	reader, ok := source.(io.ReaderAt)
 	if !ok {
@@ -98,49 +100,64 @@ func openSeekableBlocks(ctx context.Context, source io.ReadSeeker, start int64, 
 	}, start, end-start)
 	header, err := detectAudioFile(input, input.Size())
 	if ctxErr := ctx.Err(); ctxErr != nil {
-		return nil, ctxErr
+		return nil, "", ctxErr
 	}
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
+	format := header.formatName()
 	if !registeredFile(registered, header) {
-		return nil, audio.ErrUnsupportedFormat
+		return nil, format, audio.ErrUnsupportedFormat
 	}
 	switch header.kind {
 	case audioFileWAV:
 		decoder, err := wave.Open(ctx, input)
 		if err != nil {
-			return nil, err
+			return nil, format, err
 		}
-		return waveBlocks(decoder), nil
+		return waveBlocks(decoder), format, nil
 	case audioFileFLAC, audioFileMP3:
-		return openNativeBlocks(ctx, input)
+		decoder, err := openNativeBlocks(ctx, input)
+		return decoder, format, err
 	case audioFileAIFF, audioFileAIFC:
-		return openAIFF(ctx, input, header.kind == audioFileAIFC)
+		decoder, err := openAIFF(ctx, input, header.kind == audioFileAIFC)
+		if err != nil {
+			return nil, format, err
+		}
+		return decoder, format, nil
 	case audioFileADTS:
-		return openADTS(ctx, io.NewSectionReader(input, header.offset, input.Size()-header.offset))
+		decoder, err := openADTS(ctx, io.NewSectionReader(input, header.offset, input.Size()-header.offset))
+		if err != nil {
+			return nil, format, err
+		}
+		return decoder, format, nil
 	case audioFileMP4:
 		if header.format.Codec != CodecAAC && (registered == nil || registered("ALAC")) {
 			decoder, err := openALAC(ctx, input)
 			if err == nil {
-				return decoder, nil
+				return decoder, "MP4/ALAC", nil
 			}
 			if !errors.Is(err, audio.ErrUnsupportedFormat) || header.format.Codec == CodecALAC {
-				return nil, err
+				return nil, "MP4/ALAC", err
 			}
 		}
 		if registered != nil && !registered("AAC") {
-			return nil, audio.ErrUnsupportedFormat
+			return nil, format, audio.ErrUnsupportedFormat
 		}
-		return openMP4AAC(ctx, input)
+		decoder, err := openMP4AAC(ctx, input)
+		if err != nil {
+			return nil, "MP4/AAC", err
+		}
+		return decoder, "MP4/AAC", nil
 	case audioFileMatroska:
 		input = matroskaFileReadWindow(ctx, input, reader)
 		return openMatroskaAudio(ctx, input)
 	default:
 		if fallback != nil {
-			return fallback(ctx, input)
+			decoder, err := fallback(ctx, input)
+			return decoder, "", err
 		}
-		return nil, audio.ErrUnsupportedFormat
+		return nil, "", audio.ErrUnsupportedFormat
 	}
 }
 

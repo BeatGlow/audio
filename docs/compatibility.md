@@ -39,12 +39,12 @@ a replacement.
 ## Errors
 
 A package prefix identifies the code reporting a failure. For example,
-`audio: nil context` identifies a shared API validation error,
-`codec: open: ...` identifies a built-in decoder opening failure, and
-`tracker: open MOD: ...` identifies a tracker module opening failure.
-A cause can still come from the caller's reader or from a dependency.
-Use `errors.Is` for sentinels and `errors.As` for typed errors. Error
-message text can change in v1.
+`audio: nil context` identifies a shared API validation error. Codec and
+tracker errors name the format when known, as in `codec: open FLAC: ...`,
+`codec: decode Matroska/DTS: ...` and `tracker: replay MOD: ...`. If a
+container fails before its audio track can be identified, the error can
+name the container alone. Use `errors.Is` for sentinels and `errors.As`
+for typed errors. Error message text can change in v1.
 
 ## Player adoption
 

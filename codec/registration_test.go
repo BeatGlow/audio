@@ -67,6 +67,7 @@ func TestApplicationCanRegisterItsOwnDecoder(t *testing.T) {
 
 func TestApplicationCanRegisterItsOwnTracker(t *testing.T) {
 	const magic, songName = "BG-TRACK", "Test tune"
+	replayFailure := errors.New("unsupported command")
 	type module struct {
 		key      byte
 		songName string
@@ -94,7 +95,11 @@ func TestApplicationCanRegisterItsOwnTracker(t *testing.T) {
 			}, nil
 		},
 		func(m *module) (customReplay, tracker.ReplayConfig[int32], error) {
-			return customReplay{key: m.key}, tracker.ReplayConfig[int32]{
+			replay := customReplay{key: m.key}
+			if m.key == 0 {
+				replay.failure = replayFailure
+			}
+			return replay, tracker.ReplayConfig[int32]{
 				Channels:   1,
 				VoiceLimit: 1,
 				OrderRows:  []int{1},
@@ -140,13 +145,28 @@ func TestApplicationCanRegisterItsOwnTracker(t *testing.T) {
 	if err != nil || len(block) != 2 || !slices.ContainsFunc(block[0], func(v int32) bool { return v != 0 }) {
 		t.Fatalf("custom tracker returned %d channels without an audible note, error %v", len(block), err)
 	}
+	input[len(input)-1] = 0
+	bad, err := audio.NewDecoder[int32](t.Context(), bytes.NewReader(input))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = bad.Close() })
+	if _, err := bad.NextBlock(); !errors.Is(err, replayFailure) || !strings.HasPrefix(err.Error(), "tracker: replay custom tracker: ") {
+		t.Errorf("rendering the invalid module returned %v", err)
+	}
 }
 
-type customReplay struct{ key byte }
+type customReplay struct {
+	key     byte
+	failure error
+}
 
 func (customReplay) Reset() error { return nil }
 
 func (r customReplay) StepTick(tick *tracker.TickContext) error {
+	if r.failure != nil {
+		return r.failure
+	}
 	_, err := tick.StartVoice(0, 1, synth.Trigger{
 		Pitch: synth.Pitch{
 			Kind:  synth.PitchHz,

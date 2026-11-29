@@ -53,6 +53,32 @@ type audioFileHeader struct {
 	trackOffset int64 // Selected MP4 track box offset, when known.
 }
 
+func (h audioFileHeader) formatName() string {
+	switch h.kind {
+	case audioFileFLAC:
+		return CodecFLAC
+	case audioFileWAV:
+		return "WAVE"
+	case audioFileAIFF:
+		return "AIFF"
+	case audioFileAIFC:
+		return "AIFC"
+	case audioFileMP3:
+		return CodecMP3
+	case audioFileADTS:
+		return "ADTS/AAC"
+	case audioFileMP4:
+		if h.format.Codec != "" {
+			return "MP4/" + h.format.Codec
+		}
+		return "MP4"
+	case audioFileMatroska:
+		return "Matroska"
+	default:
+		return ""
+	}
+}
+
 // ReadSourceFormat reads the encoded codec and rate from r's current
 // position. It leaves r open and restores the position of seekable inputs.
 // A nonseekable input may be consumed by up to 64 KiB. Unrecognized or

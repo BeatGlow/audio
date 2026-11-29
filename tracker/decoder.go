@@ -2,7 +2,6 @@ package tracker
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"io"
 
@@ -28,7 +27,7 @@ func RegisterFormat[M any, R Replay](
 		func(ctx context.Context, input io.Reader, config audio.DecodeConfig) (audio.DecodeBackend, error) {
 			const defaultRate = 48000
 			if config.ICYInterval != 0 {
-				return audio.DecodeBackend{}, errors.New("tracker: ICY metadata is unavailable for tracker modules")
+				return audio.DecodeBackend{}, fmt.Errorf("tracker: open %s: ICY metadata is unavailable for tracker modules", name)
 			}
 			module, err := load(input)
 			if err != nil {
@@ -80,14 +79,28 @@ func RegisterFormat[M any, R Replay](
 				snapshot = metadata(module)
 			}
 			return audio.DecodeBackend{
-				Format:    output,
-				Read:      func() (any, error) { return d.NextBlock() },
-				Close:     d.Close,
-				Metadata:  func() audio.Metadata { return snapshot },
-				SeekFrame: d.SeekFrame,
+				Format: output,
+				Read: func() (any, error) {
+					block, err := d.NextBlock()
+					return block, trackerFormatError("replay", name, err)
+				},
+				Close:    d.Close,
+				Metadata: func() audio.Metadata { return snapshot },
+				SeekFrame: func(frame int64) error {
+					return trackerFormatError("seek", name, d.SeekFrame(frame))
+				},
 			}, nil
 		},
 	)
+}
+
+func trackerFormatError(operation, name string, err error) error {
+	switch err {
+	case nil, io.EOF, io.ErrClosedPipe, context.Canceled, context.DeadlineExceeded:
+		return err
+	default:
+		return fmt.Errorf("tracker: %s %s: %w", operation, name, err)
+	}
 }
 
 type trackerContext struct {

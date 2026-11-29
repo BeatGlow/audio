@@ -36,36 +36,41 @@ func matroskaAudioTracks(ctx context.Context, input *io.SectionReader) (*matrosk
 		matroskaAC3, matroskaEAC3, matroskaTrueHD, matroskaDTS)
 }
 
-func openMatroskaAudio(ctx context.Context, input *io.SectionReader) (nativeBlockDecoder, error) {
+func openMatroskaAudio(ctx context.Context, input *io.SectionReader) (nativeBlockDecoder, string, error) {
 	packetInput, tracks, err := matroskaAudioTracks(ctx, input)
 	if err != nil {
-		return nil, err
+		return nil, "Matroska", err
 	}
 	var firstCodecErr error
+	var firstCodecFormat string
 	for _, track := range tracks {
+		format := "Matroska/" + strings.TrimPrefix(track.codecID, "A_")
+		if strings.HasPrefix(track.codecID, matroskaAAC+"/") {
+			format = "Matroska/AAC"
+		}
 		packets, err := newMatroskaPacketCursor(packetInput, track)
 		if err != nil {
-			return nil, err
+			return nil, format, err
 		}
 		packet, err := packets.nextPacket()
 		if err == io.EOF {
-			return nil, io.ErrUnexpectedEOF
+			return nil, format, io.ErrUnexpectedEOF
 		}
 		if err != nil {
-			return nil, err
+			return nil, format, err
 		}
 		decoder, err := openMatroskaPacketPCM(ctx, packets, packet)
 		if ctxErr := ctx.Err(); ctxErr != nil {
-			return nil, ctxErr
+			return nil, format, ctxErr
 		}
 		if err == nil {
-			return decoder, nil
+			return decoder, format, nil
 		}
 		if firstCodecErr == nil {
-			firstCodecErr = err
+			firstCodecErr, firstCodecFormat = err, format
 		}
 	}
-	return nil, firstCodecErr
+	return nil, firstCodecFormat, firstCodecErr
 }
 
 // openMatroskaPacketPCM primes a decoder from a packet already read from the
