@@ -6,7 +6,7 @@ import (
 	"io"
 	"testing"
 
-	"github.com/BeatGlow/audio"
+	"github.com/BeatGlow/audio/tag"
 
 	"github.com/BeatGlow/audio/codec"
 )
@@ -139,7 +139,7 @@ func TestReadMetadataLeavesID3CoverBytesUnreadUntilOpen(t *testing.T) {
 			if got.Title() != "Recording" || len(art) != 1 {
 				t.Fatalf("title %q, artwork %v", got.Title(), art)
 			}
-			if art[0].MIMEType != "image/jpeg" || art[0].Role != audio.ArtworkFront || art[0].Size != tc.size {
+			if art[0].MIMEType != "image/jpeg" || art[0].Role != tag.ArtworkFront || art[0].Size != tc.size {
 				t.Fatalf("artwork descriptor = %+v", art[0])
 			}
 			cover, err := art[0].Open(t.Context())

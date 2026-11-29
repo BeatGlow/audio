@@ -25,6 +25,14 @@ The decoder is an `audio.Source[float32]`. Pass it to the mixer, or call
 `audio.WithSampleRate(rate)` asks for output at a specific rate. When the
 format cannot render directly at that rate, the decoder resamples.
 
+## Reading metadata
+
+Use `codec.ReadMetadata(ctx, readerAt, size)` for file tags and artwork. It
+returns a `tag.Metadata` snapshot and leaves the input position unchanged.
+If you already have a decoder, use `decoder.Metadata()` and drain updates
+with `decoder.TakeMetadataUpdates()`. See the [metadata guide](codec/README.md#encoded-format-and-metadata)
+for artwork ownership and supported formats.
+
 ## Waveform previews
 
 Use `waveform.WaveForm(ctx, readerAt, size, waveform.Options{})` for a file.
@@ -67,7 +75,7 @@ format := audio.Format{
 Treat the shared layouts as read-only. Call `format.Clone()` before editing
 its channel order.
 
-`audio.NewMixer(sink, sources...)` checks that each source matches the sink's
+[`audio.NewMixer(sink, sources...)`](example_test.go) checks that each source matches the sink's
 format, then mixes with reusable buffers in `Run(ctx)`. The sink can suggest a
 block size. Short I/O is handled in frames, and an exhausted source becomes
 silent while the other sources continue. A canceled run returns the context

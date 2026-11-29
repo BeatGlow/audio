@@ -24,8 +24,9 @@ and can feed a mixer or PCM adapter directly.
 - Use `audio.FrameSeeker` when the source supports seeking. Seek positions
   use the output sample rate after resampling. Use `audio.FrameAt` and
   `audio.TimeAtFrame` at the boundary with time-based controls.
-- Public operations require a non-nil context and return `audio.ErrNilContext`
-  for nil. Use `context.Background()` when there is no parent context.
+- Public operations require a non-nil context. `tag.Artwork.Open` returns
+  `tag.ErrNilContext` for nil. The decoding and playback APIs return
+  `audio.ErrNilContext`. Use `context.Background()` when there is no parent context.
   Serialize calls to a decoder. Use the same context for the decoder,
   playback and the underlying transport if an in-flight read must stop. A
   plain blocking reader must return before the decoder can act on cancellation.
@@ -107,6 +108,9 @@ limits of each comparison.
   and block-conversion options. Pass the decoder directly to the mixer.
   Use `audio.Buffer[T]` for both read methods; the lifetime rules differ
   between caller-owned reads and borrowed blocks.
+- Import `github.com/BeatGlow/audio/tag` for metadata snapshots, updates,
+  original fields, and artwork. Read file tags with `codec.ReadMetadata`
+  or use `Metadata()` on an open decoder.
 - Use `audio.NewRawSource` for raw frame pipelines. Seek capability comes
   from the underlying input. The sample-word `audio.Reader` and
   `audio.Writer` remain available for existing code such as `filter.Delay`.

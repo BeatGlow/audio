@@ -81,24 +81,25 @@ position. A nonseekable input can be consumed by up to 64 KiB. Header
 inspection works without decoder registration.
 
 `codec.ReadMetadata` reads tags through an existing `io.ReaderAt` without
-changing the file position or decoding PCM. MP3 reads leading ID3v2 tags.
+changing the file position or decoding PCM. It returns a `tag.Metadata`
+snapshot. MP3 reads leading ID3v2 tags.
 FLAC reads Vorbis comments and picture blocks. WAVE reads RIFF INFO and
 embedded ID3, and AIFF reads native text and embedded ID3. Both chunk-based
 readers can report tags after the audio data. AAC and ALAC share the MP4
 reader for file and selected-track metadata, including iTunes and keyed
 QuickTime tags and embedded covers. Matroska reads file and selected-track
-tags, album-level targets, and embedded image attachments. Use the shared
-`audio/tag` keys for normalized lookups, or `SourceTags` for the original
-field names and values. `Metadata.Artwork` returns image descriptors. Call
-`Artwork.Open` to read the original encoded bytes and keep the input open
-while using those readers. When an older ID3 tag uses whole-tag
+tags, album-level targets, and embedded image attachments. Use the
+`tag` keys for normalized lookups or `Metadata.SourceTags` for the original
+field names and values. `Metadata.Artwork` returns `tag.Artwork` descriptors.
+Call `Artwork.Open` to read the original encoded bytes. Close the returned
+reader after use and keep the input open until then. When an older ID3 tag uses whole-tag
 unsynchronization, metadata scanning stops at the first image because the
 image bytes determine the positions of later frames. ID3v2.4 can skip the
 image using the frame size. An unsynchronized frame without a data length
 indicator reports a picture size of -1.
 
-A decoder exposes an initial `Metadata()` snapshot. Call
-`TakeMetadataUpdates()` on the decoding goroutine to drain updates through
+A decoder exposes an initial `tag.Metadata` snapshot via `Metadata()`. Call
+`TakeMetadataUpdates()` on the decoding goroutine to drain `tag.Update` values through
 the output already read. A successful seek replaces the pending updates
 with a snapshot at the new frame. Forward-only WAVE playback reports the
 tags before its audio data chunk.

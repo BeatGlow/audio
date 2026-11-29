@@ -9,6 +9,8 @@ import (
 	"reflect"
 	"slices"
 	"time"
+
+	"github.com/BeatGlow/audio/tag"
 )
 
 // ErrUnsupportedSampleRate means the decoder cannot provide the requested rate.
@@ -66,12 +68,12 @@ type Decoder[T Sample] interface {
 	NextBlock() (Buffer[T], error)
 
 	// Metadata reports the latest snapshot at the position already delivered.
-	Metadata() Metadata
+	Metadata() tag.Metadata
 
 	// TakeMetadataUpdates drains pending snapshots in presentation order.
 	// Frame offsets use the output sample rate. If the queue fills, older
 	// updates are discarded. A successful seek replaces the queue.
-	TakeMetadataUpdates() []MetadataUpdate
+	TakeMetadataUpdates() []tag.Update
 
 	// Close releases decoder resources. It leaves the input open.
 	Close() error
@@ -116,8 +118,8 @@ type decodeCursor[T Sample] struct {
 	format           Format
 	read             func() (Buffer[T], error)
 	seek             func(int64) error
-	metadata         Metadata
-	updates, pending []MetadataUpdate
+	metadata         tag.Metadata
+	updates, pending []tag.Update
 	frames           int64
 	terminal         error
 	block, view      Buffer[T]
@@ -278,9 +280,9 @@ func bufferedBlockReader[T Sample](source Source[T]) func() (Buffer[T], error) {
 	}
 }
 
-func (d *decodeCursor[T]) PCMFormat() Format  { return d.format.Clone() }
-func (d *decodeCursor[T]) Metadata() Metadata { return d.metadata }
-func (d *decodeCursor[T]) TakeMetadataUpdates() []MetadataUpdate {
+func (d *decodeCursor[T]) PCMFormat() Format      { return d.format.Clone() }
+func (d *decodeCursor[T]) Metadata() tag.Metadata { return d.metadata }
+func (d *decodeCursor[T]) TakeMetadataUpdates() []tag.Update {
 	updates := d.updates
 	d.updates = nil
 	return updates
@@ -444,7 +446,7 @@ func (s decoderSeeker[T]) SeekFrame(frame int64) error {
 	if take := d.native.backend.TakeMetadataUpdates; take != nil {
 		_ = take()
 	}
-	d.updates = []MetadataUpdate{{
+	d.updates = []tag.Update{{
 		Frame:    frame,
 		Exact:    true,
 		Metadata: d.metadata,

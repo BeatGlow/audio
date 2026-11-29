@@ -11,6 +11,7 @@ import (
 	"github.com/BeatGlow/audio/internal/m4a/box"
 	"github.com/BeatGlow/audio/internal/mp3"
 	"github.com/BeatGlow/audio/internal/tagdata"
+	"github.com/BeatGlow/audio/tag"
 )
 
 // ReadMetadata reads tags and artwork descriptors without decoding PCM or
@@ -18,9 +19,9 @@ import (
 // for any artwork readers obtained from the result. Malformed metadata can
 // return the fields already collected alongside an error. A nil context
 // returns [audio.ErrNilContext].
-func ReadMetadata(ctx context.Context, src io.ReaderAt, size int64) (audio.Metadata, error) {
+func ReadMetadata(ctx context.Context, src io.ReaderAt, size int64) (tag.Metadata, error) {
 	if ctx == nil {
-		return audio.Metadata{}, audio.ErrNilContext
+		return tag.Metadata{}, audio.ErrNilContext
 	}
 	result, format, err := readMetadata(ctx, src, size, 0)
 	return metadataSnapshot(result), codecError("read metadata", format, err)
@@ -73,33 +74,33 @@ func readMetadata(ctx context.Context, src io.ReaderAt, size int64, selectedTrac
 	return result, format, err
 }
 
-func metadataSnapshot(result tagdata.Result) audio.Metadata {
-	var fields []audio.SourceTag
+func metadataSnapshot(result tagdata.Result) tag.Metadata {
+	var fields []tag.SourceTag
 	for _, field := range result.Texts {
-		fields = append(fields, audio.SourceTag{
+		fields = append(fields, tag.SourceTag{
 			Namespace:  field.Namespace,
 			Name:       field.Name,
 			Qualifier:  field.Qualifier,
 			Values:     field.Values,
 			Language:   field.Language,
 			Locale:     field.Locale,
-			Scope:      audio.TagScope(field.Scope),
+			Scope:      tag.Scope(field.Scope),
 			Key:        field.Key,
 			Normalized: field.Normalized,
 		})
 	}
-	var artwork []audio.Artwork
+	var artwork []tag.Artwork
 	for _, image := range result.Pictures {
 		artwork = append(
 			artwork,
-			audio.NewArtwork(
+			tag.NewArtwork(
 				image.MIMEType,
-				audio.ArtworkRole(image.Role),
+				tag.ArtworkRole(image.Role),
 				image.Description,
 				image.Size,
 				image.Open,
 			),
 		)
 	}
-	return audio.NewMetadata(fields, artwork)
+	return tag.NewMetadata(fields, artwork)
 }

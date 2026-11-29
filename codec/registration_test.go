@@ -105,8 +105,8 @@ func TestApplicationCanRegisterItsOwnTracker(t *testing.T) {
 				Instruments: map[tracker.InstrumentID]synth.Instrument[int32]{1: synth.Sine[int32]{}},
 			}, nil
 		},
-		func(m *module) audio.Metadata {
-			return audio.NewMetadata([]audio.SourceTag{{
+		func(m *module) tag.Metadata {
+			return tag.NewMetadata([]tag.SourceTag{{
 				Key:        tag.Title,
 				Namespace:  "custom tracker",
 				Name:       "song name",

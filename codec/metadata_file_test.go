@@ -33,15 +33,15 @@ func TestReadMetadataKeepsNativeFieldsAndLazyArtworkOnOpenMP3(t *testing.T) {
 		data = append(data, frame(field[0], append([]byte{3}, field[1]...))...)
 	}
 	data = append(data, frame("APIC", append([]byte("\x03image/jpeg\x00\x03Original\x00"), image...))...)
-	tag := []byte{'I', 'D', '3', 4, 0, 0, 0, 0, byte(len(data) >> 7), byte(len(data) & 0x7f)}
-	tag = append(append(tag, data...), mp3Data...)
-	file := bytes.NewReader(tag)
+	tagged := []byte{'I', 'D', '3', 4, 0, 0, 0, 0, byte(len(data) >> 7), byte(len(data) & 0x7f)}
+	tagged = append(append(tagged, data...), mp3Data...)
+	file := bytes.NewReader(tagged)
 	if _, err := file.Seek(5, io.SeekStart); err != nil {
 		t.Fatal(err)
 	}
 
 	ctx, cancel := context.WithCancel(t.Context())
-	metadata, err := codec.ReadMetadata(ctx, file, int64(len(tag)))
+	metadata, err := codec.ReadMetadata(ctx, file, file.Size())
 	cancel()
 	if err != nil {
 		t.Fatal(err)
@@ -64,7 +64,7 @@ func TestReadMetadataKeepsNativeFieldsAndLazyArtworkOnOpenMP3(t *testing.T) {
 		t.Fatalf("release metadata = %+v", metadata.SourceTags())
 	}
 	artwork := metadata.Artwork()
-	if len(artwork) != 1 || artwork[0].Role != audio.ArtworkFront {
+	if len(artwork) != 1 || artwork[0].Role != tag.ArtworkFront {
 		t.Fatalf("artwork = %+v", artwork)
 	}
 	artwork[0].Size++
@@ -77,7 +77,7 @@ func TestReadMetadataKeepsNativeFieldsAndLazyArtworkOnOpenMP3(t *testing.T) {
 	if err != nil || !bytes.Equal(got, image) {
 		t.Fatalf("cover image = %x, %v", got, err)
 	}
-	stream, err := audio.NewDecoder[float32](t.Context(), bytes.NewBuffer(tag))
+	stream, err := audio.NewDecoder[float32](t.Context(), bytes.NewBuffer(tagged))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -85,7 +85,7 @@ func TestReadMetadataKeepsNativeFieldsAndLazyArtworkOnOpenMP3(t *testing.T) {
 	if stream.Metadata().Title() != metadata.Title() {
 		t.Fatalf("stream metadata title = %q", stream.Metadata().Title())
 	}
-	fileDecoder, err := audio.NewDecoder[float32](t.Context(), bytes.NewReader(tag))
+	fileDecoder, err := audio.NewDecoder[float32](t.Context(), bytes.NewReader(tagged))
 	if err != nil {
 		t.Fatal(err)
 	}

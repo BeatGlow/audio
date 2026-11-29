@@ -42,10 +42,10 @@ type nativeMetadataDecoder interface {
 	nativeBlockDecoder
 	NextBlock() (any, error)
 	// Metadata returns the most recent snapshot, including leading file tags.
-	Metadata() audio.Metadata
+	Metadata() tag.Metadata
 	// TakeMetadataUpdates drains pending updates in presentation order.
 	// A caller that falls behind receives a coalesced snapshot.
-	TakeMetadataUpdates() []audio.MetadataUpdate
+	TakeMetadataUpdates() []tag.Update
 }
 
 // openWithMetadata opens a PCM decoder with optional tag inspection.
@@ -306,7 +306,7 @@ func readLeadingID3(stream *bufio.Reader, input *countedAudio) (tagdata.Result, 
 type metadataDecoder struct {
 	nativeBlockDecoder
 	metadata tagdata.Result
-	updates  []audio.MetadataUpdate
+	updates  []tag.Update
 	icy      *icyReader
 	audio    *countedAudio
 	buffered func() int
@@ -315,9 +315,9 @@ type metadataDecoder struct {
 	icySeen  bool
 }
 
-func (d *metadataDecoder) Metadata() audio.Metadata { return metadataSnapshot(d.metadata) }
+func (d *metadataDecoder) Metadata() tag.Metadata { return metadataSnapshot(d.metadata) }
 
-func (d *metadataDecoder) TakeMetadataUpdates() []audio.MetadataUpdate {
+func (d *metadataDecoder) TakeMetadataUpdates() []tag.Update {
 	updates := d.updates
 	d.updates = nil
 	return updates
@@ -358,14 +358,14 @@ func (d *metadataDecoder) publishICY(boundary int64) {
 			},
 		})
 		d.metadata.Texts = texts
-		d.addUpdate(audio.MetadataUpdate{
+		d.addUpdate(tag.Update{
 			Frame:    d.frames,
 			Metadata: d.Metadata(),
 		})
 	}
 }
 
-func (d *metadataDecoder) addUpdate(update audio.MetadataUpdate) {
+func (d *metadataDecoder) addUpdate(update tag.Update) {
 	if len(d.updates) == maxMetadataUpdates {
 		d.updates = d.updates[:0]
 	}
@@ -383,7 +383,7 @@ func (s metadataSeeker) SeekFrame(frame int64) error {
 	}
 	s.decoder.frames = frame
 	s.decoder.updates = nil
-	s.decoder.addUpdate(audio.MetadataUpdate{
+	s.decoder.addUpdate(tag.Update{
 		Frame:    frame,
 		Exact:    true,
 		Metadata: s.decoder.Metadata(),

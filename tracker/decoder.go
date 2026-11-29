@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"io"
 
+	"github.com/BeatGlow/audio/tag"
+
 	"github.com/BeatGlow/audio"
 )
 
@@ -18,7 +20,7 @@ func RegisterFormat[M any, R Replay](
 	name string, size int, probe func([]byte) bool,
 	load func(io.Reader) (*M, error),
 	newReplay func(*M) (R, ReplayConfig[int32], error),
-	metadata func(*M) audio.Metadata,
+	metadata func(*M) tag.Metadata,
 ) {
 	audio.RegisterFormatProbe(
 		name,
@@ -74,7 +76,7 @@ func RegisterFormat[M any, R Replay](
 				format: output,
 				buffer: audio.Buffer[int32]{make([]int32, frames), make([]int32, frames)},
 			}
-			var snapshot audio.Metadata
+			var snapshot tag.Metadata
 			if metadata != nil {
 				snapshot = metadata(module)
 			}
@@ -85,7 +87,7 @@ func RegisterFormat[M any, R Replay](
 					return block, trackerFormatError("replay", name, err)
 				},
 				Close:    d.Close,
-				Metadata: func() audio.Metadata { return snapshot },
+				Metadata: func() tag.Metadata { return snapshot },
 				SeekFrame: func(frame int64) error {
 					return trackerFormatError("seek", name, d.SeekFrame(frame))
 				},

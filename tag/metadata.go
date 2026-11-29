@@ -1,23 +1,29 @@
-package audio
+package tag
 
 import (
 	"context"
+	"errors"
 	"io"
 	"slices"
 	"strconv"
 	"strings"
-
-	"github.com/BeatGlow/audio/tag"
 )
 
-// TagScope identifies the part of the source a tag describes.
-type TagScope uint8
+// ErrNilContext reports that opening artwork requires a non-nil context.
+var ErrNilContext = errors.New("tag: nil context")
+
+// Scope identifies the part of the source a tag describes.
+type Scope uint8
 
 const (
-	TagScopeFile TagScope = iota
-	TagScopeTrack
-	TagScopeAlbum
-	TagScopeStream
+	// ScopeFile describes the file or container as a whole.
+	ScopeFile Scope = iota
+	// ScopeTrack describes the selected audio track.
+	ScopeTrack
+	// ScopeAlbum describes the containing album.
+	ScopeAlbum
+	// ScopeStream describes a live stream.
+	ScopeStream
 )
 
 // SourceTag retains a text value in its native namespace.
@@ -29,9 +35,9 @@ type SourceTag struct {
 	Language  string
 	// Locale is the native locale indicator when the format stores one.
 	Locale uint32
-	Scope  TagScope
+	Scope  Scope
 	// Key identifies the canonical field when the decoder recognizes one.
-	Key tag.Key
+	Key Key
 	// Normalized contains decoded values when they differ from Values.
 	Normalized []string
 }
@@ -40,8 +46,11 @@ type SourceTag struct {
 type ArtworkRole uint8
 
 const (
+	// ArtworkOther identifies an image with an unspecified or different role.
 	ArtworkOther ArtworkRole = iota
+	// ArtworkFront identifies the front cover.
 	ArtworkFront
+	// ArtworkBack identifies the back cover.
 	ArtworkBack
 )
 
@@ -55,8 +64,9 @@ type Artwork struct {
 	open func(context.Context) (io.ReadCloser, error)
 }
 
-// Open returns an independent reader for the original encoded image.
-// A nil context returns [ErrNilContext].
+// Open returns an independent reader for the original encoded image. Close
+// the reader after use and keep the backing input open until then. A nil
+// context returns [ErrNilContext].
 func (a Artwork) Open(ctx context.Context) (io.ReadCloser, error) {
 	if ctx == nil {
 		return nil, ErrNilContext
@@ -78,18 +88,18 @@ type Metadata struct {
 }
 
 // First returns the first nonempty value for key, or an empty string.
-func (m Metadata) First(key tag.Key) string {
-	if key == tag.Unknown {
+func (m Metadata) First(key Key) string {
+	if key == Unknown {
 		return ""
 	}
 	var first string
 	best := -1
-	for _, tag := range m.texts {
-		priority := tagPriority(key, tag.Scope)
-		if tag.Key != key || priority <= best {
+	for _, field := range m.texts {
+		priority := tagPriority(key, field.Scope)
+		if field.Key != key || priority <= best {
 			continue
 		}
-		for _, value := range lookupValues(tag) {
+		for _, value := range lookupValues(field) {
 			value = normalizedTagValue(key, value)
 			if value != "" {
 				first, best = value, priority
@@ -102,21 +112,21 @@ func (m Metadata) First(key tag.Key) string {
 
 // Values returns nonempty values at the most specific scope, in source order.
 // The returned slice belongs to the caller.
-func (m Metadata) Values(key tag.Key) []string {
-	if key == tag.Unknown {
+func (m Metadata) Values(key Key) []string {
+	if key == Unknown {
 		return nil
 	}
 	var values []string
 	best := -1
-	for _, tag := range m.texts {
-		if tag.Key != key {
+	for _, field := range m.texts {
+		if field.Key != key {
 			continue
 		}
-		priority := tagPriority(key, tag.Scope)
+		priority := tagPriority(key, field.Scope)
 		if priority < best {
 			continue
 		}
-		for _, value := range lookupValues(tag) {
+		for _, value := range lookupValues(field) {
 			value = normalizedTagValue(key, value)
 			if value == "" {
 				continue
@@ -130,8 +140,8 @@ func (m Metadata) Values(key tag.Key) []string {
 	return values
 }
 
-func normalizedTagValue(key tag.Key, value string) string {
-	if key != tag.TrackNumber && key != tag.DiscNumber {
+func normalizedTagValue(key Key, value string) string {
+	if key != TrackNumber && key != DiscNumber {
 		return value
 	}
 	number, _, _ := strings.Cut(value, "/")
@@ -142,16 +152,16 @@ func normalizedTagValue(key tag.Key, value string) string {
 	return strconv.FormatUint(index, 10)
 }
 
-func tagPriority(key tag.Key, scope TagScope) int {
-	if scope == TagScopeAlbum && (key == tag.Album || key == tag.AlbumArtists) {
+func tagPriority(key Key, scope Scope) int {
+	if scope == ScopeAlbum && (key == Album || key == AlbumArtists) {
 		return 4
 	}
 	switch scope {
-	case TagScopeStream:
+	case ScopeStream:
 		return 3
-	case TagScopeTrack:
+	case ScopeTrack:
 		return 2
-	case TagScopeFile:
+	case ScopeFile:
 		return 1
 	default:
 		return 0
@@ -159,28 +169,28 @@ func tagPriority(key tag.Key, scope TagScope) int {
 }
 
 // Title returns the title, or an empty string.
-func (m Metadata) Title() string { return m.First(tag.Title) }
+func (m Metadata) Title() string { return m.First(Title) }
 
 // Artists returns the performers in source order.
-func (m Metadata) Artists() []string { return m.Values(tag.Artists) }
+func (m Metadata) Artists() []string { return m.Values(Artists) }
 
 // Album returns the album, or an empty string.
-func (m Metadata) Album() string { return m.First(tag.Album) }
+func (m Metadata) Album() string { return m.First(Album) }
 
 // AlbumArtists returns the credited album artists in source order.
-func (m Metadata) AlbumArtists() []string { return m.Values(tag.AlbumArtists) }
+func (m Metadata) AlbumArtists() []string { return m.Values(AlbumArtists) }
 
 // Genres returns the musical styles in source order.
-func (m Metadata) Genres() []string { return m.Values(tag.Genres) }
+func (m Metadata) Genres() []string { return m.Values(Genres) }
 
 // Date returns the tagged release or recording date, or an empty string.
-func (m Metadata) Date() string { return m.First(tag.Date) }
+func (m Metadata) Date() string { return m.First(Date) }
 
 // TrackNumber returns the positive decimal track number, or an empty string.
-func (m Metadata) TrackNumber() string { return m.First(tag.TrackNumber) }
+func (m Metadata) TrackNumber() string { return m.First(TrackNumber) }
 
 // DiscNumber returns the positive decimal disc number, or an empty string.
-func (m Metadata) DiscNumber() string { return m.First(tag.DiscNumber) }
+func (m Metadata) DiscNumber() string { return m.First(DiscNumber) }
 
 // SourceTags returns copies of all parsed text tags, including empty values.
 func (m Metadata) SourceTags() []SourceTag { return cloneTags(m.texts) }
@@ -223,9 +233,11 @@ func NewArtwork(mime string, role ArtworkRole, description string, size int64, o
 	}
 }
 
-// MetadataUpdate describes a snapshot at a presentation frame.
-type MetadataUpdate struct {
-	Frame    int64
+// Update describes a metadata snapshot at a presentation frame.
+type Update struct {
+	// Frame is the zero-based offset at the rate of the accompanying PCM.
+	Frame int64
+	// Exact reports whether the source identifies the presentation frame precisely.
 	Exact    bool
 	Metadata Metadata
 }

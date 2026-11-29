@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"io"
 	"sync"
+
+	"github.com/BeatGlow/audio/tag"
 )
 
 // ErrUnsupportedFormat means no registered decoder recognized the input.
@@ -48,8 +50,8 @@ type DecodeBackend struct {
 	Format              Format
 	Read                func() (any, error)
 	Close               func() error
-	Metadata            func() Metadata
-	TakeMetadataUpdates func() []MetadataUpdate
+	Metadata            func() tag.Metadata
+	TakeMetadataUpdates func() []tag.Update
 	FrameCount          func() (int64, bool)
 	SeekFrame           func(int64) error
 }

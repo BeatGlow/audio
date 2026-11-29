@@ -80,7 +80,7 @@ func TestMP4MetadataKeepsTrackPriorityAndOpensCoverOnlyOnDemand(t *testing.T) {
 		t.Fatalf("missing freeform field: %+v", metadata.SourceTags())
 	}
 	artwork := metadata.Artwork()
-	if source.reads != 0 || len(artwork) != 1 || artwork[0].MIMEType != "image/png" || artwork[0].Role != audio.ArtworkFront {
+	if source.reads != 0 || len(artwork) != 1 || artwork[0].MIMEType != "image/png" || artwork[0].Role != tag.ArtworkFront {
 		t.Fatalf("artwork = %+v after %d image reads", artwork, source.reads)
 	}
 	reader, err := artwork[0].Open(t.Context())

@@ -107,17 +107,6 @@ func TestDecodeAndMixRejectNilContextWithoutConsumingInput(t *testing.T) {
 	}
 }
 
-func TestArtworkRejectsNilContext(t *testing.T) {
-	artwork := audio.NewArtwork("image/png", audio.ArtworkFront, "cover", 5,
-		func(context.Context) (io.ReadCloser, error) {
-			return io.NopCloser(bytes.NewBufferString("cover")), nil
-		})
-	var ctx context.Context
-	if reader, err := artwork.Open(ctx); reader != nil || !errors.Is(err, audio.ErrNilContext) {
-		t.Fatalf("nil context artwork open returned %v, %v", reader, err)
-	}
-}
-
 func TestContextAwareAdapterRejectsNilContextWithoutReading(t *testing.T) {
 	source := contextPCM{&bufferedPCM[int16]{
 		format:  monoPCM(pcmS16),
