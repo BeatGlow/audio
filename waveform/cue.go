@@ -20,7 +20,7 @@ import (
 const maxCUESheet = 1 << 20
 
 // ErrCUETrack indicates a missing or invalid audio track in a CUE sheet.
-var ErrCUETrack = errors.New("invalid CUE audio track")
+var ErrCUETrack = errors.New("waveform: invalid CUE audio track")
 
 // WaveFormCUE measures an AUDIO track from the FLAC file named by its FILE
 // directive. Paths are relative to the sheet in library. INDEX 01 starts the

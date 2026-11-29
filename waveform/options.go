@@ -26,7 +26,7 @@ const (
 )
 
 // ErrOptions indicates an invalid waveform size or rate.
-var ErrOptions = errors.New("invalid waveform options")
+var ErrOptions = errors.New("waveform: invalid options")
 
 // Options configures file, CUE, and live waveforms. Zero fields use the
 // corresponding package defaults.

@@ -12,7 +12,7 @@ import (
 )
 
 // ErrWaveformFormat indicates that the file has no supported PCM decoder.
-var ErrWaveformFormat = errors.New("unsupported waveform audio format")
+var ErrWaveformFormat = errors.New("waveform: unsupported audio format")
 
 // WaveForm returns chronological left/right peak pairs in the range zero to
 // one. Zero options produce [DefaultPoints] pairs at the native sample rate.
@@ -83,7 +83,7 @@ func newWaveformCursor(decoder audio.Decoder[float32]) waveformCursor {
 func (c *waveformCursor) measure(ctx context.Context, start, count int64, points int) ([][Channels]float32, error) {
 	skip := start - c.frame
 	if skip < 0 {
-		return nil, fmt.Errorf("waveform range starts before frame %d", c.frame)
+		return nil, fmt.Errorf("waveform: range starts before frame %d", c.frame)
 	}
 	wave := fileWaveform{
 		peaks:        make([]audio.StereoSample, 2*points),

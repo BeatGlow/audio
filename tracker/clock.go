@@ -13,7 +13,7 @@ func quantizeTick(seconds float64, rate int) (fixedTick, error) {
 	frames := seconds * float64(rate)
 	scaled := math.Round(math.Ldexp(frames, 32))
 	if !(frames >= 1 && scaled < 0x1p64) {
-		return 0, errors.New("tracker tick duration must fit 32.32 frames and span at least one frame")
+		return 0, errors.New("tracker: tick duration must fit 32.32 frames and span at least one frame")
 	}
 	return fixedTick(scaled), nil
 }
@@ -31,7 +31,7 @@ func (c *tickClock) advance(length fixedTick, truncate bool) (int64, error) {
 		round = 0
 	}
 	if c.whole > math.MaxInt64-whole-round {
-		return 0, errors.New("tracker frame position overflow")
+		return 0, errors.New("tracker: frame position overflow")
 	}
 	c.whole += whole
 	c.fraction = fraction
@@ -59,7 +59,7 @@ func (f rowFlow) next(pos Position, rows []int) (next Position, end bool, err er
 	switch {
 	case f.jump >= 0:
 		if f.jump >= len(rows) {
-			return pos, false, errors.New("tracker jump order is out of range")
+			return pos, false, errors.New("jump order is out of range")
 		}
 		next.Order, next.Row = f.jump, max(0, f.breakRow)
 	case f.breakRow >= 0:
@@ -75,7 +75,7 @@ func (f rowFlow) next(pos Position, rows []int) (next Position, end bool, err er
 		return pos, true, nil
 	}
 	if next.Row >= rows[next.Order] {
-		return pos, false, errors.New("tracker flow row is out of range")
+		return pos, false, errors.New("row is out of range")
 	}
 	return next, false, nil
 }

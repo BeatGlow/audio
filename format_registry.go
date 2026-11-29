@@ -11,10 +11,10 @@ import (
 )
 
 // ErrUnsupportedFormat means no registered decoder recognized the input.
-var ErrUnsupportedFormat = errors.New("unsupported audio codec format")
+var ErrUnsupportedFormat = errors.New("audio: unsupported audio codec format")
 
 // ErrSeekRequired means the container needs random access to the input.
-var ErrSeekRequired = errors.New("audio container requires a seekable reader")
+var ErrSeekRequired = errors.New("audio: container requires a seekable reader")
 
 // DecodeConfig holds the options passed to a format's decoder factory.
 type DecodeConfig struct {

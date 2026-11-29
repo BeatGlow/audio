@@ -47,17 +47,17 @@ func (p *Player[T]) startVoice(
 	channel ChannelID, instrument InstrumentID, trigger synth.Trigger, prior PriorVoice,
 ) (VoiceID, error) {
 	if uint64(channel) >= uint64(p.config.Channels) {
-		return 0, errors.New("tracker channel is out of range")
+		return 0, errors.New("tracker: channel is out of range")
 	}
 	patch, ok := p.config.Instruments[instrument]
 	if !ok {
-		return 0, fmt.Errorf("unknown tracker instrument %d", instrument)
+		return 0, fmt.Errorf("tracker: unknown instrument %d", instrument)
 	}
 	if prior > KeepPrior {
-		return 0, errors.New("invalid tracker prior voice action")
+		return 0, errors.New("tracker: invalid prior voice action")
 	}
 	if p.lastVoiceID == VoiceID(math.MaxUint32) {
-		return 0, errors.New("tracker voice ID space exhausted")
+		return 0, errors.New("tracker: voice ID space exhausted")
 	}
 	old := p.voiceIndex(p.foreground[channel])
 	next := p.freeIndex()
@@ -65,12 +65,12 @@ func (p *Player[T]) startVoice(
 		next = old
 	}
 	if next < 0 {
-		return 0, errors.New("tracker voice limit reached")
+		return 0, errors.New("tracker: voice limit reached")
 	}
 
 	voice, err := patch.NewVoice(p.format.Clone())
 	if err != nil {
-		return 0, fmt.Errorf("create tracker voice: %w", err)
+		return 0, fmt.Errorf("tracker: create voice: %w", err)
 	}
 	if voice == nil || !p.format.Equal(voice.PCMFormat()) {
 		return 0, fmt.Errorf("%w: tracker voice must match the player", audio.ErrFormat)
@@ -79,7 +79,7 @@ func (p *Player[T]) startVoice(
 		Frame:   0,
 		Control: trigger,
 	}); err != nil {
-		return 0, fmt.Errorf("trigger new tracker voice: %w", err)
+		return 0, fmt.Errorf("tracker: trigger voice: %w", err)
 	}
 	if old >= 0 && prior != KeepPrior {
 		slot := &p.slots[old]
@@ -89,7 +89,7 @@ func (p *Player[T]) startVoice(
 			event = synth.CutAt(at)
 		}
 		if err := slot.voice.Schedule(event); err != nil {
-			return 0, fmt.Errorf("replace tracker voice %d: %w", slot.id, err)
+			return 0, fmt.Errorf("tracker: replace voice %d: %w", slot.id, err)
 		}
 	}
 	p.lastVoiceID++
@@ -111,12 +111,12 @@ func (p *Player[T]) startVoice(
 func (p *Player[T]) emit(id VoiceID, event synth.VoiceEvent) error {
 	index := p.voiceIndex(id)
 	if index < 0 {
-		return fmt.Errorf("tracker voice %d is retired or unknown", id)
+		return fmt.Errorf("tracker: voice %d is retired or unknown", id)
 	}
 	slot := &p.slots[index]
 	event.Frame -= slot.origin
 	if err := slot.voice.Schedule(event); err != nil {
-		return fmt.Errorf("schedule tracker voice %d: %w", id, err)
+		return fmt.Errorf("tracker: schedule voice %d: %w", id, err)
 	}
 	if _, cut := event.Control.(synth.Cut); cut {
 		p.retire(index)
@@ -144,7 +144,7 @@ func (p *Player[T]) cutAll() error {
 			continue
 		}
 		if err := slot.voice.Schedule(synth.CutAt(p.frame - slot.origin)); err != nil {
-			return fmt.Errorf("end tracker voice %d: %w", slot.id, err)
+			return fmt.Errorf("tracker: end voice %d: %w", slot.id, err)
 		}
 	}
 	p.clearVoices()
@@ -162,7 +162,7 @@ func (p *Player[T]) renderBlock(dst audio.Buffer[T], start, frames int) error {
 		n, err := p.readVoice(slot.voice, frames)
 		eof := errors.Is(err, io.EOF)
 		if err != nil && !eof {
-			return fmt.Errorf("read tracker voice %d: %w", slot.id, err)
+			return fmt.Errorf("tracker: read voice %d: %w", slot.id, err)
 		}
 		if dst != nil {
 			p.mix.Add(p.input, n)
@@ -191,7 +191,7 @@ func (p *Player[T]) readVoice(voice synth.Voice[T], frames int) (int, error) {
 		}
 		n, err := voice.ReadFrames(p.readView)
 		if n < 0 || n > frames-filled {
-			return filled, errors.New("invalid tracker voice frame count")
+			return filled, errors.New("tracker: invalid voice frame count")
 		}
 		filled += n
 		if err != nil || filled == frames {

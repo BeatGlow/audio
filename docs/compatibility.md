@@ -36,6 +36,16 @@ documented behavior. Add optional capabilities without expanding interfaces
 that callers already implement. Mark an API with `Deprecated:` when it has
 a replacement.
 
+## Errors
+
+A package prefix identifies the code reporting a failure. For example,
+`audio: nil context` identifies a shared API validation error,
+`codec: open: ...` identifies a built-in decoder opening failure, and
+`tracker: open MOD: ...` identifies a tracker module opening failure.
+A cause can still come from the caller's reader or from a dependency.
+Use `errors.Is` for sentinels and `errors.As` for typed errors. Error
+message text can change in v1.
+
 ## Player adoption
 
 Player can adopt file waveforms, the now-playing codec and rate probe, and

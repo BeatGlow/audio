@@ -25,7 +25,7 @@ type encodingSource[To, From Sample] struct {
 // silence. Floating-point output is unclipped and keeps nonfinite values.
 func ConvertSource[To, From Sample](source Source[From], encoding Encoding) (Source[To], error) {
 	if source == nil {
-		return nil, errors.New("PCM conversion requires a source")
+		return nil, errors.New("audio: PCM conversion requires a source")
 	}
 	format := source.PCMFormat().Clone()
 	if err := ValidateFormat[From](format); err != nil {
@@ -175,7 +175,7 @@ type channelTerm struct {
 // Other maps retain their own copy of the layout and gains.
 func MapChannels[T Sample](source Source[T], output Layout, matrix [][]float64) (Source[T], error) {
 	if source == nil {
-		return nil, errors.New("PCM channel mapping requires a source")
+		return nil, errors.New("audio: PCM channel mapping requires a source")
 	}
 	format := source.PCMFormat()
 	if err := ValidateFormat[T](format); err != nil {
@@ -309,7 +309,7 @@ func (r *sourceRead[T]) read(frames int, readFrames func(Buffer[T]) (int, error)
 	}
 	n, err := readFrames(r.planes)
 	if n < 0 || n > frames {
-		return 0, errors.New("invalid PCM source frame count")
+		return 0, errors.New("audio: invalid PCM source frame count")
 	}
 	return n, err
 }

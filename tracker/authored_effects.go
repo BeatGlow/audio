@@ -15,7 +15,7 @@ type Volume struct{ Gain float64 }
 
 func (v Volume) NewEffect() (Effect, error) {
 	if !validGain(v.Gain) {
-		return nil, errors.New("volume gain must be in [0, 1]")
+		return nil, errors.New("tracker: volume gain must be in [0, 1]")
 	}
 	return volumeEffect(v), nil
 }
@@ -40,7 +40,7 @@ type PitchSlide struct{ SemitonesPerTick float64 }
 func (s PitchSlide) NewEffect() (Effect, error) {
 	ratio := math.Exp2(s.SemitonesPerTick / 12)
 	if !(ratio > 0) || math.IsInf(ratio, 0) {
-		return nil, errors.New("pitch slide requires a finite, representable interval")
+		return nil, errors.New("tracker: pitch slide requires a finite, representable interval")
 	}
 	return pitchSlideEffect(ratio), nil
 }
@@ -77,7 +77,7 @@ type NoteDelay struct{ Ticks int }
 
 func (d NoteDelay) NewEffect() (Effect, error) {
 	if d.Ticks < 0 {
-		return nil, errors.New("note delay must be nonnegative")
+		return nil, errors.New("tracker: note delay must be nonnegative")
 	}
 	return delayEffect(d), nil
 }
@@ -96,7 +96,7 @@ type Retrigger struct {
 
 func (r Retrigger) NewEffect() (Effect, error) {
 	if r.Every <= 0 {
-		return nil, errors.New("retrigger interval must be positive")
+		return nil, errors.New("tracker: retrigger interval must be positive")
 	}
 	return retriggerEffect(r), nil
 }
@@ -121,7 +121,7 @@ func (r retriggerEffect) Apply(ctx *TickContext) error {
 
 func (ctx *TickContext) authoredChannel() (*authoredChannel, error) {
 	if !ctx.valid() || !ctx.scoped || uint64(ctx.channel) >= uint64(len(ctx.authored)) {
-		return nil, errors.New("authored effect requires a channel-scoped song tick")
+		return nil, errors.New("tracker: authored effect requires a channel-scoped song tick")
 	}
 	return &ctx.authored[ctx.channel], nil
 }

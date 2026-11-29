@@ -16,13 +16,14 @@ import (
 // ReadMetadata reads tags and artwork descriptors without decoding PCM or
 // changing the file position. The source remains caller-owned. Keep it open
 // for any artwork readers obtained from the result. Malformed metadata can
-// return the fields already collected alongside an error. A nil context returns [audio.ErrNilContext].
+// return the fields already collected alongside an error. A nil context
+// returns [audio.ErrNilContext].
 func ReadMetadata(ctx context.Context, src io.ReaderAt, size int64) (audio.Metadata, error) {
 	if ctx == nil {
 		return audio.Metadata{}, audio.ErrNilContext
 	}
 	result, err := readMetadata(ctx, src, size, 0)
-	return metadataSnapshot(result), err
+	return metadataSnapshot(result), codecError("read metadata", err)
 }
 
 func readMetadata(ctx context.Context, src io.ReaderAt, size int64, selectedTrack uint64) (tagdata.Result, error) {

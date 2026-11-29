@@ -10,7 +10,7 @@ import (
 )
 
 // ErrPlaybackUnsupported reports that the host has no supported playback backend.
-var ErrPlaybackUnsupported = errors.New("default audio playback is unsupported on this platform")
+var ErrPlaybackUnsupported = errors.New("driver: default playback is unsupported on this platform")
 
 // Playback is a device-backed float32 PCM sink. Call Drain to play queued
 // frames and Close to release the device.

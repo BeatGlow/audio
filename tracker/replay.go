@@ -88,7 +88,7 @@ type tickState struct {
 	rowRepeats int
 }
 
-var errTickContext = errors.New("tracker tick context is outside StepTick")
+var errTickContext = errors.New("tracker: tick context is outside StepTick")
 
 // TickContext exposes one tick's position and accepts playback requests.
 // The context and channel-scoped copies are valid only during StepTick.
@@ -137,7 +137,7 @@ func (ctx *TickContext) WithChannel(channel ChannelID) (TickContext, error) {
 		return TickContext{}, errTickContext
 	}
 	if uint64(channel) >= uint64(ctx.state.channels) {
-		return TickContext{}, errors.New("tracker channel is out of range")
+		return TickContext{}, errors.New("tracker: channel is out of range")
 	}
 	scoped := *ctx
 	scoped.channel, scoped.scoped = channel, true
@@ -168,7 +168,7 @@ func (ctx *TickContext) Emit(voice VoiceID, event synth.VoiceEvent) error {
 		return errTickContext
 	}
 	if event.Frame != ctx.frame {
-		return errors.New("tracker voice event must be on the current tick boundary")
+		return errors.New("tracker: voice event must be on the current tick boundary")
 	}
 	return ctx.state.host.emit(voice, event)
 }
@@ -193,7 +193,7 @@ func (ctx *TickContext) SetTickFrames(frames int64) error {
 		return errTickContext
 	}
 	if frames <= 0 || frames >= 1<<32 {
-		return errors.New("tracker tick must contain between 1 and 4294967295 frames")
+		return errors.New("tracker: tick must contain between 1 and 4294967295 frames")
 	}
 	ctx.state.length = fixedTick(uint64(frames) << 32)
 	return nil
@@ -205,7 +205,7 @@ func (ctx *TickContext) SetSpeed(ticksPerRow int) error {
 		return errTickContext
 	}
 	if ticksPerRow <= 0 {
-		return errors.New("tracker speed must be positive")
+		return errors.New("tracker: speed must be positive")
 	}
 	ctx.state.speed = ticksPerRow
 	return nil
@@ -217,7 +217,7 @@ func (ctx *TickContext) JumpOrder(order int) error {
 		return errTickContext
 	}
 	if order < 0 {
-		return errors.New("tracker jump order must be nonnegative")
+		return errors.New("tracker: jump order must be nonnegative")
 	}
 	ctx.state.flow.jump = order
 	return nil
@@ -229,7 +229,7 @@ func (ctx *TickContext) BreakPattern(row int) error {
 		return errTickContext
 	}
 	if row < 0 {
-		return errors.New("tracker break row must be nonnegative")
+		return errors.New("tracker: break row must be nonnegative")
 	}
 	ctx.state.flow.breakRow = row
 	return nil
@@ -241,7 +241,7 @@ func (ctx *TickContext) LoopRow(row int) error {
 		return errTickContext
 	}
 	if row < 0 {
-		return errors.New("tracker loop row must be nonnegative")
+		return errors.New("tracker: loop row must be nonnegative")
 	}
 	ctx.state.flow.loop = row
 	return nil
@@ -254,7 +254,7 @@ func (ctx *TickContext) RepeatRow(count int) error {
 		return errTickContext
 	}
 	if count < 0 {
-		return errors.New("tracker row repeat count must be nonnegative")
+		return errors.New("tracker: row repeat count must be nonnegative")
 	}
 	ctx.state.rowRepeats = count
 	return nil

@@ -145,7 +145,7 @@ type StatusError struct {
 }
 
 func (e *StatusError) Error() string {
-	return fmt.Sprintf("%s: CoreAudio status %d (%#08x)", e.Operation, e.Status, uint32(e.Status))
+	return fmt.Sprintf("coreaudio: %s: status %d (%#08x)", e.Operation, e.Status, uint32(e.Status))
 }
 
 func statusError(operation string, status int32) error {

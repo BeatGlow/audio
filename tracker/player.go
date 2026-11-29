@@ -52,27 +52,27 @@ func NewReplayPlayer[T audio.Sample](
 		return nil, err
 	}
 	if replay == nil {
-		return nil, errors.New("tracker requires a replay")
+		return nil, errors.New("tracker: replay is required")
 	}
 	if config.Channels <= 0 || uint64(config.Channels) > uint64(math.MaxUint32)+1 ||
 		config.VoiceLimit <= 0 || uint64(config.VoiceLimit) > math.MaxUint32 || config.RepeatCount < 0 {
-		return nil, errors.New("invalid tracker channel, voice, or repeat count")
+		return nil, errors.New("tracker: invalid channel, voice, or repeat count")
 	}
 	if !(config.MixGain >= 0 && config.MixGain <= 1) {
-		return nil, errors.New("tracker mix gain must be between zero and one")
+		return nil, errors.New("tracker: mix gain must be between zero and one")
 	}
 	for _, rows := range config.OrderRows {
 		if rows <= 0 {
-			return nil, errors.New("tracker orders must have a positive row count")
+			return nil, errors.New("tracker: orders must have a positive row count")
 		}
 	}
 	for id, instrument := range config.Instruments {
 		if instrument == nil {
-			return nil, fmt.Errorf("tracker instrument %d is nil", id)
+			return nil, fmt.Errorf("tracker: instrument %d is nil", id)
 		}
 	}
 	if config.InitialTiming.TicksPerRow <= 0 {
-		return nil, errors.New("tracker speed must be positive")
+		return nil, errors.New("tracker: speed must be positive")
 	}
 	initial, err := quantizeTick(config.InitialTiming.SecondsPerTick, format.RateHz)
 	if err != nil {
@@ -80,7 +80,7 @@ func NewReplayPlayer[T audio.Sample](
 	}
 	channels := len(format.Layout)
 	if channels > math.MaxInt/mixBlockFrames {
-		return nil, errors.New("tracker mix block is too large")
+		return nil, errors.New("tracker: mix block is too large")
 	}
 	config.OrderRows = slices.Clone(config.OrderRows)
 	config.Instruments = maps.Clone(config.Instruments)
@@ -119,7 +119,7 @@ func (p *Player[T]) PreferredBlockFrames() int { return mixBlockFrames }
 func (p *Player[T]) SeekTime(at time.Duration) (time.Duration, error) {
 	target, ok := audio.FrameAt(at, p.format.RateHz)
 	if !ok {
-		return 0, errors.New("invalid tracker seek time")
+		return 0, errors.New("tracker: invalid seek time")
 	}
 	return p.seekFrame(target)
 }
@@ -133,10 +133,10 @@ func (p *Player[T]) SeekFrame(frame int64) error {
 
 func (p *Player[T]) seekFrame(target int64) (time.Duration, error) {
 	if target < 0 {
-		return 0, errors.New("invalid tracker seek frame")
+		return 0, errors.New("tracker: invalid seek frame")
 	}
 	if p.tick.active {
-		return 0, errors.New("cannot seek a tracker player during StepTick")
+		return 0, errors.New("tracker: cannot seek the player during StepTick")
 	}
 	if target < p.frame || p.failure != nil {
 		if err := p.Restart(); err != nil {
@@ -166,10 +166,10 @@ func (p *Player[T]) Position() Position { return p.position }
 // Restart starts a new pass at frame zero with the configured repeat count.
 func (p *Player[T]) Restart() error {
 	if p.tick.active {
-		return errors.New("cannot restart a tracker player during StepTick")
+		return errors.New("tracker: cannot restart the player during StepTick")
 	}
 	if err := p.replay.Reset(); err != nil {
-		p.failure = fmt.Errorf("reset tracker replay: %w", err)
+		p.failure = fmt.Errorf("tracker: reset replay: %w", err)
 		return p.failure
 	}
 	p.clearVoices()
@@ -201,7 +201,7 @@ func (p *Player[T]) resetPassTiming() {
 // or voice error. SeekTime can also reset and replay after an error.
 func (p *Player[T]) ReadFrames(dst audio.Buffer[T]) (int, error) {
 	if p.tick.active {
-		return 0, errors.New("cannot read a tracker player during StepTick")
+		return 0, errors.New("tracker: cannot read the player during StepTick")
 	}
 	if p.failure == nil && !p.finished && len(dst) != len(p.format.Layout) {
 		return 0, fmt.Errorf("%w: tracker buffer has wrong channel count", audio.ErrFormat)
@@ -258,7 +258,7 @@ func (p *Player[T]) beginTick() error {
 	err := p.replay.StepTick(&ctx)
 	p.tick.active = false
 	if err != nil {
-		return fmt.Errorf("tracker replay at %+v: %w", p.position, err)
+		return fmt.Errorf("tracker: replay at %+v: %w", p.position, err)
 	}
 	end, err := p.clock.advance(p.tick.length, p.config.InitialTiming.TruncateFrames)
 	if err != nil {
@@ -268,7 +268,7 @@ func (p *Player[T]) beginTick() error {
 	for _, slot := range p.slots {
 		if tick, ok := slot.voice.(synth.TickVoice[T]); ok {
 			if err := tick.ScheduleTick(p.frame-slot.origin, end-slot.origin); err != nil {
-				return fmt.Errorf("queue tracker voice %d tick: %w", slot.id, err)
+				return fmt.Errorf("tracker: queue voice %d tick: %w", slot.id, err)
 			}
 		}
 	}
@@ -288,7 +288,7 @@ func (p *Player[T]) finishTick() error {
 	p.tick.rowRepeat, p.tick.rowRepeats = 0, 0
 	next, end, err := p.tick.flow.next(p.position, p.config.OrderRows)
 	if err != nil {
-		return fmt.Errorf("tracker flow at %+v: %w", p.position, err)
+		return fmt.Errorf("tracker: flow at %+v: %w", p.position, err)
 	}
 	if !end && p.visitedRows != nil {
 		_, visited := p.visitedRows[next]
@@ -307,7 +307,7 @@ func (p *Player[T]) finishTick() error {
 		return nil
 	}
 	if err := p.replay.Reset(); err != nil {
-		return fmt.Errorf("reset tracker replay for repeat: %w", err)
+		return fmt.Errorf("tracker: reset replay for repeat: %w", err)
 	}
 	p.repeats--
 	p.resetPassTiming()

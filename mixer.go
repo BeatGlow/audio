@@ -33,7 +33,7 @@ type Mixer[T Sample] struct {
 // adapters to change a source or sink's layout, rate, or sample format.
 func NewMixer[T Sample](sink Sink[T], sources ...Source[T]) (*Mixer[T], error) {
 	if sink == nil || len(sources) == 0 {
-		return nil, errors.New("a mixer requires a sink and at least one source")
+		return nil, errors.New("audio: a mixer requires a sink and at least one source")
 	}
 	format := sink.PCMFormat()
 	if err := ValidateFormat[T](format); err != nil {
@@ -53,7 +53,7 @@ func NewMixer[T Sample](sink Sink[T], sources ...Source[T]) (*Mixer[T], error) {
 	}
 	channels := len(format.Layout)
 	if frames > math.MaxInt/channels {
-		return nil, errors.New("mixer block is too large")
+		return nil, errors.New("audio: mixer block is too large")
 	}
 	m := &Mixer[T]{
 		sources:   append([]Source[T](nil), sources...),
@@ -93,7 +93,7 @@ func (m *Mixer[T]) Run(ctx context.Context) error {
 		return ErrNilContext
 	}
 	if !m.started.CompareAndSwap(false, true) {
-		return errors.New("mixer has already run")
+		return errors.New("audio: mixer has already run")
 	}
 	for len(m.sources) > 0 {
 		if err := ctx.Err(); err != nil {
@@ -143,7 +143,7 @@ func (m *Mixer[T]) readBlock(ctx context.Context, source Source[T]) (int, error)
 			return filled, canceled
 		}
 		if n < 0 || n > m.frames-filled {
-			return filled, errors.New("invalid PCM source frame count")
+			return filled, errors.New("audio: invalid PCM source frame count")
 		}
 		filled += n
 		if err != nil || filled == m.frames {
@@ -175,7 +175,7 @@ func (m *Mixer[T]) writeBlock(ctx context.Context, frames int) error {
 			return canceled
 		}
 		if n < 0 || n > frames-written {
-			return errors.New("invalid PCM sink frame count")
+			return errors.New("audio: invalid PCM sink frame count")
 		}
 		written += n
 		if err != nil {

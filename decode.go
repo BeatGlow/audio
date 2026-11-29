@@ -12,7 +12,7 @@ import (
 )
 
 // ErrUnsupportedSampleRate means the decoder cannot provide the requested rate.
-var ErrUnsupportedSampleRate = errors.New("unsupported sample rate")
+var ErrUnsupportedSampleRate = errors.New("audio: unsupported sample rate")
 
 // DecodeOption configures a decoder before its factory opens the input.
 type DecodeOption func(*DecodeConfig) error
@@ -33,7 +33,7 @@ func WithSampleRate(rate int) DecodeOption {
 func WithICY(interval int, stationName string) DecodeOption {
 	return func(c *DecodeConfig) error {
 		if interval <= 0 {
-			return errors.New("ICY metadata interval must be positive")
+			return errors.New("audio: ICY metadata interval must be positive")
 		}
 		c.ICYInterval, c.ICYStationName = interval, stationName
 		return nil
@@ -93,7 +93,7 @@ func NewDecoder[T Sample](ctx context.Context, r io.Reader, options ...DecodeOpt
 	var config DecodeConfig
 	for _, option := range options {
 		if option == nil {
-			return nil, errors.New("nil decode option")
+			return nil, errors.New("audio: nil decode option")
 		}
 		if err := option(&config); err != nil {
 			return nil, err
@@ -420,12 +420,12 @@ func (s decoderSeeker[T]) SeekFrame(frame int64) error {
 		return err
 	}
 	if frame < 0 {
-		return fmt.Errorf("invalid seek frame %d", frame)
+		return fmt.Errorf("audio: invalid seek frame %d", frame)
 	}
 	var terminal error
 	if count, known := (decoderCounter[T]{d}).FrameCount(); known {
 		if frame > count {
-			return fmt.Errorf("invalid seek frame %d beyond %d", frame, count)
+			return fmt.Errorf("audio: invalid seek frame %d beyond %d", frame, count)
 		}
 		if frame == count {
 			terminal = io.EOF

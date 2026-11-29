@@ -42,7 +42,7 @@ func (f Format) Equal(other Format) bool {
 }
 
 // ErrFormat indicates an invalid or incompatible PCM format.
-var ErrFormat = errors.New("invalid PCM format")
+var ErrFormat = errors.New("audio: invalid PCM format")
 
 // ValidateFormat checks the metadata and whether T can represent the samples.
 func ValidateFormat[T Sample](format Format) error {

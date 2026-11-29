@@ -54,7 +54,7 @@ func NewRawSource[T Sample](r io.Reader, format Format, order binary.ByteOrder) 
 
 func newRawSource[T Sample](r io.Reader, format Format, order binary.ByteOrder) (*rawSource[T], error) {
 	if r == nil || order == nil {
-		return nil, errors.New("raw PCM requires a reader and byte order")
+		return nil, errors.New("audio: raw PCM requires a reader and byte order")
 	}
 	width, stride, err := rawGeometry[T](format)
 	if err != nil {
@@ -162,7 +162,7 @@ func (s *seekableRawSource[T]) Duration() (time.Duration, bool) {
 
 func (s *seekableRawSource[T]) SeekFrame(frame int64) error {
 	if frame < 0 || frame > s.frames {
-		return errors.New("raw PCM seek outside source")
+		return errors.New("audio: raw PCM seek outside source")
 	}
 	_, err := s.seeker.Seek(s.start+frame*int64(s.stride), io.SeekStart)
 	return err
@@ -182,7 +182,7 @@ type rawSink[T Sample] struct {
 // samples occupy 8, 16, 24, or 32 bits. The caller owns the writer.
 func NewRawSink[T Sample](w io.Writer, format Format, order binary.ByteOrder) (Sink[T], error) {
 	if w == nil || order == nil {
-		return nil, errors.New("raw PCM requires a writer and byte order")
+		return nil, errors.New("audio: raw PCM requires a writer and byte order")
 	}
 	width, stride, err := rawGeometry[T](format)
 	if err != nil {
@@ -221,7 +221,7 @@ func (s *rawSink[T]) WriteFrames(src Buffer[T]) (int, error) {
 	}
 	n, err := s.writer.Write(s.buffer[:size])
 	if n < 0 || n > size {
-		return 0, errors.New("invalid raw PCM writer byte count")
+		return 0, errors.New("audio: invalid raw PCM writer byte count")
 	}
 	if n < size && err == nil {
 		err = io.ErrShortWrite

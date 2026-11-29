@@ -60,7 +60,7 @@ func NewSongPlayer[T audio.Sample](song *Song[T], format audio.Format) (*Player[
 func compileSong[T audio.Sample](song *Song[T], format audio.Format) (*authoredReplay, ReplayConfig[T], error) {
 	var config ReplayConfig[T]
 	if song == nil {
-		return nil, config, errors.New("tracker requires a song")
+		return nil, config, errors.New("tracker: song is required")
 	}
 	if err := audio.ValidateFormat[T](format); err != nil {
 		return nil, config, err
@@ -171,7 +171,7 @@ func (r *authoredReplay) Reset() error {
 	for i, slot := range r.slots {
 		effect, err := slot.spec.NewEffect()
 		if err == nil && effect == nil {
-			err = errors.New("factory returned a nil effect")
+			err = errors.New("tracker: factory returned a nil effect")
 		}
 		if err != nil {
 			return fmt.Errorf(
@@ -278,7 +278,7 @@ func (c *authoredChannel) beginRow(ctx *TickContext, cell authoredCell, effects 
 
 func (c *authoredChannel) trigger(ctx *TickContext, key uint8) error {
 	if c.instrument == 0 {
-		return errors.New("note has no selected instrument")
+		return errors.New("tracker: note has no selected instrument")
 	}
 	hz, err := KeyToFrequency(key)
 	if err != nil {

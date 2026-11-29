@@ -2,6 +2,7 @@ package codec
 
 import (
 	"context"
+	"fmt"
 	"io"
 
 	"github.com/BeatGlow/audio"
@@ -51,12 +52,17 @@ func openBackend(ctx context.Context, r io.Reader, cfg audio.DecodeConfig) (audi
 		registered:     cfg.FormatRegistered,
 	}, nil)
 	if err != nil {
-		return audio.DecodeBackend{}, err
+		return audio.DecodeBackend{}, codecError("open", err)
 	}
 	backend := audio.DecodeBackend{
-		Format:              native.PCMFormat(),
-		Close:               native.Close,
-		Read:                native.NextBlock,
+		Format: native.PCMFormat(),
+		Close: func() error {
+			return codecError("close", native.Close())
+		},
+		Read: func() (any, error) {
+			block, err := native.NextBlock()
+			return block, codecError("decode", err)
+		},
 		Metadata:            native.Metadata,
 		TakeMetadataUpdates: native.TakeMetadataUpdates,
 	}
@@ -64,7 +70,19 @@ func openBackend(ctx context.Context, r io.Reader, cfg audio.DecodeConfig) (audi
 		backend.FrameCount = d.FrameCount
 	}
 	if d, ok := native.(audio.FrameSeeker); ok {
-		backend.SeekFrame = d.SeekFrame
+		backend.SeekFrame = func(frame int64) error {
+			return codecError("seek", d.SeekFrame(frame))
+		}
 	}
 	return backend, nil
+}
+
+// Keep standard I/O and context sentinels directly comparable.
+func codecError(operation string, err error) error {
+	switch err {
+	case nil, io.EOF, io.ErrUnexpectedEOF, io.ErrClosedPipe, context.Canceled, context.DeadlineExceeded:
+		return err
+	default:
+		return fmt.Errorf("codec: %s: %w", operation, err)
+	}
 }

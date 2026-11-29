@@ -28,15 +28,15 @@ func RegisterFormat[M any, R Replay](
 		func(ctx context.Context, input io.Reader, config audio.DecodeConfig) (audio.DecodeBackend, error) {
 			const defaultRate = 48000
 			if config.ICYInterval != 0 {
-				return audio.DecodeBackend{}, errors.New("ICY metadata is unavailable for tracker modules")
+				return audio.DecodeBackend{}, errors.New("tracker: ICY metadata is unavailable for tracker modules")
 			}
 			module, err := load(input)
 			if err != nil {
-				return audio.DecodeBackend{}, fmt.Errorf("open %s: %w", name, err)
+				return audio.DecodeBackend{}, fmt.Errorf("tracker: open %s: %w", name, err)
 			}
 			replay, settings, err := newReplay(module)
 			if err != nil {
-				return audio.DecodeBackend{}, err
+				return audio.DecodeBackend{}, fmt.Errorf("tracker: configure %s replay: %w", name, err)
 			}
 			rate := config.SampleRate
 			if rate == 0 {
@@ -66,7 +66,7 @@ func RegisterFormat[M any, R Replay](
 				}, settings)
 			}
 			if err != nil {
-				return audio.DecodeBackend{}, fmt.Errorf("open %s at %d Hz: %w", name, output.RateHz, err)
+				return audio.DecodeBackend{}, fmt.Errorf("tracker: open %s at %d Hz: %w", name, output.RateHz, err)
 			}
 			frames := player.PreferredBlockFrames()
 			d := &trackerDecoder{

@@ -116,6 +116,11 @@ func TestApplicationCanRegisterItsOwnTracker(t *testing.T) {
 		},
 	)
 
+	_, err := audio.NewDecoder[int32](t.Context(), strings.NewReader(magic))
+	if !errors.Is(err, io.ErrUnexpectedEOF) || !strings.HasPrefix(err.Error(), "tracker: open custom tracker: ") {
+		t.Errorf("opening truncated tracker returned %v", err)
+	}
+
 	input := append([]byte(magic), byte(len(songName)))
 	input = append(input, songName...)
 	input = append(input, 69)

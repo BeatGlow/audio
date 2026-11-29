@@ -47,7 +47,7 @@ type resampleSource[T Sample] struct {
 // the next read can resume with a fresh context and retain buffered PCM.
 func ResampleSource[T Sample](source Source[T], outputHz int) (Source[T], error) {
 	if source == nil {
-		return nil, errors.New("PCM resampler requires a source")
+		return nil, errors.New("audio: PCM resampler requires a source")
 	}
 	format := source.PCMFormat()
 	if err := ValidateFormat[T](format); err != nil {

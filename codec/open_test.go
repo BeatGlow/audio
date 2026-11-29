@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"slices"
+	"strings"
 	"testing"
 
 	_ "github.com/BeatGlow/audio/codec/all"
@@ -13,6 +14,15 @@ import (
 
 	"github.com/BeatGlow/audio"
 )
+
+func TestOpenReportsTheCodecOnInvalidFLAC(t *testing.T) {
+	data := make([]byte, 42)
+	copy(data, "fLaC")
+	_, err := audio.NewDecoder[int32](t.Context(), bytes.NewReader(data))
+	if err == nil || !strings.HasPrefix(err.Error(), "codec: open: ") {
+		t.Fatalf("opening invalid FLAC returned %v", err)
+	}
+}
 
 func TestOpenRendersTrackerModulesAtTheRequestedRate(t *testing.T) {
 	const demo = "../internal/test/tracker/module-replay/testdata/"

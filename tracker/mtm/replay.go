@@ -13,7 +13,7 @@ import (
 const sampleRate = 8363
 
 // ErrRenaissanceRows indicates a row count the original editor cannot load.
-var ErrRenaissanceRows = errors.New("MultiTracker Renaissance requires 64 rows per pattern; use the OpenMPT profile for shorter patterns")
+var ErrRenaissanceRows = errors.New("tracker/mtm: MultiTracker Renaissance requires 64 rows per pattern; use the OpenMPT profile for shorter patterns")
 
 // Profile selects a driver and its speed and tempo policy.
 type Profile uint8
