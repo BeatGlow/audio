@@ -23,3 +23,21 @@ general planar PCM filter.
 | --- | ---: | ---: | ---: |
 | DSD64 to 88.2 kHz | 3.57 ms | 1.36 ms | 109 to 89 |
 | DSD1024 to 768 kHz | 81.11 ms | 26.97 ms | 822 to 449 |
+
+## Compressed audio and SACD
+
+BeatGlow calls [WavPack 5.9.0](https://github.com/dbry/WavPack/tree/5.9.0)
+through its BSD-3-Clause library ABI. The SACD and DST reader calls
+[Scarletbook 0.6.1](https://github.com/aclater/scarletbook-rs/tree/v0.6.1),
+available under the MIT or Apache-2.0 license. Both are optional shared
+libraries. DoP packing follows the
+[DoP open standard 1.1](https://dsd-guide.com/sites/default/files/white-papers/DoP_openStandard_1v1.pdf).
+Remote SACD uses the published
+[SACD Ripper protocol](https://github.com/aclater/sacd-spec/blob/main/spec/06-ps3-protocol.md).
+
+`sacd-2064.iso.gz` is the CC0 synthetic
+[`dst-stereo-5ch-2064.iso` test image](https://github.com/aclater/scarletbook-rs/tree/v0.6.1/corpus).
+`stereo-dst.dff` contains its first two stereo DST frames with a DSDIFF
+header. The tests compare both files with the upstream corpus's per-channel
+hashes. `stereo-dsd.wv` uses two four-byte patterns repeated 1024 times and
+was generated with WavPack's `-hh` mode.

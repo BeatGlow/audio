@@ -54,6 +54,7 @@ const (
 	audioFileASF
 	audioFileDSF
 	audioFileDFF
+	audioFileWavPackDSD
 )
 
 type audioFileHeader struct {
@@ -94,6 +95,8 @@ func (h audioFileHeader) formatName() string {
 		return "DSF"
 	case audioFileDFF:
 		return "DSDIFF"
+	case audioFileWavPackDSD:
+		return "WavPack DSD"
 	default:
 		return ""
 	}
@@ -218,6 +221,14 @@ func detectAudioFile(file io.ReaderAt, size int64) (audioFileHeader, error) {
 
 	var kindDSD audioFileFormat
 	switch string(header[:4]) {
+	case "wvpk":
+		var wavPack [wavPackHeaderSize]byte
+		if _, err := file.ReadAt(wavPack[:], 0); err == nil && isWavPackDSD(wavPack[:]) {
+			return audioFileHeader{
+				kind:   audioFileWavPackDSD,
+				format: inspectWavPackDSD(file, wavPack[:], size),
+			}, nil
+		}
 	case "DSD ":
 		kindDSD = audioFileDSF
 	case "FRM8":

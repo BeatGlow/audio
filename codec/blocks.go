@@ -112,6 +112,13 @@ func openSeekableBlocks(ctx context.Context, source io.ReadSeeker, start int64, 
 	case audioFileDSF, audioFileDFF:
 		decoder, err := openDSDFile(ctx, input, header.kind, opts.sampleRate)
 		return decoder, format, err
+	case audioFileWavPackDSD:
+		source, err := openWavPackDSD(ctx, input)
+		if err != nil {
+			return nil, format, err
+		}
+		decoder, err := openDSDPCM(ctx, source, opts.sampleRate)
+		return decoder, format, err
 	case audioFileWAV:
 		decoder, err := wave.Open(ctx, input)
 		if err != nil {
@@ -196,7 +203,7 @@ func registeredFile(registered func(string) bool, header audioFileHeader) bool {
 	switch header.kind {
 	case audioFileAC3, audioFileEAC3, audioFileTrueHD:
 		return registered(header.format.Codec)
-	case audioFileDSF, audioFileDFF:
+	case audioFileDSF, audioFileDFF, audioFileWavPackDSD:
 		return registered(CodecDSD)
 	case audioFileFLAC:
 		return registered("FLAC")

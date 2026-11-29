@@ -24,6 +24,8 @@ type dsdHeader struct {
 	rate              int
 	samples           uint64 // One-bit samples per channel.
 	data              int64
+	dstEnd            int64
+	compressed        bool
 	blocked, lsbFirst bool
 }
 
@@ -186,11 +188,11 @@ func readDFFHeader(file io.ReaderAt, size int64) (dsdHeader, error) {
 				return dsdHeader{}, err
 			}
 		case "DST ":
-			return dsdHeader{}, fmt.Errorf("%w: DST-compressed DSDIFF", audio.ErrUnsupportedFormat)
+			return readDSTForm(file, chunk, header)
 		case "DSD ":
 			channels := int64(len(header.layout))
 			length := chunk.end - chunk.start
-			if header.rate == 0 || channels == 0 || length%channels != 0 {
+			if header.compressed || header.rate == 0 || channels == 0 || length%channels != 0 {
 				return dsdHeader{}, fmt.Errorf("%w: invalid DSDIFF sample geometry", audio.ErrUnsupportedFormat)
 			}
 			if uint64(length/channels) > math.MaxUint64/8 {
@@ -217,7 +219,7 @@ func readDFFProperties(file io.ReaderAt, prop dffChunk) (dsdHeader, error) {
 		return dsdHeader{}, fmt.Errorf("%w: DSDIFF property type", audio.ErrUnsupportedFormat)
 	}
 	var header dsdHeader
-	var raw bool
+	var compression bool
 	for offset := prop.start + 4; offset < prop.end; {
 		chunk, err := readDFFChunk(file, offset, prop.end)
 		if err != nil {
@@ -238,10 +240,15 @@ func readDFFProperties(file io.ReaderAt, prop dffChunk) (dsdHeader, error) {
 				}
 				header.rate = int(rate)
 			} else {
-				if string(word[:]) != "DSD " {
+				switch string(word[:]) {
+				case "DSD ":
+					header.compressed = false
+				case "DST ":
+					header.compressed = true
+				default:
 					return dsdHeader{}, fmt.Errorf("%w: DSDIFF compression %q", audio.ErrUnsupportedFormat, word)
 				}
-				raw = true
+				compression = true
 			}
 		case "CHNL":
 			header.layout, err = readDFFChannels(file, chunk)
@@ -251,7 +258,7 @@ func readDFFProperties(file io.ReaderAt, prop dffChunk) (dsdHeader, error) {
 		}
 		offset = chunk.next
 	}
-	if !raw {
+	if !compression {
 		return dsdHeader{}, fmt.Errorf("%w: missing DSDIFF compression type", audio.ErrUnsupportedFormat)
 	}
 	return header, nil

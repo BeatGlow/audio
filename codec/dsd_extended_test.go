@@ -1,0 +1,301 @@
+package codec_test
+
+import (
+	"bufio"
+	"bytes"
+	"compress/gzip"
+	"crypto/sha256"
+	"encoding/binary"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"io"
+	"math/bits"
+	"net"
+	"os"
+	"slices"
+	"testing"
+	"time"
+
+	"github.com/BeatGlow/audio"
+	"github.com/BeatGlow/audio/codec"
+)
+
+func TestRawDSDFeedsDoPAndThePCMDecoder(t *testing.T) {
+	wantDoP := []byte{0x34, 0x80, 0x05, 0xa5, 0x12, 0x05, 0x69, 0xe9, 0xfa, 0x69, 0x09, 0xfa}
+	packed := []byte{0x80, 0x12, 0x34, 0xa5, 0xf1, 0x00}
+	lsb := slices.Clone(packed)
+	for i := range lsb {
+		lsb[i] = bits.Reverse8(lsb[i])
+	}
+	format := audio.DSDFormat{RateHz: 2822400, Layout: audio.StereoLayout, SampleCount: 19}
+	raw, err := codec.OpenRawDSD(t.Context(), bytes.NewReader(lsb), format, codec.DSDLSBFirst)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func(source audio.DSDSource) { _ = source.Close() }(raw)
+	dop, err := audio.NewDoPReader(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if dop.PCMFormat().RateHz != 176400 {
+		t.Fatalf("DoP carrier rate = %d", dop.PCMFormat().RateHz)
+	}
+	buf := make([]byte, 3)
+	var got []byte
+	for {
+		n, err := dop.Read(buf)
+		got = append(got, buf[:n]...)
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	if !bytes.Equal(got, wantDoP) {
+		t.Fatalf("DoP words = %x, want %x", got, wantDoP)
+	}
+	raw, err = codec.OpenRawDSD(t.Context(), bytes.NewReader(packed), format, codec.DSDMSBFirst)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pcm, err := codec.DecodeDSD[float64](t.Context(), raw, 768000)
+	if err != nil {
+		_ = raw.Close()
+		t.Fatal(err)
+	}
+	defer func() { _ = pcm.Close() }()
+	if frames := len(readAllDSD(t, pcm)[0]); frames != 6 {
+		t.Fatalf("raw PCM produced %d frames, want 6", frames)
+	}
+}
+
+func TestWavPackDSDAndDSDIFFDSTPreserveTheOriginalBits(t *testing.T) {
+	tests := []struct {
+		name, file    string
+		samples       int64
+		channelHashes []string
+	}{
+		{
+			name: "WavPack", file: "testdata/stereo-dsd.wv", samples: 32768,
+			channelHashes: []string{
+				dsdHash(bytes.Repeat([]byte{0x19, 0xb3, 0xc6, 0xd4}, 1024)),
+				dsdHash(bytes.Repeat([]byte{0xd5, 0xe4, 0x96, 0x87}, 1024)),
+			},
+		},
+		{
+			name: "DST DFF", file: "testdata/stereo-dst.dff", samples: 2 * 37632,
+			channelHashes: []string{
+				"799f7b5f26caf6f213c167627a7b736d55b1b62a38c9f6fa9b5b981c9d21fa0a",
+				"c1c5fe61e696df7b40d008aba1b1b944bb076df3b9cabf49fcf7a0c43ff8200f",
+			},
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			data, err := os.ReadFile(tc.file)
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := codec.SourceFormat{Codec: codec.CodecDSD, SampleRateHz: 2822400}
+			if got := codec.ReadSourceFormat(bytes.NewReader(data)); got != want {
+				t.Fatalf("source format = %+v, want %+v", got, want)
+			}
+			source, err := codec.OpenDSD(t.Context(), bytes.NewBuffer(data))
+			requireDSDNativeLibrary(t, err)
+			assertPackedDSD(t, source, tc.samples, tc.channelHashes)
+			filePCM := openTestDSD(t, bytes.NewReader(data), 176400)
+			streamPCM := openTestDSD(t, bytes.NewBuffer(data), 176400)
+			file, stream := readAllDSD(t, filePCM), readAllDSD(t, streamPCM)
+			if int64(len(file[0])) != tc.samples/16 || !slices.Equal(file[0], stream[0]) || !slices.Equal(file[1], stream[1]) {
+				t.Fatal("PCM from the file and forward-only reader differ")
+			}
+		})
+	}
+}
+
+func TestSACDReadsTheSelectedTrackAndArea(t *testing.T) {
+	image := readSACDTestImage(t)
+	for _, tc := range []struct {
+		name    string
+		options codec.SACDOptions
+		frames  int64
+		hashes  []string
+	}{
+		{
+			name: "stereo track 2", options: codec.SACDOptions{Track: 2}, frames: 4,
+			hashes: []string{
+				"c4456dced78b7da9ea089173372eea42e4d7204ff9f87a5e94e39634ae5c39c4",
+				"047f747d322a53fe110033c618d08e555128744495b505a0977948cd51061359",
+			},
+		},
+		{
+			name: "multichannel area", options: codec.SACDOptions{Multichannel: true}, frames: 4,
+			hashes: []string{
+				"1bb78f914cd38cf17592224df4f65ad1ecfdfbd3b72eecb1f2563a003a210bfe",
+				"af451a7644a34db331b3bae03aa849ba7056d59c2c56e9eb1c6016f152a0a799",
+				"624438b1ba8a25c075d1ed20efda0c0f38444dce06d161d9753b63bde2f5b121",
+				"4e0b5cfcab8c9ecdd74f9104fe569e8013518c280aa1add14a0b8748f0fe7d75",
+				"fb815909f776107b8a8cb1d38c7df83b489777262cc97877b85d50c7ea1d9d25",
+			},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			source, err := codec.OpenSACD(t.Context(), bytes.NewReader(image), int64(len(image)), tc.options)
+			requireDSDNativeLibrary(t, err)
+			assertPackedDSD(t, source, tc.frames*37632, tc.hashes)
+		})
+	}
+}
+
+func TestSACDRemoteReadsPhysicalDiscProtocolWithShortSectorReplies(t *testing.T) {
+	image := readSACDTestImage(t)
+	const storedBytes, sectorBytes = 2064, 2048
+	sectors := len(image) / storedBytes
+	plain := make([]byte, sectors*sectorBytes)
+	for sector := range sectors {
+		start := sector*storedBytes + 12
+		copy(plain[sector*sectorBytes:], image[start:start+sectorBytes])
+	}
+	server, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		t.Skipf("loopback listener unavailable: %v", err)
+	}
+	defer func() { _ = server.Close() }()
+	finished := make(chan error, 1)
+	go func() {
+		conn, err := server.Accept()
+		if err != nil {
+			finished <- err
+			return
+		}
+		defer func() { _ = conn.Close() }()
+		if err := conn.SetDeadline(time.Now().Add(10 * time.Second)); err != nil {
+			finished <- err
+			return
+		}
+		finished <- serveSACDTestDisc(conn, plain)
+	}()
+	source, err := codec.OpenSACDRemote(t.Context(), server.Addr().String(), codec.SACDOptions{Track: 2})
+	requireDSDNativeLibrary(t, err)
+	assertPackedDSD(t, source, 4*37632, []string{
+		"c4456dced78b7da9ea089173372eea42e4d7204ff9f87a5e94e39634ae5c39c4",
+		"047f747d322a53fe110033c618d08e555128744495b505a0977948cd51061359",
+	})
+	if err := <-finished; err != nil {
+		t.Fatal(err)
+	}
+}
+
+func serveSACDTestDisc(conn net.Conn, image []byte) error {
+	const sectorSize = 2048
+	reader := bufio.NewReader(conn)
+	sectors := uint64(len(image) / sectorSize)
+	for request := 0; ; request++ {
+		var values [3]uint64
+		for i, wantKey := range []byte{8, 16, 24} {
+			key, err := reader.ReadByte()
+			if err != nil {
+				return err
+			}
+			if key != wantKey {
+				return fmt.Errorf("SACD request key %d, want %d", key, wantKey)
+			}
+			values[i], err = binary.ReadUvarint(reader)
+			if err != nil {
+				return err
+			}
+		}
+		if end, err := reader.ReadByte(); end != 0 || err != nil {
+			return fmt.Errorf("invalid SACD request terminator: %d, %v", end, err)
+		}
+		command, offset, count := values[0], values[1], values[2]
+		if request == 0 && command != 1 || request == 1 && command != 4 ||
+			request == 2 && (command != 3 || offset != 0 || count != 1) {
+			return fmt.Errorf("invalid SACD session setup: %v", values)
+		}
+		reply := []byte{8, byte(command), 16}
+		switch command {
+		case 1:
+			reply = append(reply, 0)
+		case 2:
+			return nil
+		case 3:
+			if offset >= sectors || count < 1 || count > sectors-offset {
+				return fmt.Errorf("SACD client read outside its advertised disc")
+			}
+			served := min(count, 3)
+			reply = binary.AppendUvarint(reply, served)
+			reply = binary.AppendUvarint(append(reply, 26), served*sectorSize)
+			reply = append(reply, image[offset*sectorSize:(offset+served)*sectorSize]...)
+		case 4:
+			reply = binary.AppendUvarint(reply, sectors)
+		default:
+			return fmt.Errorf("unexpected SACD command %d", command)
+		}
+		reply = append(reply, 0)
+		if _, err := conn.Write(reply); err != nil {
+			return err
+		}
+	}
+}
+
+func readSACDTestImage(t *testing.T) []byte {
+	t.Helper()
+	input, err := os.Open("testdata/sacd-2064.iso.gz")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = input.Close() }()
+	compressed, err := gzip.NewReader(input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = compressed.Close() }()
+	image, err := io.ReadAll(compressed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return image
+}
+
+func requireDSDNativeLibrary(t *testing.T, err error) {
+	t.Helper()
+	if errors.Is(err, codec.ErrDSDLibraryUnavailable) {
+		t.Skip(err)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func assertPackedDSD(t *testing.T, source audio.DSDSource, samples int64, hashes []string) {
+	t.Helper()
+	defer func() { _ = source.Close() }()
+	format := source.DSDFormat()
+	if format.RateHz != 2822400 || format.SampleCount != samples || len(format.Layout) != len(hashes) {
+		t.Fatalf("DSD format = %+v, expected DSD64 with %d samples and %d channels", format, samples, len(hashes))
+	}
+	packed, err := io.ReadAll(source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(packed) != int(samples/8)*len(hashes) {
+		t.Fatalf("packed length = %d, want %d", len(packed), int(samples/8)*len(hashes))
+	}
+	for ch, want := range hashes {
+		plane := make([]byte, samples/8)
+		for i := range plane {
+			plane[i] = packed[i*len(hashes)+ch]
+		}
+		if got := dsdHash(plane); got != want {
+			t.Fatalf("channel %d hash = %s, want %s", ch, got, want)
+		}
+	}
+}
+
+func dsdHash(data []byte) string {
+	hash := sha256.Sum256(data)
+	return hex.EncodeToString(hash[:])
+}

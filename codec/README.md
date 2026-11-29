@@ -1,9 +1,9 @@
 # Audio codecs
 
 `audio.NewDecoder[T]` pulls typed planar PCM from FLAC, MP3, RIFF/RF64/BW64 WAVE,
-AIFF/AIFC, ADTS AAC-LC, progressive or fragmented AAC-LC and Opus MP4,
-progressive ALAC MP4, Ogg Vorbis, Ogg Opus, Ogg FLAC, standalone AC-3,
-E-AC-3, and TrueHD, ASF/WMA, DSF, DSDIFF, and Matroska/WebM. AIFF, ASF, MP4, and
+AIFF/AIFC, DSF, DSDIFF, DSD in WavPack, ADTS AAC-LC, progressive or fragmented
+AAC-LC and Opus MP4, progressive ALAC MP4, Ogg Vorbis, Ogg Opus, Ogg FLAC,
+standalone AC-3, E-AC-3, TrueHD, ASF/WMA, and Matroska/WebM. AIFF, ASF, MP4, and
 Matroska use a seekable input. All decoding runs on the caller's goroutine.
 Import an individual format package, `codec/all`, or `tracker/all` to register
 the formats the application uses.
@@ -13,15 +13,6 @@ The 5.1 decoder returns float32 planes ordered front left, front right, center,
 LFE, back left, and back right. Its in-tree decoder uses BeatGlow PCM types.
 The [source notice](../internal/aaclc/UPSTREAM.md) records its MIT decoder
 source and Apache-2.0 codebooks.
-
-Import `codec/dsd` to decode DSD64, DSD128, DSD256, DSD512, and DSD1024
-in the 44.1 and 48 kHz families. The default PCM rates are 88.2 and 96 kHz
-respectively. Pass `audio.WithSampleRate(768000)` for 768 kHz PCM. Higher
-PCM rates interpolate the audio after filtering out ultrasonic DSD noise.
-The filters are causal and introduce a short delay. Both containers work
-with forward-only readers. Seekable inputs also support frame seeking and
-embedded ID3v2 tags. The PCM decoder returns `audio.ErrUnsupportedFormat`
-for DST-compressed DFF. See the [dsd2pcm source and license](dsd/UPSTREAM.md).
 
 `PCMFormat()` returns an `audio.Format` with the sample rate, speaker order,
 and decoded encoding.
@@ -115,6 +106,47 @@ inputs remain forward-only.
 The STM and MTM integration fixtures in `testdata` come from the
 [STM generator](../internal/test/tracker/stm-verification/reference/generate-fixtures.py)
 and [MTM generator](../internal/test/tracker/mtm-verification/reference/generate-fixtures.py).
+
+## DSD decoding and playback
+
+Import `codec/dsd` or `codec/all` to decode DSF, DSDIFF, and WavPack DSD
+through `audio.NewDecoder`. DSF, uncompressed DSDIFF, WavPack DSD, and
+headerless DSD cover DSD64 through DSD1024 in the 44.1 and 48 kHz families.
+DST-compressed DSDIFF and SACD use DSD64 with one to six channels.
+
+The PCM defaults are 88.2 and 96 kHz for the two rate families. Pass
+`audio.WithSampleRate(768000)` to request 768 kHz PCM. The filters remove
+ultrasonic DSD noise and introduce a short delay. Seekable DSF and
+uncompressed DSDIFF support exact frame seeks. Seekable DSF and DSDIFF
+can also read embedded ID3v2 tags.
+
+| Input | Entry point for packed DSD | Optional runtime library |
+| --- | --- | --- |
+| DSF or uncompressed DSDIFF | `codec.OpenDSD` | |
+| DST-compressed DSDIFF | `codec.OpenDSD` | Scarletbook |
+| WavPack DSD with a declared sample count | `codec.OpenDSD` | WavPack |
+| Headerless, byte-interleaved DSD | `codec.OpenRawDSD` with the bit rate, speaker order, sample count, and bit order | |
+| SACD ISO or a disc transport exposing decrypted sectors | `codec.OpenSACD` with a sized `io.ReaderAt` | Scarletbook |
+| A physical disc in a compatible networked SACD player | `codec.OpenSACDRemote` with the SACD Ripper server's address | Scarletbook |
+
+`codec.OpenSACD` reads the whole stereo area by default. Set
+`SACDOptions.Track` for a one-based track number or
+`SACDOptions.Multichannel` for the multichannel area. A physical disc
+requires a compatible drive or reader that supplies decrypted SACD sectors.
+`codec.OpenSACDRemote` reads those sectors directly from a compatible SACD
+Ripper server on port 2002 (or the port supplied in its address).
+Pass the resulting source to `codec.DecodeDSD[T]` to get PCM at a chosen
+rate, or pass it directly to Linux `alsa.PlayDSD` with an explicit `hw:`
+endpoint and `alsa.DSDNative` or `alsa.DSDOverPCM`. For another bit-perfect
+transport, `audio.NewDoPReader` produces packed 24-bit DoP words and reports
+the carrier rate. The DAC has to accept the selected mode and rate.
+
+Install WavPack 5.x (`libwavpack.so.1` or `libwavpack.1.dylib`) for WavPack
+DSD. Use Scarletbook FFI ABI 2 (`libscarletbook_ffi.so.2` or
+`libscarletbook_ffi.2.dylib`) for SACD and DST. These optional libraries
+load on Linux and macOS AMD64 and ARM64. Use `BEATGLOW_WAVPACK_LIBRARY` or
+`BEATGLOW_SCARLETBOOK_LIBRARY` to give an explicit library path.
+The [DSD source and fixture notes](dsd/UPSTREAM.md) record the licenses.
 
 ## Encoded format and metadata
 

@@ -153,6 +153,23 @@ func NewDecoder[T Sample](ctx context.Context, r io.Reader, options ...DecodeOpt
 	return d, nil
 }
 
+// NewDecoderFromBackend adapts an already opened backend to typed PCM.
+// A successful decoder owns the backend. If opening fails, the caller
+// retains ownership. The backend's Format specifies the output sample rate.
+func NewDecoderFromBackend[T Sample](ctx context.Context, backend DecodeBackend) (Decoder[T], error) {
+	if ctx == nil {
+		return nil, ErrNilContext
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	if backend.Read == nil || backend.Close == nil {
+		return nil, fmt.Errorf("%w: decoder backend needs read and close operations", ErrFormat)
+	}
+	backend.Format = backend.Format.Clone()
+	return makeDecoder[T](ctx, &registeredDecoder{name: "backend", backend: backend}, DecodeConfig{})
+}
+
 type decodeCursor[T Sample] struct {
 	ctx              context.Context
 	native           *registeredDecoder

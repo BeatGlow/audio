@@ -42,6 +42,9 @@ func openDSDFile(ctx context.Context, input *io.SectionReader, kind audioFileFor
 	if _, err := input.Seek(header.data, io.SeekStart); err != nil {
 		return nil, err
 	}
+	if header.compressed {
+		return openPackedDSDPCM(ctx, input, header, rate)
+	}
 	decoder, err := newDSDDecoder(ctx, input, header, rate)
 	if err != nil {
 		return nil, err
@@ -49,13 +52,16 @@ func openDSDFile(ctx context.Context, input *io.SectionReader, kind audioFileFor
 	return &seekableDSD{dsdDecoder: decoder, input: input}, nil
 }
 
-func openDSDStream(ctx context.Context, input io.Reader, kind audioFileFormat, rate int) (*dsdDecoder, error) {
+func openDSDStream(ctx context.Context, input io.Reader, kind audioFileFormat, rate int) (nativeBlockDecoder, error) {
 	prefix := &dsdStreamHeader{input: input}
 	header, err := readDSDHeader(prefix, math.MaxInt64, kind)
 	if err != nil {
 		return nil, err
 	}
 	// The prefix reader has consumed through the data chunk header.
+	if header.compressed {
+		return openPackedDSDPCM(ctx, input, header, rate)
+	}
 	return newDSDDecoder(ctx, input, header, rate)
 }
 
@@ -277,7 +283,7 @@ func (d *dsdDecoder) nextResampled() (int, error) {
 
 type seekableDSD struct {
 	*dsdDecoder
-	input *io.SectionReader
+	input io.ReadSeeker
 }
 
 func (d *seekableDSD) SeekFrame(frame int64) error {

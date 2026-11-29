@@ -1,4 +1,4 @@
-// Package dsd registers DSF and uncompressed DSDIFF decoding with audio.
+// Package dsd registers DSF, DSDIFF and WavPack DSD decoding with audio.
 package dsd
 
 import "github.com/BeatGlow/audio/codec"

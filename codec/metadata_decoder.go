@@ -212,6 +212,17 @@ type streamAudio struct {
 
 func openMetadataStreamAudio(ctx context.Context, input *countedAudio, header []byte, fallback fallback, opts metadataOptions) (streamAudio, error) {
 	switch {
+	case string(header[:4]) == "wvpk":
+		const format = "WavPack DSD"
+		if opts.registered != nil && !opts.registered(CodecDSD) {
+			return streamAudio{}, audio.ErrUnsupportedFormat
+		}
+		source, err := openWavPackDSD(ctx, input)
+		if err != nil {
+			return streamAudio{format: format}, err
+		}
+		decoder, err := openDSDPCM(ctx, source, opts.sampleRate)
+		return streamAudio{decoder: decoder, buffered: func() int { return 0 }, format: format}, err
 	case string(header[:4]) == "DSD ", string(header[:4]) == "FRM8":
 		kind, err := dsdStreamKind(input.source, header)
 		if err != nil {
