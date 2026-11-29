@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/binary"
+	"fmt"
 	"io"
 	"os"
 	"slices"
@@ -15,6 +16,21 @@ import (
 	"github.com/BeatGlow/audio/codec"
 	"github.com/BeatGlow/audio/tag"
 )
+
+func ExampleReadMetadata() {
+	// A minimal ID3 tag stands in for an open audio file.
+	input := bytes.NewReader([]byte(
+		"ID3\x03\x00\x00\x00\x00\x00\x14" +
+			"TIT2\x00\x00\x00\x0a\x00\x00\x00Night Sky",
+	))
+	metadata, err := codec.ReadMetadata(context.Background(), input, input.Size())
+	if err != nil {
+		panic(err)
+	}
+	fmt.Println(metadata.Title())
+
+	// Output: Night Sky
+}
 
 func TestReadMetadataKeepsNativeFieldsAndLazyArtworkOnOpenMP3(t *testing.T) {
 	mp3Data, err := os.ReadFile("../testdata/mp3-left-44100.mp3")
