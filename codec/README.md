@@ -3,7 +3,7 @@
 `audio.NewDecoder[T]` pulls typed planar PCM from FLAC, MP3, RIFF/RF64/BW64 WAVE,
 AIFF/AIFC, ADTS AAC-LC, progressive or fragmented AAC-LC and Opus MP4,
 progressive ALAC MP4, Ogg Vorbis, Ogg Opus, Ogg FLAC, standalone AC-3,
-E-AC-3, and TrueHD, ASF/WMA, and Matroska/WebM. AIFF, ASF, MP4, and
+E-AC-3, and TrueHD, ASF/WMA, DSF, DSDIFF, and Matroska/WebM. AIFF, ASF, MP4, and
 Matroska use a seekable input. All decoding runs on the caller's goroutine.
 Import an individual format package, `codec/all`, or `tracker/all` to register
 the formats the application uses.
@@ -13,6 +13,15 @@ The 5.1 decoder returns float32 planes ordered front left, front right, center,
 LFE, back left, and back right. Its in-tree decoder uses BeatGlow PCM types.
 The [source notice](../internal/aaclc/UPSTREAM.md) records its MIT decoder
 source and Apache-2.0 codebooks.
+
+Import `codec/dsd` to decode DSD64, DSD128, DSD256, DSD512, and DSD1024
+in the 44.1 and 48 kHz families. The default PCM rates are 88.2 and 96 kHz
+respectively. Pass `audio.WithSampleRate(768000)` for 768 kHz PCM. Higher
+PCM rates interpolate the audio after filtering out ultrasonic DSD noise.
+The filters are causal and introduce a short delay. Both containers work
+with forward-only readers. Seekable inputs also support frame seeking and
+embedded ID3v2 tags. The PCM decoder returns `audio.ErrUnsupportedFormat`
+for DST-compressed DFF. See the [dsd2pcm source and license](dsd/UPSTREAM.md).
 
 `PCMFormat()` returns an `audio.Format` with the sample rate, speaker order,
 and decoded encoding.
@@ -115,7 +124,8 @@ position. A nonseekable input can be consumed by up to 64 KiB. Header
 inspection works without decoder registration. For Matroska and WebM, the
 probe uses track metadata before the first cluster and reports the preferred
 supported audio track's encoded SamplingFrequency. The separately declared
-OutputSamplingFrequency and the decoded PCM rate can differ.
+OutputSamplingFrequency and the decoded PCM rate can differ. For DSF and
+uncompressed DSDIFF, the reported rate is the one-bit rate in Hz.
 
 `codec.ReadMetadata` reads tags through an existing `io.ReaderAt` without
 changing the file position or decoding PCM. It returns a `tag.Metadata`

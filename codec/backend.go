@@ -21,6 +21,9 @@ func RegisterBuiltinFormat(name string) {
 	case "AIFF":
 		audio.RegisterFormat(name, "FORM????AIFF", openBackend)
 		audio.RegisterFormat(name, "FORM????AIFC", openBackend)
+	case CodecDSD:
+		audio.RegisterFormat(name, "DSD ", openBackend)
+		audio.RegisterFormat(name, "FRM8????????DSD ", openBackend)
 	case CodecFLAC:
 		audio.RegisterFormat(name, "fLaC", openBackend)
 		audio.RegisterFormat(name, oggSignature, openBackend)
@@ -65,6 +68,7 @@ func RegisterBuiltinFormat(name string) {
 func openBackend(ctx context.Context, r io.Reader, cfg audio.DecodeConfig) (audio.DecodeBackend, error) {
 	native, format, err := openWithMetadata(ctx, r, metadataOptions{
 		ICYInterval:         cfg.ICYInterval,
+		sampleRate:          cfg.SampleRate,
 		ICYStationName:      cfg.ICYStationName,
 		registered:          cfg.FormatRegistered,
 		matroskaPacketLimit: cfg.MatroskaPacketLimit(),
