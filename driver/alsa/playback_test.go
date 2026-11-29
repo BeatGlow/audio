@@ -97,3 +97,18 @@ func (p *shortPlaybackPCM) writeFrames(ctx context.Context, frames unsafe.Pointe
 
 func (*shortPlaybackPCM) drain(ctx context.Context) error { return ctx.Err() }
 func (*shortPlaybackPCM) close() error                    { return nil }
+
+func ExamplePlaybackSample() {
+	// A named int16 type selects the device's signed 16-bit encoding.
+	type sample int16
+
+	// This example cancels before opening an ALSA device.
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	_, err := OpenPlayback[sample](ctx, PlaybackConfig{RateHz: 48000, Channels: 2})
+	if !errors.Is(err, context.Canceled) {
+		panic("expected the canceled open to stop before accessing hardware")
+	}
+
+	// Output:
+}

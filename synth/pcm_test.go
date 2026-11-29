@@ -317,3 +317,192 @@ func requirePCM(t *testing.T, voice synth.Voice[float32], dst []float32) {
 		t.Fatalf("read %d frames with %v, want %d", n, err, len(dst))
 	}
 }
+
+// NewVoice gives each note its own playback state.
+func ExampleInstrument() {
+	var instrument synth.Instrument[float64] = synth.Sine[float64]{}
+	format := audio.Format{RateHz: 8000, Layout: audio.MonoLayout, Encoding: audio.Encoding{Kind: audio.FloatPCM, Bits: 64}}
+	first, err := instrument.NewVoice(format)
+	if err != nil {
+		panic(err)
+	}
+	second, err := instrument.NewVoice(format)
+	if err != nil {
+		panic(err)
+	}
+	if err := first.Schedule(synth.TriggerAt(0, synth.Pitch{Kind: synth.PitchHz, Value: 2000}, 0.5, 0)); err != nil {
+		panic(err)
+	}
+	frames := audio.Buffer[float64]{{0, 0}}
+	n, err := first.ReadFrames(frames)
+	if err != nil || n != 2 || frames[0][1] <= 0 || !first.Active() || second.Active() {
+		panic("expected an audible note in the first voice only")
+	}
+
+	// Output:
+}
+
+func ExampleVoice() {
+	format := audio.Format{RateHz: 8000, Layout: audio.MonoLayout, Encoding: audio.Encoding{Kind: audio.FloatPCM, Bits: 64}}
+	voice, err := (synth.Sine[float64]{}).NewVoice(format)
+	if err != nil {
+		panic(err)
+	}
+	if err := voice.Schedule(synth.TriggerAt(2, synth.Pitch{Kind: synth.PitchHz, Value: 2000}, 0.5, 0)); err != nil {
+		panic(err)
+	}
+
+	// The queued trigger leaves the first two frames silent.
+	dst := audio.Buffer[float64]{{0, 0, 0, 0}}
+	if n, err := voice.ReadFrames(dst); err != nil || n != 4 || dst[0][0] != 0 || dst[0][1] != 0 || dst[0][3] <= 0 {
+		panic("expected the note to start at frame two")
+	}
+
+	// Output:
+}
+
+func ExampleControl() {
+	format := audio.Format{RateHz: 8000, Layout: audio.MonoLayout, Encoding: audio.Encoding{Kind: audio.FloatPCM, Bits: 64}}
+	voice, err := (synth.Sine[float64]{}).NewVoice(format)
+	if err != nil {
+		panic(err)
+	}
+	if err := voice.Schedule(synth.TriggerAt(0, synth.Pitch{Kind: synth.PitchHz, Value: 2000}, 0.5, 0)); err != nil {
+		panic(err)
+	}
+
+	// Queue the control by value on the voice's output timeline.
+	var cut synth.Control = synth.Cut{}
+	if err := voice.Schedule(synth.VoiceEvent{Frame: 2, Control: cut}); err != nil {
+		panic(err)
+	}
+	dst := audio.Buffer[float64]{{0, 0, 0, 0}}
+	if n, err := voice.ReadFrames(dst); err != nil || n != 4 || dst[0][1] <= 0 || dst[0][3] != 0 {
+		panic("expected sound before the cut and silence after it")
+	}
+
+	// Output:
+}
+
+func ExampleEnvelope() {
+	var envelope synth.Envelope = synth.ADSR{Sustain: 0.5}
+	first, err := envelope.NewState(48000)
+	if err != nil {
+		panic(err)
+	}
+	second, err := envelope.NewState(48000)
+	if err != nil {
+		panic(err)
+	}
+
+	// Evaluating one note leaves the other state idle.
+	first.NoteOn(0)
+	var active, idle [1]float64
+	first.FillValues(0, active[:])
+	second.FillValues(0, idle[:])
+	if active[0] != 0.5 || idle[0] != 0 {
+		panic("expected independent envelope states")
+	}
+
+	// Output:
+}
+
+func ExampleEnvelopeState() {
+	envelope := synth.ADSR{Attack: time.Second, Sustain: 1}
+	state, err := envelope.NewState(4)
+	if err != nil {
+		panic(err)
+	}
+
+	// Fill a window on the voice's output timeline, starting at frame 10.
+	state.NoteOn(10)
+	var levels [3]float64
+	state.FillValues(10, levels[:])
+	if levels != [3]float64{0, 0.25, 0.5} {
+		panic("expected a linear attack")
+	}
+
+	// Output:
+}
+
+func ExampleFiniteEnvelopeState() {
+	state, err := (synth.ADSR{Sustain: 1, Release: time.Second}).NewState(4)
+	if err != nil {
+		panic(err)
+	}
+	state.NoteOn(0)
+	state.NoteOff(2)
+
+	// A released ADSR can report when the voice can be retired.
+	finite, ok := state.(synth.FiniteEnvelopeState)
+	if !ok || finite.Finished(5) || !finite.Finished(6) {
+		panic("expected a four-frame release")
+	}
+
+	// Output:
+}
+
+func ExampleTickEnvelopeState() {
+	envelope := synth.PointEnvelope{Points: []synth.EnvelopePoint{{Tick: 0, Value: 0.5}, {Tick: 1, Value: 0.25}}}
+	state, err := envelope.NewState(48000)
+	if err != nil {
+		panic(err)
+	}
+	ticked, ok := state.(synth.TickEnvelopeState)
+	if !ok {
+		panic("expected a tick-based envelope")
+	}
+
+	// Start the note before advancing its first tick.
+	ticked.NoteOn(0)
+	ticked.AdvanceTick(0, 2)
+	var levels [4]float64
+	ticked.FillValues(0, levels[:2])
+	ticked.AdvanceTick(2, 4)
+	ticked.FillValues(2, levels[2:])
+	if levels != [4]float64{0.5, 0.5, 0.25, 0.25} {
+		panic("expected each tick to hold its level")
+	}
+
+	// Output:
+}
+
+func ExampleTickVoice() {
+	format := audio.Format{RateHz: 8000, Layout: audio.MonoLayout, Encoding: audio.Encoding{Kind: audio.FloatPCM, Bits: 64}}
+	instrument, err := synth.NewPCMInstrument[float64](synth.PCMInstrumentConfig[float64]{
+		Samples: audio.Buffer[float64]{{1, 1, 1, 1}},
+		Format:  format,
+		RootHz:  440,
+		Envelope: synth.PointEnvelope{Points: []synth.EnvelopePoint{
+			{Tick: 0, Value: 0.5},
+			{Tick: 1, Value: 0.25},
+		}},
+	})
+	if err != nil {
+		panic(err)
+	}
+	voice, err := instrument.NewVoice(format)
+	if err != nil {
+		panic(err)
+	}
+	ticked, ok := voice.(synth.TickVoice[float64])
+	if !ok {
+		panic("expected a voice with tick scheduling")
+	}
+	if err := ticked.Schedule(synth.TriggerAt(0, synth.Pitch{Kind: synth.PitchSampleStep, Value: 1}, 1, 0)); err != nil {
+		panic(err)
+	}
+
+	// Schedule consecutive half-open ticks on the voice's output timeline.
+	for start := int64(0); start < 4; start += 2 {
+		if err := ticked.ScheduleTick(start, start+2); err != nil {
+			panic(err)
+		}
+	}
+	var frames [4]float64
+	if n, err := ticked.ReadFrames(audio.Buffer[float64]{frames[:]}); err != nil || n != 4 || frames != [4]float64{0.5, 0.5, 0.25, 0.25} {
+		panic("expected a separate level for each tick")
+	}
+
+	// Output:
+}

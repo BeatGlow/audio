@@ -81,3 +81,99 @@ func ExampleNewSongPlayer() {
 	// 150ms, 256 frames, row 1
 	// restart row 0
 }
+
+// noteReplay triggers one instrument when the player first enters the pattern.
+type noteReplay struct{}
+
+func (noteReplay) Reset() error { return nil }
+
+func (noteReplay) StepTick(tick *tracker.TickContext) error {
+	if tick.Position() != (tracker.Position{}) {
+		return nil
+	}
+	_, err := tick.StartVoice(0, 1, synth.Trigger{Pitch: synth.Pitch{Kind: synth.PitchHz, Value: 2000}, Gain: 0.5}, tracker.CutPrior)
+	return err
+}
+
+func ExampleReplay() {
+	format := audio.Format{RateHz: 8000, Layout: audio.MonoLayout, Encoding: audio.Encoding{Kind: audio.FloatPCM, Bits: 64}}
+	player, err := tracker.NewReplayPlayer(format, noteReplay{}, tracker.ReplayConfig[float64]{
+		Channels:      1,
+		VoiceLimit:    1,
+		OrderRows:     []int{1},
+		InitialTiming: tracker.TickTiming{SecondsPerTick: 0.01, TicksPerRow: 1},
+		Instruments:   map[tracker.InstrumentID]synth.Instrument[float64]{1: synth.Sine[float64]{}},
+	})
+	if err != nil {
+		panic(err)
+	}
+
+	dst := audio.Buffer[float64]{{0, 0}}
+	n, err := player.ReadFrames(dst)
+	fmt.Println(n, dst[0][1] > 0, err)
+
+	// Output: 2 true <nil>
+}
+
+// tickLength is both an immutable effect specification and its runtime effect.
+type tickLength int64
+
+func (length tickLength) NewEffect() (tracker.Effect, error) { return length, nil }
+func (length tickLength) Apply(tick *tracker.TickContext) error {
+	return tick.SetTickFrames(int64(length))
+}
+
+// effectReplay applies an effect during the player's tick callback.
+type effectReplay struct{ effect tracker.Effect }
+
+func (effectReplay) Reset() error { return nil }
+func (r effectReplay) StepTick(tick *tracker.TickContext) error {
+	return r.effect.Apply(tick)
+}
+
+func ExampleEffect() {
+	format := audio.Format{RateHz: 8000, Layout: audio.MonoLayout, Encoding: audio.Encoding{Kind: audio.FloatPCM, Bits: 64}}
+	player, err := tracker.NewReplayPlayer(format, effectReplay{effect: tickLength(2)}, tracker.ReplayConfig[float64]{
+		Channels:      1,
+		VoiceLimit:    1,
+		OrderRows:     []int{1},
+		InitialTiming: tracker.TickTiming{SecondsPerTick: 0.01, TicksPerRow: 1},
+	})
+	if err != nil {
+		panic(err)
+	}
+
+	// The effect makes this one-tick replay finish after two frames.
+	n, err := player.ReadFrames(audio.Buffer[float64]{{0, 0, 0}})
+	fmt.Println(n, err)
+
+	// Output: 2 EOF
+}
+
+func ExampleEffectSpec() {
+	song, err := tracker.NewSong[float64](1, tracker.Timing{BPM: 120, RowsPerBeat: 4, TicksPerRow: 1})
+	if err != nil {
+		panic(err)
+	}
+	pattern, err := song.AddPattern(1)
+	if err != nil {
+		panic(err)
+	}
+	if err := song.SetOrder([]tracker.PatternID{pattern}); err != nil {
+		panic(err)
+	}
+
+	// The player builds a runtime effect from the cell's specification.
+	if err := song.SetCell(pattern, 0, 0, tracker.Cell{Effects: []tracker.EffectSpec{tickLength(2)}}); err != nil {
+		panic(err)
+	}
+	format := audio.Format{RateHz: 8000, Layout: audio.MonoLayout, Encoding: audio.Encoding{Kind: audio.FloatPCM, Bits: 64}}
+	player, err := tracker.NewSongPlayer(song, format)
+	if err != nil {
+		panic(err)
+	}
+	n, err := player.ReadFrames(audio.Buffer[float64]{{0, 0, 0}})
+	fmt.Println(n, err)
+
+	// Output: 2 EOF
+}

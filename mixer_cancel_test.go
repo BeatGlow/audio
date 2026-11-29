@@ -167,3 +167,90 @@ func (s *waitingSink) WriteFramesContext(ctx context.Context, _ audio.Buffer[int
 	s.wait(ctx)
 	return 0, ctx.Err()
 }
+
+// pcmQueue exchanges mono frames with an external producer or consumer.
+type pcmQueue struct {
+	frames chan int16
+}
+
+func (q pcmQueue) PCMFormat() audio.Format {
+	return audio.Format{RateHz: 48000, Layout: audio.MonoLayout, Encoding: audio.Encoding{Kind: audio.SignedPCM, Bits: 16}}
+}
+
+func (q pcmQueue) ReadFrames(dst audio.Buffer[int16]) (int, error) {
+	return q.ReadFramesContext(context.Background(), dst)
+}
+
+func (q pcmQueue) ReadFramesContext(ctx context.Context, dst audio.Buffer[int16]) (int, error) {
+	for i := range dst.Frames() {
+		select {
+		case <-ctx.Done():
+			return i, ctx.Err()
+		case frame, ok := <-q.frames:
+			if !ok {
+				return i, io.EOF
+			}
+			dst[0][i] = frame
+		}
+	}
+	return dst.Frames(), nil
+}
+
+func (q pcmQueue) WriteFrames(src audio.Buffer[int16]) (int, error) {
+	return q.WriteFramesContext(context.Background(), src)
+}
+
+func (q pcmQueue) WriteFramesContext(ctx context.Context, src audio.Buffer[int16]) (int, error) {
+	for i := range src.Frames() {
+		select {
+		case <-ctx.Done():
+			return i, ctx.Err()
+		case q.frames <- src[0][i]:
+		}
+	}
+	return src.Frames(), nil
+}
+
+func ExampleContextSource() {
+	frames := make(chan int16, 1)
+	frames <- 42
+	var source audio.ContextSource[int16] = pcmQueue{frames: frames}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	dst := audio.Buffer[int16]{{0}}
+	if n, err := source.ReadFramesContext(ctx, dst); n != 1 || err != nil || dst[0][0] != 42 {
+		panic("expected one queued frame")
+	}
+
+	// An empty queue can stop without the producer closing it.
+	cancel()
+	if n, err := source.ReadFramesContext(ctx, dst); n != 0 || !errors.Is(err, context.Canceled) {
+		panic("read did not honor cancellation")
+	}
+
+	// Output:
+}
+
+func ExampleContextSink() {
+	frames := make(chan int16, 1)
+	var sink audio.ContextSink[int16] = pcmQueue{frames: frames}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	src := audio.Buffer[int16]{{42, 84}}
+	if n, err := sink.WriteFramesContext(ctx, audio.Buffer[int16]{src[0][:1]}); n != 1 || err != nil {
+		panic("expected one queued frame")
+	}
+
+	// The queue is full. Cancellation stops the pending write.
+	cancel()
+	if n, err := sink.WriteFramesContext(ctx, audio.Buffer[int16]{src[0][1:]}); n != 0 || !errors.Is(err, context.Canceled) {
+		panic("write did not honor cancellation")
+	}
+	if <-frames != 42 {
+		panic("the accepted frame was lost")
+	}
+
+	// Output:
+}
