@@ -21,3 +21,16 @@ go get github.com/BeatGlow/audio
 
 Import the format packages you use. The `codec/all` and `tracker/all`
 registration bundles enable the built-in formats.
+
+## PCM sample types
+
+Choose `T` for the PCM your code reads or writes. For example,
+`audio.NewDecoder[float32](ctx, input)` yields floating-point samples.
+Read them into an `audio.Buffer[float32]` with one slice per channel.
+The Go type describes storage. Use `PCMFormat()` to check the sample rate,
+channel layout, and encoding.
+
+A mixer needs sources and a sink with the same sample type and PCM format.
+For an integer sink, use its sample type, such as `int16`, and adapt the source
+with [`audio.ConvertSource`](https://pkg.go.dev/github.com/BeatGlow/audio#ConvertSource)
+if the sample type or encoding differs.
