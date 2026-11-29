@@ -37,6 +37,7 @@ type Player[T audio.Sample] struct {
 	slots       []voiceSlot[T]
 	foreground  map[ChannelID]VoiceID
 	lastVoiceID VoiceID
+	clickTail   [2]float64
 
 	mix                        dsp.MixBuffer[T]
 	input, readView, writeView audio.Buffer[T]
@@ -276,7 +277,7 @@ func (p *Player[T]) beginTick() error {
 }
 
 func (p *Player[T]) finishTick() error {
-	if p.position.Tick+1 < p.tick.speed {
+	if p.position.Tick+1-p.tick.speed < p.tick.flow.extraTicks {
 		p.position.Tick++
 		return nil
 	}

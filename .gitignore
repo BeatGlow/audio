@@ -152,3 +152,9 @@
 !/internal/test/tracker/xm-verification/reference/testdata/calibration-48000.s16le
 !/internal/test/tracker/xm-verification/reference/testdata/baseline-check-44100.csv
 !/internal/test/tracker/xm-verification/reference/testdata/baseline-check-48000.csv
+
+!/internal/test/tracker/it-verification/corpus.json
+!/internal/test/tracker/it-verification/suite.json
+!/internal/test/tracker/it-verification/reference/generate-it-effects.py
+!/internal/test/tracker/it-verification/reference/it2play-empty-sample.patch
+!/internal/test/tracker/it-verification/reference/it2play-extended-sample-table.patch

@@ -128,6 +128,65 @@ func TestADSRReleaseStartsAtAttackLevelAtVoiceOutputRate(t *testing.T) {
 	}
 }
 
+func TestPCMTrackerCutRetiresTheVoiceAtTheTickEnd(t *testing.T) {
+	format := testClipFormat(48000)
+	instrument, err := synth.NewPCMInstrument[float32](synth.PCMInstrumentConfig[float32]{
+		Samples: audio.Buffer[float32]{{.8, .8, .8, .8}},
+		Format:  format, RootHz: 440, Loop: &synth.SampleLoop{EndFrame: 4},
+		Mixer: synth.PCMImpulseTracker, TrackerMono: true,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	voice, err := instrument.NewVoice(format)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const cut, end = 900, 1024
+	requireSchedule(t, voice, synth.TriggerAt(0, synth.Pitch{Kind: synth.PitchSampleStep, Value: 1}, 1, 0))
+	requireSchedule(t, voice, synth.VoiceEvent{Frame: cut, Control: synth.PCMTrackerCut{}})
+	if err := voice.(synth.TickVoice[float32]).ScheduleTick(0, end); err != nil {
+		t.Fatal(err)
+	}
+	got := make([]float32, end+16)
+	requirePCM(t, voice, got)
+	if got[end-1] == 0 || got[end] != 0 || voice.Active() {
+		t.Fatalf("cut tail samples across the tick boundary %g, %g, active %t", got[end-1], got[end], voice.Active())
+	}
+}
+
+func TestPCMTrackerFilterKeepsHistoryBeforeItsFirstCutoff(t *testing.T) {
+	format := testClipFormat(48000)
+	instrument, err := synth.NewPCMInstrument[float32](synth.PCMInstrumentConfig[float32]{
+		Samples: audio.Buffer[float32]{{.5, .5, .5, .5}},
+		Format:  format, RootHz: 440, Loop: &synth.SampleLoop{EndFrame: 4},
+		Mixer: synth.PCMImpulseTracker, TrackerMono: true,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	voice, err := instrument.NewVoice(format)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const cutoffFrame = 4096
+	requireSchedule(t, voice, synth.TriggerAt(0, synth.Pitch{Kind: synth.PitchSampleStep, Value: 1}, 1, 0))
+	requireSchedule(t, voice, synth.VoiceEvent{
+		Frame: cutoffFrame, Control: synth.PCMFilter{Cutoff: 32, Resonance: 14, Envelope: 255},
+	})
+	got := make([]float32, cutoffFrame+32)
+	requirePCM(t, voice, got)
+	if got[cutoffFrame-1] == 0 {
+		t.Fatal("constant source did not sound before the cutoff change")
+	}
+	for frame := cutoffFrame; frame < len(got); frame++ {
+		difference := got[frame] - got[cutoffFrame-1]
+		if max(difference, -difference) > 2.0/32768 {
+			t.Fatalf("constant source changed from %g to %g at frame %d when filtering started", got[cutoffFrame-1], got[frame], frame)
+		}
+	}
+}
+
 func TestPCMVoiceAppliesTickEnvelopesAfterSameFrameControls(t *testing.T) {
 	format := testClipFormat(8)
 	curve := synth.PointEnvelope{

@@ -36,6 +36,17 @@ const (
 	PCMSquareRootPan
 )
 
+// PCMMixer selects interpolation and stereo gain behavior for a PCM clip.
+type PCMMixer uint8
+
+const (
+	// PCMLinear uses linear interpolation and independent stereo attenuation.
+	PCMLinear PCMMixer = iota
+	// PCMImpulseTracker uses the Impulse Tracker WAV driver's cubic interpolation,
+	// linear panning and inverted output polarity.
+	PCMImpulseTracker
+)
+
 // PCMInstrumentConfig describes a pitched PCM clip. Envelope controls volume,
 // PanEnvelope adds to the channel pan, and PitchEnvelope offsets pitch in
 // semitones. A nil volume envelope releases the voice immediately.
@@ -49,16 +60,24 @@ type PCMInstrumentConfig[Stored audio.Sample] struct {
 	PitchEnvelope Envelope
 	Loop          *SampleLoop
 	SustainLoop   *SampleLoop
+	Mixer         PCMMixer
+	TrackerMono   bool
 }
 
 // PCMInstrument is a reusable mono or front-stereo clip.
 type PCMInstrument[T, Stored audio.Sample] struct {
+	pcmClip
+	envelopes   [envelopeCount]Envelope
+	mixer       PCMMixer
+	trackerMono bool
+}
+
+type pcmClip struct {
 	samples    audio.Buffer[float64]
 	sourceRate int
-	left       int
+	sourceLeft int
 	rootHz     float64
 	panLaw     PCMPanLaw
-	envelopes  [envelopeCount]Envelope
 	loop       *SampleLoop
 	sustain    *SampleLoop
 }
@@ -79,6 +98,9 @@ func NewPCMInstrument[T, Stored audio.Sample](
 	}
 	if config.PanLaw > PCMSquareRootPan {
 		return nil, errors.New("synth: invalid PCM panning law")
+	}
+	if config.Mixer > PCMImpulseTracker {
+		return nil, errors.New("synth: invalid PCM instrument mixer")
 	}
 	frames := config.Samples.Frames()
 	if frames == 0 || config.Samples.Channels() != len(config.Format.Layout) {
@@ -111,15 +133,28 @@ func NewPCMInstrument[T, Stored audio.Sample](
 		}
 	}
 	return &PCMInstrument[T, Stored]{
-		samples:    samples,
-		sourceRate: config.Format.RateHz,
-		left:       left,
-		rootHz:     config.RootHz,
-		panLaw:     config.PanLaw,
-		envelopes:  [envelopeCount]Envelope{config.Envelope, config.PanEnvelope, config.PitchEnvelope},
-		loop:       loop,
-		sustain:    sustain,
+		pcmClip: pcmClip{
+			samples:    samples,
+			sourceRate: config.Format.RateHz,
+			sourceLeft: left,
+			rootHz:     config.RootHz,
+			panLaw:     config.PanLaw,
+			loop:       loop,
+			sustain:    sustain,
+		},
+		envelopes:   [envelopeCount]Envelope{config.Envelope, config.PanEnvelope, config.PitchEnvelope},
+		mixer:       config.Mixer,
+		trackerMono: config.TrackerMono,
 	}, nil
+}
+
+// SwapTrackerClipAt starts this clip at source frame zero on an active Impulse
+// Tracker WAV voice. It preserves the voice's gain ramp, filter history,
+// and envelopes. Held selects the sustain loop when the clip provides one.
+func (i *PCMInstrument[T, Stored]) SwapTrackerClipAt(frame int64, held bool) VoiceEvent {
+	return VoiceEvent{
+		Frame: frame, Control: trackerClipSwap{clip: i.pcmClip, mixer: i.mixer, held: held},
+	}
 }
 
 func copySampleLoop(loop *SampleLoop, frames int64) (*SampleLoop, error) {
@@ -152,15 +187,11 @@ func (i *PCMInstrument[T, Stored]) NewVoice(format audio.Format) (Voice[T], erro
 		return nil, err
 	}
 	v := &pcmVoice[T]{
-		format:     format.Clone(),
-		left:       left,
-		sourceLeft: i.left,
-		samples:    i.samples,
-		sourceRate: i.sourceRate,
-		rootHz:     i.rootHz,
-		panLaw:     i.panLaw,
-		loop:       i.loop,
-		sustain:    i.sustain,
+		format:      format.Clone(),
+		left:        left,
+		pcmClip:     i.pcmClip,
+		mixer:       i.mixer,
+		trackerMono: i.trackerMono,
 	}
 	v.half, v.offset = pcmLevels(format.Encoding)
 	for target, envelope := range i.envelopes {

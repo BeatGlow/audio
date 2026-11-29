@@ -77,6 +77,34 @@ func (s *MixBuffer[T]) Scale(gain float64, frames int) {
 	}
 }
 
+// Wrap folds the first frames of each accumulated plane into [-limit, limit)
+// in normalized PCM units. The caller supplies a positive power of two.
+func (s *MixBuffer[T]) Wrap(limit, frames int) {
+	if s.floats != nil {
+		magnitude := float64(limit)
+		width := 2 * magnitude
+		for start := 0; start < len(s.floats); start += s.frames {
+			plane := s.floats[start : start+frames]
+			for i, value := range plane {
+				if value < -magnitude || value >= magnitude {
+					plane[i] = value - width*math.Floor((value+magnitude)/width)
+				}
+			}
+		}
+		return
+	}
+	if s.minValue == 0 || int64(limit) > math.MaxInt64/-s.minValue {
+		return
+	}
+	magnitude := int64(limit) * -s.minValue
+	for start := 0; start < len(s.ints); start += s.frames {
+		plane := s.ints[start : start+frames]
+		for i, value := range plane {
+			plane[i] = ((value + magnitude) & (2*magnitude - 1)) - magnitude
+		}
+	}
+}
+
 // Render clips the accumulated block into dst, which must fit the mix.
 func (s *MixBuffer[T]) Render(dst [][]T, frames int) {
 	if s.floats != nil {
@@ -98,3 +126,16 @@ func (s *MixBuffer[T]) Render(dst [][]T, frames int) {
 		}
 	}
 }
+
+// AddNormalized adds a linear PCM sample to the mix before clipping.
+func (s *MixBuffer[T]) AddNormalized(channel, frame int, value float64) {
+	index := channel*s.frames + frame
+	if s.floats != nil {
+		s.floats[index] += value
+	} else {
+		s.ints[index] += int64(math.Round(value * float64(-s.minValue)))
+	}
+}
+
+// TrackerClickDecay approximates the WAV driver's integer click-removal decay.
+const TrackerClickDecay = 4095.0 / 4096

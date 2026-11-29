@@ -54,6 +54,14 @@ decoding reads the module at open and renders one pass on demand. Its
 initial metadata includes the module title. Use the individual tracker
 packages to select a specific replay profile or repeat behavior.
 
+XM supports FastTracker 2 XM 1.04 PCM with native effects and instrument
+envelopes. IT supports PCM sample and instrument modes, including note
+actions, envelopes and filter macros. The tracker packages expose optional
+FastTracker 2 and Impulse Tracker WAV replay settings. The verification
+guides describe the reference settings and comparison limits.
+[XM verification](../internal/test/tracker/xm-verification/README.md) and
+[IT verification](../internal/test/tracker/it-verification/README.md).
+
 If a decoder cannot supply the requested rate directly, `WithSampleRate`
 resamples. Matching rates skip resampling.
 Converted frame counts, metadata positions, and seeks use the

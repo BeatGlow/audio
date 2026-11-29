@@ -7,6 +7,7 @@ import (
 	"math"
 
 	"github.com/BeatGlow/audio"
+	"github.com/BeatGlow/audio/dsp"
 	"github.com/BeatGlow/audio/synth"
 )
 
@@ -20,6 +21,19 @@ type voiceSlot[T audio.Sample] struct {
 func (p *Player[T]) foregroundVoice(channel ChannelID) (VoiceID, bool) {
 	id, ok := p.foreground[channel]
 	return id, ok
+}
+
+func (p *Player[T]) voicePresent(id VoiceID) bool {
+	return p.voiceIndex(id) >= 0
+}
+
+func (p *Player[T]) voiceRunningBackward(id VoiceID) bool {
+	index := p.voiceIndex(id)
+	if index < 0 {
+		return false
+	}
+	voice, ok := p.slots[index].voice.(interface{ RunningBackward() bool })
+	return ok && voice.RunningBackward()
 }
 
 func (p *Player[T]) voiceIndex(id VoiceID) int {
@@ -136,6 +150,7 @@ func (p *Player[T]) clearVoices() {
 	clear(p.slots)
 	p.slots = p.slots[:0]
 	clear(p.foreground)
+	p.clickTail = [2]float64{}
 }
 
 func (p *Player[T]) cutAll() error {
@@ -155,6 +170,7 @@ func (p *Player[T]) renderBlock(dst audio.Buffer[T], start, frames int) error {
 	if dst != nil {
 		p.mix.Reset()
 	}
+	p.renderClickTail(frames, dst != nil)
 	for i, slot := range p.slots {
 		if slot.voice == nil {
 			continue
@@ -168,6 +184,11 @@ func (p *Player[T]) renderBlock(dst audio.Buffer[T], start, frames int) error {
 			p.mix.Add(p.input, n)
 		}
 		if eof || !slot.voice.Active() {
+			if voice, ok := slot.voice.(interface{ TakeSampleEndTail() [2]float64 }); ok {
+				for ch, value := range voice.TakeSampleEndTail() {
+					p.clickTail[ch] += value
+				}
+			}
 			p.retire(i)
 		}
 	}
@@ -176,6 +197,9 @@ func (p *Player[T]) renderBlock(dst audio.Buffer[T], start, frames int) error {
 	}
 	for ch, plane := range dst {
 		p.writeView[ch] = plane[start : start+frames : start+frames]
+	}
+	if p.config.WrapWAVMixAccumulator {
+		p.mix.Wrap(4, frames)
 	}
 	if gain := p.config.MixGain; gain != 0 && gain < 1 {
 		p.mix.Scale(gain, frames)
@@ -200,5 +224,22 @@ func (p *Player[T]) readVoice(voice synth.Voice[T], frames int) (int, error) {
 		if n == 0 {
 			return filled, io.ErrNoProgress
 		}
+	}
+}
+
+func (p *Player[T]) renderClickTail(frames int, mix bool) {
+	// Decay the tail during seeks as well so the resumed PCM is independent
+	// of the read size and how the player reached the current frame.
+	for ch, value := range p.clickTail {
+		for i := 0; i < frames && value != 0; i++ {
+			if mix {
+				p.mix.AddNormalized(ch, i, value)
+			}
+			value *= dsp.TrackerClickDecay
+			if math.Abs(value) < 1.0/(1<<24) {
+				value = 0
+			}
+		}
+		p.clickTail[ch] = value
 	}
 }
