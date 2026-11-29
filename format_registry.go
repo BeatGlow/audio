@@ -25,8 +25,13 @@ type DecodeConfig struct {
 	ICYStationName string // Optional ICY station name.
 
 	matroskaPacketLimit int
+	trackNumber         int
+	selectTrack         bool
 	registered          []registeredFormat
 }
+
+// Track reports the track number requested by WithTrack, if any.
+func (c DecodeConfig) Track() (int, bool) { return c.trackNumber, c.selectTrack }
 
 // MatroskaPacketLimit reports the cumulative packet limit, or zero if unset.
 func (c DecodeConfig) MatroskaPacketLimit() int {
@@ -69,6 +74,7 @@ type registeredFormat struct {
 	name  string
 	size  int
 	match func([]byte) bool
+	input func(io.Reader) bool
 	open  OpenDecoderFunc
 }
 
@@ -105,16 +111,35 @@ func RegisterFormatProbe(name string, size int, probe func([]byte) bool, open Op
 	formatRegistry.Lock()
 	defer formatRegistry.Unlock()
 	formatRegistry.formats = append(formatRegistry.formats, registeredFormat{
-		name,
-		size,
-		probe,
-		open,
+		name:  name,
+		size:  size,
+		match: probe,
+		open:  open,
+	})
+}
+
+// RegisterInputFormat registers a format identified from the input itself,
+// such as an optical device. Match must leave the input position unchanged.
+// These formats run before prefix probes. Open handles any WithTrack selection.
+func RegisterInputFormat(name string, match func(io.Reader) bool, open OpenDecoderFunc) {
+	if name == "" || match == nil || open == nil {
+		panic("audio: invalid input format registration")
+	}
+	formatRegistry.Lock()
+	defer formatRegistry.Unlock()
+	formatRegistry.formats = append(formatRegistry.formats, registeredFormat{
+		name:  name,
+		input: match,
+		open:  open,
 	})
 }
 
 func detectRegisteredFormat(ctx context.Context, r *bufio.Reader, formats []registeredFormat) (registeredFormat, error) {
 	short := false
 	for _, format := range formats {
+		if format.match == nil {
+			continue
+		}
 		if err := ctx.Err(); err != nil {
 			return registeredFormat{}, err
 		}
@@ -146,12 +171,16 @@ func openRegisteredDecoder(ctx context.Context, input io.Reader, config DecodeCo
 	formatRegistry.RLock()
 	formats := append([]registeredFormat(nil), formatRegistry.formats...)
 	formatRegistry.RUnlock()
-	if len(formats) == 0 {
-		return nil, ErrUnsupportedFormat
-	}
+	config.registered = formats
 	maxSize := 0
 	for _, f := range formats {
+		if f.input != nil && f.input(input) {
+			return f.openDecoder(ctx, input, config)
+		}
 		maxSize = max(maxSize, f.size)
+	}
+	if maxSize == 0 {
+		return nil, ErrUnsupportedFormat
 	}
 	var start int64
 	seeker, seekable := input.(io.ReadSeeker)
@@ -186,11 +215,17 @@ func openRegisteredDecoder(ctx context.Context, input io.Reader, config DecodeCo
 	if err != nil {
 		return nil, err
 	}
+	if config.selectTrack {
+		return nil, fmt.Errorf("%w: %s", ErrTrackSelectionUnsupported, format.name)
+	}
+	return format.openDecoder(ctx, input, config)
+}
+
+func (f registeredFormat) openDecoder(ctx context.Context, input io.Reader, config DecodeConfig) (*registeredDecoder, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	config.registered = formats
-	backend, err := format.open(ctx, input, config)
+	backend, err := f.open(ctx, input, config)
 	if err != nil {
 		return nil, err
 	}
@@ -205,7 +240,7 @@ func openRegisteredDecoder(ctx context.Context, input io.Reader, config DecodeCo
 		return nil, errors.Join(err, backend.Close())
 	}
 	return &registeredDecoder{
-		name:    format.name,
+		name:    f.name,
 		backend: backend,
 	}, nil
 }

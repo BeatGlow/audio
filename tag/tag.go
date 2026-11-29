@@ -17,4 +17,5 @@ const (
 	Date                    // Release or recording date supplied by the source.
 	TrackNumber             // Positive decimal position within a disc or release.
 	DiscNumber              // Positive decimal position within a multi-disc release.
+	TrackCount              // Number of audio tracks reported by the source.
 )

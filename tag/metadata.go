@@ -134,7 +134,7 @@ func (m Metadata) Values(key Key) []string {
 }
 
 func normalizedTagValue(key Key, value string) string {
-	if key != TrackNumber && key != DiscNumber {
+	if key != TrackNumber && key != DiscNumber && key != TrackCount {
 		return value
 	}
 	number, _, _ := strings.Cut(value, "/")
@@ -181,6 +181,15 @@ func (m Metadata) Date() string { return m.First(Date) }
 
 // TrackNumber returns the positive decimal track number, or an empty string.
 func (m Metadata) TrackNumber() string { return m.First(TrackNumber) }
+
+// TrackCount returns the reported audio track count, or zero when unknown.
+func (m Metadata) TrackCount() int {
+	count, err := strconv.Atoi(m.First(TrackCount))
+	if err != nil {
+		return 0
+	}
+	return count
+}
 
 // DiscNumber returns the positive decimal disc number, or an empty string.
 func (m Metadata) DiscNumber() string { return m.First(DiscNumber) }
