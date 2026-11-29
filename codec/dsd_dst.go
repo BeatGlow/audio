@@ -40,21 +40,17 @@ func readDSTForm(file io.ReaderAt, chunk dffChunk, header dsdHeader) (dsdHeader,
 
 type dstDSDReader struct {
 	input                    *dsdStreamHeader
-	decode                   func(*byte, uintptr, uint32, *byte, uintptr, *uint32) int32
-	channels                 uint32
+	channels                 int
 	end                      int64
 	compressed, raw, pending []byte
 }
 
 func openDSTDSD(input io.Reader, header dsdHeader) (io.Reader, error) {
-	api, err := loadScarletBook()
-	if err != nil {
-		return nil, err
-	}
 	channels := len(header.layout)
 	return &dstDSDReader{
-		input:  &dsdStreamHeader{input: input, offset: header.data},
-		decode: api.dstDecode, channels: uint32(channels), end: header.dstEnd,
+		input:      &dsdStreamHeader{input: input, offset: header.data},
+		channels:   channels,
+		end:        header.dstEnd,
 		compressed: make([]byte, maxDSTFrameBytes), raw: make([]byte, channels*sacdFrameBytes),
 	}, nil
 }
@@ -76,10 +72,11 @@ func (r *dstDSDReader) Read(p []byte) (int, error) {
 			if _, err := r.input.ReadAt(r.compressed[:size], chunk.start); err != nil {
 				return 0, err
 			}
-			var rule uint32
-			if status := r.decode(&r.compressed[0], uintptr(size), r.channels, &r.raw[0], uintptr(len(r.raw)), &rule); status != 0 {
-				return 0, fmt.Errorf("decode DST frame: Scarletbook status %d, rule %d", status, rule)
+			decoded, err := decodeDSTFrameChecked(r.compressed[:size], r.channels)
+			if err != nil {
+				return 0, fmt.Errorf("decode DST frame: %w", err)
 			}
+			copy(r.raw, decoded)
 			r.pending = r.raw
 		}
 		if _, err := r.input.ReadAt(nil, chunk.next); err != nil {

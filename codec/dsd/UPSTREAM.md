@@ -27,10 +27,13 @@ general planar PCM filter.
 ## Compressed audio and SACD
 
 BeatGlow calls [WavPack 5.9.0](https://github.com/dbry/WavPack/tree/5.9.0)
-through its BSD-3-Clause library ABI. The SACD and DST reader calls
-[Scarletbook 0.6.1](https://github.com/aclater/scarletbook-rs/tree/v0.6.1),
-available under the MIT or Apache-2.0 license. Both are optional shared
-libraries. DoP packing follows the
+through its BSD-3-Clause library ABI. The SACD reader calls
+[Scarletbook 0.6.1](https://github.com/aclater/scarletbook-rs/tree/v0.6.1)
+for SACD parsing and frame decoding, available under the MIT or Apache-2.0
+license. Compressed DSDIFF frames use the Go decoder in `codec/dst_decode.go`,
+written from the clean-room [DST specification](https://github.com/aclater/sacd-spec/blob/main/spec/05-dst.md)
+(CC BY 4.0). Its public-domain conformance vectors are CC0 1.0. WavPack and
+Scarletbook remain optional shared libraries. DoP packing follows the
 [DoP open standard 1.1](https://dsd-guide.com/sites/default/files/white-papers/DoP_openStandard_1v1.pdf).
 Remote SACD uses the published
 [SACD Ripper protocol](https://github.com/aclater/sacd-spec/blob/main/spec/06-ps3-protocol.md).
