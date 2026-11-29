@@ -1,4 +1,4 @@
-package audio_test
+package aac_test
 
 import (
 	"bytes"
@@ -10,17 +10,18 @@ import (
 	"os"
 	"testing"
 
-	_ "github.com/BeatGlow/audio/codec/all"
+	"github.com/Eyevinn/mp4ff/aac"
 
 	"github.com/BeatGlow/audio"
-
+	_ "github.com/BeatGlow/audio/codec/aac"
 	"github.com/BeatGlow/audio/internal/heaac/adts"
+	"github.com/BeatGlow/audio/internal/m4a"
 )
 
 func TestStandaloneAACPreservesSignedPCMAndPresentation(t *testing.T) {
 	fixture := func(name string) []byte {
 		t.Helper()
-		data, err := os.ReadFile("testdata/" + name)
+		data, err := os.ReadFile("../../testdata/" + name)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -30,7 +31,7 @@ func TestStandaloneAACPreservesSignedPCMAndPresentation(t *testing.T) {
 	// Matroska LC fixture. See testdata/matroska-aac.md for the source tones.
 	// ffmpeg -i testdata/matroska-aac-lc-stereo.mka -map_metadata -1 -c copy testdata/aac-lc-stereo-44100.m4a
 	stereo := fixture("aac-lc-stereo-44100.m4a")
-	raw := waveformADTS(t, stereo)
+	raw := fixtureADTS(t, stereo)
 	crcRaw := withADTSCRC(t, raw)
 	mono := audio.Layout{audio.Mono}
 	pair := audio.Layout{audio.FrontLeft, audio.FrontRight}
@@ -59,7 +60,11 @@ func TestStandaloneAACPreservesSignedPCMAndPresentation(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer func() { _ = d.Close() }()
-			want := streamFormat(tc.rate, tc.layout, audio.SignedPCM, 16)
+			want := audio.Format{
+				RateHz:   tc.rate,
+				Layout:   tc.layout,
+				Encoding: audio.Encoding{Kind: audio.SignedPCM, Bits: 16},
+			}
 			if got := d.PCMFormat(); !got.Equal(want) {
 				t.Fatalf("format = %+v, want %+v", got, want)
 			}
@@ -140,5 +145,38 @@ func TestStandaloneADTSRefusesAnEmbeddedSBRExtension(t *testing.T) {
 	defer func() { _ = d.Close() }()
 	if block, err := d.NextBlock(); block.Frames() != 0 || !errors.Is(err, errors.ErrUnsupported) {
 		t.Fatalf("standalone ADTS returned %d frames and %v for SBR", block.Frames(), err)
+	}
+}
+
+func fixtureADTS(t *testing.T, dataM4A []byte) []byte {
+	t.Helper()
+	media, err := m4a.NewReader(bytes.NewReader(dataM4A))
+	if err != nil {
+		t.Fatal(err)
+	}
+	channels := uint8(media.Info().Channels)
+	samplingFrequencyIndex, ok := aac.ReverseFrequencies[media.Info().SampleRate]
+	if !ok {
+		t.Fatalf("no ADTS frequency index for %d Hz", media.Info().SampleRate)
+	}
+	var data []byte
+	var packet [(1 << 13) - 1]byte
+	for {
+		n, err := media.ReadFrameInto(packet[:])
+		if err == io.EOF {
+			return data
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		header, err := adts.Build(adts.Header{
+			Profile: 1, SamplingFrequencyIndex: samplingFrequencyIndex, ChannelConfiguration: channels,
+			FrameLength: n + adts.HeaderSize, BufferFullness: 0x7ff,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		data = append(data, header...)
+		data = append(data, packet[:n]...)
 	}
 }

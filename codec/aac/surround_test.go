@@ -1,4 +1,4 @@
-package audio_test
+package aac_test
 
 import (
 	"bytes"
@@ -10,9 +10,8 @@ import (
 	"slices"
 	"testing"
 
-	_ "github.com/BeatGlow/audio/codec/all"
-
 	"github.com/BeatGlow/audio"
+	_ "github.com/BeatGlow/audio/codec/aac"
 )
 
 // This clip plays one speaker at a time for 160 ms, in WAVE order.
@@ -118,7 +117,7 @@ func TestWaveFormRoutesAACLC51MP4SpeakerPeaksToStereo(t *testing.T) {
 
 func readAACSurroundFixture(t *testing.T) []byte {
 	t.Helper()
-	data, err := os.ReadFile("testdata/aac-lc-51.m4a")
+	data, err := os.ReadFile("../../testdata/aac-lc-51.m4a")
 	if err != nil {
 		t.Fatal(err)
 	}
