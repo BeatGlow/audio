@@ -5,18 +5,6 @@ import (
 	"math/bits"
 )
 
-const (
-	FrontLeftOfCenter  Channel = "front-left-of-center"
-	FrontRightOfCenter Channel = "front-right-of-center"
-	TopCenter          Channel = "top-center"
-	TopFrontLeft       Channel = "top-front-left"
-	TopFrontCenter     Channel = "top-front-center"
-	TopFrontRight      Channel = "top-front-right"
-	TopBackLeft        Channel = "top-back-left"
-	TopBackCenter      Channel = "top-back-center"
-	TopBackRight       Channel = "top-back-right"
-)
-
 // LayoutFromMask reports the ordered speaker positions for a WAVE speaker mask,
 // falling back to the conventional layout shared by FLAC and unmasked WAVE.
 func LayoutFromMask(channels int, mask uint32) Layout {

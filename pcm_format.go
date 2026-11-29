@@ -21,11 +21,20 @@ const (
 	// LFE is the low-frequency effects name for the Subwoofer position.
 	LFE Channel = Subwoofer
 
-	SideLeft   Channel = "SL"
-	SideRight  Channel = "SR"
-	BackLeft   Channel = "BL"
-	BackRight  Channel = "BR"
-	BackCenter Channel = "BC"
+	BackLeft           Channel = "BL"
+	BackRight          Channel = "BR"
+	FrontLeftOfCenter  Channel = "FLC"
+	FrontRightOfCenter Channel = "FRC"
+	BackCenter         Channel = "BC"
+	SideLeft           Channel = "SL"
+	SideRight          Channel = "SR"
+	TopCenter          Channel = "TC"
+	TopFrontLeft       Channel = "TFL"
+	TopFrontCenter     Channel = "TFC"
+	TopFrontRight      Channel = "TFR"
+	TopBackLeft        Channel = "TBL"
+	TopBackCenter      Channel = "TBC"
+	TopBackRight       Channel = "TBR"
 )
 
 // Layout lists channel positions in plane order.
