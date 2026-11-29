@@ -39,7 +39,7 @@ func makeBank(ctx context.Context, path string, root float64) ([instrumentCount]
 	bank[bass] = synth.Sine[float32]{}
 
 	format := audio.Format{
-		RateHz: clipRate, Layout: audio.Layout{audio.Mono},
+		RateHz: clipRate, Layout: audio.MonoLayout,
 		Encoding: audio.Encoding{Kind: audio.FloatPCM, Bits: 32},
 	}
 	loopClip := make([]float32, 4800)

@@ -22,13 +22,13 @@ func waveformSpeaker(speaker Channel) StereoSample {
 		return StereoSample{Left: 1}
 	case FrontRight:
 		return StereoSample{Right: 1}
-	case BackLeft, SideLeft, "front-left-of-center", "top-front-left", "top-back-left":
+	case BackLeft, SideLeft, FrontLeftOfCenter, TopFrontLeft, TopBackLeft:
 		return StereoSample{Left: surround}
-	case BackRight, SideRight, "front-right-of-center", "top-front-right", "top-back-right":
+	case BackRight, SideRight, FrontRightOfCenter, TopFrontRight, TopBackRight:
 		return StereoSample{Right: surround}
 	case LFE:
 		return StereoSample{}
-	case FrontCenter, BackCenter, "top-center", "top-front-center", "top-back-center":
+	case FrontCenter, BackCenter, TopCenter, TopFrontCenter, TopBackCenter:
 		return StereoSample{Left: surround, Right: surround}
 	default:
 		return StereoSample{Left: 0.5, Right: 0.5}

@@ -7,8 +7,6 @@ import (
 	"math"
 
 	"github.com/BeatGlow/audio"
-
-	"github.com/BeatGlow/audio/internal/codecpcm"
 )
 
 // Syntactic element types (ISO 14496-3 Table 4.85).
@@ -100,24 +98,24 @@ var codedSlots = [channels]int{2, 0, 1, 4, 5, 3}
 var codedElements = [channels]uint32{elSCE, elCPE, elCPE, elCPE, elCPE, elLFE}
 
 // Decode decodes one raw access unit containing one AAC-LC frame.
-func (d *Decoder) Decode(packet []byte) (codecpcm.Block, error) {
+func (d *Decoder) Decode(packet []byte) (audio.Block[float32], error) {
 	if d.terminal != nil {
-		return codecpcm.Block{}, d.terminal
+		return nil, d.terminal
 	}
 	if err := d.decode(packet); err != nil {
 		d.terminal = err
-		return codecpcm.Block{}, err
+		return nil, err
 	}
 	for ch := range d.samples {
 		for _, sample := range d.samples[ch] {
 			if math.IsNaN(float64(sample)) || math.IsInf(float64(sample), 0) {
 				d.terminal = malformed("non-finite PCM")
-				return codecpcm.Block{}, d.terminal
+				return nil, d.terminal
 			}
 		}
 		d.planes[ch] = d.samples[ch][:]
 	}
-	return codecpcm.Block{Float32: d.planes[:]}, nil
+	return audio.Block[float32](d.planes[:]), nil
 }
 
 func (d *Decoder) decode(packet []byte) error {

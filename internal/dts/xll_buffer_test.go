@@ -27,8 +27,8 @@ func TestXLLDecodesSmoothedFramesAcrossMatroskaPacketBoundaries(t *testing.T) {
 	damaged := bytes.Clone(packets[1])
 	header := len(damaged) - (len(second) - split + split)
 	damaged[header+1] ^= 1 // Damage the pending XLL header without touching ExSS.
-	if block, err := decoder.Decode(damaged); block.Frames() != 0 || !errors.Is(err, dts.ErrInvalid) {
-		t.Fatalf("damaged continuation gave %d frames, %v", block.Frames(), err)
+	if block, err := decoder.Decode(damaged); decodedFrames(block) != 0 || !errors.Is(err, dts.ErrInvalid) {
+		t.Fatalf("damaged continuation gave %d frames, %v", decodedFrames(block), err)
 	}
 	checkXLLSmoothingPCM(t, decoder, packets[1], secondPCM)
 	checkXLLSmoothingPCM(t, decoder, packets[2], thirdPCM)
@@ -99,11 +99,11 @@ func xllSmoothingFrame(t *testing.T, amplitude int) ([]byte, [6][]int32) {
 func checkXLLSmoothingPCM(t *testing.T, d *dts.Decoder, packet []byte, expected [6][]int32) {
 	t.Helper()
 	block, err := d.Decode(packet)
-	if err != nil || block.Frames() != 512 || len(block.Int32) != len(expected) {
-		t.Fatalf("decoded %d samples in %d planes: %v", block.Frames(), len(block.Int32), err)
+	if err != nil || decodedFrames(block) != 512 || len(planesAs[int32](block)) != len(expected) {
+		t.Fatalf("decoded %d samples in %d planes: %v", decodedFrames(block), len(planesAs[int32](block)), err)
 	}
 	for ch, plane := range expected {
-		if !slices.Equal(block.Int32[ch], plane) {
+		if !slices.Equal(planesAs[int32](block)[ch], plane) {
 			t.Fatalf("channel %d does not match the XLL frame for this packet time", ch)
 		}
 	}

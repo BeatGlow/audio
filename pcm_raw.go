@@ -7,8 +7,6 @@ import (
 	"io"
 	"math"
 	"time"
-
-	"github.com/BeatGlow/audio/internal/pcmformat"
 )
 
 type rawSource[T Sample] struct {
@@ -148,15 +146,15 @@ func NewRawReadSeeker[T Sample](r io.ReadSeeker, format Format, order binary.Byt
 }
 
 func (s *seekableRawSource[T]) Duration() (time.Duration, bool) {
-	return pcmformat.TimeAtFrame(s.frames, s.format.RateHz)
+	return TimeAtFrame(s.frames, s.format.RateHz)
 }
 
 func (s *seekableRawSource[T]) SeekTime(at time.Duration) (time.Duration, error) {
-	frame, ok := pcmformat.FrameAt(at, s.format.RateHz)
+	frame, ok := FrameAt(at, s.format.RateHz)
 	if !ok || frame > s.frames {
 		return 0, errors.New("raw PCM seek outside source")
 	}
-	actual, ok := pcmformat.TimeAtFrame(frame, s.format.RateHz)
+	actual, ok := TimeAtFrame(frame, s.format.RateHz)
 	if !ok {
 		return 0, errors.New("raw PCM seek time overflow")
 	}

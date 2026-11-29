@@ -17,9 +17,9 @@ import (
 )
 
 func TestOpenReportsThePCMAvailableToPlayback(t *testing.T) {
-	stereo := audio.Layout{audio.FrontLeft, audio.FrontRight}
-	mono := audio.Layout{audio.Mono}
-	surround := audio.Layout{audio.FrontLeft, audio.FrontRight, audio.FrontCenter, audio.LFE, audio.BackLeft, audio.BackRight}
+	stereo := audio.StereoLayout
+	mono := audio.MonoLayout
+	surround := audio.Surround51Layout
 	aacMP4, err := os.ReadFile("testdata/aac-48000-fragmented.m4a")
 	if err != nil {
 		t.Fatal(err)

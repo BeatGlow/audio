@@ -7,7 +7,7 @@ import (
 	"github.com/BeatGlow/audio"
 
 	"github.com/BeatGlow/audio/internal/aaclc"
-	"github.com/BeatGlow/audio/internal/codecpcm"
+
 	"github.com/BeatGlow/audio/internal/heaac"
 )
 
@@ -81,19 +81,19 @@ func matroskaAACError(err error) error {
 
 func (d *matroskaAACDecoder) PCMFormat() audio.Format { return d.format.Clone() }
 
-func (d *matroskaAACDecoder) Decode(packet []byte) (codecpcm.Block, error) {
+func (d *matroskaAACDecoder) Decode(packet []byte) (audio.Block[float32], error) {
 	if d.err != nil {
-		return codecpcm.Block{}, d.err
+		return nil, d.err
 	}
 	samples, err := d.decoder.DecodeAU(packet)
 	if err != nil {
 		d.err = matroskaAACError(err)
-		return codecpcm.Block{}, d.err
+		return nil, d.err
 	}
 	channels := len(d.format.Layout)
 	if len(samples)%channels != 0 {
 		d.err = errors.New("AAC output does not match its channel layout")
-		return codecpcm.Block{}, d.err
+		return nil, d.err
 	}
 	frames := len(samples) / channels
 	for ch := range channels {
@@ -106,5 +106,5 @@ func (d *matroskaAACDecoder) Decode(packet []byte) (codecpcm.Block, error) {
 			d.plane[ch][i] = samples[i*channels+d.order[ch]]
 		}
 	}
-	return codecpcm.Block{Float32: d.plane[:channels]}, nil
+	return audio.Block[float32](d.plane[:channels]), nil
 }

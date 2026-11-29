@@ -95,7 +95,7 @@ func RenderWAVAt(ctx context.Context, output io.Writer, rate, readSize int, phra
 		return errors.New("invalid WAV render rate or read size")
 	}
 	format := audio.Format{
-		RateHz: rate, Layout: audio.Layout{audio.FrontLeft, audio.FrontRight},
+		RateHz: rate, Layout: audio.StereoLayout,
 		Encoding: audio.Encoding{Kind: audio.FloatPCM, Bits: 32},
 	}
 	voice, frames, err := phrase(format)

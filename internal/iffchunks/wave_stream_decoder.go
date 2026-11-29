@@ -11,7 +11,6 @@ import (
 
 	"github.com/BeatGlow/audio"
 
-	"github.com/BeatGlow/audio/internal/codecpcm"
 	"github.com/BeatGlow/audio/internal/tagdata"
 )
 
@@ -120,7 +119,7 @@ func (d *Decoder) PCMFormat() audio.Format {
 		}
 	}
 	return audio.Format{
-		RateHz: f.sampleRate, Layout: codecpcm.Layout(f.channels, f.channelMask),
+		RateHz: f.sampleRate, Layout: audio.LayoutFromMask(f.channels, f.channelMask),
 		Encoding: audio.Encoding{Kind: kind, Bits: depth},
 	}
 }
@@ -159,10 +158,10 @@ func (d *Decoder) Close() error { return nil }
 func (d *Decoder) BufferedInput() int { return d.reader.Buffered() }
 
 // NextBlock returns a borrowed block without changing representation.
-func (d *Decoder) NextBlock() (codecpcm.Block, error) {
+func (d *Decoder) NextBlock() (any, error) {
 	src, frames, err := d.readBlock()
 	if err != nil {
-		return codecpcm.Block{}, err
+		return nil, err
 	}
 	f := d.format
 	capacity := d.capacity()
@@ -175,19 +174,19 @@ func (d *Decoder) NextBlock() (codecpcm.Block, error) {
 					dst[i] = math.Float32frombits(binary.LittleEndian.Uint32(src[offset:]))
 				}
 			}
-			return codecpcm.Block{Float32: planes}, nil
+			return audio.Block[float32](planes), nil
 		}
 		if d.float64 == nil {
 			d.float64 = make([]float64, capacity*f.channels)
 		}
-		planes := codecpcm.Planes(d.f64Planes[:f.channels], d.float64, frames, capacity)
+		planes := audio.BlockPlanes(d.f64Planes[:f.channels], d.float64, frames, capacity)
 		for ch, dst := range planes {
 			for i := range dst {
 				offset := ch*8 + i*f.frameSize
 				dst[i] = math.Float64frombits(binary.LittleEndian.Uint64(src[offset:]))
 			}
 		}
-		return codecpcm.Block{Float64: planes}, nil
+		return audio.Block[float64](planes), nil
 	}
 	planes := d.integerBlock(frames)
 	switch {
@@ -203,7 +202,7 @@ func (d *Decoder) NextBlock() (codecpcm.Block, error) {
 			}
 		}
 	}
-	return codecpcm.Block{Int32: planes}, nil
+	return audio.Block[int32](planes), nil
 }
 
 func (d *Decoder) integerBlock(frames int) [][]int32 {
@@ -212,7 +211,7 @@ func (d *Decoder) integerBlock(frames int) [][]int32 {
 	if d.integer == nil {
 		d.integer = make([]int32, capacity*channels)
 	}
-	return codecpcm.Planes(d.intPlanes[:channels], d.integer, frames, capacity)
+	return audio.BlockPlanes(d.intPlanes[:channels], d.integer, frames, capacity)
 }
 
 func (d *Decoder) float32Block(frames int) [][]float32 {
@@ -221,7 +220,7 @@ func (d *Decoder) float32Block(frames int) [][]float32 {
 	if d.float32 == nil {
 		d.float32 = make([]float32, capacity*channels)
 	}
-	return codecpcm.Planes(d.f32Planes[:channels], d.float32, frames, capacity)
+	return audio.BlockPlanes(d.f32Planes[:channels], d.float32, frames, capacity)
 }
 
 // Decode calls consume synchronously for each block of signed PCM. Slices are
@@ -236,23 +235,27 @@ func (d *Decoder) Decode(consume func(channels [][]int32)) error {
 		if err != nil {
 			return err
 		}
-		planes := block.Int32
-		switch {
-		case block.Float32 != nil:
+		var planes [][]int32
+		switch block := block.(type) {
+		case audio.Block[float32]:
 			planes = d.integerBlock(block.Frames())
-			for ch, src := range block.Float32 {
+			for ch, src := range block {
 				for i, value := range src {
 					planes[ch][i] = signedFloat(float64(value))
 				}
 			}
-		case block.Float64 != nil:
+		case audio.Block[float64]:
 			planes = d.integerBlock(block.Frames())
-			for ch, src := range block.Float64 {
+			for ch, src := range block {
 				for i, value := range src {
 					planes[ch][i] = signedFloat(value)
 				}
 			}
-		case d.format.tag == pcmTag:
+		case audio.Block[int32]:
+			planes = block
+			if d.format.tag != pcmTag {
+				break
+			}
 			shift := d.format.bits - d.format.validBits
 			if d.format.bits == 8 || shift != 0 {
 				for _, plane := range planes {
@@ -284,10 +287,11 @@ func (d *Decoder) DecodeFloat(consume func(channels [][]float32)) error {
 		if err != nil {
 			return err
 		}
-		planes := block.Float32
-		if planes == nil {
+		planes, ok := block.(audio.Block[float32])
+		if !ok {
+			block := block.(audio.Block[float64])
 			planes = d.float32Block(block.Frames())
-			for ch, src := range block.Float64 {
+			for ch, src := range block {
 				for i, value := range src {
 					planes[ch][i] = float32(value)
 				}

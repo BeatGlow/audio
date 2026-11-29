@@ -1,31 +1,28 @@
-// Package pcmmix accumulates and clips planar PCM blocks.
-package pcmmix
+package audio
 
 import (
 	"math"
-
-	"github.com/BeatGlow/audio/internal/pcmformat"
 )
 
-// Sum holds one reusable mix block in the negotiated encoding.
-type Sum[T pcmformat.Sample] struct {
+// MixBuffer holds one reusable mix block in the negotiated encoding.
+type MixBuffer[T Sample] struct {
 	frames                       int
 	floats                       []float64
 	ints                         []int64
 	midpoint, minValue, maxValue int64
 }
 
-// New allocates accumulation space for a validated PCM format and block size.
-func New[T pcmformat.Sample](channels, bits int, floating, unsigned bool, frames int) Sum[T] {
-	s := Sum[T]{frames: frames}
-	size := channels * frames
-	if floating {
+// NewMixBuffer allocates accumulation space for a validated PCM format and block size.
+func NewMixBuffer[T Sample](format Format, frames int) MixBuffer[T] {
+	s := MixBuffer[T]{frames: frames}
+	size := len(format.Layout) * frames
+	if format.Encoding.Kind == FloatPCM {
 		s.floats = make([]float64, size)
 	} else {
 		s.ints = make([]int64, size)
-		half := int64(1) << (bits - 1)
+		half := int64(1) << (format.Encoding.Bits - 1)
 		s.minValue, s.maxValue = -half, half-1
-		if unsigned {
+		if format.Encoding.Kind == UnsignedPCM {
 			s.midpoint = half
 		}
 	}
@@ -33,13 +30,13 @@ func New[T pcmformat.Sample](channels, bits int, floating, unsigned bool, frames
 }
 
 // Reset starts a silent block.
-func (s *Sum[T]) Reset() {
+func (s *MixBuffer[T]) Reset() {
 	clear(s.floats)
 	clear(s.ints)
 }
 
 // Add sums the first frames of an input block.
-func (s *Sum[T]) Add(src [][]T, frames int) {
+func (s *MixBuffer[T]) Add(src [][]T, frames int) {
 	if s.floats != nil {
 		for ch, plane := range src {
 			sum := s.floats[ch*s.frames:][:frames]
@@ -59,7 +56,7 @@ func (s *Sum[T]) Add(src [][]T, frames int) {
 
 // Scale attenuates the first frames of each accumulated plane before clipping.
 // The caller provides a gain between zero and one.
-func (s *Sum[T]) Scale(gain float64, frames int) {
+func (s *MixBuffer[T]) Scale(gain float64, frames int) {
 	if s.floats != nil {
 		for start := 0; start < len(s.floats); start += s.frames {
 			plane := s.floats[start : start+frames]
@@ -78,7 +75,7 @@ func (s *Sum[T]) Scale(gain float64, frames int) {
 }
 
 // Render clips the accumulated block into the first frames of dst.
-func (s *Sum[T]) Render(dst [][]T, frames int) {
+func (s *MixBuffer[T]) Render(dst [][]T, frames int) {
 	if s.floats != nil {
 		for ch, plane := range dst {
 			sum := s.floats[ch*s.frames:][:frames]

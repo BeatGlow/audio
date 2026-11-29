@@ -87,7 +87,7 @@ func leadInstruments(
 
 	config := synth.PCMInstrumentConfig[float32]{
 		Format: audio.Format{
-			RateHz: clipRate, Layout: audio.Layout{audio.Mono},
+			RateHz: clipRate, Layout: audio.MonoLayout,
 			Encoding: audio.Encoding{Kind: audio.FloatPCM, Bits: 32},
 		},
 		Samples: audio.Buffer[float32]{clip}, RootHz: 220,
@@ -174,7 +174,7 @@ func leadInstruments(
 func toneBed(format audio.Format) (synth.Instrument[float32], error) {
 	mono := format
 	mono.RateHz = clipRate
-	mono.Layout = audio.Layout{audio.Mono}
+	mono.Layout = audio.MonoLayout
 	tone, err := synth.NewTone[float32](mono, 98, .7)
 	if err != nil {
 		return nil, err

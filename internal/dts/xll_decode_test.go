@@ -36,10 +36,10 @@ func TestDTSXLLReconstructsPublicDomainPCMExactly(t *testing.T) {
 			t.Fatal(err)
 		}
 		if format.RateHz != 48000 || format.Encoding != (audio.Encoding{Kind: audio.SignedPCM, Bits: 24}) ||
-			len(block.Int32) != len(references) || block.Frames() != 1024 {
-			t.Fatalf("decoded %+v, %d channels of %d samples", format, len(block.Int32), block.Frames())
+			len(planesAs[int32](block)) != len(references) || decodedFrames(block) != 1024 {
+			t.Fatalf("decoded %+v, %d channels of %d samples", format, len(planesAs[int32](block)), decodedFrames(block))
 		}
-		for ch, plane := range block.Int32 {
+		for ch, plane := range planesAs[int32](block) {
 			for i, got := range plane {
 				// The public reference starts after 1024 silent lead-in
 				// samples. The remaining two frames must match every bit.
@@ -53,7 +53,7 @@ func TestDTSXLLReconstructsPublicDomainPCMExactly(t *testing.T) {
 				}
 			}
 		}
-		samples += block.Frames()
+		samples += decodedFrames(block)
 		encoded = encoded[size:]
 	}
 	if samples != 3072 {
@@ -106,11 +106,11 @@ func TestDTSXLLReconstructsCoreDependentPCMExactly(t *testing.T) {
 					t.Fatal(err)
 				}
 				block, err := decoder.Decode(data[:size])
-				if err != nil || block.Frames() != 512 || len(block.Int32) != len(tc.layout) {
-					t.Fatalf("decoded %d frames in %d planes: %v", block.Frames(), len(block.Int32), err)
+				if err != nil || decodedFrames(block) != 512 || len(planesAs[int32](block)) != len(tc.layout) {
+					t.Fatalf("decoded %d frames in %d planes: %v", decodedFrames(block), len(planesAs[int32](block)), err)
 				}
-				for n := range block.Frames() {
-					for _, plane := range block.Int32 {
+				for n := range decodedFrames(block) {
+					for _, plane := range planesAs[int32](block) {
 						v := plane[n]
 						pcm = append(pcm, byte(v), byte(v>>8), byte(v>>16))
 					}
@@ -147,8 +147,8 @@ func TestDTSXLLRejectsAChangedSampleRate(t *testing.T) {
 		t.Fatal(err)
 	}
 	block, err := decoder.Decode(changed)
-	if !errors.Is(err, dts.ErrUnsupported) || block.Frames() != 0 || decoder.PCMFormat().RateHz != 48000 {
-		t.Fatalf("unexpected format change: %d samples, %v, format %+v", block.Frames(), err, decoder.PCMFormat())
+	if !errors.Is(err, dts.ErrUnsupported) || decodedFrames(block) != 0 || decoder.PCMFormat().RateHz != 48000 {
+		t.Fatalf("unexpected format change: %d samples, %v, format %+v", decodedFrames(block), err, decoder.PCMFormat())
 	}
 }
 
@@ -174,12 +174,12 @@ func TestSingleSetXLLKeepsIndependentAudioInFirstResidualFrame(t *testing.T) {
 		t.Fatal(err)
 	}
 	got, err := decoder.Decode(packet)
-	if err != nil || got.Frames() != 512 || len(got.Int32) != 6 {
-		t.Fatalf("decoded %d frames in %d channels: %v", got.Frames(), len(got.Int32), err)
+	if err != nil || decodedFrames(got) != 512 || len(planesAs[int32](got)) != 6 {
+		t.Fatalf("decoded %d frames in %d channels: %v", decodedFrames(got), len(planesAs[int32](got)), err)
 	}
 	for i, want := range pcm[4] {
-		if got.Int32[4][i] != want {
-			t.Fatalf("side left sample %d = %d, want %d", i, got.Int32[4][i], want)
+		if planesAs[int32](got)[4][i] != want {
+			t.Fatalf("side left sample %d = %d, want %d", i, planesAs[int32](got)[4][i], want)
 		}
 	}
 }

@@ -102,9 +102,9 @@ func TestMatroskaMetadataSelectedTrackAndLazyArtwork(t *testing.T) {
 	}) || slices.ContainsFunc(native, func(field audio.SourceTag) bool { return slices.Contains(field.Values, "Default track") }) {
 		t.Fatalf("unexpected selected-track native fields: %+v", native)
 	}
-	block, err := d.NextBlock()
-	if err != nil || block.Frames() != 1536 || !slices.ContainsFunc(block.Float32[0], func(sample float32) bool { return sample != 0 }) {
-		t.Fatalf("decoded alternate track returned %d frames and error %v", block.Frames(), err)
+	block, err := readNativeBlock(d)
+	if err != nil || blockFrames(block) != 1536 || !slices.ContainsFunc(planesAs[float32](block)[0], func(sample float32) bool { return sample != 0 }) {
+		t.Fatalf("decoded alternate track returned %d frames and error %v", blockFrames(block), err)
 	}
 }
 
@@ -120,8 +120,8 @@ func TestMatroskaMalformedOptionalTagsLeavePCMAvailable(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = d.Close() })
-	if block, err := d.NextBlock(); err != nil || block.Frames() != 1536 {
-		t.Fatalf("optional tag error affected PCM: %d frames, %v", block.Frames(), err)
+	if block, err := readNativeBlock(d); err != nil || blockFrames(block) != 1536 {
+		t.Fatalf("optional tag error affected PCM: %d frames, %v", blockFrames(block), err)
 	}
 }
 

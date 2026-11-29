@@ -44,10 +44,10 @@ func TestEAC3DependentSubstreamPreservesSevenPointOne(t *testing.T) {
 			packets := [][]byte{input[:tc.packetBytes], input[tc.packetBytes:]}
 			for i, data := range packets {
 				block, err := d.Decode(data)
-				if err != nil || block.Frames() != (i+1)*1536 || len(block.Float32) != len(layout) {
-					t.Fatalf("packet %d = %d frames, %d channels, %v", i, block.Frames(), len(block.Float32), err)
+				if err != nil || block.Frames() != (i+1)*1536 || len(block) != len(layout) {
+					t.Fatalf("packet %d = %d frames, %d channels, %v", i, block.Frames(), len(block), err)
 				}
-				for ch, plane := range block.Float32 {
+				for ch, plane := range block {
 					collected[ch] = append(collected[ch], plane...)
 				}
 			}

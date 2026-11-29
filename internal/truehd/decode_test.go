@@ -108,11 +108,11 @@ func TestDecoderReconstructsNativePCMBitForBit(t *testing.T) {
 				if err != nil {
 					t.Fatalf("decoded %d frames before error: %v", frames, err)
 				}
-				if len(block.Int32) != len(tc.layout) {
-					t.Fatalf("decoded %d channels, want %d", len(block.Int32), len(tc.layout))
+				if len(block) != len(tc.layout) {
+					t.Fatalf("decoded %d channels, want %d", len(block), len(tc.layout))
 				}
 				for i := range block.Frames() {
-					for _, plane := range block.Int32 {
+					for _, plane := range block {
 						sample := plane[i]
 						hash.Write([]byte{byte(sample), byte(sample >> 8), byte(sample >> 16)})
 					}

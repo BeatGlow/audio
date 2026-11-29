@@ -4,7 +4,7 @@ import (
 	"math"
 	"reflect"
 
-	"github.com/BeatGlow/audio/internal/pcmformat"
+	"github.com/BeatGlow/audio/dsp"
 )
 
 const int16ToFloat = math.MaxInt16 + 1
@@ -78,25 +78,10 @@ func (s Samples[T]) ToInt16(dst []int16) []int16 {
 // ToFloat converts samples in s to normalized float64 samples in dst.
 // Pass a nil destination to allocate storage, or provide room for all samples.
 func (s Samples[T]) ToFloat(dst []float64) []float64 {
-	return pcmformat.NormalizeSamples(dst, s)
+	return dsp.NormalizeSamples(dst, s)
 }
 
 // ToComplex converts the samples in s to []complex128 in dst.
 func (s Samples[T]) ToComplex(dst []complex128) []complex128 {
-	if dst == nil {
-		dst = make([]complex128, len(s))
-	}
-
-	midpoint, divisor := pcmformat.FloatSampleScale[T]()
-	if divisor == 1 {
-		for i, v := range s {
-			dst[i] = complex(float64(v), 0)
-		}
-	} else {
-		scale := 1 / divisor
-		for i, v := range s {
-			dst[i] = complex((float64(v)-midpoint)*scale, 0)
-		}
-	}
-	return dst
+	return dsp.NormalizeComplexSamples(dst, s)
 }

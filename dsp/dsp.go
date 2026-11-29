@@ -5,7 +5,6 @@ import (
 
 	"github.com/BeatGlow/audio/dsp/fourier"
 	"github.com/BeatGlow/audio/dsp/window"
-	"github.com/BeatGlow/audio/internal/pcmformat"
 )
 
 // SQNR is the signal-to-quantization-noise ratio.
@@ -20,7 +19,7 @@ type FrequencyPower struct {
 	Magnitude float64
 }
 
-type FrequencyPowerCalculator[T pcmformat.Sample] struct {
+type FrequencyPowerCalculator[T sample] struct {
 	// SampleRate in samples per second.
 	SampleRate int
 
@@ -32,7 +31,7 @@ type FrequencyPowerCalculator[T pcmformat.Sample] struct {
 	complex []complex128
 }
 
-func NewFrequencyPowerCalculator[T pcmformat.Sample](sampleRate int, window window.Window) *FrequencyPowerCalculator[T] {
+func NewFrequencyPowerCalculator[T sample](sampleRate int, window window.Window) *FrequencyPowerCalculator[T] {
 	return &FrequencyPowerCalculator[T]{
 		SampleRate: sampleRate,
 		Window:     window,
@@ -48,7 +47,7 @@ func (c *FrequencyPowerCalculator[T]) Apply(dst []FrequencyPower, samples []T) [
 	}
 
 	// Convert samples to floats.
-	c.samples = pcmformat.NormalizeSamples(c.samples, samples)
+	c.samples = NormalizeSamples(c.samples, samples)
 
 	// Apply a window function to the values.
 	if c.Window != nil {
@@ -56,12 +55,7 @@ func (c *FrequencyPowerCalculator[T]) Apply(dst []FrequencyPower, samples []T) [
 	}
 
 	// Convert samples to complex.
-	if c.complex == nil {
-		c.complex = make([]complex128, length)
-	}
-	for i, sample := range c.samples {
-		c.complex[i] = complex(sample, 0)
-	}
+	c.complex = NormalizeComplexSamples(c.complex, c.samples)
 
 	// apply a fast Fourier transform on the data; exclude index 0, no 0Hz-freq results
 	spectrum := fourier.FFT(c.complex)

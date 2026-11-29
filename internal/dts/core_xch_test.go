@@ -37,15 +37,15 @@ func TestDTSXChReconstructsLosslessCenterSurround(t *testing.T) {
 			t.Fatal(err)
 		}
 		block, err := decoder.Decode(data[:size])
-		if err != nil || block.Frames() != 512 || len(block.Int32) != 7 {
-			t.Fatalf("PCM after %d samples: %d frames of %d channels, %v", samples, block.Frames(), len(block.Int32), err)
+		if err != nil || decodedFrames(block) != 512 || len(planesAs[int32](block)) != 7 {
+			t.Fatalf("PCM after %d samples: %d frames of %d channels, %v", samples, decodedFrames(block), len(planesAs[int32](block)), err)
 		}
-		for n := range block.Frames() {
-			for _, speaker := range block.Int32 {
+		for n := range decodedFrames(block) {
+			for _, speaker := range planesAs[int32](block) {
 				pcm = binary.LittleEndian.AppendUint32(pcm, uint32(speaker[n])<<8)
 			}
 		}
-		samples += block.Frames()
+		samples += decodedFrames(block)
 		data = data[size:]
 	}
 	// FFmpeg's reference PCM in the layout above, with signed 24-bit samples

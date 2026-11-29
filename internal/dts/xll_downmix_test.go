@@ -79,11 +79,11 @@ func TestIndependentXLLDownmixRestoresOriginalPCM(t *testing.T) {
 				t.Fatalf("format = %+v, want %+v", got, wantFormat)
 			}
 			block, err := decoder.Decode(packet)
-			if err != nil || block.Frames() != 512 || len(block.Int32) != len(stored) {
-				t.Fatalf("decode returned %d frames, %d planes, %v", block.Frames(), len(block.Int32), err)
+			if err != nil || decodedFrames(block) != 512 || len(planesAs[int32](block)) != len(stored) {
+				t.Fatalf("decode returned %d frames, %d planes, %v", decodedFrames(block), len(planesAs[int32](block)), err)
 			}
 			if !tc.applied {
-				for ch, plane := range block.Int32 {
+				for ch, plane := range planesAs[int32](block) {
 					for i, got := range plane {
 						if want := stored[ch][i]; got != want {
 							t.Fatalf("speaker %s sample %d = %d, want %d", wantFormat.Layout[ch], i, got, want)
@@ -94,9 +94,9 @@ func TestIndependentXLLDownmixRestoresOriginalPCM(t *testing.T) {
 			}
 			// The independently generated oracle encodes the same public
 			// packet as FFmpeg 9.0.2 s24le, in FL FR FC LFE SL SR order.
-			pcm := make([]byte, 0, block.Frames()*len(stored)*3)
-			for i := range block.Frames() {
-				for _, plane := range block.Int32 {
+			pcm := make([]byte, 0, decodedFrames(block)*len(stored)*3)
+			for i := range decodedFrames(block) {
+				for _, plane := range planesAs[int32](block) {
 					v := plane[i]
 					pcm = append(pcm, byte(v), byte(v>>8), byte(v>>16))
 				}
@@ -142,10 +142,10 @@ func TestXLLScaledDownmixClipsAtOutputPrecision(t *testing.T) {
 		t.Fatal(err)
 	}
 	for i, want := range []int32{1<<23 - 1, -1 << 23} {
-		if got := block.Int32[0][i]; got != want {
+		if got := planesAs[int32](block)[0][i]; got != want {
 			t.Errorf("front left sample %d = %d, want %d", i, got, want)
 		}
-		if got := block.Int32[4][i+2]; got != want {
+		if got := planesAs[int32](block)[4][i+2]; got != want {
 			t.Errorf("side left sample %d = %d, want %d", i+2, got, want)
 		}
 	}
@@ -179,10 +179,10 @@ func TestXLLPrimaryCompatibilityMatrixPreservesFullPCM(t *testing.T) {
 				t.Fatal(err)
 			}
 			block, err := decoder.Decode(packet)
-			if err != nil || block.Frames() != 512 || len(block.Int32) != len(source) {
-				t.Fatalf("decoded %d frames in %d planes: %v", block.Frames(), len(block.Int32), err)
+			if err != nil || decodedFrames(block) != 512 || len(planesAs[int32](block)) != len(source) {
+				t.Fatalf("decoded %d frames in %d planes: %v", decodedFrames(block), len(planesAs[int32](block)), err)
 			}
-			for ch, plane := range block.Int32 {
+			for ch, plane := range planesAs[int32](block) {
 				for i, got := range plane {
 					if want := source[ch][i]; got != want {
 						t.Fatalf("channel %d sample %d: got %d want %d", ch, i, got, want)

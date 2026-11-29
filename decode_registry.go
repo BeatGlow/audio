@@ -215,22 +215,22 @@ func (d *registeredDecoder) NextBlock() (decodedBlock, error) {
 	switch block := block.(type) {
 	case Block[int32]:
 		if len(block) == 0 || encoding.Kind != FloatPCM && validPlanes(block, channels, block.Frames()) {
-			return decodedBlock{Int32: block}, err
+			return Block[int32](block), err
 		}
 	case Block[float32]:
 		if len(block) == 0 || encoding == (Encoding{Kind: FloatPCM, Bits: 32}) && validPlanes(block, channels, block.Frames()) {
-			return decodedBlock{Float32: block}, err
+			return Block[float32](block), err
 		}
 	case Block[float64]:
 		if len(block) == 0 || encoding == (Encoding{Kind: FloatPCM, Bits: 64}) && validPlanes(block, channels, block.Frames()) {
-			return decodedBlock{Float64: block}, err
+			return Block[float64](block), err
 		}
 	case nil:
 		if err != nil {
-			return decodedBlock{}, err
+			return nil, err
 		}
 	}
-	return decodedBlock{}, fmt.Errorf("%w: %s returned an invalid PCM block", ErrFormat, d.name)
+	return nil, fmt.Errorf("%w: %s returned an invalid PCM block", ErrFormat, d.name)
 }
 
 var sourceProbes struct {

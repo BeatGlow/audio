@@ -57,11 +57,11 @@ func TestDTSXTrailerPreservesCompatibleBedPCM(t *testing.T) {
 				t.Fatal(err)
 			}
 			got, err := decoder.Decode(packet)
-			if err != nil || got.Frames() != want.Frames() || len(got.Int32) != len(want.Int32) {
-				t.Fatalf("compatible bed has %d frames and %d channels: %v", got.Frames(), len(got.Int32), err)
+			if err != nil || decodedFrames(got) != decodedFrames(want) || len(planesAs[int32](got)) != len(planesAs[int32](want)) {
+				t.Fatalf("compatible bed has %d frames and %d channels: %v", decodedFrames(got), len(planesAs[int32](got)), err)
 			}
-			for ch, plane := range got.Int32 {
-				if !slices.Equal(plane, want.Int32[ch]) {
+			for ch, plane := range planesAs[int32](got) {
+				if !slices.Equal(plane, planesAs[int32](want)[ch]) {
 					t.Fatalf("channel %d differs from the standalone bed", ch)
 				}
 			}
@@ -87,10 +87,10 @@ func TestXLLFrameAlignmentBytesDoNotChangePCM(t *testing.T) {
 		t.Fatal(err)
 	}
 	block, err := decoder.Decode(packet)
-	if err != nil || block.Frames() != 512 || len(block.Int32) != 6 {
-		t.Fatalf("decoded %d frames of %d channels: %v", block.Frames(), len(block.Int32), err)
+	if err != nil || decodedFrames(block) != 512 || len(planesAs[int32](block)) != 6 {
+		t.Fatalf("decoded %d frames of %d channels: %v", decodedFrames(block), len(planesAs[int32](block)), err)
 	}
-	for ch, plane := range block.Int32 {
+	for ch, plane := range planesAs[int32](block) {
 		if !slices.Equal(plane, source[ch]) {
 			t.Errorf("channel %d: alignment bytes changed silent PCM", ch)
 		}

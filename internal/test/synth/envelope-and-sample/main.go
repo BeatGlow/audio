@@ -43,7 +43,7 @@ func phrase(format audio.Format) (audio.Source[float32], int, error) {
 	config := synth.PCMInstrumentConfig[float32]{
 		Samples: audio.Buffer[float32]{clip}, RootHz: 220,
 		Format: audio.Format{
-			RateHz: clipRate, Layout: audio.Layout{audio.Mono},
+			RateHz: clipRate, Layout: audio.MonoLayout,
 			Encoding: audio.Encoding{Kind: audio.FloatPCM, Bits: 32},
 		},
 	}
@@ -225,7 +225,7 @@ func bassLine(format audio.Format, key, barMS int, continuous bool) (audio.Sourc
 	root := keyPitch(key)
 	if continuous {
 		mono := format
-		mono.Layout = audio.Layout{audio.Mono}
+		mono.Layout = audio.MonoLayout
 		tone, err := synth.NewTone[float32](mono, root.Value, .026)
 		if err != nil {
 			return nil, err

@@ -8,8 +8,6 @@ import (
 	"time"
 
 	"github.com/BeatGlow/audio"
-	"github.com/BeatGlow/audio/internal/pcmformat"
-	"github.com/BeatGlow/audio/internal/pcmmix"
 )
 
 const scoreBlockFrames = 256
@@ -38,7 +36,7 @@ type Sequencer[T audio.Sample] struct {
 	remaining int64
 	failure   error
 
-	mix                        pcmmix.Sum[T]
+	mix                        audio.MixBuffer[T]
 	input, readView, writeView audio.Buffer[T]
 	blockFrames                int
 }
@@ -53,7 +51,7 @@ func NewSequencer[T audio.Sample](
 	if err := audio.ValidateFormat[T](format); err != nil {
 		return nil, err
 	}
-	end, ok := pcmformat.FrameAt(duration, format.RateHz)
+	end, ok := audio.FrameAt(duration, format.RateHz)
 	if !ok {
 		return nil, errors.New("invalid score duration")
 	}
@@ -82,7 +80,7 @@ func NewSequencer[T audio.Sample](
 	if s.blockFrames > math.MaxInt/channels {
 		return nil, errors.New("score mix block is too large")
 	}
-	s.mix = pcmmix.New[T](len(format.Layout), format.Encoding.Bits, format.Encoding.Kind == audio.FloatPCM, format.Encoding.Kind == audio.UnsignedPCM, s.blockFrames)
+	s.mix = audio.NewMixBuffer[T](format, s.blockFrames)
 	s.input = make(audio.Buffer[T], channels)
 	s.readView, s.writeView = make(audio.Buffer[T], channels), make(audio.Buffer[T], channels)
 	samples := make([]T, s.blockFrames*channels)
@@ -104,7 +102,7 @@ func scheduleTrack[T audio.Sample](
 			return fmt.Errorf("invalid note %d", i+1)
 		}
 		elapsed += min(duration-elapsed, note.Duration)
-		next, _ := pcmformat.FrameAt(elapsed, rate)
+		next, _ := audio.FrameAt(elapsed, rate)
 		if !rest && next > start {
 			pitch := Pitch{Kind: PitchHz, Value: note.FrequencyHz}
 			if err := voice.Schedule(TriggerAt(start, pitch, note.Gain, 0)); err != nil {

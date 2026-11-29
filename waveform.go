@@ -81,7 +81,7 @@ func (c *waveformCursor) measure(ctx context.Context, start, count int64) ([][2]
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		if c.offset == c.block.Frames() {
+		if c.offset == framesInBlock(c.block) {
 			block, err := c.decoder.NextBlock()
 			if err == io.EOF {
 				break
@@ -89,12 +89,12 @@ func (c *waveformCursor) measure(ctx context.Context, start, count int64) ([][2]
 			if err != nil {
 				return nil, err
 			}
-			if block.Frames() == 0 {
+			if framesInBlock(block) == 0 {
 				return nil, io.ErrNoProgress
 			}
 			c.block, c.offset = block, 0
 		}
-		available := int64(c.block.Frames() - c.offset)
+		available := int64(framesInBlock(c.block) - c.offset)
 		discard := min(skip, available)
 		skip -= discard
 		take := available - discard
@@ -108,13 +108,13 @@ func (c *waveformCursor) measure(ctx context.Context, start, count int64) ([][2]
 		if take == 0 {
 			continue
 		}
-		switch {
-		case c.block.Int32 != nil:
-			addMixedIntegerWaveform(&wave, c.block.Int32, first, c.offset, c.mix, c.scale, c.center)
-		case c.block.Float32 != nil:
-			addMixedFloatWaveform(&wave, c.block.Float32, first, c.offset, c.mix)
-		case c.block.Float64 != nil:
-			addMixedFloatWaveform(&wave, c.block.Float64, first, c.offset, c.mix)
+		switch block := c.block.(type) {
+		case Block[int32]:
+			addMixedIntegerWaveform(&wave, block, first, c.offset, c.mix, c.scale, c.center)
+		case Block[float32]:
+			addMixedFloatWaveform(&wave, block, first, c.offset, c.mix)
+		case Block[float64]:
+			addMixedFloatWaveform(&wave, block, first, c.offset, c.mix)
 		}
 	}
 	if err := ctx.Err(); err != nil {

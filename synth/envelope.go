@@ -5,7 +5,6 @@ import (
 	"time"
 
 	"github.com/BeatGlow/audio"
-	"github.com/BeatGlow/audio/internal/pcmformat"
 )
 
 // Envelope configures independently initialized modulation for each voice.
@@ -65,9 +64,9 @@ func (a ADSR) NewState(rateHz int) (EnvelopeState, error) {
 	if err := a.validate(); err != nil {
 		return nil, err
 	}
-	attack, attackOK := pcmformat.FrameAt(a.Attack, rateHz)
-	decay, decayOK := pcmformat.FrameAt(a.Decay, rateHz)
-	release, releaseOK := pcmformat.FrameAt(a.Release, rateHz)
+	attack, attackOK := audio.FrameAt(a.Attack, rateHz)
+	decay, decayOK := audio.FrameAt(a.Decay, rateHz)
+	release, releaseOK := audio.FrameAt(a.Release, rateHz)
 	if !attackOK || !decayOK || !releaseOK {
 		return nil, errors.New("ADSR rate or duration is outside the frame range")
 	}

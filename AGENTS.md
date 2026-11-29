@@ -12,3 +12,11 @@ to handle Unicode as part of the program.
 Before delivering user-facing prose, apply the `humanizer:humanizer` skill.
 Use it for replies, documentation, release notes, and pull request text.
 Preserve technical claims, names, and attribution when editing.
+
+## Package boundaries
+
+Get explicit user authorization before adding an internal package. First
+check whether an existing public API can serve the caller or whether a
+shared primitive belongs in a public package. For an import cycle, explain
+the viable dependency directions and their public API tradeoffs before
+asking for approval.

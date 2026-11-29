@@ -40,6 +40,20 @@ frames. The `audio.Format` returned by `PCMFormat()` specifies the rate, ordered
 encoding. The Go type describes storage. For example, signed 24-bit PCM uses
 right-justified values in `int32`.
 
+Use `audio.MonoLayout` or `audio.StereoLayout` when constructing a PCM format
+with a known channel order.
+
+```go
+format := audio.Format{
+    RateHz:   48000,
+    Layout:   audio.StereoLayout,
+    Encoding: audio.Encoding{Kind: audio.FloatPCM, Bits: 32},
+}
+```
+
+Treat the shared layouts as read-only. Call `format.Clone()` before editing
+its channel order.
+
 `audio.NewMixer(sink, sources...)` checks that each source matches the sink's
 format, then mixes with reusable buffers in `Run(ctx)`. The sink can suggest a
 block size. Short I/O is handled in frames, and an exhausted source becomes

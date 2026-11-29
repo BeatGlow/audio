@@ -12,7 +12,6 @@ import (
 
 	"github.com/BeatGlow/audio"
 
-	"github.com/BeatGlow/audio/internal/pcmformat"
 	"github.com/BeatGlow/audio/internal/test/internal/demoplay"
 	"github.com/BeatGlow/audio/synth"
 )
@@ -148,6 +147,6 @@ func kickTicks() []time.Duration {
 func keyHz(key int) float64 { return 440 * math.Exp2(float64(key-69)/12) }
 
 func frameAt(at time.Duration, format audio.Format) int64 {
-	frame, _ := pcmformat.FrameAt(at, format.RateHz)
+	frame, _ := audio.FrameAt(at, format.RateHz)
 	return frame
 }

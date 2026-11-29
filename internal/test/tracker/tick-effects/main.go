@@ -13,7 +13,6 @@ import (
 
 	"github.com/BeatGlow/audio"
 
-	"github.com/BeatGlow/audio/internal/pcmformat"
 	"github.com/BeatGlow/audio/internal/test/internal/demoplay"
 	"github.com/BeatGlow/audio/synth"
 	"github.com/BeatGlow/audio/tracker"
@@ -87,7 +86,7 @@ func arrange(
 			return nil, 0, err
 		}
 	}
-	frames, ok := pcmformat.FrameAt(introDuration+time.Duration(passes)*passDuration, format.RateHz)
+	frames, ok := audio.FrameAt(introDuration+time.Duration(passes)*passDuration, format.RateHz)
 	if !ok {
 		return nil, 0, errors.New("demo frame count is out of range")
 	}

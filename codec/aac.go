@@ -14,7 +14,7 @@ import (
 	mp4aac "github.com/Eyevinn/mp4ff/aac"
 
 	"github.com/BeatGlow/audio/internal/aaclc"
-	"github.com/BeatGlow/audio/internal/codecpcm"
+
 	"github.com/BeatGlow/audio/internal/heaac"
 	"github.com/BeatGlow/audio/internal/heaac/adts"
 	"github.com/BeatGlow/audio/internal/m4a"
@@ -56,7 +56,7 @@ func newAACDecoder(ctx context.Context, rate, channels int) (*aacDecoder, error)
 	}
 	return &aacDecoder{
 		ctx: ctx, decoder: decoder, remaining: -1, count: -1,
-		format: audio.Format{RateHz: rate, Layout: codecpcm.Layout(channels, 0), Encoding: audio.Encoding{Kind: audio.SignedPCM, Bits: 16}},
+		format: audio.Format{RateHz: rate, Layout: audio.LayoutFromMask(channels, 0), Encoding: audio.Encoding{Kind: audio.SignedPCM, Bits: 16}},
 	}, nil
 }
 
@@ -132,48 +132,48 @@ func (d *aacDecoder) Close() error { return nil }
 
 func (d *aacDecoder) FrameCount() (int64, bool) { return d.count, d.count >= 0 }
 
-func (d *aacDecoder) NextBlock() (codecpcm.Block, error) {
+func (d *aacDecoder) NextBlock() (any, error) {
 	for {
 		if err := d.ctx.Err(); err != nil {
-			return codecpcm.Block{}, err
+			return nil, err
 		}
 		if d.remaining == 0 {
-			return codecpcm.Block{}, io.EOF
+			return nil, io.EOF
 		}
 		packet, err := d.readPacket(d.packet[:])
 		if err != nil {
-			return codecpcm.Block{}, err
+			return nil, err
 		}
-		var block codecpcm.Block
+		var block any
 		if d.surround != nil {
 			block, err = d.decodeSurround(packet)
 		} else {
 			block, err = d.decodeLC(packet)
 		}
 		if err != nil {
-			return codecpcm.Block{}, err
+			return nil, err
 		}
-		if block.Frames() > 0 {
+		if blockFrames(block) > 0 {
 			return block, nil
 		}
 	}
 }
 
-func (d *aacDecoder) decodeLC(packet []byte) (codecpcm.Block, error) {
+func (d *aacDecoder) decodeLC(packet []byte) (audio.Block[int32], error) {
 	pcm, err := d.decoder.DecodeLCAU(packet)
 	if err != nil {
-		return codecpcm.Block{}, err
+		return nil, err
 	}
 	if err := d.ctx.Err(); err != nil {
-		return codecpcm.Block{}, err
+		return nil, err
 	}
 	channels := len(d.format.Layout)
 	if d.decoder.OutputChannels() != channels || len(pcm)%channels != 0 {
-		return codecpcm.Block{}, errors.New("AAC audio format changed")
+		return nil, errors.New("AAC audio format changed")
 	}
 	first, frames := d.presentationRange(len(pcm) / channels)
 	if frames == 0 {
-		return codecpcm.Block{}, nil
+		return nil, nil
 	}
 	d.planes = resizePlanes(d.planes, channels, frames)
 	pcm = pcm[first*channels:]
@@ -182,24 +182,24 @@ func (d *aacDecoder) decodeLC(packet []byte) (codecpcm.Block, error) {
 			dst[i] = int32(pcm[i*channels+ch])
 		}
 	}
-	return codecpcm.Block{Int32: d.planes}, nil
+	return audio.Block[int32](d.planes), nil
 }
 
-func (d *aacDecoder) decodeSurround(packet []byte) (codecpcm.Block, error) {
+func (d *aacDecoder) decodeSurround(packet []byte) (audio.Block[float32], error) {
 	block, err := d.surround.Decode(packet)
 	if err != nil {
-		return codecpcm.Block{}, err
+		return nil, err
 	}
 	if err := d.ctx.Err(); err != nil {
-		return codecpcm.Block{}, err
+		return nil, err
 	}
 	first, frames := d.presentationRange(block.Frames())
 	if frames == 0 {
-		return codecpcm.Block{}, nil
+		return nil, nil
 	}
 	end := first + frames
-	for ch, plane := range block.Float32 {
-		block.Float32[ch] = plane[first:end:end]
+	for ch, plane := range block {
+		block[ch] = plane[first:end:end]
 	}
 	return block, nil
 }

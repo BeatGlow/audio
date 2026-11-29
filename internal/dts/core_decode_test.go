@@ -78,10 +78,10 @@ func checkDTSCoreScalarReference(t *testing.T, fixture string, rate, packetSampl
 		if err != nil {
 			t.Fatal(err)
 		}
-		if len(block.Float32) != channels || block.Frames() != packetSamples || len(reference) < block.Frames()*channels*4 {
-			t.Fatalf("PCM has %d planes and %d samples for frame %d", len(block.Float32), block.Frames(), samples/packetSamples)
+		if len(planesAs[float32](block)) != channels || decodedFrames(block) != packetSamples || len(reference) < decodedFrames(block)*channels*4 {
+			t.Fatalf("PCM has %d planes and %d samples for frame %d", len(planesAs[float32](block)), decodedFrames(block), samples/packetSamples)
 		}
-		for ch, plane := range block.Float32 {
+		for ch, plane := range planesAs[float32](block) {
 			for i, sample := range plane {
 				want := float64(math.Float32frombits(binary.LittleEndian.Uint32(reference[4*(i*channels+ch):])))
 				delta := float64(sample) - want
@@ -89,8 +89,8 @@ func checkDTSCoreScalarReference(t *testing.T, fixture string, rate, packetSampl
 				difference[ch] += delta * delta
 			}
 		}
-		samples += block.Frames()
-		reference = reference[block.Frames()*channels*4:]
+		samples += decodedFrames(block)
+		reference = reference[decodedFrames(block)*channels*4:]
 		encoded = encoded[size:]
 	}
 	if samples != wantSamples || len(reference) != 0 {
@@ -147,7 +147,7 @@ func TestDTSCoreAuxiliaryMetadataPreservesPCM(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got.Frames() != want.Frames() || !slices.Equal(got.Float32[0], want.Float32[0]) {
+		if decodedFrames(got) != decodedFrames(want) || !slices.Equal(planesAs[float32](got)[0], planesAs[float32](want)[0]) {
 			t.Fatalf("auxiliary metadata changed PCM in packet %d", i/packetSize)
 		}
 	}
@@ -161,4 +161,16 @@ func TestDTSCoreAuxiliaryMetadataPreservesPCM(t *testing.T) {
 	if _, err := decoder.Decode(truncated); !errors.Is(err, io.ErrUnexpectedEOF) {
 		t.Fatalf("truncated auxiliary record returned %v, want unexpected EOF", err)
 	}
+}
+
+func decodedFrames(block any) int {
+	if b, ok := block.(interface{ Frames() int }); ok {
+		return b.Frames()
+	}
+	return 0
+}
+
+func planesAs[T audio.Sample](block any) audio.Block[T] {
+	p, _ := block.(audio.Block[T])
+	return p
 }

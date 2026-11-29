@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"github.com/BeatGlow/audio"
-	"github.com/BeatGlow/audio/internal/pcmformat"
 )
 
 const phaseToRadians = (2 * math.Pi) / (1 << 64)
@@ -66,11 +65,11 @@ func (t *Tone[T]) ReadFrames(dst audio.Buffer[T]) (int, error) {
 // SeekTime sets the same phase the oscillator would have reached by rendering
 // from time zero to the corresponding frame.
 func (t *Tone[T]) SeekTime(at time.Duration) (time.Duration, error) {
-	frame, ok := pcmformat.FrameAt(at, t.format.RateHz)
+	frame, ok := audio.FrameAt(at, t.format.RateHz)
 	if !ok {
 		return 0, errors.New("invalid tone seek time")
 	}
-	actual, ok := pcmformat.TimeAtFrame(frame, t.format.RateHz)
+	actual, ok := audio.TimeAtFrame(frame, t.format.RateHz)
 	if !ok {
 		return 0, errors.New("tone seek time overflow")
 	}

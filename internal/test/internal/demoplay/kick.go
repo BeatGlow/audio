@@ -52,7 +52,7 @@ func kickInstrument(sound kickSound, volume synth.Envelope) (*synth.PCMInstrumen
 	return synth.NewPCMInstrument[float32](synth.PCMInstrumentConfig[int16]{
 		Samples: audio.Buffer[int16]{samples}, RootHz: sound.bodyHz, Envelope: volume,
 		Format: audio.Format{
-			RateHz: kickRate, Layout: audio.Layout{audio.Mono},
+			RateHz: kickRate, Layout: audio.MonoLayout,
 			Encoding: audio.Encoding{Kind: audio.SignedPCM, Bits: 16},
 		},
 	})

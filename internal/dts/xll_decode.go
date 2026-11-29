@@ -7,8 +7,6 @@ import (
 	"slices"
 
 	"github.com/BeatGlow/audio"
-
-	"github.com/BeatGlow/audio/internal/codecpcm"
 )
 
 // Decoder reconstructs PCM from a supported DTS Core or XLL stream.
@@ -65,19 +63,19 @@ func (d *Decoder) PCMFormat() audio.Format { return d.format.Clone() }
 
 // Decode reconstructs one DTS packet. The PCM planes are borrowed until the
 // next Decode call and use the order reported by PCMFormat.
-func (d *Decoder) Decode(packet []byte) (codecpcm.Block, error) {
+func (d *Decoder) Decode(packet []byte) (any, error) {
 	f, err := parseDecoderPacket(packet)
 	if err != nil {
-		return codecpcm.Block{}, err
+		return nil, err
 	}
 	if d.core != nil {
 		if len(f.XLL) != 0 || len(f.Core) == 0 || !d.format.Equal(coreOutputFormat(f)) {
-			return codecpcm.Block{}, fmt.Errorf("%w: DTS Core format changed", ErrUnsupported)
+			return nil, fmt.Errorf("%w: DTS Core format changed", ErrUnsupported)
 		}
 		return d.core.decode(f)
 	}
 	if len(f.XLL) == 0 {
-		return codecpcm.Block{}, fmt.Errorf("%w: XLL stream changed to Core", ErrUnsupported)
+		return nil, fmt.Errorf("%w: XLL stream changed to Core", ErrUnsupported)
 	}
 	return d.decodeXLLPacket(f)
 }
@@ -109,18 +107,18 @@ type xllSetDecoder struct {
 	width  int
 }
 
-func (d *Decoder) decodeXLL(f *Frame) (codecpcm.Block, error) {
+func (d *Decoder) decodeXLL(f *Frame) (audio.Block[int32], error) {
 	plan := &f.lossless
 	sets := plan.sets[:plan.precision.setCount]
 	channels := len(f.Fmt.Layout)
 	length := channels * f.Samples
 	d.samples = slices.Grow(d.samples[:0], length)[:length]
 	var storage [maxMappedAssetChannels][]int32
-	planes := codecpcm.Planes(storage[:channels], d.samples, f.Samples, f.Samples)
+	planes := audio.BlockPlanes(storage[:channels], d.samples, f.Samples, f.Samples)
 	var lowStorage [maxMappedAssetChannels][]int32
 	if plan.scalable {
 		d.lsbs = slices.Grow(d.lsbs[:0], length)[:length]
-		codecpcm.Planes(lowStorage[:channels], d.lsbs, f.Samples, f.Samples)
+		audio.BlockPlanes(lowStorage[:channels], d.lsbs, f.Samples, f.Samples)
 	}
 	var states [maxMappedAssetChannels]xllSetDecoder
 	first := 0
@@ -128,7 +126,7 @@ func (d *Decoder) decodeXLL(f *Frame) (codecpcm.Block, error) {
 		set := &sets[i]
 		band, err := parseLosslessBand(set, plan)
 		if err != nil {
-			return codecpcm.Block{}, fmt.Errorf("XLL channel set %d: %w", i, err)
+			return nil, fmt.Errorf("XLL channel set %d: %w", i, err)
 		}
 		last := first + set.channels
 		states[i] = xllSetDecoder{band: band, planes: planes[first:last], width: xllABITWidth(set.storage, len(sets))}
@@ -148,7 +146,7 @@ func (d *Decoder) decodeXLL(f *Frame) (codecpcm.Block, error) {
 			segment := plan.segmentBytes[next : next+size]
 			next += size
 			if err := state.unpack(segment, start, plan.samplesPerSegment); err != nil {
-				return codecpcm.Block{}, fmt.Errorf("XLL channel set %d: %w", i, err)
+				return nil, fmt.Errorf("XLL channel set %d: %w", i, err)
 			}
 		}
 	}
@@ -156,13 +154,13 @@ func (d *Decoder) decodeXLL(f *Frame) (codecpcm.Block, error) {
 	for i := range sets {
 		state := &states[i]
 		if err := state.restorePCM(&sets[i], f.Fmt.Encoding.Bits, plan.scalable, &speakers); err != nil {
-			return codecpcm.Block{}, fmt.Errorf("XLL channel set %d: %w", i, err)
+			return nil, fmt.Errorf("XLL channel set %d: %w", i, err)
 		}
 	}
 	var coreState fixedCoreDecoder
 	corePresent, leadIn, err := d.addResidualCore(f, states[:len(sets)], &speakers, &coreState)
 	if err != nil {
-		return codecpcm.Block{}, err
+		return nil, err
 	}
 	if !leadIn {
 		plan.downmix.restore(&speakers, f.Fmt.Encoding.Bits)
@@ -195,7 +193,7 @@ func (d *Decoder) decodeXLL(f *Frame) (codecpcm.Block, error) {
 			}
 		}
 	}
-	return codecpcm.Block{Int32: d.planes[:channels]}, nil
+	return audio.Block[int32](d.planes[:channels]), nil
 }
 
 // Table 8-4 widens the ABIT coding fields for narrower storage units when

@@ -11,8 +11,6 @@ import (
 	"testing"
 
 	"github.com/BeatGlow/audio"
-
-	"github.com/BeatGlow/audio/internal/codecpcm"
 )
 
 func TestOpenMatroskaPreservesRawPCM(t *testing.T) {
@@ -25,21 +23,21 @@ func TestOpenMatroskaPreservesRawPCM(t *testing.T) {
 		name, id string
 		encoding audio.Encoding
 		packet   []byte
-		want     codecpcm.Block
+		want     any
 	}{
 		{"unsigned eight-bit", "A_PCM/INT/LIT", audio.Encoding{Kind: audio.UnsignedPCM, Bits: 8},
-			[]byte{0, 128, 255, 1}, codecpcm.Block{Int32: [][]int32{{0, 255}, {128, 1}}}},
+			[]byte{0, 128, 255, 1}, audio.Block[int32]{{0, 255}, {128, 1}}},
 		{"signed little-endian", "A_PCM/INT/LIT", audio.Encoding{Kind: audio.SignedPCM, Bits: 24},
 			[]byte{0, 0, 0x80, 0x78, 0x56, 0x34, 0xff, 0xff, 0x7f, 0xfe, 0xff, 0xff},
-			codecpcm.Block{Int32: [][]int32{{-8388608, 8388607}, {0x345678, -2}}}},
+			audio.Block[int32]{{-8388608, 8388607}, {0x345678, -2}}},
 		{"signed big-endian", "A_PCM/INT/BIG", audio.Encoding{Kind: audio.SignedPCM, Bits: 24},
 			[]byte{0x80, 0, 0, 0x34, 0x56, 0x78, 0x7f, 0xff, 0xff, 0xff, 0xff, 0xfe},
-			codecpcm.Block{Int32: [][]int32{{-8388608, 8388607}, {0x345678, -2}}}},
+			audio.Block[int32]{{-8388608, 8388607}, {0x345678, -2}}},
 		{"binary32", "A_PCM/FLOAT/IEEE", audio.Encoding{Kind: audio.FloatPCM, Bits: 32},
 			[]byte{0, 0, 0x80, 0xbe, 0, 0, 0, 0x3f, 0, 0, 0x40, 0x3f, 0, 0, 0x80, 0xbf},
-			codecpcm.Block{Float32: [][]float32{{-0.25, 0.75}, {0.5, -1}}}},
+			audio.Block[float32]{{-0.25, 0.75}, {0.5, -1}}},
 		{"binary64", "A_PCM/FLOAT/IEEE", audio.Encoding{Kind: audio.FloatPCM, Bits: 64},
-			float64Packet, codecpcm.Block{Float64: [][]float64{{float64Samples[0], float64Samples[2]}, {-0.25, -0.75}}}},
+			float64Packet, audio.Block[float64]{{float64Samples[0], float64Samples[2]}, {-0.25, -0.75}}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			d := openMatroskaLosslessTest(t, tc.id, tc.encoding.Bits, nil, tc.packet, tc.packet[:len(tc.packet)-1])
@@ -49,12 +47,12 @@ func TestOpenMatroskaPreservesRawPCM(t *testing.T) {
 			if got := d.PCMFormat(); !got.Equal(wantFormat) {
 				t.Fatalf("format = %+v, want %+v", got, wantFormat)
 			}
-			block, err := d.NextBlock()
+			block, err := readNativeBlock(d)
 			if err != nil || !reflect.DeepEqual(block, tc.want) {
 				t.Fatalf("PCM = %+v, error = %v, want %+v", block, err, tc.want)
 			}
-			if block, err := d.NextBlock(); !errors.Is(err, io.ErrUnexpectedEOF) || block.Frames() != 0 {
-				t.Fatalf("partial frame returned %d PCM frames and %v, want unexpected EOF", block.Frames(), err)
+			if block, err := readNativeBlock(d); !errors.Is(err, io.ErrUnexpectedEOF) || blockFrames(block) != 0 {
+				t.Fatalf("partial frame returned %d PCM frames and %v, want unexpected EOF", blockFrames(block), err)
 			}
 		})
 	}
@@ -88,19 +86,19 @@ func TestOpenMatroskaPreservesFLACSamples(t *testing.T) {
 			if got := d.PCMFormat(); !got.Equal(wantFormat) {
 				t.Fatalf("format = %+v, want %+v", got, wantFormat)
 			}
-			block, err := d.NextBlock()
-			if err != nil || block.Frames() != 16 || len(block.Int32) != 2 {
-				t.Fatalf("decoded %d frames in %d planes, error = %v", block.Frames(), len(block.Int32), err)
+			block, err := readNativeBlock(d)
+			if err != nil || blockFrames(block) != 16 || len(planesAs[int32](block)) != 2 {
+				t.Fatalf("decoded %d frames in %d planes, error = %v", blockFrames(block), len(planesAs[int32](block)), err)
 			}
 			for i := range 16 {
-				l, r := block.Int32[0][i], block.Int32[1][i]
+				l, r := planesAs[int32](block)[0][i], planesAs[int32](block)[1][i]
 				wantL, wantR := int32(i*500-2600), int32(2100-i*650)
 				if l != wantL || r != wantR {
 					t.Fatalf("sample %d = (%d, %d), want (%d, %d)", i, l, r, wantL, wantR)
 				}
 			}
-			if block, err := d.NextBlock(); err == nil || errors.Is(err, io.EOF) || block.Frames() != 0 {
-				t.Fatalf("FLAC packet with trailing data returned %d frames and %v, want a decoding error", block.Frames(), err)
+			if block, err := readNativeBlock(d); err == nil || errors.Is(err, io.EOF) || blockFrames(block) != 0 {
+				t.Fatalf("FLAC packet with trailing data returned %d frames and %v, want a decoding error", blockFrames(block), err)
 			}
 		})
 	}
@@ -132,4 +130,9 @@ func openMatroskaLosslessTest(t *testing.T, id string, bits int, private []byte,
 		}
 	})
 	return d
+}
+
+func planesAs[T audio.Sample](block any) audio.Block[T] {
+	p, _ := block.(audio.Block[T])
+	return p
 }

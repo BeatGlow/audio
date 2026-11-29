@@ -200,24 +200,13 @@ func nativeBlockReader[T Sample](native *registeredDecoder, encoding Encoding) f
 	var buffer Block[T]
 	return func() (Block[T], error) {
 		block, err := native.NextBlock()
-		frames := block.Frames()
+		frames := framesInBlock(block)
 		if frames == 0 {
 			return nil, err
 		}
 		if input == encoding {
-			switch {
-			case block.Int32 != nil:
-				if raw, ok := any(Block[int32](block.Int32)).(Block[T]); ok && input.Kind == SignedPCM {
-					return raw, err
-				}
-			case block.Float32 != nil:
-				if raw, ok := any(Block[float32](block.Float32)).(Block[T]); ok {
-					return raw, err
-				}
-			case block.Float64 != nil:
-				if raw, ok := any(Block[float64](block.Float64)).(Block[T]); ok {
-					return raw, err
-				}
+			if raw, ok := block.(Block[T]); ok {
+				return raw, err
 			}
 		}
 		channels := len(native.backend.Format.Layout)
@@ -229,15 +218,17 @@ func nativeBlockReader[T Sample](native *registeredDecoder, encoding Encoding) f
 				buffer[ch] = make([]T, frames)
 			}
 			out := buffer[ch][:frames]
-			switch {
-			case block.Float32 != nil:
-				copyPCM[T, float32](out, block.Float32[ch], conversion)
-			case block.Float64 != nil:
-				copyPCM[T, float64](out, block.Float64[ch], conversion)
-			case input.Kind == UnsignedPCM:
-				copyPCM[T, uint32](out, block.Int32[ch], conversion)
-			default:
-				copyPCM[T, int32](out, block.Int32[ch], conversion)
+			switch block := block.(type) {
+			case Block[float32]:
+				copyPCM[T, float32](out, block[ch], conversion)
+			case Block[float64]:
+				copyPCM[T, float64](out, block[ch], conversion)
+			case Block[int32]:
+				if input.Kind == UnsignedPCM {
+					copyPCM[T, uint32](out, block[ch], conversion)
+				} else {
+					copyPCM[T, int32](out, block[ch], conversion)
+				}
 			}
 			buffer[ch] = out
 		}

@@ -41,15 +41,15 @@ func TestHybridXLLRestoresIsolatedPeaks(t *testing.T) {
 			}
 			block, err := decoder.Decode(packet)
 			if tc.invalid {
-				if !errors.Is(err, dts.ErrInvalid) || block.Frames() != 0 {
-					t.Fatalf("duplicate position returned %d frames and %v, want ErrInvalid", block.Frames(), err)
+				if !errors.Is(err, dts.ErrInvalid) || decodedFrames(block) != 0 {
+					t.Fatalf("duplicate position returned %d frames and %v, want ErrInvalid", decodedFrames(block), err)
 				}
 				return
 			}
-			if err != nil || block.Frames() != len(pcm[0]) || len(block.Int32) != len(pcm) {
-				t.Fatalf("decoded %d frames in %d planes, %v", block.Frames(), len(block.Int32), err)
+			if err != nil || decodedFrames(block) != len(pcm[0]) || len(planesAs[int32](block)) != len(pcm) {
+				t.Fatalf("decoded %d frames in %d planes, %v", decodedFrames(block), len(planesAs[int32](block)), err)
 			}
-			for ch, plane := range block.Int32 {
+			for ch, plane := range planesAs[int32](block) {
 				for i, got := range plane {
 					if want := pcm[ch][i]; got != want {
 						t.Fatalf("channel %d sample %d = %d, want %d", ch, i, got, want)
@@ -92,10 +92,10 @@ func TestIndependentXLLSetsReconstructEverySpeakerAtAssetPrecision(t *testing.T)
 			}
 			for range 2 {
 				block, err := decoder.Decode(packet)
-				if err != nil || block.Frames() != 512 || len(block.Int32) != len(source) {
-					t.Fatalf("decoded %d frames in %d planes, %v", block.Frames(), len(block.Int32), err)
+				if err != nil || decodedFrames(block) != 512 || len(planesAs[int32](block)) != len(source) {
+					t.Fatalf("decoded %d frames in %d planes, %v", decodedFrames(block), len(planesAs[int32](block)), err)
 				}
-				for ch, plane := range block.Int32 {
+				for ch, plane := range planesAs[int32](block) {
 					shift := 0
 					if ch >= 2 {
 						shift = 24 - tc.bits
@@ -124,10 +124,10 @@ func TestIndependentXLLSetsKeepReferenceSurroundSilence(t *testing.T) {
 		t.Fatal(err)
 	}
 	block, err := decoder.Decode(packet)
-	if err != nil || block.Frames() != 512 || len(block.Int32) != 8 {
-		t.Fatalf("surround PCM has %d frames in %d channels: %v", block.Frames(), len(block.Int32), err)
+	if err != nil || decodedFrames(block) != 512 || len(planesAs[int32](block)) != 8 {
+		t.Fatalf("surround PCM has %d frames in %d channels: %v", decodedFrames(block), len(planesAs[int32](block)), err)
 	}
-	for ch, plane := range block.Int32 {
+	for ch, plane := range planesAs[int32](block) {
 		for i, sample := range plane {
 			if sample != 0 {
 				t.Fatalf("silence on channel %d, frame %d decoded as %d", ch, i, sample)

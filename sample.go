@@ -4,13 +4,13 @@ import (
 	"encoding/binary"
 	"math"
 	"reflect"
-
-	"github.com/BeatGlow/audio/internal/pcmformat"
 )
 
 // Sample permits Go integer and floating-point types and their named forms.
 type Sample interface {
-	pcmformat.Sample
+	~int | ~int8 | ~int16 | ~int32 | ~int64 |
+		~uint | ~uint8 | ~uint16 | ~uint32 | ~uint64 | ~uintptr |
+		~float32 | ~float64
 }
 
 // Samples represents a mono audio buffer, or a single channel.

@@ -27,8 +27,7 @@ func (d *Decoder) PCMFormat() audio.Format { return (*impl.Decoder)(d).PCMFormat
 func (d *Decoder) Format() (int, int)      { return (*impl.Decoder)(d).Format() }
 func (d *Decoder) Close() error            { return (*impl.Decoder)(d).Close() }
 func (d *Decoder) NextBlock() (audio.Block[int32], error) {
-	block, err := (*impl.Decoder)(d).NextBlock()
-	return audio.Block[int32](block.Int32), err
+	return (*impl.Decoder)(d).NextBlock()
 }
 func (d *Decoder) Decode(consume func([][]int32)) error { return (*impl.Decoder)(d).Decode(consume) }
 

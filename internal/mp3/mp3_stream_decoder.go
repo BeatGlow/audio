@@ -10,8 +10,6 @@ import (
 	"math"
 
 	"github.com/BeatGlow/audio"
-
-	"github.com/BeatGlow/audio/internal/codecpcm"
 )
 
 const (
@@ -92,7 +90,7 @@ func (d *StreamDecoder) Format() (channels, bitsPerSample int) {
 // PCMFormat reports the native floating-point sample rate and layout.
 func (d *StreamDecoder) PCMFormat() audio.Format {
 	return audio.Format{
-		RateHz: d.sampleRate, Layout: codecpcm.Layout(d.channels, 0),
+		RateHz: d.sampleRate, Layout: audio.LayoutFromMask(d.channels, 0),
 		Encoding: audio.Encoding{Kind: audio.FloatPCM, Bits: 32},
 	}
 }
@@ -108,17 +106,17 @@ func (d *StreamDecoder) Close() error { return nil }
 func (d *StreamDecoder) BufferedInput() int { return d.input.Buffered() }
 
 // NextBlock returns a borrowed planar block at native float32 precision.
-func (d *StreamDecoder) NextBlock() (codecpcm.Block, error) {
+func (d *StreamDecoder) NextBlock() (audio.Block[float32], error) {
 	if err := d.ctx.Err(); err != nil {
-		return codecpcm.Block{}, err
+		return nil, err
 	}
 	if !d.pending {
 		if err := d.nextBlock(); err != nil {
-			return codecpcm.Block{}, err
+			return nil, err
 		}
 	}
 	d.pending = false
-	return codecpcm.Block{Float32: d.block[:d.channels:d.channels]}, nil
+	return audio.Block[float32](d.block[:d.channels:d.channels]), nil
 }
 
 // Decode passes each signed 32-bit block to consume synchronously. The
@@ -133,7 +131,7 @@ func (d *StreamDecoder) Decode(consume func([][]int32)) error {
 		if err != nil {
 			return err
 		}
-		for ch, src := range block.Float32 {
+		for ch, src := range block {
 			dst := d.pcm[ch][:len(src):len(src)]
 			for i, value := range src {
 				dst[i] = normalizedPCM(value)

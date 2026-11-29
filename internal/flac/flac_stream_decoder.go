@@ -11,8 +11,6 @@ import (
 
 	"github.com/BeatGlow/audio"
 
-	"github.com/BeatGlow/audio/internal/codecpcm"
-
 	"github.com/BeatGlow/audio/internal/tagdata"
 )
 
@@ -102,7 +100,7 @@ func (d *Decoder) Format() (channels, bitsPerSample int) {
 // PCMFormat reports the native sample rate, ordered channels and depth.
 func (d *Decoder) PCMFormat() audio.Format {
 	return audio.Format{
-		RateHz: d.info.SampleRate, Layout: codecpcm.Layout(d.info.Channels, 0),
+		RateHz: d.info.SampleRate, Layout: audio.LayoutFromMask(d.info.Channels, 0),
 		Encoding: audio.Encoding{Kind: audio.SignedPCM, Bits: d.info.BitDepth},
 	}
 }
@@ -117,30 +115,30 @@ func (d *Decoder) Close() error { return nil }
 func (d *Decoder) BufferedInput() int { return d.reader.BufferedInput() }
 
 // NextBlock reads the next verified frame into borrowed channel planes.
-func (d *Decoder) NextBlock() (codecpcm.Block, error) {
+func (d *Decoder) NextBlock() (audio.Block[int32], error) {
 	if err := d.source.ctx.Err(); err != nil {
-		return codecpcm.Block{}, err
+		return nil, err
 	}
 	err := Decode(d.reader, d.info, &d.frame)
 	if ctxErr := d.source.ctx.Err(); ctxErr != nil {
-		return codecpcm.Block{}, ctxErr
+		return nil, ctxErr
 	}
 	if errors.Is(err, io.EOF) && d.samples != 0 && d.decoded != d.samples {
-		return codecpcm.Block{}, io.ErrUnexpectedEOF
+		return nil, io.ErrUnexpectedEOF
 	}
 	if err != nil {
-		return codecpcm.Block{}, err
+		return nil, err
 	}
 	frame := &d.frame
 	if len(frame.Channels) != d.info.Channels || frame.BitsPerSample != d.info.BitDepth || frame.SampleRate != d.info.SampleRate {
-		return codecpcm.Block{}, errors.New("FLAC frame format disagrees with STREAMINFO")
+		return nil, errors.New("FLAC frame format disagrees with STREAMINFO")
 	}
 	d.decoded += uint64(frame.BlockSize)
 	if d.samples != 0 && d.decoded > d.samples {
-		return codecpcm.Block{}, io.ErrUnexpectedEOF
+		return nil, io.ErrUnexpectedEOF
 	}
 	d.source.remaining = frameLimit
-	return codecpcm.Block{Int32: frame.Channels}, nil
+	return audio.Block[int32](frame.Channels), nil
 }
 
 // Decode calls consume synchronously for each verified block. The signed
@@ -154,7 +152,7 @@ func (d *Decoder) Decode(consume func(channels [][]int32)) error {
 		if err != nil {
 			return err
 		}
-		consume(block.Int32)
+		consume(block)
 	}
 }
 

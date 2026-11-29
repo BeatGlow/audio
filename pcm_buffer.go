@@ -3,7 +3,7 @@ package audio
 import (
 	"reflect"
 
-	"github.com/BeatGlow/audio/internal/pcmformat"
+	"github.com/BeatGlow/audio/dsp"
 )
 
 // Buffer represents a multi channel audio buffer.
@@ -43,7 +43,7 @@ func (b Buffer[T]) ToFloat(dst [][]float64) [][]float64 {
 	}
 
 	for i := range b {
-		dst[i] = pcmformat.NormalizeSamples(dst[i], b[i])
+		dst[i] = dsp.NormalizeSamples(dst[i], b[i])
 	}
 
 	return dst

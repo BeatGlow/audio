@@ -1,4 +1,4 @@
-package pcmformat
+package audio
 
 import (
 	"math"

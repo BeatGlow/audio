@@ -9,7 +9,6 @@ import (
 
 	"github.com/BeatGlow/audio"
 
-	"github.com/BeatGlow/audio/internal/codecpcm"
 	pion "github.com/BeatGlow/audio/internal/opus/pion"
 )
 
@@ -68,7 +67,7 @@ func NewDecoder(head []byte) (*Decoder, error) {
 	return &Decoder{
 		format: audio.Format{
 			RateHz:   sampleRate,
-			Layout:   codecpcm.Layout(channels, 0),
+			Layout:   audio.LayoutFromMask(channels, 0),
 			Encoding: audio.Encoding{Kind: audio.FloatPCM, Bits: 32},
 		},
 		decoder:  decoder,
@@ -117,9 +116,9 @@ func (d *Decoder) PreSkip() int64 { return d.preSkip }
 
 // Decode returns Float32 planes valid until the next call. A decode error
 // leaves the stream terminal because later packets may depend on its state.
-func (d *Decoder) Decode(packet []byte) (codecpcm.Block, error) {
+func (d *Decoder) Decode(packet []byte) (audio.Block[float32], error) {
 	if d.err != nil {
-		return codecpcm.Block{}, d.err
+		return nil, d.err
 	}
 	count, err := d.decoder.DecodeToFloat32(packet, d.packed[:d.coded*maxPacketFrames])
 	if err != nil || count <= 0 || count > maxPacketFrames {
@@ -127,7 +126,7 @@ func (d *Decoder) Decode(packet []byte) (codecpcm.Block, error) {
 			err = fmt.Errorf("decoded frame count %d", count)
 		}
 		d.err = fmt.Errorf("%w: %w", ErrMalformed, err)
-		return codecpcm.Block{}, d.err
+		return nil, d.err
 	}
 	for ch, source := range d.mapping[:d.channels] {
 		out := d.samples[ch][:count:count]
@@ -141,5 +140,5 @@ func (d *Decoder) Decode(packet []byte) (codecpcm.Block, error) {
 		}
 		d.planes[ch] = out
 	}
-	return codecpcm.Block{Float32: d.planes[:d.channels:d.channels]}, nil
+	return audio.Block[float32](d.planes[:d.channels:d.channels]), nil
 }

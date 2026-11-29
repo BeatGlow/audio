@@ -30,11 +30,11 @@ func TestOpenMatroskaUsesPlayableTrackWhenDefaultCodecFails(t *testing.T) {
 	wantFormat := baseline.PCMFormat()
 	want := make([][]float32, len(wantFormat.Layout))
 	for range 2 {
-		block, err := baseline.NextBlock()
-		if err != nil || block.Frames() != 1536 {
-			t.Fatalf("baseline AC-3 block = %d samples, %v", block.Frames(), err)
+		block, err := readNativeBlock(baseline)
+		if err != nil || blockFrames(block) != 1536 {
+			t.Fatalf("baseline AC-3 block = %d samples, %v", blockFrames(block), err)
 		}
-		for ch, plane := range block.Float32 {
+		for ch, plane := range planesAs[float32](block) {
 			want[ch] = append(want[ch], plane...)
 		}
 	}
@@ -62,17 +62,17 @@ func TestOpenMatroskaUsesPlayableTrackWhenDefaultCodecFails(t *testing.T) {
 				t.Fatalf("format = %+v, want %+v", got, wantFormat)
 			}
 			for i := range 2 {
-				block, err := decoder.NextBlock()
-				if err != nil || block.Frames() != 1536 {
-					t.Fatalf("block %d = %d samples, %v", i, block.Frames(), err)
+				block, err := readNativeBlock(decoder)
+				if err != nil || blockFrames(block) != 1536 {
+					t.Fatalf("block %d = %d samples, %v", i, blockFrames(block), err)
 				}
-				for ch, plane := range block.Float32 {
+				for ch, plane := range planesAs[float32](block) {
 					if !slices.Equal(plane, want[ch][i*1536:(i+1)*1536]) {
 						t.Fatalf("block %d channel %d differs from the AC-3-only file", i, ch)
 					}
 				}
 			}
-			if _, err := decoder.NextBlock(); err != io.EOF {
+			if _, err := readNativeBlock(decoder); err != io.EOF {
 				t.Fatalf("end of alternate track = %v, want EOF", err)
 			}
 		})
@@ -113,11 +113,11 @@ func TestOpenMatroskaDoesNotHideDemuxOrMidstreamErrors(t *testing.T) {
 				t.Fatal(err)
 			}
 			t.Cleanup(func() { _ = decoder.Close() })
-			if block, err := decoder.NextBlock(); err != nil || block.Frames() != 1024 || len(block.Int32) != 6 {
-				t.Fatalf("expected default DTS PCM, got %d frames, %d integer planes, %v", block.Frames(), len(block.Int32), err)
+			if block, err := readNativeBlock(decoder); err != nil || blockFrames(block) != 1024 || len(planesAs[int32](block)) != 6 {
+				t.Fatalf("expected default DTS PCM, got %d frames, %d integer planes, %v", blockFrames(block), len(planesAs[int32](block)), err)
 			}
-			if block, err := decoder.NextBlock(); block.Frames() != 0 || !errors.Is(err, tc.want) {
-				t.Fatalf("after the default track failed got %d samples, %v, want %v", block.Frames(), err, tc.want)
+			if block, err := readNativeBlock(decoder); blockFrames(block) != 0 || !errors.Is(err, tc.want) {
+				t.Fatalf("after the default track failed got %d samples, %v, want %v", blockFrames(block), err, tc.want)
 			}
 		})
 	}

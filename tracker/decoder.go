@@ -9,7 +9,7 @@ import (
 	"strings"
 
 	"github.com/BeatGlow/audio"
-	"github.com/BeatGlow/audio/internal/pcmformat"
+
 	"github.com/BeatGlow/audio/tag"
 )
 
@@ -122,7 +122,7 @@ func (d *trackerDecoder) SeekFrame(frame int64) error {
 	if err := d.ctx.Err(); err != nil {
 		return err
 	}
-	at, ok := pcmformat.TimeAtFrame(frame, d.format.RateHz)
+	at, ok := audio.TimeAtFrame(frame, d.format.RateHz)
 	if !ok {
 		return fmt.Errorf("invalid tracker seek frame %d", frame)
 	}

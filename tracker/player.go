@@ -10,8 +10,7 @@ import (
 	"time"
 
 	"github.com/BeatGlow/audio"
-	"github.com/BeatGlow/audio/internal/pcmformat"
-	"github.com/BeatGlow/audio/internal/pcmmix"
+
 	"github.com/BeatGlow/audio/synth"
 )
 
@@ -38,7 +37,7 @@ type Player[T audio.Sample] struct {
 	foreground  map[ChannelID]VoiceID
 	lastVoiceID VoiceID
 
-	mix                        pcmmix.Sum[T]
+	mix                        audio.MixBuffer[T]
 	input, readView, writeView audio.Buffer[T]
 }
 
@@ -86,7 +85,7 @@ func NewReplayPlayer[T audio.Sample](
 	config.Instruments = maps.Clone(config.Instruments)
 	p := &Player[T]{
 		format: format.Clone(), replay: replay, config: config, initialTick: initial,
-		foreground: make(map[ChannelID]VoiceID), mix: pcmmix.New[T](len(format.Layout), format.Encoding.Bits, format.Encoding.Kind == audio.FloatPCM, format.Encoding.Kind == audio.UnsignedPCM, mixBlockFrames),
+		foreground: make(map[ChannelID]VoiceID), mix: audio.NewMixBuffer[T](format, mixBlockFrames),
 		input: make(audio.Buffer[T], channels), readView: make(audio.Buffer[T], channels), writeView: make(audio.Buffer[T], channels),
 	}
 	p.tick.host, p.tick.channels = p, config.Channels
@@ -114,7 +113,7 @@ func (p *Player[T]) SeekTime(at time.Duration) (time.Duration, error) {
 	if p.tick.active {
 		return 0, errors.New("cannot seek a tracker player during StepTick")
 	}
-	target, ok := pcmformat.FrameAt(at, p.format.RateHz)
+	target, ok := audio.FrameAt(at, p.format.RateHz)
 	if !ok {
 		return 0, errors.New("invalid tracker seek time")
 	}
@@ -135,7 +134,7 @@ func (p *Player[T]) SeekTime(at time.Duration) (time.Duration, error) {
 
 func (p *Player[T]) frameTime() time.Duration {
 	// A seek only advances as far as a valid time.Duration target.
-	at, _ := pcmformat.TimeAtFrame(p.frame, p.format.RateHz)
+	at, _ := audio.TimeAtFrame(p.frame, p.format.RateHz)
 	return at
 }
 

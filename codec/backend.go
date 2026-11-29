@@ -17,19 +17,7 @@ func OpenBackend(ctx context.Context, r io.Reader, cfg audio.DecodeConfig) (audi
 	}
 	backend := audio.DecodeBackend{
 		Format: native.PCMFormat(), Close: native.Close,
-		Read: func() (any, error) {
-			block, err := native.NextBlock()
-			switch {
-			case block.Int32 != nil:
-				return audio.Block[int32](block.Int32), err
-			case block.Float32 != nil:
-				return audio.Block[float32](block.Float32), err
-			case block.Float64 != nil:
-				return audio.Block[float64](block.Float64), err
-			default:
-				return nil, err
-			}
-		},
+		Read:                native.NextBlock,
 		Metadata:            native.Metadata,
 		TakeMetadataUpdates: native.TakeMetadataUpdates,
 	}

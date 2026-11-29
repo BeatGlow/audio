@@ -40,10 +40,10 @@ func TestDecoderPreservesTonesAndFrameCountsInAllOpusModes(t *testing.T) {
 			samples := make([][]float32, len(tc.layout))
 			for i, packet := range packets {
 				block, err := decoder.Decode(packet)
-				if err != nil || block.Frames() != 960 || len(block.Float32) != len(samples) {
-					t.Fatalf("packet %d returned %d frames, %d channels, %v", i, block.Frames(), len(block.Float32), err)
+				if err != nil || block.Frames() != 960 || len(block) != len(samples) {
+					t.Fatalf("packet %d returned %d frames, %d channels, %v", i, block.Frames(), len(block), err)
 				}
-				for channel, plane := range block.Float32 {
+				for channel, plane := range block {
 					samples[channel] = append(samples[channel], plane...)
 				}
 			}
@@ -82,9 +82,9 @@ func TestDecoderAppliesOpusHeadGainAndSingleStreamChannelMapping(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		for channel, plane := range after.Float32 {
+		for channel, plane := range after {
 			for i, sample := range plane {
-				want := 0.5 * before.Float32[1-channel][i]
+				want := 0.5 * before[1-channel][i]
 				if !(math.Abs(float64(sample-want)) <= 0.0001) {
 					t.Fatalf("channel %d frame %d = %g, want half-scale opposite channel %g", channel, i, sample, want)
 				}

@@ -11,7 +11,7 @@ import (
 
 	"github.com/BeatGlow/audio"
 	"github.com/BeatGlow/audio/internal/alac/mp4"
-	"github.com/BeatGlow/audio/internal/codecpcm"
+
 	"github.com/BeatGlow/audio/internal/flac"
 	wave "github.com/BeatGlow/audio/internal/iffchunks"
 	"github.com/BeatGlow/audio/internal/mp3"
@@ -40,6 +40,7 @@ type metadataOptions struct {
 // nativeMetadataDecoder pulls PCM and reports metadata on the caller's goroutine.
 type nativeMetadataDecoder interface {
 	nativeBlockDecoder
+	NextBlock() (any, error)
 	// Metadata returns the most recent snapshot, including leading file tags.
 	Metadata() audio.Metadata
 	// TakeMetadataUpdates drains pending updates in presentation order.
@@ -286,8 +287,8 @@ func (d *metadataDecoder) TakeMetadataUpdates() []audio.MetadataUpdate {
 	return updates
 }
 
-func (d *metadataDecoder) NextBlock() (codecpcm.Block, error) {
-	block, err := d.nativeBlockDecoder.NextBlock()
+func (d *metadataDecoder) NextBlock() (any, error) {
+	block, err := readNativeBlock(d.nativeBlockDecoder)
 	if d.icy != nil {
 		boundary := d.consumed
 		d.consumed = d.audio.offset - int64(d.buffered())
@@ -296,7 +297,7 @@ func (d *metadataDecoder) NextBlock() (codecpcm.Block, error) {
 		}
 		d.publishICY(boundary)
 	}
-	d.frames += int64(block.Frames())
+	d.frames += int64(blockFrames(block))
 	return block, err
 }
 

@@ -7,8 +7,6 @@ import (
 	"io"
 	"math"
 	"sync/atomic"
-
-	"github.com/BeatGlow/audio/internal/pcmmix"
 )
 
 const defaultBlockFrames = 256
@@ -23,7 +21,7 @@ type blockMixer[T Sample] struct {
 	readView  Buffer[T]
 	output    Buffer[T]
 	writeView Buffer[T]
-	mix       pcmmix.Sum[T]
+	mix       MixBuffer[T]
 	started   atomic.Bool
 }
 
@@ -60,7 +58,7 @@ func NewMixer[T Sample](sink Sink[T], sources ...Source[T]) (Mixer[T], error) {
 		input: planarBuffer[T](channels, frames), output: planarBuffer[T](channels, frames),
 		readView: make(Buffer[T], channels), writeView: make(Buffer[T], channels),
 	}
-	m.mix = pcmmix.New[T](len(format.Layout), format.Encoding.Bits, format.Encoding.Kind == FloatPCM, format.Encoding.Kind == UnsignedPCM, frames)
+	m.mix = NewMixBuffer[T](format, frames)
 	return m, nil
 }
 

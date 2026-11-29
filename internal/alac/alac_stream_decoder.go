@@ -10,7 +10,6 @@ import (
 	"github.com/BeatGlow/audio"
 
 	"github.com/BeatGlow/audio/internal/alac/mp4"
-	"github.com/BeatGlow/audio/internal/codecpcm"
 )
 
 // MaxPacketSize is the maximum compressed packet size accepted for waveform decoding.
@@ -69,7 +68,7 @@ func (d *Decoder) Format() (channels, bitsPerSample int) {
 // PCMFormat reports the native sample rate, ordered channels and depth.
 func (d *Decoder) PCMFormat() audio.Format {
 	channels, depth := d.Format()
-	layout := codecpcm.Layout(channels, 0)
+	layout := audio.LayoutFromMask(channels, 0)
 	switch channels {
 	case 4:
 		layout[2], layout[3] = audio.FrontCenter, audio.BackCenter
@@ -77,7 +76,7 @@ func (d *Decoder) PCMFormat() audio.Format {
 		layout[4], layout[5], layout[6] = audio.SideLeft, audio.SideRight, audio.BackCenter
 	case 8:
 		layout[4], layout[5] = audio.SideLeft, audio.SideRight
-		layout[6], layout[7] = codecpcm.FrontLeftOfCenter, codecpcm.FrontRightOfCenter
+		layout[6], layout[7] = audio.FrontLeftOfCenter, audio.FrontRightOfCenter
 	}
 	return audio.Format{
 		RateHz: int(d.decoder.config.SampleRate), Layout: layout,
@@ -89,12 +88,12 @@ func (d *Decoder) PCMFormat() audio.Format {
 func (d *Decoder) Close() error { return nil }
 
 // NextBlock returns the next ALAC packet as borrowed signed PCM planes.
-func (d *Decoder) NextBlock() (codecpcm.Block, error) {
+func (d *Decoder) NextBlock() (audio.Block[int32], error) {
 	if err := d.ctx.Err(); err != nil {
-		return codecpcm.Block{}, err
+		return nil, err
 	}
 	if d.next == len(d.samples) {
-		return codecpcm.Block{}, io.EOF
+		return nil, io.EOF
 	}
 	idx := d.next
 	sample := d.samples[idx]
@@ -105,31 +104,31 @@ func (d *Decoder) NextBlock() (codecpcm.Block, error) {
 	}
 	packet := d.packet[:need]
 	if _, err := d.reader.Seek(int64(sample.Offset), io.SeekStart); err != nil {
-		return codecpcm.Block{}, fmt.Errorf("seek ALAC packet %d: %w", idx, err)
+		return nil, fmt.Errorf("seek ALAC packet %d: %w", idx, err)
 	}
 	if _, err := io.ReadFull(d.reader, packet[:size]); err != nil {
 		if err == io.EOF {
 			err = io.ErrUnexpectedEOF
 		}
-		return codecpcm.Block{}, fmt.Errorf("read ALAC packet %d: %w", idx, err)
+		return nil, fmt.Errorf("read ALAC packet %d: %w", idx, err)
 	}
 	clear(packet[size:])
 	n, err := d.decoder.decode(packet, size)
 	if err != nil {
-		return codecpcm.Block{}, fmt.Errorf("decode ALAC packet %d: %w", idx, err)
+		return nil, fmt.Errorf("decode ALAC packet %d: %w", idx, err)
 	}
 	if err := d.ctx.Err(); err != nil {
-		return codecpcm.Block{}, err
+		return nil, err
 	}
 	if n == 0 {
-		return codecpcm.Block{}, fmt.Errorf("decode ALAC packet %d: %w: empty PCM frame", idx, ErrDecode)
+		return nil, fmt.Errorf("decode ALAC packet %d: %w: empty PCM frame", idx, ErrDecode)
 	}
 	channels, _ := d.Format()
 	for ch := range channels {
 		d.block[ch] = d.decoder.channels[ch][:n:n]
 	}
 	d.next++
-	return codecpcm.Block{Int32: d.block[:channels:channels]}, nil
+	return audio.Block[int32](d.block[:channels:channels]), nil
 }
 
 // Decode delivers one block of signed, right-justified PCM at a time. The
@@ -143,7 +142,7 @@ func (d *Decoder) Decode(consume func([][]int32)) error {
 		if err != nil {
 			return err
 		}
-		consume(block.Int32)
+		consume(block)
 	}
 }
 

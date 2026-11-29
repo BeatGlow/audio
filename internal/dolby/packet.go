@@ -7,8 +7,6 @@ import (
 	"io"
 
 	"github.com/BeatGlow/audio"
-
-	"github.com/BeatGlow/audio/internal/codecpcm"
 )
 
 // ErrUnsupported identifies a valid feature outside the decoder's capability.
@@ -78,17 +76,17 @@ func (d *Decoder) PCMFormat() audio.Format { return d.format.Clone() }
 
 // Decode decodes every syncframe in one packet. A decode error is terminal
 // because future packets depend on the overlap and dither state.
-func (d *Decoder) Decode(packet []byte) (codecpcm.Block, error) {
+func (d *Decoder) Decode(packet []byte) (audio.Block[float32], error) {
 	if d.failed != nil {
-		return codecpcm.Block{}, d.failed
+		return nil, d.failed
 	}
 	frames, err := d.decodePacket(packet)
 	if err != nil {
 		d.failed = err
-		return codecpcm.Block{}, err
+		return nil, err
 	}
-	planes := codecpcm.Planes(d.planes[:len(d.format.Layout)], d.samples, frames, frames)
-	return codecpcm.Block{Float32: planes}, nil
+	planes := audio.BlockPlanes(d.planes[:len(d.format.Layout)], d.samples, frames, frames)
+	return audio.Block[float32](planes), nil
 }
 
 func (d *Decoder) decodePacket(packet []byte) (int, error) {

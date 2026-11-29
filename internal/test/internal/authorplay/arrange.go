@@ -11,7 +11,6 @@ import (
 
 	"github.com/BeatGlow/audio"
 
-	"github.com/BeatGlow/audio/internal/pcmformat"
 	"github.com/BeatGlow/audio/internal/test/internal/demoplay"
 	"github.com/BeatGlow/audio/synth"
 	"github.com/BeatGlow/audio/tracker"
@@ -95,7 +94,7 @@ func Arrange(
 }
 
 func at(duration time.Duration, format audio.Format) int {
-	frames, _ := pcmformat.FrameAt(duration, format.RateHz)
+	frames, _ := audio.FrameAt(duration, format.RateHz)
 	return int(frames)
 }
 

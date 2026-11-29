@@ -5,8 +5,6 @@ import (
 	"slices"
 
 	"github.com/BeatGlow/audio"
-
-	"github.com/BeatGlow/audio/internal/codecpcm"
 )
 
 const (
@@ -502,10 +500,10 @@ func (coding *coreCoding) decodeSubframe(r *bitReader, output *coreScalars, hist
 	return r.err
 }
 
-func (d *coreDecoder) decode(f Frame) (codecpcm.Block, error) {
+func (d *coreDecoder) decode(f Frame) (audio.Block[float32], error) {
 	r, coding, err := readCoreCoding(f)
 	if err != nil {
-		return codecpcm.Block{}, err
+		return nil, err
 	}
 	scalars := &d.scalars
 	history := d.predictor
@@ -513,13 +511,13 @@ func (d *coreDecoder) decode(f Frame) (codecpcm.Block, error) {
 		history = corePredictorHistory{}
 	}
 	if err := parseCoreScalars(r, coding, f.Samples, scalars, &history, false); err != nil {
-		return codecpcm.Block{}, err
+		return nil, err
 	}
 	d.predictor = history
 	channels := len(f.Fmt.Layout)
 	size := channels * f.Samples
 	d.samples = slices.Grow(d.samples[:0], size)[:size]
-	planes := codecpcm.Planes(d.planes[:channels], d.samples, f.Samples, f.Samples)
+	planes := audio.BlockPlanes(d.planes[:channels], d.samples, f.Samples, f.Samples)
 	fir := &coreNonPerfectFIR
 	if coding.perfect {
 		fir = &corePerfectFIR
@@ -538,7 +536,7 @@ func (d *coreDecoder) decode(f Frame) (codecpcm.Block, error) {
 	if coding.xch.data != nil {
 		restoreCoreXChFloat(f.Fmt.Layout, planes)
 	}
-	return codecpcm.Block{Float32: planes}, nil
+	return audio.Block[float32](planes), nil
 }
 
 func coreOutputFormat(f Frame) audio.Format {

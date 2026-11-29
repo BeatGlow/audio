@@ -30,7 +30,7 @@ func ExampleNewSongPlayer() {
 		Effects: []tracker.EffectSpec{tracker.PitchSlide{SemitonesPerTick: .5}},
 	}))
 
-	format := audio.Format{RateHz: 48000, Layout: audio.Layout{audio.Mono},
+	format := audio.Format{RateHz: 48000, Layout: audio.MonoLayout,
 		Encoding: audio.Encoding{Kind: audio.FloatPCM, Bits: 64}}
 	preview, err := song.PreviewInstrument(instrument, format)
 	check(err)

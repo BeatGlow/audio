@@ -63,7 +63,7 @@ func TestDecoderPreservesSpeakerPlanes(t *testing.T) {
 			}
 			for channel, tone := range tt.tones {
 				// Discard the initial overlap before measuring the known source tone.
-				plane := block.Float32[channel][512:]
+				plane := block[channel][512:]
 				got := amplitude(plane, tone)
 				if math.IsNaN(got) || got < 0.03 || got > 0.17 {
 					t.Errorf("%s tone at %.0f Hz amplitude %.4f, want near 0.1", tt.channels[channel], tone, got)

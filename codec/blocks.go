@@ -9,7 +9,6 @@ import (
 	"github.com/BeatGlow/audio"
 
 	"github.com/BeatGlow/audio/internal/alac/mp4"
-	"github.com/BeatGlow/audio/internal/codecpcm"
 	wave "github.com/BeatGlow/audio/internal/iffchunks"
 	"github.com/BeatGlow/audio/internal/mp3"
 )
@@ -18,18 +17,42 @@ import (
 type nativeBlockDecoder interface {
 	PCMFormat() audio.Format
 
-	// NextBlock returns a nonempty block or a terminal error. End of input is
-	// io.EOF. Reading and decoding happen on the caller's goroutine.
-	NextBlock() (codecpcm.Block, error)
-
 	// Close releases decoder resources. The input remains caller-owned.
 	Close() error
+}
+
+type nativeBlockReader interface {
+	NextBlock() (any, error)
 }
 
 // openNativeFile opens FLAC, WAVE, MP3, AIFF/AIFC, AAC-LC (ADTS or MP4), ALAC
 // (progressive MP4), or Matroska/WebM (PCM, FLAC, AAC, or Opus). AIFF, MP4,
 // and Matroska require a seekable reader. The audio starts at r's current
 // position, and the caller keeps r open until done with the decoder.
+func readNativeBlock(d nativeBlockDecoder) (any, error) {
+	switch d := d.(type) {
+	case interface {
+		NextBlock() (audio.Block[int32], error)
+	}:
+		return d.NextBlock()
+	case interface {
+		NextBlock() (audio.Block[float32], error)
+	}:
+		return d.NextBlock()
+	case nativeBlockReader:
+		return d.NextBlock()
+	default:
+		return nil, audio.ErrUnsupportedFormat
+	}
+}
+
+func blockFrames(block any) int {
+	if block, ok := block.(interface{ Frames() int }); ok {
+		return block.Frames()
+	}
+	return 0
+}
+
 func openNativeFile(ctx context.Context, r io.Reader) (nativeBlockDecoder, error) {
 	return openWithFallback(ctx, r, nil, nil)
 }
@@ -205,8 +228,9 @@ func waveBlocks(decoder *wave.Decoder) nativeBlockDecoder {
 	}
 	return struct {
 		nativeBlockDecoder
+		nativeBlockReader
 		audio.FrameCounter
-	}{decoder, decoder}
+	}{decoder, decoder, decoder}
 }
 
 type contextReaderAt struct {

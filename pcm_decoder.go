@@ -5,27 +5,17 @@ import (
 	"fmt"
 	"io"
 	"time"
-
-	"github.com/BeatGlow/audio/internal/pcmformat"
 )
 
-type decodedBlock struct {
-	Int32   [][]int32
-	Float32 [][]float32
-	Float64 [][]float64
+type decodedBlock interface {
+	Frames() int
 }
 
-func (b decodedBlock) Frames() int {
-	switch {
-	case len(b.Int32) > 0:
-		return len(b.Int32[0])
-	case len(b.Float32) > 0:
-		return len(b.Float32[0])
-	case len(b.Float64) > 0:
-		return len(b.Float64[0])
-	default:
+func framesInBlock(block decodedBlock) int {
+	if block == nil {
 		return 0
 	}
+	return block.Frames()
 }
 
 type decoderSource[T Sample] struct {
@@ -55,26 +45,26 @@ func SourceFromDecoder[T, From Sample](decoder BlockDecoder[From], encoding Enco
 	next := func() (decodedBlock, error) {
 		block, err := decoder.NextBlock()
 		if len(block) == 0 {
-			return decodedBlock{}, err
+			return nil, err
 		}
 		switch block := any(block).(type) {
 		case Block[float32]:
-			return decodedBlock{Float32: block}, err
+			return Block[float32](block), err
 		case Block[float64]:
-			return decodedBlock{Float64: block}, err
+			return Block[float64](block), err
 		case Block[int32]:
-			return decodedBlock{Int32: block}, err
+			return Block[int32](block), err
 		}
 		switch format.Encoding {
 		case (Encoding{Kind: FloatPCM, Bits: 32}):
 			floats32 = castBlock(floats32, block)
-			return decodedBlock{Float32: floats32}, err
+			return Block[float32](floats32), err
 		case (Encoding{Kind: FloatPCM, Bits: 64}):
 			floats64 = castBlock(floats64, block)
-			return decodedBlock{Float64: floats64}, err
+			return Block[float64](floats64), err
 		default:
 			codes = castBlock(codes, block)
-			return decodedBlock{Int32: codes}, err
+			return Block[int32](codes), err
 		}
 	}
 	return newDecoderSource[T](decoder, format, next, encoding)
@@ -165,7 +155,7 @@ func (s *decoderSource[T]) ReadFrames(dst Buffer[T]) (int, error) {
 				return written, s.terminal
 			}
 			block, err := s.nextBlock()
-			frames := block.Frames()
+			frames := framesInBlock(block)
 			if frames == 0 {
 				if err == nil {
 					err = io.ErrNoProgress
@@ -189,13 +179,15 @@ func (s *decoderSource[T]) ReadFrames(dst Buffer[T]) (int, error) {
 
 func (s *decoderSource[T]) validBlock(block decodedBlock, frames int) bool {
 	channels := len(s.format.Layout)
-	switch {
-	case s.native.Kind != FloatPCM:
-		return len(block.Float32) == 0 && len(block.Float64) == 0 && validPlanes(block.Int32, channels, frames)
-	case s.native.Bits == 32:
-		return len(block.Int32) == 0 && len(block.Float64) == 0 && validPlanes(block.Float32, channels, frames)
+	switch b := block.(type) {
+	case Block[int32]:
+		return s.native.Kind != FloatPCM && validPlanes(b, channels, frames)
+	case Block[float32]:
+		return s.native == (Encoding{Kind: FloatPCM, Bits: 32}) && validPlanes(b, channels, frames)
+	case Block[float64]:
+		return s.native == (Encoding{Kind: FloatPCM, Bits: 64}) && validPlanes(b, channels, frames)
 	default:
-		return len(block.Int32) == 0 && len(block.Float32) == 0 && validPlanes(block.Float64, channels, frames)
+		return false
 	}
 }
 
@@ -215,15 +207,17 @@ func (s *decoderSource[T]) copyFrames(dst Buffer[T], offset, frames int) {
 	start, end := s.start, s.start+frames
 	for ch, plane := range dst {
 		out := plane[offset : offset+frames]
-		switch {
-		case s.block.Float32 != nil:
-			copyPCM[T, float32](out, s.block.Float32[ch][start:end], s.conversion)
-		case s.block.Float64 != nil:
-			copyPCM[T, float64](out, s.block.Float64[ch][start:end], s.conversion)
-		case s.native.Kind == UnsignedPCM:
-			copyPCM[T, uint32](out, s.block.Int32[ch][start:end], s.conversion)
-		default:
-			copyPCM[T, int32](out, s.block.Int32[ch][start:end], s.conversion)
+		switch block := s.block.(type) {
+		case Block[float32]:
+			copyPCM[T, float32](out, block[ch][start:end], s.conversion)
+		case Block[float64]:
+			copyPCM[T, float64](out, block[ch][start:end], s.conversion)
+		case Block[int32]:
+			if s.native.Kind == UnsignedPCM {
+				copyPCM[T, uint32](out, block[ch][start:end], s.conversion)
+			} else {
+				copyPCM[T, int32](out, block[ch][start:end], s.conversion)
+			}
 		}
 	}
 }
@@ -234,7 +228,7 @@ type decoderDuration struct {
 }
 
 func (d decoderDuration) Duration() (time.Duration, bool) {
-	return pcmformat.TimeAtFrame(d.frames, d.rate)
+	return TimeAtFrame(d.frames, d.rate)
 }
 
 type seekableDecoderSource[T Sample] struct {
@@ -243,11 +237,11 @@ type seekableDecoderSource[T Sample] struct {
 }
 
 func (s *seekableDecoderSource[T]) SeekTime(at time.Duration) (time.Duration, error) {
-	frame, ok := pcmformat.FrameAt(at, s.format.RateHz)
+	frame, ok := FrameAt(at, s.format.RateHz)
 	if !ok {
 		return 0, errors.New("invalid decoder seek time")
 	}
-	actual, ok := pcmformat.TimeAtFrame(frame, s.format.RateHz)
+	actual, ok := TimeAtFrame(frame, s.format.RateHz)
 	if !ok {
 		return 0, errors.New("decoder seek time overflow")
 	}
@@ -261,6 +255,6 @@ func (s *seekableDecoderSource[T]) SeekFrame(frame int64) error {
 	if err := s.seeker.SeekFrame(frame); err != nil {
 		return err
 	}
-	s.block, s.start, s.end, s.terminal = decodedBlock{}, 0, 0, nil
+	s.block, s.start, s.end, s.terminal = nil, 0, 0, nil
 	return nil
 }

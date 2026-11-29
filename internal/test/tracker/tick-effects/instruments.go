@@ -31,7 +31,7 @@ func keyHz(key int) float64 { return 440 * math.Exp2(float64(key-69)/12) }
 
 func makeInstruments(ctx context.Context, path string, root float64) (map[tracker.InstrumentID]synth.Instrument[float32], error) {
 	format := audio.Format{
-		RateHz: clipRate, Layout: audio.Layout{audio.Mono},
+		RateHz: clipRate, Layout: audio.MonoLayout,
 		Encoding: audio.Encoding{Kind: audio.FloatPCM, Bits: 32},
 	}
 	clip, loopClip := make([]float32, 4800), make([]float32, 4800)

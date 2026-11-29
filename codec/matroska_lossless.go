@@ -9,7 +9,6 @@ import (
 
 	"github.com/BeatGlow/audio"
 
-	"github.com/BeatGlow/audio/internal/codecpcm"
 	"github.com/BeatGlow/audio/internal/flac"
 )
 
@@ -55,7 +54,7 @@ func newMatroskaLosslessDecoder(track matroskaPacketTrack) (packetPCMDecoder, er
 		return nil, audio.ErrUnsupportedFormat
 	}
 	return &matroskaRawPCM{
-		format: audio.Format{RateHz: track.rate, Layout: codecpcm.Layout(track.channels, 0), Encoding: encoding},
+		format: audio.Format{RateHz: track.rate, Layout: audio.LayoutFromMask(track.channels, 0), Encoding: encoding},
 		pcm:    planarPCM{channels: track.channels, encoding: encoding, order: order},
 	}, nil
 }
@@ -67,9 +66,9 @@ type matroskaRawPCM struct {
 
 func (d *matroskaRawPCM) PCMFormat() audio.Format { return d.format.Clone() }
 
-func (d *matroskaRawPCM) Decode(packet []byte) (codecpcm.Block, error) {
+func (d *matroskaRawPCM) Decode(packet []byte) (any, error) {
 	if len(packet) == 0 || len(packet)%d.pcm.frameBytes() != 0 {
-		return codecpcm.Block{}, fmt.Errorf("matroska PCM packet contains a partial sample frame: %w", io.ErrUnexpectedEOF)
+		return nil, fmt.Errorf("matroska PCM packet contains a partial sample frame: %w", io.ErrUnexpectedEOF)
 	}
 	return d.pcm.unpack(packet), nil
 }
@@ -109,32 +108,32 @@ func newMatroskaFLACDecoder(private []byte) (*matroskaFLACDecoder, error) {
 
 func (d *matroskaFLACDecoder) PCMFormat() audio.Format {
 	return audio.Format{
-		RateHz: d.info.SampleRate, Layout: codecpcm.Layout(d.info.Channels, 0),
+		RateHz: d.info.SampleRate, Layout: audio.LayoutFromMask(d.info.Channels, 0),
 		Encoding: audio.Encoding{Kind: audio.SignedPCM, Bits: d.info.BitDepth},
 	}
 }
 
-func (d *matroskaFLACDecoder) Decode(packet []byte) (codecpcm.Block, error) {
+func (d *matroskaFLACDecoder) Decode(packet []byte) (audio.Block[int32], error) {
 	d.input.Reset(packet)
 	defer d.input.Reset(nil)
 	d.reader.Reset(&d.input)
 	if err := flac.Decode(d.reader, d.info, &d.frame); err != nil {
 		switch {
 		case errors.Is(err, io.EOF):
-			return codecpcm.Block{}, io.ErrUnexpectedEOF
+			return nil, io.ErrUnexpectedEOF
 		case errors.Is(err, flac.ErrUnsupported):
-			return codecpcm.Block{}, fmt.Errorf("%w: %w", audio.ErrUnsupportedFormat, err)
+			return nil, fmt.Errorf("%w: %w", audio.ErrUnsupportedFormat, err)
 		default:
-			return codecpcm.Block{}, err
+			return nil, err
 		}
 	}
 	if _, err := d.reader.ReadBits(8); err != io.EOF {
-		return codecpcm.Block{}, errors.New("matroska FLAC packet has bytes following the frame")
+		return nil, errors.New("matroska FLAC packet has bytes following the frame")
 	}
 	frame := &d.frame
 	if frame.SampleRate != d.info.SampleRate || frame.BitsPerSample != d.info.BitDepth || len(frame.Channels) != d.info.Channels {
-		return codecpcm.Block{}, errors.New("matroska FLAC frame format disagrees with STREAMINFO")
+		return nil, errors.New("matroska FLAC frame format disagrees with STREAMINFO")
 	}
 	copy(d.planes[:], frame.Channels)
-	return codecpcm.Block{Int32: d.planes[:d.info.Channels]}, nil
+	return audio.Block[int32](d.planes[:d.info.Channels]), nil
 }

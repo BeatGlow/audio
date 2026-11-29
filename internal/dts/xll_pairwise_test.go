@@ -29,10 +29,10 @@ func TestXLLRestoresNonzeroPairwiseChannelsBeforeJoiningLSBs(t *testing.T) {
 			}
 			for range 2 {
 				block, err := decoder.Decode(packet)
-				if err != nil || block.Frames() != 512 || len(block.Int32) != len(want) {
-					t.Fatalf("decoded %d samples in %d channels, %v", block.Frames(), len(block.Int32), err)
+				if err != nil || decodedFrames(block) != 512 || len(planesAs[int32](block)) != len(want) {
+					t.Fatalf("decoded %d samples in %d channels, %v", decodedFrames(block), len(planesAs[int32](block)), err)
 				}
-				for ch, plane := range block.Int32 {
+				for ch, plane := range planesAs[int32](block) {
 					for i, sample := range plane {
 						if sample != want[ch][i] {
 							t.Fatalf("speaker %s sample %d = %d, want %d", format.Layout[ch], i, sample, want[ch][i])

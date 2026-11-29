@@ -5,8 +5,6 @@ import (
 	"slices"
 
 	"github.com/BeatGlow/audio"
-
-	"github.com/BeatGlow/audio/internal/codecpcm"
 )
 
 type fixedQMFConstants struct {
@@ -119,10 +117,10 @@ type fixedCoreDecoder struct {
 	scalars coreScalars
 }
 
-func (d *fixedCoreDecoder) decode(f Frame) (codecpcm.Block, error) {
+func (d *fixedCoreDecoder) decode(f Frame) (audio.Block[int32], error) {
 	r, coding, err := readCoreCoding(f)
 	if err != nil {
-		return codecpcm.Block{}, err
+		return nil, err
 	}
 	history := d.history
 	if !coding.keepPrediction {
@@ -130,14 +128,14 @@ func (d *fixedCoreDecoder) decode(f Frame) (codecpcm.Block, error) {
 	}
 	scalars := &d.scalars
 	if err := parseCoreScalars(r, coding, f.Samples, scalars, &history, true); err != nil {
-		return codecpcm.Block{}, err
+		return nil, err
 	}
 	d.history = history
 	d.format = f.Fmt
 	channels := len(f.Fmt.Layout)
 	size := channels * f.Samples
 	d.samples = slices.Grow(d.samples[:0], size)[:size]
-	planes := codecpcm.Planes(d.planes[:channels], d.samples, f.Samples, f.Samples)
+	planes := audio.BlockPlanes(d.planes[:channels], d.samples, f.Samples, f.Samples)
 	window := &coreFixedNonPerfectFIR
 	if coding.perfect {
 		window = &coreFixedPerfectFIR
@@ -158,5 +156,5 @@ func (d *fixedCoreDecoder) decode(f Frame) (codecpcm.Block, error) {
 		}
 	}
 	// Preserve the embedded center-surround fold for XLL residual synthesis.
-	return codecpcm.Block{Int32: planes}, nil
+	return audio.Block[int32](planes), nil
 }
