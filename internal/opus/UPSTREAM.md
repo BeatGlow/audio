@@ -9,15 +9,18 @@ Pion's attribution.
 The fork retains the library's Opus packet framing, entropy decoding, SILK,
 CELT, hybrid decoding, and resampling. Imports point to this repository.
 The encoder files and encoder-only branches in CELT allocation and PVQ
-were omitted. The adapter in `decoder.go` parses OpusHead, applies output gain
-and single-stream channel mapping, and publishes borrowed BeatGlow Float32
-planes at 48 kHz. The container applies codec delay and discard padding.
+were omitted. The framing parser handles regular and self-delimited packets
+using [RFC 6716 Appendix B](https://www.rfc-editor.org/rfc/rfc6716.html#appendix-B).
 
-Mono and stereo are supported for mapping family 0 and for one elementary
-stream in families 1 and 255. Multistream and projection mapping families
-are outside this decoder. The former Matroska Opus decoder also supported
-at most two channels. It accepted some nonstandard mappings without applying
-their per-channel indices.
+The adapter in `decoder.go` parses OpusHead, decodes each elementary stream
+with its own state, and applies channel routing and output gain. It returns
+borrowed Float32 planes at 48 kHz. The container applies codec delay and
+discard padding.
+
+Mapping family 0 covers mono and stereo. Family 1 covers one through eight
+speakers in Vorbis order. Family 255 reads discrete channels and retains the
+existing mono and stereo labels for one- and two-channel streams. Ambisonics
+families 2 and 3 are currently unsupported. [RFC 7845 channel mappings](https://www.rfc-editor.org/rfc/rfc7845.html#section-5.1.1)
 
 ## Fixtures
 

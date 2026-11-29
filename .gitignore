@@ -78,6 +78,11 @@
 
 !/internal/opus/UPSTREAM.md
 !/internal/opus/testdata/*.opuspack
+!/testdata/opus-5-1.webm
+!/testdata/opus-5-1.f32le
+!/testdata/opus-7-1.webm
+!/testdata/opus-7-1.f32le
+!/testdata/opus-webm.md
 
 !/internal/truehd/UPSTREAM.md
 !/internal/truehd/testdata/*.thd
