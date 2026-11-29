@@ -16,8 +16,27 @@ import (
 // ErrUnsupportedSampleRate means the decoder cannot provide the requested rate.
 var ErrUnsupportedSampleRate = errors.New("audio: unsupported sample rate")
 
+// ErrInvalidTrack means that a requested track number is invalid or absent.
+var ErrInvalidTrack = errors.New("audio: invalid track")
+
+// ErrTrackSelectionUnsupported means that the format does not select tracks by number.
+var ErrTrackSelectionUnsupported = errors.New("audio: track selection is unsupported for this format")
+
 // DecodeOption configures a decoder before it opens the input.
 type DecodeOption func(*DecodeConfig) error
+
+// WithTrack selects one track by its source number. CD-DA and BIN/CUE use
+// disc track numbers, with 0 selecting a captured or readable first pregap.
+// Without this option those formats present all their audio tracks in order.
+func WithTrack(number int) DecodeOption {
+	return func(c *DecodeConfig) error {
+		if number < 0 {
+			return fmt.Errorf("%w: %d", ErrInvalidTrack, number)
+		}
+		c.trackNumber, c.selectTrack = number, true
+		return nil
+	}
+}
 
 // WithSampleRate requests output at rate Hz. The decoder uses that rate
 // natively when possible and resamples otherwise.
@@ -102,6 +121,7 @@ type Decoder[T Sample] interface {
 
 // NewDecoder selects a registered format at r's current position and converts
 // samples to T when needed. Import the desired format packages before opening.
+// File inputs may also identify a format by name or device.
 // Matching integer types retain the native valid bits when they fit in T.
 // The caller owns r. To interrupt a blocked read, cancel the underlying
 // transport or close it. The decoder observes ctx before and after probing

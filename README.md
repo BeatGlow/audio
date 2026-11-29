@@ -13,6 +13,7 @@ go get github.com/BeatGlow/audio
 | Task | Go documentation |
 | --- | --- |
 | Decode files and tracker modules | [`audio.NewDecoder`](https://pkg.go.dev/github.com/BeatGlow/audio#NewDecoder) |
+| Decode audio CDs and BIN/CUE images | [`cdda`](https://pkg.go.dev/github.com/BeatGlow/audio/codec/cdda) |
 | Read tags and inspect encoded formats | [`codec`](https://pkg.go.dev/github.com/BeatGlow/audio/codec) |
 | Generate file, CUE, and live waveforms | [`waveform`](https://pkg.go.dev/github.com/BeatGlow/audio/waveform) |
 | Mix and play PCM | [`audio.NewMixer`](https://pkg.go.dev/github.com/BeatGlow/audio#NewMixer) and [`driver.OpenPlayback`](https://pkg.go.dev/github.com/BeatGlow/audio/driver#OpenPlayback) |
@@ -21,6 +22,26 @@ go get github.com/BeatGlow/audio
 
 Import the format packages you use. The `codec/all` and `tracker/all`
 registration bundles enable the built-in formats.
+
+## Audio CDs and BIN/CUE images
+
+Import `github.com/BeatGlow/audio/codec/cdda` or use `codec/all` to
+register CD decoding. Open a `.cue` file with `os.Open` and pass it to
+`audio.NewDecoder`. Keep its BINARY files in the sheet directory or a
+subdirectory. For a physical disc, open the whole device with
+`cdda.OpenDrive("/dev/sr0")` on Linux or `cdda.OpenDrive("/dev/rdiskN")`
+on macOS, then pass the returned file to the same decoder.
+
+The decoder plays all recorded audio in disc order. Pass `audio.WithTrack(1)`
+to play track 1 alone, or `audio.WithTrack(0)` to select the first pregap
+when present. This pregap may contain hidden audio or silence. Reading it
+from a physical disc depends on the drive. Audio hidden at the end of a
+track plays as part of that track.
+
+`decoder.Metadata().TrackCount()` reports the number of numbered audio
+tracks on the disc, even when decoding a single track. Data tracks and the
+first pregap are outside this count. The native PCM format is 44.1 kHz,
+16-bit stereo. Close the decoder and the file supplied to it after use.
 
 ## PCM sample types
 
