@@ -1,6 +1,7 @@
 package codec
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"io"
@@ -13,6 +14,8 @@ import (
 type oggOpusDecoder struct {
 	oggAudioState
 	decoder *opus.Decoder
+	head    []byte
+	origin  int64
 	pcm     audio.Buffer[float32]
 	skip    int64
 	granule int64
@@ -28,6 +31,7 @@ func openOggOpus(ctx context.Context, packets *oggPackets) (*oggOpusDecoder, err
 	if err != nil {
 		return nil, opusFormatError(err)
 	}
+	head = bytes.Clone(head)
 	payload, err := readOpusCommentPacket(packets)
 	if err != nil {
 		return nil, err
@@ -36,7 +40,7 @@ func openOggOpus(ctx context.Context, packets *oggPackets) (*oggOpusDecoder, err
 	return &oggOpusDecoder{
 		oggAudioState: oggAudioState{ctx: ctx, packets: packets, tags: tags},
 		decoder:       decoder, pcm: make(audio.Buffer[float32], len(decoder.PCMFormat().Layout)),
-		skip: decoder.PreSkip(),
+		head: head, skip: decoder.PreSkip(),
 	}, nil
 }
 
@@ -113,7 +117,8 @@ func (d *oggOpusDecoder) trimPage(packet oggPacket, frames int64) error {
 	}
 	if !d.started {
 		// An initial positive origin can occur in cropped and live streams.
-		d.granule = max(0, packet.granule-frames)
+		d.origin = max(0, packet.granule-frames)
+		d.granule = d.origin
 		d.started = true
 	}
 	keep := packet.granule - d.granule

@@ -52,12 +52,16 @@ Vorbis returns signed 16-bit PCM at the encoded sample rate in Vorbis speaker
 order. Ogg playback reads the first supported logical stream sequentially
 from a file or forward-only reader and checks page CRCs. Ogg Opus applies
 pre-skip and end trimming at 48 kHz. Ogg FLAC retains the source bit depth
-and sample rate. Import `codec/opus` for Ogg and MP4 Opus, or `codec/flac`
+and sample rate. File-backed Ogg Opus and Ogg FLAC expose `audio.FrameSeeker`
+and `audio.FrameCounter`. The first seek or frame-count query builds an Ogg
+page index. Import `codec/opus` for Ogg and MP4 Opus, or `codec/flac`
 for native and Ogg FLAC.
 
 MP4 Opus reads progressive and fragmented files through a seekable input.
 The decoder uses the MP4 presentation window to trim PCM. When an encoder
 omits the edit list, it uses pre-skip from the Opus configuration box.
+MP4 Opus seeks through its sample tables. Both Opus containers decode
+pre-roll before returning PCM at the requested frame.
 
 MOD (four-channel M.K.), XM, IT, S3M, STM, and MTM use stereo signed 16-bit
 PCM at 48 kHz by default. Pass `audio.WithSampleRate(rate)` to render a

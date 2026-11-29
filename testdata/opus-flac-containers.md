@@ -7,7 +7,7 @@ frame of FFmpeg's libopus decode of the Ogg file. All three files present
 file uses the `dOps` pre-skip. The Ogg fixture spans several audio pages.
 
 The Ogg FLAC fixture contains 13,980 samples per channel at 44.1 kHz and
-24 bits. The test hashes interleaved, right-justified signed PCM. The
+24 bits across several Ogg audio pages. The test hashes interleaved, right-justified signed PCM. The
 reference hash comes from FFmpeg's lossless decode.
 
 ```sh
@@ -20,7 +20,8 @@ ffmpeg -i original.opus -c:a copy -movflags +frag_keyframe+empty_moov \
   -metadata title='Opus tones' opus-fragmented.mp4
 ffmpeg -c:a libopus -i original.opus -map 0:a -f f32le opus-full.f32le
 ffmpeg -f lavfi -i "aevalsrc=$tones:s=44100:d=0.317:c=stereo" \
-  -c:a flac -sample_fmt s32 -bits_per_raw_sample 24 -metadata title='FLAC tones' \
+  -c:a flac -sample_fmt s32 -bits_per_raw_sample 24 -frame_size 1024 \
+  -page_duration 50000 -metadata title='FLAC tones' \
   -f ogg flac-stereo-24.oga
 ffmpeg -i flac-stereo-24.oga -map 0:a -c:a pcm_s32le -f s32le flac-full.s32le
 python3 - <<'PY'

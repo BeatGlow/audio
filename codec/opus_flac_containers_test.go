@@ -48,6 +48,9 @@ func TestOpusContainersPreserveThePresentedPCM(t *testing.T) {
 			if got := decoder.PCMFormat(); !got.Equal(wantFormat) {
 				t.Fatalf("format = %+v, want %+v", got, wantFormat)
 			}
+			if _, canSeek := decoder.(audio.FrameSeeker); tc.stream && canSeek {
+				t.Fatal("forward-only input exposed audio.FrameSeeker")
+			}
 			if counter, ok := decoder.(audio.FrameCounter); !tc.stream {
 				if !ok {
 					t.Fatal("missing MP4 frame count")

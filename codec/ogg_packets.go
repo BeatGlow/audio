@@ -48,13 +48,13 @@ type oggPage struct {
 	granule int64
 }
 
-func (p *oggPage) read(r io.Reader) error {
+func (p *oggPage) readHeader(r io.Reader) (uint32, error) {
 	header := p.data[:oggHeaderSize]
 	if _, err := io.ReadFull(r, header); err != nil {
-		return err
+		return 0, err
 	}
 	if string(header[:4]) != oggSignature || header[4] != 0 || header[5]&^byte(7) != 0 {
-		return errors.New("invalid Ogg page header")
+		return 0, errors.New("invalid Ogg page header")
 	}
 	p.flags = header[5]
 	p.granule = int64(binary.LittleEndian.Uint64(header[6:14]))
@@ -65,7 +65,7 @@ func (p *oggPage) read(r io.Reader) error {
 	bodyStart := oggHeaderSize + int(header[26])
 	p.laces = p.data[oggHeaderSize:bodyStart]
 	if _, err := io.ReadFull(r, p.laces); err != nil {
-		return oggRequired(err)
+		return 0, oggRequired(err)
 	}
 	size := 0
 	p.lastEnd = -1
@@ -76,14 +76,22 @@ func (p *oggPage) read(r io.Reader) error {
 		}
 	}
 	if p.flags&oggEOS != 0 && p.lastEnd != len(p.laces)-1 {
-		return io.ErrUnexpectedEOF
+		return 0, io.ErrUnexpectedEOF
 	}
 	p.body = p.data[bodyStart : bodyStart+size]
+	return wantCRC, nil
+}
+
+func (p *oggPage) read(r io.Reader) error {
+	wantCRC, err := p.readHeader(r)
+	if err != nil {
+		return err
+	}
 	if _, err := io.ReadFull(r, p.body); err != nil {
 		return oggRequired(err)
 	}
 	var crc uint32
-	for _, value := range p.data[:bodyStart+size] {
+	for _, value := range p.data[:oggHeaderSize+len(p.laces)+len(p.body)] {
 		crc = crc<<8 ^ oggCRCTable[byte(crc>>24)^value]
 	}
 	if crc != wantCRC {

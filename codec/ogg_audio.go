@@ -52,6 +52,14 @@ func openOggAudio(ctx context.Context, source io.Reader, registered func(string)
 		return streamAudio{format: name}, err
 	}
 	packets.source = source
+	if file, ok := source.(*io.SectionReader); ok {
+		switch d := decoder.(type) {
+		case *oggOpusDecoder:
+			decoder = &seekableOggOpus{oggOpusDecoder: d, index: newOggSeekIndex(file, packets)}
+		case *oggFLACDecoder:
+			decoder = &seekableOggFLAC{oggFLACDecoder: d, index: newOggSeekIndex(file, packets)}
+		}
+	}
 	return streamAudio{decoder: decoder, tags: decoder.MetadataTags(), buffered: decoder.BufferedInput, format: name}, nil
 }
 

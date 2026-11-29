@@ -12,11 +12,17 @@ import (
 	"github.com/BeatGlow/audio/internal/opus"
 )
 
+// Give decoder history 160 ms to settle after a jump. RFC 7845 recommends
+// at least 80 ms of pre-roll at 48 kHz.
+const opusSeekPreRoll = 7680
+
 type mp4OpusDecoder struct {
 	ctx       context.Context
 	media     *m4a.Reader
 	input     *mp4Input
 	decoder   *opus.Decoder
+	head      []byte
+	start     int64
 	block     []byte
 	skip      int64
 	remaining int64
@@ -56,13 +62,42 @@ func openMP4Opus(ctx context.Context, source *io.SectionReader) (*mp4OpusDecoder
 	}
 	return &mp4OpusDecoder{
 		ctx: ctx, input: input, media: media, decoder: decoder,
-		block: make([]byte, 4096), skip: start, remaining: count, count: count,
+		head: info.OpusHead, start: start, block: make([]byte, 4096),
+		skip: start, remaining: count, count: count,
 	}, nil
 }
 
 func (d *mp4OpusDecoder) PCMFormat() audio.Format { return d.decoder.PCMFormat() }
 
 func (d *mp4OpusDecoder) FrameCount() (int64, bool) { return d.count, true }
+
+func (d *mp4OpusDecoder) SeekFrame(frame int64) error {
+	if d.terminal == io.ErrClosedPipe {
+		return d.terminal
+	}
+	if err := d.ctx.Err(); err != nil {
+		return err
+	}
+	if frame < 0 || frame > d.count {
+		return m4a.ErrOutOfRange
+	}
+	if frame == d.count {
+		d.remaining, d.terminal = 0, io.EOF
+		return nil
+	}
+	decoder, err := opus.NewDecoder(d.head)
+	if err != nil {
+		return err
+	}
+	target := d.start + frame
+	anchor, err := d.media.SeekMediaFrame(max(0, target-opusSeekPreRoll))
+	if err != nil {
+		return err
+	}
+	d.decoder, d.terminal = decoder, nil
+	d.skip, d.remaining = target-anchor, d.count-frame
+	return nil
+}
 
 func (d *mp4OpusDecoder) Close() error {
 	d.terminal = io.ErrClosedPipe
