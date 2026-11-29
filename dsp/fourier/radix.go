@@ -5,41 +5,38 @@ import (
 	"sync"
 )
 
-const (
-	firstCur  = 2048
-	firstPrev = 1024
-)
+const firstGeneratedSize = 2048
 
-var radix2FactorsMu sync.RWMutex
+var generatedFactors sync.Map // Maps a transform size to its once-initialized table.
 
 // factorsFor returns a shared table that stays immutable once published.
 func factorsFor(inputLen int) []complex128 {
-	radix2FactorsMu.RLock()
-	factors, ok := radix2Factors[inputLen]
-	radix2FactorsMu.RUnlock()
-	if ok {
+	if factors := radix2Factors[inputLen]; factors != nil {
 		return factors
 	}
-
-	radix2FactorsMu.Lock()
-	defer radix2FactorsMu.Unlock()
-	for factor, prev := firstCur, firstPrev; factor > 0 && factor <= inputLen; factor, prev = factor<<1, factor {
-		if _, ok := radix2Factors[factor]; !ok {
-			radix2Factors[factor] = make([]complex128, factor)
-			for n, j := 0, 0; n < factor; n, j = n+2, j+1 {
-				radix2Factors[factor][n] = radix2Factors[prev][j]
-			}
-
-			for n := 1; n < factor; n += 2 {
-				v := -tau / float64(factor) * float64(n)
-				radix2Factors[factor][n] = complex(
-					math.Cos(v), math.Sin(v),
-				)
-			}
-		}
+	if inputLen < firstGeneratedSize || inputLen&(inputLen-1) != 0 {
+		return nil
 	}
 
-	return radix2Factors[inputLen]
+	table, ok := generatedFactors.Load(inputLen)
+	if !ok {
+		table, _ = generatedFactors.LoadOrStore(inputLen, sync.OnceValue(func() []complex128 {
+			return generateFactors(inputLen)
+		}))
+	}
+	return table.(func() []complex128)()
+}
+
+func generateFactors(inputLen int) []complex128 {
+	factors := make([]complex128, inputLen)
+	for i, factor := range factorsFor(inputLen / 2) {
+		factors[2*i] = factor
+	}
+	for i := 1; i < inputLen; i += 2 {
+		angle := -tau / float64(inputLen) * float64(i)
+		factors[i] = complex(math.Cos(angle), math.Sin(angle))
+	}
+	return factors
 }
 
 var radix2Factors = map[int][]complex128{
