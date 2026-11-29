@@ -8,5 +8,6 @@ import (
 	_ "github.com/BeatGlow/audio/codec/flac"
 	_ "github.com/BeatGlow/audio/codec/matroska"
 	_ "github.com/BeatGlow/audio/codec/mp3"
+	_ "github.com/BeatGlow/audio/codec/vorbis"
 	_ "github.com/BeatGlow/audio/codec/wave"
 )

@@ -96,9 +96,11 @@ func openMetadataFile(ctx context.Context, source io.ReadSeeker, start int64, fa
 		selectedTrack = d.packets.track.id
 	}
 	// Playback keeps any fields collected before a malformed optional tag.
-	metadata, _, _ := readMetadata(ctx, input, input.Size(), selectedTrack)
+	var metadata tagdata.Result
 	if source, ok := decoder.(interface{ MetadataTags() tagdata.Result }); ok {
 		metadata = source.MetadataTags()
+	} else {
+		metadata, _, _ = readMetadata(ctx, input, input.Size(), selectedTrack)
 	}
 	if err := ctx.Err(); err != nil {
 		return nil, format, errors.Join(err, decoder.Close())
@@ -215,6 +217,15 @@ func openMetadataStreamAudio(ctx context.Context, input *countedAudio, header []
 			return streamAudio{format: CodecFLAC}, err
 		}
 		return streamAudio{decoder: decoder, buffered: decoder.BufferedInput, tags: tags, format: CodecFLAC}, nil
+	case string(header[:4]) == oggSignature:
+		if registered != nil && !registered(CodecVorbis) {
+			return streamAudio{format: oggVorbisFormat}, audio.ErrUnsupportedFormat
+		}
+		decoder, err := openOggVorbis(ctx, input)
+		if err != nil {
+			return streamAudio{format: oggVorbisFormat}, err
+		}
+		return streamAudio{decoder: decoder, buffered: decoder.BufferedInput, tags: decoder.MetadataTags(), format: oggVorbisFormat}, nil
 	case wave.Sniff(header):
 		decoder, tags, err := wave.OpenWithTags(ctx, input)
 		if err != nil {

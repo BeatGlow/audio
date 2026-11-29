@@ -82,6 +82,8 @@ func matroskaTrackSourceFormat(file io.ReaderAt, table matroskaElement, budget *
 		codec = CodecPCM
 	case track.codecID == matroskaOpus:
 		codec = "Opus"
+	case track.codecID == matroskaVorbis:
+		codec = CodecVorbis
 	case track.codecID == matroskaAC3:
 		codec = "AC-3"
 	case track.codecID == matroskaEAC3:

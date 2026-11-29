@@ -20,11 +20,12 @@ type SourceFormat struct {
 }
 
 const (
-	CodecFLAC = "FLAC" // Free Lossless Audio Codec.
-	CodecPCM  = "PCM"  // Uncompressed pulse-code modulation.
-	CodecMP3  = "MP3"  // MPEG Audio Layer III.
-	CodecAAC  = "AAC"  // Advanced Audio Coding.
-	CodecALAC = "ALAC" // Apple Lossless Audio Codec.
+	CodecFLAC   = "FLAC"   // Free Lossless Audio Codec.
+	CodecPCM    = "PCM"    // Uncompressed pulse-code modulation.
+	CodecMP3    = "MP3"    // MPEG Audio Layer III.
+	CodecAAC    = "AAC"    // Advanced Audio Coding.
+	CodecALAC   = "ALAC"   // Apple Lossless Audio Codec.
+	CodecVorbis = "Vorbis" // Vorbis audio.
 )
 
 type audioFileFormat uint8
@@ -39,6 +40,7 @@ const (
 	audioFileADTS
 	audioFileMP4
 	audioFileMatroska
+	audioFileOggVorbis
 )
 
 type audioFileHeader struct {
@@ -69,6 +71,8 @@ func (h audioFileHeader) formatName() string {
 		return "MP4"
 	case audioFileMatroska:
 		return "Matroska"
+	case audioFileOggVorbis:
+		return oggVorbisFormat
 	default:
 		return ""
 	}
@@ -152,14 +156,19 @@ func (s seekerAt) ReadAt(dst []byte, offset int64) (int, error) {
 
 func inspectAudioHeader(file io.ReaderAt, size int64) SourceFormat {
 	header, _ := detectAudioFile(file, size)
-	if header.kind == audioFileMatroska {
+	switch header.kind {
+	case audioFileMatroska:
 		return inspectMatroskaAudio(file, size)
+	case audioFileOggVorbis:
+		packets := oggPackets{source: io.NewSectionReader(file, 0, min(size, maxSourceFormatPrefix))}
+		format, _ := packets.selectVorbis()
+		return format
 	}
 	return header.format
 }
 
 // detectAudioFile identifies the container and any supported codec from its
-// bytes. The public probe reads Matroska track metadata separately.
+// bytes. The public probe reads Matroska and Ogg track metadata separately.
 func detectAudioFile(file io.ReaderAt, size int64) (audioFileHeader, error) {
 	var header [12]byte
 	if size < int64(len(header)) {
@@ -176,6 +185,8 @@ func detectAudioFile(file io.ReaderAt, size int64) (audioFileHeader, error) {
 			result.format = sourceFormat(CodecFLAC, info.SampleRate)
 		}
 		return result, nil
+	case string(header[:4]) == oggSignature:
+		return audioFileHeader{kind: audioFileOggVorbis}, nil
 	case wave.Sniff(header[:]):
 		return audioFileHeader{
 			kind:   audioFileWAV,

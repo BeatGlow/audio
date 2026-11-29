@@ -26,8 +26,8 @@ type nativeBlockReader interface {
 }
 
 // openNativeFile opens FLAC, WAVE, MP3, AIFF/AIFC, AAC-LC (ADTS or MP4), ALAC
-// (progressive MP4), or Matroska/WebM (PCM, FLAC, AAC, or Opus). AIFF, MP4,
-// and Matroska require a seekable reader. The audio starts at r's current
+// (progressive MP4), Ogg Vorbis, or Matroska/WebM. AIFF, MP4, and Matroska
+// require a seekable reader. The audio starts at r's current
 // position, and the caller keeps r open until done with the decoder.
 func readNativeBlock(d nativeBlockDecoder) (any, error) {
 	switch d := d.(type) {
@@ -119,6 +119,9 @@ func openSeekableBlocks(ctx context.Context, source io.ReadSeeker, start int64, 
 	case audioFileFLAC, audioFileMP3:
 		decoder, err := openNativeBlocks(ctx, input)
 		return decoder, format, err
+	case audioFileOggVorbis:
+		decoder, err := openOggVorbis(ctx, input)
+		return decoder, format, err
 	case audioFileAIFF, audioFileAIFC:
 		decoder, err := openAIFF(ctx, input, header.kind == audioFileAIFC)
 		if err != nil {
@@ -178,6 +181,8 @@ func registeredFile(registered func(string) bool, header audioFileHeader) bool {
 		return registered("AAC")
 	case audioFileMatroska:
 		return registered("Matroska")
+	case audioFileOggVorbis:
+		return registered(CodecVorbis)
 	case audioFileMP4:
 		switch header.format.Codec {
 		case CodecALAC:
@@ -207,6 +212,8 @@ func openSequentialBlocks(ctx context.Context, r io.Reader, fallback fallback) (
 	switch {
 	case string(prefix[:4]) == "FORM", string(prefix[:4]) == "\x1a\x45\xdf\xa3", mp4.Sniff(prefix):
 		return nil, audio.ErrSeekRequired
+	case string(prefix[:4]) == oggSignature:
+		return openOggVorbis(ctx, stream)
 	case string(prefix[:4]) == "fLaC", wave.Sniff(prefix):
 		return openNativeBlocks(ctx, stream)
 	}

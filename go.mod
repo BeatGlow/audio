@@ -4,10 +4,11 @@ go 1.27.3
 
 require (
 	github.com/Eyevinn/mp4ff v0.46.0
-	github.com/ebitengine/purego v0.11.0
+	github.com/ebitengine/purego v0.11.2
 	github.com/gravity-zero/mkvgo v0.72.0
 	github.com/icza/bitio v1.1.0
 	github.com/mewkiz/flac v1.0.14
+	github.com/stubbedev/lys-lib v0.3.21
 	golang.org/x/sys v0.50.0
 )
 
