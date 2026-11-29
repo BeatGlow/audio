@@ -156,6 +156,7 @@ func (rd *Reader) setPresentation(tr *track, movieTS uint32, runs []box.SttsRun,
 	rd.timeRuns = runs
 	rd.timescale = tr.mdhdTS
 	rd.window = w
+	rd.info.HasEditList = len(tr.edits) > 0
 	rd.info.EncoderDelay = int64(min(w.start, math.MaxInt64))
 	rd.info.Duration = ticksToDuration(w.presented, tr.mdhdTS)
 	rd.info.StartOffset = ticksToDuration(w.lead, movieTS)

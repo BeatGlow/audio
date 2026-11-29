@@ -218,14 +218,7 @@ func openMetadataStreamAudio(ctx context.Context, input *countedAudio, header []
 		}
 		return streamAudio{decoder: decoder, buffered: decoder.BufferedInput, tags: tags, format: CodecFLAC}, nil
 	case string(header[:4]) == oggSignature:
-		if registered != nil && !registered(CodecVorbis) {
-			return streamAudio{format: oggVorbisFormat}, audio.ErrUnsupportedFormat
-		}
-		decoder, err := openOggVorbis(ctx, input)
-		if err != nil {
-			return streamAudio{format: oggVorbisFormat}, err
-		}
-		return streamAudio{decoder: decoder, buffered: decoder.BufferedInput, tags: decoder.MetadataTags(), format: oggVorbisFormat}, nil
+		return openOggAudio(ctx, input, registered)
 	case wave.Sniff(header):
 		decoder, tags, err := wave.OpenWithTags(ctx, input)
 		if err != nil {

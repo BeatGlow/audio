@@ -25,7 +25,7 @@ var (
 // would, fills Info from the sample entry, then walks every fragment's
 // tfhd/trun to lay out the shared per-chunk geometry the read path consumes.
 func (rd *Reader) parseFragmented(moov []byte, moofs []moofExtent, src *openReader) error {
-	tr, movieTS, trex, err := parseInitMoov(moov)
+	tr, movieTS, trex, err := parseInitMoov(moov, rd.codec)
 	if err != nil {
 		return err
 	}
@@ -52,7 +52,7 @@ func (rd *Reader) parseFragmented(moov []byte, moofs []moofExtent, src *openRead
 // ignores the structurally-present but empty sample tables. It returns the chosen
 // track, the movie timescale, and the trex defaults matching the
 // chosen track's track_ID (a zero Trex when the init segment carries none).
-func parseInitMoov(moov []byte) (tr *track, movieTS uint32, trex box.Trex, err error) {
+func parseInitMoov(moov []byte, codec box.FourCC) (tr *track, movieTS uint32, trex box.Trex, err error) {
 	var chosen *track
 	var sawSoun bool
 	trexByID := make(map[uint32]box.Trex)
@@ -78,7 +78,7 @@ func parseInitMoov(moov []byte) (tr *track, movieTS uint32, trex box.Trex, err e
 				return nil
 			})
 		case fourccTrak:
-			return selectSounTrack(body, &chosen, &sawSoun)
+			return selectSounTrack(body, &chosen, &sawSoun, codec)
 		}
 		return nil
 	})

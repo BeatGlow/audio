@@ -153,3 +153,19 @@ func locateTick(runs []box.SttsRun, target uint64) (sample int64, off uint64, ok
 	}
 	return 0, 0, false
 }
+
+// PresentationFrames returns the start and length of the presented media
+// window in PCM frames. The caller decodes from the beginning to prime codec
+// state before dropping the leading frames.
+func (rd *Reader) PresentationFrames() (start, count int64, err error) {
+	if rd.window.seekErr != nil {
+		return 0, 0, rd.window.seekErr
+	}
+	rate := uint32(rd.info.SampleRate)
+	first, okFirst := rescaleTicks(rd.window.start, rd.timescale, rate)
+	end, okEnd := rescaleTicks(rd.window.end, rd.timescale, rate)
+	if !okFirst || !okEnd || end > math.MaxInt64 || end < first {
+		return 0, 0, fmt.Errorf("go-m4a: presentation frame count out of range: %w", ErrCorrupt)
+	}
+	return int64(first), int64(end - first), nil
+}

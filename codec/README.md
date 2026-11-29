@@ -1,8 +1,8 @@
 # Audio codecs
 
 `audio.NewDecoder[T]` pulls typed planar PCM from FLAC, MP3, RIFF/RF64/BW64 WAVE,
-AIFF/AIFC, ADTS AAC-LC, progressive or fragmented AAC-LC MP4, progressive ALAC
-MP4, Ogg Vorbis, and Matroska/WebM. AIFF, MP4, and
+AIFF/AIFC, ADTS AAC-LC, progressive or fragmented AAC-LC and Opus MP4,
+progressive ALAC MP4, Ogg Vorbis, Ogg Opus, Ogg FLAC, and Matroska/WebM. AIFF, MP4, and
 Matroska use a seekable input. All decoding runs on the caller's goroutine.
 Import an individual format package, `codec/all`, or `tracker/all` to register
 the formats the application uses.
@@ -40,7 +40,7 @@ for lossless coding modes. The Core decoder also supports non-joint 6.1
 XCh and 64-fold LFE interpolation. See the [DTS Core fixture notes](../internal/dts/CORE.md)
 for the supported syntax.
 Supported track payloads use the [MIT Matroska packet reader](https://github.com/gravity-zero/mkvgo/tree/v0.72.0).
-PCM, FLAC, AAC, single-stream Opus, and Vorbis use the same packet path.
+PCM, FLAC, AAC, Opus, and Vorbis use the same packet path.
 Matroska AAC publishes planar float32. The decoder supports AAC-LC and
 HE-AAC v1/v2, including downsampled SBR and in-band parametric stereo on
 a declared stereo presentation. See the [AAC source and fixture notes](../internal/heaac/UPSTREAM.md)
@@ -49,9 +49,15 @@ for supported Opus mappings and decoder provenance.
 
 Ogg and Matroska/WebM Vorbis use the MIT-licensed [lys-lib packet decoder](https://pkg.go.dev/github.com/stubbedev/lys-lib@v0.3.21/media/vorbis).
 Vorbis returns signed 16-bit PCM at the encoded sample rate in Vorbis speaker
-order. Ogg playback reads the first Vorbis logical stream sequentially from a
-file or forward-only reader. Ogg pages are checked for CRC errors, and granule
-positions trim the first and last pages as needed.
+order. Ogg playback reads the first supported logical stream sequentially
+from a file or forward-only reader and checks page CRCs. Ogg Opus applies
+pre-skip and end trimming at 48 kHz. Ogg FLAC retains the source bit depth
+and sample rate. Import `codec/opus` for Ogg and MP4 Opus, or `codec/flac`
+for native and Ogg FLAC.
+
+MP4 Opus reads progressive and fragmented files through a seekable input.
+The decoder uses the MP4 presentation window to trim PCM. When an encoder
+omits the edit list, it uses pre-skip from the Opus configuration box.
 
 MOD (four-channel M.K.), XM, IT, S3M, STM, and MTM use stereo signed 16-bit
 PCM at 48 kHz by default. Pass `audio.WithSampleRate(rate)` to render a
@@ -92,10 +98,10 @@ OutputSamplingFrequency and the decoded PCM rate can differ.
 `codec.ReadMetadata` reads tags through an existing `io.ReaderAt` without
 changing the file position or decoding PCM. It returns a `tag.Metadata`
 snapshot. MP3 reads leading ID3v2 tags.
-Ogg Vorbis reads Vorbis comments. FLAC reads Vorbis comments and picture
-blocks. WAVE reads RIFF INFO and
+Ogg Vorbis and Ogg Opus read Vorbis comments. Native and Ogg FLAC read
+Vorbis comments and picture blocks. WAVE reads RIFF INFO and
 embedded ID3, and AIFF reads native text and embedded ID3. Both chunk-based
-readers can report tags after the audio data. AAC and ALAC share the MP4
+readers can report tags after the audio data. AAC, ALAC, and Opus share the MP4
 reader for file and selected-track metadata, including iTunes and keyed
 QuickTime tags and embedded covers. Matroska reads file and selected-track
 tags, album-level targets, and embedded image attachments. Use the

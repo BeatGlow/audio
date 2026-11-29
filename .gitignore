@@ -89,6 +89,12 @@
 !/testdata/opus-7-1.webm
 !/testdata/opus-7-1.f32le
 !/testdata/opus-webm.md
+!/testdata/opus-stereo.opus
+!/testdata/opus-stereo.f32le
+!/testdata/opus-progressive.mp4
+!/testdata/opus-fragmented.mp4
+!/testdata/flac-stereo-24.oga
+!/testdata/opus-flac-containers.md
 
 !/internal/truehd/UPSTREAM.md
 !/internal/truehd/testdata/*.thd
