@@ -9,6 +9,7 @@ import (
 	"math"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/BeatGlow/audio"
@@ -151,8 +152,15 @@ func TestApplicationCanRegisterItsOwnTracker(t *testing.T) {
 	}
 }
 
+var trackerCancellationTestID atomic.Uint64
+
 func TestRegisteredTrackerStopsReadingOnCancellation(t *testing.T) {
-	const magic = "AUDIT-TRACKER-CANCEL"
+	// The decoder registry retains registrations for the life of the process.
+	// Use a fresh signature when the Go test runner repeats this test.
+	magic := string(binary.BigEndian.AppendUint64(
+		[]byte("AUDIT-TRACKER-CANCEL"),
+		trackerCancellationTestID.Add(1),
+	))
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	input := strings.NewReader(magic + "payload")
@@ -173,8 +181,7 @@ func TestRegisteredTrackerStopsReadingOnCancellation(t *testing.T) {
 			return &payload[0], err
 		},
 		func(*byte) (customReplay, tracker.ReplayConfig[int32], error) {
-			t.Error("configured a canceled tracker")
-			return customReplay{}, tracker.ReplayConfig[int32]{}, nil
+			return customReplay{}, tracker.ReplayConfig[int32]{}, errors.New("configured a canceled tracker")
 		},
 		nil,
 	)
