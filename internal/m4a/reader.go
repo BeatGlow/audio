@@ -697,12 +697,16 @@ func (rd *Reader) fillFormatInfo(tr *track) {
 	rd.info.SampleRate, rd.info.Channels = resolveFormat(tr)
 }
 
+func (rd *Reader) sampleSizeTableExceedsLimit(table []byte) bool {
+	return len(table) >= 12 && int64(binary.BigEndian.Uint32(table[8:])) > rd.maxSamples
+}
+
 // buildGeometry decodes the size and chunk tables, cross-checks their counts,
 // and lays out the per-chunk sample counts and offsets. Every count is bounded
 // against the stream length before allocation and every chunk offset is bounded
 // against the stream length so no read can seek out of bounds.
 func (rd *Reader) buildGeometry(tr *track) error {
-	if len(tr.stsz) >= 12 && int64(binary.BigEndian.Uint32(tr.stsz[8:])) > rd.maxSamples {
+	if rd.sampleSizeTableExceedsLimit(tr.stsz) {
 		return ErrSampleLimit
 	}
 	constSize, count, sizes, err := box.ParseStsz(tr.stsz)

@@ -251,25 +251,33 @@ func TestCodecOpenDecodesAACInMP4(t *testing.T) {
 	}
 }
 
-func TestWaveFormRejectsOversizedProgressiveAACSampleTable(t *testing.T) {
-	data, err := os.ReadFile("testdata/aac-48000-progressive.m4a")
-	if err != nil {
-		t.Fatal(err)
-	}
-	// A constant-sized table can claim a huge number of samples in one small box.
-	table := bytes.Index(data, []byte("stsz"))
-	if table < 0 || len(data)-table < 16 {
-		t.Fatal("MP4 fixture is missing its sample size table")
-	}
-	binary.BigEndian.PutUint32(data[table+8:], 1)
-	binary.BigEndian.PutUint32(data[table+12:], 1<<31)
-	reader := bytes.NewReader(data)
-	if peaks, err := waveform.WaveForm(t.Context(), reader, reader.Size(), waveform.Options{}); !errors.Is(err, m4a.ErrSampleLimit) || peaks != nil {
-		t.Fatalf(
-			"WaveForm returned %d peaks and error %v for an oversized AAC sample table",
-			len(peaks),
-			err,
-		)
+func TestWaveFormRejectsOversizedAACSampleTable(t *testing.T) {
+	for _, fixture := range []string{
+		"testdata/aac-48000-progressive.m4a",
+		"testdata/aac-48000-fragmented.m4a",
+	} {
+		t.Run(fixture, func(t *testing.T) {
+			data, err := os.ReadFile(fixture)
+			if err != nil {
+				t.Fatal(err)
+			}
+			// A constant-size table can claim a huge sample count in a small box.
+			table := bytes.Index(data, []byte("stsz"))
+			if table < 0 || len(data)-table < 16 {
+				t.Fatal("MP4 fixture is missing its sample size table")
+			}
+			binary.BigEndian.PutUint32(data[table+8:], 1)
+			binary.BigEndian.PutUint32(data[table+12:], 1<<31)
+			reader := bytes.NewReader(data)
+			peaks, err := waveform.WaveForm(t.Context(), reader, reader.Size(), waveform.Options{})
+			if !errors.Is(err, m4a.ErrSampleLimit) || peaks != nil {
+				t.Fatalf(
+					"WaveForm returned %d peaks and error %v for an oversized AAC sample table",
+					len(peaks),
+					err,
+				)
+			}
+		})
 	}
 }
 
