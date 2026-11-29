@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/binary"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -214,5 +215,12 @@ func TestReadMetadataPreservesRepeatedFLACArtistsAndOriginalNames(t *testing.T) 
 	}
 	if metadata.First(tag.Unknown) != "" || len(metadata.Values(tag.Unknown)) != 0 {
 		t.Fatal("unknown keys must not return canonical metadata")
+	}
+}
+
+func TestReadMetadataRejectsNilContextBeforeOpeningInput(t *testing.T) {
+	var ctx context.Context
+	if _, err := codec.ReadMetadata(ctx, nil, 0); !errors.Is(err, audio.ErrNilContext) {
+		t.Fatalf("nil context returned %v", err)
 	}
 }

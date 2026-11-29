@@ -1,8 +1,7 @@
-package audio_test
+package codec_test
 
 import (
 	"bytes"
-	"encoding/binary"
 	"os"
 	"testing"
 
@@ -11,7 +10,7 @@ import (
 
 func TestReadSourceFormatFindsAACWithLeadingPadding(t *testing.T) {
 	// The fixture is a fragmented MP4 containing 48 kHz AAC silence.
-	plain, err := os.ReadFile("testdata/aac-48000-fragmented.m4a")
+	plain, err := os.ReadFile("../testdata/aac-48000-fragmented.m4a")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -82,29 +81,15 @@ func TestReadSourceFormatRequiresBoundedAACDescriptorLengths(t *testing.T) {
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			esds := waveformMP4TestBox("esds", []byte{0, 0, 0, 0, 3}, tc.size, descriptor)
-			entry := waveformMP4TestBox("mp4a", make([]byte, 28), esds)
-			stsd := waveformMP4TestBox("stsd", []byte{0, 0, 0, 0, 0, 0, 0, 1}, entry)
+			esds := mp4TestAtom("esds", bytes.Join([][]byte{{0, 0, 0, 0, 3}, tc.size, descriptor}, nil))
+			entry := mp4TestAtom("mp4a", append(make([]byte, 28), esds...))
+			stsd := mp4TestAtom("stsd", append([]byte{0, 0, 0, 0, 0, 0, 0, 1}, entry...))
 			for _, name := range []string{"stbl", "minf", "mdia", "trak", "moov"} {
-				stsd = waveformMP4TestBox(name, stsd)
+				stsd = mp4TestAtom(name, stsd)
 			}
 			if got := codec.ReadSourceFormat(bytes.NewReader(stsd)); got != tc.want {
 				t.Fatalf("source format = %+v, want %+v", got, tc.want)
 			}
 		})
 	}
-}
-
-func waveformMP4TestBox(kind string, parts ...[]byte) []byte {
-	size := 8
-	for _, part := range parts {
-		size += len(part)
-	}
-	box := make([]byte, 4, size)
-	binary.BigEndian.PutUint32(box, uint32(size))
-	box = append(box, kind...)
-	for _, part := range parts {
-		box = append(box, part...)
-	}
-	return box
 }

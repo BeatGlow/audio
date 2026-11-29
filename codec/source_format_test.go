@@ -1,4 +1,4 @@
-package audio_test
+package codec_test
 
 import (
 	"bytes"
