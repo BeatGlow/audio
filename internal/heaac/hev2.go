@@ -79,7 +79,10 @@ func ParseASC(asc []byte) (*ASC, error) {
 		f, _ := tables.SamplingFrequency(i)
 		return i, f
 	}
-	a := &ASC{SBR: -1, PS: -1}
+	a := &ASC{
+		SBR: -1,
+		PS:  -1,
+	}
 	a.ObjectType = objectType()
 	a.SamplingFrequencyIndex, a.SamplingFrequency = freq()
 	a.ChannelConfiguration = b.u(4)

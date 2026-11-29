@@ -18,7 +18,11 @@ type nativeClock struct {
 
 func (c *nativeClock) reset() {
 	boundaries := c.boundaries[:0]
-	*c = nativeClock{effect: firstEffectIRQ, reload: timerReload(125), boundaries: boundaries}
+	*c = nativeClock{
+		effect:     firstEffectIRQ,
+		reload:     timerReload(125),
+		boundaries: boundaries,
+	}
 }
 
 func timerReload(command uint8) int64 {

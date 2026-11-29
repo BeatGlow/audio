@@ -45,29 +45,56 @@ func Arrange(
 	if err != nil {
 		return nil, 0, err
 	}
-	if err := preview.Schedule(synth.TriggerAt(0, synth.Pitch{Kind: synth.PitchHz, Value: pitch}, .3, 0)); err != nil {
+	if err := preview.Schedule(synth.TriggerAt(0, synth.Pitch{
+		Kind:  synth.PitchHz,
+		Value: pitch,
+	}, .3, 0)); err != nil {
 		return nil, 0, err
 	}
 	if err := preview.Schedule(synth.ReleaseAt(int64(at(130*time.Millisecond, format)))); err != nil {
 		return nil, 0, err
 	}
 	intro, err := synth.NewSequencer(format, introDuration,
-		synth.Track[float32]{Instrument: bank[leadFM], Notes: []synth.Note{
-			{Duration: 145 * time.Millisecond, FrequencyHz: pitch, Gain: .22}, synth.Silence(55 * time.Millisecond),
-			{Duration: 140 * time.Millisecond, FrequencyHz: pitch * 1.12, Gain: .19}, synth.Silence(60 * time.Millisecond),
-		}},
-		synth.Track[float32]{Instrument: bank[bed], Notes: []synth.Note{
-			{Duration: 215 * time.Millisecond, FrequencyHz: 98, Gain: .075}, synth.Silence(185 * time.Millisecond),
-		}},
+		synth.Track[float32]{
+			Instrument: bank[leadFM],
+			Notes: []synth.Note{
+				{
+					Duration:    145 * time.Millisecond,
+					FrequencyHz: pitch,
+					Gain:        .22,
+				}, synth.Silence(55 * time.Millisecond),
+				{
+					Duration:    140 * time.Millisecond,
+					FrequencyHz: pitch * 1.12,
+					Gain:        .19,
+				}, synth.Silence(60 * time.Millisecond),
+			},
+		},
+		synth.Track[float32]{
+			Instrument: bank[bed],
+			Notes: []synth.Note{
+				{
+					Duration:    215 * time.Millisecond,
+					FrequencyHz: 98,
+					Gain:        .075,
+				}, synth.Silence(185 * time.Millisecond),
+			},
+		},
 	)
 	if err != nil {
 		return nil, 0, err
 	}
 
 	click, err := tracker.NewReplayPlayer(format, previewReplay{}, tracker.ReplayConfig[float32]{
-		Channels: 1, VoiceLimit: 1, RepeatCount: 1, OrderRows: []int{1},
-		Instruments:   map[tracker.InstrumentID]synth.Instrument[float32]{1: bank[pluck]},
-		InitialTiming: tracker.TickTiming{SecondsPerTick: .1, TicksPerRow: 1},
+		Channels:    1,
+		VoiceLimit:  1,
+		RepeatCount: 1,
+		OrderRows:   []int{1},
+		Instruments: map[tracker.InstrumentID]synth.Instrument[float32]{1: bank[pluck]},
+		InitialTiming: tracker.TickTiming{
+			SecondsPerTick: .1,
+			TicksPerRow:    1,
+		},
 	})
 	if err != nil {
 		return nil, 0, err
@@ -103,7 +130,11 @@ type previewReplay struct{}
 func (previewReplay) Reset() error { return nil }
 func (previewReplay) StepTick(ctx *tracker.TickContext) error {
 	_, err := ctx.StartVoice(0, 1, synth.Trigger{
-		Pitch: synth.Pitch{Kind: synth.PitchHz, Value: 220}, Gain: .17,
+		Pitch: synth.Pitch{
+			Kind:  synth.PitchHz,
+			Value: 220,
+		},
+		Gain: .17,
 	}, tracker.CutPrior)
 	return err
 }

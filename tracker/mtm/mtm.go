@@ -87,7 +87,10 @@ func Parse(data []byte) (*Module, error) {
 		rows = trackRows
 	}
 	m := &Module{
-		Title: module.Name(header[4:24]), Version: header[3], Rows: rows, Channels: channels,
+		Title:    module.Name(header[4:24]),
+		Version:  header[3],
+		Rows:     rows,
+		Channels: channels,
 	}
 	for ch := range channels {
 		m.Pan[ch] = header[34+ch] & 15
@@ -97,7 +100,11 @@ func Parse(data []byte) (*Module, error) {
 	trackBytes := trackCount * trackSize
 	patternBytes := patternCount * maxChannels * 2
 	commentBytes := module.U16(header[28:])
-	metadata, err := module.Span(data, headerSize, int64(descriptorBytes+orderTableSize+trackBytes+patternBytes+commentBytes))
+	metadata, err := module.Span(
+		data,
+		headerSize,
+		int64(descriptorBytes+orderTableSize+trackBytes+patternBytes+commentBytes),
+	)
 	if err != nil {
 		return nil, fmt.Errorf("MTM metadata: %w", err)
 	}
@@ -115,7 +122,12 @@ func Parse(data []byte) (*Module, error) {
 		for row := range trackRows {
 			b := metadata[:3]
 			metadata = metadata[3:]
-			m.Tracks[i][row] = Cell{Note: b[0] >> 2, Sample: (b[0]&3)<<4 | b[1]>>4, Effect: b[1] & 15, Param: b[2]}
+			m.Tracks[i][row] = Cell{
+				Note:   b[0] >> 2,
+				Sample: (b[0]&3)<<4 | b[1]>>4,
+				Effect: b[1] & 15,
+				Param:  b[2],
+			}
 		}
 	}
 	m.Patterns = make([]Pattern, patternCount)
@@ -150,8 +162,12 @@ func parseSamples(data []byte, offset int64, descriptors []byte) ([]Sample, erro
 		width := 1 + int(h[36]&1)
 		frames := length / int64(width)
 		s := Sample{
-			Name: module.Name(h[:22]), FineTune: int8(h[34]), Volume: min(h[35], 64), Bits: 8 * width,
-			LoopStart: module.U32(h[26:]), LoopEnd: module.U32(h[30:]),
+			Name:      module.Name(h[:22]),
+			FineTune:  int8(h[34]),
+			Volume:    min(h[35], 64),
+			Bits:      8 * width,
+			LoopStart: module.U32(h[26:]),
+			LoopEnd:   module.U32(h[30:]),
 		}
 		if _, err := module.Span(data, offset, length); err != nil {
 			return nil, fmt.Errorf("MTM sample %d: %w", i+1, err)

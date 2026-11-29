@@ -91,9 +91,14 @@ func Parse(data []byte) (*Module, error) {
 	headerSize := module.U32(h[60:])
 	orderCount, storedPatterns, instrumentCount := module.U16(h[64:]), module.U16(h[70:]), module.U16(h[72:])
 	m := &Module{
-		Title: module.Name(h[17:37]), Tracker: module.Name(h[38:58]), Version: module.U16(h[58:]),
-		Restart: module.U16(h[66:]), Channels: module.U16(h[68:]), Flags: module.U16(h[74:]),
-		Speed: module.U16(h[76:]), BPM: module.U16(h[78:]),
+		Title:    module.Name(h[17:37]),
+		Tracker:  module.Name(h[38:58]),
+		Version:  module.U16(h[58:]),
+		Restart:  module.U16(h[66:]),
+		Channels: module.U16(h[68:]),
+		Flags:    module.U16(h[74:]),
+		Speed:    module.U16(h[76:]),
+		BPM:      module.U16(h[78:]),
 	}
 	if orderCount < 1 || orderCount > 256 || storedPatterns > 256 || instrumentCount > 128 ||
 		m.Channels < 1 || m.Channels > 32 || m.Speed < 1 || m.Speed > 31 || m.BPM < 32 || m.BPM > 255 ||
@@ -254,12 +259,20 @@ func readInstrument(data []byte, offset int64, budget *int64) (Instrument, int64
 }
 
 func readEnvelope(data []byte, count uint8, indices []byte, flags uint8) (Envelope, error) {
-	e := Envelope{Sustain: indices[0], LoopStart: indices[1], LoopEnd: indices[2], Flags: flags}
+	e := Envelope{
+		Sustain:   indices[0],
+		LoopStart: indices[1],
+		LoopEnd:   indices[2],
+		Flags:     flags,
+	}
 	if count > 12 {
 		return e, errors.New("too many envelope points")
 	}
 	for i := range int(count) {
-		e.Points = append(e.Points, EnvelopePoint{Tick: module.U16(data[4*i:]), Value: module.U16(data[4*i+2:])})
+		e.Points = append(e.Points, EnvelopePoint{
+			Tick:  module.U16(data[4*i:]),
+			Value: module.U16(data[4*i+2:]),
+		})
 	}
 	if flags&1 != 0 {
 		if count == 0 || flags&2 != 0 && e.Sustain >= count ||
@@ -277,8 +290,16 @@ func readEnvelope(data []byte, count uint8, indices []byte, flags uint8) (Envelo
 
 func readSample(h, data []byte, offset int64, budget *int64) (Sample, error) {
 	s := Sample{
-		Name: module.Name(h[18:]), Length: module.U32(h), LoopStart: module.U32(h[4:]), LoopLength: module.U32(h[8:]),
-		Volume: h[12], FineTune: int8(h[13]), Type: h[14], Pan: h[15], RelativeNote: int8(h[16]), Reserved: h[17],
+		Name:         module.Name(h[18:]),
+		Length:       module.U32(h),
+		LoopStart:    module.U32(h[4:]),
+		LoopLength:   module.U32(h[8:]),
+		Volume:       h[12],
+		FineTune:     int8(h[13]),
+		Type:         h[14],
+		Pan:          h[15],
+		RelativeNote: int8(h[16]),
+		Reserved:     h[17],
 	}
 	if s.Volume > 64 || s.Type&^0x13 != 0 || s.Type&3 == 3 || s.Reserved == 0xad {
 		return s, errors.New("invalid or unsupported XM sample encoding")
@@ -310,7 +331,10 @@ func clipLoop(s Sample) *synth.SampleLoop {
 	if s.Type&0x10 != 0 {
 		width = 2
 	}
-	loop := &synth.SampleLoop{StartFrame: s.LoopStart / width, EndFrame: (s.LoopStart + s.LoopLength) / width}
+	loop := &synth.SampleLoop{
+		StartFrame: s.LoopStart / width,
+		EndFrame:   (s.LoopStart + s.LoopLength) / width,
+	}
 	if s.Type&3 == 2 {
 		loop.Mode = synth.LoopPingPong
 	}
@@ -327,14 +351,23 @@ func pointEnvelope(e Envelope) (synth.Envelope, error) {
 	}
 	curve := synth.PointEnvelope{Points: make([]synth.EnvelopePoint, len(e.Points))}
 	for i, point := range e.Points {
-		curve.Points[i] = synth.EnvelopePoint{Tick: point.Tick, Value: float64(point.Value) / 64}
+		curve.Points[i] = synth.EnvelopePoint{
+			Tick:  point.Tick,
+			Value: float64(point.Value) / 64,
+		}
 	}
 	if e.Flags&2 != 0 {
 		tick := e.Points[e.Sustain].Tick
-		curve.Sustain = &synth.EnvelopeLoop{StartTick: tick, EndTick: tick}
+		curve.Sustain = &synth.EnvelopeLoop{
+			StartTick: tick,
+			EndTick:   tick,
+		}
 	}
 	if e.Flags&4 != 0 {
-		curve.Loop = &synth.EnvelopeLoop{StartTick: e.Points[e.LoopStart].Tick, EndTick: e.Points[e.LoopEnd].Tick}
+		curve.Loop = &synth.EnvelopeLoop{
+			StartTick: e.Points[e.LoopStart].Tick,
+			EndTick:   e.Points[e.LoopEnd].Tick,
+		}
 	}
 	_, err := curve.NewState(sampleRate)
 	return curve, err
@@ -361,7 +394,10 @@ func NewReplay[T audio.Sample](m *Module) (*Replay[T], tracker.ReplayConfig[T], 
 		return nil, config, errors.New("XM replay requires a parsed song with playable orders")
 	}
 	config.Channels, config.VoiceLimit = m.Channels, m.Channels
-	config.InitialTiming = tracker.TickTiming{SecondsPerTick: 2.5 / float64(m.BPM), TicksPerRow: m.Speed}
+	config.InitialTiming = tracker.TickTiming{
+		SecondsPerTick: 2.5 / float64(m.BPM),
+		TicksPerRow:    m.Speed,
+	}
 	for _, order := range m.Orders {
 		if int(order) >= len(m.Patterns) || len(m.Patterns[order]) == 0 {
 			return nil, config, fmt.Errorf("XM order refers to missing pattern %d", order)
@@ -390,7 +426,10 @@ func NewReplay[T audio.Sample](m *Module) (*Replay[T], tracker.ReplayConfig[T], 
 			config.Instruments[instrumentID(uint8(i+1), uint8(s))] = voice
 		}
 	}
-	return &Replay[T]{module: m, channels: make([]channelState, m.Channels)}, config, nil
+	return &Replay[T]{
+		module:   m,
+		channels: make([]channelState, m.Channels),
+	}, config, nil
 }
 
 func instrumentID(inst, slot uint8) tracker.InstrumentID {
@@ -534,7 +573,15 @@ func (r *Replay[T]) playCell(ctx *tracker.TickContext, index int, cell Cell) err
 			return module.Emit(ctx, ch, synth.CutAt(ctx.Frame()))
 		}
 		pan := float64(int(sample.Pan)-128) / 128
-		return module.TriggerAtOffset(ctx, ch, instrumentID(state.instrument, slot), r.sourceRate(state.period), gain, pan, offset)
+		return module.TriggerAtOffset(
+			ctx,
+			ch,
+			instrumentID(state.instrument, slot),
+			r.sourceRate(state.period),
+			gain,
+			pan,
+			offset,
+		)
 	}
 	if setVolume {
 		return module.Emit(ctx, ch, synth.SetGainAt(ctx.Frame(), gain))

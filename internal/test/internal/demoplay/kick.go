@@ -14,15 +14,31 @@ const kickRate = 12000
 func Kicks() ([2]*synth.PCMInstrument[float32, int16], error) {
 	var result [2]*synth.PCMInstrument[float32, int16]
 	kick808, err := kickInstrument(kickSound{
-		ms: 380, bodyHz: 49, sweepHz: 90, sweepTime: .022, decay: .14, transient: .055,
+		ms:        380,
+		bodyHz:    49,
+		sweepHz:   90,
+		sweepTime: .022,
+		decay:     .14,
+		transient: .055,
 	}, nil)
 	if err != nil {
 		return result, err
 	}
 	kick909, err := kickInstrument(kickSound{
-		ms: 260, bodyHz: 59, sweepHz: 145, sweepTime: .013, decay: .068, transient: .24,
+		ms:        260,
+		bodyHz:    59,
+		sweepHz:   145,
+		sweepTime: .013,
+		decay:     .068,
+		transient: .24,
 	}, synth.PointEnvelope{
-		Points: []synth.EnvelopePoint{{Tick: 0, Value: 1}, {Tick: 4, Value: .85}},
+		Points: []synth.EnvelopePoint{{
+			Tick:  0,
+			Value: 1,
+		}, {
+			Tick:  4,
+			Value: .85,
+		}},
 	})
 	if err != nil {
 		return result, err
@@ -50,10 +66,16 @@ func kickInstrument(sound kickSound, volume synth.Envelope) (*synth.PCMInstrumen
 		samples[i] = int16(math.Round(32767 * attack * tail * (body + click)))
 	}
 	return synth.NewPCMInstrument[float32](synth.PCMInstrumentConfig[int16]{
-		Samples: audio.Buffer[int16]{samples}, RootHz: sound.bodyHz, Envelope: volume,
+		Samples:  audio.Buffer[int16]{samples},
+		RootHz:   sound.bodyHz,
+		Envelope: volume,
 		Format: audio.Format{
-			RateHz: kickRate, Layout: audio.MonoLayout,
-			Encoding: audio.Encoding{Kind: audio.SignedPCM, Bits: 16},
+			RateHz: kickRate,
+			Layout: audio.MonoLayout,
+			Encoding: audio.Encoding{
+				Kind: audio.SignedPCM,
+				Bits: 16,
+			},
 		},
 	})
 }

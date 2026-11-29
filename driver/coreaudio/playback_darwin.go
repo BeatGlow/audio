@@ -70,7 +70,10 @@ func OpenPlayback(ctx context.Context, format audio.Format, options PlaybackOpti
 		return nil, err
 	}
 	if !slices.Equal(format.Layout, audio.Layout{audio.Mono}) &&
-		!slices.Equal(format.Layout, audio.Layout{audio.FrontLeft, audio.FrontRight}) {
+		!slices.Equal(format.Layout, audio.Layout{
+			audio.FrontLeft,
+			audio.FrontRight,
+		}) {
 		return nil, fmt.Errorf("%w: CoreAudio playback requires mono or front-left/front-right stereo", audio.ErrFormat)
 	}
 	if options.BlockFrames == 0 {
@@ -81,7 +84,11 @@ func OpenPlayback(ctx context.Context, format audio.Format, options PlaybackOpti
 	}
 	if options.BlockFrames < 1 || options.BlockFrames > maxBlockFrames ||
 		options.QueueBuffers < 1 || options.QueueBuffers > maxQueueBuffers {
-		return nil, fmt.Errorf("CoreAudio buffering requires 1 to %d frames per block and 1 to %d buffers", maxBlockFrames, maxQueueBuffers)
+		return nil, fmt.Errorf(
+			"CoreAudio buffering requires 1 to %d frames per block and 1 to %d buffers",
+			maxBlockFrames,
+			maxQueueBuffers,
+		)
 	}
 
 	api, err := loadNative()
@@ -90,11 +97,14 @@ func OpenPlayback(ctx context.Context, format audio.Format, options PlaybackOpti
 	}
 	playbackCtx, cancel := context.WithCancelCause(ctx)
 	p := &Playback{
-		api: api, format: format.Clone(), block: options.BlockFrames,
-		ctx: playbackCtx, cancel: cancel,
-		gate: make(chan struct{}, 1),
-		free: make(chan *audioQueueBuffer, options.QueueBuffers),
-		done: make(chan struct{}),
+		api:    api,
+		format: format.Clone(),
+		block:  options.BlockFrames,
+		ctx:    playbackCtx,
+		cancel: cancel,
+		gate:   make(chan struct{}, 1),
+		free:   make(chan *audioQueueBuffer, options.QueueBuffers),
+		done:   make(chan struct{}),
 	}
 	p.unlock()
 
@@ -204,7 +214,12 @@ func (p *Playback) WriteFrames(src audio.Buffer[float32]) (int, error) {
 		return 0, err
 	}
 	if len(src) != len(p.format.Layout) {
-		return 0, fmt.Errorf("%w: CoreAudio received %d planes, expected %d", audio.ErrFormat, len(src), len(p.format.Layout))
+		return 0, fmt.Errorf(
+			"%w: CoreAudio received %d planes, expected %d",
+			audio.ErrFormat,
+			len(src),
+			len(p.format.Layout),
+		)
 	}
 	frames := len(src[0])
 	for _, plane := range src[1:] {
@@ -290,7 +305,10 @@ func (p *Playback) Drain() error {
 		if len(p.free) == cap(p.free) {
 			var running uint32
 			size := uint32(4)
-			if err := statusError("AudioQueueGetProperty(IsRunning)", p.api.getProperty(p.queue, isRunning, &running, &size)); err != nil {
+			if err := statusError(
+				"AudioQueueGetProperty(IsRunning)",
+				p.api.getProperty(p.queue, isRunning, &running, &size),
+			); err != nil {
 				p.cancel(err)
 				return err
 			}

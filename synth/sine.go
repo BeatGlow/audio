@@ -35,8 +35,11 @@ func newSineVoice[T audio.Sample](format audio.Format) (*sineVoice[T], error) {
 	}
 	half, offset := pcmLevels(format.Encoding)
 	return &sineVoice[T]{
-		format: format.Clone(), left: left, balance: [2]float64{1, 1},
-		half: half, offset: offset,
+		format:  format.Clone(),
+		left:    left,
+		balance: [2]float64{1, 1},
+		half:    half,
+		offset:  offset,
 	}, nil
 }
 
@@ -221,7 +224,11 @@ func (v *sineVoice[T]) apply(control Control) {
 	case Cut:
 		v.active = false
 	case Fade:
-		v.fade = voiceFade{gain: v.fade.multiplier(), total: c.Frames, remain: c.Frames}
+		v.fade = voiceFade{
+			gain:   v.fade.multiplier(),
+			total:  c.Frames,
+			remain: c.Frames,
+		}
 	case scheduledTick:
 		v.fm.tickEnd = c.end
 	}

@@ -53,8 +53,17 @@ func NewDecoder(packet []byte, enhanced bool) (*Decoder, error) {
 		return nil, fmt.Errorf("%w: leading E-AC-3 dependent substream", ErrUnsupported)
 	}
 	d := &Decoder{
-		core: newCoreDecoder(), enhanced: enhanced, mode: h.acmod, lfe: h.lfeon,
-		format: audio.Format{RateHz: h.rate, Encoding: audio.Encoding{Kind: audio.FloatPCM, Bits: 32}},
+		core:     newCoreDecoder(),
+		enhanced: enhanced,
+		mode:     h.acmod,
+		lfe:      h.lfeon,
+		format: audio.Format{
+			RateHz: h.rate,
+			Encoding: audio.Encoding{
+				Kind: audio.FloatPCM,
+				Bits: 32,
+			},
+		},
 	}
 	d.setLayout()
 	if enhanced && len(packet) > h.size {
@@ -285,14 +294,20 @@ func (d *Decoder) setDependentLayout(ind, dep header) error {
 		backRightSlot = 5
 	)
 	if ind.strmtyp != streamIndependent || ind.acmod != Mode32 || !ind.lfeon || dep.lfeon {
-		return fmt.Errorf("%w: E-AC-3 7.1 requires a 5.1 independent substream and a full-bandwidth dependent substream", ErrUnsupported)
+		return fmt.Errorf(
+			"%w: E-AC-3 7.1 requires a 5.1 independent substream and a full-bandwidth dependent substream",
+			ErrUnsupported,
+		)
 	}
 	if dep.rate != ind.rate || dep.numblks != ind.numblks {
 		return fmt.Errorf("%w: E-AC-3 substreams disagree about rate or block count", ErrFormat)
 	}
 	coded := outputOf[dep.acmod]
 	lane := func(index int) packetLane {
-		return packetLane{index: coded[index], dependent: true}
+		return packetLane{
+			index:     coded[index],
+			dependent: true,
+		}
 	}
 	switch {
 	case dep.chanmap == rearPair && dep.acmod == ModeStereo:
@@ -304,7 +319,13 @@ func (d *Decoder) setDependentLayout(ind, dep header) error {
 	default:
 		return fmt.Errorf("%w: E-AC-3 dependent channel map %#04x", ErrUnsupported, dep.chanmap)
 	}
-	d.format.Layout = append(d.format.Layout[:backLeftSlot], audio.BackLeft, audio.BackRight, audio.SideLeft, audio.SideRight)
+	d.format.Layout = append(
+		d.format.Layout[:backLeftSlot],
+		audio.BackLeft,
+		audio.BackRight,
+		audio.SideLeft,
+		audio.SideRight,
+	)
 	d.dep, d.depMode, d.depMap = newCoreDecoder(), dep.acmod, dep.chanmap
 	return nil
 }

@@ -33,7 +33,12 @@ func (c *coreCoding) readXChHeader(f Frame) error {
 		return r.err
 	}
 	if mode != 1 || channels != 1 {
-		return fmt.Errorf("%w: DTS Core XCh channel arrangement %d with %d channels", ErrUnsupported, mode, channels)
+		return fmt.Errorf(
+			"%w: DTS Core XCh channel arrangement %d with %d channels",
+			ErrUnsupported,
+			mode,
+			channels,
+		)
 	}
 	c.planes[c.channels] = slices.Index(f.Fmt.Layout, audio.BackCenter)
 	if c.planes[c.channels] == -1 {
@@ -48,7 +53,10 @@ func (c *coreCoding) readXChHeader(f Frame) error {
 
 func restoreCoreXChFloat(layout audio.Layout, planes [][]float32) {
 	center := planes[slices.Index(layout, audio.BackCenter)]
-	for _, channel := range []audio.Channel{audio.SideLeft, audio.SideRight} {
+	for _, channel := range []audio.Channel{
+		audio.SideLeft,
+		audio.SideRight,
+	} {
 		surround := planes[slices.Index(layout, channel)]
 		for i, sample := range center {
 			surround[i] -= sample * (23170.0 / 32768)

@@ -23,17 +23,33 @@ func TestDecoderPreservesSpeakerPlanes(t *testing.T) {
 		tones    []float64
 	}{
 		{
-			name: "AC-3 with distinct tones in each speaker", filename: "tones-5.1.ac3",
-			channels: audio.Layout{audio.FrontLeft, audio.FrontRight, audio.FrontCenter, audio.LFE, audio.SideLeft, audio.SideRight},
-			tones:    []float64{300, 500, 700, 90, 1100, 1300},
+			name:     "AC-3 with distinct tones in each speaker",
+			filename: "tones-5.1.ac3",
+			channels: audio.Layout{
+				audio.FrontLeft,
+				audio.FrontRight,
+				audio.FrontCenter,
+				audio.LFE,
+				audio.SideLeft,
+				audio.SideRight,
+			},
+			tones: []float64{300, 500, 700, 90, 1100, 1300},
 		},
 		{
-			name: "AC-3 with a single discrete surround speaker", filename: "tones-4.0.ac3",
-			channels: audio.Layout{audio.FrontLeft, audio.FrontRight, audio.FrontCenter, audio.BackCenter},
-			tones:    []float64{300, 500, 700, 1000},
+			name:     "AC-3 with a single discrete surround speaker",
+			filename: "tones-4.0.ac3",
+			channels: audio.Layout{
+				audio.FrontLeft,
+				audio.FrontRight,
+				audio.FrontCenter,
+				audio.BackCenter,
+			},
+			tones: []float64{300, 500, 700, 1000},
 		},
 		{
-			name: "Dolby Digital Plus mono", filename: "tone-mono.eac3", enhanced: true,
+			name:     "Dolby Digital Plus mono",
+			filename: "tone-mono.eac3",
+			enhanced: true,
 			channels: audio.Layout{audio.Mono},
 			tones:    []float64{600},
 		},
@@ -49,7 +65,10 @@ func TestDecoderPreservesSpeakerPlanes(t *testing.T) {
 				t.Fatal(err)
 			}
 			format := d.PCMFormat()
-			wantEncoding := audio.Encoding{Kind: audio.FloatPCM, Bits: 32}
+			wantEncoding := audio.Encoding{
+				Kind: audio.FloatPCM,
+				Bits: 32,
+			}
 			if format.RateHz != 48000 || format.Encoding != wantEncoding || !slices.Equal(format.Layout, tt.channels) {
 				t.Fatalf("decoded format = %+v, want 48000 Hz float32 with %v", format, tt.channels)
 			}
@@ -70,7 +89,12 @@ func TestDecoderPreservesSpeakerPlanes(t *testing.T) {
 				}
 				for other, frequency := range tt.tones {
 					if other != channel && amplitude(plane, frequency) > 0.02 {
-						t.Errorf("speaker %s contains the %.0f Hz tone for %s", tt.channels[channel], frequency, tt.channels[other])
+						t.Errorf(
+							"speaker %s contains the %.0f Hz tone for %s",
+							tt.channels[channel],
+							frequency,
+							tt.channels[other],
+						)
 					}
 				}
 			}
@@ -92,10 +116,26 @@ func TestDecoderRejectsWholeDamagedPacket(t *testing.T) {
 		packet []byte
 		err    error
 	}{
-		{"truncated second syncframe", stream[:len(stream)-1], io.ErrUnexpectedEOF},
-		{"corrupt second syncframe", badCRC, dolby.ErrFormat},
-		{"dependent channel data", dependent, dolby.ErrUnsupported},
-		{"excessive syncframe count", bytes.Repeat(stream, 33), dolby.ErrUnsupported},
+		{
+			"truncated second syncframe",
+			stream[:len(stream)-1],
+			io.ErrUnexpectedEOF,
+		},
+		{
+			"corrupt second syncframe",
+			badCRC,
+			dolby.ErrFormat,
+		},
+		{
+			"dependent channel data",
+			dependent,
+			dolby.ErrUnsupported,
+		},
+		{
+			"excessive syncframe count",
+			bytes.Repeat(stream, 33),
+			dolby.ErrUnsupported,
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

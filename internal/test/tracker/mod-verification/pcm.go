@@ -79,7 +79,12 @@ func compareSamples(raw []byte, name string, rate, delay int, got []float32) (pc
 		return result, fmt.Errorf("%s: reference does not contain whole stereo S16LE frames", name)
 	}
 	if len(raw)/4-delay < len(got)/2 {
-		return result, fmt.Errorf("%s: reference too short for %d playable frames and %d alignment frames", name, len(got)/2, delay)
+		return result, fmt.Errorf(
+			"%s: reference too short for %d playable frames and %d alignment frames",
+			name,
+			len(got)/2,
+			delay,
+		)
 	}
 	result.Frames = len(got) / 2
 	var entire deviations

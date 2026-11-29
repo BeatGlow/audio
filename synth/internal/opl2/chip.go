@@ -36,7 +36,12 @@ func makeRate(rate, scale int) envelopeRate {
 	if rate == 0 {
 		increment = 0
 	}
-	return envelopeRate{shift: shift, mask: (1 << shift) - 1, increment: increment, table: rateTables[combined&3]}
+	return envelopeRate{
+		shift:     shift,
+		mask:      (1 << shift) - 1,
+		increment: increment,
+		table:     rateTables[combined&3],
+	}
 }
 
 func (r envelopeRate) advance(clock int) int {
@@ -188,8 +193,14 @@ func New() Chip {
 	chip := Chip{filterDecay: float32(math.Exp(-20 / Rate))}
 	for i := range chip.channels {
 		ch := &chip.channels[i]
-		ch.modulator = operator{level: 0x1ff, multiplier: 1}
-		ch.carrier = operator{level: 0x1ff, multiplier: 1}
+		ch.modulator = operator{
+			level:      0x1ff,
+			multiplier: 1,
+		}
+		ch.carrier = operator{
+			level:      0x1ff,
+			multiplier: 1,
+		}
 		chip.updateRates(ch)
 	}
 	return chip

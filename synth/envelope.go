@@ -48,7 +48,12 @@ type ADSR struct {
 
 // NewADSR validates and returns an ADSR envelope.
 func NewADSR(attack, decay time.Duration, sustain float64, release time.Duration) (ADSR, error) {
-	a := ADSR{Attack: attack, Decay: decay, Sustain: sustain, Release: release}
+	a := ADSR{
+		Attack:  attack,
+		Decay:   decay,
+		Sustain: sustain,
+		Release: release,
+	}
 	return a, a.validate()
 }
 
@@ -70,7 +75,12 @@ func (a ADSR) NewState(rateHz int) (EnvelopeState, error) {
 	if !attackOK || !decayOK || !releaseOK {
 		return nil, errors.New("ADSR rate or duration is outside the frame range")
 	}
-	return &adsrState{attack: attack, decay: decay, sustain: a.Sustain, release: release}, nil
+	return &adsrState{
+		attack:  attack,
+		decay:   decay,
+		sustain: a.Sustain,
+		release: release,
+	}, nil
 }
 
 type adsrState struct {

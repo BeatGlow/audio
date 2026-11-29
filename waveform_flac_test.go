@@ -32,10 +32,30 @@ type flacWaveformFormat struct {
 const flacFixturePadding = 5000
 
 var flacWaveformFormats = []flacWaveformFormat{
-	{"mono-16bit-44kHz", 44100, 16, frame.ChannelsMono},
-	{"stereo-16bit-44kHz", 44100, 16, frame.ChannelsMidSide},
-	{"stereo-24bit-96kHz", 96000, 24, frame.ChannelsLeftSide},
-	{"surround-24bit-48kHz", 48000, 24, frame.ChannelsLRCLfeLsRs},
+	{
+		"mono-16bit-44kHz",
+		44100,
+		16,
+		frame.ChannelsMono,
+	},
+	{
+		"stereo-16bit-44kHz",
+		44100,
+		16,
+		frame.ChannelsMidSide,
+	},
+	{
+		"stereo-24bit-96kHz",
+		96000,
+		24,
+		frame.ChannelsLeftSide,
+	},
+	{
+		"surround-24bit-48kHz",
+		48000,
+		24,
+		frame.ChannelsLRCLfeLsRs,
+	},
 }
 
 func BenchmarkFLACWaveForm(b *testing.B) {
@@ -51,7 +71,12 @@ func BenchmarkFLACWaveForm(b *testing.B) {
 		benchmarkFLACWaveForm(b, flacWaveformFormats[1], frame.PredVerbatim)
 	})
 	b.Run("stereo-24bit-verbatim", func(b *testing.B) {
-		format := flacWaveformFormat{"stereo-24bit-verbatim", 96000, 24, frame.ChannelsLR}
+		format := flacWaveformFormat{
+			"stereo-24bit-verbatim",
+			96000,
+			24,
+			frame.ChannelsLR,
+		}
 		benchmarkFLACWaveForm(b, format, frame.PredVerbatim)
 	})
 }
@@ -70,7 +95,15 @@ func benchmarkFLACWaveForm(b *testing.B, format flacWaveformFormat, prediction f
 }
 
 func TestFLACWaveFormMatchesOriginalPCM(t *testing.T) {
-	formats := append(slices.Clone(flacWaveformFormats), flacWaveformFormat{"stereo-20bit-48kHz", 48000, 20, frame.ChannelsSideRight})
+	formats := append(
+		slices.Clone(flacWaveformFormats),
+		flacWaveformFormat{
+			"stereo-20bit-48kHz",
+			48000,
+			20,
+			frame.ChannelsSideRight,
+		},
+	)
 	check := func(t *testing.T, format flacWaveformFormat, prediction frame.Pred) {
 		t.Helper()
 		t.Run(format.name, func(t *testing.T) {
@@ -98,8 +131,26 @@ func TestFLACWaveFormMatchesOriginalPCM(t *testing.T) {
 	for _, format := range formats {
 		check(t, format, frame.PredFIR)
 	}
-	check(t, flacWaveformFormat{"stereo-16bit-verbatim", 44100, 16, frame.ChannelsLR}, frame.PredVerbatim)
-	check(t, flacWaveformFormat{"stereo-24bit-verbatim", 96000, 24, frame.ChannelsLR}, frame.PredVerbatim)
+	check(
+		t,
+		flacWaveformFormat{
+			"stereo-16bit-verbatim",
+			44100,
+			16,
+			frame.ChannelsLR,
+		},
+		frame.PredVerbatim,
+	)
+	check(
+		t,
+		flacWaveformFormat{
+			"stereo-24bit-verbatim",
+			96000,
+			24,
+			frame.ChannelsLR,
+		},
+		frame.PredVerbatim,
+	)
 }
 
 func assertFLACPCM(t *testing.T, format flacWaveformFormat, data []byte, samples []int32) {
@@ -112,7 +163,13 @@ func assertFLACPCM(t *testing.T, format flacWaveformFormat, data []byte, samples
 	}
 	channels, depth := len(decoder.PCMFormat().Layout), decoder.PCMFormat().Encoding.Bits
 	if channels != format.layout.Count() || depth != int(format.bits) {
-		t.Fatalf("decoded %d-ch, %d-bit PCM, want %d-ch, %d-bit PCM", channels, depth, format.layout.Count(), format.bits)
+		t.Fatalf(
+			"decoded %d-ch, %d-bit PCM, want %d-ch, %d-bit PCM",
+			channels,
+			depth,
+			format.layout.Count(),
+			format.bits,
+		)
 	}
 	got := make([]int32, 0, len(samples))
 	if err := decodeTestPCM(decoder, func(block [][]int32) {
@@ -125,7 +182,11 @@ func assertFLACPCM(t *testing.T, format flacWaveformFormat, data []byte, samples
 		t.Fatal(err)
 	}
 	if !slices.Equal(got, samples) {
-		t.Fatalf("decoded %d PCM samples, want %d identical samples from the original recording", len(got), len(samples))
+		t.Fatalf(
+			"decoded %d PCM samples, want %d identical samples from the original recording",
+			len(got),
+			len(samples),
+		)
 	}
 }
 
@@ -168,8 +229,16 @@ func TestCodecOpenReportsUnknownAndTruncatedSignatures(t *testing.T) {
 		name, header string
 		want         error
 	}{
-		{"unknown", "RIFF", audio.ErrUnsupportedFormat},
-		{"truncated", "fLa", io.ErrUnexpectedEOF},
+		{
+			"unknown",
+			"RIFF",
+			audio.ErrUnsupportedFormat,
+		},
+		{
+			"truncated",
+			"fLa",
+			io.ErrUnexpectedEOF,
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			decoder, err := audio.NewDecoderContext[int32](t.Context(), bytes.NewBufferString(tc.header), nil)
@@ -192,7 +261,12 @@ type emptyFLACReads struct{}
 func (emptyFLACReads) Read([]byte) (int, error) { return 0, nil }
 
 func TestFLACWaveFormRejectsDamagedAudio(t *testing.T) {
-	format := flacWaveformFormat{"stereo-16bit-verbatim", 44100, 16, frame.ChannelsLR}
+	format := flacWaveformFormat{
+		"stereo-16bit-verbatim",
+		44100,
+		16,
+		frame.ChannelsLR,
+	}
 	data, _ := encodeFLACWaveform(t, format, 4096, frame.PredVerbatim)
 	const frameStart = 42 + 4 + flacFixturePadding // STREAMINFO followed by padding.
 	frameEnd := len(data) - 2
@@ -214,10 +288,26 @@ func TestFLACWaveFormRejectsDamagedAudio(t *testing.T) {
 		data []byte
 		want error
 	}{
-		{"header checksum", badHeader, core.ErrCRCMismatch},
-		{"body checksum across refills", badPrefix, core.ErrCRCMismatch},
-		{"frame checksum", badCRC, core.ErrCRCMismatch},
-		{"short frame", data[:len(data)-1], io.ErrUnexpectedEOF},
+		{
+			"header checksum",
+			badHeader,
+			core.ErrCRCMismatch,
+		},
+		{
+			"body checksum across refills",
+			badPrefix,
+			core.ErrCRCMismatch,
+		},
+		{
+			"frame checksum",
+			badCRC,
+			core.ErrCRCMismatch,
+		},
+		{
+			"short frame",
+			data[:len(data)-1],
+			io.ErrUnexpectedEOF,
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			peaks, err := audio.WaveForm(t.Context(), bytes.NewReader(tc.data), int64(len(tc.data)))
@@ -234,9 +324,16 @@ func encodeFLACWaveform(t testing.TB, format flacWaveformFormat, frames int, pre
 	channels := format.layout.Count()
 	var buffer bytes.Buffer
 	encoder, err := mewkiz.NewEncoder(&buffer, &meta.StreamInfo{
-		BlockSizeMin: blockSize, BlockSizeMax: blockSize,
-		SampleRate: format.rate, NChannels: uint8(channels), BitsPerSample: format.bits, NSamples: uint64(frames),
-	}, &meta.Block{Type: meta.TypePadding, Length: flacFixturePadding})
+		BlockSizeMin:  blockSize,
+		BlockSizeMax:  blockSize,
+		SampleRate:    format.rate,
+		NChannels:     uint8(channels),
+		BitsPerSample: format.bits,
+		NSamples:      uint64(frames),
+	}, &meta.Block{
+		Type:   meta.TypePadding,
+		Length: flacFixturePadding,
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -247,7 +344,9 @@ func encodeFLACWaveform(t testing.TB, format flacWaveformFormat, frames int, pre
 	for start := 0; start < frames; start += blockSize {
 		count := min(blockSize, frames-start)
 		f := &frame.Frame{
-			Channels: format.layout, BlockSize: uint16(count), SampleRate: format.rate,
+			Channels:      format.layout,
+			BlockSize:     uint16(count),
+			SampleRate:    format.rate,
 			BitsPerSample: format.bits,
 			Subframes:     make([]*frame.Subframe, channels),
 		}
@@ -267,12 +366,16 @@ func encodeFLACWaveform(t testing.TB, format flacWaveformFormat, frames int, pre
 				original[(start+i)*channels+ch] = samples[i]
 			}
 			f.Subframes[ch] = &frame.Subframe{
-				Pred: prediction, Order: 2, CoeffPrec: 3, Coeffs: []int32{2, -1},
+				Pred:                 prediction,
+				Order:                2,
+				CoeffPrec:            3,
+				Coeffs:               []int32{2, -1},
 				ResidualCodingMethod: frame.ResidualCodingMethodRice2,
 				RiceSubframe: &frame.RiceSubframe{
 					Partitions: []frame.RicePartition{{Param: uint(format.bits - 8)}},
 				},
-				Samples: samples, NSamples: count,
+				Samples:  samples,
+				NSamples: count,
 			}
 		}
 		if err := encoder.WriteFrame(f); err != nil {

@@ -40,7 +40,14 @@ func TestScoreWAVHasMelodyKicksStereoMotionAndFinalTail(t *testing.T) {
 			}
 		}
 		if best != want || strength < .035 {
-			t.Fatalf("melody note %d at frame %d: got key %d at %.3f, want %d", i+1, frame, best, strength, want)
+			t.Fatalf(
+				"melody note %d at frame %d: got key %d at %.3f, want %d",
+				i+1,
+				frame,
+				best,
+				strength,
+				want,
+			)
 		}
 		frame += 16800
 		if i == 14 || i == 29 {
@@ -62,8 +69,14 @@ func TestScoreWAVHasMelodyKicksStereoMotionAndFinalTail(t *testing.T) {
 		frame      int
 		leftLouder bool
 	}{
-		{frame: 271680, leftLouder: true},
-		{frame: 280320, leftLouder: false},
+		{
+			frame:      271680,
+			leftLouder: true,
+		},
+		{
+			frame:      280320,
+			leftLouder: false,
+		},
 	} {
 		var delta float64
 		for i := window.frame; i < window.frame+720; i++ {

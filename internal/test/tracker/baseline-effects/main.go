@@ -39,19 +39,99 @@ type marker struct {
 }
 
 var playlist = []excerpt{
-	{"mod", "k0w-rsnd.mod", "robotsound", "k0wax", mod.Profile, 18, .50,
-		[]marker{{1, 11, "volume slide A0A, channel 1"}, {1, 63, "pitch slide down 204, channel 4"}},
-		opener(mod.Load, mod.NewReplay[float32])},
-	{"xm", "tgm-tiny_fm.xm", "Tiny FM Tune", "The Goofy-Mouse", xm.Profile, 16, .29,
-		[]marker{{0, 0, "set speed F05, channel 2"}, {0, 22, "sample offset 902, channel 2"}, {0, 45, "set volume C11, channel 9"}},
-		opener(xm.Load, xm.NewReplay[float32])},
-	{"s3m", "rm-hip_-_ohne_titel.s3m", "Ohne Titel", "RepellantMold and vf_hip", s3m.Profile, 18, .35,
-		[]marker{{0, 0, "set speed A04, channel 1"}, {0, 8, "volume slide D08, channel 1"},
-			{1, 60, "pitch slide up F0F, channel 1"}, {1, 62, "pitch slide down E0F, channel 1"}},
-		opener(s3m.Load, s3m.NewReplay[float32])},
-	{"it", "dmcjingl.it", "Jingle Bells", "DrMcCoy", it.Profile, 32, .30,
-		[]marker{{0, 0, "set speed A09, channel 1"}, {0, 15, "pattern break C00, channel 1"}, {2, 60, "pitch slide down E09, channel 1"}},
-		opener(it.Load, it.NewReplay[float32])},
+	{
+		"mod",
+		"k0w-rsnd.mod",
+		"robotsound",
+		"k0wax",
+		mod.Profile,
+		18,
+		.50,
+		[]marker{{
+			1,
+			11,
+			"volume slide A0A, channel 1",
+		}, {
+			1,
+			63,
+			"pitch slide down 204, channel 4",
+		}},
+		opener(mod.Load, mod.NewReplay[float32]),
+	},
+	{
+		"xm",
+		"tgm-tiny_fm.xm",
+		"Tiny FM Tune",
+		"The Goofy-Mouse",
+		xm.Profile,
+		16,
+		.29,
+		[]marker{{
+			0,
+			0,
+			"set speed F05, channel 2",
+		}, {
+			0,
+			22,
+			"sample offset 902, channel 2",
+		}, {
+			0,
+			45,
+			"set volume C11, channel 9",
+		}},
+		opener(xm.Load, xm.NewReplay[float32]),
+	},
+	{
+		"s3m",
+		"rm-hip_-_ohne_titel.s3m",
+		"Ohne Titel",
+		"RepellantMold and vf_hip",
+		s3m.Profile,
+		18,
+		.35,
+		[]marker{{
+			0,
+			0,
+			"set speed A04, channel 1",
+		}, {
+			0,
+			8,
+			"volume slide D08, channel 1",
+		},
+			{
+				1,
+				60,
+				"pitch slide up F0F, channel 1",
+			}, {
+				1,
+				62,
+				"pitch slide down E0F, channel 1",
+			}},
+		opener(s3m.Load, s3m.NewReplay[float32]),
+	},
+	{
+		"it",
+		"dmcjingl.it",
+		"Jingle Bells",
+		"DrMcCoy",
+		it.Profile,
+		32,
+		.30,
+		[]marker{{
+			0,
+			0,
+			"set speed A09, channel 1",
+		}, {
+			0,
+			15,
+			"pattern break C00, channel 1",
+		}, {
+			2,
+			60,
+			"pitch slide down E09, channel 1",
+		}},
+		opener(it.Load, it.NewReplay[float32]),
+	},
 }
 
 func main() {
@@ -87,7 +167,14 @@ func arrange(ctx context.Context, format audio.Format, selected string, nativeOn
 		if err != nil {
 			return nil, 0, fmt.Errorf("%s: %w", entry.title, err)
 		}
-		if _, err := fmt.Fprintf(trace, "%6.2fs  %s by %s (%s)\n", float64(frames)/float64(format.RateHz), entry.title, entry.artist, entry.profile); err != nil {
+		if _, err := fmt.Fprintf(
+			trace,
+			"%6.2fs  %s by %s (%s)\n",
+			float64(frames)/float64(format.RateHz),
+			entry.title,
+			entry.artist,
+			entry.profile,
+		); err != nil {
 			return nil, 0, err
 		}
 		length := entry.seconds * format.RateHz
@@ -98,7 +185,11 @@ func arrange(ctx context.Context, format audio.Format, selected string, nativeOn
 		return nil, 0, fmt.Errorf("unknown tracker format %q", selected)
 	}
 	if !nativeOnly && selected == "" {
-		if _, err := fmt.Fprintf(trace, "%6.2fs  Korobeiniki (FM, pitched PCM, 808-style and 909-style kicks)\n", float64(frames)/float64(format.RateHz)); err != nil {
+		if _, err := fmt.Fprintf(
+			trace,
+			"%6.2fs  Korobeiniki (FM, pitched PCM, 808-style and 909-style kicks)\n",
+			float64(frames)/float64(format.RateHz),
+		); err != nil {
 			return nil, 0, err
 		}
 		source, length, err := authorplay.Arrange(ctx, format, sample, root, trace)
@@ -122,7 +213,15 @@ func opener[M any, R tracker.Replay](load func(io.Reader) (*M, error), newReplay
 			return nil, err
 		}
 		config.MixGain = gain
-		return tracker.NewReplayPlayer(format, &markedReplay{Replay: replay, markers: markers, trace: trace}, config)
+		return tracker.NewReplayPlayer(
+			format,
+			&markedReplay{
+				Replay:  replay,
+				markers: markers,
+				trace:   trace,
+			},
+			config,
+		)
 	}
 }
 

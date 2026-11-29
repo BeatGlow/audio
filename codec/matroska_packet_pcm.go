@@ -81,9 +81,13 @@ func openMatroskaPacketPCM(ctx context.Context, packets *matroskaPacketCursor, p
 		skip = d.PreSkip()
 	}
 	return &matroskaPacketPCM{
-		ctx: ctx, packets: packets, decoder: d, format: format,
-		first: first, firstPadding: packet.discardPaddingNs,
-		skip: skip,
+		ctx:          ctx,
+		packets:      packets,
+		decoder:      d,
+		format:       format,
+		first:        first,
+		firstPadding: packet.discardPaddingNs,
+		skip:         skip,
 	}, nil
 }
 

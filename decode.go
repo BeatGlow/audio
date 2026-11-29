@@ -125,14 +125,24 @@ func makeDecoder[T Sample](ctx context.Context, native *registeredDecoder, dst B
 			return nil, fmt.Errorf("%w: block must have equally sized, nonempty planes", ErrFormat)
 		}
 	}
-	d := &decodeCursor[T]{ctx: ctx, native: native, format: format, seek: native.backend.SeekFrame}
+	d := &decodeCursor[T]{
+		ctx:    ctx,
+		native: native,
+		format: format,
+		seek:   native.backend.SeekFrame,
+	}
 	if readMetadata := native.backend.Metadata; readMetadata != nil {
 		d.metadata = readMetadata()
 	}
 	d.read = nativeBlockReader[T](native, encoding)
 	resample := config.SampleRate != 0 && config.SampleRate != format.RateHz
 	if resample && !config.Resampling {
-		return nil, fmt.Errorf("%w: requested %d Hz, decoder outputs %d Hz", ErrUnsupportedSampleRate, config.SampleRate, format.RateHz)
+		return nil, fmt.Errorf(
+			"%w: requested %d Hz, decoder outputs %d Hz",
+			ErrUnsupportedSampleRate,
+			config.SampleRate,
+			format.RateHz,
+		)
 	}
 	if dst != nil || resample {
 		source, err := newDecoderSource[T](positionableDecoder{native}, native.PCMFormat(), native.NextBlock, encoding)
@@ -159,17 +169,27 @@ func makeDecoder[T Sample](ctx context.Context, native *registeredDecoder, dst B
 			Decoder[T]
 			FrameCounter
 			FrameSeeker
-		}{d, counter, seeker}, nil
+		}{
+			d,
+			counter,
+			seeker,
+		}, nil
 	case native.backend.FrameCount != nil:
 		return struct {
 			Decoder[T]
 			FrameCounter
-		}{d, counter}, nil
+		}{
+			d,
+			counter,
+		}, nil
 	case d.seek != nil:
 		return struct {
 			Decoder[T]
 			FrameSeeker
-		}{d, seeker}, nil
+		}{
+			d,
+			seeker,
+		}, nil
 	default:
 		return d, nil
 	}
@@ -189,9 +209,15 @@ func outputEncoding[T Sample](native Encoding) Encoding {
 		return Encoding{}
 	}
 	if kind == native.Kind && kind != FloatPCM {
-		return Encoding{Kind: kind, Bits: min(native.Bits, t.Bits())}
+		return Encoding{
+			Kind: kind,
+			Bits: min(native.Bits, t.Bits()),
+		}
 	}
-	return Encoding{Kind: kind, Bits: t.Bits()}
+	return Encoding{
+		Kind: kind,
+		Bits: t.Bits(),
+	}
 }
 
 func nativeBlockReader[T Sample](native *registeredDecoder, encoding Encoding) func() (Block[T], error) {
@@ -379,7 +405,11 @@ func (s decoderSeeker[T]) SeekFrame(frame int64) error {
 	if take := d.native.backend.TakeMetadataUpdates; take != nil {
 		_ = take()
 	}
-	d.updates = []MetadataUpdate{{Frame: frame, Exact: true, Metadata: d.metadata}}
+	d.updates = []MetadataUpdate{{
+		Frame:    frame,
+		Exact:    true,
+		Metadata: d.metadata,
+	}}
 	return nil
 }
 

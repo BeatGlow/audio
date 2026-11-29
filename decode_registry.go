@@ -91,7 +91,12 @@ func RegisterFormatProbe(name string, size int, probe func([]byte) bool, open De
 	}
 	formatRegistry.Lock()
 	defer formatRegistry.Unlock()
-	formatRegistry.formats = append(formatRegistry.formats, registeredFormat{name, size, probe, open})
+	formatRegistry.formats = append(formatRegistry.formats, registeredFormat{
+		name,
+		size,
+		probe,
+		open,
+	})
 }
 
 func detectRegisteredFormat(r *bufio.Reader, formats []registeredFormat) (registeredFormat, error) {
@@ -143,7 +148,11 @@ func openRegisteredDecoder(ctx context.Context, input io.Reader, config DecodeCo
 		if !seekable {
 			probeInput = io.TeeReader(input, &captured)
 		}
-		probeInput = &icyProbeReader{source: probeInput, interval: config.ICYInterval, remaining: config.ICYInterval}
+		probeInput = &icyProbeReader{
+			source:    probeInput,
+			interval:  config.ICYInterval,
+			remaining: config.ICYInterval,
+		}
 	}
 	reader := bufio.NewReaderSize(probeInput, maxSize)
 	format, err := detectRegisteredFormat(reader, formats)
@@ -176,7 +185,10 @@ func openRegisteredDecoder(ctx context.Context, input io.Reader, config DecodeCo
 	if err := validateNativeFormat(backend.Format); err != nil {
 		return nil, errors.Join(err, backend.Close())
 	}
-	return &registeredDecoder{name: format.name, backend: backend}, nil
+	return &registeredDecoder{
+		name:    format.name,
+		backend: backend,
+	}, nil
 }
 
 type icyProbeReader struct {
@@ -218,11 +230,17 @@ func (d *registeredDecoder) NextBlock() (decodedBlock, error) {
 			return Block[int32](block), err
 		}
 	case Block[float32]:
-		if len(block) == 0 || encoding == (Encoding{Kind: FloatPCM, Bits: 32}) && validPlanes(block, channels, block.Frames()) {
+		if len(block) == 0 || encoding == (Encoding{
+			Kind: FloatPCM,
+			Bits: 32,
+		}) && validPlanes(block, channels, block.Frames()) {
 			return Block[float32](block), err
 		}
 	case Block[float64]:
-		if len(block) == 0 || encoding == (Encoding{Kind: FloatPCM, Bits: 64}) && validPlanes(block, channels, block.Frames()) {
+		if len(block) == 0 || encoding == (Encoding{
+			Kind: FloatPCM,
+			Bits: 64,
+		}) && validPlanes(block, channels, block.Frames()) {
 			return Block[float64](block), err
 		}
 	case nil:

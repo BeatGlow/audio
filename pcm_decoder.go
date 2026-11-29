@@ -56,10 +56,16 @@ func SourceFromDecoder[T, From Sample](decoder BlockDecoder[From], encoding Enco
 			return Block[int32](block), err
 		}
 		switch format.Encoding {
-		case (Encoding{Kind: FloatPCM, Bits: 32}):
+		case (Encoding{
+			Kind: FloatPCM,
+			Bits: 32,
+		}):
 			floats32 = castBlock(floats32, block)
 			return Block[float32](floats32), err
-		case (Encoding{Kind: FloatPCM, Bits: 64}):
+		case (Encoding{
+			Kind: FloatPCM,
+			Bits: 64,
+		}):
 			floats64 = castBlock(floats64, block)
 			return Block[float64](floats64), err
 		default:
@@ -96,8 +102,9 @@ func newDecoderSource[T Sample](decoder any, native Format, next func() (decoded
 		return nil, err
 	}
 	s := &decoderSource[T]{
-		nextBlock: next,
-		native:    native.Encoding, format: format,
+		nextBlock:  next,
+		native:     native.Encoding,
+		format:     format,
 		conversion: newPCMConversion(native.Encoding, encoding),
 	}
 	seeker, seekable := decoder.(FrameSeeker)
@@ -112,14 +119,32 @@ func newDecoderSource[T Sample](decoder any, native Format, next func() (decoded
 		return struct {
 			*seekableDecoderSource[T]
 			decoderDuration
-		}{&seekableDecoderSource[T]{s, seeker}, decoderDuration{frameCount, format.RateHz}}, nil
+		}{
+			&seekableDecoderSource[T]{
+				s,
+				seeker,
+			},
+			decoderDuration{
+				frameCount,
+				format.RateHz,
+			},
+		}, nil
 	case seekable:
-		return &seekableDecoderSource[T]{s, seeker}, nil
+		return &seekableDecoderSource[T]{
+			s,
+			seeker,
+		}, nil
 	case counted:
 		return struct {
 			*decoderSource[T]
 			decoderDuration
-		}{s, decoderDuration{frameCount, format.RateHz}}, nil
+		}{
+			s,
+			decoderDuration{
+				frameCount,
+				format.RateHz,
+			},
+		}, nil
 	default:
 		return s, nil
 	}
@@ -183,9 +208,15 @@ func (s *decoderSource[T]) validBlock(block decodedBlock, frames int) bool {
 	case Block[int32]:
 		return s.native.Kind != FloatPCM && validPlanes(b, channels, frames)
 	case Block[float32]:
-		return s.native == (Encoding{Kind: FloatPCM, Bits: 32}) && validPlanes(b, channels, frames)
+		return s.native == (Encoding{
+			Kind: FloatPCM,
+			Bits: 32,
+		}) && validPlanes(b, channels, frames)
 	case Block[float64]:
-		return s.native == (Encoding{Kind: FloatPCM, Bits: 64}) && validPlanes(b, channels, frames)
+		return s.native == (Encoding{
+			Kind: FloatPCM,
+			Bits: 64,
+		}) && validPlanes(b, channels, frames)
 	default:
 		return false
 	}

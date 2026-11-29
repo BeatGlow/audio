@@ -12,8 +12,12 @@ import (
 
 func TestToneCanSeekToTheSamePhaseAsContinuousPCM(t *testing.T) {
 	format := audio.Format{
-		RateHz: 48000, Layout: audio.Layout{audio.Mono},
-		Encoding: audio.Encoding{Kind: audio.SignedPCM, Bits: 24},
+		RateHz: 48000,
+		Layout: audio.Layout{audio.Mono},
+		Encoding: audio.Encoding{
+			Kind: audio.SignedPCM,
+			Bits: 24,
+		},
 	}
 	tone, err := synth.NewTone[int32](format, 441, 0.5)
 	if err != nil {

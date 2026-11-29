@@ -68,7 +68,13 @@ func run(modules, fixtures, openmpt, native, demo, goPCM string) error {
 	var failures []error
 	for _, source := range []struct {
 		dir, filename string
-	}{{modules, "corpus.json"}, {fixtures, "fixtures.json"}} {
+	}{{
+		modules,
+		"corpus.json",
+	}, {
+		fixtures,
+		"fixtures.json",
+	}} {
 		if source.dir == "" {
 			continue
 		}
@@ -212,8 +218,14 @@ func compare(m *mtm.Module, locate verify.Locate, rate int, openmpt, native, goP
 		name   string
 		timing mtm.Profile
 	}{
-		{"Renaissance GUS", mtm.RenaissanceGUS},
-		{"OpenMPT software", mtm.OpenMPT},
+		{
+			"Renaissance GUS",
+			mtm.RenaissanceGUS,
+		},
+		{
+			"OpenMPT software",
+			mtm.OpenMPT,
+		},
 	} {
 		if mode.timing == mtm.RenaissanceGUS && openMPTOnly {
 			continue
@@ -238,25 +250,32 @@ func compare(m *mtm.Module, locate verify.Locate, rate int, openmpt, native, goP
 		factory := func() (tracker.Replay, tracker.ReplayConfig[float32], error) {
 			return mtm.NewReplay[float32](m, mode.timing)
 		}
-		first, err := verify.RenderFirstPass(factory, locate, rate, 113, 600*rate, func(block audio.Buffer[float32]) error {
-			if capture != nil && mode.timing == mtm.RenaissanceGUS {
-				for i := range block.Samples() {
-					for ch := range 2 {
-						value := math.Round(float64(block[ch][i]) * 32768)
-						binary.LittleEndian.PutUint16(raw[4*i+2*ch:], uint16(int16(min(max(value, -32768), 32767))))
+		first, err := verify.RenderFirstPass(
+			factory,
+			locate,
+			rate,
+			113,
+			600*rate,
+			func(block audio.Buffer[float32]) error {
+				if capture != nil && mode.timing == mtm.RenaissanceGUS {
+					for i := range block.Samples() {
+						for ch := range 2 {
+							value := math.Round(float64(block[ch][i]) * 32768)
+							binary.LittleEndian.PutUint16(raw[4*i+2*ch:], uint16(int16(min(max(value, -32768), 32767))))
+						}
+					}
+					if _, err := capture.Write(raw[:4*block.Samples()]); err != nil {
+						return err
 					}
 				}
-				if _, err := capture.Write(raw[:4*block.Samples()]); err != nil {
-					return err
+				if measureNative != nil {
+					if err := measureNative.Add(block); err != nil {
+						return err
+					}
 				}
-			}
-			if measureNative != nil {
-				if err := measureNative.Add(block); err != nil {
-					return err
-				}
-			}
-			return measureOpenMPT.Add(block)
-		})
+				return measureOpenMPT.Add(block)
+			},
+		)
 		if err != nil {
 			return err
 		}
@@ -274,7 +293,16 @@ func compare(m *mtm.Module, locate verify.Locate, rate int, openmpt, native, goP
 		if err != nil {
 			return err
 		}
-		fmt.Printf("  %d Hz %s: %d frames, EOF %t, loop %t, %d ticks, PCM SHA-256 %x\n", rate, mode.name, first.Frames, first.End, first.Loop, len(first.Ticks), first.PCM)
+		fmt.Printf(
+			"  %d Hz %s: %d frames, EOF %t, loop %t, %d ticks, PCM SHA-256 %x\n",
+			rate,
+			mode.name,
+			first.Frames,
+			first.End,
+			first.Loop,
+			len(first.Ticks),
+			first.PCM,
+		)
 		fmt.Printf("    OpenMPT reference %d frames. %s\n", refFrames, flow)
 		printPCM("OpenMPT", measureOpenMPT)
 		if measureNative != nil {

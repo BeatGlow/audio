@@ -11,7 +11,10 @@ import (
 type visitGainSpec struct{ first, again float64 }
 
 func (s visitGainSpec) NewEffect() (tracker.Effect, error) {
-	return &visitGain{first: s.first, again: s.again}, nil
+	return &visitGain{
+		first: s.first,
+		again: s.again,
+	}, nil
 }
 
 type visitGain struct {
@@ -97,8 +100,12 @@ func (n rawNote) Apply(ctx *tracker.TickContext) error {
 		}
 	}
 	_, err := ctx.StartVoice(channel, n.id, synth.Trigger{
-		Pitch: synth.Pitch{Kind: synth.PitchSampleStep, Value: n.ratio * float64(n.sourceRate) / float64(ctx.RateHz())},
-		Gain:  n.gain, OffsetSourceFrame: n.offset,
+		Pitch: synth.Pitch{
+			Kind:  synth.PitchSampleStep,
+			Value: n.ratio * float64(n.sourceRate) / float64(ctx.RateHz()),
+		},
+		Gain:              n.gain,
+		OffsetSourceFrame: n.offset,
 	}, n.prior)
 	return err
 }

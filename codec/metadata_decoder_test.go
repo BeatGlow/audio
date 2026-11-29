@@ -28,7 +28,11 @@ func TestHTTPICYMetadataFollowsDecodedAudio(t *testing.T) {
 		4: "StreamTitle='';",
 	})
 	var wire bytes.Buffer
-	if _, err := fmt.Fprintf(&wire, "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\nIcy-MetaInt: %d\r\nIcy-Name: Test Radio\r\n\r\n", interval); err != nil {
+	if _, err := fmt.Fprintf(
+		&wire,
+		"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\nIcy-MetaInt: %d\r\nIcy-Name: Test Radio\r\n\r\n",
+		interval,
+	); err != nil {
 		t.Fatal(err)
 	}
 	chunks := httputil.NewChunkedWriter(&wire)
@@ -52,7 +56,12 @@ func TestHTTPICYMetadataFollowsDecodedAudio(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	decoder, err := audio.NewDecoderContext[int32](t.Context(), res.Body, nil, audio.WithICY(step, res.Header.Get("Icy-Name")))
+	decoder, err := audio.NewDecoderContext[int32](
+		t.Context(),
+		res.Body,
+		nil,
+		audio.WithICY(step, res.Header.Get("Icy-Name")),
+	)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -130,7 +139,12 @@ func TestMetadataPlaybackPreservesSeekingAndRejectsTruncatedICY(t *testing.T) {
 	})
 	t.Run("reports broken transport framing", func(t *testing.T) {
 		broken := append(bytes.Clone(input[:interval]), 1, '\'')
-		decoder, err := audio.NewDecoderContext[int32](t.Context(), bytes.NewBuffer(broken), nil, audio.WithICY(interval, ""))
+		decoder, err := audio.NewDecoderContext[int32](
+			t.Context(),
+			bytes.NewBuffer(broken),
+			nil,
+			audio.WithICY(interval, ""),
+		)
 		if err == nil {
 			defer func() { _ = decoder.Close() }()
 			for err == nil {

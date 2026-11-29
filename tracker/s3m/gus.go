@@ -37,7 +37,8 @@ var gusVolume = [...]int{
 func newGUS(pcm *hardwarePCM, rate int) *gusMixer {
 	voices := pcm.gusVoices
 	return &gusMixer{
-		pcm: pcm, voices: make([]gusVoice, voices),
+		pcm:       pcm,
+		voices:    make([]gusVoice, voices),
 		resampler: st3sinc.New(gf1.VoiceClock/float64(voices), rate),
 	}
 }
@@ -93,8 +94,12 @@ func (g *gusMixer) update() {
 		ch.gusSlot = slot
 		voice := &g.voices[slot]
 		*voice = gusVoice{
-			sample: ch.sample, position: ch.position << gf1.AddressFractionBits, step: uint32(uint16(ch.step>>6) >> 1),
-			pan: gf1.Pan(uint8(ch.pan)), used: 1, running: true,
+			sample:   ch.sample,
+			position: ch.position << gf1.AddressFractionBits,
+			step:     uint32(uint16(ch.step>>6) >> 1),
+			pan:      gf1.Pan(uint8(ch.pan)),
+			used:     1,
+			running:  true,
 		}
 		from := 1
 		if ch.volume == from {

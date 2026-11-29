@@ -18,8 +18,28 @@ func TestMatroskaDolbyKeepsSpeakerOrderAndFeedsTheWaveform(t *testing.T) {
 		frames  int
 		lfeTone bool
 	}{
-		{"matroska-ac3.mka", audio.Layout{audio.FrontLeft, audio.FrontRight}, 18176, false},
-		{"matroska-eac3.mka", audio.Layout{audio.FrontLeft, audio.FrontRight, audio.FrontCenter, audio.LFE, audio.SideLeft, audio.SideRight}, 22784, true},
+		{
+			"matroska-ac3.mka",
+			audio.Layout{
+				audio.FrontLeft,
+				audio.FrontRight,
+			},
+			18176,
+			false,
+		},
+		{
+			"matroska-eac3.mka",
+			audio.Layout{
+				audio.FrontLeft,
+				audio.FrontRight,
+				audio.FrontCenter,
+				audio.LFE,
+				audio.SideLeft,
+				audio.SideRight,
+			},
+			22784,
+			true,
+		},
 	} {
 		t.Run(tc.fixture, func(t *testing.T) {
 			data, err := os.ReadFile("testdata/" + tc.fixture)

@@ -60,10 +60,16 @@ func MapChannels[T Sample](source Source[T], output Layout, matrix [][]float64) 
 				return nil, fmt.Errorf("%w: channel matrix gain [%d][%d] must be finite", ErrFormat, row, col)
 			}
 			if gain != 0 {
-				terms[row] = append(terms[row], channelTerm{channel: col, gain: gain})
+				terms[row] = append(terms[row], channelTerm{
+					channel: col,
+					gain:    gain,
+				})
 			}
 		}
-		identity = identity && len(terms[row]) == 1 && terms[row][0] == (channelTerm{row, 1})
+		identity = identity && len(terms[row]) == 1 && terms[row][0] == (channelTerm{
+			row,
+			1,
+		})
 	}
 	if identity {
 		return source, nil
@@ -71,8 +77,11 @@ func MapChannels[T Sample](source Source[T], output Layout, matrix [][]float64) 
 
 	center, scale := pcmLevel(format.Encoding)
 	adapter := &channelSource[T]{
-		input: newSourceRead(source, inputChannels), format: format.Clone(), matrix: terms,
-		center: center, scale: scale,
+		input:  newSourceRead(source, inputChannels),
+		format: format.Clone(),
+		matrix: terms,
+		center: center,
+		scale:  scale,
 	}
 	return preserveSourceCapabilities(adapter, source, true), nil
 }

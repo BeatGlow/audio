@@ -25,14 +25,36 @@ func TestS3MMixesAdLibAndPCMAcrossNoteControls(t *testing.T) {
 	m.Samples[0].PCM = audio.Buffer[float64]{{.125, .125}}
 	m.Samples[0].Flags = 1
 	m.Samples[0].LoopStart, m.Samples[0].LoopEnd = 0, 2
-	m.Samples = append(m.Samples, s3m.Sample{Type: 2, Volume: 63, C2Speed: 8363,
-		AdLib: [12]uint8{0x21, 0x21, 0x3f, 0, 0xf0, 0xf0, 0x0f, 0x0f, 0, 0, 1}})
+	m.Samples = append(m.Samples, s3m.Sample{
+		Type:    2,
+		Volume:  63,
+		C2Speed: 8363,
+		AdLib:   [12]uint8{0x21, 0x21, 0x3f, 0, 0xf0, 0xf0, 0x0f, 0x0f, 0, 0, 1},
+	})
 	m.Patterns[0] = s3m.Pattern{}
-	m.Patterns[0][0][0] = s3m.Cell{HasNote: true, Note: 0x40, Instrument: 1}
-	m.Patterns[0][0][1] = s3m.Cell{HasNote: true, HasVolume: true, Note: 0x40, Instrument: 2}
-	m.Patterns[0][1][1] = s3m.Cell{HasVolume: true, Volume: 63}
-	m.Patterns[0][2][1] = s3m.Cell{HasNote: true, Note: 0x50}
-	m.Patterns[0][3][1] = s3m.Cell{HasNote: true, Note: 254}
+	m.Patterns[0][0][0] = s3m.Cell{
+		HasNote:    true,
+		Note:       0x40,
+		Instrument: 1,
+	}
+	m.Patterns[0][0][1] = s3m.Cell{
+		HasNote:    true,
+		HasVolume:  true,
+		Note:       0x40,
+		Instrument: 2,
+	}
+	m.Patterns[0][1][1] = s3m.Cell{
+		HasVolume: true,
+		Volume:    63,
+	}
+	m.Patterns[0][2][1] = s3m.Cell{
+		HasNote: true,
+		Note:    0x50,
+	}
+	m.Patterns[0][3][1] = s3m.Cell{
+		HasNote: true,
+		Note:    254,
+	}
 
 	render := func(block int) audio.Buffer[float32] {
 		t.Helper()

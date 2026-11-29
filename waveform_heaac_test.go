@@ -15,7 +15,10 @@ import (
 )
 
 func TestMatroskaAACProducesNativePCMAndWaveforms(t *testing.T) {
-	stereo := audio.Layout{audio.FrontLeft, audio.FrontRight}
+	stereo := audio.Layout{
+		audio.FrontLeft,
+		audio.FrontRight,
+	}
 	mono := audio.Layout{audio.Mono}
 	for _, tc := range []struct {
 		name     string
@@ -27,14 +30,86 @@ func TestMatroskaAACProducesNativePCMAndWaveforms(t *testing.T) {
 		asc      string
 		replace  string
 	}{
-		{"he-v1-stereo", 48000, 18368, stereo, 1e-5, 2e-6, "", ""},
-		{"he-v1-stereo", 48000, 18368, stereo, 1e-5, 2e-6, "131056e598", "2b11880000"},
-		{"he-v2-stereo", 44100, 16320, stereo, 3e-4, 3e-5, "", ""},
-		{"he-v2-stereo", 44100, 16320, stereo, 3e-4, 3e-5, "138856e5a54880", "eb8a0800000000"},
-		{"he-v2-stereo", 44100, 16320, stereo, 3e-4, 3e-5, "138856e5a54880", "138856e5a00000"},
-		{"he-v1-downsampled", 22050, 7104, mono, 2e-5, 3e-6, "", ""},
-		{"lc-mono", 44100, 16384, mono, 1e-6, 2e-7, "", ""},
-		{"lc-stereo", 44100, 16384, stereo, 1e-6, 2e-7, "", ""},
+		{
+			"he-v1-stereo",
+			48000,
+			18368,
+			stereo,
+			1e-5,
+			2e-6,
+			"",
+			"",
+		},
+		{
+			"he-v1-stereo",
+			48000,
+			18368,
+			stereo,
+			1e-5,
+			2e-6,
+			"131056e598",
+			"2b11880000",
+		},
+		{
+			"he-v2-stereo",
+			44100,
+			16320,
+			stereo,
+			3e-4,
+			3e-5,
+			"",
+			"",
+		},
+		{
+			"he-v2-stereo",
+			44100,
+			16320,
+			stereo,
+			3e-4,
+			3e-5,
+			"138856e5a54880",
+			"eb8a0800000000",
+		},
+		{
+			"he-v2-stereo",
+			44100,
+			16320,
+			stereo,
+			3e-4,
+			3e-5,
+			"138856e5a54880",
+			"138856e5a00000",
+		},
+		{
+			"he-v1-downsampled",
+			22050,
+			7104,
+			mono,
+			2e-5,
+			3e-6,
+			"",
+			"",
+		},
+		{
+			"lc-mono",
+			44100,
+			16384,
+			mono,
+			1e-6,
+			2e-7,
+			"",
+			"",
+		},
+		{
+			"lc-stereo",
+			44100,
+			16384,
+			stereo,
+			1e-6,
+			2e-7,
+			"",
+			"",
+		},
 	} {
 		name := tc.name
 		if tc.replace != "" {
@@ -105,11 +180,23 @@ func TestMatroskaAACProducesNativePCMAndWaveforms(t *testing.T) {
 				frames += block.Frames()
 			}
 			if frames != tc.frames || checked != len(ref)/4 {
-				t.Fatalf("decoded %d frames and checked %d samples, want %d and %d", frames, checked, tc.frames, len(ref)/4)
+				t.Fatalf(
+					"decoded %d frames and checked %d samples, want %d and %d",
+					frames,
+					checked,
+					tc.frames,
+					len(ref)/4,
+				)
 			}
 			rms := math.Sqrt(squaredError / float64(checked))
 			if !(maxError <= tc.maxError && rms <= tc.rmsError) {
-				t.Fatalf("PCM vs FFmpeg maximum delta = %g and RMS = %g, want <= %g and %g", maxError, rms, tc.maxError, tc.rmsError)
+				t.Fatalf(
+					"PCM vs FFmpeg maximum delta = %g and RMS = %g, want <= %g and %g",
+					maxError,
+					rms,
+					tc.maxError,
+					tc.rmsError,
+				)
 			}
 
 			peaks, err := audio.WaveForm(t.Context(), bytes.NewReader(data), int64(len(data)))

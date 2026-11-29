@@ -62,8 +62,11 @@ func Open(ctx context.Context, source io.Reader) (*StreamDecoder, error) {
 		return nil, errors.New("nil MP3 source")
 	}
 	d := &StreamDecoder{
-		ctx:              ctx,
-		input:            bufio.NewReaderSize(contextReader{ctx: ctx, source: source}, resyncWindow),
+		ctx: ctx,
+		input: bufio.NewReaderSize(contextReader{
+			ctx:    ctx,
+			source: source,
+		}, resyncWindow),
 		remainingSamples: -1,
 	}
 	if err := skipID3(d.input); err != nil {
@@ -90,8 +93,12 @@ func (d *StreamDecoder) Format() (channels, bitsPerSample int) {
 // PCMFormat reports the native floating-point sample rate and layout.
 func (d *StreamDecoder) PCMFormat() audio.Format {
 	return audio.Format{
-		RateHz: d.sampleRate, Layout: audio.LayoutFromMask(d.channels, 0),
-		Encoding: audio.Encoding{Kind: audio.FloatPCM, Bits: 32},
+		RateHz: d.sampleRate,
+		Layout: audio.LayoutFromMask(d.channels, 0),
+		Encoding: audio.Encoding{
+			Kind: audio.FloatPCM,
+			Bits: 32,
+		},
 	}
 }
 
@@ -238,7 +245,11 @@ func (d *StreamDecoder) readFrame() (decodedFrame, error) {
 		var info FrameInfo
 		samples := d.core.DecodeFrame(data, d.native[:], &info, isTrailer)
 		if info.Layer != 0 {
-			frame := decodedFrame{info: info, bytes: data[info.FrameOffset:info.FrameBytes], samples: samples}
+			frame := decodedFrame{
+				info:    info,
+				bytes:   data[info.FrameOffset:info.FrameBytes],
+				samples: samples,
+			}
 			// Peek already buffered all these bytes, so Discard cannot fail.
 			_, _ = d.input.Discard(info.FrameBytes)
 			return frame, nil

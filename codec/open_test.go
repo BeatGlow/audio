@@ -39,8 +39,14 @@ func TestOpenRendersTrackerModulesAtTheRequestedRate(t *testing.T) {
 				}
 				t.Cleanup(func() { _ = d.Close() })
 				format := d.PCMFormat()
-				if format.RateHz != rate || !slices.Equal(format.Layout, audio.Layout{audio.FrontLeft, audio.FrontRight}) ||
-					format.Encoding != (audio.Encoding{Kind: audio.SignedPCM, Bits: 16}) {
+				if format.RateHz != rate || !slices.Equal(format.Layout, audio.Layout{
+					audio.FrontLeft,
+					audio.FrontRight,
+				}) ||
+					format.Encoding != (audio.Encoding{
+						Kind: audio.SignedPCM,
+						Bits: 16,
+					}) {
 					t.Fatalf("unexpected PCM format at %d Hz: %+v", rate, format)
 				}
 				if d.Metadata().Title() == "" {
@@ -75,14 +81,24 @@ func TestOpenHonorsTheBackingSampleRateAndStopsTrackerOrderLoops(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	d, err := audio.NewDecoderContext[float32](t.Context(), bytes.NewReader(mp3), nil, audio.WithSampleRate(44100))
+	d, err := audio.NewDecoderContext[float32](
+		t.Context(),
+		bytes.NewReader(mp3),
+		nil,
+		audio.WithSampleRate(44100),
+	)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if err := d.Close(); err != nil {
 		t.Fatal(err)
 	}
-	if d, err := audio.NewDecoderContext[float32](t.Context(), bytes.NewReader(mp3), nil, audio.WithSampleRate(48000)); d != nil || !errors.Is(err, audio.ErrUnsupportedSampleRate) {
+	if d, err := audio.NewDecoderContext[float32](
+		t.Context(),
+		bytes.NewReader(mp3),
+		nil,
+		audio.WithSampleRate(48000),
+	); d != nil || !errors.Is(err, audio.ErrUnsupportedSampleRate) {
 		t.Fatalf("mismatched MP3 rate returned %v, %v", d, err)
 	}
 

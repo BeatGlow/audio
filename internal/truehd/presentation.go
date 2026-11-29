@@ -46,7 +46,10 @@ func presentationLayout(format Format, presentation, channels int) audio.Layout 
 		case 1:
 			return audio.Layout{audio.Mono}
 		case 2:
-			return audio.Layout{audio.FrontLeft, audio.FrontRight}
+			return audio.Layout{
+				audio.FrontLeft,
+				audio.FrontRight,
+			}
 		}
 	case 1:
 		return assignmentLayout(uint16(format.SixChannelAssignment))
@@ -63,7 +66,10 @@ func assignmentLayout(assignment uint16) audio.Layout {
 	default:
 		return nil
 	}
-	layout := audio.Layout{audio.FrontLeft, audio.FrontRight}
+	layout := audio.Layout{
+		audio.FrontLeft,
+		audio.FrontRight,
+	}
 	if assignment&0x02 != 0 {
 		layout = append(layout, audio.FrontCenter)
 	}

@@ -94,7 +94,10 @@ func parseCore(data []byte) (Frame, int, error) {
 	layout, err := layoutFromMask(mask)
 	if mode == 1 {
 		// Label dual-mono channels independently of front speakers.
-		layout, err = audio.Layout{"A", "B"}, nil
+		layout, err = audio.Layout{
+			"A",
+			"B",
+		}, nil
 		if lfe != 0 {
 			layout = append(layout, audio.LFE)
 		}
@@ -102,11 +105,23 @@ func parseCore(data []byte) (Frame, int, error) {
 	if err != nil {
 		return Frame{}, 0, err
 	}
-	return Frame{Core: data[:size:size], Fmt: pcmFormat(rate, depth, layout), Samples: samples, coreXCh: xch}, size, nil
+	return Frame{
+		Core:    data[:size:size],
+		Fmt:     pcmFormat(rate, depth, layout),
+		Samples: samples,
+		coreXCh: xch,
+	}, size, nil
 }
 
 func pcmFormat(rate, depth int, layout audio.Layout) audio.Format {
-	return audio.Format{RateHz: rate, Encoding: audio.Encoding{Kind: audio.SignedPCM, Bits: depth}, Layout: layout}
+	return audio.Format{
+		RateHz: rate,
+		Encoding: audio.Encoding{
+			Kind: audio.SignedPCM,
+			Bits: depth,
+		},
+		Layout: layout,
+	}
 }
 
 // Table 6-22 assigns the individual speaker masks. BeatGlow's PCM order is
@@ -115,15 +130,42 @@ var speakerPositions = [...]struct {
 	mask  uint32
 	label audio.Channel
 }{
-	{speakerL, audio.FrontLeft},
-	{speakerR, audio.FrontRight},
-	{speakerC, audio.FrontCenter},
-	{speakerLFE, audio.LFE},
-	{speakerLSR, audio.BackLeft},
-	{speakerRSR, audio.BackRight},
-	{speakerCS, audio.BackCenter},
-	{speakerLS | speakerLSS, audio.SideLeft},
-	{speakerRS | speakerRSS, audio.SideRight},
+	{
+		speakerL,
+		audio.FrontLeft,
+	},
+	{
+		speakerR,
+		audio.FrontRight,
+	},
+	{
+		speakerC,
+		audio.FrontCenter,
+	},
+	{
+		speakerLFE,
+		audio.LFE,
+	},
+	{
+		speakerLSR,
+		audio.BackLeft,
+	},
+	{
+		speakerRSR,
+		audio.BackRight,
+	},
+	{
+		speakerCS,
+		audio.BackCenter,
+	},
+	{
+		speakerLS | speakerLSS,
+		audio.SideLeft,
+	},
+	{
+		speakerRS | speakerRSS,
+		audio.SideRight,
+	},
 }
 
 func layoutFromMask(mask uint32) (audio.Layout, error) {

@@ -21,7 +21,17 @@ func TestDTSCoreScalarPCMMatchesReferenceAcrossPackets(t *testing.T) {
 		checkDTSCoreScalarReference(t, "core-perfect-fir", 48000, 512, 3072, audio.Layout{audio.Mono})
 	})
 	t.Run("stereo", func(t *testing.T) {
-		checkDTSCoreScalarReference(t, "core-stereo-nfe", 24000, 512, 3072, audio.Layout{audio.FrontLeft, audio.FrontRight})
+		checkDTSCoreScalarReference(
+			t,
+			"core-stereo-nfe",
+			24000,
+			512,
+			3072,
+			audio.Layout{
+				audio.FrontLeft,
+				audio.FrontRight,
+			},
+		)
 	})
 	t.Run("scale-factor codebooks", func(t *testing.T) {
 		checkDTSCoreScalarReference(t, "core-scale-books-nfe", 48000, 512, 3072, audio.Layout{audio.Mono})
@@ -40,8 +50,12 @@ func TestDTSCoreScalarPCMMatchesReferenceAcrossPackets(t *testing.T) {
 	})
 	t.Run("surround with LFE", func(t *testing.T) {
 		checkDTSCoreScalarReference(t, "core-surround-nfe", 24000, 512, 1536, audio.Layout{
-			audio.FrontLeft, audio.FrontRight, audio.FrontCenter,
-			audio.LFE, audio.SideLeft, audio.SideRight,
+			audio.FrontLeft,
+			audio.FrontRight,
+			audio.FrontCenter,
+			audio.LFE,
+			audio.SideLeft,
+			audio.SideRight,
 		})
 	})
 }
@@ -59,8 +73,12 @@ func checkDTSCoreScalarReference(t *testing.T, fixture string, rate, packetSampl
 		t.Fatal(err)
 	}
 	wantFormat := audio.Format{
-		RateHz: rate, Layout: layout,
-		Encoding: audio.Encoding{Kind: audio.FloatPCM, Bits: 32},
+		RateHz: rate,
+		Layout: layout,
+		Encoding: audio.Encoding{
+			Kind: audio.FloatPCM,
+			Bits: 32,
+		},
 	}
 	if got := decoder.PCMFormat(); !got.Equal(wantFormat) {
 		t.Fatalf("format = %+v, want %+v", got, wantFormat)
@@ -79,7 +97,12 @@ func checkDTSCoreScalarReference(t *testing.T, fixture string, rate, packetSampl
 			t.Fatal(err)
 		}
 		if len(planesAs[float32](block)) != channels || decodedFrames(block) != packetSamples || len(reference) < decodedFrames(block)*channels*4 {
-			t.Fatalf("PCM has %d planes and %d samples for frame %d", len(planesAs[float32](block)), decodedFrames(block), samples/packetSamples)
+			t.Fatalf(
+				"PCM has %d planes and %d samples for frame %d",
+				len(planesAs[float32](block)),
+				decodedFrames(block),
+				samples/packetSamples,
+			)
 		}
 		for ch, plane := range planesAs[float32](block) {
 			for i, sample := range plane {
@@ -94,20 +117,33 @@ func checkDTSCoreScalarReference(t *testing.T, fixture string, rate, packetSampl
 		encoded = encoded[size:]
 	}
 	if samples != wantSamples || len(reference) != 0 {
-		t.Fatalf("decoded %d PCM samples, want %d, with %d reference bytes remaining", samples, wantSamples, len(reference))
+		t.Fatalf(
+			"decoded %d PCM samples, want %d, with %d reference bytes remaining",
+			samples,
+			wantSamples,
+			len(reference),
+		)
 	}
 	for ch := range channels {
 		snr := 10 * math.Log10(signal[ch]/difference[ch])
 		if math.IsNaN(snr) || snr < 100 {
-			t.Errorf("DTS Core %s PCM differs from independent reference: %.2f dB SNR, want at least 100 dB", layout[ch], snr)
+			t.Errorf(
+				"DTS Core %s PCM differs from independent reference: %.2f dB SNR, want at least 100 dB",
+				layout[ch],
+				snr,
+			)
 		}
 	}
 }
 
 func TestDTSCoreVectorQuantizationAndPredictionMatchReference(t *testing.T) {
 	checkDTSCoreScalarReference(t, "core-51", 48000, 512, 3072, audio.Layout{
-		audio.FrontLeft, audio.FrontRight, audio.FrontCenter,
-		audio.LFE, audio.SideLeft, audio.SideRight,
+		audio.FrontLeft,
+		audio.FrontRight,
+		audio.FrontCenter,
+		audio.LFE,
+		audio.SideLeft,
+		audio.SideRight,
 	})
 }
 

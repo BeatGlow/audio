@@ -20,9 +20,30 @@ func TestDecoderPreservesTonesAndFrameCountsInAllOpusModes(t *testing.T) {
 		layout  audio.Layout
 		peaks   [][2]float64 // FFmpeg's decoded amplitude at 500 Hz and 900 Hz.
 	}{
-		{"silk", 312, audio.Layout{audio.Mono}, [][2]float64{{0.397, 0.001}}},
-		{"celt", 120, audio.Layout{audio.FrontLeft, audio.FrontRight}, [][2]float64{{0.401, 0}, {0, 0.198}}},
-		{"hybrid", 312, audio.Layout{audio.FrontLeft, audio.FrontRight}, [][2]float64{{0.145, 0.117}, {0.059, 0.158}}},
+		{
+			"silk",
+			312,
+			audio.Layout{audio.Mono},
+			[][2]float64{{0.397, 0.001}},
+		},
+		{
+			"celt",
+			120,
+			audio.Layout{
+				audio.FrontLeft,
+				audio.FrontRight,
+			},
+			[][2]float64{{0.401, 0}, {0, 0.198}},
+		},
+		{
+			"hybrid",
+			312,
+			audio.Layout{
+				audio.FrontLeft,
+				audio.FrontRight,
+			},
+			[][2]float64{{0.145, 0.117}, {0.059, 0.158}},
+		},
 	} {
 		t.Run(tc.mode, func(t *testing.T) {
 			head, packets := fixture(t, tc.mode)
@@ -31,11 +52,21 @@ func TestDecoderPreservesTonesAndFrameCountsInAllOpusModes(t *testing.T) {
 				t.Fatal(err)
 			}
 			format := audio.Format{
-				RateHz: 48000, Layout: tc.layout,
-				Encoding: audio.Encoding{Kind: audio.FloatPCM, Bits: 32},
+				RateHz: 48000,
+				Layout: tc.layout,
+				Encoding: audio.Encoding{
+					Kind: audio.FloatPCM,
+					Bits: 32,
+				},
 			}
 			if got := decoder.PCMFormat(); !got.Equal(format) || decoder.PreSkip() != tc.preSkip {
-				t.Fatalf("format = %+v, pre-skip = %d, want %+v with pre-skip %d", got, decoder.PreSkip(), format, tc.preSkip)
+				t.Fatalf(
+					"format = %+v, pre-skip = %d, want %+v with pre-skip %d",
+					got,
+					decoder.PreSkip(),
+					format,
+					tc.preSkip,
+				)
 			}
 			samples := make([][]float32, len(tc.layout))
 			for i, packet := range packets {
@@ -51,7 +82,13 @@ func TestDecoderPreservesTonesAndFrameCountsInAllOpusModes(t *testing.T) {
 				for i, frequency := range []float64{500, 900} {
 					amplitude := toneAmplitude(plane[3840:], frequency)
 					if !(math.Abs(amplitude-tc.peaks[channel][i]) <= 0.03) {
-						t.Fatalf("channel %d amplitude at %g Hz = %.3f, FFmpeg = %.3f", channel, frequency, amplitude, tc.peaks[channel][i])
+						t.Fatalf(
+							"channel %d amplitude at %g Hz = %.3f, FFmpeg = %.3f",
+							channel,
+							frequency,
+							amplitude,
+							tc.peaks[channel][i],
+						)
 					}
 				}
 			}

@@ -14,8 +14,12 @@ import (
 func TestFMVoiceAddsSidebandsAroundTheCarrier(t *testing.T) {
 	const rate = 16000
 	format := audio.Format{
-		RateHz: rate, Layout: audio.Layout{audio.Mono},
-		Encoding: audio.Encoding{Kind: audio.FloatPCM, Bits: 64},
+		RateHz: rate,
+		Layout: audio.Layout{audio.Mono},
+		Encoding: audio.Encoding{
+			Kind: audio.FloatPCM,
+			Bits: 64,
+		},
 	}
 	for _, tc := range []struct {
 		name    string
@@ -23,18 +27,32 @@ func TestFMVoiceAddsSidebandsAroundTheCarrier(t *testing.T) {
 		minimum float64
 		maximum float64
 	}{
-		{name: "carrier only", index: 0, maximum: .00001},
-		{name: "phase modulation", index: .85, minimum: .30, maximum: .43},
+		{
+			name:    "carrier only",
+			index:   0,
+			maximum: .00001,
+		},
+		{
+			name:    "phase modulation",
+			index:   .85,
+			minimum: .30,
+			maximum: .43,
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			instrument := synth.FM[float64]{
-				CarrierRatio: 2, ModulatorRatio: 3, ModulationIndex: tc.index,
+				CarrierRatio:    2,
+				ModulatorRatio:  3,
+				ModulationIndex: tc.index,
 			}
 			voice, err := instrument.NewVoice(format)
 			if err != nil {
 				t.Fatal(err)
 			}
-			event := synth.TriggerAt(0, synth.Pitch{Kind: synth.PitchHz, Value: 250}, 1, 0)
+			event := synth.TriggerAt(0, synth.Pitch{
+				Kind:  synth.PitchHz,
+				Value: 250,
+			}, 1, 0)
 			if err := voice.Schedule(event); err != nil {
 				t.Fatal(err)
 			}
@@ -60,13 +78,25 @@ func TestFMVoiceAddsSidebandsAroundTheCarrier(t *testing.T) {
 func TestFMVoicePreservesPitchPhaseAndFadesItsStereoRelease(t *testing.T) {
 	const rate, frameCount = 8000, 47
 	format := audio.Format{
-		RateHz: rate, Layout: audio.Layout{audio.FrontRight, audio.FrontLeft},
-		Encoding: audio.Encoding{Kind: audio.FloatPCM, Bits: 64},
+		RateHz: rate,
+		Layout: audio.Layout{
+			audio.FrontRight,
+			audio.FrontLeft,
+		},
+		Encoding: audio.Encoding{
+			Kind: audio.FloatPCM,
+			Bits: 64,
+		},
 	}
 	const gain, index = .8, .65
 	instrument := synth.FM[float64]{
-		CarrierRatio: 1, ModulatorRatio: 2, ModulationIndex: index,
-		Envelope: synth.ADSR{Sustain: 1, Release: time.Millisecond},
+		CarrierRatio:    1,
+		ModulatorRatio:  2,
+		ModulationIndex: index,
+		Envelope: synth.ADSR{
+			Sustain: 1,
+			Release: time.Millisecond,
+		},
 	}
 	var saved audio.Buffer[float64]
 	for _, size := range []int{1, 7, frameCount} {
@@ -76,9 +106,15 @@ func TestFMVoicePreservesPitchPhaseAndFadesItsStereoRelease(t *testing.T) {
 		}
 		for _, event := range []synth.VoiceEvent{
 			synth.SetPanAt(5, -1),
-			synth.TriggerAt(5, synth.Pitch{Kind: synth.PitchHz, Value: 125}, gain, 0),
+			synth.TriggerAt(5, synth.Pitch{
+				Kind:  synth.PitchHz,
+				Value: 125,
+			}, gain, 0),
 			synth.SetPanAt(17, 1),
-			synth.SetPitchAt(21, synth.Pitch{Kind: synth.PitchHz, Value: 250}),
+			synth.SetPitchAt(21, synth.Pitch{
+				Kind:  synth.PitchHz,
+				Value: 250,
+			}),
 			synth.ReleaseAt(24),
 			synth.RetriggerAt(28, 0, true),
 			synth.ReleaseAt(35),
@@ -135,14 +171,28 @@ func TestFMVoicePreservesPitchPhaseAndFadesItsStereoRelease(t *testing.T) {
 func TestFMVoiceAdvancesTheTickEnvelopeAfterNoteControls(t *testing.T) {
 	const rate = 8
 	format := audio.Format{
-		RateHz: rate, Layout: audio.Layout{audio.Mono},
-		Encoding: audio.Encoding{Kind: audio.SignedPCM, Bits: 16},
+		RateHz: rate,
+		Layout: audio.Layout{audio.Mono},
+		Encoding: audio.Encoding{
+			Kind: audio.SignedPCM,
+			Bits: 16,
+		},
 	}
 	instrument := synth.FM[int16]{
-		CarrierRatio: 1, ModulatorRatio: 1,
+		CarrierRatio:   1,
+		ModulatorRatio: 1,
 		Envelope: synth.PointEnvelope{
-			Points:  []synth.EnvelopePoint{{Tick: 0, Value: 1}, {Tick: 1, Value: .5}, {Tick: 2}},
-			Sustain: &synth.EnvelopeLoop{StartTick: 1, EndTick: 1},
+			Points: []synth.EnvelopePoint{{
+				Tick:  0,
+				Value: 1,
+			}, {
+				Tick:  1,
+				Value: .5,
+			}, {Tick: 2}},
+			Sustain: &synth.EnvelopeLoop{
+				StartTick: 1,
+				EndTick:   1,
+			},
 		},
 	}
 	voice, err := instrument.NewVoice(format)
@@ -158,7 +208,10 @@ func TestFMVoiceAdvancesTheTickEnvelopeAfterNoteControls(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := voice.Schedule(synth.TriggerAt(0, synth.Pitch{Kind: synth.PitchHz, Value: 2}, 1, 0)); err != nil {
+	if err := voice.Schedule(synth.TriggerAt(0, synth.Pitch{
+		Kind:  synth.PitchHz,
+		Value: 2,
+	}, 1, 0)); err != nil {
 		t.Fatal(err)
 	}
 	if err := voice.Schedule(synth.ReleaseAt(4)); err != nil {

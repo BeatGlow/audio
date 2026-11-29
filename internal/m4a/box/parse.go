@@ -61,14 +61,26 @@ func ParseHeader(b []byte) (Header, error) {
 		if large > 1<<62 {
 			return Header{}, fmt.Errorf("box %q largesize %d too large: %w", typ, large, errParse)
 		}
-		return Header{Type: typ, HeaderLen: 16, Total: int64(large)}, nil
+		return Header{
+			Type:      typ,
+			HeaderLen: 16,
+			Total:     int64(large),
+		}, nil
 	case 0:
-		return Header{Type: typ, HeaderLen: 8, ToEnd: true}, nil
+		return Header{
+			Type:      typ,
+			HeaderLen: 8,
+			ToEnd:     true,
+		}, nil
 	default:
 		if size < 8 {
 			return Header{}, fmt.Errorf("box %q size %d below 8: %w", typ, size, errParse)
 		}
-		return Header{Type: typ, HeaderLen: 8, Total: int64(size)}, nil
+		return Header{
+			Type:      typ,
+			HeaderLen: 8,
+			Total:     int64(size),
+		}, nil
 	}
 }
 

@@ -24,8 +24,12 @@ func TestMatroskaCorelessDTSHDProducesNativePCMAndWaveform(t *testing.T) {
 	}
 	defer func() { _ = d.Close() }()
 	want := streamFormat(48000, audio.Layout{
-		audio.FrontLeft, audio.FrontRight, audio.FrontCenter,
-		audio.LFE, audio.SideLeft, audio.SideRight,
+		audio.FrontLeft,
+		audio.FrontRight,
+		audio.FrontCenter,
+		audio.LFE,
+		audio.SideLeft,
+		audio.SideRight,
 	}, audio.SignedPCM, 24)
 	if got := d.PCMFormat(); !got.Equal(want) {
 		t.Fatalf("format = %+v, want %+v", got, want)
@@ -50,7 +54,13 @@ func TestMatroskaCorelessDTSHDProducesNativePCMAndWaveform(t *testing.T) {
 	}
 	const hash = "b810c5fc80fc13ddffb660c5446382281ae3082ba1ec6d42da22999f0f9fa89e"
 	if got := fmt.Sprintf("%x", sha256.Sum256(pcm)); len(pcm) != pcmBytes || got != hash {
-		t.Fatalf("decoded %d PCM bytes (SHA256 %s), want %d bytes (SHA256 %s)", len(pcm), got, pcmBytes, hash)
+		t.Fatalf(
+			"decoded %d PCM bytes (SHA256 %s), want %d bytes (SHA256 %s)",
+			len(pcm),
+			got,
+			pcmBytes,
+			hash,
+		)
 	}
 	wave, err := audio.WaveForm(t.Context(), bytes.NewReader(data), int64(len(data)))
 	if err != nil || len(wave) != audio.WaveformPoints {
@@ -68,8 +78,14 @@ func TestMatroskaDTSCoreSurroundProducesCompleteWaveform(t *testing.T) {
 	for _, tc := range []struct {
 		name, file string
 	}{
-		{"scalar subbands", "matroska-dts-core-51.mka"},
-		{"vector quantization and prediction", "matroska-dts-core-vq-adpcm-51.mka"},
+		{
+			"scalar subbands",
+			"matroska-dts-core-51.mka",
+		},
+		{
+			"vector quantization and prediction",
+			"matroska-dts-core-vq-adpcm-51.mka",
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			data, err := os.ReadFile("testdata/" + tc.file)

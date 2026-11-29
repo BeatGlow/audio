@@ -28,7 +28,10 @@ func (t Timing) tickTiming() (TickTiming, error) {
 	if !(seconds > 0) || math.IsInf(seconds, 0) {
 		return TickTiming{}, errors.New("authored tick duration is not representable")
 	}
-	return TickTiming{SecondsPerTick: seconds, TicksPerRow: t.TicksPerRow}, nil
+	return TickTiming{
+		SecondsPerTick: seconds,
+		TicksPerRow:    t.TicksPerRow,
+	}, nil
 }
 
 // NoteAction determines what a cell does to its channel's foreground note.
@@ -83,7 +86,10 @@ func NewSong[T audio.Sample](channels int, timing Timing) (*Song[T], error) {
 	if _, err := timing.tickTiming(); err != nil {
 		return nil, err
 	}
-	return &Song[T]{channels: channels, timing: timing}, nil
+	return &Song[T]{
+		channels: channels,
+		timing:   timing,
+	}, nil
 }
 
 // AddInstrument adds a reusable instrument and returns its nonzero ID.
@@ -106,7 +112,10 @@ func (s *Song[T]) AddPattern(rows int) (PatternID, error) {
 	if uint64(len(s.patterns)) >= math.MaxUint32 {
 		return 0, errors.New("authored pattern ID space exhausted")
 	}
-	s.patterns = append(s.patterns, pattern{rows: rows, cells: make([]Cell, rows*s.channels)})
+	s.patterns = append(s.patterns, pattern{
+		rows:  rows,
+		cells: make([]Cell, rows*s.channels),
+	})
 	return PatternID(len(s.patterns)), nil
 }
 

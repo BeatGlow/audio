@@ -55,12 +55,28 @@ func TestDecoderNegotiatesRateAndBlockEncodingSeparately(t *testing.T) {
 		opts []audio.DecodeOption
 		want error
 	}{
-		{"resampling alone", []audio.DecodeOption{audio.WithResampling()}, audio.ErrFormat},
-		{"block conversion alone", []audio.DecodeOption{audio.WithBlockConversion()}, audio.ErrUnsupportedSampleRate},
-		{"both options", []audio.DecodeOption{audio.WithResampling(), audio.WithBlockConversion()}, nil},
+		{
+			"resampling alone",
+			[]audio.DecodeOption{audio.WithResampling()},
+			audio.ErrFormat,
+		},
+		{
+			"block conversion alone",
+			[]audio.DecodeOption{audio.WithBlockConversion()},
+			audio.ErrUnsupportedSampleRate,
+		},
+		{
+			"both options",
+			[]audio.DecodeOption{audio.WithResampling(), audio.WithBlockConversion()},
+			nil,
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			d, err := audio.NewDecoder[float32](bytes.NewReader(input), nil, append(tc.opts, audio.WithSampleRate(24000))...)
+			d, err := audio.NewDecoder[float32](
+				bytes.NewReader(input),
+				nil,
+				append(tc.opts, audio.WithSampleRate(24000))...,
+			)
 			if !errors.Is(err, tc.want) {
 				t.Fatalf("decode returned %v, want %v", err, tc.want)
 			}
@@ -68,7 +84,10 @@ func TestDecoderNegotiatesRateAndBlockEncodingSeparately(t *testing.T) {
 				return
 			}
 			t.Cleanup(func() { _ = d.Close() })
-			if f := d.PCMFormat(); f.RateHz != 24000 || f.Encoding != (audio.Encoding{Kind: audio.FloatPCM, Bits: 32}) {
+			if f := d.PCMFormat(); f.RateHz != 24000 || f.Encoding != (audio.Encoding{
+				Kind: audio.FloatPCM,
+				Bits: 32,
+			}) {
 				t.Fatalf("resolved format = %+v", f)
 			}
 			if b, err := d.NextBlock(); err != nil || b.Frames() != 2 {

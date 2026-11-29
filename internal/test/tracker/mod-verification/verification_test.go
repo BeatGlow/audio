@@ -46,7 +46,10 @@ func TestFocusedMODMatchesProTrackerRegistersAndClock(t *testing.T) {
 					t.Fatal("order jump visited its skipped order")
 				}
 			}
-			if at, ok := anchors[tracker.Position{Order: 2, Row: 2}]; !ok || at.Speed != 4 || at.BPM != 150 {
+			if at, ok := anchors[tracker.Position{
+				Order: 2,
+				Row:   2,
+			}]; !ok || at.Speed != 4 || at.BPM != 150 {
 				t.Fatalf("missing normal pattern break with changed timing: %+v", at)
 			}
 		})
@@ -89,8 +92,16 @@ func TestMODNativeWordsAndValidation(t *testing.T) {
 		t.Fatal(err)
 	}
 	if m.Title != "PAL baseline gates" || m.Restart != 127 || m.SongLength != 3 || m.Orders[:3][2] != 2 ||
-		m.Patterns[0][0][2] != (mod.Cell{Period: 428, Sample: 31}) ||
-		m.Patterns[0][8][0] != (mod.Cell{Period: 428, Sample: 1, Effect: 9, Param: 2}) {
+		m.Patterns[0][0][2] != (mod.Cell{
+			Period: 428,
+			Sample: 31,
+		}) ||
+		m.Patterns[0][8][0] != (mod.Cell{
+			Period: 428,
+			Sample: 1,
+			Effect: 9,
+			Param:  2,
+		}) {
 		t.Fatal("native order, period, instrument nibbles or command were changed")
 	}
 	if m.Samples[0].Length != 2*int64(binary.BigEndian.Uint16(raw[42:44])) ||
@@ -108,11 +119,31 @@ func TestMODNativeWordsAndValidation(t *testing.T) {
 		at    int
 		value byte
 	}{
-		{"signature", 1080, '?'},
-		{"order", 952, 128},
-		{"volume", 45, 65},
-		{"loop start", 47, 0xff},
-		{"sample nibble", 1084, 0xf1},
+		{
+			"signature",
+			1080,
+			'?',
+		},
+		{
+			"order",
+			952,
+			128,
+		},
+		{
+			"volume",
+			45,
+			65,
+		},
+		{
+			"loop start",
+			47,
+			0xff,
+		},
+		{
+			"sample nibble",
+			1084,
+			0xf1,
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			b := bytes.Clone(raw)
@@ -144,9 +175,18 @@ func TestMODOneShotClearsDMAFallbackWordAndEnds(t *testing.T) {
 	}
 	m.SongLength = 1
 	m.Patterns[0] = mod.Pattern{}
-	m.Patterns[0][0][0] = mod.Cell{Sample: 31, Period: 428}
-	m.Patterns[0][0][1] = mod.Cell{Effect: 15, Param: 1}
-	m.Patterns[0][1][0] = mod.Cell{Effect: 11, Param: 1}
+	m.Patterns[0][0][0] = mod.Cell{
+		Sample: 31,
+		Period: 428,
+	}
+	m.Patterns[0][0][1] = mod.Cell{
+		Effect: 15,
+		Param:  1,
+	}
+	m.Patterns[0][1][0] = mod.Cell{
+		Effect: 11,
+		Param:  1,
+	}
 	got, err := render(m, 48000, 48000, 113, true)
 	if err != nil {
 		t.Fatal(err)

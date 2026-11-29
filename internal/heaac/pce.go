@@ -47,14 +47,20 @@ func parsePCE(r *bits.BitReader, resolveLayout bool) (*programConfig, error) {
 		var es []pceElement
 		for range n {
 			cpe := b.u(1) == 1
-			es = append(es, pceElement{cpe: cpe, tag: b.u(4)})
+			es = append(es, pceElement{
+				cpe: cpe,
+				tag: b.u(4),
+			})
 		}
 		return es
 	}
 	front, side, back := group(numFront), group(numSide), group(numBack)
 	var lfe []pceElement
 	for range numLFE {
-		lfe = append(lfe, pceElement{lfe: true, tag: b.u(4)})
+		lfe = append(lfe, pceElement{
+			lfe: true,
+			tag: b.u(4),
+		})
 	}
 	b.u(4 * numAssoc) // assoc_data_element_tag_select
 	b.u(5 * numCC)    // cc_element_is_ind_sw, valid_cc_element_tag_select
@@ -95,7 +101,12 @@ func parsePCE(r *bits.BitReader, resolveLayout bool) (*programConfig, error) {
 				e.names = []string{"BC"}
 				singles++
 			default:
-				return unsupportedf("a program_config_element with %d front, %d side and %d back elements", numFront, numSide, numBack)
+				return unsupportedf(
+					"a program_config_element with %d front, %d side and %d back elements",
+					numFront,
+					numSide,
+					numBack,
+				)
 			}
 		}
 		return nil

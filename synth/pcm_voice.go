@@ -47,7 +47,10 @@ func (v *pcmVoice[T]) ScheduleTick(firstFrame, endFrame int64) error {
 		return errors.New("PCM voice ticks must be positive and nonoverlapping")
 	}
 	v.lastTickEnd = endFrame
-	v.timeline.enqueue(VoiceEvent{Frame: firstFrame, Control: scheduledTick{end: endFrame}})
+	v.timeline.enqueue(VoiceEvent{
+		Frame:   firstFrame,
+		Control: scheduledTick{end: endFrame},
+	})
 	return nil
 }
 
@@ -180,7 +183,11 @@ func (v *pcmVoice[T]) apply(control Control) {
 	case Cut:
 		v.active = false
 	case Fade:
-		v.fade = voiceFade{gain: v.fade.multiplier(), total: c.Frames, remain: c.Frames}
+		v.fade = voiceFade{
+			gain:   v.fade.multiplier(),
+			total:  c.Frames,
+			remain: c.Frames,
+		}
 	case scheduledTick:
 		v.tickEnd = c.end
 	}

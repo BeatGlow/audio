@@ -33,7 +33,9 @@ func (f FM[T]) NewVoice(format audio.Format) (Voice[T], error) {
 		return nil, err
 	}
 	state := &fmState{
-		carrierRatio: f.CarrierRatio, modulatorRatio: f.ModulatorRatio, index: f.ModulationIndex,
+		carrierRatio:   f.CarrierRatio,
+		modulatorRatio: f.ModulatorRatio,
+		index:          f.ModulationIndex,
 	}
 	if f.Envelope != nil {
 		state.envelope, err = f.Envelope.NewState(format.RateHz)
@@ -64,7 +66,10 @@ func (v *fmVoice[T]) ScheduleTick(firstFrame, endFrame int64) error {
 	}
 	v.fm.lastTickEnd = endFrame
 	if v.fm.tick != nil {
-		v.timeline.enqueue(VoiceEvent{Frame: firstFrame, Control: scheduledTick{end: endFrame}})
+		v.timeline.enqueue(VoiceEvent{
+			Frame:   firstFrame,
+			Control: scheduledTick{end: endFrame},
+		})
 	}
 	return nil
 }

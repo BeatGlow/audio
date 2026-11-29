@@ -21,12 +21,66 @@ func TestReadMetadataLeavesID3CoverBytesUnreadUntilOpen(t *testing.T) {
 		unsync                        bool
 		size                          int64
 	}{
-		{"ID3v2.2 PIC", 2, 0, 0, []byte("\x00JPG\x03Front\x00"), "TT2", false, int64(len(image))},
-		{"ID3v2.3 APIC", 3, 0, 0, []byte("\x00image/jpeg\x00\x03\x00"), "TIT2", false, int64(len(image))},
-		{"ID3v2.4 APIC UTF-16", 4, 0, 0, []byte("\x02image/jpeg\x00\x03\x00F\x00r\x00o\x00n\x00t\x00\x00"), "TIT2", false, int64(len(image))},
-		{"ID3v2.4 frame unsynchronization", 4, 0, 2, []byte("\x00image/jpeg\x00\x03Front\x00"), "TIT2", true, -1},
-		{"ID3v2.4 frame with a data length indicator", 4, 0, 3, []byte("\x00image/jpeg\x00\x03Front\x00"), "TIT2", true, int64(len(image))},
-		{"ID3v2.3 tag unsynchronization", 3, 0x80, 0, []byte("\x00image/jpeg\x00\x03Front\x00"), "TIT2", true, int64(len(image))},
+		{
+			"ID3v2.2 PIC",
+			2,
+			0,
+			0,
+			[]byte("\x00JPG\x03Front\x00"),
+			"TT2",
+			false,
+			int64(len(image)),
+		},
+		{
+			"ID3v2.3 APIC",
+			3,
+			0,
+			0,
+			[]byte("\x00image/jpeg\x00\x03\x00"),
+			"TIT2",
+			false,
+			int64(len(image)),
+		},
+		{
+			"ID3v2.4 APIC UTF-16",
+			4,
+			0,
+			0,
+			[]byte("\x02image/jpeg\x00\x03\x00F\x00r\x00o\x00n\x00t\x00\x00"),
+			"TIT2",
+			false,
+			int64(len(image)),
+		},
+		{
+			"ID3v2.4 frame unsynchronization",
+			4,
+			0,
+			2,
+			[]byte("\x00image/jpeg\x00\x03Front\x00"),
+			"TIT2",
+			true,
+			-1,
+		},
+		{
+			"ID3v2.4 frame with a data length indicator",
+			4,
+			0,
+			3,
+			[]byte("\x00image/jpeg\x00\x03Front\x00"),
+			"TIT2",
+			true,
+			int64(len(image)),
+		},
+		{
+			"ID3v2.3 tag unsynchronization",
+			3,
+			0x80,
+			0,
+			[]byte("\x00image/jpeg\x00\x03Front\x00"),
+			"TIT2",
+			true,
+			int64(len(image)),
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			pictureHeader := tc.pictureHeader
@@ -65,7 +119,11 @@ func TestReadMetadataLeavesID3CoverBytesUnreadUntilOpen(t *testing.T) {
 			}
 			fields = append(fields, album...)
 			data := append([]byte{'I', 'D', '3', tc.version, 0, tc.tagFlags, 0, 0, 0, byte(len(fields))}, fields...)
-			source := &id3DeferredCoverSource{Reader: bytes.NewReader(data), start: start, end: start + int64(len(storedImage))}
+			source := &id3DeferredCoverSource{
+				Reader: bytes.NewReader(data),
+				start:  start,
+				end:    start + int64(len(storedImage)),
+			}
 			got, err := codec.ReadMetadata(t.Context(), source, int64(len(data)))
 			if err != nil {
 				t.Fatalf("ReadMetadata failed before cover bytes were available: %v", err)

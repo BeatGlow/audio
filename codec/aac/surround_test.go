@@ -26,9 +26,19 @@ func TestAACLC51MP4KeepsEachSpeakerInItsOwnPlane(t *testing.T) {
 	}
 	defer func() { _ = decoder.Close() }()
 	want := audio.Format{
-		RateHz:   48000,
-		Layout:   audio.Layout{audio.FrontLeft, audio.FrontRight, audio.FrontCenter, audio.LFE, audio.BackLeft, audio.BackRight},
-		Encoding: audio.Encoding{Kind: audio.FloatPCM, Bits: 32},
+		RateHz: 48000,
+		Layout: audio.Layout{
+			audio.FrontLeft,
+			audio.FrontRight,
+			audio.FrontCenter,
+			audio.LFE,
+			audio.BackLeft,
+			audio.BackRight,
+		},
+		Encoding: audio.Encoding{
+			Kind: audio.FloatPCM,
+			Bits: 32,
+		},
 	}
 	if got := decoder.PCMFormat(); !got.Equal(want) {
 		t.Fatalf("decoded PCM format = %+v, want %+v", got, want)
@@ -70,7 +80,12 @@ func TestAACLC51MP4KeepsEachSpeakerInItsOwnPlane(t *testing.T) {
 	for section, channels := range peaks {
 		for ch, peak := range channels {
 			if (ch == section && (peak < 0.35 || peak > 0.65)) || (ch != section && peak > 0.01) {
-				t.Fatalf("section for %s produced unexpected peak %.3f in %s", want.Layout[section], peak, want.Layout[ch])
+				t.Fatalf(
+					"section for %s produced unexpected peak %.3f in %s",
+					want.Layout[section],
+					peak,
+					want.Layout[ch],
+				)
 			}
 		}
 	}
@@ -89,12 +104,30 @@ func TestWaveFormRoutesAACLC51MP4SpeakerPeaksToStereo(t *testing.T) {
 		speaker string
 		peak    [2]float32
 	}{
-		{"front left", [2]float32{0.5, 0}},
-		{"front right", [2]float32{0, 0.5}},
-		{"front center", [2]float32{0.354, 0.354}},
-		{"LFE", [2]float32{0, 0}},
-		{"back left", [2]float32{0.354, 0}},
-		{"back right", [2]float32{0, 0.354}},
+		{
+			"front left",
+			[2]float32{0.5, 0},
+		},
+		{
+			"front right",
+			[2]float32{0, 0.5},
+		},
+		{
+			"front center",
+			[2]float32{0.354, 0.354},
+		},
+		{
+			"LFE",
+			[2]float32{0, 0},
+		},
+		{
+			"back left",
+			[2]float32{0.354, 0},
+		},
+		{
+			"back right",
+			[2]float32{0, 0.354},
+		},
 	} {
 		t.Run(tc.speaker, func(t *testing.T) {
 			start, end := (4*i+1)*len(points)/24, (4*i+3)*len(points)/24

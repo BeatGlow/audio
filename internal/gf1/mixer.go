@@ -21,7 +21,10 @@ var panAttenuation = [...]int{0, 13, 26, 41, 57, 75, 94, 116, 141, 169, 203, 244
 // Pan returns the attenuation for a four-bit GF1 balance register.
 func Pan(register uint8) StereoPan {
 	index := int(register & 15)
-	return StereoPan{Left: panAttenuation[index], Right: panAttenuation[15-index]}
+	return StereoPan{
+		Left:  panAttenuation[index],
+		Right: panAttenuation[15-index],
+	}
 }
 
 // Interpolate combines adjacent signed samples at the address fraction.

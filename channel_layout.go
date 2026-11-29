@@ -30,10 +30,24 @@ func LayoutFromMask(channels int, mask uint32) Layout {
 		}
 	}
 	positions := [...]Channel{
-		FrontLeft, FrontRight, FrontCenter, LFE,
-		BackLeft, BackRight, FrontLeftOfCenter, FrontRightOfCenter,
-		BackCenter, SideLeft, SideRight, TopCenter,
-		TopFrontLeft, TopFrontCenter, TopFrontRight, TopBackLeft, TopBackCenter, TopBackRight,
+		FrontLeft,
+		FrontRight,
+		FrontCenter,
+		LFE,
+		BackLeft,
+		BackRight,
+		FrontLeftOfCenter,
+		FrontRightOfCenter,
+		BackCenter,
+		SideLeft,
+		SideRight,
+		TopCenter,
+		TopFrontLeft,
+		TopFrontCenter,
+		TopFrontRight,
+		TopBackLeft,
+		TopBackCenter,
+		TopBackRight,
 	}
 	layout := make(Layout, channels)
 	if bits.OnesCount32(mask) != channels {

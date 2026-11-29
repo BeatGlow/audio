@@ -29,7 +29,12 @@ type measurements struct {
 // ComparePCM prepares a comparison against a capture of length frames.
 // Blocks are measured in consecutive quarter-second windows.
 func ComparePCM(reference io.Reader, frames, rate int) *PCM {
-	return &PCM{reference: reference, remaining: frames, windowFrames: max(1, rate/4), firstFailure: -1}
+	return &PCM{
+		reference:    reference,
+		remaining:    frames,
+		windowFrames: max(1, rate/4),
+		firstFailure: -1,
+	}
 }
 
 // Add consumes matching frames until the capture ends.

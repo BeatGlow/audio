@@ -30,7 +30,10 @@ func newMatroskaLosslessDecoder(track matroskaPacketTrack) (packetPCMDecoder, er
 	if track.rate < 1 || track.channels < 1 || track.channels > 8 {
 		return nil, fmt.Errorf("%w: invalid Matroska PCM rate or channel count", audio.ErrUnsupportedFormat)
 	}
-	encoding := audio.Encoding{Kind: audio.SignedPCM, Bits: track.bits}
+	encoding := audio.Encoding{
+		Kind: audio.SignedPCM,
+		Bits: track.bits,
+	}
 	var order binary.ByteOrder = binary.LittleEndian
 	switch track.codecID {
 	case matroskaPCMFloat:
@@ -54,8 +57,16 @@ func newMatroskaLosslessDecoder(track matroskaPacketTrack) (packetPCMDecoder, er
 		return nil, audio.ErrUnsupportedFormat
 	}
 	return &matroskaRawPCM{
-		format: audio.Format{RateHz: track.rate, Layout: audio.LayoutFromMask(track.channels, 0), Encoding: encoding},
-		pcm:    planarPCM{channels: track.channels, encoding: encoding, order: order},
+		format: audio.Format{
+			RateHz:   track.rate,
+			Layout:   audio.LayoutFromMask(track.channels, 0),
+			Encoding: encoding,
+		},
+		pcm: planarPCM{
+			channels: track.channels,
+			encoding: encoding,
+			order:    order,
+		},
 	}, nil
 }
 
@@ -108,8 +119,12 @@ func newMatroskaFLACDecoder(private []byte) (*matroskaFLACDecoder, error) {
 
 func (d *matroskaFLACDecoder) PCMFormat() audio.Format {
 	return audio.Format{
-		RateHz: d.info.SampleRate, Layout: audio.LayoutFromMask(d.info.Channels, 0),
-		Encoding: audio.Encoding{Kind: audio.SignedPCM, Bits: d.info.BitDepth},
+		RateHz: d.info.SampleRate,
+		Layout: audio.LayoutFromMask(d.info.Channels, 0),
+		Encoding: audio.Encoding{
+			Kind: audio.SignedPCM,
+			Bits: d.info.BitDepth,
+		},
 	}
 }
 

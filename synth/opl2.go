@@ -29,7 +29,12 @@ func (OPL2[T]) NewVoice(format audio.Format) (Voice[T], error) {
 		return nil, err
 	}
 	half, offset := pcmLevels(format.Encoding)
-	return &oplVoice[T]{format: format.Clone(), chip: opl2.NewOutput(format.RateHz), half: half, offset: offset}, nil
+	return &oplVoice[T]{
+		format: format.Clone(),
+		chip:   opl2.NewOutput(format.RateHz),
+		half:   half,
+		offset: offset,
+	}, nil
 }
 
 type oplVoice[T audio.Sample] struct {

@@ -40,7 +40,11 @@ func CompareRows(source io.Reader, actual []Tick, reference string) (string, err
 				return rowAnchor{}, fmt.Errorf("invalid %s row record %v", reference, fields)
 			}
 			if !havePrior || prior.order != order || prior.row != row {
-				prior, havePrior = rowAnchor{frame, order, row}, true
+				prior, havePrior = rowAnchor{
+					frame,
+					order,
+					row,
+				}, true
 				return prior, nil
 			}
 		}

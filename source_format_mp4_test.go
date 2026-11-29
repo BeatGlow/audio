@@ -22,11 +22,20 @@ func TestReadSourceFormatFindsAACWithLeadingPadding(t *testing.T) {
 		name string
 		data []byte
 	}{
-		{name: "unmodified container", data: plain},
-		{name: "leading free box", data: padded},
+		{
+			name: "unmodified container",
+			data: plain,
+		},
+		{
+			name: "leading free box",
+			data: padded,
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			want := audio.SourceFormat{Codec: "AAC", SampleRateHz: 48_000}
+			want := audio.SourceFormat{
+				Codec:        "AAC",
+				SampleRateHz: 48_000,
+			}
 			if got := audio.ReadSourceFormat(bytes.NewReader(tc.data)); got != want {
 				t.Errorf("source format = %+v, want %+v", got, want)
 			}
@@ -52,12 +61,18 @@ func TestReadSourceFormatRequiresBoundedAACDescriptorLengths(t *testing.T) {
 		{
 			name: "four-byte length",
 			size: []byte{0x80, 0x80, 0x80, byte(len(descriptor))},
-			want: audio.SourceFormat{Codec: audio.CodecAAC, SampleRateHz: 48_000},
+			want: audio.SourceFormat{
+				Codec:        audio.CodecAAC,
+				SampleRateHz: 48_000,
+			},
 		},
 		{
 			name: "five-byte length with zero padding",
 			size: []byte{0x80, 0x80, 0x80, 0x80, byte(len(descriptor))},
-			want: audio.SourceFormat{Codec: audio.CodecAAC, SampleRateHz: 48_000},
+			want: audio.SourceFormat{
+				Codec:        audio.CodecAAC,
+				SampleRateHz: 48_000,
+			},
 		},
 		{
 			name: "six-byte length encoding",

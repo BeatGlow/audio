@@ -18,7 +18,10 @@ func (p panSlew) NewState(rate int) (synth.EnvelopeState, error) {
 	if !ok {
 		return nil, errors.New("pan point envelope does not advance on ticks")
 	}
-	return &panState{source: tick, rampFrames: int64(max(1, rate/100))}, nil
+	return &panState{
+		source:     tick,
+		rampFrames: int64(max(1, rate/100)),
+	}, nil
 }
 
 type panState struct {

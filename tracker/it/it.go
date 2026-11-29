@@ -74,9 +74,19 @@ func Parse(data []byte) (*Module, error) {
 	}
 	orderCount, instrumentCount, sampleCount, patternCount := module.U16(h[32:]), module.U16(h[34:]), module.U16(h[36:]), module.U16(h[38:])
 	m := &Module{
-		Title: module.Name(h[4:30]), HighlightMinor: h[30], HighlightMajor: h[31],
-		CreatedVersion: module.U16(h[40:]), CompatibleVersion: module.U16(h[42:]), Flags: module.U16(h[44:]), Special: module.U16(h[46:]),
-		GlobalVolume: h[48], MixVolume: h[49], Speed: h[50], BPM: h[51], Separation: h[52], PitchWheelDepth: h[53],
+		Title:             module.Name(h[4:30]),
+		HighlightMinor:    h[30],
+		HighlightMajor:    h[31],
+		CreatedVersion:    module.U16(h[40:]),
+		CompatibleVersion: module.U16(h[42:]),
+		Flags:             module.U16(h[44:]),
+		Special:           module.U16(h[46:]),
+		GlobalVolume:      h[48],
+		MixVolume:         h[49],
+		Speed:             h[50],
+		BPM:               h[51],
+		Separation:        h[52],
+		PitchWheelDepth:   h[53],
 	}
 	if orderCount < 1 || orderCount > 256 || instrumentCount > 256 || sampleCount > 256 || patternCount > 240 ||
 		m.GlobalVolume > 128 || m.Speed == 0 || m.BPM < 32 || m.Separation > 128 {
@@ -149,11 +159,24 @@ func readSample(data []byte, offset int64, budget *int64) (Sample, error) {
 		return Sample{}, errors.New("invalid sample signature")
 	}
 	s := Sample{
-		Name: module.Name(h[20:46]), Filename: module.Name(h[4:16]), GlobalVolume: h[17], Flags: h[18],
-		Volume: h[19], Convert: h[46], Pan: h[47], Length: module.U32(h[48:]),
-		LoopStart: module.U32(h[52:]), LoopEnd: module.U32(h[56:]), C5Speed: module.U32(h[60:]),
-		SustainStart: module.U32(h[64:]), SustainEnd: module.U32(h[68:]), DataOffset: module.U32(h[72:]),
-		VibratoSpeed: h[76], VibratoDepth: h[77], VibratoRate: h[78], VibratoType: h[79],
+		Name:         module.Name(h[20:46]),
+		Filename:     module.Name(h[4:16]),
+		GlobalVolume: h[17],
+		Flags:        h[18],
+		Volume:       h[19],
+		Convert:      h[46],
+		Pan:          h[47],
+		Length:       module.U32(h[48:]),
+		LoopStart:    module.U32(h[52:]),
+		LoopEnd:      module.U32(h[56:]),
+		C5Speed:      module.U32(h[60:]),
+		SustainStart: module.U32(h[64:]),
+		SustainEnd:   module.U32(h[68:]),
+		DataOffset:   module.U32(h[72:]),
+		VibratoSpeed: h[76],
+		VibratoDepth: h[77],
+		VibratoRate:  h[78],
+		VibratoType:  h[79],
 	}
 	if s.GlobalVolume > 64 || s.Volume > 64 || s.Pan&128 != 0 && s.Pan&127 > 64 {
 		return s, errors.New("invalid PCM volume or pan")
@@ -183,7 +206,16 @@ func readSample(data []byte, offset int64, budget *int64) (Sample, error) {
 	if s.Flags&8 != 0 {
 		s.PCM, err = compressedPCM(data, s.DataOffset, s.Length, planes, width, s.Convert&1 != 0, s.Convert&4 != 0)
 	} else {
-		s.PCM, err = module.PCM(data, s.DataOffset, s.Length, planes, width, s.Convert&1 != 0, s.Convert&4 != 0, s.Convert&2 != 0)
+		s.PCM, err = module.PCM(
+			data,
+			s.DataOffset,
+			s.Length,
+			planes,
+			width,
+			s.Convert&1 != 0,
+			s.Convert&4 != 0,
+			s.Convert&2 != 0,
+		)
 	}
 	return s, err
 }
@@ -243,10 +275,22 @@ func readPattern(data []byte, offset int64) (Pattern, error) {
 			cell := &pattern[row][channel]
 			memory := &previous[channel]
 			for i, field := range []struct{ dest, last []*uint8 }{
-				{[]*uint8{&cell.Note}, []*uint8{&memory.Note}},
-				{[]*uint8{&cell.Instrument}, []*uint8{&memory.Instrument}},
-				{[]*uint8{&cell.Volume}, []*uint8{&memory.Volume}},
-				{[]*uint8{&cell.Command, &cell.Param}, []*uint8{&memory.Command, &memory.Param}},
+				{
+					[]*uint8{&cell.Note},
+					[]*uint8{&memory.Note},
+				},
+				{
+					[]*uint8{&cell.Instrument},
+					[]*uint8{&memory.Instrument},
+				},
+				{
+					[]*uint8{&cell.Volume},
+					[]*uint8{&memory.Volume},
+				},
+				{
+					[]*uint8{&cell.Command, &cell.Param},
+					[]*uint8{&memory.Command, &memory.Param},
+				},
 			} {
 				if reuse := uint8(1 << (i + 4)); mask[channel]&reuse != 0 && memory.Mask&(1<<i) != 0 {
 					cell.Mask |= reuse
@@ -303,7 +347,10 @@ func NewReplay[T audio.Sample](m *Module) (*Replay[T], tracker.ReplayConfig[T], 
 		return nil, config, err
 	}
 	config.Channels, config.VoiceLimit = channels, channels
-	config.InitialTiming = tracker.TickTiming{SecondsPerTick: 2.5 / float64(m.BPM), TicksPerRow: int(m.Speed)}
+	config.InitialTiming = tracker.TickTiming{
+		SecondsPerTick: 2.5 / float64(m.BPM),
+		TicksPerRow:    int(m.Speed),
+	}
 	for _, order := range orders {
 		rows := len(m.Patterns[m.Orders[order]])
 		if rows == 0 {
@@ -329,7 +376,10 @@ func NewReplay[T audio.Sample](m *Module) (*Replay[T], tracker.ReplayConfig[T], 
 		}
 		config.Instruments[tracker.InstrumentID(i+1)] = voice
 	}
-	return &Replay[T]{module: m, orders: orders}, config, nil
+	return &Replay[T]{
+		module: m,
+		orders: orders,
+	}, config, nil
 }
 
 // Reset restores the header's channel state before a pass through the song.

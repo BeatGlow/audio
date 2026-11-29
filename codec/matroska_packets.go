@@ -45,7 +45,10 @@ type matroskaPacketCursor struct {
 // openMatroskaPacketTracks lists enabled matching audio tracks in preference
 // order. The caller shares the packet scan budget across opening attempts.
 func openMatroskaPacketTracks(ctx context.Context, stream *io.SectionReader, codecs ...string) (*matroskaPacketInput, []matroskaPacketTrack, error) {
-	input := &matroskaPacketInput{SectionReader: io.NewSectionReader(stream, 0, stream.Size()), ctx: ctx}
+	input := &matroskaPacketInput{
+		SectionReader: io.NewSectionReader(stream, 0, stream.Size()),
+		ctx:           ctx,
+	}
 	input.resetBudget()
 	tracks, err := readMatroskaPacketTracks(input, codecs)
 	if err != nil {
@@ -75,7 +78,12 @@ func newMatroskaPacketCursor(input *matroskaPacketInput, track matroskaPacketTra
 	blocks.SetHeaderOnly(true)
 	blocks.SetSparse(true)
 	blocks.SetDamageScan(1)
-	return &matroskaPacketCursor{input: input, blocks: blocks, track: track, blockOffset: -1}, nil
+	return &matroskaPacketCursor{
+		input:       input,
+		blocks:      blocks,
+		track:       track,
+		blockOffset: -1,
+	}, nil
 }
 
 func readMatroskaPacketTracks(input *matroskaPacketInput, codecs []string) ([]matroskaPacketTrack, error) {
@@ -337,7 +345,11 @@ func (c *matroskaPacketCursor) nextPacket() (packet matroskaPacket, err error) {
 		return matroskaPacket{}, err
 	}
 	c.blockOffset = offset
-	return matroskaPacket{data: c.packet, blockOffset: offset, discardPaddingNs: padding}, nil
+	return matroskaPacket{
+		data:             c.packet,
+		blockOffset:      offset,
+		discardPaddingNs: padding,
+	}, nil
 }
 
 func matroskaLeadingLacePadding(input *matroskaPacketInput, offset int64) (int64, error) {

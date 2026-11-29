@@ -10,8 +10,12 @@ func ExampleStreamBatch() {
 	// Each captured batch contains 25 ms of normalized 48 kHz stereo PCM.
 	const framesPerBatch = 48_000 / 40
 	history, err := audio.NewHistory[float32](audio.Format{
-		RateHz: 48000, Layout: audio.StereoLayout,
-		Encoding: audio.Encoding{Kind: audio.FloatPCM, Bits: 32},
+		RateHz: 48000,
+		Layout: audio.StereoLayout,
+		Encoding: audio.Encoding{
+			Kind: audio.FloatPCM,
+			Bits: 32,
+		},
 	}, 3*framesPerBatch)
 	if err != nil {
 		panic(err)
@@ -23,10 +27,17 @@ func ExampleStreamBatch() {
 	deliver := func(left, right float32) {
 		frames := make([]audio.StereoSample, framesPerBatch)
 		for i := range frames {
-			frames[i] = audio.StereoSample{Left: left, Right: right}
+			frames[i] = audio.StereoSample{
+				Left:  left,
+				Right: right,
+			}
 			planes[0][i], planes[1][i] = left, right
 		}
-		batch := audio.StreamBatch{Frames: frames, Epoch: epoch, FirstFrame: firstFrame}
+		batch := audio.StreamBatch{
+			Frames:     frames,
+			Epoch:      epoch,
+			FirstFrame: firstFrame,
+		}
 		if err := history.AddBlock(planes, epoch, firstFrame); err != nil {
 			panic(err)
 		}

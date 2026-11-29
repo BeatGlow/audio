@@ -35,7 +35,11 @@ func NewTone[T audio.Sample](format audio.Format, hz, gain float64) (*Tone[T], e
 	}
 	half, offset := pcmLevels(format.Encoding)
 	return &Tone[T]{
-		format: format.Clone(), step: step, gain: gain, half: half, offset: offset,
+		format: format.Clone(),
+		step:   step,
+		gain:   gain,
+		half:   half,
+		offset: offset,
 	}, nil
 }
 

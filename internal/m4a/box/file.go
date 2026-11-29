@@ -41,5 +41,10 @@ func ReadFileBox(source io.ReaderAt, start, end int64, prefix *[16]byte) (FileBo
 	if length > end-start {
 		return FileBox{}, io.ErrUnexpectedEOF
 	}
-	return FileBox{Type: parsed.Type, Start: start, Body: start + parsed.HeaderLen, End: start + length}, nil
+	return FileBox{
+		Type:  parsed.Type,
+		Start: start,
+		Body:  start + parsed.HeaderLen,
+		End:   start + length,
+	}, nil
 }

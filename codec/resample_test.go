@@ -96,7 +96,13 @@ func checkResampledSeek[T int32 | float32](t *testing.T, name string, data []byt
 		}
 		count := (frames*rate + 47999) / 48000
 		if reported, known := linear.(audio.FrameCounter).FrameCount(); !known || reported != int64(count) || len(want) != count {
-			t.Fatalf("frame count reported %d (known %t), decoded %d, want %d", reported, known, len(want), count)
+			t.Fatalf(
+				"frame count reported %d (known %t), decoded %d, want %d",
+				reported,
+				known,
+				len(want),
+				count,
+			)
 		}
 
 		source := &countedWaveReader{Reader: bytes.NewReader(data)}
@@ -176,7 +182,10 @@ func TestResamplingScalesForwardOnlyICYPositions(t *testing.T) {
 				if u.Exact || u.Frame > frames {
 					t.Fatalf("invalid ICY position %d after %d frames, exact %t", u.Frame, frames, u.Exact)
 				}
-				updates = append(updates, update{u.Frame, u.Metadata.First(tag.NowPlaying)})
+				updates = append(updates, update{
+					u.Frame,
+					u.Metadata.First(tag.NowPlaying),
+				})
 			}
 			if err == io.EOF {
 				return updates

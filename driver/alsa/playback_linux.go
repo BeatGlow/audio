@@ -68,34 +68,118 @@ var loadPlaybackAPI = sync.OnceValues(func() (*playbackAPI, error) {
 		name string
 		ptr  any
 	}{
-		{"snd_pcm_open", &api.open},
-		{"snd_pcm_close", &api.close},
-		{"snd_pcm_writei", &api.writei},
-		{"snd_pcm_wait", &api.wait},
-		{"snd_pcm_prepare", &api.prepare},
-		{"snd_pcm_resume", &api.resume},
-		{"snd_pcm_drain", &api.drain},
-		{"snd_pcm_get_params", &api.getParams},
-		{"snd_pcm_get_chmap", &api.getChmap},
-		{"free", &api.free},
-		{"snd_pcm_hw_params_malloc", &api.hwAlloc},
-		{"snd_pcm_hw_params_free", &api.hwFree},
-		{"snd_pcm_hw_params_any", &api.hwAny},
-		{"snd_pcm_hw_params_set_rate_resample", &api.hwSetResample},
-		{"snd_pcm_hw_params_set_access", &api.hwSetAccess},
-		{"snd_pcm_hw_params_set_format", &api.hwSetFormat},
-		{"snd_pcm_hw_params_set_channels", &api.hwSetChannels},
-		{"snd_pcm_hw_params_set_rate_near", &api.hwSetRateNear},
-		{"snd_pcm_hw_params_set_period_size_near", &api.hwSetPeriodNear},
-		{"snd_pcm_hw_params_set_buffer_size_near", &api.hwSetBufferNear},
-		{"snd_pcm_hw_params", &api.hwApply},
-		{"snd_pcm_hw_params_get_rate", &api.hwGetRate},
-		{"snd_pcm_sw_params_malloc", &api.swAlloc},
-		{"snd_pcm_sw_params_free", &api.swFree},
-		{"snd_pcm_sw_params_current", &api.swCurrent},
-		{"snd_pcm_sw_params_set_start_threshold", &api.swSetStart},
-		{"snd_pcm_sw_params_set_avail_min", &api.swSetAvailMin},
-		{"snd_pcm_sw_params", &api.swApply},
+		{
+			"snd_pcm_open",
+			&api.open,
+		},
+		{
+			"snd_pcm_close",
+			&api.close,
+		},
+		{
+			"snd_pcm_writei",
+			&api.writei,
+		},
+		{
+			"snd_pcm_wait",
+			&api.wait,
+		},
+		{
+			"snd_pcm_prepare",
+			&api.prepare,
+		},
+		{
+			"snd_pcm_resume",
+			&api.resume,
+		},
+		{
+			"snd_pcm_drain",
+			&api.drain,
+		},
+		{
+			"snd_pcm_get_params",
+			&api.getParams,
+		},
+		{
+			"snd_pcm_get_chmap",
+			&api.getChmap,
+		},
+		{
+			"free",
+			&api.free,
+		},
+		{
+			"snd_pcm_hw_params_malloc",
+			&api.hwAlloc,
+		},
+		{
+			"snd_pcm_hw_params_free",
+			&api.hwFree,
+		},
+		{
+			"snd_pcm_hw_params_any",
+			&api.hwAny,
+		},
+		{
+			"snd_pcm_hw_params_set_rate_resample",
+			&api.hwSetResample,
+		},
+		{
+			"snd_pcm_hw_params_set_access",
+			&api.hwSetAccess,
+		},
+		{
+			"snd_pcm_hw_params_set_format",
+			&api.hwSetFormat,
+		},
+		{
+			"snd_pcm_hw_params_set_channels",
+			&api.hwSetChannels,
+		},
+		{
+			"snd_pcm_hw_params_set_rate_near",
+			&api.hwSetRateNear,
+		},
+		{
+			"snd_pcm_hw_params_set_period_size_near",
+			&api.hwSetPeriodNear,
+		},
+		{
+			"snd_pcm_hw_params_set_buffer_size_near",
+			&api.hwSetBufferNear,
+		},
+		{
+			"snd_pcm_hw_params",
+			&api.hwApply,
+		},
+		{
+			"snd_pcm_hw_params_get_rate",
+			&api.hwGetRate,
+		},
+		{
+			"snd_pcm_sw_params_malloc",
+			&api.swAlloc,
+		},
+		{
+			"snd_pcm_sw_params_free",
+			&api.swFree,
+		},
+		{
+			"snd_pcm_sw_params_current",
+			&api.swCurrent,
+		},
+		{
+			"snd_pcm_sw_params_set_start_threshold",
+			&api.swSetStart,
+		},
+		{
+			"snd_pcm_sw_params_set_avail_min",
+			&api.swSetAvailMin,
+		},
+		{
+			"snd_pcm_sw_params",
+			&api.swApply,
+		},
 	} {
 		address, err := purego.Dlsym(library, fn.name)
 		if err != nil {
@@ -128,7 +212,10 @@ func openPlaybackPCM(ctx context.Context, config PlaybackConfig, encoding audio.
 	if code < 0 {
 		return nil, audio.Format{}, 0, fmt.Errorf("open ALSA playback PCM %q: %w", config.Device, syscall.Errno(-code))
 	}
-	device := &alsaPlaybackPCM{api: api, handle: handle}
+	device := &alsaPlaybackPCM{
+		api:    api,
+		handle: handle,
+	}
 	defer func() {
 		if err != nil {
 			err = errors.Join(err, device.close())
@@ -147,7 +234,11 @@ func openPlaybackPCM(ctx context.Context, config PlaybackConfig, encoding audio.
 	if err != nil {
 		return nil, audio.Format{}, 0, fmt.Errorf("read ALSA playback PCM %q channel map: %w", config.Device, err)
 	}
-	return device, audio.Format{RateHz: rate, Layout: layout, Encoding: encoding}, period, nil
+	return device, audio.Format{
+		RateHz:   rate,
+		Layout:   layout,
+		Encoding: encoding,
+	}, period, nil
 }
 
 func (p *alsaPlaybackPCM) configure(ctx context.Context, config PlaybackConfig, sample sampleFormat) (int, int, error) {
@@ -178,32 +269,80 @@ func (p *alsaPlaybackPCM) configure(ctx context.Context, config PlaybackConfig, 
 		op   string
 		call func() int32
 	}{
-		{"read hardware constraints", func() int32 { return api.hwAny(handle, hw) }},
-		{"disable rate conversion", func() int32 { return api.hwSetResample(handle, hw, 0) }},
-		{"select interleaved access", func() int32 { return api.hwSetAccess(handle, hw, int32(RWInterleaved)) }},
-		{"select sample encoding", func() int32 { return api.hwSetFormat(handle, hw, int32(sample)) }},
-		{"set channel count", func() int32 { return api.hwSetChannels(handle, hw, uint32(config.Channels)) }},
-		{"select sample rate", func() int32 { return api.hwSetRateNear(handle, hw, &rate, nil) }},
-		{"select period", func() int32 { return api.hwSetPeriodNear(handle, hw, &period, nil) }},
-		{"select buffer size", func() int32 {
-			buffer = min(period, math.MaxUint/4) * 4
-			return api.hwSetBufferNear(handle, hw, &buffer)
-		}},
-		{"apply hardware parameters", func() int32 { return api.hwApply(handle, hw) }},
-		{"read sample rate", func() int32 { return api.hwGetRate(hw, &rate, nil) }},
-		{"read buffer and period", func() int32 { return api.getParams(handle, &buffer, &period) }},
-		{"validate buffer and period", func() int32 {
-			if rate == 0 || period == 0 || period > math.MaxInt || buffer < period {
-				return -int32(syscall.EINVAL)
-			}
-			return 0
-		}},
-		{"read software parameters", func() int32 { return api.swCurrent(handle, sw) }},
-		{"set minimum available frames", func() int32 { return api.swSetAvailMin(handle, sw, period) }},
-		{"set playback start threshold", func() int32 {
-			return api.swSetStart(handle, sw, min(buffer, period*2))
-		}},
-		{"apply software parameters", func() int32 { return api.swApply(handle, sw) }},
+		{
+			"read hardware constraints",
+			func() int32 { return api.hwAny(handle, hw) },
+		},
+		{
+			"disable rate conversion",
+			func() int32 { return api.hwSetResample(handle, hw, 0) },
+		},
+		{
+			"select interleaved access",
+			func() int32 { return api.hwSetAccess(handle, hw, int32(RWInterleaved)) },
+		},
+		{
+			"select sample encoding",
+			func() int32 { return api.hwSetFormat(handle, hw, int32(sample)) },
+		},
+		{
+			"set channel count",
+			func() int32 { return api.hwSetChannels(handle, hw, uint32(config.Channels)) },
+		},
+		{
+			"select sample rate",
+			func() int32 { return api.hwSetRateNear(handle, hw, &rate, nil) },
+		},
+		{
+			"select period",
+			func() int32 { return api.hwSetPeriodNear(handle, hw, &period, nil) },
+		},
+		{
+			"select buffer size",
+			func() int32 {
+				buffer = min(period, math.MaxUint/4) * 4
+				return api.hwSetBufferNear(handle, hw, &buffer)
+			},
+		},
+		{
+			"apply hardware parameters",
+			func() int32 { return api.hwApply(handle, hw) },
+		},
+		{
+			"read sample rate",
+			func() int32 { return api.hwGetRate(hw, &rate, nil) },
+		},
+		{
+			"read buffer and period",
+			func() int32 { return api.getParams(handle, &buffer, &period) },
+		},
+		{
+			"validate buffer and period",
+			func() int32 {
+				if rate == 0 || period == 0 || period > math.MaxInt || buffer < period {
+					return -int32(syscall.EINVAL)
+				}
+				return 0
+			},
+		},
+		{
+			"read software parameters",
+			func() int32 { return api.swCurrent(handle, sw) },
+		},
+		{
+			"set minimum available frames",
+			func() int32 { return api.swSetAvailMin(handle, sw, period) },
+		},
+		{
+			"set playback start threshold",
+			func() int32 {
+				return api.swSetStart(handle, sw, min(buffer, period*2))
+			},
+		},
+		{
+			"apply software parameters",
+			func() int32 { return api.swApply(handle, sw) },
+		},
 	}
 	for _, step := range setup {
 		if err := ctx.Err(); err != nil {
@@ -223,7 +362,10 @@ func (p *alsaPlaybackPCM) channelLayout(channels int) (audio.Layout, error) {
 		case 1:
 			return audio.Layout{audio.Mono}, nil
 		case 2:
-			return audio.Layout{audio.FrontLeft, audio.FrontRight}, nil
+			return audio.Layout{
+				audio.FrontLeft,
+				audio.FrontRight,
+			}, nil
 		default:
 			return nil, fmt.Errorf("PCM provided no channel map for %d channels", channels)
 		}

@@ -53,7 +53,10 @@ type gusBus struct {
 }
 
 func newGUSBus(m *Module) *gusBus {
-	bus := &gusBus{bank: make([]gusSample, len(m.Samples)), channels: make([]gusChannel, m.Channels)}
+	bus := &gusBus{
+		bank:     make([]gusSample, len(m.Samples)),
+		channels: make([]gusChannel, m.Channels),
+	}
 	var previous []int16
 	for i, sample := range m.Samples {
 		frames := sample.PCM.Samples()
@@ -71,7 +74,10 @@ func newGUSBus(m *Module) *gusBus {
 			previous[len(previous)-1] = pcm16[0]
 		}
 		previous = pcm16
-		s := gusSample{data: pcm16, end: uint32(frames)}
+		s := gusSample{
+			data: pcm16,
+			end:  uint32(frames),
+		}
 		if loop := sample.loop(); loop != nil {
 			s.start, s.end, s.loop = uint32(loop.StartFrame), uint32(loop.EndFrame), true
 		}
@@ -176,13 +182,24 @@ func (i gusBusInstrument[T]) NewVoice(format audio.Format) (synth.Voice[T], erro
 		return nil, fmt.Errorf("%w: MTM requires mono or front stereo", audio.ErrFormat)
 	}
 	input := format.Clone()
-	input.Encoding = audio.Encoding{Kind: audio.FloatPCM, Bits: 64}
-	mixer := &gusMixer{format: input, left: left, bus: i.bus, resampler: st3sinc.New(gusRate, format.RateHz)}
+	input.Encoding = audio.Encoding{
+		Kind: audio.FloatPCM,
+		Bits: 64,
+	}
+	mixer := &gusMixer{
+		format:    input,
+		left:      left,
+		bus:       i.bus,
+		resampler: st3sinc.New(gusRate, format.RateHz),
+	}
 	output, err := audio.ConvertSource[T](mixer, format.Encoding)
 	if err != nil {
 		return nil, err
 	}
-	return &gusBusVoice[T]{Source: output, mixer: mixer}, nil
+	return &gusBusVoice[T]{
+		Source: output,
+		mixer:  mixer,
+	}, nil
 }
 
 type gusBusVoice[T audio.Sample] struct {

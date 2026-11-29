@@ -70,14 +70,19 @@ func NewReplay[T audio.Sample](m *Module, profile Profile) (*Replay[T], tracker.
 		return nil, config, err
 	}
 	config.Channels, config.VoiceLimit = m.Channels, m.Channels
-	config.InitialTiming = tracker.TickTiming{TicksPerRow: 6, SecondsPerTick: 2.5 / 125, TruncateFrames: true}
+	config.InitialTiming = tracker.TickTiming{
+		TicksPerRow:    6,
+		SecondsPerTick: 2.5 / 125,
+		TruncateFrames: true,
+	}
 	config.OrderRows = make([]int, len(m.Orders))
 	for i := range config.OrderRows {
 		config.OrderRows[i] = m.Rows
 	}
 	config.Instruments = make(map[tracker.InstrumentID]synth.Instrument[T])
 	replay := &Replay[T]{
-		song: m, channels: make([]channelState, m.Channels),
+		song:              m,
+		channels:          make([]channelState, m.Channels),
 		sampleFinetune:    make([]int8, len(m.Samples)),
 		independentTiming: profile == OpenMPT && m.simultaneousTiming(),
 	}
@@ -162,7 +167,10 @@ func (s Sample) loop() *synth.SampleLoop {
 	if endByte-s.LoopStart <= 4 || end <= start {
 		return nil
 	}
-	return &synth.SampleLoop{StartFrame: start, EndFrame: end}
+	return &synth.SampleLoop{
+		StartFrame: start,
+		EndFrame:   end,
+	}
 }
 
 func (s Sample) frameBytes() int64 {
@@ -188,7 +196,10 @@ func (r *Replay[T]) Reset() error {
 	}
 	for i := range r.channels {
 		pan := r.song.Pan[i] & 15
-		r.channels[i] = channelState{pan: pan, softwarePan: uint16(pan)*16 + 8}
+		r.channels[i] = channelState{
+			pan:         pan,
+			softwarePan: uint16(pan)*16 + 8,
+		}
 	}
 	return nil
 }
@@ -252,7 +263,15 @@ func (r *Replay[T]) trigger(ctx *tracker.TickContext, ch tracker.ChannelID, stat
 		return module.Emit(ctx, ch, synth.CutAt(ctx.Frame()))
 	}
 	pan, gain := softwareBalance(state.softwarePan)
-	return module.TriggerAtOffset(ctx, ch, tracker.InstrumentID(state.sample), sourceHz(state.period), gain*float64(state.volume)/64, pan, offset)
+	return module.TriggerAtOffset(
+		ctx,
+		ch,
+		tracker.InstrumentID(state.sample),
+		sourceHz(state.period),
+		gain*float64(state.volume)/64,
+		pan,
+		offset,
+	)
 }
 
 func (r *Replay[T]) hasPitch(state *channelState) bool {

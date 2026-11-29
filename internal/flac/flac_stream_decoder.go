@@ -46,7 +46,11 @@ func OpenWithTags(ctx context.Context, r io.Reader) (*Decoder, tagdata.Result, e
 }
 
 func open(ctx context.Context, r io.Reader, tags *tagdata.Result) (*Decoder, error) {
-	source := &input{ctx: ctx, reader: r, remaining: metadataLimit}
+	source := &input{
+		ctx:       ctx,
+		reader:    r,
+		remaining: metadataLimit,
+	}
 	buffered := bufio.NewReaderSize(source, readSize)
 
 	header, err := ReadStreamHeader(buffered)
@@ -100,8 +104,12 @@ func (d *Decoder) Format() (channels, bitsPerSample int) {
 // PCMFormat reports the native sample rate, ordered channels and depth.
 func (d *Decoder) PCMFormat() audio.Format {
 	return audio.Format{
-		RateHz: d.info.SampleRate, Layout: audio.LayoutFromMask(d.info.Channels, 0),
-		Encoding: audio.Encoding{Kind: audio.SignedPCM, Bits: d.info.BitDepth},
+		RateHz: d.info.SampleRate,
+		Layout: audio.LayoutFromMask(d.info.Channels, 0),
+		Encoding: audio.Encoding{
+			Kind: audio.SignedPCM,
+			Bits: d.info.BitDepth,
+		},
 	}
 }
 

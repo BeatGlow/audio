@@ -33,7 +33,14 @@ func newRawSource[T Sample](r io.Reader, format Format, order binary.ByteOrder) 
 	if err != nil {
 		return nil, err
 	}
-	return &rawSource[T]{reader: r, format: format.Clone(), order: order, width: width, little: order.Uint16([]byte{1, 0}) == 1, stride: stride}, nil
+	return &rawSource[T]{
+		reader: r,
+		format: format.Clone(),
+		order:  order,
+		width:  width,
+		little: order.Uint16([]byte{1, 0}) == 1,
+		stride: stride,
+	}, nil
 }
 
 func rawGeometry[T Sample](format Format) (width, stride int, err error) {
@@ -142,7 +149,12 @@ func NewRawReadSeeker[T Sample](r io.ReadSeeker, format Format, order binary.Byt
 	if start < 0 || end < start || (end-start)%int64(source.stride) != 0 {
 		return nil, io.ErrUnexpectedEOF
 	}
-	return &seekableRawSource[T]{rawSource: source, seeker: r, start: start, frames: (end - start) / int64(source.stride)}, nil
+	return &seekableRawSource[T]{
+		rawSource: source,
+		seeker:    r,
+		start:     start,
+		frames:    (end - start) / int64(source.stride),
+	}, nil
 }
 
 func (s *seekableRawSource[T]) Duration() (time.Duration, bool) {

@@ -21,8 +21,17 @@ func TestMatroskaMetadataSelectedTrackAndLazyArtwork(t *testing.T) {
 		matroskaPacketTestTrack(1, 2, matroskaAC3, matroskaPacketTestElement(matroskaTrackUID, []byte{71})),
 		matroskaPacketTestTrack(2, 2, matroskaAC3, []byte{0x88, 0x81, 0, 0x73, 0xc5, 0x81, 72})...,
 	)
-	pcmFile := matroskaPacketTestFile(tracks, matroskaFallbackBlock(1, bad), matroskaFallbackBlock(2, packets[:len(packets)/2]))
-	album := matroskaMetadataTestTag(50, 0, matroskaMetadataTestText("TITLE", "Album"), matroskaMetadataTestText("ARTIST", "Album Artist"))
+	pcmFile := matroskaPacketTestFile(
+		tracks,
+		matroskaFallbackBlock(1, bad),
+		matroskaFallbackBlock(2, packets[:len(packets)/2]),
+	)
+	album := matroskaMetadataTestTag(
+		50,
+		0,
+		matroskaMetadataTestText("TITLE", "Album"),
+		matroskaMetadataTestText("ARTIST", "Album Artist"),
+	)
 	primary := matroskaMetadataTestTag(30, 71, matroskaMetadataTestText("TITLE", "Default track"))
 	alternate := matroskaMetadataTestTag(30, 72,
 		matroskaMetadataTestText("TITLE", "Playable track"),
@@ -52,7 +61,11 @@ func TestMatroskaMetadataSelectedTrackAndLazyArtwork(t *testing.T) {
 	attachments := matroskaPacketTestElement(matroskaAttachments, attachment)
 	data := matroskaMetadataTestFile(t, pcmFile, bytes.Join([][]byte{tags, attachments}, nil), true)
 	offset := int64(bytes.Index(data, picture.Bytes()))
-	reader := &matroskaArtworkReadCounter{Reader: bytes.NewReader(data), start: offset, end: offset + int64(picture.Len())}
+	reader := &matroskaArtworkReadCounter{
+		Reader: bytes.NewReader(data),
+		start:  offset,
+		end:    offset + int64(picture.Len()),
+	}
 	if _, err := reader.Seek(6, io.SeekStart); err != nil {
 		t.Fatal(err)
 	}
@@ -99,7 +112,10 @@ func TestMatroskaMetadataSelectedTrackAndLazyArtwork(t *testing.T) {
 		return field.Name == "PRODUCER" && field.Language == "en-GB" && slices.Equal(field.Values, []string{""})
 	}) || !slices.ContainsFunc(native, func(field audio.SourceTag) bool {
 		return field.Name == "SORT_WITH" && field.Qualifier == "PRODUCER"
-	}) || slices.ContainsFunc(native, func(field audio.SourceTag) bool { return slices.Contains(field.Values, "Default track") }) {
+	}) || slices.ContainsFunc(
+		native,
+		func(field audio.SourceTag) bool { return slices.Contains(field.Values, "Default track") },
+	) {
 		t.Fatalf("unexpected selected-track native fields: %+v", native)
 	}
 	block, err := readNativeBlock(d)
@@ -110,8 +126,16 @@ func TestMatroskaMetadataSelectedTrackAndLazyArtwork(t *testing.T) {
 
 func TestMatroskaMalformedOptionalTagsLeavePCMAvailable(t *testing.T) {
 	packets := matroskaFallbackFixture(t, "../internal/dolby/testdata/tones-5.1.ac3")
-	source := matroskaPacketTestFile(matroskaPacketTestTrack(1, 2, matroskaAC3, nil), matroskaFallbackBlock(1, packets[:len(packets)/2]))
-	data := matroskaMetadataTestFile(t, source, matroskaPacketTestElement(matroskaTags, []byte{0x73, 0x73, 0x85}), false)
+	source := matroskaPacketTestFile(
+		matroskaPacketTestTrack(1, 2, matroskaAC3, nil),
+		matroskaFallbackBlock(1, packets[:len(packets)/2]),
+	)
+	data := matroskaMetadataTestFile(
+		t,
+		source,
+		matroskaPacketTestElement(matroskaTags, []byte{0x73, 0x73, 0x85}),
+		false,
+	)
 	if _, err := ReadMetadata(t.Context(), bytes.NewReader(data), int64(len(data))); !errors.Is(err, io.ErrUnexpectedEOF) {
 		t.Fatalf("malformed tags error = %v, want unexpected EOF", err)
 	}
@@ -147,7 +171,10 @@ func matroskaMetadataTestFile(t testing.TB, source, tail []byte, indexed bool) [
 			t.Fatal(err)
 		}
 		// An unknown-sized Cluster ends when the segment-level Tags begin.
-		body = bytes.Join([][]byte{source[segment.body:tracks.end], {0x1f, 0x43, 0xb6, 0x75, 0xff}, source[cluster.body:cluster.end]}, nil)
+		body = bytes.Join(
+			[][]byte{source[segment.body:tracks.end], {0x1f, 0x43, 0xb6, 0x75, 0xff}, source[cluster.body:cluster.end]},
+			nil,
+		)
 		entry := func(offset uint32) []byte {
 			seek := append(matroskaPacketTestElement(matroskaSeekID, binary.BigEndian.AppendUint32(nil, matroskaTags)),
 				matroskaPacketTestElement(matroskaSeekPosition, binary.BigEndian.AppendUint32(nil, offset))...)
@@ -155,7 +182,10 @@ func matroskaMetadataTestFile(t testing.TB, source, tail []byte, indexed bool) [
 		}
 		body = append(entry(uint32(len(entry(0))+len(body))), body...)
 	}
-	return append(bytes.Clone(source[:header.end]), matroskaPacketTestElement(matroskaSegment, bytes.Join([][]byte{body, tail}, nil))...)
+	return append(
+		bytes.Clone(source[:header.end]),
+		matroskaPacketTestElement(matroskaSegment, bytes.Join([][]byte{body, tail}, nil))...,
+	)
 }
 
 func matroskaMetadataTestTag(level, uid byte, fields ...[]byte) []byte {
@@ -163,11 +193,17 @@ func matroskaMetadataTestTag(level, uid byte, fields ...[]byte) []byte {
 	if uid != 0 {
 		target = append(target, matroskaPacketTestElement(matroskaTagTrackUID, []byte{uid})...)
 	}
-	return matroskaPacketTestElement(matroskaTag, append(matroskaPacketTestElement(matroskaTargets, target), bytes.Join(fields, nil)...))
+	return matroskaPacketTestElement(
+		matroskaTag,
+		append(matroskaPacketTestElement(matroskaTargets, target), bytes.Join(fields, nil)...),
+	)
 }
 
 func matroskaMetadataTestText(name, value string, fields ...[]byte) []byte {
-	data := append(matroskaPacketTestElement(matroskaTagName, []byte(name)), matroskaPacketTestElement(matroskaTagString, []byte(value))...)
+	data := append(
+		matroskaPacketTestElement(matroskaTagName, []byte(name)),
+		matroskaPacketTestElement(matroskaTagString, []byte(value))...,
+	)
 	return matroskaPacketTestElement(matroskaSimpleTag, append(data, bytes.Join(fields, nil)...))
 }
 

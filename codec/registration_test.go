@@ -19,28 +19,40 @@ import (
 
 func TestApplicationCanRegisterItsOwnDecoder(t *testing.T) {
 	const magic = "BG-CUSTOM-PCM"
-	audio.RegisterFormat("custom PCM", magic, func(_ context.Context, r io.Reader, cfg audio.DecodeConfig) (audio.DecodeBackend, error) {
-		if _, err := io.ReadFull(r, make([]byte, len(magic))); err != nil {
-			return audio.DecodeBackend{}, err
-		}
-		return audio.DecodeBackend{
-			Format: audio.Format{
-				RateHz: cfg.SampleRate, Layout: audio.Layout{audio.Mono},
-				Encoding: audio.Encoding{Kind: audio.SignedPCM, Bits: 16},
-			},
-			Read: func() (any, error) {
-				var frame [2]byte
-				if _, err := io.ReadFull(r, frame[:]); err != nil {
-					return nil, err
-				}
-				return audio.Block[int32]{{int32(int16(binary.LittleEndian.Uint16(frame[:])))}}, nil
-			},
-			Close: func() error { return nil },
-		}, nil
-	})
+	audio.RegisterFormat(
+		"custom PCM",
+		magic,
+		func(_ context.Context, r io.Reader, cfg audio.DecodeConfig) (audio.DecodeBackend, error) {
+			if _, err := io.ReadFull(r, make([]byte, len(magic))); err != nil {
+				return audio.DecodeBackend{}, err
+			}
+			return audio.DecodeBackend{
+				Format: audio.Format{
+					RateHz: cfg.SampleRate,
+					Layout: audio.Layout{audio.Mono},
+					Encoding: audio.Encoding{
+						Kind: audio.SignedPCM,
+						Bits: 16,
+					},
+				},
+				Read: func() (any, error) {
+					var frame [2]byte
+					if _, err := io.ReadFull(r, frame[:]); err != nil {
+						return nil, err
+					}
+					return audio.Block[int32]{{int32(int16(binary.LittleEndian.Uint16(frame[:])))}}, nil
+				},
+				Close: func() error { return nil },
+			}, nil
+		},
+	)
 
 	input := append([]byte(magic), 0x00, 0x10, 0x00, 0xc0)
-	d, err := audio.NewDecoder(bytes.NewBuffer(input), audio.Block[int32]{make([]int32, 2)}, audio.WithSampleRate(32000))
+	d, err := audio.NewDecoder(
+		bytes.NewBuffer(input),
+		audio.Block[int32]{make([]int32, 2)},
+		audio.WithSampleRate(32000),
+	)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -60,7 +72,10 @@ func TestApplicationCanRegisterItsOwnTracker(t *testing.T) {
 		key      byte
 		songName string
 	}
-	tracker.RegisterFormat("custom tracker", len(magic), func(prefix []byte) bool { return string(prefix) == magic },
+	tracker.RegisterFormat(
+		"custom tracker",
+		len(magic),
+		func(prefix []byte) bool { return string(prefix) == magic },
 		func(r io.Reader) (*module, error) {
 			header := make([]byte, len(magic)+1)
 			if _, err := io.ReadFull(r, header); err != nil {
@@ -74,21 +89,33 @@ func TestApplicationCanRegisterItsOwnTracker(t *testing.T) {
 			if _, err := io.ReadFull(r, data); err != nil {
 				return nil, err
 			}
-			return &module{key: data[size], songName: string(data[:size])}, nil
+			return &module{
+				key:      data[size],
+				songName: string(data[:size]),
+			}, nil
 		},
 		func(m *module) (customReplay, tracker.ReplayConfig[int32], error) {
 			return customReplay{key: m.key}, tracker.ReplayConfig[int32]{
-				Channels: 1, VoiceLimit: 1, OrderRows: []int{1},
-				InitialTiming: tracker.TickTiming{SecondsPerTick: .02, TicksPerRow: 1},
-				Instruments:   map[tracker.InstrumentID]synth.Instrument[int32]{1: synth.Sine[int32]{}},
+				Channels:   1,
+				VoiceLimit: 1,
+				OrderRows:  []int{1},
+				InitialTiming: tracker.TickTiming{
+					SecondsPerTick: .02,
+					TicksPerRow:    1,
+				},
+				Instruments: map[tracker.InstrumentID]synth.Instrument[int32]{1: synth.Sine[int32]{}},
 			}, nil
 		},
 		func(m *module) audio.Metadata {
 			return audio.NewMetadata([]audio.SourceTag{{
-				Key: tag.Title, Namespace: "custom tracker", Name: "song name",
-				Values: []string{m.songName}, Normalized: []string{strings.ToUpper(m.songName)},
+				Key:        tag.Title,
+				Namespace:  "custom tracker",
+				Name:       "song name",
+				Values:     []string{m.songName},
+				Normalized: []string{strings.ToUpper(m.songName)},
 			}}, nil)
-		})
+		},
+	)
 
 	input := append([]byte(magic), byte(len(songName)))
 	input = append(input, songName...)
@@ -117,8 +144,11 @@ func (customReplay) Reset() error { return nil }
 
 func (r customReplay) StepTick(tick *tracker.TickContext) error {
 	_, err := tick.StartVoice(0, 1, synth.Trigger{
-		Pitch: synth.Pitch{Kind: synth.PitchHz, Value: 440 * math.Exp2((float64(r.key)-69)/12)},
-		Gain:  .4,
+		Pitch: synth.Pitch{
+			Kind:  synth.PitchHz,
+			Value: 440 * math.Exp2((float64(r.key)-69)/12),
+		},
+		Gain: .4,
 	}, tracker.CutPrior)
 	return err
 }

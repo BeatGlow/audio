@@ -30,7 +30,10 @@ func (w *StreamWaveForm) AddBatch(batch StreamBatch) {
 	}
 	largeGap := batch.FirstFrame > w.end && batch.FirstFrame-w.end >= WaveformWindowPoints*WaveformPCMFrames
 	if batch.Epoch != w.epoch || largeGap {
-		*w = StreamWaveForm{epoch: batch.Epoch, end: batch.FirstFrame}
+		*w = StreamWaveForm{
+			epoch: batch.Epoch,
+			end:   batch.FirstFrame,
+		}
 	}
 	if end <= w.end {
 		return

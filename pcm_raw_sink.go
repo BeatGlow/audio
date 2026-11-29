@@ -28,7 +28,14 @@ func NewRawSink[T Sample](w io.Writer, format Format, order binary.ByteOrder) (S
 	if err != nil {
 		return nil, err
 	}
-	return &rawSink[T]{writer: w, format: format.Clone(), order: order, width: width, little: order.Uint16([]byte{1, 0}) == 1, stride: stride}, nil
+	return &rawSink[T]{
+		writer: w,
+		format: format.Clone(),
+		order:  order,
+		width:  width,
+		little: order.Uint16([]byte{1, 0}) == 1,
+		stride: stride,
+	}, nil
 }
 
 func (s *rawSink[T]) PCMFormat() Format { return s.format.Clone() }

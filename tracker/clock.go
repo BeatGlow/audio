@@ -43,7 +43,13 @@ type rowFlow struct {
 	end                  bool
 }
 
-func noFlow() rowFlow { return rowFlow{jump: -1, breakRow: -1, loop: -1} }
+func noFlow() rowFlow {
+	return rowFlow{
+		jump:     -1,
+		breakRow: -1,
+		loop:     -1,
+	}
+}
 
 // next resolves row transitions against the complete order list.
 func (f rowFlow) next(pos Position, rows []int) (next Position, end bool, err error) {

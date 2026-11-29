@@ -51,7 +51,13 @@ func (r *observed) StepTick(ctx *tracker.TickContext) error {
 		return err
 	}
 	speed, bpm := r.ClockState()
-	r.ticks = append(r.ticks, tick{ctx.Position(), ctx.Frame(), r.ChannelStates(), speed, bpm})
+	r.ticks = append(r.ticks, tick{
+		ctx.Position(),
+		ctx.Frame(),
+		r.ChannelStates(),
+		speed,
+		bpm,
+	})
 	return nil
 }
 
@@ -114,7 +120,14 @@ func verify(entry archiveModule, dir string, references referencePaths, seconds 
 		if !equal(first, second) {
 			return fmt.Errorf("%d Hz: PCM or terminal replay trace changes with read size", rate)
 		}
-		if _, err := fmt.Fprintf(out, "  %5d Hz  %7d frames  %5d ticks  %s\n", rate, first.Frames, len(first.Ticks), first.Final); err != nil {
+		if _, err := fmt.Fprintf(
+			out,
+			"  %5d Hz  %7d frames  %5d ticks  %s\n",
+			rate,
+			first.Frames,
+			len(first.Ticks),
+			first.Final,
+		); err != nil {
 			return err
 		}
 		if references.proTracker != "" {
@@ -137,8 +150,16 @@ func verify(entry archiveModule, dir string, references referencePaths, seconds 
 			path, mode string
 			delay      int
 		}{
-			{references.openMPTLinear, "linear", 0},
-			{references.openMPTAmiga, "amiga", (5*rate + 14000) / 48000},
+			{
+				references.openMPTLinear,
+				"linear",
+				0,
+			},
+			{
+				references.openMPTAmiga,
+				"amiga",
+				(5*rate + 14000) / 48000,
+			},
 		} {
 			if secondary.path == "" {
 				continue
@@ -169,9 +190,21 @@ func printPCM(out io.Writer, pcm pcmComparison, rate int) error {
 	}
 	summary := "all windows within bounds"
 	if pcm.Failed > 0 {
-		summary = fmt.Sprintf("%d/%d windows exceed bounds, first at %.3f s", pcm.Failed, pcm.Windows, float64(pcm.FirstFailed)/float64(rate))
+		summary = fmt.Sprintf(
+			"%d/%d windows exceed bounds, first at %.3f s",
+			pcm.Failed,
+			pcm.Windows,
+			float64(pcm.FirstFailed)/float64(rate),
+		)
 	}
-	_, err := fmt.Fprintf(out, "    PCM: RMS error %.5f, peak error %.5f, correlation %.4f (%s)\n", pcm.RMS, pcm.Peak, pcm.Correlation, summary)
+	_, err := fmt.Fprintf(
+		out,
+		"    PCM: RMS error %.5f, peak error %.5f, correlation %.4f (%s)\n",
+		pcm.RMS,
+		pcm.Peak,
+		pcm.Correlation,
+		summary,
+	)
 	return err
 }
 
@@ -202,8 +235,15 @@ func render(m *mod.Module, rate, limit, block int, capture bool) (result, error)
 	config.MixGain = .5
 	replay := &observed{Replay: native}
 	player, err := tracker.NewReplayPlayer(audio.Format{
-		RateHz: rate, Layout: audio.Layout{audio.FrontLeft, audio.FrontRight},
-		Encoding: audio.Encoding{Kind: audio.FloatPCM, Bits: 32},
+		RateHz: rate,
+		Layout: audio.Layout{
+			audio.FrontLeft,
+			audio.FrontRight,
+		},
+		Encoding: audio.Encoding{
+			Kind: audio.FloatPCM,
+			Bits: 32,
+		},
 	}, replay, config)
 	if err != nil {
 		return result{}, err
@@ -234,7 +274,14 @@ func render(m *mod.Module, rate, limit, block int, capture bool) (result, error)
 			break
 		}
 	}
-	return result{frames, player.Position(), final, [32]byte(digest.Sum(nil)), replay.ticks, samples}, nil
+	return result{
+		frames,
+		player.Position(),
+		final,
+		[32]byte(digest.Sum(nil)),
+		replay.ticks,
+		samples,
+	}, nil
 }
 
 func equal(a, b result) bool {
@@ -252,9 +299,24 @@ func equal(a, b result) bool {
 func main() {
 	dir := flag.String("corpus", "", "directory with the archive downloads, named <archive_id>.mod")
 	var references referencePaths
-	flag.StringVar(&references.proTracker, "references", "", "directory with pinned ProTracker CSV and raw stereo S16LE files")
-	flag.StringVar(&references.openMPTLinear, "openmpt-linear", "", "directory with OpenMPT linear-mixer CSV and PCM files")
-	flag.StringVar(&references.openMPTAmiga, "openmpt-amiga", "", "directory with OpenMPT Amiga-mixer CSV and PCM files")
+	flag.StringVar(
+		&references.proTracker,
+		"references",
+		"",
+		"directory with pinned ProTracker CSV and raw stereo S16LE files",
+	)
+	flag.StringVar(
+		&references.openMPTLinear,
+		"openmpt-linear",
+		"",
+		"directory with OpenMPT linear-mixer CSV and PCM files",
+	)
+	flag.StringVar(
+		&references.openMPTAmiga,
+		"openmpt-amiga",
+		"",
+		"directory with OpenMPT Amiga-mixer CSV and PCM files",
+	)
 	seconds := flag.Int("seconds", 60, "stop each render after this many seconds")
 	demo := flag.String("demo-out", "", "write both WAV rates for the original MOD baseline fixture")
 	flag.Parse()

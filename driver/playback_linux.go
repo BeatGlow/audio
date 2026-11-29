@@ -10,7 +10,8 @@ import (
 
 func openPlayback(ctx context.Context, rateHz, channels int) (Playback, error) {
 	device, err := alsa.OpenPlayback[float32](ctx, alsa.PlaybackConfig{
-		RateHz: rateHz, Channels: channels,
+		RateHz:   rateHz,
+		Channels: channels,
 	})
 	if err != nil {
 		return nil, err

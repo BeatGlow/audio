@@ -102,7 +102,10 @@ func openMetadataFile(ctx context.Context, source io.ReadSeeker, start int64, fa
 	if err := ctx.Err(); err != nil {
 		return nil, errors.Join(err, decoder.Close())
 	}
-	return metadataCapabilities(&metadataDecoder{nativeBlockDecoder: decoder, metadata: metadata}), nil
+	return metadataCapabilities(&metadataDecoder{
+		nativeBlockDecoder: decoder,
+		metadata:           metadata,
+	}), nil
 }
 
 type lockedMetadataReaderAt struct {
@@ -139,10 +142,18 @@ func (r *countedAudio) Read(p []byte) (int, error) {
 func openMetadataStream(ctx context.Context, source io.Reader, opts metadataOptions, fallback fallback) (nativeMetadataDecoder, error) {
 	var icy *icyReader
 	if interval := opts.ICYInterval; interval > 0 {
-		icy = &icyReader{ctx: ctx, source: source, interval: interval, remaining: interval}
+		icy = &icyReader{
+			ctx:       ctx,
+			source:    source,
+			interval:  interval,
+			remaining: interval,
+		}
 		source = icy
 	}
-	stream := bufio.NewReaderSize(probeReader{ctx: ctx, reader: source}, maxMP3Probe)
+	stream := bufio.NewReaderSize(probeReader{
+		ctx:    ctx,
+		reader: source,
+	}, maxMP3Probe)
 	input := &countedAudio{source: stream}
 	leading, err := readLeadingID3(stream, input)
 	if err != nil {
@@ -168,13 +179,23 @@ func openMetadataStream(ctx context.Context, source io.Reader, opts metadataOpti
 	data.Texts = append(leading.Texts, data.Texts...)
 	data.Pictures = append(leading.Pictures, data.Pictures...)
 	if opts.ICYStationName != "" {
-		data.Texts = append(data.Texts, tagdata.Text{Key: tag.Station, SourceTag: tagdata.SourceTag{
-			Namespace: icyNamespace, Name: icyStationName, Values: []string{opts.ICYStationName}, Scope: tagdata.Stream,
-		}})
+		data.Texts = append(data.Texts, tagdata.Text{
+			Key: tag.Station,
+			SourceTag: tagdata.SourceTag{
+				Namespace: icyNamespace,
+				Name:      icyStationName,
+				Values:    []string{opts.ICYStationName},
+				Scope:     tagdata.Stream,
+			},
+		})
 	}
 	return metadataCapabilities(&metadataDecoder{
-		nativeBlockDecoder: decoder, metadata: data,
-		icy: icy, audio: input, buffered: buffered, consumed: initialOffset,
+		nativeBlockDecoder: decoder,
+		metadata:           data,
+		icy:                icy,
+		audio:              input,
+		buffered:           buffered,
+		consumed:           initialOffset,
 	}), nil
 }
 
@@ -312,11 +333,20 @@ func (d *metadataDecoder) publishICY(boundary int64) {
 		texts := slices.DeleteFunc(slices.Clone(d.metadata.Texts), func(field tagdata.Text) bool {
 			return field.Key == tag.NowPlaying && field.Namespace == icyNamespace
 		})
-		texts = append(texts, tagdata.Text{Key: tag.NowPlaying, SourceTag: tagdata.SourceTag{
-			Namespace: icyNamespace, Name: icyStreamTitle, Values: []string{title}, Scope: tagdata.Stream,
-		}})
+		texts = append(texts, tagdata.Text{
+			Key: tag.NowPlaying,
+			SourceTag: tagdata.SourceTag{
+				Namespace: icyNamespace,
+				Name:      icyStreamTitle,
+				Values:    []string{title},
+				Scope:     tagdata.Stream,
+			},
+		})
 		d.metadata.Texts = texts
-		d.addUpdate(audio.MetadataUpdate{Frame: d.frames, Metadata: d.Metadata()})
+		d.addUpdate(audio.MetadataUpdate{
+			Frame:    d.frames,
+			Metadata: d.Metadata(),
+		})
 	}
 }
 
@@ -338,7 +368,11 @@ func (s metadataSeeker) SeekFrame(frame int64) error {
 	}
 	s.decoder.frames = frame
 	s.decoder.updates = nil
-	s.decoder.addUpdate(audio.MetadataUpdate{Frame: frame, Exact: true, Metadata: s.decoder.Metadata()})
+	s.decoder.addUpdate(audio.MetadataUpdate{
+		Frame:    frame,
+		Exact:    true,
+		Metadata: s.decoder.Metadata(),
+	})
 	return nil
 }
 
@@ -351,17 +385,33 @@ func metadataCapabilities(decoder *metadataDecoder) nativeMetadataDecoder {
 			nativeMetadataDecoder
 			audio.FrameSeeker
 			audio.FrameCounter
-		}{decoder, metadataSeeker{decoder, seeker}, counter}
+		}{
+			decoder,
+			metadataSeeker{
+				decoder,
+				seeker,
+			},
+			counter,
+		}
 	case seekable:
 		return struct {
 			nativeMetadataDecoder
 			audio.FrameSeeker
-		}{decoder, metadataSeeker{decoder, seeker}}
+		}{
+			decoder,
+			metadataSeeker{
+				decoder,
+				seeker,
+			},
+		}
 	case counted:
 		return struct {
 			nativeMetadataDecoder
 			audio.FrameCounter
-		}{decoder, counter}
+		}{
+			decoder,
+			counter,
+		}
 	default:
 		return decoder
 	}

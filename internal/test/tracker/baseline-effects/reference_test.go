@@ -32,7 +32,10 @@ type observedReplay struct {
 func (r *observedReplay) StepTick(ctx *tracker.TickContext) error {
 	r.position = ctx.Position()
 	r.starts[r.position] = ctx.Frame()
-	r.timeline = append(r.timeline, tickStart{r.position, ctx.Frame()})
+	r.timeline = append(r.timeline, tickStart{
+		r.position,
+		ctx.Frame(),
+	})
 	return r.Replay.StepTick(ctx)
 }
 
@@ -51,7 +54,10 @@ func (i observedInstrument) NewVoice(format audio.Format) (synth.Voice[float32],
 	if !ok {
 		return nil, fmt.Errorf("module instrument %d did not create a tick voice", i.id)
 	}
-	return observedVoice{TickVoice: ticked, instrument: i}, nil
+	return observedVoice{
+		TickVoice:  ticked,
+		instrument: i,
+	}, nil
 }
 
 type observedVoice struct {
@@ -64,7 +70,11 @@ func (v observedVoice) Schedule(event synth.VoiceEvent) error {
 		return err
 	}
 	i := v.instrument
-	i.replay.controls = append(i.replay.controls, observedControl{i.replay.position, i.id, event.Control})
+	i.replay.controls = append(i.replay.controls, observedControl{
+		i.replay.position,
+		i.id,
+		event.Control,
+	})
 	return nil
 }
 
@@ -90,12 +100,28 @@ func observeModule[M any, R tracker.Replay](
 
 func observeReplay(t *testing.T, native tracker.Replay, config tracker.ReplayConfig[float32], rate, frames int) *observedReplay {
 	t.Helper()
-	probe := &observedReplay{Replay: native, starts: make(map[tracker.Position]int64)}
-	for id, instrument := range config.Instruments {
-		config.Instruments[id] = observedInstrument{instrument, id, probe}
+	probe := &observedReplay{
+		Replay: native,
+		starts: make(map[tracker.Position]int64),
 	}
-	format := audio.Format{RateHz: rate, Layout: audio.Layout{audio.FrontLeft, audio.FrontRight},
-		Encoding: audio.Encoding{Kind: audio.FloatPCM, Bits: 32}}
+	for id, instrument := range config.Instruments {
+		config.Instruments[id] = observedInstrument{
+			instrument,
+			id,
+			probe,
+		}
+	}
+	format := audio.Format{
+		RateHz: rate,
+		Layout: audio.Layout{
+			audio.FrontLeft,
+			audio.FrontRight,
+		},
+		Encoding: audio.Encoding{
+			Kind: audio.FloatPCM,
+			Bits: 32,
+		},
+	}
 	player, err := tracker.NewReplayPlayer(format, probe, config)
 	if err != nil {
 		t.Fatal(err)
@@ -116,7 +142,10 @@ func TestIndependentArchiveEffectLandmarks(t *testing.T) {
 	const rate = 48000
 	t.Run("MOD later-tick period slide", func(t *testing.T) {
 		probe := observeModule(t, "k0w-rsnd.mod", mod.Parse, mod.NewReplay[float32], rate, rate*16)
-		requirePeriods(t, probe, tracker.Position{Order: 1, Row: 63}, 7, 3546895,
+		requirePeriods(t, probe, tracker.Position{
+			Order: 1,
+			Row:   63,
+		}, 7, 3546895,
 			[]int{214 * 4096, 218 * 4096, 222 * 4096, 226 * 4096, 230 * 4096})
 	})
 	t.Run("XM sample offset", func(t *testing.T) {
@@ -127,7 +156,10 @@ func TestIndependentArchiveEffectLandmarks(t *testing.T) {
 				// libxmp reports source frame 512 at tick zero. The
 				// track's next tick must leave the active cursor alone.
 				for _, following := range probe.controls {
-					if following.position == (tracker.Position{Row: 22, Tick: 1}) && following.instrument == event.instrument {
+					if following.position == (tracker.Position{
+						Row:  22,
+						Tick: 1,
+					}) && following.instrument == event.instrument {
 						if _, retrigger := following.control.(synth.Trigger); retrigger {
 							t.Fatal("XM offset retriggered on tick one")
 						}
@@ -140,7 +172,10 @@ func TestIndependentArchiveEffectLandmarks(t *testing.T) {
 	})
 	t.Run("S3M upward slide and event frame", func(t *testing.T) {
 		probe := observeModule(t, "rm-hip_-_ohne_titel.s3m", s3m.Parse, s3m.NewReplay[float32], rate, rate*11)
-		pos := tracker.Position{Order: 1, Row: 60}
+		pos := tracker.Position{
+			Order: 1,
+			Row:   60,
+		}
 		if probe.starts[pos] != 476160 {
 			t.Fatalf("S3M slide starts at %d frames, reference 476160", probe.starts[pos])
 		}
@@ -151,7 +186,10 @@ func TestIndependentArchiveEffectLandmarks(t *testing.T) {
 		if pos := (tracker.Position{Order: 1}); probe.starts[pos] != 138240 {
 			t.Errorf("IT next pattern starts at %d frames, reference 138240", probe.starts[pos])
 		}
-		pos := tracker.Position{Order: 2, Row: 60}
+		pos := tracker.Position{
+			Order: 2,
+			Row:   60,
+		}
 		if probe.starts[pos] != 1209600 {
 			t.Fatalf("IT slide starts at %d frames, reference 1209600", probe.starts[pos])
 		}

@@ -40,7 +40,10 @@ func Open(ctx context.Context, input io.Reader) (*Decoder, error) {
 	if !ok {
 		return nil, ErrSeekRequired
 	}
-	reader := contextReader{ctx: ctx, ReadSeeker: source}
+	reader := contextReader{
+		ctx:        ctx,
+		ReadSeeker: source,
+	}
 	cookie, samples, err := mp4.FindALACTrack(ctx, reader)
 	if ctxErr := ctx.Err(); ctxErr != nil {
 		return nil, ctxErr
@@ -56,7 +59,12 @@ func Open(ctx context.Context, input io.Reader) (*Decoder, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Decoder{ctx: ctx, reader: reader, decoder: decoder, samples: samples}, nil
+	return &Decoder{
+		ctx:     ctx,
+		reader:  reader,
+		decoder: decoder,
+		samples: samples,
+	}, nil
 }
 
 // Format reports the channel count and native PCM depth.
@@ -79,8 +87,12 @@ func (d *Decoder) PCMFormat() audio.Format {
 		layout[6], layout[7] = audio.FrontLeftOfCenter, audio.FrontRightOfCenter
 	}
 	return audio.Format{
-		RateHz: int(d.decoder.config.SampleRate), Layout: layout,
-		Encoding: audio.Encoding{Kind: audio.SignedPCM, Bits: depth},
+		RateHz: int(d.decoder.config.SampleRate),
+		Layout: layout,
+		Encoding: audio.Encoding{
+			Kind: audio.SignedPCM,
+			Bits: depth,
+		},
 	}
 }
 

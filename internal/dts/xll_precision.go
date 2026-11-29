@@ -50,12 +50,19 @@ type xllPrecision struct {
 }
 
 func (p *xllPrecision) describe() XLLPrecision {
-	return XLLPrecision{AssetBits: p.assetBits, ChannelSetCount: p.setCount, Sets: slices.Clone(p.sets[:p.parsed])}
+	return XLLPrecision{
+		AssetBits:       p.assetBits,
+		ChannelSetCount: p.setCount,
+		Sets:            slices.Clone(p.sets[:p.parsed]),
+	}
 }
 
 func (p *xllPrecision) wrap(err error) error {
 	if p.parsed == 0 {
 		return err
 	}
-	return &XLLPrecisionError{Precision: p.describe(), cause: err}
+	return &XLLPrecisionError{
+		Precision: p.describe(),
+		cause:     err,
+	}
 }

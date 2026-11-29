@@ -81,7 +81,10 @@ func (r *icyReader) readMetadata() error {
 	if !found {
 		return nil
 	}
-	update := icyTag{offset: r.offset, title: title}
+	update := icyTag{
+		offset: r.offset,
+		title:  title,
+	}
 	if len(r.pending) == maxPendingICYTags {
 		r.pending[len(r.pending)-1] = update
 	} else {

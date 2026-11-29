@@ -66,9 +66,12 @@ func NewDecoder(head []byte) (*Decoder, error) {
 	}
 	return &Decoder{
 		format: audio.Format{
-			RateHz:   sampleRate,
-			Layout:   audio.LayoutFromMask(channels, 0),
-			Encoding: audio.Encoding{Kind: audio.FloatPCM, Bits: 32},
+			RateHz: sampleRate,
+			Layout: audio.LayoutFromMask(channels, 0),
+			Encoding: audio.Encoding{
+				Kind: audio.FloatPCM,
+				Bits: 32,
+			},
 		},
 		decoder:  decoder,
 		preSkip:  int64(binary.LittleEndian.Uint16(head[10:])),

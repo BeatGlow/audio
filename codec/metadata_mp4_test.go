@@ -23,7 +23,10 @@ func TestMP4MetadataKeepsTrackPriorityAndOpensCoverOnlyOnDemand(t *testing.T) {
 	image := []byte{0x89, 'P', 'N', 'G', 13, 10, 26, 10, 0, 1, 2, 3}
 	movieTags := mp4TestMeta(slices.Concat(
 		mp4TestAtom("\xa9nam", mp4TestValue(1, 0, []byte("File title"))),
-		mp4TestAtom("\xa9ART", slices.Concat(mp4TestValue(1, 0, []byte("Artist 1")), mp4TestValue(1, 0, []byte("Artist 2")))),
+		mp4TestAtom(
+			"\xa9ART",
+			slices.Concat(mp4TestValue(1, 0, []byte("Artist 1")), mp4TestValue(1, 0, []byte("Artist 2"))),
+		),
 		mp4TestAtom("\xa9gen", mp4TestValue(1, 0, []byte("Electronic"))),
 		mp4TestAtom("gnre", mp4TestValue(0, 0, []byte{0, 18})),
 		mp4TestAtom("\xa9day", mp4TestValue(1, 0, []byte("2025-04-18"))),
@@ -49,7 +52,11 @@ func TestMP4MetadataKeepsTrackPriorityAndOpensCoverOnlyOnDemand(t *testing.T) {
 	if imageOffset < 0 {
 		t.Fatal("artwork fixture missing")
 	}
-	source := &artworkReadCounter{Reader: bytes.NewReader(data), start: int64(imageOffset), end: int64(imageOffset + len(image))}
+	source := &artworkReadCounter{
+		Reader: bytes.NewReader(data),
+		start:  int64(imageOffset),
+		end:    int64(imageOffset + len(image)),
+	}
 	metadata, err := codec.ReadMetadata(t.Context(), source, int64(len(data)))
 	if err != nil {
 		t.Fatal(err)
@@ -92,7 +99,12 @@ func TestMP4MetadataKeepsTrackPriorityAndOpensCoverOnlyOnDemand(t *testing.T) {
 	defer func() { _ = decoder.Close() }()
 	block, err := decoder.NextBlock()
 	if err != nil || block.Frames() == 0 || decoder.Metadata().Title() != metadata.First(tag.Title) {
-		t.Fatalf("AAC playback returned %d frames, title %q and error %v", block.Frames(), decoder.Metadata().Title(), err)
+		t.Fatalf(
+			"AAC playback returned %d frames, title %q and error %v",
+			block.Frames(),
+			decoder.Metadata().Title(),
+			err,
+		)
 	}
 }
 

@@ -33,7 +33,10 @@ func NewDecoder(packet []byte) (*Decoder, error) {
 		if _, _, err := readCoreCoding(f); err != nil {
 			return nil, err
 		}
-		return &Decoder{format: coreOutputFormat(f), core: new(coreDecoder)}, nil
+		return &Decoder{
+			format: coreOutputFormat(f),
+			core:   new(coreDecoder),
+		}, nil
 	}
 	delay := f.asset.delay
 	if f.asset.syncAt < 0 {
@@ -55,7 +58,10 @@ func NewDecoder(packet []byte) (*Decoder, error) {
 			return nil, err
 		}
 	}
-	return &Decoder{format: f.Fmt, xllDelay: delay}, nil
+	return &Decoder{
+		format:   f.Fmt,
+		xllDelay: delay,
+	}, nil
 }
 
 // PCMFormat returns the rate, sample encoding and speaker order for Decode.
@@ -129,7 +135,11 @@ func (d *Decoder) decodeXLL(f *Frame) (audio.Block[int32], error) {
 			return nil, fmt.Errorf("XLL channel set %d: %w", i, err)
 		}
 		last := first + set.channels
-		states[i] = xllSetDecoder{band: band, planes: planes[first:last], width: xllABITWidth(set.storage, len(sets))}
+		states[i] = xllSetDecoder{
+			band:   band,
+			planes: planes[first:last],
+			width:  xllABITWidth(set.storage, len(sets)),
+		}
 		if band.lsbBytes > 0 {
 			states[i].lsbs = lowStorage[first:last]
 		}

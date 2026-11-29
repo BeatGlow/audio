@@ -20,7 +20,10 @@ func openNative(ctx context.Context, r io.Reader) (nativeBlockDecoder, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	stream := bufio.NewReaderSize(probeReader{ctx: ctx, reader: r}, len(flac.Signature))
+	stream := bufio.NewReaderSize(probeReader{
+		ctx:    ctx,
+		reader: r,
+	}, len(flac.Signature))
 	header, err := stream.Peek(len(flac.Signature))
 	if ctxErr := ctx.Err(); ctxErr != nil {
 		return nil, ctxErr

@@ -53,8 +53,13 @@ func NewPlanarResampler(inputHz, outputHz, passbandHz, channels int) (*PlanarRes
 		entries, intervals = phaseLimit, phaseLimit-1
 	}
 	r := &PlanarResampler{
-		weights: make([][]float64, entries), history: make([][]float64, channels),
-		taps: taps, up: uint64(up), step: uint64(down / up), stepRem: uint64(down % up), needed: 1,
+		weights: make([][]float64, entries),
+		history: make([][]float64, channels),
+		taps:    taps,
+		up:      uint64(up),
+		step:    uint64(down / up),
+		stepRem: uint64(down % up),
+		needed:  1,
 	}
 	cutoff := (nyquist + float64(passbandHz)) / (2 * float64(inputHz))
 	weights := make([]float64, entries*taps)

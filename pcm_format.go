@@ -36,13 +36,36 @@ var (
 	// MonoLayout carries one monaural channel.
 	MonoLayout = Layout{Mono}
 	// StereoLayout carries front left and front right.
-	StereoLayout = Layout{FrontLeft, FrontRight}
+	StereoLayout = Layout{
+		FrontLeft,
+		FrontRight,
+	}
 	// StereoSubwooferLayout carries 2.1 audio in left, right, LFE order.
-	StereoSubwooferLayout = Layout{FrontLeft, FrontRight, Subwoofer}
+	StereoSubwooferLayout = Layout{
+		FrontLeft,
+		FrontRight,
+		Subwoofer,
+	}
 	// Surround51Layout carries 5.1 audio with a back speaker pair.
-	Surround51Layout = Layout{FrontLeft, FrontRight, FrontCenter, Subwoofer, BackLeft, BackRight}
+	Surround51Layout = Layout{
+		FrontLeft,
+		FrontRight,
+		FrontCenter,
+		Subwoofer,
+		BackLeft,
+		BackRight,
+	}
 	// Surround71Layout carries 7.1 audio with both back and side speaker pairs.
-	Surround71Layout = Layout{FrontLeft, FrontRight, FrontCenter, Subwoofer, BackLeft, BackRight, SideLeft, SideRight}
+	Surround71Layout = Layout{
+		FrontLeft,
+		FrontRight,
+		FrontCenter,
+		Subwoofer,
+		BackLeft,
+		BackRight,
+		SideLeft,
+		SideRight,
+	}
 )
 
 // Kind is the numerical interpretation of a PCM sample.

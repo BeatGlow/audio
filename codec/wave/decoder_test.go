@@ -23,11 +23,61 @@ func TestDecodePreservesChannelsInWAVEContainers(t *testing.T) {
 		payload             []byte
 		left, right         []int32
 	}{
-		{"RIFF stereo", "RIFF", 1, 16, 16, 0, stereo16, []int32{-32768, -1}, []int32{32767, 3}},
-		{"RF64 back speakers", "RF64", 1, 24, 24, 0x30, stereo24, []int32{-8388608, -1}, []int32{8388607, 3}},
-		{"BW64 stereo", "BW64", 1, 16, 16, 0, stereo16, []int32{-32768, -1}, []int32{32767, 3}},
-		{"G.711 A-law", "RIFF", 6, 8, 16, 0, []byte{0xd5, 0x55}, []int32{8}, []int32{-8}},
-		{"G.711 mu-law", "RIFF", 7, 8, 16, 0, []byte{0x80, 0x00}, []int32{32124}, []int32{-32124}},
+		{
+			"RIFF stereo",
+			"RIFF",
+			1,
+			16,
+			16,
+			0,
+			stereo16,
+			[]int32{-32768, -1},
+			[]int32{32767, 3},
+		},
+		{
+			"RF64 back speakers",
+			"RF64",
+			1,
+			24,
+			24,
+			0x30,
+			stereo24,
+			[]int32{-8388608, -1},
+			[]int32{8388607, 3},
+		},
+		{
+			"BW64 stereo",
+			"BW64",
+			1,
+			16,
+			16,
+			0,
+			stereo16,
+			[]int32{-32768, -1},
+			[]int32{32767, 3},
+		},
+		{
+			"G.711 A-law",
+			"RIFF",
+			6,
+			8,
+			16,
+			0,
+			[]byte{0xd5, 0x55},
+			[]int32{8},
+			[]int32{-8},
+		},
+		{
+			"G.711 mu-law",
+			"RIFF",
+			7,
+			8,
+			16,
+			0,
+			[]byte{0x80, 0x00},
+			[]int32{32124},
+			[]int32{-32124},
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			file := waveFixture(tc.container, tc.tag, tc.depth, tc.mask, tc.payload)
@@ -36,7 +86,13 @@ func TestDecodePreservesChannelsInWAVEContainers(t *testing.T) {
 				t.Fatal(err)
 			}
 			if channels, depth := d.Format(); channels != 2 || depth != int(tc.decoded) || d.SampleRate() != 48000 || d.ChannelMask() != tc.mask {
-				t.Fatalf("decoded %d channels, %d bits, %d Hz, mask %#x", channels, depth, d.SampleRate(), d.ChannelMask())
+				t.Fatalf(
+					"decoded %d channels, %d bits, %d Hz, mask %#x",
+					channels,
+					depth,
+					d.SampleRate(),
+					d.ChannelMask(),
+				)
 			}
 			var left, right []int32
 			err = d.Decode(func(block [][]int32) {

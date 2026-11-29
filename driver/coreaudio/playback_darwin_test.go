@@ -18,12 +18,31 @@ func TestOpenPlaybackRejectsIncompatiblePCM(t *testing.T) {
 		layout   audio.Layout
 		encoding audio.Encoding
 	}{
-		{"signed encoding", audio.Layout{audio.Mono}, audio.Encoding{Kind: audio.SignedPCM, Bits: 32}},
-		{"reversed stereo", audio.Layout{audio.FrontRight, audio.FrontLeft}, audio.Encoding{Kind: audio.FloatPCM, Bits: 32}},
+		{
+			"signed encoding",
+			audio.Layout{audio.Mono},
+			audio.Encoding{
+				Kind: audio.SignedPCM,
+				Bits: 32,
+			},
+		},
+		{
+			"reversed stereo",
+			audio.Layout{
+				audio.FrontRight,
+				audio.FrontLeft,
+			},
+			audio.Encoding{
+				Kind: audio.FloatPCM,
+				Bits: 32,
+			},
+		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			p, err := coreaudio.OpenPlayback(t.Context(), audio.Format{
-				RateHz: 48000, Layout: test.layout, Encoding: test.encoding,
+				RateHz:   48000,
+				Layout:   test.layout,
+				Encoding: test.encoding,
 			}, coreaudio.PlaybackOptions{})
 			if p != nil || !errors.Is(err, audio.ErrFormat) {
 				t.Fatalf("incompatible playback opened: playback %v, error %v", p, err)
@@ -34,11 +53,24 @@ func TestOpenPlaybackRejectsIncompatiblePCM(t *testing.T) {
 
 func TestIdlePlaybackReportsFormatAndReleasesQueueOnClose(t *testing.T) {
 	format := audio.Format{
-		RateHz:   44100,
-		Layout:   audio.Layout{audio.FrontLeft, audio.FrontRight},
-		Encoding: audio.Encoding{Kind: audio.FloatPCM, Bits: 32},
+		RateHz: 44100,
+		Layout: audio.Layout{
+			audio.FrontLeft,
+			audio.FrontRight,
+		},
+		Encoding: audio.Encoding{
+			Kind: audio.FloatPCM,
+			Bits: 32,
+		},
 	}
-	p, err := coreaudio.OpenPlayback(t.Context(), format, coreaudio.PlaybackOptions{BlockFrames: 64, QueueBuffers: 2})
+	p, err := coreaudio.OpenPlayback(
+		t.Context(),
+		format,
+		coreaudio.PlaybackOptions{
+			BlockFrames:  64,
+			QueueBuffers: 2,
+		},
+	)
 	if err != nil {
 		var status *coreaudio.StatusError
 		if errors.As(err, &status) && status.Status == -66680 { // kAudioQueueErr_InvalidDevice

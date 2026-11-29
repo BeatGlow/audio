@@ -17,7 +17,13 @@ import (
 func TestSIMDDisableControlsCodecDispatch(t *testing.T) {
 	const child = "BEATGLOW_TEST_CPU_FEATURES"
 	if os.Getenv(child) == "1" {
-		fmt.Printf("features: %t %t %t %t\n", cpu.HasAVX2(), cpu.HasSSSE3(), cpu.HasNEON(), cpu.HasCRC16Fold())
+		fmt.Printf(
+			"features: %t %t %t %t\n",
+			cpu.HasAVX2(),
+			cpu.HasSSSE3(),
+			cpu.HasNEON(),
+			cpu.HasCRC16Fold(),
+		)
 		return
 	}
 	binary, err := os.Executable()
@@ -30,14 +36,70 @@ func TestSIMDDisableControlsCodecDispatch(t *testing.T) {
 		name, value              string
 		avx2, ssse3, neon, crc16 bool
 	}{
-		{"unknown tokens keep detected features", "unknown,", hardware.X86.HasAVX2, hardware.X86.HasSSSE3, hardware.ARM64.HasASIMD, x86CRC || armCRC},
-		{"disable AVX without disabling SSSE3 or CRC", " AVX ", false, hardware.X86.HasSSSE3, hardware.ARM64.HasASIMD, x86CRC || armCRC},
-		{"disable SSSE3 and higher tiers", "ssse3", false, false, hardware.ARM64.HasASIMD, armCRC},
-		{"disable NEON including PMULL", "neon", hardware.X86.HasAVX2, hardware.X86.HasSSSE3, false, x86CRC},
-		{"select features in a list", "sse41, NeOn", false, hardware.X86.HasSSSE3, false, false},
-		{"disable x86 CRC without disabling other kernels", "pclmulqdq", hardware.X86.HasAVX2, hardware.X86.HasSSSE3, hardware.ARM64.HasASIMD, armCRC},
-		{"disable ARM CRC without disabling NEON", "pmull", hardware.X86.HasAVX2, hardware.X86.HasSSSE3, hardware.ARM64.HasASIMD, x86CRC},
-		{"disable every codec kernel", "all", false, false, false, false},
+		{
+			"unknown tokens keep detected features",
+			"unknown,",
+			hardware.X86.HasAVX2,
+			hardware.X86.HasSSSE3,
+			hardware.ARM64.HasASIMD,
+			x86CRC || armCRC,
+		},
+		{
+			"disable AVX without disabling SSSE3 or CRC",
+			" AVX ",
+			false,
+			hardware.X86.HasSSSE3,
+			hardware.ARM64.HasASIMD,
+			x86CRC || armCRC,
+		},
+		{
+			"disable SSSE3 and higher tiers",
+			"ssse3",
+			false,
+			false,
+			hardware.ARM64.HasASIMD,
+			armCRC,
+		},
+		{
+			"disable NEON including PMULL",
+			"neon",
+			hardware.X86.HasAVX2,
+			hardware.X86.HasSSSE3,
+			false,
+			x86CRC,
+		},
+		{
+			"select features in a list",
+			"sse41, NeOn",
+			false,
+			hardware.X86.HasSSSE3,
+			false,
+			false,
+		},
+		{
+			"disable x86 CRC without disabling other kernels",
+			"pclmulqdq",
+			hardware.X86.HasAVX2,
+			hardware.X86.HasSSSE3,
+			hardware.ARM64.HasASIMD,
+			armCRC,
+		},
+		{
+			"disable ARM CRC without disabling NEON",
+			"pmull",
+			hardware.X86.HasAVX2,
+			hardware.X86.HasSSSE3,
+			hardware.ARM64.HasASIMD,
+			x86CRC,
+		},
+		{
+			"disable every codec kernel",
+			"all",
+			false,
+			false,
+			false,
+			false,
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			// #nosec G204 -- binary is this test executable.

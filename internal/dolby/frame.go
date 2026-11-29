@@ -63,7 +63,10 @@ func (h *header) parse(r *bitReader) error {
 	case h.bsid > 16:
 		return fmt.Errorf("%w: bsid %d", ErrFormat, h.bsid)
 	}
-	*h = header{bsid: h.bsid, numblks: 6}
+	*h = header{
+		bsid:    h.bsid,
+		numblks: 6,
+	}
 	r.skip(16) // crc1
 	h.fscod = r.read(2)
 	h.frmsizecod = r.read(6)

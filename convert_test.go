@@ -19,14 +19,46 @@ func TestConvertPCMToInt16(t *testing.T) {
 		convert func([]int16) []int16
 		want    []int16
 	}{
-		{"signed PCM retains its high bits", audio.Samples[int32]{-0x40000000, 0x12340000}.ToInt16, []int16{-0x4000, 0x1234}},
-		{"named signed PCM retains its high bits", audio.Samples[signedPCM]{-0x40000000, 0x12340000}.ToInt16, []int16{-0x4000, 0x1234}},
-		{"signed eight-bit PCM expands its full range", audio.Samples[int8]{-128, -1, 0, 127}.ToInt16, []int16{-32768, -256, 0, 32512}},
-		{"named unsigned PCM shifts silence to zero", audio.Samples[unsignedPCM]{0, 128, 255}.ToInt16, []int16{-32768, 0, 32512}},
-		{"unsigned sixteen-bit PCM shifts silence to zero", audio.Samples[uint16]{0, 1 << 15, 1<<16 - 1}.ToInt16, []int16{-32768, 0, 32767}},
-		{"unsigned wider PCM retains the high bits around silence", audio.Samples[uint32]{0, 1 << 31, 1<<32 - 1}.ToInt16, []int16{-32768, 0, 32767}},
-		{"unsigned native-width PCM retains the high bits around silence", audio.Samples[uintptr]{0, nativeMidpoint, ^uintptr(0)}.ToInt16, []int16{-32768, 0, 32767}},
-		{"named float PCM scales to sixteen bits", audio.Samples[floatingPCM]{-0.5, 0.5}.ToInt16, []int16{-16384, 16384}},
+		{
+			"signed PCM retains its high bits",
+			audio.Samples[int32]{-0x40000000, 0x12340000}.ToInt16,
+			[]int16{-0x4000, 0x1234},
+		},
+		{
+			"named signed PCM retains its high bits",
+			audio.Samples[signedPCM]{-0x40000000, 0x12340000}.ToInt16,
+			[]int16{-0x4000, 0x1234},
+		},
+		{
+			"signed eight-bit PCM expands its full range",
+			audio.Samples[int8]{-128, -1, 0, 127}.ToInt16,
+			[]int16{-32768, -256, 0, 32512},
+		},
+		{
+			"named unsigned PCM shifts silence to zero",
+			audio.Samples[unsignedPCM]{0, 128, 255}.ToInt16,
+			[]int16{-32768, 0, 32512},
+		},
+		{
+			"unsigned sixteen-bit PCM shifts silence to zero",
+			audio.Samples[uint16]{0, 1 << 15, 1<<16 - 1}.ToInt16,
+			[]int16{-32768, 0, 32767},
+		},
+		{
+			"unsigned wider PCM retains the high bits around silence",
+			audio.Samples[uint32]{0, 1 << 31, 1<<32 - 1}.ToInt16,
+			[]int16{-32768, 0, 32767},
+		},
+		{
+			"unsigned native-width PCM retains the high bits around silence",
+			audio.Samples[uintptr]{0, nativeMidpoint, ^uintptr(0)}.ToInt16,
+			[]int16{-32768, 0, 32767},
+		},
+		{
+			"named float PCM scales to sixteen bits",
+			audio.Samples[floatingPCM]{-0.5, 0.5}.ToInt16,
+			[]int16{-16384, 16384},
+		},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			dst := append(slices.Repeat([]int16{99}, len(tt.want)), 42)

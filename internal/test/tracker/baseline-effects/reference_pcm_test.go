@@ -109,7 +109,14 @@ func readReferenceTicks(t *testing.T, profile string, rate int, frames int64) []
 			}
 		}
 		bpm := value[7]
-		ticks = append(ticks, tickStart{tracker.Position{Order: value[0], Row: value[2], Tick: value[3]}, frame})
+		ticks = append(ticks, tickStart{
+			tracker.Position{
+				Order: value[0],
+				Row:   value[2],
+				Tick:  value[3],
+			},
+			frame,
+		})
 		if profile == "mod" {
 			// For the clone, use the CIA count reported by its BPM. It
 			// dumps the floor of cumulative frames; the Go source rounds.
@@ -130,10 +137,30 @@ func TestArchivePCMExcerptsAgainstReference(t *testing.T) {
 		start                  int
 		rms, peak, correlation float64
 	}{
-		{0, .025, .30, .94},
-		{0, .035, .30, .97},
-		{0, .035, .22, .94},
-		{1208640, .027, .25, .97},
+		{
+			0,
+			.025,
+			.30,
+			.94,
+		},
+		{
+			0,
+			.035,
+			.30,
+			.97,
+		},
+		{
+			0,
+			.035,
+			.22,
+			.94,
+		},
+		{
+			1208640,
+			.027,
+			.25,
+			.97,
+		},
 	}
 	for i, entry := range playlist {
 		t.Run(entry.format, func(t *testing.T) {
@@ -141,8 +168,17 @@ func TestArchivePCMExcerptsAgainstReference(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			format := audio.Format{RateHz: rate, Layout: audio.Layout{audio.FrontLeft, audio.FrontRight},
-				Encoding: audio.Encoding{Kind: audio.FloatPCM, Bits: 32}}
+			format := audio.Format{
+				RateHz: rate,
+				Layout: audio.Layout{
+					audio.FrontLeft,
+					audio.FrontRight,
+				},
+				Encoding: audio.Encoding{
+					Kind: audio.FloatPCM,
+					Bits: 32,
+				},
+			}
 			player, err := entry.open(format, data, entry.gain, nil, io.Discard)
 			if err != nil {
 				t.Fatal(err)

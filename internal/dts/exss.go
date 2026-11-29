@@ -111,7 +111,11 @@ func parseExtension(data, core []byte) (Frame, int, error) {
 		return Frame{}, 0, fmt.Errorf("%w: ExSS duration is not a whole PCM sample", ErrInvalid)
 	}
 	from, to := head+asset.xllStart, head+asset.xllStart+asset.xllSize
-	return Frame{Core: core, XLL: data[from:to:to], asset: asset}, size, nil
+	return Frame{
+		Core:  core,
+		XLL:   data[from:to:to],
+		asset: asset,
+	}, size, nil
 }
 
 // Tables 7-5 through 7-7. The descriptor has a byte length measured from

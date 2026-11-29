@@ -376,7 +376,11 @@ func (r *Replay[T]) applyVolume(ctx *tracker.TickContext, index int) error {
 		r.setHardwareVolume(index)
 		return nil
 	}
-	return module.Emit(ctx, tracker.ChannelID(index), synth.SetGainAt(ctx.Frame(), r.gain(r.channels[index].volume)))
+	return module.Emit(
+		ctx,
+		tracker.ChannelID(index),
+		synth.SetGainAt(ctx.Frame(), r.gain(r.channels[index].volume)),
+	)
 }
 
 func (r *Replay[T]) applyPeriod(ctx *tracker.TickContext, index int, period float64) error {

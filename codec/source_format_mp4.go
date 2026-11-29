@@ -126,7 +126,12 @@ func walkMediaAtoms(file io.ReaderAt, start, end int64, budget *int, visit func(
 		if err != nil {
 			return false
 		}
-		if visit(mediaAtom{name: child.Type.String(), start: start, body: child.Body, end: child.End}) {
+		if visit(mediaAtom{
+			name:  child.Type.String(),
+			start: start,
+			body:  child.Body,
+			end:   child.End,
+		}) {
 			return true
 		}
 		start = child.End

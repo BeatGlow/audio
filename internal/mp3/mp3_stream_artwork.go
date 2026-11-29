@@ -45,12 +45,18 @@ func (r *id3TagReader) readPicture(at, size int64, name id3FrameID, frameUnsync 
 		}
 		raw, input, decodedSize = r.source, r.unsync, size
 	case frameUnsync:
-		input = &id3UnsyncReader{source: raw, remaining: -1}
+		input = &id3UnsyncReader{
+			source:    raw,
+			remaining: -1,
+		}
 	default:
 		decodedSize = size
 	}
 	budget := min(size, maxPictureHead)
-	header := &io.LimitedReader{R: input, N: budget}
+	header := &io.LimitedReader{
+		R: input,
+		N: budget,
+	}
 	mime, role, description, err := readID3PictureHeader(header, name)
 	prefixSize := budget - header.N
 	if r.unsync != nil {
@@ -82,9 +88,21 @@ func (r *id3TagReader) readPicture(at, size int64, name id3FrameID, frameUnsync 
 	if r.unsync == nil && !frameUnsync {
 		return tagdata.NewArtwork(r.source, at+pos, stored, mime, role, description), nil
 	}
-	return tagdata.NewTransformedArtwork(r.source, at+pos, stored, decodedSize, mime, role, description, func(src io.Reader) io.Reader {
-		return &id3UnsyncReader{source: src, remaining: decodedSize}
-	}), nil
+	return tagdata.NewTransformedArtwork(
+		r.source,
+		at+pos,
+		stored,
+		decodedSize,
+		mime,
+		role,
+		description,
+		func(src io.Reader) io.Reader {
+			return &id3UnsyncReader{
+				source:    src,
+				remaining: decodedSize,
+			}
+		},
+	), nil
 }
 
 func readID3PictureHeader(r io.Reader, name id3FrameID) (string, tagdata.ArtworkRole, string, error) {

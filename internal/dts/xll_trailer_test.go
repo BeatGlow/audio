@@ -34,8 +34,14 @@ func TestDTSXTrailerPreservesCompatibleBedPCM(t *testing.T) {
 		name  string
 		magic []byte
 	}{
-		{"known trailer", []byte{2, 0, 8, 0x50}},
-		{"unrecognized trailer", []byte{2, 0, 8, 0x51}},
+		{
+			"known trailer",
+			[]byte{2, 0, 8, 0x50},
+		},
+		{
+			"unrecognized trailer",
+			[]byte{2, 0, 8, 0x51},
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			xll := append(slices.Clone(frame.XLL), tc.magic...)
@@ -58,7 +64,12 @@ func TestDTSXTrailerPreservesCompatibleBedPCM(t *testing.T) {
 			}
 			got, err := decoder.Decode(packet)
 			if err != nil || decodedFrames(got) != decodedFrames(want) || len(planesAs[int32](got)) != len(planesAs[int32](want)) {
-				t.Fatalf("compatible bed has %d frames and %d channels: %v", decodedFrames(got), len(planesAs[int32](got)), err)
+				t.Fatalf(
+					"compatible bed has %d frames and %d channels: %v",
+					decodedFrames(got),
+					len(planesAs[int32](got)),
+					err,
+				)
 			}
 			for ch, plane := range planesAs[int32](got) {
 				if !slices.Equal(plane, planesAs[int32](want)[ch]) {
@@ -88,7 +99,12 @@ func TestXLLFrameAlignmentBytesDoNotChangePCM(t *testing.T) {
 	}
 	block, err := decoder.Decode(packet)
 	if err != nil || decodedFrames(block) != 512 || len(planesAs[int32](block)) != 6 {
-		t.Fatalf("decoded %d frames of %d channels: %v", decodedFrames(block), len(planesAs[int32](block)), err)
+		t.Fatalf(
+			"decoded %d frames of %d channels: %v",
+			decodedFrames(block),
+			len(planesAs[int32](block)),
+			err,
+		)
 	}
 	for ch, plane := range planesAs[int32](block) {
 		if !slices.Equal(plane, source[ch]) {

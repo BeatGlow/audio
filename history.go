@@ -37,7 +37,11 @@ func NewHistory[T Sample](format Format, capacityFrames int) (*History[T], error
 	}
 	planes := make(Buffer[T], channels)
 	BlockPlanes(planes, make([]T, capacity*channels), capacity, capacity)
-	h := &History[T]{format: format.Clone(), planes: planes, capacity: capacity}
+	h := &History[T]{
+		format:   format.Clone(),
+		planes:   planes,
+		capacity: capacity,
+	}
 	if format.Encoding.Kind == UnsignedPCM {
 		h.silence = T(uint32(1) << (format.Encoding.Bits - 1))
 	}

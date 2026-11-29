@@ -92,7 +92,10 @@ func openSeekableBlocks(ctx context.Context, source io.ReadSeeker, start int64, 
 	if !ok {
 		reader = seekerAt{source}
 	}
-	input := io.NewSectionReader(contextReaderAt{ctx, reader}, start, end-start)
+	input := io.NewSectionReader(contextReaderAt{
+		ctx,
+		reader,
+	}, start, end-start)
 	header, err := detectAudioFile(input, input.Size())
 	if ctxErr := ctx.Err(); ctxErr != nil {
 		return nil, ctxErr
@@ -173,7 +176,10 @@ func registeredFile(registered func(string) bool, header audioFileHeader) bool {
 }
 
 func openSequentialBlocks(ctx context.Context, r io.Reader, fallback fallback) (nativeBlockDecoder, error) {
-	stream := bufio.NewReaderSize(probeReader{ctx: ctx, reader: r}, maxMP3Probe)
+	stream := bufio.NewReaderSize(probeReader{
+		ctx:    ctx,
+		reader: r,
+	}, maxMP3Probe)
 	prefix, err := stream.Peek(12)
 	if err != nil && (!errors.Is(err, io.EOF) || len(prefix) < 4) {
 		if len(prefix) != 0 && errors.Is(err, io.EOF) {
@@ -230,7 +236,11 @@ func waveBlocks(decoder *wave.Decoder) nativeBlockDecoder {
 		nativeBlockDecoder
 		nativeBlockReader
 		audio.FrameCounter
-	}{decoder, decoder, decoder}
+	}{
+		decoder,
+		decoder,
+		decoder,
+	}
 }
 
 type contextReaderAt struct {

@@ -43,20 +43,31 @@ func newMatroskaAACDecoder(track matroskaPacketTrack) (packetPCMDecoder, error) 
 	channels := decoder.OutputChannels()
 	d := &matroskaAACDecoder{decoder: decoder}
 	d.format.RateHz = decoder.OutputSampleRate()
-	d.format.Encoding = audio.Encoding{Kind: audio.FloatPCM, Bits: 32}
+	d.format.Encoding = audio.Encoding{
+		Kind: audio.FloatPCM,
+		Bits: 32,
+	}
 	switch channels {
 	case 1:
 		d.format.Layout = audio.Layout{audio.Mono}
 	case 2:
-		d.format.Layout = audio.Layout{audio.FrontLeft, audio.FrontRight}
+		d.format.Layout = audio.Layout{
+			audio.FrontLeft,
+			audio.FrontRight,
+		}
 		d.order[1] = 1
 	default:
 		names := decoder.ChannelNames()
 		// AAC's bitstream order puts the centre first and LFE last.
 		// Use the same plane order as the existing native AAC-LC decoder.
 		for _, speaker := range []audio.Channel{
-			audio.FrontLeft, audio.FrontRight, audio.FrontCenter, audio.LFE,
-			audio.BackLeft, audio.BackRight, audio.BackCenter,
+			audio.FrontLeft,
+			audio.FrontRight,
+			audio.FrontCenter,
+			audio.LFE,
+			audio.BackLeft,
+			audio.BackRight,
+			audio.BackCenter,
 		} {
 			for i, name := range names {
 				if name == string(speaker) {

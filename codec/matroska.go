@@ -32,7 +32,10 @@ func matroskaFileReadWindow(ctx context.Context, input *io.SectionReader, source
 		return input
 	}
 	window := &matroskaReadWindow{source: input}
-	return io.NewSectionReader(contextReaderAt{ctx, window}, 0, input.Size())
+	return io.NewSectionReader(contextReaderAt{
+		ctx,
+		window,
+	}, 0, input.Size())
 }
 
 type matroskaReadWindow struct {

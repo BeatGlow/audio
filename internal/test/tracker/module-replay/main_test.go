@@ -35,8 +35,14 @@ func TestNativeModuleData(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if m.Title != "Ode to Joy" || m.Patterns[0][0][3] != (mod.Cell{Effect: 15, Param: 125}) ||
-			m.Patterns[0][0][0] != (mod.Cell{Sample: 1, Period: 339}) ||
+		if m.Title != "Ode to Joy" || m.Patterns[0][0][3] != (mod.Cell{
+			Effect: 15,
+			Param:  125,
+		}) ||
+			m.Patterns[0][0][0] != (mod.Cell{
+				Sample: 1,
+				Period: 339,
+			}) ||
 			m.Samples[0].FineTune != 1 || m.Samples[0].LoopStart != 1536 ||
 			m.Samples[0].PCM.Samples() != 2048 || m.Samples[0].PCM[0][23] >= 0 {
 			t.Fatal("MOD period, CIA command or signed sample metadata changed")
@@ -50,7 +56,10 @@ func TestNativeModuleData(t *testing.T) {
 		instrument := m.Instruments[0]
 		if m.Patterns[0][0][0].Volume != 0x3c || m.Patterns[0][3][0].Note != 97 ||
 			instrument.Keymap[52] != 0 || instrument.Keymap[53] != 1 ||
-			instrument.Volume.Sustain != 2 || instrument.Volume.Points[2] != (xm.EnvelopePoint{Tick: 8, Value: 40}) ||
+			instrument.Volume.Sustain != 2 || instrument.Volume.Points[2] != (xm.EnvelopePoint{
+			Tick:  8,
+			Value: 40,
+		}) ||
 			instrument.Samples[0].PCM.Samples() != 2048 || instrument.Samples[1].PCM.Samples() != 2048 ||
 			instrument.Samples[1].Type != 0x11 || instrument.Samples[1].PCM[0][102] <= 0 {
 			t.Fatal("XM packed note, envelope, keymap or delta PCM changed")
@@ -91,10 +100,30 @@ func TestMalformedNativeModules(t *testing.T) {
 		corrupt func([]byte)
 		want    string
 	}{
-		{"mod", func(b []byte) error { _, err := mod.Parse(b); return err }, func(b []byte) { b[25+20] = 65 }, "sample 1 has invalid volume"},
-		{"xm", func(b []byte) error { _, err := xm.Parse(b); return err }, func(b []byte) { b[345] = 0xff }, "invalid packing bits"},
-		{"s3m", func(b []byte) error { _, err := s3m.Parse(b); return err }, func(b []byte) { b[226] = 0x60; b[227] = 0xef }, "invalid note"},
-		{"it", func(b []byte) error { _, err := it.Parse(b); return err }, func(b []byte) { b[296] = 0x80 }, "invalid channel token"},
+		{
+			"mod",
+			func(b []byte) error { _, err := mod.Parse(b); return err },
+			func(b []byte) { b[25+20] = 65 },
+			"sample 1 has invalid volume",
+		},
+		{
+			"xm",
+			func(b []byte) error { _, err := xm.Parse(b); return err },
+			func(b []byte) { b[345] = 0xff },
+			"invalid packing bits",
+		},
+		{
+			"s3m",
+			func(b []byte) error { _, err := s3m.Parse(b); return err },
+			func(b []byte) { b[226] = 0x60; b[227] = 0xef },
+			"invalid note",
+		},
+		{
+			"it",
+			func(b []byte) error { _, err := it.Parse(b); return err },
+			func(b []byte) { b[296] = 0x80 },
+			"invalid channel token",
+		},
 	}
 	for _, tc := range tests {
 		t.Run(tc.kind, func(t *testing.T) {
@@ -143,9 +172,20 @@ func TestS3MFineVolumeSlideMemory(t *testing.T) {
 		t.Fatal(err)
 	}
 	m.Patterns[0] = s3m.Pattern{}
-	m.Patterns[0][0][0] = s3m.Cell{HasNote: true, Note: 0x40, Instrument: 1}
-	m.Patterns[0][1][0] = s3m.Cell{HasEffect: true, Command: 4, Param: 0xfa}
-	m.Patterns[0][2][0] = s3m.Cell{HasEffect: true, Command: 4}
+	m.Patterns[0][0][0] = s3m.Cell{
+		HasNote:    true,
+		Note:       0x40,
+		Instrument: 1,
+	}
+	m.Patterns[0][1][0] = s3m.Cell{
+		HasEffect: true,
+		Command:   4,
+		Param:     0xfa,
+	}
+	m.Patterns[0][2][0] = s3m.Cell{
+		HasEffect: true,
+		Command:   4,
+	}
 
 	const rate = 48000
 	const tick = 960
@@ -174,10 +214,22 @@ func TestS3MFineVolumeSlideMemory(t *testing.T) {
 		frame int
 		gain  float32
 	}{
-		{row + tick/2, .75},
-		{2*row - tick/2, .75},
-		{2*row + tick/2, .5},
-		{3*row - tick/2, .5},
+		{
+			row + tick/2,
+			.75,
+		},
+		{
+			2*row - tick/2,
+			.75,
+		},
+		{
+			2*row + tick/2,
+			.5,
+		},
+		{
+			3*row - tick/2,
+			.5,
+		},
 	} {
 		got := buf[0][probe.frame] / initial
 		if got < probe.gain-.001 || got > probe.gain+.001 {
@@ -200,8 +252,16 @@ func TestS3MHardwareTickBoundaries(t *testing.T) {
 		clock  s3m.Clock
 		frames []int
 	}{
-		{"Sound Blaster Pro", s3m.SoundBlasterClock, []int{922, 1845, 2768}},
-		{"Gravis Ultrasound", s3m.GravisClock, []int{923, 1846, 2769}},
+		{
+			"Sound Blaster Pro",
+			s3m.SoundBlasterClock,
+			[]int{922, 1845, 2768},
+		},
+		{
+			"Gravis Ultrasound",
+			s3m.GravisClock,
+			[]int{923, 1846, 2769},
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			replay, config, err := s3m.NewReplayWithClock[float32](m, tc.clock)
@@ -224,7 +284,10 @@ func TestS3MHardwareTickBoundaries(t *testing.T) {
 					if end == boundary {
 						tick++
 					}
-					want := tracker.Position{Row: tick / 3, Tick: tick % 3}
+					want := tracker.Position{
+						Row:  tick / 3,
+						Tick: tick % 3,
+					}
 					if got := player.Position(); got != want {
 						t.Errorf("after %d frames, position = %+v, want %+v", frame, got, want)
 					}
@@ -236,8 +299,15 @@ func TestS3MHardwareTickBoundaries(t *testing.T) {
 
 func stereoFloat(rate int) audio.Format {
 	return audio.Format{
-		RateHz: rate, Layout: audio.Layout{audio.FrontLeft, audio.FrontRight},
-		Encoding: audio.Encoding{Kind: audio.FloatPCM, Bits: 32},
+		RateHz: rate,
+		Layout: audio.Layout{
+			audio.FrontLeft,
+			audio.FrontRight,
+		},
+		Encoding: audio.Encoding{
+			Kind: audio.FloatPCM,
+			Bits: 32,
+		},
 	}
 }
 
@@ -255,7 +325,10 @@ func TestModulePitchFollowsPlayerRateAndLoops(t *testing.T) {
 				if n, err := player.ReadFrames(buf); err != nil || n != frames {
 					t.Fatalf("%d Hz: read %d frames, %v", rate, n, err)
 				}
-				if player.Position() != (tracker.Position{Row: 2, Tick: 5}) {
+				if player.Position() != (tracker.Position{
+					Row:  2,
+					Tick: 5,
+				}) {
 					t.Fatalf("%d Hz: playhead %+v at 350ms", rate, player.Position())
 				}
 				// The one-shot source would end before this window. A
@@ -376,7 +449,11 @@ func TestModuleReplayWAVCoverage(t *testing.T) {
 	}
 	if kick808, kick909 := band(mid, earlier, 1200, 60, 49), band(mid, earlier, 8000, 60, 49); kick808 < .025 || kick909 > .017 ||
 		band(mid, earlier, 7835, 60, 59) < .055 {
-		t.Errorf("joined demo is missing a distinct kick attack or tail: 808 %.3f, 909 %.3f", kick808, kick909)
+		t.Errorf(
+			"joined demo is missing a distinct kick attack or tail: 808 %.3f, 909 %.3f",
+			kick808,
+			kick909,
+		)
 	}
 }
 

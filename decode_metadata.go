@@ -202,12 +202,21 @@ func cloneTags(fields []SourceTag) []SourceTag {
 
 // NewMetadata builds a snapshot from the decoder's fields and artwork.
 func NewMetadata(fields []SourceTag, artwork []Artwork) Metadata {
-	return Metadata{texts: cloneTags(fields), artwork: slices.Clone(artwork)}
+	return Metadata{
+		texts:   cloneTags(fields),
+		artwork: slices.Clone(artwork),
+	}
 }
 
 // NewArtwork describes artwork that open returns as an independent encoded stream.
 func NewArtwork(mime string, role ArtworkRole, description string, size int64, open func(context.Context) (io.ReadCloser, error)) Artwork {
-	return Artwork{MIMEType: mime, Role: role, Description: description, Size: size, open: open}
+	return Artwork{
+		MIMEType:    mime,
+		Role:        role,
+		Description: description,
+		Size:        size,
+		open:        open,
+	}
 }
 
 // MetadataUpdate describes a snapshot at a presentation frame.

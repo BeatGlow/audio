@@ -222,7 +222,11 @@ func NewReader(r io.ReadSeeker, opts ...ReaderOption) (*Reader, error) {
 	if r == nil {
 		return nil, errors.New("go-m4a: nil reader")
 	}
-	cfg := readerConfig{maxBoxBuffer: DefaultMaxBoxBuffer, maxSamples: defaultMaxSamples, openWindow: openWindowSize}
+	cfg := readerConfig{
+		maxBoxBuffer: DefaultMaxBoxBuffer,
+		maxSamples:   defaultMaxSamples,
+		openWindow:   openWindowSize,
+	}
 	for _, opt := range opts {
 		opt(&cfg)
 	}
@@ -234,13 +238,22 @@ func NewReader(r io.ReadSeeker, opts ...ReaderOption) (*Reader, error) {
 		return nil, fmt.Errorf("go-m4a: negative stream length %d: %w", streamLen, ErrCorrupt)
 	}
 
-	src := &openReader{r: r, end: streamLen, win: newWindow(cfg.openWindow, streamLen)}
+	src := &openReader{
+		r:   r,
+		end: streamLen,
+		win: newWindow(cfg.openWindow, streamLen),
+	}
 	brand, moovPayload, moofs, err := scanTopLevel(src, cfg.maxBoxBuffer)
 	if err != nil {
 		return nil, err
 	}
 
-	rd := &Reader{r: r, streamLen: streamLen, maxBoxBuffer: cfg.maxBoxBuffer, maxSamples: cfg.maxSamples}
+	rd := &Reader{
+		r:            r,
+		streamLen:    streamLen,
+		maxBoxBuffer: cfg.maxBoxBuffer,
+		maxSamples:   cfg.maxSamples,
+	}
 	rd.info.Brand = brand
 	if len(moofs) > 0 {
 		if err := rd.parseFragmented(moovPayload, moofs, src); err != nil {
@@ -309,7 +322,11 @@ func scanTopLevel(src *openReader, maxBoxBuffer int64) (brand string, moovPayloa
 
 		switch h.Type {
 		case fourccMoof:
-			moofs = append(moofs, moofExtent{offset: off, bodyStart: off + h.HeaderLen, bodyLen: total - h.HeaderLen})
+			moofs = append(moofs, moofExtent{
+				offset:    off,
+				bodyStart: off + h.HeaderLen,
+				bodyLen:   total - h.HeaderLen,
+			})
 		case fourccFtyp:
 			body, berr := readSection(src, off+h.HeaderLen, total-h.HeaderLen, maxBoxBuffer)
 			if berr != nil {

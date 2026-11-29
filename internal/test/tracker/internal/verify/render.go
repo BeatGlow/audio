@@ -46,7 +46,13 @@ func (r *observer) StepTick(ctx *tracker.TickContext) error {
 		}
 		r.rows[row] = struct{}{}
 	}
-	r.ticks = append(r.ticks, Tick{ctx.Frame(), order, pattern, pos.Row, pos.Tick})
+	r.ticks = append(r.ticks, Tick{
+		ctx.Frame(),
+		order,
+		pattern,
+		pos.Row,
+		pos.Tick,
+	})
 	return r.Replay.StepTick(ctx)
 }
 
@@ -81,13 +87,23 @@ func render(factory Replay, locate Locate, rate, readSize, limit int, stopAtLoop
 	if err != nil {
 		return Result{}, err
 	}
-	r := &observer{Replay: replay, locate: locate}
+	r := &observer{
+		Replay: replay,
+		locate: locate,
+	}
 	if stopAtLoop {
 		r.rows = make(map[[2]int]struct{})
 	}
 	player, err := tracker.NewReplayPlayer(audio.Format{
-		RateHz: rate, Layout: audio.Layout{audio.FrontLeft, audio.FrontRight},
-		Encoding: audio.Encoding{Kind: audio.FloatPCM, Bits: 32},
+		RateHz: rate,
+		Layout: audio.Layout{
+			audio.FrontLeft,
+			audio.FrontRight,
+		},
+		Encoding: audio.Encoding{
+			Kind: audio.FloatPCM,
+			Bits: 32,
+		},
 	}, r, config)
 	if err != nil {
 		return Result{}, err

@@ -71,10 +71,15 @@ func ResampleSource[T Sample](source Source[T], outputHz int) (Source[T], error)
 	// passband proportionally at other rates.
 	lowerRate := min(inputHz, outputHz)
 	passbandHz := lowerRate/441*200 + lowerRate%441*200/441
-	s := &resampleSource[T]{source: source, format: format}
+	s := &resampleSource[T]{
+		source: source,
+		format: format,
+	}
 	if inputHz > outputHz && channels == 2 && format.Encoding.Kind == FloatPCM && format.Encoding.Bits == 32 {
 		s.decimator, _ = dsp.NewDecimator(dsp.DecimationProfile{
-			InputHz: inputHz, OutputHz: outputHz, PassbandHz: passbandHz,
+			InputHz:    inputHz,
+			OutputHz:   outputHz,
+			PassbandHz: passbandHz,
 		})
 	}
 	if s.decimator != nil {
@@ -102,7 +107,10 @@ func ResampleSource[T Sample](source Source[T], outputHz int) (Source[T], error)
 	if !ok {
 		return adapted, nil
 	}
-	seekable := resampleSeeker[T]{s, seeker}
+	seekable := resampleSeeker[T]{
+		s,
+		seeker,
+	}
 	duration, reports := adapted.(DurationSource)
 	contextual, readsContext := adapted.(ContextSource[T])
 	switch {
@@ -111,23 +119,37 @@ func ResampleSource[T Sample](source Source[T], outputHz int) (Source[T], error)
 			ContextSource[T]
 			DurationSource
 			FrameSeeker
-		}{contextual, duration, seekable}, nil
+		}{
+			contextual,
+			duration,
+			seekable,
+		}, nil
 	case readsContext:
 		return struct {
 			ContextSource[T]
 			FrameSeeker
-		}{contextual, seekable}, nil
+		}{
+			contextual,
+			seekable,
+		}, nil
 	case reports:
 		return struct {
 			Source[T]
 			DurationSource
 			FrameSeeker
-		}{adapted, duration, seekable}, nil
+		}{
+			adapted,
+			duration,
+			seekable,
+		}, nil
 	default:
 		return struct {
 			Source[T]
 			FrameSeeker
-		}{adapted, seekable}, nil
+		}{
+			adapted,
+			seekable,
+		}, nil
 	}
 }
 

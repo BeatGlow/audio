@@ -47,8 +47,14 @@ func BenchmarkSpectrumWindows(b *testing.B) {
 		name   string
 		window dsp.Window
 	}{
-		{"Hann", dsp.Hann},
-		{"Hamming", dsp.Hamming},
+		{
+			"Hann",
+			dsp.Hann,
+		},
+		{
+			"Hamming",
+			dsp.Hamming,
+		},
 	} {
 		b.Run(tc.name, func(b *testing.B) {
 			fft, err := dsp.NewFFT(size, tc.window)
@@ -69,7 +75,9 @@ func BenchmarkDecimate48000To44100(b *testing.B) {
 	for _, size := range []int{256, 2048, 48000} {
 		b.Run(fmt.Sprint(size), func(b *testing.B) {
 			d, err := dsp.NewDecimator(dsp.DecimationProfile{
-				InputHz: 48000, OutputHz: 44100, PassbandHz: 20000,
+				InputHz:    48000,
+				OutputHz:   44100,
+				PassbandHz: 20000,
 			})
 			if err != nil {
 				b.Fatal(err)

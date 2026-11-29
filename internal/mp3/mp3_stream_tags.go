@@ -86,7 +86,10 @@ func ReadTags(source io.ReaderAt, size int64) (tagdata.Result, error) {
 	}
 	frames := id3TagReader{source: body}
 	if version < 4 && header[5]&0x80 != 0 {
-		frames.unsync = &id3UnsyncReader{source: body, remaining: -1}
+		frames.unsync = &id3UnsyncReader{
+			source:    body,
+			remaining: -1,
+		}
 	}
 	limit := body.Size()
 	var offset int64
@@ -217,7 +220,10 @@ func readID3TextFrame(result *tagdata.Result, source *id3TagReader, at, size int
 		return nil
 	}
 	encoding, body := data[0], data[1:]
-	field := tagdata.SourceTag{Namespace: id3Namespace, Name: string(name)}
+	field := tagdata.SourceTag{
+		Namespace: id3Namespace,
+		Name:      string(name),
+	}
 	if name == id3UserText || name == id3V22UserText {
 		description, rest, _ := cutID3Text(body, encoding)
 		field.Qualifier, body = id3Text(description, encoding), rest
@@ -230,7 +236,10 @@ func readID3TextFrame(result *tagdata.Result, source *id3TagReader, at, size int
 		}
 		body = rest
 	}
-	text := tagdata.Text{SourceTag: field, Key: id3Key(name)}
+	text := tagdata.Text{
+		SourceTag: field,
+		Key:       id3Key(name),
+	}
 	if text.Key == tag.Genres {
 		text.Normalized = id3GenreNames(field.Values)
 	}

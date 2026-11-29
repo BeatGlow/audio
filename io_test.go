@@ -100,10 +100,38 @@ func TestDecodePCMStream(t *testing.T) {
 		count     int
 		err       error
 	}{
-		{"fragmented reads fill the output", []byte{0, 1, 0xff, 0xfe, 0, 3}, 3, audio.Samples[int16]{1, -2, 3}, 3, nil},
-		{"last chunk consumes only the requested samples", []byte{0, 1, 0xff, 0xfe, 0, 3, 0, 4}, 2, audio.Samples[int16]{1, -2, 3}, 3, nil},
-		{"chunk size may exceed the output", []byte{0, 1, 0xff, 0xfe, 0, 3}, 100, audio.Samples[int16]{1, -2, 3}, 3, nil},
-		{"truncated sample leaves the output tail untouched", []byte{0, 1, 0xff, 0xfe, 0}, 3, audio.Samples[int16]{1, -2, 99}, 2, io.ErrUnexpectedEOF},
+		{
+			"fragmented reads fill the output",
+			[]byte{0, 1, 0xff, 0xfe, 0, 3},
+			3,
+			audio.Samples[int16]{1, -2, 3},
+			3,
+			nil,
+		},
+		{
+			"last chunk consumes only the requested samples",
+			[]byte{0, 1, 0xff, 0xfe, 0, 3, 0, 4},
+			2,
+			audio.Samples[int16]{1, -2, 3},
+			3,
+			nil,
+		},
+		{
+			"chunk size may exceed the output",
+			[]byte{0, 1, 0xff, 0xfe, 0, 3},
+			100,
+			audio.Samples[int16]{1, -2, 3},
+			3,
+			nil,
+		},
+		{
+			"truncated sample leaves the output tail untouched",
+			[]byte{0, 1, 0xff, 0xfe, 0},
+			3,
+			audio.Samples[int16]{1, -2, 99},
+			2,
+			io.ErrUnexpectedEOF,
+		},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			input := bytes.NewReader(tt.input)
@@ -133,14 +161,49 @@ func TestEncodePCMStream(t *testing.T) {
 		count     int
 		err       error
 	}{
-		{"last chunk writes only the requested samples", 2, 6, nil, []byte{0, 1, 0xff, 0xfe, 0, 3}, 3, nil},
-		{"chunk size may exceed the input", 100, 6, nil, []byte{0, 1, 0xff, 0xfe, 0, 3}, 3, nil},
-		{"short write only counts complete samples", 3, 3, nil, []byte{0, 1, 0xff}, 1, io.ErrShortWrite},
-		{"write error preserves previous chunks and complete samples", 2, 5, io.ErrClosedPipe, []byte{0, 1, 0xff, 0xfe, 0}, 2, io.ErrClosedPipe},
+		{
+			"last chunk writes only the requested samples",
+			2,
+			6,
+			nil,
+			[]byte{0, 1, 0xff, 0xfe, 0, 3},
+			3,
+			nil,
+		},
+		{
+			"chunk size may exceed the input",
+			100,
+			6,
+			nil,
+			[]byte{0, 1, 0xff, 0xfe, 0, 3},
+			3,
+			nil,
+		},
+		{
+			"short write only counts complete samples",
+			3,
+			3,
+			nil,
+			[]byte{0, 1, 0xff},
+			1,
+			io.ErrShortWrite,
+		},
+		{
+			"write error preserves previous chunks and complete samples",
+			2,
+			5,
+			io.ErrClosedPipe,
+			[]byte{0, 1, 0xff, 0xfe, 0},
+			2,
+			io.ErrClosedPipe,
+		},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			input := audio.Samples[int16]{1, -2, 3}
-			output := &limitedPCMWriter{limit: tt.limit, err: tt.writeErr}
+			output := &limitedPCMWriter{
+				limit: tt.limit,
+				err:   tt.writeErr,
+			}
 			n, err := input.EncodeToChunked(output, binary.BigEndian, tt.chunkSize)
 			if n != tt.count || !errors.Is(err, tt.err) {
 				t.Fatalf("encoded %d samples with error %v, want %d and %v", n, err, tt.count, tt.err)

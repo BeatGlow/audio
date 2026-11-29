@@ -34,7 +34,10 @@ func phrase(format audio.Format) (audio.Source[float32], int, error) {
 	}
 	at := func(ms int64) int64 { return ms * int64(format.RateHz) / 1000 }
 	note := func(ms int64, hz float64) synth.VoiceEvent {
-		return synth.TriggerAt(at(ms), synth.Pitch{Kind: synth.PitchHz, Value: hz}, 0.2, 0)
+		return synth.TriggerAt(at(ms), synth.Pitch{
+			Kind:  synth.PitchHz,
+			Value: hz,
+		}, 0.2, 0)
 	}
 	for _, event := range []synth.VoiceEvent{
 		synth.SetPanAt(at(31), -0.65),

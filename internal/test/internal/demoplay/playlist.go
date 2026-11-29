@@ -10,7 +10,10 @@ import (
 
 // Join reads the sources sequentially, continuing after each source's EOF.
 func Join(format audio.Format, parts ...audio.Source[float32]) audio.Source[float32] {
-	return &playlist{format: format.Clone(), parts: slices.Clone(parts)}
+	return &playlist{
+		format: format.Clone(),
+		parts:  slices.Clone(parts),
+	}
 }
 
 type playlist struct {
@@ -50,7 +53,10 @@ func (p *playlist) ReadFrames(dst audio.Buffer[float32]) (int, error) {
 
 // Bounded exposes at most frames from a continuous source.
 func Bounded(source audio.Source[float32], frames int) audio.Source[float32] {
-	return &bounded{source: source, remaining: frames}
+	return &bounded{
+		source:    source,
+		remaining: frames,
+	}
 }
 
 type bounded struct {

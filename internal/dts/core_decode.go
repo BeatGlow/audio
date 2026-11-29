@@ -58,15 +58,48 @@ type coreChannelCoding struct {
 // Table 5-4 lists the primary channels in coded order.
 var corePrimaryOrder = [...][maxCorePrimary]audio.Channel{
 	{audio.Mono},
-	{"A", "B"},
-	{audio.FrontLeft, audio.FrontRight},
+	{
+		"A",
+		"B",
+	},
+	{
+		audio.FrontLeft,
+		audio.FrontRight,
+	},
 	{}, // Sum/difference requires an additional reconstruction step.
-	{audio.FrontLeft, audio.FrontRight},
-	{audio.FrontCenter, audio.FrontLeft, audio.FrontRight},
-	{audio.FrontLeft, audio.FrontRight, audio.BackCenter},
-	{audio.FrontCenter, audio.FrontLeft, audio.FrontRight, audio.BackCenter},
-	{audio.FrontLeft, audio.FrontRight, audio.SideLeft, audio.SideRight},
-	{audio.FrontCenter, audio.FrontLeft, audio.FrontRight, audio.SideLeft, audio.SideRight},
+	{
+		audio.FrontLeft,
+		audio.FrontRight,
+	},
+	{
+		audio.FrontCenter,
+		audio.FrontLeft,
+		audio.FrontRight,
+	},
+	{
+		audio.FrontLeft,
+		audio.FrontRight,
+		audio.BackCenter,
+	},
+	{
+		audio.FrontCenter,
+		audio.FrontLeft,
+		audio.FrontRight,
+		audio.BackCenter,
+	},
+	{
+		audio.FrontLeft,
+		audio.FrontRight,
+		audio.SideLeft,
+		audio.SideRight,
+	},
+	{
+		audio.FrontCenter,
+		audio.FrontLeft,
+		audio.FrontRight,
+		audio.SideLeft,
+		audio.SideRight,
+	},
 }
 
 // readCoreCoding reads the primary Core coding header (Tables 5-1
@@ -227,7 +260,28 @@ var coreScaleAdjustment = [...]float64{1, 1.125, 1.25, 1.4375} // Table 5-27.
 // ETSI TS 102 114, Annex C.2.1 and Annex D.6, define four signed
 // quantization indices packed as digits, with the first sample least significant.
 var coreBlockCodes = [...]struct{ levels, bits int }{
-	{3, 7}, {5, 10}, {7, 12}, {9, 13}, {13, 15}, {17, 17}, {25, 19},
+	{
+		3,
+		7,
+	}, {
+		5,
+		10,
+	}, {
+		7,
+		12,
+	}, {
+		9,
+		13,
+	}, {
+		13,
+		15,
+	}, {
+		17,
+		17,
+	}, {
+		25,
+		19,
+	},
 }
 
 type coreChannelScalars struct {
@@ -492,9 +546,18 @@ func (coding *coreCoding) decodeSubframe(r *bitReader, output *coreScalars, hist
 	}
 	for ch, channel := range channels {
 		if fixed {
-			restoreCoreADPCMFixed(&history[channelStart+ch], primary[ch][firstBlock:blocks], &scalars[ch].prediction, channel.bands)
+			restoreCoreADPCMFixed(
+				&history[channelStart+ch],
+				primary[ch][firstBlock:blocks],
+				&scalars[ch].prediction,
+				channel.bands,
+			)
 		} else {
-			history[channelStart+ch].restore(primary[ch][firstBlock:blocks], &scalars[ch].prediction, channel.bands)
+			history[channelStart+ch].restore(
+				primary[ch][firstBlock:blocks],
+				&scalars[ch].prediction,
+				channel.bands,
+			)
 		}
 	}
 	return r.err
@@ -541,6 +604,9 @@ func (d *coreDecoder) decode(f Frame) (audio.Block[float32], error) {
 
 func coreOutputFormat(f Frame) audio.Format {
 	format := f.Fmt
-	format.Encoding = audio.Encoding{Kind: audio.FloatPCM, Bits: 32}
+	format.Encoding = audio.Encoding{
+		Kind: audio.FloatPCM,
+		Bits: 32,
+	}
 	return format
 }

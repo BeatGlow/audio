@@ -26,8 +26,19 @@ func TestWAVEMetadataReadsLeadingAndTrailingInfoWithoutChangingPCM(t *testing.T)
 		name string
 		data []byte
 	}{
-		{"RIFF", slices.Concat(wav[:36], metadataChunk(order, "LIST", leading), wav[36:], metadataChunk(order, "LIST", trailing))},
-		{"RF64", makeTaggedRF64(wav, leading, trailing)},
+		{
+			"RIFF",
+			slices.Concat(
+				wav[:36],
+				metadataChunk(order, "LIST", leading),
+				wav[36:],
+				metadataChunk(order, "LIST", trailing),
+			),
+		},
+		{
+			"RF64",
+			makeTaggedRF64(wav, leading, trailing),
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if tc.name == "RIFF" {

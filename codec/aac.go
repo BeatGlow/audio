@@ -49,14 +49,26 @@ type aacDecoder struct {
 
 func newAACDecoder(ctx context.Context, rate, channels int) (*aacDecoder, error) {
 	decoder, err := heaac.NewDecoder(&heaac.ASC{
-		ObjectType: mp4aac.AAClc, SamplingFrequency: rate, ChannelConfiguration: channels,
+		ObjectType:           mp4aac.AAClc,
+		SamplingFrequency:    rate,
+		ChannelConfiguration: channels,
 	})
 	if err != nil {
 		return nil, err
 	}
 	return &aacDecoder{
-		ctx: ctx, decoder: decoder, remaining: -1, count: -1,
-		format: audio.Format{RateHz: rate, Layout: audio.LayoutFromMask(channels, 0), Encoding: audio.Encoding{Kind: audio.SignedPCM, Bits: 16}},
+		ctx:       ctx,
+		decoder:   decoder,
+		remaining: -1,
+		count:     -1,
+		format: audio.Format{
+			RateHz: rate,
+			Layout: audio.LayoutFromMask(channels, 0),
+			Encoding: audio.Encoding{
+				Kind: audio.SignedPCM,
+				Bits: 16,
+			},
+		},
 	}, nil
 }
 
@@ -66,7 +78,11 @@ func newAAC51Decoder(ctx context.Context, rate int) (*aacDecoder, error) {
 		return nil, err
 	}
 	return &aacDecoder{
-		ctx: ctx, surround: decoder, remaining: -1, count: -1, format: decoder.PCMFormat(),
+		ctx:       ctx,
+		surround:  decoder,
+		remaining: -1,
+		count:     -1,
+		format:    decoder.PCMFormat(),
 	}, nil
 }
 
@@ -232,7 +248,10 @@ func (r *mp4Input) Read(p []byte) (int, error) {
 }
 
 func openMP4AAC(ctx context.Context, stream *io.SectionReader) (*aacDecoder, error) {
-	input := &mp4Input{SectionReader: stream, remaining: maxMP4Metadata}
+	input := &mp4Input{
+		SectionReader: stream,
+		remaining:     maxMP4Metadata,
+	}
 	media, err := m4a.NewReader(input, m4a.WithMaxBoxBuffer(maxMP4Metadata), m4a.WithMaxSamples(maxPackets))
 	if errors.Is(err, m4a.ErrSampleLimit) {
 		return nil, fmt.Errorf("%w: %w", errPacketLimit, err)

@@ -147,8 +147,12 @@ func readTagChunk(result *tagdata.Result, block *io.SectionReader, id string, bu
 		}
 		value := strings.ToValidUTF8(string(bytes.TrimRight(data, "\x00")), "\uFFFD")
 		result.Texts = append(result.Texts, tagdata.Text{
-			Key:       riffKey(field),
-			SourceTag: tagdata.SourceTag{Namespace: riffTagNamespace, Name: field, Values: []string{value}},
+			Key: riffKey(field),
+			SourceTag: tagdata.SourceTag{
+				Namespace: riffTagNamespace,
+				Name:      field,
+				Values:    []string{value},
+			},
 		})
 	}
 	return nil

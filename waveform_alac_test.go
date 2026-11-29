@@ -26,10 +26,30 @@ func TestALACDecoderAndWaveformPreserveTheRecordedChannels(t *testing.T) {
 		depth, channels int
 		compressed      bool
 	}{
-		{"compressed stereo 24-bit", 24, 2, true},
-		{"compressed correlated stereo 16-bit", 16, 2, true},
-		{"verbatim surround 20-bit", 20, 6, false},
-		{"verbatim stereo 32-bit", 32, 2, false},
+		{
+			"compressed stereo 24-bit",
+			24,
+			2,
+			true,
+		},
+		{
+			"compressed correlated stereo 16-bit",
+			16,
+			2,
+			true,
+		},
+		{
+			"verbatim surround 20-bit",
+			20,
+			6,
+			false,
+		},
+		{
+			"verbatim stereo 32-bit",
+			32,
+			2,
+			false,
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			pcm := alacTestSamples(tc.channels, 4609, tc.depth)
@@ -135,9 +155,21 @@ func TestALACWaveformKeepsCenterSpeakersInBothSides(t *testing.T) {
 		name             string
 		channels, center int
 	}{
-		{"four channels with front center", 4, 2},
-		{"four channels with rear center", 4, 3},
-		{"seven channels with rear center", 7, 6},
+		{
+			"four channels with front center",
+			4,
+			2,
+		},
+		{
+			"four channels with rear center",
+			4,
+			3,
+		},
+		{
+			"seven channels with rear center",
+			7,
+			6,
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			const depth, frames = 16, 4096
@@ -204,8 +236,14 @@ func TestALACStopsDeliveringPCMWhenCanceledOrTruncated(t *testing.T) {
 			name  string
 			limit bool
 		}{
-			{"oversized extended box", false},
-			{"header crossing its parent", true},
+			{
+				"oversized extended box",
+				false,
+			},
+			{
+				"header crossing its parent",
+				true,
+			},
 		} {
 			t.Run(tc.name, func(t *testing.T) {
 				data := alacTestMP4(cookie, packets, false)
@@ -230,10 +268,30 @@ func BenchmarkALACWaveForm(b *testing.B) {
 		channels, depth int
 		compressed      bool
 	}{
-		{"stereo16", 2, 16, true},
-		{"stereo24", 2, 24, true},
-		{"verbatim16", 2, 16, false},
-		{"surround24", 6, 24, false},
+		{
+			"stereo16",
+			2,
+			16,
+			true,
+		},
+		{
+			"stereo24",
+			2,
+			24,
+			true,
+		},
+		{
+			"verbatim16",
+			2,
+			16,
+			false,
+		},
+		{
+			"surround24",
+			6,
+			24,
+			false,
+		},
 	} {
 		b.Run(tc.name, func(b *testing.B) {
 			pcm := alacTestSamples(tc.channels, 131072, tc.depth)
@@ -396,7 +454,13 @@ func alacTestMP4(cookie []byte, packets [][]byte, individualRuns bool) []byte {
 		}
 	}
 	entry := box("alac", make([]byte, 28), box("alac", numbers(0), cookie))
-	table := box("stbl", box("stsd", numbers(0, 1), entry), box("stsz", sizes), box("stco", offsets), box("stsc", runs))
+	table := box(
+		"stbl",
+		box("stsd", numbers(0, 1), entry),
+		box("stsz", sizes),
+		box("stco", offsets),
+		box("stsc", runs),
+	)
 	moov := box("moov", box("trak", box("mdia", box("minf", table))))
 	return bytes.Join([][]byte{ftyp, box("mdat", packets...), moov}, nil)
 }

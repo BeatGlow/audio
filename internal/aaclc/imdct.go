@@ -58,7 +58,12 @@ var (
 )
 
 func newIMDCTPlan(n int) *imdctPlan {
-	p := &imdctPlan{n: n, m: n / 4, n2: n / 2, invScale: 2.0 / float64(n)}
+	p := &imdctPlan{
+		n:        n,
+		m:        n / 4,
+		n2:       n / 2,
+		invScale: 2.0 / float64(n),
+	}
 	p.rotRe = make([]float64, p.m)
 	p.rotIm = make([]float64, p.m)
 	for j := 0; j < p.m; j++ {

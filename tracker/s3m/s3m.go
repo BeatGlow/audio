@@ -75,8 +75,15 @@ func Parse(data []byte) (*Module, error) {
 	}
 	orderCount, sampleCount, patternCount := module.U16(h[32:]), module.U16(h[34:]), module.U16(h[36:])
 	m := &Module{
-		Title: module.Name(h[:28]), Flags: module.U16(h[38:]), Version: module.U16(h[40:]),
-		SampleFormat: module.U16(h[42:]), GlobalVolume: h[48], Speed: h[49], BPM: h[50], MasterVolume: h[51], HasPan: h[53] == 252,
+		Title:        module.Name(h[:28]),
+		Flags:        module.U16(h[38:]),
+		Version:      module.U16(h[40:]),
+		SampleFormat: module.U16(h[42:]),
+		GlobalVolume: h[48],
+		Speed:        h[49],
+		BPM:          h[50],
+		MasterVolume: h[51],
+		HasPan:       h[53] == 252,
 	}
 	m.gusVoices = h[52]
 	if orderCount < 1 || orderCount > 256 || sampleCount > 99 || patternCount > 100 ||
@@ -132,9 +139,16 @@ func readSample(data []byte, offset int64, signed bool, budget *int64) (Sample, 
 		return Sample{}, err
 	}
 	s := Sample{
-		Type: h[0], Filename: module.Name(h[1:13]), Name: module.Name(h[48:76]),
-		Volume: h[28], Packing: h[30], Flags: h[31], Length: module.U32(h[16:]),
-		LoopStart: module.U32(h[20:]), LoopEnd: module.U32(h[24:]), C2Speed: module.U32(h[32:]),
+		Type:       h[0],
+		Filename:   module.Name(h[1:13]),
+		Name:       module.Name(h[48:76]),
+		Volume:     h[28],
+		Packing:    h[30],
+		Flags:      h[31],
+		Length:     module.U32(h[16:]),
+		LoopStart:  module.U32(h[20:]),
+		LoopEnd:    module.U32(h[24:]),
+		C2Speed:    module.U32(h[32:]),
 		DataOffset: (int64(h[13])<<16 | int64(module.U16(h[14:]))) * 16,
 	}
 	if s.Type == 0 {
@@ -200,9 +214,21 @@ func readPattern(data []byte, offset int64, pattern *Pattern) error {
 				present *bool
 				dest    []*uint8
 			}{
-				{32, &cell.HasNote, []*uint8{&cell.Note, &cell.Instrument}},
-				{64, &cell.HasVolume, []*uint8{&cell.Volume}},
-				{128, &cell.HasEffect, []*uint8{&cell.Command, &cell.Param}},
+				{
+					32,
+					&cell.HasNote,
+					[]*uint8{&cell.Note, &cell.Instrument},
+				},
+				{
+					64,
+					&cell.HasVolume,
+					[]*uint8{&cell.Volume},
+				},
+				{
+					128,
+					&cell.HasEffect,
+					[]*uint8{&cell.Command, &cell.Param},
+				},
 			} {
 				if token&field.mask == 0 {
 					continue
@@ -275,7 +301,12 @@ func NewReplayWithClock[T audio.Sample](m *Module, clock Clock) (*Replay[T], tra
 		return nil, config, err
 	}
 	config.Channels, config.VoiceLimit = channels, channels
-	r := &Replay[T]{module: m, orders: orders, clock: clock, global: m.GlobalVolume}
+	r := &Replay[T]{
+		module: m,
+		orders: orders,
+		clock:  clock,
+		global: m.GlobalVolume,
+	}
 	bpm := int(m.BPM)
 	if clock != IdealClock && bpm <= 32 {
 		bpm = 125
@@ -313,7 +344,10 @@ func NewReplayWithClock[T audio.Sample](m *Module, clock Clock) (*Replay[T], tra
 		}
 		var loop *synth.SampleLoop
 		if sample.Flags&1 != 0 {
-			loop = &synth.SampleLoop{StartFrame: sample.LoopStart, EndFrame: sample.LoopEnd}
+			loop = &synth.SampleLoop{
+				StartFrame: sample.LoopStart,
+				EndFrame:   sample.LoopEnd,
+			}
 		}
 		voice, err := module.Instrument[T](sample.PCM, int(sample.C2Speed), loop, nil, nil)
 		if err != nil {

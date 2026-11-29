@@ -122,8 +122,12 @@ func readComments(block *io.SectionReader, result *tagdata.Result) error {
 			continue
 		}
 		result.Texts = append(result.Texts, tagdata.Text{
-			SourceTag: tagdata.SourceTag{Namespace: vorbisNamespace, Name: name, Values: []string{value}},
-			Key:       vorbisKey(name),
+			SourceTag: tagdata.SourceTag{
+				Namespace: vorbisNamespace,
+				Name:      name,
+				Values:    []string{value},
+			},
+			Key: vorbisKey(name),
 		})
 	}
 	return nil

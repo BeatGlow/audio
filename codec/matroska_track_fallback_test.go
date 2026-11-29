@@ -47,9 +47,21 @@ func TestOpenMatroskaUsesPlayableTrackWhenDefaultCodecFails(t *testing.T) {
 		tracks []byte
 		blocks [][]byte
 	}{
-		{"default DTS before AC-3", bytes.Join([][]byte{defaultTrack(matroskaDTS), alternate}, nil), [][]byte{matroskaFallbackBlock(1, dtsPacket), first, second}},
-		{"default DTS after AC-3", bytes.Join([][]byte{alternate, defaultTrack(matroskaDTS)}, nil), [][]byte{first, matroskaFallbackBlock(1, dtsPacket), second}},
-		{"default AC-3 fails after opening its header", bytes.Join([][]byte{defaultTrack(matroskaAC3), alternate}, nil), [][]byte{matroskaFallbackBlock(1, badAC3), first, second}},
+		{
+			"default DTS before AC-3",
+			bytes.Join([][]byte{defaultTrack(matroskaDTS), alternate}, nil),
+			[][]byte{matroskaFallbackBlock(1, dtsPacket), first, second},
+		},
+		{
+			"default DTS after AC-3",
+			bytes.Join([][]byte{alternate, defaultTrack(matroskaDTS)}, nil),
+			[][]byte{first, matroskaFallbackBlock(1, dtsPacket), second},
+		},
+		{
+			"default AC-3 fails after opening its header",
+			bytes.Join([][]byte{defaultTrack(matroskaAC3), alternate}, nil),
+			[][]byte{matroskaFallbackBlock(1, badAC3), first, second},
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			file := matroskaPacketTestFile(tc.tracks, tc.blocks...)
@@ -96,9 +108,24 @@ func TestOpenMatroskaDoesNotHideDemuxOrMidstreamErrors(t *testing.T) {
 		open   bool
 		want   error
 	}{
-		{"all codec initializations fail", [][]byte{matroskaFallbackBlock(1, badDTS), matroskaFallbackBlock(2, badAC3)}, false, dts.ErrInvalid},
-		{"default packet exceeds the demux read limit", [][]byte{matroskaFallbackBlock(1, make([]byte, maxMatroskaPacket+1)), matroskaFallbackBlock(2, ac3)}, false, errPacketLimit},
-		{"selected default codec fails after opening", [][]byte{matroskaFallbackBlock(2, ac3), matroskaFallbackBlock(1, goodDTS), matroskaFallbackBlock(1, badDTS)}, true, dts.ErrInvalid},
+		{
+			"all codec initializations fail",
+			[][]byte{matroskaFallbackBlock(1, badDTS), matroskaFallbackBlock(2, badAC3)},
+			false,
+			dts.ErrInvalid,
+		},
+		{
+			"default packet exceeds the demux read limit",
+			[][]byte{matroskaFallbackBlock(1, make([]byte, maxMatroskaPacket+1)), matroskaFallbackBlock(2, ac3)},
+			false,
+			errPacketLimit,
+		},
+		{
+			"selected default codec fails after opening",
+			[][]byte{matroskaFallbackBlock(2, ac3), matroskaFallbackBlock(1, goodDTS), matroskaFallbackBlock(1, badDTS)},
+			true,
+			dts.ErrInvalid,
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			file := matroskaPacketTestFile(tracks, tc.blocks...)
@@ -114,10 +141,20 @@ func TestOpenMatroskaDoesNotHideDemuxOrMidstreamErrors(t *testing.T) {
 			}
 			t.Cleanup(func() { _ = decoder.Close() })
 			if block, err := readNativeBlock(decoder); err != nil || blockFrames(block) != 1024 || len(planesAs[int32](block)) != 6 {
-				t.Fatalf("expected default DTS PCM, got %d frames, %d integer planes, %v", blockFrames(block), len(planesAs[int32](block)), err)
+				t.Fatalf(
+					"expected default DTS PCM, got %d frames, %d integer planes, %v",
+					blockFrames(block),
+					len(planesAs[int32](block)),
+					err,
+				)
 			}
 			if block, err := readNativeBlock(decoder); blockFrames(block) != 0 || !errors.Is(err, tc.want) {
-				t.Fatalf("after the default track failed got %d samples, %v, want %v", blockFrames(block), err, tc.want)
+				t.Fatalf(
+					"after the default track failed got %d samples, %v, want %v",
+					blockFrames(block),
+					err,
+					tc.want,
+				)
 			}
 		})
 	}

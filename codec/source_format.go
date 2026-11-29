@@ -131,11 +131,20 @@ func detectAudioFile(file io.ReaderAt, size int64) (audioFileHeader, error) {
 		}
 		return result, nil
 	case wave.Sniff(header[:]):
-		return audioFileHeader{kind: audioFileWAV, format: inspectWAV(file, size)}, nil
+		return audioFileHeader{
+			kind:   audioFileWAV,
+			format: inspectWAV(file, size),
+		}, nil
 	case string(header[:4]) == "FORM" && string(header[8:]) == "AIFF":
-		return audioFileHeader{kind: audioFileAIFF, format: inspectAIFF(file, size, false)}, nil
+		return audioFileHeader{
+			kind:   audioFileAIFF,
+			format: inspectAIFF(file, size, false),
+		}, nil
 	case string(header[:4]) == "FORM" && string(header[8:]) == "AIFC":
-		return audioFileHeader{kind: audioFileAIFC, format: inspectAIFF(file, size, true)}, nil
+		return audioFileHeader{
+			kind:   audioFileAIFC,
+			format: inspectAIFF(file, size, true),
+		}, nil
 	}
 
 	if binary.BigEndian.Uint32(header[:4]) == matroskaEBML {
@@ -148,7 +157,11 @@ func detectAudioFile(file io.ReaderAt, size int64) (audioFileHeader, error) {
 		// checks the actual track codec, including in fragmented files.
 		kind = audioFileMP4
 		if format, trackOffset := inspectMP4Audio(file, size); format.Codec != "" {
-			return audioFileHeader{kind: kind, format: format, trackOffset: trackOffset}, nil
+			return audioFileHeader{
+				kind:        kind,
+				format:      format,
+				trackOffset: trackOffset,
+			}, nil
 		}
 	}
 	offset := int64(0)
@@ -160,17 +173,27 @@ func detectAudioFile(file io.ReaderAt, size int64) (audioFileHeader, error) {
 		}
 	}
 	if rate, _ := mp3.Probe(file, size, offset); rate != 0 {
-		return audioFileHeader{kind: audioFileMP3, format: sourceFormat(audio.CodecMP3, rate)}, nil
+		return audioFileHeader{
+			kind:   audioFileMP3,
+			format: sourceFormat(audio.CodecMP3, rate),
+		}, nil
 	}
 	if format := inspectADTS(file, size, offset); format.Codec != "" {
-		return audioFileHeader{kind: audioFileADTS, format: format, offset: offset}, nil
+		return audioFileHeader{
+			kind:   audioFileADTS,
+			format: format,
+			offset: offset,
+		}, nil
 	}
 	return audioFileHeader{kind: kind}, nil
 }
 
 func sourceFormat(codec string, rate int) audio.SourceFormat {
 	if rate > 0 && rate <= 1_048_575 {
-		return audio.SourceFormat{Codec: codec, SampleRateHz: rate}
+		return audio.SourceFormat{
+			Codec:        codec,
+			SampleRateHz: rate,
+		}
 	}
 	return audio.SourceFormat{}
 }

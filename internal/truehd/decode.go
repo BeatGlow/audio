@@ -57,7 +57,10 @@ func (d *Decoder) decode(data []byte) (audio.Block[int32], error) {
 			return nil, err
 		}
 		format.RateHz = unit.Format.SampleRate
-		format.Encoding = audio.Encoding{Kind: audio.SignedPCM, Bits: 24}
+		format.Encoding = audio.Encoding{
+			Kind: audio.SignedPCM,
+			Bits: 24,
+		}
 		if d.format.RateHz != 0 && !d.format.Equal(format) {
 			return nil, fmt.Errorf("%w: PCM format changed", ErrUnsupported)
 		}
@@ -103,8 +106,10 @@ type channelLayer struct {
 
 func (s *channelLayer) begin(restart RestartHeader) {
 	*s = channelLayer{
-		restart: restart,
-		guards:  0xff, blockSize: 8, seed: restart.DitherSeed,
+		restart:   restart,
+		guards:    0xff,
+		blockSize: 8,
+		seed:      restart.DitherSeed,
 	}
 	for ch := range s.channels {
 		s.channels[ch].huffLSBs = 24

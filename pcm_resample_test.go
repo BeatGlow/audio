@@ -68,17 +68,48 @@ func TestResampleSourceMaintainsExactClockAcrossReads(t *testing.T) {
 		input, output int
 		wantFrames    int
 	}{
-		{44_100, 48_000, 1419},
-		{48_000, 44_100, 1198},
-		{8_000, 192_001, 31_273},
-		{48_000, 47_999, 1303},
-		{math.MaxInt, math.MaxInt - 2, 1303},
+		{
+			44_100,
+			48_000,
+			1419,
+		},
+		{
+			48_000,
+			44_100,
+			1198,
+		},
+		{
+			8_000,
+			192_001,
+			31_273,
+		},
+		{
+			48_000,
+			47_999,
+			1303,
+		},
+		{
+			math.MaxInt,
+			math.MaxInt - 2,
+			1303,
+		},
 	} {
 		t.Run(fmt.Sprintf("%d_to_%d", tc.input, tc.output), func(t *testing.T) {
-			format := audio.Format{RateHz: tc.input, Layout: audio.Layout{audio.Mono},
-				Encoding: audio.Encoding{Kind: audio.FloatPCM, Bits: 64}}
+			format := audio.Format{
+				RateHz: tc.input,
+				Layout: audio.Layout{audio.Mono},
+				Encoding: audio.Encoding{
+					Kind: audio.FloatPCM,
+					Bits: 64,
+				},
+			}
 			resample := func(inBlock, outBlock int) []float64 {
-				source := &resampleInput[float64]{format: format, data: data, step: inBlock, terminal: terminal}
+				source := &resampleInput[float64]{
+					format:   format,
+					data:     data,
+					step:     inBlock,
+					terminal: terminal,
+				}
 				adapted, err := audio.ResampleSource(source, tc.output)
 				if err != nil {
 					t.Fatal(err)
@@ -90,7 +121,13 @@ func TestResampleSourceMaintainsExactClockAcrossReads(t *testing.T) {
 				}
 				got, err := readResampled(t, adapted, outBlock)
 				if len(got[0]) != tc.wantFrames || !errors.Is(err, terminal) {
-					t.Fatalf("decoded %d frames with %v, want %d frames with %v", len(got[0]), err, tc.wantFrames, terminal)
+					t.Fatalf(
+						"decoded %d frames with %v, want %d frames with %v",
+						len(got[0]),
+						err,
+						tc.wantFrames,
+						terminal,
+					)
 				}
 				return got[0]
 			}
@@ -109,9 +146,23 @@ func TestResampleSourcePreservesStereoDecimatorOutput(t *testing.T) {
 		src[i] = dsp.Stereo{float32(math.Sin(float64(i) / 8)), float32(math.Cos(float64(i) / 11))}
 		data[0][i], data[1][i] = src[i][0], src[i][1]
 	}
-	format := audio.Format{RateHz: inputHz, Layout: audio.Layout{audio.FrontLeft, audio.FrontRight},
-		Encoding: audio.Encoding{Kind: audio.FloatPCM, Bits: 32}}
-	source := &resampleInput[float32]{format: format, data: data, step: 119, terminal: io.EOF}
+	format := audio.Format{
+		RateHz: inputHz,
+		Layout: audio.Layout{
+			audio.FrontLeft,
+			audio.FrontRight,
+		},
+		Encoding: audio.Encoding{
+			Kind: audio.FloatPCM,
+			Bits: 32,
+		},
+	}
+	source := &resampleInput[float32]{
+		format:   format,
+		data:     data,
+		step:     119,
+		terminal: io.EOF,
+	}
 	adapted, err := audio.ResampleSource(source, outputHz)
 	if err != nil {
 		t.Fatal(err)
@@ -120,7 +171,11 @@ func TestResampleSourcePreservesStereoDecimatorOutput(t *testing.T) {
 	if !errors.Is(err, io.EOF) {
 		t.Fatal(err)
 	}
-	reference, err := dsp.NewDecimator(dsp.DecimationProfile{InputHz: inputHz, OutputHz: outputHz, PassbandHz: 20_000})
+	reference, err := dsp.NewDecimator(dsp.DecimationProfile{
+		InputHz:    inputHz,
+		OutputHz:   outputHz,
+		PassbandHz: 20_000,
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -140,8 +195,18 @@ func TestResampleSourceRejectsAliasesWithoutMixingChannels(t *testing.T) {
 	const inputHz, outputHz, frames = 48_000, 16_000, 6144
 	const lowHz, highHz = 2000, 12_000
 	format := audio.Format{RateHz: inputHz,
-		Layout:   audio.Layout{audio.FrontLeft, audio.FrontRight, audio.FrontCenter, audio.LFE, audio.SideLeft, audio.SideRight},
-		Encoding: audio.Encoding{Kind: audio.FloatPCM, Bits: 64}}
+		Layout: audio.Layout{
+			audio.FrontLeft,
+			audio.FrontRight,
+			audio.FrontCenter,
+			audio.LFE,
+			audio.SideLeft,
+			audio.SideRight,
+		},
+		Encoding: audio.Encoding{
+			Kind: audio.FloatPCM,
+			Bits: 64,
+		}}
 	data := make(audio.Buffer[float64], len(format.Layout))
 	for ch := range data {
 		data[ch] = make([]float64, frames)
@@ -151,7 +216,12 @@ func TestResampleSourceRejectsAliasesWithoutMixingChannels(t *testing.T) {
 		data[1][i] = math.Sin(2 * math.Pi * highHz * float64(i) / inputHz)
 		data[4][i] = 0.25
 	}
-	source := &resampleInput[float64]{format: format, data: data, step: 143, terminal: io.EOF}
+	source := &resampleInput[float64]{
+		format:   format,
+		data:     data,
+		step:     143,
+		terminal: io.EOF,
+	}
 	adapted, err := audio.ResampleSource(source, outputHz)
 	if err != nil {
 		t.Fatal(err)
@@ -165,12 +235,36 @@ func TestResampleSourceRejectsAliasesWithoutMixingChannels(t *testing.T) {
 		rms     float64
 		epsilon float64
 	}{
-		{0, math.Sqrt(0.5), 0.001},
-		{1, 0, 0.0001},
-		{2, 0, 0},
-		{3, 0, 0},
-		{4, 0.25, 1e-13},
-		{5, 0, 0},
+		{
+			0,
+			math.Sqrt(0.5),
+			0.001,
+		},
+		{
+			1,
+			0,
+			0.0001,
+		},
+		{
+			2,
+			0,
+			0,
+		},
+		{
+			3,
+			0,
+			0,
+		},
+		{
+			4,
+			0.25,
+			1e-13,
+		},
+		{
+			5,
+			0,
+			0,
+		},
 	} {
 		rms := audio.RMS(audio.Samples[float64](got[tc.channel][512:]))
 		if math.Abs(rms-tc.rms) > tc.epsilon {
@@ -181,14 +275,28 @@ func TestResampleSourceRejectsAliasesWithoutMixingChannels(t *testing.T) {
 
 func TestResampleSourceKeepsRightJustifiedUnsignedPCM(t *testing.T) {
 	const frames, midpoint = 512, 1 << 23
-	format := audio.Format{RateHz: 32_000, Layout: audio.Layout{audio.FrontLeft, audio.FrontRight},
-		Encoding: audio.Encoding{Kind: audio.UnsignedPCM, Bits: 24}}
+	format := audio.Format{
+		RateHz: 32_000,
+		Layout: audio.Layout{
+			audio.FrontLeft,
+			audio.FrontRight,
+		},
+		Encoding: audio.Encoding{
+			Kind: audio.UnsignedPCM,
+			Bits: 24,
+		},
+	}
 	data := audio.Buffer[uint32]{make([]uint32, frames), make([]uint32, frames)}
 	for i := range frames {
 		data[0][i] = midpoint
 		data[1][i] = 2*midpoint - 1
 	}
-	source := &resampleInput[uint32]{format: format, data: data, step: frames, terminal: io.EOF}
+	source := &resampleInput[uint32]{
+		format:   format,
+		data:     data,
+		step:     frames,
+		terminal: io.EOF,
+	}
 	adapted, err := audio.ResampleSource(source, 48_000)
 	if err != nil {
 		t.Fatal(err)
@@ -220,9 +328,18 @@ func (s *durationResampleInput) SeekTime(at time.Duration) (time.Duration, error
 }
 
 func TestResampleSourceKeepsMediaDurationAndRejectsEmptyProgress(t *testing.T) {
-	format := audio.Format{RateHz: 48_000, Layout: audio.Layout{audio.Mono},
-		Encoding: audio.Encoding{Kind: audio.FloatPCM, Bits: 32}}
-	source := &durationResampleInput{&resampleInput[float32]{format: format, data: audio.Buffer[float32]{{}}}}
+	format := audio.Format{
+		RateHz: 48_000,
+		Layout: audio.Layout{audio.Mono},
+		Encoding: audio.Encoding{
+			Kind: audio.FloatPCM,
+			Bits: 32,
+		},
+	}
+	source := &durationResampleInput{&resampleInput[float32]{
+		format: format,
+		data:   audio.Buffer[float32]{{}},
+	}}
 	original, err := audio.ResampleSource(source, format.RateHz)
 	if err != nil || original != source {
 		t.Fatalf("matching rate should preserve source identity and capabilities: %v", err)
@@ -269,15 +386,38 @@ func BenchmarkResampleSource(b *testing.B) {
 		rate   int
 		frames int
 	}{
-		{"stereo_48000_to_44100_235_frames", 44_100, 235},
-		{"stereo_48000_to_44100_1881_frames", 44_100, 1881},
-		{"stereo_48000_to_47999_256_frames", 47_999, 256},
-		{"stereo_48000_to_96000_512_frames", 96_000, 512},
+		{
+			"stereo_48000_to_44100_235_frames",
+			44_100,
+			235,
+		},
+		{
+			"stereo_48000_to_44100_1881_frames",
+			44_100,
+			1881,
+		},
+		{
+			"stereo_48000_to_47999_256_frames",
+			47_999,
+			256,
+		},
+		{
+			"stereo_48000_to_96000_512_frames",
+			96_000,
+			512,
+		},
 	} {
 		b.Run(tc.name, func(b *testing.B) {
 			input := cyclingResampleInput{audio.Format{
-				RateHz: 48_000, Layout: audio.Layout{audio.FrontLeft, audio.FrontRight},
-				Encoding: audio.Encoding{Kind: audio.FloatPCM, Bits: 32},
+				RateHz: 48_000,
+				Layout: audio.Layout{
+					audio.FrontLeft,
+					audio.FrontRight,
+				},
+				Encoding: audio.Encoding{
+					Kind: audio.FloatPCM,
+					Bits: 32,
+				},
 			}}
 			source, err := audio.ResampleSource(input, tc.rate)
 			if err != nil {
@@ -320,8 +460,14 @@ func (s *resumedResampleInput) ReadFrames(dst audio.Buffer[float32]) (int, error
 func TestResampleSourceResumesAfterTransientReadErrors(t *testing.T) {
 	retry := errors.New("try reading again")
 	upstream := &resumedResampleInput{
-		format: audio.Format{RateHz: 8_000, Layout: audio.Layout{audio.Mono},
-			Encoding: audio.Encoding{Kind: audio.FloatPCM, Bits: 32}},
+		format: audio.Format{
+			RateHz: 8_000,
+			Layout: audio.Layout{audio.Mono},
+			Encoding: audio.Encoding{
+				Kind: audio.FloatPCM,
+				Bits: 32,
+			},
+		},
 		failed: retry,
 	}
 	source, err := audio.ResampleSource(upstream, 16_000)
@@ -333,10 +479,22 @@ func TestResampleSourceResumesAfterTransientReadErrors(t *testing.T) {
 		frames int
 		err    error
 	}{
-		{0, io.ErrNoProgress},
-		{2, retry},
-		{2, io.EOF},
-		{0, io.EOF},
+		{
+			0,
+			io.ErrNoProgress,
+		},
+		{
+			2,
+			retry,
+		},
+		{
+			2,
+			io.EOF,
+		},
+		{
+			0,
+			io.EOF,
+		},
 	} {
 		if n, err := source.ReadFrames(dst); n != step.frames || !errors.Is(err, step.err) {
 			t.Fatalf("read produced %d frames with %v, want %d with %v", n, err, step.frames, step.err)
@@ -365,9 +523,17 @@ func (s *canceledResampleInput) ReadFramesContext(ctx context.Context, dst audio
 
 func TestResampleSourceReadsWithFreshContextAfterPartialCancellation(t *testing.T) {
 	input := resampleInput[float32]{
-		format: audio.Format{RateHz: 8_000, Layout: audio.Layout{audio.Mono},
-			Encoding: audio.Encoding{Kind: audio.FloatPCM, Bits: 32}},
-		data: audio.Buffer[float32]{make([]float32, 64)}, step: 1, terminal: io.EOF,
+		format: audio.Format{
+			RateHz: 8_000,
+			Layout: audio.Layout{audio.Mono},
+			Encoding: audio.Encoding{
+				Kind: audio.FloatPCM,
+				Bits: 32,
+			},
+		},
+		data:     audio.Buffer[float32]{make([]float32, 64)},
+		step:     1,
+		terminal: io.EOF,
 	}
 	for i := range input.data[0] {
 		input.data[0][i] = float32(math.Sin(float64(i) / 6))
@@ -388,17 +554,37 @@ func TestResampleSourceReadsWithFreshContextAfterPartialCancellation(t *testing.
 		name          string
 		cause, result error
 	}{
-		{"source returns context error", nil, nil},
-		{"source returns EOF during cancellation", nil, io.EOF},
-		{"source returns the custom cause", cause, cause},
-		{"source wraps a joined context cause", joinedCause, fmt.Errorf("paused: %w", joinedCause)},
+		{
+			"source returns context error",
+			nil,
+			nil,
+		},
+		{
+			"source returns EOF during cancellation",
+			nil,
+			io.EOF,
+		},
+		{
+			"source returns the custom cause",
+			cause,
+			cause,
+		},
+		{
+			"source wraps a joined context cause",
+			joinedCause,
+			fmt.Errorf("paused: %w", joinedCause),
+		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			first, cancel := context.WithCancelCause(t.Context())
 			defer cancel(nil)
 			upstream := input
 			stopRead := func() { cancel(test.cause) }
-			adapted, err := audio.ResampleSource(&canceledResampleInput{&upstream, stopRead, test.result}, 16_000)
+			adapted, err := audio.ResampleSource(&canceledResampleInput{
+				&upstream,
+				stopRead,
+				test.result,
+			}, 16_000)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -425,7 +611,11 @@ func TestResampleSourceReadsWithFreshContextAfterPartialCancellation(t *testing.
 				}
 			}
 			if !slices.Equal(got, want[0]) {
-				t.Fatalf("resuming produced %d frames, want the same %d PCM frames as an uninterrupted read", len(got), len(want[0]))
+				t.Fatalf(
+					"resuming produced %d frames, want the same %d PCM frames as an uninterrupted read",
+					len(got),
+					len(want[0]),
+				)
 			}
 		})
 	}
@@ -434,9 +624,17 @@ func TestResampleSourceReadsWithFreshContextAfterPartialCancellation(t *testing.
 func TestResampleSourceReportsTransportFailureAfterCanceledPartialRead(t *testing.T) {
 	transport := errors.New("capture disconnected")
 	input := resampleInput[float32]{
-		format: audio.Format{RateHz: 8_000, Layout: audio.Layout{audio.Mono},
-			Encoding: audio.Encoding{Kind: audio.FloatPCM, Bits: 32}},
-		data: audio.Buffer[float32]{{1, 2}}, step: 1, terminal: io.EOF,
+		format: audio.Format{
+			RateHz: 8_000,
+			Layout: audio.Layout{audio.Mono},
+			Encoding: audio.Encoding{
+				Kind: audio.FloatPCM,
+				Bits: 32,
+			},
+		},
+		data:     audio.Buffer[float32]{{1, 2}},
+		step:     1,
+		terminal: io.EOF,
 	}
 	cause := errors.New("screen hidden")
 	for _, test := range []struct {
@@ -444,10 +642,30 @@ func TestResampleSourceReportsTransportFailureAfterCanceledPartialRead(t *testin
 		blockSize     int
 		cause, result error
 	}{
-		{"standalone error with buffered output", 1, nil, transport},
-		{"standalone error after output drains", 4, nil, transport},
-		{"joined cancellation and transport", 1, nil, errors.Join(context.Canceled, transport)},
-		{"wrapped join with custom cause and EOF", 4, cause, fmt.Errorf("capture: %w", errors.Join(cause, io.EOF, transport))},
+		{
+			"standalone error with buffered output",
+			1,
+			nil,
+			transport,
+		},
+		{
+			"standalone error after output drains",
+			4,
+			nil,
+			transport,
+		},
+		{
+			"joined cancellation and transport",
+			1,
+			nil,
+			errors.Join(context.Canceled, transport),
+		},
+		{
+			"wrapped join with custom cause and EOF",
+			4,
+			cause,
+			fmt.Errorf("capture: %w", errors.Join(cause, io.EOF, transport)),
+		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			blockSize := test.blockSize
@@ -455,7 +673,11 @@ func TestResampleSourceReportsTransportFailureAfterCanceledPartialRead(t *testin
 			defer cancel(nil)
 			upstream := input
 			stopRead := func() { cancel(test.cause) }
-			adapted, err := audio.ResampleSource(&canceledResampleInput{&upstream, stopRead, test.result}, 16_000)
+			adapted, err := audio.ResampleSource(&canceledResampleInput{
+				&upstream,
+				stopRead,
+				test.result,
+			}, 16_000)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -474,7 +696,12 @@ func TestResampleSourceReportsTransportFailureAfterCanceledPartialRead(t *testin
 			dst := audio.Buffer[float32]{make([]float32, 4)}
 			if remaining, err := source.ReadFramesContext(fresh, dst); remaining != 2-n || !errors.Is(err, transport) ||
 				errors.Is(err, context.Canceled) || errors.Is(err, cause) || errors.Is(err, io.EOF) {
-				t.Fatalf("resumed read returned (%d, %v), want %d buffered frames and transport failure", remaining, err, 2-n)
+				t.Fatalf(
+					"resumed read returned (%d, %v), want %d buffered frames and transport failure",
+					remaining,
+					err,
+					2-n,
+				)
 			}
 			if frames, err := source.ReadFramesContext(fresh, dst); frames != 2 || !errors.Is(err, io.EOF) {
 				t.Fatalf("read after the transport failure returned (%d, %v), want 2 frames and EOF", frames, err)

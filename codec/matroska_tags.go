@@ -253,8 +253,12 @@ func (r *matroskaTagReader) readSection(el matroskaElement) error {
 				return err
 			}
 			r.result.Texts = append(r.result.Texts, tagdata.Text{
-				Key: tag.Title, SourceTag: tagdata.SourceTag{
-					Namespace: matroskaInfoNamespace, Name: matroskaTagTitle, Values: []string{value}, Scope: tagdata.File,
+				Key: tag.Title,
+				SourceTag: tagdata.SourceTag{
+					Namespace: matroskaInfoNamespace,
+					Name:      matroskaTagTitle,
+					Values:    []string{value},
+					Scope:     tagdata.File,
 				},
 			})
 			return nil
@@ -363,9 +367,14 @@ func (r *matroskaTagReader) readSimpleTag(el matroskaElement, scope tagdata.Scop
 			language = bcp47
 		}
 		r.result.Texts = append(r.result.Texts, tagdata.Text{
-			Key: key, SourceTag: tagdata.SourceTag{
-				Namespace: matroskaTagNamespace, Name: name, Qualifier: parent,
-				Values: []string{value}, Language: language, Scope: scope,
+			Key: key,
+			SourceTag: tagdata.SourceTag{
+				Namespace: matroskaTagNamespace,
+				Name:      name,
+				Qualifier: parent,
+				Values:    []string{value},
+				Language:  language,
+				Scope:     scope,
 			},
 		})
 	}

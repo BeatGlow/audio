@@ -11,8 +11,12 @@ import (
 
 func TestPCMFirstPassUsesItsOwnBoundaryBeforeLooping(t *testing.T) {
 	format := audio.Format{
-		RateHz: 44100, Layout: audio.Layout{audio.Mono},
-		Encoding: audio.Encoding{Kind: audio.FloatPCM, Bits: 64},
+		RateHz: 44100,
+		Layout: audio.Layout{audio.Mono},
+		Encoding: audio.Encoding{
+			Kind: audio.FloatPCM,
+			Bits: 64,
+		},
 	}
 	for _, tc := range []struct {
 		name string
@@ -20,12 +24,28 @@ func TestPCMFirstPassUsesItsOwnBoundaryBeforeLooping(t *testing.T) {
 		end  int64
 		want []float64
 	}{
-		{"first pass extends beyond the loop", &synth.SampleLoop{StartFrame: 1, EndFrame: 3}, 5, []float64{0, .1, .2, .3, .4, .1, .2, .1}},
-		{"shortened one-shot", nil, 2, []float64{0, .1, 0, 0}},
+		{
+			"first pass extends beyond the loop",
+			&synth.SampleLoop{
+				StartFrame: 1,
+				EndFrame:   3,
+			},
+			5,
+			[]float64{0, .1, .2, .3, .4, .1, .2, .1},
+		},
+		{
+			"shortened one-shot",
+			nil,
+			2,
+			[]float64{0, .1, 0, 0},
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			instrument, err := synth.NewPCMInstrument[float64](synth.PCMInstrumentConfig[float64]{
-				Samples: audio.Buffer[float64]{{0, .1, .2, .3, .4, .5}}, Format: format, RootHz: 440, Loop: tc.loop,
+				Samples: audio.Buffer[float64]{{0, .1, .2, .3, .4, .5}},
+				Format:  format,
+				RootHz:  440,
+				Loop:    tc.loop,
 			})
 			if err != nil {
 				t.Fatal(err)
@@ -35,8 +55,14 @@ func TestPCMFirstPassUsesItsOwnBoundaryBeforeLooping(t *testing.T) {
 				t.Fatal(err)
 			}
 			events := []synth.VoiceEvent{
-				synth.TriggerAt(0, synth.Pitch{Kind: synth.PitchSampleStep, Value: 1}, 1, 0),
-				{Frame: 0, Control: synth.PCMFirstPass{EndSourceFrame: tc.end}},
+				synth.TriggerAt(0, synth.Pitch{
+					Kind:  synth.PitchSampleStep,
+					Value: 1,
+				}, 1, 0),
+				{
+					Frame:   0,
+					Control: synth.PCMFirstPass{EndSourceFrame: tc.end},
+				},
 			}
 			for _, event := range events {
 				if err := voice.Schedule(event); err != nil {

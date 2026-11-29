@@ -75,7 +75,10 @@ func (p *Player[T]) startVoice(
 	if voice == nil || !p.format.Equal(voice.PCMFormat()) {
 		return 0, fmt.Errorf("%w: tracker voice must match the player", audio.ErrFormat)
 	}
-	if err := voice.Schedule(synth.VoiceEvent{Frame: 0, Control: trigger}); err != nil {
+	if err := voice.Schedule(synth.VoiceEvent{
+		Frame:   0,
+		Control: trigger,
+	}); err != nil {
 		return 0, fmt.Errorf("trigger new tracker voice: %w", err)
 	}
 	if old >= 0 && prior != KeepPrior {
@@ -90,7 +93,12 @@ func (p *Player[T]) startVoice(
 		}
 	}
 	p.lastVoiceID++
-	slot := voiceSlot[T]{voice: voice, id: p.lastVoiceID, channel: channel, origin: p.frame}
+	slot := voiceSlot[T]{
+		voice:   voice,
+		id:      p.lastVoiceID,
+		channel: channel,
+		origin:  p.frame,
+	}
 	if next == len(p.slots) {
 		p.slots = append(p.slots, slot)
 	} else {

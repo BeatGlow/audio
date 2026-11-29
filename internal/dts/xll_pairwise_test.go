@@ -12,7 +12,13 @@ func TestXLLRestoresNonzeroPairwiseChannelsBeforeJoiningLSBs(t *testing.T) {
 	for _, tc := range []struct {
 		name     string
 		scalable bool
-	}{{"unsplit PCM", false}, {"scalable PCM", true}} {
+	}{{
+		"unsplit PCM",
+		false,
+	}, {
+		"scalable PCM",
+		true,
+	}} {
 		t.Run(tc.name, func(t *testing.T) {
 			packet, want := xllPairwiseVector(tc.scalable)
 			decoder, err := dts.NewDecoder(packet)
@@ -21,8 +27,19 @@ func TestXLLRestoresNonzeroPairwiseChannelsBeforeJoiningLSBs(t *testing.T) {
 			}
 			format := decoder.PCMFormat()
 			wantFormat := audio.Format{
-				RateHz: 48000, Encoding: audio.Encoding{Kind: audio.SignedPCM, Bits: 24},
-				Layout: audio.Layout{audio.FrontLeft, audio.FrontRight, audio.FrontCenter, audio.LFE, audio.SideLeft, audio.SideRight},
+				RateHz: 48000,
+				Encoding: audio.Encoding{
+					Kind: audio.SignedPCM,
+					Bits: 24,
+				},
+				Layout: audio.Layout{
+					audio.FrontLeft,
+					audio.FrontRight,
+					audio.FrontCenter,
+					audio.LFE,
+					audio.SideLeft,
+					audio.SideRight,
+				},
 			}
 			if !format.Equal(wantFormat) {
 				t.Fatalf("format = %+v, want %+v", format, wantFormat)
@@ -30,7 +47,12 @@ func TestXLLRestoresNonzeroPairwiseChannelsBeforeJoiningLSBs(t *testing.T) {
 			for range 2 {
 				block, err := decoder.Decode(packet)
 				if err != nil || decodedFrames(block) != 512 || len(planesAs[int32](block)) != len(want) {
-					t.Fatalf("decoded %d samples in %d channels, %v", decodedFrames(block), len(planesAs[int32](block)), err)
+					t.Fatalf(
+						"decoded %d samples in %d channels, %v",
+						decodedFrames(block),
+						len(planesAs[int32](block)),
+						err,
+					)
 				}
 				for ch, plane := range planesAs[int32](block) {
 					for i, sample := range plane {
@@ -46,8 +68,13 @@ func TestXLLRestoresNonzeroPairwiseChannelsBeforeJoiningLSBs(t *testing.T) {
 
 func xllPairwiseVector(scalable bool) ([]byte, [6][]int32) {
 	set := xllLinearSet{
-		mask: 0x3f, channels: []int{2, 0, 1, 4, 5, 3}, bits: 24, storage: 24, entropy: 9,
-		permutation: []int{2, 1, 5, 0, 4, 3}, pairwise: []int{5, -7, -64},
+		mask:        0x3f,
+		channels:    []int{2, 0, 1, 4, 5, 3},
+		bits:        24,
+		storage:     24,
+		entropy:     9,
+		permutation: []int{2, 1, 5, 0, 4, 3},
+		pairwise:    []int{5, -7, -64},
 	}
 	inputs := [...]int32{-10, -7, -4, -3, -1, 0, 1, 3, 4, 7, 10}
 	// Each row gives the expected correction to the target in native speaker
@@ -75,7 +102,10 @@ func xllPairwiseVector(scalable bool) ([]byte, [6][]int32) {
 	if scalable {
 		for _, ch := range set.channels {
 			width := 1 + ch%3
-			field := xllVectorLSB{width: width, salt: ch}
+			field := xllVectorLSB{
+				width: width,
+				salt:  ch,
+			}
 			set.lsbs = append(set.lsbs, field)
 			for n, msb := range want[ch] {
 				want[ch][n] = msb*(1<<width) + int32(field.code(n))

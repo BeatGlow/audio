@@ -65,7 +65,12 @@ func DecodeResidual[T Sample](br *Reader, dst []T, blockSize, predOrder int) err
 	}
 	partitions := 1 << po
 	if blockSize%partitions != 0 {
-		return fmt.Errorf("rice: blocksize %d not divisible by %d partitions: %w", blockSize, partitions, ErrUnsupported)
+		return fmt.Errorf(
+			"rice: blocksize %d not divisible by %d partitions: %w",
+			blockSize,
+			partitions,
+			ErrUnsupported,
+		)
 	}
 	partLen := blockSize / partitions
 	idx := predOrder

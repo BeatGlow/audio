@@ -20,7 +20,10 @@ type BitReader struct {
 
 // NewBitReader returns an MSB-first reader over data.
 func NewBitReader(data []byte) *BitReader {
-	return &BitReader{buf: data, end: 8 * len(data)}
+	return &BitReader{
+		buf: data,
+		end: 8 * len(data),
+	}
 }
 
 // NewReader is a short form of NewBitReader.
@@ -66,7 +69,11 @@ func (r *BitReader) Take(n int) (*BitReader, error) {
 	if n < 0 || n > r.Remaining() {
 		return nil, io.ErrUnexpectedEOF
 	}
-	window := &BitReader{buf: r.buf, bits: r.bits, end: r.bits + n}
+	window := &BitReader{
+		buf:  r.buf,
+		bits: r.bits,
+		end:  r.bits + n,
+	}
 	r.bits += n
 	return window, nil
 }

@@ -20,7 +20,11 @@ func TestNativeBaselineEffectSequence(t *testing.T) {
 			trace := createEffectTrace(t, profile)
 			frame := func(order, row, tick int) int64 {
 				t.Helper()
-				pos := tracker.Position{Order: order, Row: row, Tick: tick}
+				pos := tracker.Position{
+					Order: order,
+					Row:   row,
+					Tick:  tick,
+				}
 				out, ok := trace.starts[pos]
 				if !ok {
 					t.Fatalf("did not visit %+v", pos)
@@ -34,7 +38,10 @@ func TestNativeBaselineEffectSequence(t *testing.T) {
 				t.Error("order jump played the skipped order")
 			}
 			entry := frame(2, 2, 0)
-			if _, ok := trace.starts[tracker.Position{Order: 2, Row: 0}]; ok {
+			if _, ok := trace.starts[tracker.Position{
+				Order: 2,
+				Row:   0,
+			}]; ok {
 				t.Error("jump did not enter at the pattern break row")
 			}
 			firstTick := frame(0, 9, 1) - frame(0, 9, 0)
@@ -55,11 +62,23 @@ func TestNativeBaselineEffectSequence(t *testing.T) {
 					t.Errorf("row %d offset = %d, want 512", row, control.OffsetSourceFrame)
 				}
 			}
-			for _, pos := range []tracker.Position{{Row: 1}, {Row: 1, Tick: 1}, {Row: 2, Tick: 1}} {
+			for _, pos := range []tracker.Position{{Row: 1}, {
+				Row:  1,
+				Tick: 1,
+			}, {
+				Row:  2,
+				Tick: 1,
+			}} {
 				requireControl[synth.Trigger](t, trace, pos, false)
 			}
-			first := requireControl[synth.SetPitch](t, trace, tracker.Position{Row: 1, Tick: 1}, true).Pitch.Value
-			again := requireControl[synth.SetPitch](t, trace, tracker.Position{Row: 2, Tick: 1}, true).Pitch.Value
+			first := requireControl[synth.SetPitch](t, trace, tracker.Position{
+				Row:  1,
+				Tick: 1,
+			}, true).Pitch.Value
+			again := requireControl[synth.SetPitch](t, trace, tracker.Position{
+				Row:  2,
+				Tick: 1,
+			}, true).Pitch.Value
 			if again <= first {
 				t.Error("zero-parameter tone portamento failed to continue")
 			}
@@ -74,35 +93,71 @@ func TestNativeBaselineEffectSequence(t *testing.T) {
 				closeEnough(t, first*48000, 1712.0*8363/1696)
 				closeEnough(t, again*48000, 1712.0*8363/1648)
 			}
-			up := requireControl[synth.SetPitch](t, trace, tracker.Position{Row: 3, Tick: 3}, true).Pitch.Value
+			up := requireControl[synth.SetPitch](t, trace, tracker.Position{
+				Row:  3,
+				Tick: 3,
+			}, true).Pitch.Value
 			if profile == "mod" {
-				requireControl[synth.SetPitch](t, trace, tracker.Position{Row: 4, Tick: 1}, false)
-			} else if recalled := requireControl[synth.SetPitch](t, trace, tracker.Position{Row: 4, Tick: 3}, true).Pitch.Value; recalled <= up {
+				requireControl[synth.SetPitch](t, trace, tracker.Position{
+					Row:  4,
+					Tick: 1,
+				}, false)
+			} else if recalled := requireControl[synth.SetPitch](t, trace, tracker.Position{
+				Row:  4,
+				Tick: 3,
+			}, true).Pitch.Value; recalled <= up {
 				t.Error("zero-parameter pitch slide did not recall its direction and amount")
 			}
-			downStart := requireControl[synth.SetPitch](t, trace, tracker.Position{Row: 5, Tick: 1}, true).Pitch.Value
-			downEnd := requireControl[synth.SetPitch](t, trace, tracker.Position{Row: 5, Tick: 3}, true).Pitch.Value
+			downStart := requireControl[synth.SetPitch](t, trace, tracker.Position{
+				Row:  5,
+				Tick: 1,
+			}, true).Pitch.Value
+			downEnd := requireControl[synth.SetPitch](t, trace, tracker.Position{
+				Row:  5,
+				Tick: 3,
+			}, true).Pitch.Value
 			if downEnd >= downStart {
 				t.Error("downward pitch slide failed")
 			}
-			gain := requireControl[synth.SetGain](t, trace, tracker.Position{Row: 6, Tick: 3}, true).Gain
+			gain := requireControl[synth.SetGain](t, trace, tracker.Position{
+				Row:  6,
+				Tick: 3,
+			}, true).Gain
 			closeEnough(t, gain, 44.0/64)
-			memory := requireControl[synth.SetGain](t, trace, tracker.Position{Row: 7, Tick: 3}, true).Gain
+			memory := requireControl[synth.SetGain](t, trace, tracker.Position{
+				Row:  7,
+				Tick: 3,
+			}, true).Gain
 			wantGain := 38.0 / 64
 			if profile == "mod" {
 				wantGain = 44.0 / 64
 			}
 			closeEnough(t, memory, wantGain)
-			level := requireControl[synth.SetGain](t, trace, tracker.Position{Order: 2, Row: 2}, true).Gain
+			level := requireControl[synth.SetGain](t, trace, tracker.Position{
+				Order: 2,
+				Row:   2,
+			}, true).Gain
 			closeEnough(t, level, .5)
 			switch profile {
 			case "xm":
-				requireControl[synth.Release](t, trace, tracker.Position{Order: 2, Row: 3}, true)
+				requireControl[synth.Release](t, trace, tracker.Position{
+					Order: 2,
+					Row:   3,
+				}, true)
 			case "s3m":
-				requireControl[synth.Cut](t, trace, tracker.Position{Order: 2, Row: 3}, true)
+				requireControl[synth.Cut](t, trace, tracker.Position{
+					Order: 2,
+					Row:   3,
+				}, true)
 			case "it":
-				requireControl[synth.Release](t, trace, tracker.Position{Order: 2, Row: 3}, true)
-				requireControl[synth.Cut](t, trace, tracker.Position{Order: 2, Row: 4}, true)
+				requireControl[synth.Release](t, trace, tracker.Position{
+					Order: 2,
+					Row:   3,
+				}, true)
+				requireControl[synth.Cut](t, trace, tracker.Position{
+					Order: 2,
+					Row:   4,
+				}, true)
 			}
 		})
 	}
@@ -143,22 +198,60 @@ func createEffectTrace(t *testing.T, profile string) *observedReplay {
 	st3Effects := [][2]uint8{{7, 4}, {7, 0}, {6, 2}, {6, 0}, {5, 2}, {4, 2}, {4, 0}, {15, 2}, {15, 0}}
 	switch profile {
 	case "mod":
-		song := &mod.Module{SongLength: 3, Orders: [128]uint8{0, 1, 2}, Patterns: make([]mod.Pattern, 3)}
-		song.Samples[0] = mod.Sample{Length: 2048, Volume: 50, LoopStart: 512, LoopLength: 1536, PCM: clip}
+		song := &mod.Module{
+			SongLength: 3,
+			Orders:     [128]uint8{0, 1, 2},
+			Patterns:   make([]mod.Pattern, 3),
+		}
+		song.Samples[0] = mod.Sample{
+			Length:     2048,
+			Volume:     50,
+			LoopStart:  512,
+			LoopLength: 1536,
+			PCM:        clip,
+		}
 		p := &song.Patterns[0]
-		p[0][0], p[0][1] = mod.Cell{Period: 428, Sample: 1}, mod.Cell{Effect: 15, Param: 4}
+		p[0][0], p[0][1] = mod.Cell{
+			Period: 428,
+			Sample: 1,
+		}, mod.Cell{
+			Effect: 15,
+			Param:  4,
+		}
 		for row, fx := range memoryEffects {
-			p[row+1][0] = mod.Cell{Effect: fx[0], Param: fx[1]}
+			p[row+1][0] = mod.Cell{
+				Effect: fx[0],
+				Param:  fx[1],
+			}
 		}
 		p[1][0].Param, p[1][0].Period = 10, 381
 		for _, row := range []int{8, 9} {
 			p[row][0].Period, p[row][0].Sample = 428, 1
 		}
-		p[9][1], p[10][0], p[10][1] = mod.Cell{Effect: 15, Param: 150}, mod.Cell{Effect: 11, Param: 2}, mod.Cell{Effect: 13, Param: 2}
-		song.Patterns[2][2][0] = mod.Cell{Effect: 12, Param: 32}
+		p[9][1], p[10][0], p[10][1] = mod.Cell{
+			Effect: 15,
+			Param:  150,
+		}, mod.Cell{
+			Effect: 11,
+			Param:  2,
+		}, mod.Cell{
+			Effect: 13,
+			Param:  2,
+		}
+		song.Patterns[2][2][0] = mod.Cell{
+			Effect: 12,
+			Param:  32,
+		}
 		return traceEffectSong(t, song, mod.NewReplay[float32], rate, frames)
 	case "xm":
-		song := &xm.Module{Orders: []uint8{0, 1, 2}, Patterns: make([]xm.Pattern, 3), Speed: 6, BPM: 125, Channels: 2, Flags: 1}
+		song := &xm.Module{
+			Orders:   []uint8{0, 1, 2},
+			Patterns: make([]xm.Pattern, 3),
+			Speed:    6,
+			BPM:      125,
+			Channels: 2,
+			Flags:    1,
+		}
 		for i := range song.Patterns {
 			song.Patterns[i] = make(xm.Pattern, 64)
 			for row := range song.Patterns[i] {
@@ -166,27 +259,85 @@ func createEffectTrace(t *testing.T, profile string) *observedReplay {
 			}
 		}
 		song.Instruments = []xm.Instrument{{
-			Volume:  xm.Envelope{Flags: 3, Sustain: 1, Points: []xm.EnvelopePoint{{Tick: 0, Value: 64}, {Tick: 2, Value: 64}, {Tick: 6, Value: 0}}},
-			Samples: []xm.Sample{{Length: 2048, Volume: 50, LoopStart: 512, LoopLength: 1536, Type: 1, Pan: 128, PCM: clip}},
+			Volume: xm.Envelope{
+				Flags:   3,
+				Sustain: 1,
+				Points: []xm.EnvelopePoint{{
+					Tick:  0,
+					Value: 64,
+				}, {
+					Tick:  2,
+					Value: 64,
+				}, {
+					Tick:  6,
+					Value: 0,
+				}},
+			},
+			Samples: []xm.Sample{{
+				Length:     2048,
+				Volume:     50,
+				LoopStart:  512,
+				LoopLength: 1536,
+				Type:       1,
+				Pan:        128,
+				PCM:        clip,
+			}},
 		}}
 		p := song.Patterns[0]
-		p[0][0], p[0][1] = xm.Cell{Note: 49, Instrument: 1}, xm.Cell{Effect: 15, Param: 4}
+		p[0][0], p[0][1] = xm.Cell{
+			Note:       49,
+			Instrument: 1,
+		}, xm.Cell{
+			Effect: 15,
+			Param:  4,
+		}
 		for row, fx := range memoryEffects {
-			p[row+1][0] = xm.Cell{Effect: fx[0], Param: fx[1]}
+			p[row+1][0] = xm.Cell{
+				Effect: fx[0],
+				Param:  fx[1],
+			}
 		}
 		p[1][0].Note = 51
 		for _, row := range []int{8, 9} {
 			p[row][0].Note, p[row][0].Instrument = 49, 1
 		}
-		p[9][1], p[10][0], p[10][1] = xm.Cell{Effect: 15, Param: 150}, xm.Cell{Effect: 11, Param: 2}, xm.Cell{Effect: 13, Param: 2}
+		p[9][1], p[10][0], p[10][1] = xm.Cell{
+			Effect: 15,
+			Param:  150,
+		}, xm.Cell{
+			Effect: 11,
+			Param:  2,
+		}, xm.Cell{
+			Effect: 13,
+			Param:  2,
+		}
 		song.Patterns[2][2][0], song.Patterns[2][3][0] = xm.Cell{Volume: 0x30}, xm.Cell{Note: 97}
 		return traceEffectSong(t, song, xm.NewReplay[float32], rate, frames)
 	case "s3m":
-		song := &s3m.Module{Orders: []uint8{0, 254, 1, 2, 255}, Patterns: make([]s3m.Pattern, 3),
-			Speed: 6, BPM: 125, GlobalVolume: 64, MasterVolume: 128, Version: 0x1320}
-		song.Samples = []s3m.Sample{{Length: 2048, Volume: 50, LoopStart: 512, LoopEnd: 2048, Flags: 1, C2Speed: 8363, PCM: clip}}
+		song := &s3m.Module{
+			Orders:       []uint8{0, 254, 1, 2, 255},
+			Patterns:     make([]s3m.Pattern, 3),
+			Speed:        6,
+			BPM:          125,
+			GlobalVolume: 64,
+			MasterVolume: 128,
+			Version:      0x1320,
+		}
+		song.Samples = []s3m.Sample{{
+			Length:    2048,
+			Volume:    50,
+			LoopStart: 512,
+			LoopEnd:   2048,
+			Flags:     1,
+			C2Speed:   8363,
+			PCM:       clip,
+		}}
 		p := &song.Patterns[0]
-		p[0][0] = s3m.Cell{HasNote: true, Note: 0x40, Instrument: 1}
+		p[0][0] = s3m.Cell{
+			HasNote:    true,
+			Note:       0x40,
+			Instrument: 1,
+		}
 		p[0][1] = s3mCommand(1, 4)
 		for row, fx := range st3Effects {
 			p[row+1][0] = s3mCommand(fx[0], fx[1])
@@ -196,18 +347,44 @@ func createEffectTrace(t *testing.T, profile string) *observedReplay {
 			p[row][0].HasNote, p[row][0].Note, p[row][0].Instrument = true, 0x40, 1
 		}
 		p[9][1], p[10][0], p[10][1] = s3mCommand(20, 150), s3mCommand(2, 3), s3mCommand(3, 2)
-		song.Patterns[2][2][0], song.Patterns[2][3][0] = s3m.Cell{HasVolume: true, Volume: 32}, s3m.Cell{HasNote: true, Note: 254}
+		song.Patterns[2][2][0], song.Patterns[2][3][0] = s3m.Cell{
+			HasVolume: true,
+			Volume:    32,
+		}, s3m.Cell{
+			HasNote: true,
+			Note:    254,
+		}
 		return traceEffectSong(t, song, s3m.NewReplay[float32], rate, frames)
 	case "it":
-		song := &it.Module{Orders: []uint8{0, 254, 1, 2, 255}, Patterns: make([]it.Pattern, 3),
-			Speed: 6, BPM: 125, GlobalVolume: 128, Separation: 128, Flags: 1 | 8 | 32}
+		song := &it.Module{
+			Orders:       []uint8{0, 254, 1, 2, 255},
+			Patterns:     make([]it.Pattern, 3),
+			Speed:        6,
+			BPM:          125,
+			GlobalVolume: 128,
+			Separation:   128,
+			Flags:        1 | 8 | 32,
+		}
 		for i := range song.Patterns {
 			song.Patterns[i] = make(it.Pattern, 64)
 		}
 		song.ChannelPan[0], song.ChannelVolume[0] = 32, 64
-		song.Samples = []it.Sample{{Length: 2048, Volume: 50, GlobalVolume: 64, LoopStart: 512, LoopEnd: 2048, Flags: 17, C5Speed: 8363, PCM: clip}}
+		song.Samples = []it.Sample{{
+			Length:       2048,
+			Volume:       50,
+			GlobalVolume: 64,
+			LoopStart:    512,
+			LoopEnd:      2048,
+			Flags:        17,
+			C5Speed:      8363,
+			PCM:          clip,
+		}}
 		p := song.Patterns[0]
-		p[0][0], p[0][1] = it.Cell{Mask: 3, Note: 60, Instrument: 1}, itCommand(1, 4)
+		p[0][0], p[0][1] = it.Cell{
+			Mask:       3,
+			Note:       60,
+			Instrument: 1,
+		}, itCommand(1, 4)
 		for row, fx := range st3Effects {
 			p[row+1][0] = itCommand(fx[0], fx[1])
 		}
@@ -216,8 +393,17 @@ func createEffectTrace(t *testing.T, profile string) *observedReplay {
 			p[row][0].Mask, p[row][0].Note, p[row][0].Instrument = 11, 60, 1
 		}
 		p[9][1], p[10][0], p[10][1] = itCommand(20, 150), itCommand(2, 3), itCommand(3, 2)
-		song.Patterns[2][2][0] = it.Cell{Mask: 4, Volume: 32}
-		song.Patterns[2][3][0], song.Patterns[2][4][0] = it.Cell{Mask: 1, Note: 255}, it.Cell{Mask: 1, Note: 254}
+		song.Patterns[2][2][0] = it.Cell{
+			Mask:   4,
+			Volume: 32,
+		}
+		song.Patterns[2][3][0], song.Patterns[2][4][0] = it.Cell{
+			Mask: 1,
+			Note: 255,
+		}, it.Cell{
+			Mask: 1,
+			Note: 254,
+		}
 		return traceEffectSong(t, song, it.NewReplay[float32], rate, frames)
 	default:
 		t.Fatalf("unknown profile %s", profile)
@@ -226,11 +412,19 @@ func createEffectTrace(t *testing.T, profile string) *observedReplay {
 }
 
 func s3mCommand(command, param uint8) s3m.Cell {
-	return s3m.Cell{HasEffect: true, Command: command, Param: param}
+	return s3m.Cell{
+		HasEffect: true,
+		Command:   command,
+		Param:     param,
+	}
 }
 
 func itCommand(command, param uint8) it.Cell {
-	return it.Cell{Mask: 8, Command: command, Param: param}
+	return it.Cell{
+		Mask:    8,
+		Command: command,
+		Param:   param,
+	}
 }
 
 func traceEffectSong[M any, R tracker.Replay](
@@ -245,20 +439,53 @@ func traceEffectSong[M any, R tracker.Replay](
 }
 
 func TestProTrackerOffsetLatchesFirstPassBeforeUpdatingSamplePointer(t *testing.T) {
-	song := &mod.Module{SongLength: 1, Patterns: make([]mod.Pattern, 1)}
-	song.Samples[0] = mod.Sample{Length: 2048, Volume: 50, LoopStart: 512, LoopLength: 1536,
-		PCM: audio.Buffer[float64]{make([]float64, 2048)}}
+	song := &mod.Module{
+		SongLength: 1,
+		Patterns:   make([]mod.Pattern, 1),
+	}
+	song.Samples[0] = mod.Sample{
+		Length:     2048,
+		Volume:     50,
+		LoopStart:  512,
+		LoopLength: 1536,
+		PCM:        audio.Buffer[float64]{make([]float64, 2048)},
+	}
 	pattern := &song.Patterns[0]
-	pattern[0][0] = mod.Cell{Sample: 1, Period: 428, Effect: 9, Param: 2}
+	pattern[0][0] = mod.Cell{
+		Sample: 1,
+		Period: 428,
+		Effect: 9,
+		Param:  2,
+	}
 	pattern[1][0] = mod.Cell{Period: 428}
-	pattern[2][0] = mod.Cell{Period: 428, Effect: 9, Param: 15}
-	pattern[3][0] = mod.Cell{Sample: 1, Effect: 9, Param: 1}
+	pattern[2][0] = mod.Cell{
+		Period: 428,
+		Effect: 9,
+		Param:  15,
+	}
+	pattern[3][0] = mod.Cell{
+		Sample: 1,
+		Effect: 9,
+		Param:  1,
+	}
 	pattern[4][0] = mod.Cell{Period: 428}
 	trace := traceEffectSong(t, song, mod.NewReplay[float32], 48000, 48000)
 	for _, tc := range []struct {
 		row    int
 		offset int64
-	}{{0, 512}, {1, 1024}, {2, 1024}, {4, 256}} {
+	}{{
+		0,
+		512,
+	}, {
+		1,
+		1024,
+	}, {
+		2,
+		1024,
+	}, {
+		4,
+		256,
+	}} {
 		control := requireControl[synth.Trigger](t, trace, tracker.Position{Row: tc.row}, true)
 		if control.OffsetSourceFrame != tc.offset {
 			t.Errorf("row %d source offset %d, want %d", tc.row, control.OffsetSourceFrame, tc.offset)

@@ -55,7 +55,11 @@ func NewSequencer[T audio.Sample](
 	if !ok {
 		return nil, errors.New("invalid score duration")
 	}
-	s := &Sequencer[T]{format: format.Clone(), remaining: end, voices: make([]Voice[T], len(tracks))}
+	s := &Sequencer[T]{
+		format:    format.Clone(),
+		remaining: end,
+		voices:    make([]Voice[T], len(tracks)),
+	}
 	for i, track := range tracks {
 		if track.Instrument == nil {
 			return nil, fmt.Errorf("track %d has no instrument", i+1)
@@ -104,7 +108,10 @@ func scheduleTrack[T audio.Sample](
 		elapsed += min(duration-elapsed, note.Duration)
 		next, _ := audio.FrameAt(elapsed, rate)
 		if !rest && next > start {
-			pitch := Pitch{Kind: PitchHz, Value: note.FrequencyHz}
+			pitch := Pitch{
+				Kind:  PitchHz,
+				Value: note.FrequencyHz,
+			}
 			if err := voice.Schedule(TriggerAt(start, pitch, note.Gain, 0)); err != nil {
 				return fmt.Errorf("trigger note %d: %w", i+1, err)
 			}

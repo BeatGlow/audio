@@ -16,19 +16,36 @@ import (
 
 func TestEAC3DependentSubstreamPreservesSevenPointOne(t *testing.T) {
 	layout := audio.Layout{
-		audio.FrontLeft, audio.FrontRight, audio.FrontCenter, audio.LFE,
-		audio.BackLeft, audio.BackRight, audio.SideLeft, audio.SideRight,
+		audio.FrontLeft,
+		audio.FrontRight,
+		audio.FrontCenter,
+		audio.LFE,
+		audio.BackLeft,
+		audio.BackRight,
+		audio.SideLeft,
+		audio.SideRight,
 	}
 	wantFormat := audio.Format{
-		RateHz: 48000, Layout: layout, Encoding: audio.Encoding{Kind: audio.FloatPCM, Bits: 32},
+		RateHz: 48000,
+		Layout: layout,
+		Encoding: audio.Encoding{
+			Kind: audio.FloatPCM,
+			Bits: 32,
+		},
 	}
 	frequencies := [...]float64{733, 1009, 869, 79, 1499, 1637, 1223, 1357}
 	for _, tc := range []struct {
 		name        string
 		packetBytes int
 	}{
-		{"replacement", 4096},
-		{"additive", 3072},
+		{
+			"replacement",
+			4096,
+		},
+		{
+			"additive",
+			3072,
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			input := readDolbyFixture(t, "tones-7.1-"+tc.name+".eac3")
@@ -101,9 +118,21 @@ func TestEAC3IncompleteProgramReturnsNoPCM(t *testing.T) {
 		packet []byte
 		want   error
 	}{
-		{"missing trailing dependent syncframe", stream[:2*4096+independentBytes], io.ErrUnexpectedEOF},
-		{"corrupt trailing dependent syncframe", corrupt, dolby.ErrFormat},
-		{"dependent syncframe without an independent syncframe", basePacket[independentBytes:], dolby.ErrUnsupported},
+		{
+			"missing trailing dependent syncframe",
+			stream[:2*4096+independentBytes],
+			io.ErrUnexpectedEOF,
+		},
+		{
+			"corrupt trailing dependent syncframe",
+			corrupt,
+			dolby.ErrFormat,
+		},
+		{
+			"dependent syncframe without an independent syncframe",
+			basePacket[independentBytes:],
+			dolby.ErrUnsupported,
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			d, err := dolby.NewDecoder(basePacket, true)

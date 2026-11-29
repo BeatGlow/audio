@@ -283,7 +283,11 @@ func FindALACTrack(ctx context.Context, reader io.ReadSeeker) ([]byte, []SampleI
 		return nil, nil, fmt.Errorf("seeking to end: %w", err)
 	}
 
-	root := boxInfo{offset: 0, size: fileEnd, headerSize: 0}
+	root := boxInfo{
+		offset:     0,
+		size:       fileEnd,
+		headerSize: 0,
+	}
 	fccMoov := [4]byte{'m', 'o', 'o', 'v'}
 
 	moov, found, err := findChild(reader, &root, fccMoov)
@@ -358,7 +362,10 @@ func readMovie(ctx context.Context, reader io.ReadSeeker, moov boxInfo) (movieRe
 	if _, err := io.ReadFull(reader, movie); err != nil {
 		return movieReader{}, boxInfo{}, fmt.Errorf("reading movie box: %w", err)
 	}
-	snapshot := movieReader{ctx: ctx, Reader: bytes.NewReader(movie)}
+	snapshot := movieReader{
+		ctx:    ctx,
+		Reader: bytes.NewReader(movie),
+	}
 	header, err := readBoxInfo(snapshot)
 	if err != nil {
 		return movieReader{}, boxInfo{}, err
@@ -513,7 +520,10 @@ func buildSampleTable(reader io.ReadSeeker, stbl *boxInfo, fileEnd int64) ([]Sam
 				return nil, fmt.Errorf("%w: sample %d at %d", ErrInvalidChunkOffset, sampleIdx, chunkOffset)
 			}
 
-			samples = append(samples, SampleInfo{Offset: chunkOffset, Size: size})
+			samples = append(samples, SampleInfo{
+				Offset: chunkOffset,
+				Size:   size,
+			})
 			chunkOffset += uint64(size)
 			sampleIdx++
 		}

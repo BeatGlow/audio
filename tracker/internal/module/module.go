@@ -80,11 +80,21 @@ func PCM(data []byte, offset, frames int64, channels, width int, signed, delta, 
 func Instrument[T audio.Sample](samples audio.Buffer[float64], rate int, loop, sustain *synth.SampleLoop, envelope synth.Envelope) (*synth.PCMInstrument[T, float64], error) {
 	layout := audio.Layout{audio.Mono}
 	if len(samples) == 2 {
-		layout = audio.Layout{audio.FrontLeft, audio.FrontRight}
+		layout = audio.Layout{
+			audio.FrontLeft,
+			audio.FrontRight,
+		}
 	}
 	return synth.NewPCMInstrument[T](synth.PCMInstrumentConfig[float64]{
-		Samples:     samples,
-		Format:      audio.Format{RateHz: rate, Layout: layout, Encoding: audio.Encoding{Kind: audio.FloatPCM, Bits: 64}},
+		Samples: samples,
+		Format: audio.Format{
+			RateHz: rate,
+			Layout: layout,
+			Encoding: audio.Encoding{
+				Kind: audio.FloatPCM,
+				Bits: 64,
+			},
+		},
 		RootHz:      440,
 		Loop:        loop,
 		SustainLoop: sustain,
@@ -96,7 +106,10 @@ func Loop(start, end, frames int64, pingPong bool) (*synth.SampleLoop, error) {
 	if start >= end || end > frames {
 		return nil, fmt.Errorf("invalid loop %d to %d for %d source frames", start, end, frames)
 	}
-	loop := &synth.SampleLoop{StartFrame: start, EndFrame: end}
+	loop := &synth.SampleLoop{
+		StartFrame: start,
+		EndFrame:   end,
+	}
 	if pingPong {
 		loop.Mode = synth.LoopPingPong
 	}
@@ -109,8 +122,12 @@ func Trigger(ctx *tracker.TickContext, channel tracker.ChannelID, instrument tra
 
 func TriggerAtOffset(ctx *tracker.TickContext, channel tracker.ChannelID, instrument tracker.InstrumentID, sourceHz, gain, pan float64, offset int64) error {
 	voice, err := ctx.StartVoice(channel, instrument, synth.Trigger{
-		Pitch: synth.Pitch{Kind: synth.PitchSampleStep, Value: sourceHz / float64(ctx.RateHz())},
-		Gain:  gain, OffsetSourceFrame: offset,
+		Pitch: synth.Pitch{
+			Kind:  synth.PitchSampleStep,
+			Value: sourceHz / float64(ctx.RateHz()),
+		},
+		Gain:              gain,
+		OffsetSourceFrame: offset,
 	}, tracker.CutPrior)
 	if err != nil {
 		return err
@@ -161,7 +178,10 @@ func ReservePCM(remaining *int64, values int64) error {
 
 // SetSourceRate changes the sample step without moving the active cursor.
 func SetSourceRate(ctx *tracker.TickContext, channel tracker.ChannelID, sourceHz float64) error {
-	pitch := synth.Pitch{Kind: synth.PitchSampleStep, Value: sourceHz / float64(ctx.RateHz())}
+	pitch := synth.Pitch{
+		Kind:  synth.PitchSampleStep,
+		Value: sourceHz / float64(ctx.RateHz()),
+	}
 	return Emit(ctx, channel, synth.SetPitchAt(ctx.Frame(), pitch))
 }
 

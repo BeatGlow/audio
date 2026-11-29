@@ -21,46 +21,73 @@ func RegisterFormat[M any, R Replay](
 	newReplay func(*M) (R, ReplayConfig[int32], error),
 	metadata func(*M) audio.Metadata,
 ) {
-	audio.RegisterFormatProbe(name, size, probe, func(ctx context.Context, input io.Reader, config audio.DecodeConfig) (audio.DecodeBackend, error) {
-		const defaultRate = 48000
-		if config.ICYInterval != 0 {
-			return audio.DecodeBackend{}, errors.New("ICY metadata is unavailable for tracker modules")
-		}
-		module, err := load(input)
-		if err != nil {
-			return audio.DecodeBackend{}, fmt.Errorf("open %s: %w", name, err)
-		}
-		replay, settings, err := newReplay(module)
-		if err != nil {
-			return audio.DecodeBackend{}, err
-		}
-		rate := config.SampleRate
-		if rate == 0 {
-			rate = defaultRate
-		}
-		output := audio.Format{
-			RateHz: rate, Layout: audio.Layout{audio.FrontLeft, audio.FrontRight},
-			Encoding: audio.Encoding{Kind: audio.SignedPCM, Bits: 16},
-		}
-		settings.StopAtOrderLoop = true
-		player, err := NewReplayPlayer(output, trackerContext{ctx, replay}, settings)
-		if err != nil && config.Resampling && rate != defaultRate {
-			output.RateHz = defaultRate
-			player, err = NewReplayPlayer(output, trackerContext{ctx, replay}, settings)
-		}
-		if err != nil {
-			return audio.DecodeBackend{}, fmt.Errorf("open %s at %d Hz: %w", name, output.RateHz, err)
-		}
-		frames := player.PreferredBlockFrames()
-		d := &trackerDecoder{ctx: ctx, player: player, format: output,
-			buffer: audio.Buffer[int32]{make([]int32, frames), make([]int32, frames)}}
-		var snapshot audio.Metadata
-		if metadata != nil {
-			snapshot = metadata(module)
-		}
-		return audio.DecodeBackend{Format: output, Read: func() (any, error) { return d.NextBlock() },
-			Close: d.Close, Metadata: func() audio.Metadata { return snapshot }, SeekFrame: d.SeekFrame}, nil
-	})
+	audio.RegisterFormatProbe(
+		name,
+		size,
+		probe,
+		func(ctx context.Context, input io.Reader, config audio.DecodeConfig) (audio.DecodeBackend, error) {
+			const defaultRate = 48000
+			if config.ICYInterval != 0 {
+				return audio.DecodeBackend{}, errors.New("ICY metadata is unavailable for tracker modules")
+			}
+			module, err := load(input)
+			if err != nil {
+				return audio.DecodeBackend{}, fmt.Errorf("open %s: %w", name, err)
+			}
+			replay, settings, err := newReplay(module)
+			if err != nil {
+				return audio.DecodeBackend{}, err
+			}
+			rate := config.SampleRate
+			if rate == 0 {
+				rate = defaultRate
+			}
+			output := audio.Format{
+				RateHz: rate,
+				Layout: audio.Layout{
+					audio.FrontLeft,
+					audio.FrontRight,
+				},
+				Encoding: audio.Encoding{
+					Kind: audio.SignedPCM,
+					Bits: 16,
+				},
+			}
+			settings.StopAtOrderLoop = true
+			player, err := NewReplayPlayer(output, trackerContext{
+				ctx,
+				replay,
+			}, settings)
+			if err != nil && config.Resampling && rate != defaultRate {
+				output.RateHz = defaultRate
+				player, err = NewReplayPlayer(output, trackerContext{
+					ctx,
+					replay,
+				}, settings)
+			}
+			if err != nil {
+				return audio.DecodeBackend{}, fmt.Errorf("open %s at %d Hz: %w", name, output.RateHz, err)
+			}
+			frames := player.PreferredBlockFrames()
+			d := &trackerDecoder{
+				ctx:    ctx,
+				player: player,
+				format: output,
+				buffer: audio.Buffer[int32]{make([]int32, frames), make([]int32, frames)},
+			}
+			var snapshot audio.Metadata
+			if metadata != nil {
+				snapshot = metadata(module)
+			}
+			return audio.DecodeBackend{
+				Format:    output,
+				Read:      func() (any, error) { return d.NextBlock() },
+				Close:     d.Close,
+				Metadata:  func() audio.Metadata { return snapshot },
+				SeekFrame: d.SeekFrame,
+			}, nil
+		},
+	)
 }
 
 type trackerContext struct {

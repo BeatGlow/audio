@@ -26,9 +26,18 @@ func TestTrackerSeekPreservesPCMAndReplayState(t *testing.T) {
 		data[i] = float64(i-7) / 16
 	}
 	clip, err := synth.NewPCMInstrument[float64](synth.PCMInstrumentConfig[float64]{
-		Samples: audio.Buffer[float64]{data}, Format: format, RootHz: 440,
-		Loop:     &synth.SampleLoop{StartFrame: 6, EndFrame: 16},
-		Envelope: synth.ADSR{Attack: time.Millisecond, Sustain: 1, Release: 5 * time.Millisecond},
+		Samples: audio.Buffer[float64]{data},
+		Format:  format,
+		RootHz:  440,
+		Loop: &synth.SampleLoop{
+			StartFrame: 6,
+			EndFrame:   16,
+		},
+		Envelope: synth.ADSR{
+			Attack:  time.Millisecond,
+			Sustain: 1,
+			Release: 5 * time.Millisecond,
+		},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -40,7 +49,12 @@ func TestTrackerSeekPreservesPCMAndReplayState(t *testing.T) {
 			switch ctx.Position() {
 			case (tracker.Position{}):
 				_, err := ctx.StartVoice(0, 1, synth.Trigger{
-					Pitch: synth.Pitch{Kind: synth.PitchSampleStep, Value: .5}, Gain: .6, OffsetSourceFrame: 2,
+					Pitch: synth.Pitch{
+						Kind:  synth.PitchSampleStep,
+						Value: .5,
+					},
+					Gain:              .6,
+					OffsetSourceFrame: 2,
 				}, tracker.CutPrior)
 				return err
 			case (tracker.Position{Tick: 1}):
@@ -48,7 +62,13 @@ func TestTrackerSeekPreservesPCMAndReplayState(t *testing.T) {
 					return err
 				}
 				if voice, ok := ctx.ForegroundVoice(0); ok {
-					return ctx.Emit(voice, synth.SetPitchAt(ctx.Frame(), synth.Pitch{Kind: synth.PitchSampleStep, Value: 1.125}))
+					return ctx.Emit(
+						voice,
+						synth.SetPitchAt(ctx.Frame(), synth.Pitch{
+							Kind:  synth.PitchSampleStep,
+							Value: 1.125,
+						}),
+					)
 				}
 			case (tracker.Position{Row: 1}):
 				if voice, ok := ctx.ForegroundVoice(0); ok {
@@ -59,9 +79,15 @@ func TestTrackerSeekPreservesPCMAndReplayState(t *testing.T) {
 		},
 	}
 	player, err := tracker.NewReplayPlayer(format, replay, tracker.ReplayConfig[float64]{
-		Channels: 1, OrderRows: []int{2}, VoiceLimit: 1, RepeatCount: 1,
-		Instruments:   map[tracker.InstrumentID]synth.Instrument[float64]{1: clip},
-		InitialTiming: tracker.TickTiming{SecondsPerTick: .001, TicksPerRow: 2},
+		Channels:    1,
+		OrderRows:   []int{2},
+		VoiceLimit:  1,
+		RepeatCount: 1,
+		Instruments: map[tracker.InstrumentID]synth.Instrument[float64]{1: clip},
+		InitialTiming: tracker.TickTiming{
+			SecondsPerTick: .001,
+			TicksPerRow:    2,
+		},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -88,7 +114,14 @@ func TestTrackerSeekPreservesPCMAndReplayState(t *testing.T) {
 		got := make([]float64, 6)
 		if n, err := player.ReadFrames(audio.Buffer[float64]{got}); n != len(got) || err != nil ||
 			!slices.Equal(got, baseline[offset:offset+len(got)]) {
-			t.Fatalf("PCM after seeking to frame %d: %v, want %v (%d frames, %v)", offset, got, baseline[offset:offset+len(got)], n, err)
+			t.Fatalf(
+				"PCM after seeking to frame %d: %v, want %v (%d frames, %v)",
+				offset,
+				got,
+				baseline[offset:offset+len(got)],
+				n,
+				err,
+			)
 		}
 	}
 
@@ -122,8 +155,14 @@ func TestEmptyTrackerSeek(t *testing.T) {
 	player, err := tracker.NewReplayPlayer(trackerFormat(12000), replayFuncs{
 		reset: func() error { return nil },
 		step:  func(*tracker.TickContext) error { return errors.New("empty replay ran a tick") },
-	}, tracker.ReplayConfig[float64]{Channels: 1, VoiceLimit: 1,
-		InitialTiming: tracker.TickTiming{SecondsPerTick: .001, TicksPerRow: 1}})
+	}, tracker.ReplayConfig[float64]{
+		Channels:   1,
+		VoiceLimit: 1,
+		InitialTiming: tracker.TickTiming{
+			SecondsPerTick: .001,
+			TicksPerRow:    1,
+		},
+	})
 	if err != nil {
 		t.Fatal(err)
 	}

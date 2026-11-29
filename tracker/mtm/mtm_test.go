@@ -18,7 +18,13 @@ func TestLoadReusedTracksAndPCM(t *testing.T) {
 		t.Fatal(err)
 	}
 	if m.Title != "MTM fixture" || m.Rows != 8 || m.Channels != 3 || !slices.Equal(m.Orders, []uint8{0, 1}) {
-		t.Fatalf("unexpected header: title %q, rows %d, channels %d, orders %v", m.Title, m.Rows, m.Channels, m.Orders)
+		t.Fatalf(
+			"unexpected header: title %q, rows %d, channels %d, orders %v",
+			m.Title,
+			m.Rows,
+			m.Channels,
+			m.Orders,
+		)
 	}
 	if got := m.Pan[:3]; !slices.Equal(got, []uint8{0, 7, 15}) {
 		t.Fatalf("panning = %v", got)
@@ -26,8 +32,16 @@ func TestLoadReusedTracksAndPCM(t *testing.T) {
 	if m.Patterns[0][0] != 1 || m.Patterns[0][1] != 1 || m.Patterns[0][2] != 0 || m.Patterns[1][2] != 1 || len(m.Tracks) != 1 {
 		t.Fatalf("unexpected reusable tracks: %v", m.Patterns)
 	}
-	wantCell := mtm.Cell{Note: 25, Sample: 2, Effect: 9, Param: 1}
-	if m.Tracks[0][0] != wantCell || m.Tracks[0][63] != (mtm.Cell{Effect: 15, Param: 42}) {
+	wantCell := mtm.Cell{
+		Note:   25,
+		Sample: 2,
+		Effect: 9,
+		Param:  1,
+	}
+	if m.Tracks[0][0] != wantCell || m.Tracks[0][63] != (mtm.Cell{
+		Effect: 15,
+		Param:  42,
+	}) {
 		t.Fatalf("unexpected track endpoints: %v %v", m.Tracks[0][0], m.Tracks[0][63])
 	}
 	a, b := m.Samples[0], m.Samples[1]
@@ -68,10 +82,26 @@ func TestParseRejectsMissingTrackAndTruncation(t *testing.T) {
 		limit int
 		want  string
 	}{
-		{"header", 65, "out of bounds"},
-		{"tracks", sequenceStart - 1, "metadata"},
-		{"sequence", sequenceStart + 1, "metadata"},
-		{"sample", len(file) - 1, "sample 2"},
+		{
+			"header",
+			65,
+			"out of bounds",
+		},
+		{
+			"tracks",
+			sequenceStart - 1,
+			"metadata",
+		},
+		{
+			"sequence",
+			sequenceStart + 1,
+			"metadata",
+		},
+		{
+			"sample",
+			len(file) - 1,
+			"sample 2",
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			_, err := mtm.Parse(file[:tc.limit])

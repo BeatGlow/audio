@@ -25,16 +25,29 @@ func TestAuthoredRepeatResetFailureReturnsAlreadyRenderedPCM(t *testing.T) {
 		return Volume{Gain: .5}.NewEffect()
 	})
 	format := audio.Format{
-		RateHz: 8, Layout: audio.Layout{audio.Mono},
-		Encoding: audio.Encoding{Kind: audio.FloatPCM, Bits: 64},
+		RateHz: 8,
+		Layout: audio.Layout{audio.Mono},
+		Encoding: audio.Encoding{
+			Kind: audio.FloatPCM,
+			Bits: 64,
+		},
 	}
-	song, err := NewSong[float64](1, Timing{BPM: 120, RowsPerBeat: 2, TicksPerRow: 1})
+	song, err := NewSong[float64](1, Timing{
+		BPM:         120,
+		RowsPerBeat: 2,
+		TicksPerRow: 1,
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	clip, err := synth.NewPCMInstrument[float64](synth.PCMInstrumentConfig[float64]{
-		Samples: audio.Buffer[float64]{{1}}, Format: format, RootHz: 440,
-		Loop: &synth.SampleLoop{StartFrame: 0, EndFrame: 1},
+		Samples: audio.Buffer[float64]{{1}},
+		Format:  format,
+		RootHz:  440,
+		Loop: &synth.SampleLoop{
+			StartFrame: 0,
+			EndFrame:   1,
+		},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -51,7 +64,10 @@ func TestAuthoredRepeatResetFailureReturnsAlreadyRenderedPCM(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := song.SetCell(pattern, 0, 0, Cell{
-		Action: NoteTrigger, Key: 69, Instrument: id, Effects: []EffectSpec{collect},
+		Action:     NoteTrigger,
+		Key:        69,
+		Instrument: id,
+		Effects:    []EffectSpec{collect},
 	}); err != nil {
 		t.Fatal(err)
 	}

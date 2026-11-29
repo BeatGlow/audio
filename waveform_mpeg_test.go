@@ -39,11 +39,36 @@ func TestWaveFormDecodesCompressedLibraryTracks(t *testing.T) {
 		rate  int
 		data  []byte
 	}{
-		{"stereo MP3", audio.CodecMP3, 44_100, waveformMP3Fixture(t, "mp3-left-44100.mp3")},
-		{"fragmented M4A", audio.CodecAAC, 48_000, m4a},
-		{"progressive M4A", audio.CodecAAC, 48_000, progressive},
-		{"raw ADTS AAC", audio.CodecAAC, 48_000, rawADTS},
-		{"single ADTS frame", audio.CodecAAC, 48_000, rawADTS[:first.FrameLength]},
+		{
+			"stereo MP3",
+			audio.CodecMP3,
+			44_100,
+			waveformMP3Fixture(t, "mp3-left-44100.mp3"),
+		},
+		{
+			"fragmented M4A",
+			audio.CodecAAC,
+			48_000,
+			m4a,
+		},
+		{
+			"progressive M4A",
+			audio.CodecAAC,
+			48_000,
+			progressive,
+		},
+		{
+			"raw ADTS AAC",
+			audio.CodecAAC,
+			48_000,
+			rawADTS,
+		},
+		{
+			"single ADTS frame",
+			audio.CodecAAC,
+			48_000,
+			rawADTS[:first.FrameLength],
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			reader := bytes.NewReader(tc.data)
@@ -165,7 +190,17 @@ func TestCodecOpenSkipsLargeMP3Artwork(t *testing.T) {
 		decode(t, file)
 	})
 	t.Run("section containing unreadable artwork", func(t *testing.T) {
-		decode(t, io.NewSectionReader(unreadableMP3Artwork{bytes.NewReader(data), int64(len(tag))}, 0, int64(len(data))))
+		decode(
+			t,
+			io.NewSectionReader(
+				unreadableMP3Artwork{
+					bytes.NewReader(data),
+					int64(len(tag)),
+				},
+				0,
+				int64(len(data)),
+			),
+		)
 	})
 	t.Run("sequential source reads the leading tag", func(t *testing.T) {
 		sequential := struct{ io.Reader }{bytes.NewReader(data)}
@@ -229,7 +264,11 @@ func TestWaveFormRejectsOversizedProgressiveAACSampleTable(t *testing.T) {
 	binary.BigEndian.PutUint32(data[table+12:], 1<<31)
 	reader := bytes.NewReader(data)
 	if peaks, err := audio.WaveForm(t.Context(), reader, reader.Size()); !errors.Is(err, m4a.ErrSampleLimit) || peaks != nil {
-		t.Fatalf("WaveForm returned %d peaks and error %v for an oversized AAC sample table", len(peaks), err)
+		t.Fatalf(
+			"WaveForm returned %d peaks and error %v for an oversized AAC sample table",
+			len(peaks),
+			err,
+		)
 	}
 }
 
@@ -266,15 +305,26 @@ func TestWaveFormBudgetsOnlyTheSelectedAACFragmentTrack(t *testing.T) {
 		trackID   uint32
 		wantLimit bool
 	}{
-		{name: "fragment for another track", trackID: 2},
-		{name: "fragment for the selected AAC track", trackID: 1, wantLimit: true},
+		{
+			name:    "fragment for another track",
+			trackID: 2,
+		},
+		{
+			name:      "fragment for the selected AAC track",
+			trackID:   1,
+			wantLimit: true,
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			reader := bytes.NewReader(addFragment(tc.trackID))
 			peaks, err := audio.WaveForm(t.Context(), reader, reader.Size())
 			if tc.wantLimit {
 				if !errors.Is(err, m4a.ErrSampleLimit) || peaks != nil {
-					t.Fatalf("WaveForm returned %d peaks and error %v after exceeding the AAC track budget", len(peaks), err)
+					t.Fatalf(
+						"WaveForm returned %d peaks and error %v after exceeding the AAC track budget",
+						len(peaks),
+						err,
+					)
 				}
 			} else if err != nil || !slices.Equal(peaks, want) {
 				t.Fatalf("another track changed the selected AAC waveform: %v", err)
@@ -332,8 +382,11 @@ func waveformADTS(t *testing.T, dataM4A []byte) []byte {
 			t.Fatal(err)
 		}
 		header, err := adts.Build(adts.Header{
-			Profile: 1, SamplingFrequencyIndex: samplingFrequencyIndex, ChannelConfiguration: channels,
-			FrameLength: n + adts.HeaderSize, BufferFullness: 0x7ff,
+			Profile:                1,
+			SamplingFrequencyIndex: samplingFrequencyIndex,
+			ChannelConfiguration:   channels,
+			FrameLength:            n + adts.HeaderSize,
+			BufferFullness:         0x7ff,
 		})
 		if err != nil {
 			t.Fatal(err)

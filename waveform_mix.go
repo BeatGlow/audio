@@ -2,7 +2,10 @@ package audio
 
 func waveformMix(layout Layout) []StereoSample {
 	if len(layout) == 1 {
-		return []StereoSample{{Left: 1, Right: 1}}
+		return []StereoSample{{
+			Left:  1,
+			Right: 1,
+		}}
 	}
 	mix := make([]StereoSample, len(layout))
 	for i, channel := range layout {
@@ -29,18 +32,30 @@ func waveformSpeaker(speaker Channel) StereoSample {
 	case LFE:
 		return StereoSample{}
 	case FrontCenter, BackCenter, TopCenter, TopFrontCenter, TopBackCenter:
-		return StereoSample{Left: surround, Right: surround}
+		return StereoSample{
+			Left:  surround,
+			Right: surround,
+		}
 	default:
-		return StereoSample{Left: 0.5, Right: 0.5}
+		return StereoSample{
+			Left:  0.5,
+			Right: 0.5,
+		}
 	}
 }
 
 func waveformPeak(a, b StereoSample) StereoSample {
-	return StereoSample{Left: max(a.Left, b.Left), Right: max(a.Right, b.Right)}
+	return StereoSample{
+		Left:  max(a.Left, b.Left),
+		Right: max(a.Right, b.Right),
+	}
 }
 
 func waveformStereoMagnitude(sample StereoSample) StereoSample {
-	return StereoSample{Left: waveformMagnitude(sample.Left), Right: waveformMagnitude(sample.Right)}
+	return StereoSample{
+		Left:  waveformMagnitude(sample.Left),
+		Right: waveformMagnitude(sample.Right),
+	}
 }
 
 func addMixedIntegerWaveform(wave *fileWaveform, block [][]int32, start, end int, mix []StereoSample, scale, center float32) {

@@ -78,8 +78,12 @@ func TestHistoryUsesFrameOffsetsForHopAlignedAndGrowingWindows(t *testing.T) {
 func newStereoHistory(t *testing.T, capacity int) *audio.History[float32] {
 	t.Helper()
 	h, err := audio.NewHistory[float32](audio.Format{
-		RateHz: 48000, Layout: audio.StereoLayout,
-		Encoding: audio.Encoding{Kind: audio.FloatPCM, Bits: 32},
+		RateHz: 48000,
+		Layout: audio.StereoLayout,
+		Encoding: audio.Encoding{
+			Kind: audio.FloatPCM,
+			Bits: 32,
+		},
 	}, capacity)
 	if err != nil {
 		t.Fatal(err)
@@ -116,8 +120,12 @@ func stereoEqual(buffer audio.Buffer[float32], left ...float32) bool {
 
 func TestHistoryWrapsMultichannelPlanesAndFillsGapsWithPCMSilence(t *testing.T) {
 	format := audio.Format{
-		RateHz: 48000, Layout: audio.StereoSubwooferLayout,
-		Encoding: audio.Encoding{Kind: audio.UnsignedPCM, Bits: 8},
+		RateHz: 48000,
+		Layout: audio.StereoSubwooferLayout,
+		Encoding: audio.Encoding{
+			Kind: audio.UnsignedPCM,
+			Bits: 8,
+		},
 	}
 	h, err := audio.NewHistory[uint8](format, 4)
 	if err != nil {

@@ -67,7 +67,10 @@ func newFFT(inputSize, transformSize int, window Window) (*FFT, error) {
 	}
 	fft.weights, fft.windowGain = windowWeights(window, fft.bitReverse, inputSize)
 	for half := 4; half < transformSize; half *= 2 {
-		stage := twiddles{real: make([]float32, half), imag: make([]float32, half)}
+		stage := twiddles{
+			real: make([]float32, half),
+			imag: make([]float32, half),
+		}
 		for j := range half {
 			sin, cos := math.Sincos(-math.Pi * float64(j) / float64(half))
 			stage.real[j], stage.imag[j] = float32(cos), float32(sin)
@@ -109,7 +112,14 @@ func (f *FFT) Spectrum(dstL, dstR []float32, src []Stereo) {
 		for base := 0; base < size; base += 2 * half {
 			middle := base + half
 			end := middle + half
-			butterflies(f.real[base:middle], f.imag[base:middle], f.real[middle:end], f.imag[middle:end], stage.real, stage.imag)
+			butterflies(
+				f.real[base:middle],
+				f.imag[base:middle],
+				f.real[middle:end],
+				f.imag[middle:end],
+				stage.real,
+				stage.imag,
+			)
 		}
 	}
 

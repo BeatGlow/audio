@@ -18,7 +18,10 @@ func (m *Module) Metadata() audio.Metadata {
 		return audio.Metadata{}
 	}
 	return audio.NewMetadata([]audio.SourceTag{{
-		Key: tag.Title, Namespace: "STM", Name: "title", Values: []string{m.Title},
+		Key:       tag.Title,
+		Namespace: "STM",
+		Name:      "title",
+		Values:    []string{m.Title},
 	}}, nil)
 }
 

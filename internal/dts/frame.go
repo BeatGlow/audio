@@ -114,7 +114,12 @@ type bitReader struct {
 	err  error
 }
 
-func bitsIn(data []byte) bitReader { return bitReader{data: data, end: len(data) * 8} }
+func bitsIn(data []byte) bitReader {
+	return bitReader{
+		data: data,
+		end:  len(data) * 8,
+	}
+}
 
 func (r *bitReader) skip(n int) {
 	if r.err != nil {

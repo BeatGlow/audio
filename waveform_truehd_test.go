@@ -26,8 +26,12 @@ func TestMatroskaTrueHDDecodesLosslessPCMAndProducesStereoWaveform(t *testing.T)
 	defer func() { _ = d.Close() }()
 
 	want := streamFormat(48000, audio.Layout{
-		audio.FrontLeft, audio.FrontRight, audio.FrontCenter,
-		audio.LFE, audio.SideLeft, audio.SideRight,
+		audio.FrontLeft,
+		audio.FrontRight,
+		audio.FrontCenter,
+		audio.LFE,
+		audio.SideLeft,
+		audio.SideRight,
 	}, audio.SignedPCM, 24)
 	if got := d.PCMFormat(); !got.Equal(want) {
 		t.Fatalf("format = %+v, want %+v", got, want)
@@ -51,7 +55,13 @@ func TestMatroskaTrueHDDecodesLosslessPCMAndProducesStereoWaveform(t *testing.T)
 		}
 	}
 	if frames, hash := len(packed)/(len(want.Layout)*3), fmt.Sprintf("%x", sha256.Sum256(packed)); frames != wantFrames || hash != wantHash {
-		t.Fatalf("decoded %d frames and PCM SHA256 %s, want %d frames and %s", frames, hash, wantFrames, wantHash)
+		t.Fatalf(
+			"decoded %d frames and PCM SHA256 %s, want %d frames and %s",
+			frames,
+			hash,
+			wantFrames,
+			wantHash,
+		)
 	}
 	file, err := os.Open(fixture)
 	if err != nil {

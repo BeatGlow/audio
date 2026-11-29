@@ -199,7 +199,12 @@ func audit(factory verify.Replay, locate verify.Locate, name, nativeDir, openmpt
 		return errors.New("PCM or tick trace changed between read sizes")
 	}
 	if !first.End || first.Frames != nativeFrames {
-		return fmt.Errorf("render stopped at %d frames (EOF %t), native %d frames", first.Frames, first.End, nativeFrames)
+		return fmt.Errorf(
+			"render stopped at %d frames (EOF %t), native %d frames",
+			first.Frames,
+			first.End,
+			nativeFrames,
+		)
 	}
 	if err := compareTicks(native+".csv", first.Ticks); err != nil {
 		return err
@@ -218,7 +223,14 @@ func audit(factory verify.Replay, locate verify.Locate, name, nativeDir, openmpt
 		return err
 	}
 	count, rms, peak, correlation := openmptPCM.Statistics()
-	fmt.Printf("%s %d Hz: %d ticks, %d exact native PCM frames, SHA-256 %x\n", name, rate, len(first.Ticks), n, first.PCM)
+	fmt.Printf(
+		"%s %d Hz: %d ticks, %d exact native PCM frames, SHA-256 %x\n",
+		name,
+		rate,
+		len(first.Ticks),
+		n,
+		first.PCM,
+	)
 	fmt.Printf("  OpenMPT %d frames, %d compared, RMS %.6f, peak %.6f, correlation %.6f. %s\n",
 		openmptFrames, count, rms, peak, correlation, flow)
 	return nil
@@ -277,13 +289,23 @@ func renderDemo(factory verify.Replay, dir, label string, rate int, start, lengt
 		}
 		_, err = p.SeekTime(start)
 		frames := int(length * time.Duration(rate) / time.Second)
-		return &previewFade{Source: p, end: frames, edge: rate / 100}, frames, err
+		return &previewFade{
+			Source: p,
+			end:    frames,
+			edge:   rate / 100,
+		}, frames, err
 	}
 	var first, second bytes.Buffer
 	for _, read := range []struct {
 		size int
 		out  *bytes.Buffer
-	}{{113, &first}, {1024, &second}} {
+	}{{
+		113,
+		&first,
+	}, {
+		1024,
+		&second,
+	}} {
 		if err := demoplay.RenderWAVAt(context.Background(), read.out, rate, read.size, phrase); err != nil {
 			return err
 		}

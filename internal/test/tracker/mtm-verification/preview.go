@@ -23,16 +23,56 @@ func renderPreviews(m *mtm.Module, item entry, dir string, rate int) error {
 	case item.Rank == 1:
 		return rankedPreview(m, previewPath(dir, "one-must-fall-1", rate), rate)
 	case item.Filename == "frere-jacques.mtm":
-		return preview(m, mtm.RenaissanceGUS, previewPath(dir, "frere-jacques", rate), "frere-jacques", rate, 0, 13*time.Second)
+		return preview(
+			m,
+			mtm.RenaissanceGUS,
+			previewPath(dir, "frere-jacques", rate),
+			"frere-jacques",
+			rate,
+			0,
+			13*time.Second,
+		)
 	case item.Filename == "reuse-offset-loops.mtm":
-		return preview(m, mtm.RenaissanceGUS, previewPath(dir, "track-reuse-and-offsets", rate), "track-reuse-and-offsets", rate, 0, 1650*time.Millisecond)
+		return preview(
+			m,
+			mtm.RenaissanceGUS,
+			previewPath(dir, "track-reuse-and-offsets", rate),
+			"track-reuse-and-offsets",
+			rate,
+			0,
+			1650*time.Millisecond,
+		)
 	case item.Filename == "short-patterns.mtm":
-		return preview(m, mtm.OpenMPT, previewPath(dir, "short-patterns", rate), "short-patterns", rate, 0, 1800*time.Millisecond)
+		return preview(
+			m,
+			mtm.OpenMPT,
+			previewPath(dir, "short-patterns", rate),
+			"short-patterns",
+			rate,
+			0,
+			1800*time.Millisecond,
+		)
 	case item.Filename == "timing.mtm":
-		if err := preview(m, mtm.RenaissanceGUS, previewPath(dir, "renaissance-timing", rate), "renaissance-timing", rate, 0, 4*time.Second); err != nil {
+		if err := preview(
+			m,
+			mtm.RenaissanceGUS,
+			previewPath(dir, "renaissance-timing", rate),
+			"renaissance-timing",
+			rate,
+			0,
+			4*time.Second,
+		); err != nil {
 			return err
 		}
-		return preview(m, mtm.OpenMPT, previewPath(dir, "openmpt-timing", rate), "openmpt-timing", rate, 0, 4*time.Second)
+		return preview(
+			m,
+			mtm.OpenMPT,
+			previewPath(dir, "openmpt-timing", rate),
+			"openmpt-timing",
+			rate,
+			0,
+			4*time.Second,
+		)
 	}
 	return nil
 }
@@ -62,7 +102,11 @@ func preview(m *mtm.Module, profile mtm.Profile, path, name string, rate int, st
 			return nil, 0, err
 		}
 		frames := int(duration * time.Duration(rate) / time.Second)
-		return &previewFade{Source: player, end: frames, edge: max(1, rate/100)}, frames, nil
+		return &previewFade{
+			Source: player,
+			end:    frames,
+			edge:   max(1, rate/100),
+		}, frames, nil
 	}
 	var first, second bytes.Buffer
 	if err := demoplay.RenderWAVAt(context.Background(), &first, rate, 113, phrase); err != nil {
@@ -108,7 +152,16 @@ func checkPreview(wav []byte, name string, rate, frames int) error {
 	switch name {
 	case "frere-jacques":
 		for _, note := range []struct{ start, hz float64 }{
-			{0.055, 261.63}, {0.41, 293.67}, {0.75, 329.63},
+			{
+				0.055,
+				261.63,
+			}, {
+				0.41,
+				293.67,
+			}, {
+				0.75,
+				329.63,
+			},
 		} {
 			if level := band(note.start, 0.17, note.hz); level < 0.03 {
 				return fmt.Errorf("expected melody note %.2f Hz near %.3f sec, got level %.4f", note.hz, note.start, level)

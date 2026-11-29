@@ -34,7 +34,10 @@ func TestStandaloneAACPreservesSignedPCMAndPresentation(t *testing.T) {
 	raw := fixtureADTS(t, stereo)
 	crcRaw := withADTSCRC(t, raw)
 	mono := audio.Layout{audio.Mono}
-	pair := audio.Layout{audio.FrontLeft, audio.FrontRight}
+	pair := audio.Layout{
+		audio.FrontLeft,
+		audio.FrontRight,
+	}
 	const silence = "baa77244f2efc19264c8a09f7c9b0cf7de2287f972d7d8c9095e81d8f3000ce4"
 	const fullStereo = "4fd9009e658f71ebf855f9206dec430e56ea740777636336b4f203f3238ce65a"
 	// Hashes were recorded through codec.Open at revision acb2e17,
@@ -48,11 +51,51 @@ func TestStandaloneAACPreservesSignedPCMAndPresentation(t *testing.T) {
 		known  bool
 		sha256 string
 	}{
-		{"progressive mono", fixture("aac-48000-progressive.m4a"), mono, 48000, 11104, true, silence},
-		{"fragmented mono", fixture("aac-48000-fragmented.m4a"), mono, 48000, 11104, true, silence},
-		{"trimmed stereo", stereo, pair, 44100, 15892, true, "afb53f1fe90053206ee38057468393a16641f52d8659b4891e57b52028bacdb3"},
-		{"stereo ADTS", raw, pair, 44100, 17408, false, fullStereo},
-		{"stereo ADTS with CRC field", crcRaw, pair, 44100, 17408, false, fullStereo},
+		{
+			"progressive mono",
+			fixture("aac-48000-progressive.m4a"),
+			mono,
+			48000,
+			11104,
+			true,
+			silence,
+		},
+		{
+			"fragmented mono",
+			fixture("aac-48000-fragmented.m4a"),
+			mono,
+			48000,
+			11104,
+			true,
+			silence,
+		},
+		{
+			"trimmed stereo",
+			stereo,
+			pair,
+			44100,
+			15892,
+			true,
+			"afb53f1fe90053206ee38057468393a16641f52d8659b4891e57b52028bacdb3",
+		},
+		{
+			"stereo ADTS",
+			raw,
+			pair,
+			44100,
+			17408,
+			false,
+			fullStereo,
+		},
+		{
+			"stereo ADTS with CRC field",
+			crcRaw,
+			pair,
+			44100,
+			17408,
+			false,
+			fullStereo,
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			d, err := audio.NewDecoderContext[int32](t.Context(), bytes.NewReader(tc.data), nil)
@@ -61,9 +104,12 @@ func TestStandaloneAACPreservesSignedPCMAndPresentation(t *testing.T) {
 			}
 			defer func() { _ = d.Close() }()
 			want := audio.Format{
-				RateHz:   tc.rate,
-				Layout:   tc.layout,
-				Encoding: audio.Encoding{Kind: audio.SignedPCM, Bits: 16},
+				RateHz: tc.rate,
+				Layout: tc.layout,
+				Encoding: audio.Encoding{
+					Kind: audio.SignedPCM,
+					Bits: 16,
+				},
 			}
 			if got := d.PCMFormat(); !got.Equal(want) {
 				t.Fatalf("format = %+v, want %+v", got, want)
@@ -131,8 +177,11 @@ func TestStandaloneADTSRefusesAnEmbeddedSBRExtension(t *testing.T) {
 	// FIL, one byte of extension data, EXT_SBR_DATA, then END and padding.
 	payload := []byte{0xc3, 0xa1, 0xc0}
 	header, err := adts.Build(adts.Header{
-		Profile: 1, SamplingFrequencyIndex: 3, ChannelConfiguration: 1,
-		FrameLength: adts.HeaderSize + len(payload), BufferFullness: adts.VariableBitRateBufferFullness,
+		Profile:                1,
+		SamplingFrequencyIndex: 3,
+		ChannelConfiguration:   1,
+		FrameLength:            adts.HeaderSize + len(payload),
+		BufferFullness:         adts.VariableBitRateBufferFullness,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -170,8 +219,11 @@ func fixtureADTS(t *testing.T, dataM4A []byte) []byte {
 			t.Fatal(err)
 		}
 		header, err := adts.Build(adts.Header{
-			Profile: 1, SamplingFrequencyIndex: samplingFrequencyIndex, ChannelConfiguration: channels,
-			FrameLength: n + adts.HeaderSize, BufferFullness: 0x7ff,
+			Profile:                1,
+			SamplingFrequencyIndex: samplingFrequencyIndex,
+			ChannelConfiguration:   channels,
+			FrameLength:            n + adts.HeaderSize,
+			BufferFullness:         0x7ff,
 		})
 		if err != nil {
 			t.Fatal(err)

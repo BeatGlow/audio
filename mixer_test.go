@@ -39,12 +39,24 @@ func (s *testPCMSink) WriteFrames(src audio.Buffer[int16]) (int, error) {
 
 func TestMixerKeepsLongerSourceAndClipsIntegerPeaks(t *testing.T) {
 	format := audio.Format{
-		RateHz: 48000, Layout: audio.Layout{audio.Mono},
-		Encoding: audio.Encoding{Kind: audio.SignedPCM, Bits: 16},
+		RateHz: 48000,
+		Layout: audio.Layout{audio.Mono},
+		Encoding: audio.Encoding{
+			Kind: audio.SignedPCM,
+			Bits: 16,
+		},
 	}
 	sink := &testPCMSink{format: format}
-	a := &testPCMSource{format: format, values: []int16{30000, -30000}, chunk: 1}
-	b := &testPCMSource{format: format, values: []int16{10000, -10000, 20, 30, 40}, chunk: 2}
+	a := &testPCMSource{
+		format: format,
+		values: []int16{30000, -30000},
+		chunk:  1,
+	}
+	b := &testPCMSource{
+		format: format,
+		values: []int16{10000, -10000, 20, 30, 40},
+		chunk:  2,
+	}
 	mixer, err := audio.NewMixer(sink, a, b)
 	if err != nil {
 		t.Fatal(err)
@@ -59,16 +71,32 @@ func TestMixerKeepsLongerSourceAndClipsIntegerPeaks(t *testing.T) {
 
 func TestMixerRejectsAFormatThatNeedsAnAdapter(t *testing.T) {
 	format := audio.Format{
-		RateHz: 48000, Layout: audio.Layout{audio.FrontLeft, audio.FrontRight},
-		Encoding: audio.Encoding{Kind: audio.SignedPCM, Bits: 16},
+		RateHz: 48000,
+		Layout: audio.Layout{
+			audio.FrontLeft,
+			audio.FrontRight,
+		},
+		Encoding: audio.Encoding{
+			Kind: audio.SignedPCM,
+			Bits: 16,
+		},
 	}
 	for _, test := range []struct {
 		name string
 		edit func(*audio.Format)
 	}{
-		{"rate", func(f *audio.Format) { f.RateHz = 44100 }},
-		{"layout order", func(f *audio.Format) { f.Layout[0], f.Layout[1] = f.Layout[1], f.Layout[0] }},
-		{"valid bits", func(f *audio.Format) { f.Encoding.Bits = 12 }},
+		{
+			"rate",
+			func(f *audio.Format) { f.RateHz = 44100 },
+		},
+		{
+			"layout order",
+			func(f *audio.Format) { f.Layout[0], f.Layout[1] = f.Layout[1], f.Layout[0] },
+		},
+		{
+			"valid bits",
+			func(f *audio.Format) { f.Encoding.Bits = 12 },
+		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			input := format.Clone()

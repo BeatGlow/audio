@@ -59,7 +59,10 @@ func open(ctx context.Context, r io.Reader, tags *tagdata.Result) (*Decoder, err
 	if r == nil {
 		return nil, errors.New("nil WAVE reader")
 	}
-	input := &contextReader{ctx: ctx, reader: r}
+	input := &contextReader{
+		ctx:    ctx,
+		reader: r,
+	}
 	stream := bufio.NewReaderSize(input, headerBufferSize)
 	format, remaining, err := readHeader(stream, tags)
 	if ctxErr := ctx.Err(); ctxErr != nil {
@@ -71,7 +74,14 @@ func open(ctx context.Context, r io.Reader, tags *tagdata.Result) (*Decoder, err
 	if remaining >= 0 && remaining%int64(format.frameSize) != 0 {
 		return nil, io.ErrUnexpectedEOF
 	}
-	d := &Decoder{ctx: ctx, reader: stream, format: format, remaining: remaining, dataBytes: remaining, input: input}
+	d := &Decoder{
+		ctx:       ctx,
+		reader:    stream,
+		format:    format,
+		remaining: remaining,
+		dataBytes: remaining,
+		input:     input,
+	}
 	if seeker, ok := r.(io.Seeker); ok {
 		if position, err := seeker.Seek(0, io.SeekCurrent); err == nil {
 			d.seeker, d.dataStart = seeker, position-int64(stream.Buffered())
@@ -119,8 +129,12 @@ func (d *Decoder) PCMFormat() audio.Format {
 		}
 	}
 	return audio.Format{
-		RateHz: f.sampleRate, Layout: audio.LayoutFromMask(f.channels, f.channelMask),
-		Encoding: audio.Encoding{Kind: kind, Bits: depth},
+		RateHz: f.sampleRate,
+		Layout: audio.LayoutFromMask(f.channels, f.channelMask),
+		Encoding: audio.Encoding{
+			Kind: kind,
+			Bits: depth,
+		},
 	}
 }
 

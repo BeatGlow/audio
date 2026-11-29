@@ -93,9 +93,13 @@ func NewPCMInstrument[T, Stored audio.Sample](
 		}
 	}
 	return &PCMInstrument[T, Stored]{
-		samples: samples, sourceRate: config.Format.RateHz, left: left, rootHz: config.RootHz,
-		envelopes: [envelopeCount]Envelope{config.Envelope, config.PanEnvelope, config.PitchEnvelope},
-		loop:      loop, sustain: sustain,
+		samples:    samples,
+		sourceRate: config.Format.RateHz,
+		left:       left,
+		rootHz:     config.RootHz,
+		envelopes:  [envelopeCount]Envelope{config.Envelope, config.PanEnvelope, config.PitchEnvelope},
+		loop:       loop,
+		sustain:    sustain,
 	}, nil
 }
 
@@ -129,8 +133,14 @@ func (i *PCMInstrument[T, Stored]) NewVoice(format audio.Format) (Voice[T], erro
 		return nil, err
 	}
 	v := &pcmVoice[T]{
-		format: format.Clone(), left: left, sourceLeft: i.left, samples: i.samples,
-		sourceRate: i.sourceRate, rootHz: i.rootHz, loop: i.loop, sustain: i.sustain,
+		format:     format.Clone(),
+		left:       left,
+		sourceLeft: i.left,
+		samples:    i.samples,
+		sourceRate: i.sourceRate,
+		rootHz:     i.rootHz,
+		loop:       i.loop,
+		sustain:    i.sustain,
 	}
 	v.half, v.offset = pcmLevels(format.Encoding)
 	for target, envelope := range i.envelopes {

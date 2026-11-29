@@ -20,13 +20,31 @@ func TestSequencerOverlapsTracksAndKeepsReleaseThroughRests(t *testing.T) {
 	releasing := constantClip[float32](t, format, 1, envelope)
 	gated := constantClip[float32](t, format, 1, nil)
 	tracks := []synth.Track[float32]{
-		{Instrument: releasing, Notes: []synth.Note{
-			synth.Silence(60 * time.Millisecond), {Duration: 140 * time.Millisecond, FrequencyHz: 2, Gain: .5},
-			{Duration: 220 * time.Millisecond, FrequencyHz: 2, Gain: .25}, synth.Silence(400 * time.Millisecond),
-		}},
-		{Instrument: gated, Notes: []synth.Note{
-			synth.Silence(250 * time.Millisecond), {Duration: 250 * time.Millisecond, FrequencyHz: 2, Gain: .5},
-		}},
+		{
+			Instrument: releasing,
+			Notes: []synth.Note{
+				synth.Silence(60 * time.Millisecond), {
+					Duration:    140 * time.Millisecond,
+					FrequencyHz: 2,
+					Gain:        .5,
+				},
+				{
+					Duration:    220 * time.Millisecond,
+					FrequencyHz: 2,
+					Gain:        .25,
+				}, synth.Silence(400 * time.Millisecond),
+			},
+		},
+		{
+			Instrument: gated,
+			Notes: []synth.Note{
+				synth.Silence(250 * time.Millisecond), {
+					Duration:    250 * time.Millisecond,
+					FrequencyHz: 2,
+					Gain:        .5,
+				},
+			},
+		},
 	}
 	want := []float32{.5, .25, .75, .75, .125, 0, 0}
 	for _, size := range []int{1, 3, 10} {
@@ -44,8 +62,12 @@ func TestSequencerOverlapsTracksAndKeepsReleaseThroughRests(t *testing.T) {
 func TestSequencerSilentScoresAndExclusiveEndAtOutputRate(t *testing.T) {
 	for _, rate := range []int{44100, 48000} {
 		format := audio.Format{
-			RateHz: rate, Layout: audio.Layout{audio.Mono},
-			Encoding: audio.Encoding{Kind: audio.UnsignedPCM, Bits: 8},
+			RateHz: rate,
+			Layout: audio.Layout{audio.Mono},
+			Encoding: audio.Encoding{
+				Kind: audio.UnsignedPCM,
+				Bits: 8,
+			},
 		}
 		seq, err := synth.NewSequencer[uint8](format, time.Millisecond)
 		if err != nil {
@@ -81,14 +103,22 @@ func TestSequencerClipsLikeAudioMixer(t *testing.T) {
 	})
 	t.Run("unsigned midpoint", func(t *testing.T) {
 		compareMixes(t, audio.Format{
-			RateHz: 8, Layout: audio.Layout{audio.Mono},
-			Encoding: audio.Encoding{Kind: audio.UnsignedPCM, Bits: 8},
+			RateHz: 8,
+			Layout: audio.Layout{audio.Mono},
+			Encoding: audio.Encoding{
+				Kind: audio.UnsignedPCM,
+				Bits: 8,
+			},
 		}, []uint8{228, 228, 128}, uint8(255))
 	})
 	t.Run("signed lower limit", func(t *testing.T) {
 		compareMixes(t, audio.Format{
-			RateHz: 8, Layout: audio.Layout{audio.Mono},
-			Encoding: audio.Encoding{Kind: audio.SignedPCM, Bits: 16},
+			RateHz: 8,
+			Layout: audio.Layout{audio.Mono},
+			Encoding: audio.Encoding{
+				Kind: audio.SignedPCM,
+				Bits: 16,
+			},
 		}, []int16{-26000, -26000, 1000}, int16(-32768))
 	})
 }
@@ -100,17 +130,30 @@ func compareMixes[T audio.Sample](t *testing.T, format audio.Format, values []T,
 	sources := make([]audio.Source[T], 0, len(values))
 	for _, value := range values {
 		instrument := constantClip(t, format, value, nil)
-		tracks = append(tracks, synth.Track[T]{Instrument: instrument, Notes: []synth.Note{
-			{Duration: duration, FrequencyHz: 2, Gain: 1},
-		}})
+		tracks = append(tracks, synth.Track[T]{
+			Instrument: instrument,
+			Notes: []synth.Note{
+				{
+					Duration:    duration,
+					FrequencyHz: 2,
+					Gain:        1,
+				},
+			},
+		})
 		voice, err := instrument.NewVoice(format)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := voice.Schedule(synth.TriggerAt(0, synth.Pitch{Kind: synth.PitchHz, Value: 2}, 1, 0)); err != nil {
+		if err := voice.Schedule(synth.TriggerAt(0, synth.Pitch{
+			Kind:  synth.PitchHz,
+			Value: 2,
+		}, 1, 0)); err != nil {
 			t.Fatal(err)
 		}
-		sources = append(sources, ioLimitedVoice[T]{Source: voice, frames: 2})
+		sources = append(sources, ioLimitedVoice[T]{
+			Source: voice,
+			frames: 2,
+		})
 	}
 	sink := &collectMix[T]{format: format}
 	mixer, err := audio.NewMixer[T](sink, sources...)
@@ -135,8 +178,14 @@ func constantClip[T audio.Sample](
 ) *synth.PCMInstrument[T, T] {
 	t.Helper()
 	instrument, err := synth.NewPCMInstrument[T](synth.PCMInstrumentConfig[T]{
-		Samples: audio.Buffer[T]{{value}}, Format: format, RootHz: 2,
-		Loop: &synth.SampleLoop{StartFrame: 0, EndFrame: 1}, Envelope: envelope,
+		Samples: audio.Buffer[T]{{value}},
+		Format:  format,
+		RootHz:  2,
+		Loop: &synth.SampleLoop{
+			StartFrame: 0,
+			EndFrame:   1,
+		},
+		Envelope: envelope,
 	})
 	if err != nil {
 		t.Fatal(err)

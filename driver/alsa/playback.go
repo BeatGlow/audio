@@ -83,9 +83,15 @@ func OpenPlayback[T PlaybackSample](ctx context.Context, config PlaybackConfig) 
 		config.PeriodFrames = max(1, config.RateHz/100)
 	}
 
-	encoding := audio.Encoding{Kind: audio.SignedPCM, Bits: 16}
+	encoding := audio.Encoding{
+		Kind: audio.SignedPCM,
+		Bits: 16,
+	}
 	if reflect.TypeFor[T]().Kind() == reflect.Float32 {
-		encoding = audio.Encoding{Kind: audio.FloatPCM, Bits: 32}
+		encoding = audio.Encoding{
+			Kind: audio.FloatPCM,
+			Bits: 32,
+		}
 	}
 	pcm, format, period, err := openPlaybackPCM(ctx, config, encoding)
 	if err != nil {

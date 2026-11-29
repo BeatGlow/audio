@@ -23,8 +23,16 @@ func renderDemo(dir string) error {
 		fixture, name string
 		deciSeconds   int
 	}{
-		{"baseline-check.mod", "mod-baseline", 20},
-		{"ode-to-joy-effects.mod", "mod-ode-to-joy", 65},
+		{
+			"baseline-check.mod",
+			"mod-baseline",
+			20,
+		},
+		{
+			"ode-to-joy-effects.mod",
+			"mod-ode-to-joy",
+			65,
+		},
 	} {
 		if err := renderDemoFixture(dir, demo.fixture, demo.name, demo.deciSeconds); err != nil {
 			return err
@@ -56,7 +64,13 @@ func renderDemoFixture(dir, fixture, name string, deciSeconds int) error {
 		for _, pass := range []struct {
 			size int
 			dst  *bytes.Buffer
-		}{{113, &first}, {1024, &second}} {
+		}{{
+			113,
+			&first,
+		}, {
+			1024,
+			&second,
+		}} {
 			if err := demoplay.RenderWAVAt(context.Background(), pass.dst, rate, pass.size, phrase); err != nil {
 				return err
 			}

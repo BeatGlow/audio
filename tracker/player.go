@@ -84,9 +84,15 @@ func NewReplayPlayer[T audio.Sample](
 	config.OrderRows = slices.Clone(config.OrderRows)
 	config.Instruments = maps.Clone(config.Instruments)
 	p := &Player[T]{
-		format: format.Clone(), replay: replay, config: config, initialTick: initial,
-		foreground: make(map[ChannelID]VoiceID), mix: audio.NewMixBuffer[T](format, mixBlockFrames),
-		input: make(audio.Buffer[T], channels), readView: make(audio.Buffer[T], channels), writeView: make(audio.Buffer[T], channels),
+		format:      format.Clone(),
+		replay:      replay,
+		config:      config,
+		initialTick: initial,
+		foreground:  make(map[ChannelID]VoiceID),
+		mix:         audio.NewMixBuffer[T](format, mixBlockFrames),
+		input:       make(audio.Buffer[T], channels),
+		readView:    make(audio.Buffer[T], channels),
+		writeView:   make(audio.Buffer[T], channels),
 	}
 	p.tick.host, p.tick.channels = p, config.Channels
 	store := make([]T, channels*mixBlockFrames)
@@ -227,7 +233,11 @@ func (p *Player[T]) readFrames(dst audio.Buffer[T], total int64) (int64, error) 
 func (p *Player[T]) beginTick() error {
 	p.tick.generation++
 	ctx := TickContext{
-		state: &p.tick, generation: p.tick.generation, position: p.position, frame: p.frame, rate: p.format.RateHz,
+		state:      &p.tick,
+		generation: p.tick.generation,
+		position:   p.position,
+		frame:      p.frame,
+		rate:       p.format.RateHz,
 	}
 	p.tick.active = true
 	err := p.replay.StepTick(&ctx)

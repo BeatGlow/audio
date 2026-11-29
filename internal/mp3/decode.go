@@ -183,7 +183,14 @@ func (d *Decoder) DecodeFrame(mp3 []byte, pcm []float32, info *FrameInfo, isTrai
 				d.initState()
 				return 0
 			}
-			mp3dSynthGranule(d.qmfState[:], s.grbuf[:], 18, info.Channels, pcm[576*info.Channels*igr:], s.syn[:])
+			mp3dSynthGranule(
+				d.qmfState[:],
+				s.grbuf[:],
+				18,
+				info.Channels,
+				pcm[576*info.Channels*igr:],
+				s.syn[:],
+			)
 		}
 	}
 	l3SaveReservoir(&d.res, mainBS, mainData)

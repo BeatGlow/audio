@@ -62,22 +62,55 @@ type nativeSymbol struct {
 var loadNative = sync.OnceValues(func() (*nativeAPI, error) {
 	api := &nativeAPI{}
 	audioToolbox, err := loadFramework("AudioToolbox", []nativeSymbol{
-		{"AudioQueueNewOutput", &api.newOutput},
-		{"AudioQueueDispose", &api.dispose},
-		{"AudioQueueAllocateBuffer", &api.allocate},
-		{"AudioQueueEnqueueBuffer", &api.enqueue},
-		{"AudioQueueStart", &api.start},
-		{"AudioQueueStop", &api.stop},
-		{"AudioQueueGetProperty", &api.getProperty},
+		{
+			"AudioQueueNewOutput",
+			&api.newOutput,
+		},
+		{
+			"AudioQueueDispose",
+			&api.dispose,
+		},
+		{
+			"AudioQueueAllocateBuffer",
+			&api.allocate,
+		},
+		{
+			"AudioQueueEnqueueBuffer",
+			&api.enqueue,
+		},
+		{
+			"AudioQueueStart",
+			&api.start,
+		},
+		{
+			"AudioQueueStop",
+			&api.stop,
+		},
+		{
+			"AudioQueueGetProperty",
+			&api.getProperty,
+		},
 	})
 	if err != nil {
 		return nil, err
 	}
 	_, err = loadFramework("CoreFoundation", []nativeSymbol{
-		{"CFRunLoopGetCurrent", &api.currentRunLoop},
-		{"CFRunLoopRunInMode", &api.runInMode},
-		{"CFStringCreateWithCString", &api.createString},
-		{"CFRelease", &api.release},
+		{
+			"CFRunLoopGetCurrent",
+			&api.currentRunLoop,
+		},
+		{
+			"CFRunLoopRunInMode",
+			&api.runInMode,
+		},
+		{
+			"CFStringCreateWithCString",
+			&api.createString,
+		},
+		{
+			"CFRelease",
+			&api.release,
+		},
 	})
 	if err != nil {
 		_ = purego.Dlclose(audioToolbox)
@@ -119,5 +152,8 @@ func statusError(operation string, status int32) error {
 	if status == 0 {
 		return nil
 	}
-	return &StatusError{Operation: operation, Status: status}
+	return &StatusError{
+		Operation: operation,
+		Status:    status,
+	}
 }

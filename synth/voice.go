@@ -96,44 +96,71 @@ func (Fade) voiceControl()         {}
 
 // TriggerAt constructs a timed Trigger.
 func TriggerAt(frame int64, pitch Pitch, gain float64, offsetSourceFrame int64) VoiceEvent {
-	return VoiceEvent{Frame: frame, Control: Trigger{
-		Pitch: pitch, Gain: gain, OffsetSourceFrame: offsetSourceFrame,
-	}}
+	return VoiceEvent{
+		Frame: frame,
+		Control: Trigger{
+			Pitch:             pitch,
+			Gain:              gain,
+			OffsetSourceFrame: offsetSourceFrame,
+		},
+	}
 }
 
 // RetriggerAt constructs a timed Retrigger.
 func RetriggerAt(frame int64, offsetSourceFrame int64, resetEnvelope bool) VoiceEvent {
-	return VoiceEvent{Frame: frame, Control: Retrigger{
-		OffsetSourceFrame: offsetSourceFrame, ResetEnvelope: resetEnvelope,
-	}}
+	return VoiceEvent{
+		Frame: frame,
+		Control: Retrigger{
+			OffsetSourceFrame: offsetSourceFrame,
+			ResetEnvelope:     resetEnvelope,
+		},
+	}
 }
 
 // SetPitchAt constructs a timed SetPitch.
 func SetPitchAt(frame int64, pitch Pitch) VoiceEvent {
-	return VoiceEvent{Frame: frame, Control: SetPitch{Pitch: pitch}}
+	return VoiceEvent{
+		Frame:   frame,
+		Control: SetPitch{Pitch: pitch},
+	}
 }
 
 // SetGainAt constructs a timed SetGain.
 func SetGainAt(frame int64, gain float64) VoiceEvent {
-	return VoiceEvent{Frame: frame, Control: SetGain{Gain: gain}}
+	return VoiceEvent{
+		Frame:   frame,
+		Control: SetGain{Gain: gain},
+	}
 }
 
 // SetPanAt constructs a timed SetPan.
 func SetPanAt(frame int64, pan float64) VoiceEvent {
-	return VoiceEvent{Frame: frame, Control: SetPan{Pan: pan}}
+	return VoiceEvent{
+		Frame:   frame,
+		Control: SetPan{Pan: pan},
+	}
 }
 
 // ReleaseAt constructs a timed Release.
 func ReleaseAt(frame int64) VoiceEvent {
-	return VoiceEvent{Frame: frame, Control: Release{}}
+	return VoiceEvent{
+		Frame:   frame,
+		Control: Release{},
+	}
 }
 
 // CutAt constructs a timed Cut.
 func CutAt(frame int64) VoiceEvent {
-	return VoiceEvent{Frame: frame, Control: Cut{}}
+	return VoiceEvent{
+		Frame:   frame,
+		Control: Cut{},
+	}
 }
 
 // FadeAt constructs a timed Fade.
 func FadeAt(frame, frames int64) VoiceEvent {
-	return VoiceEvent{Frame: frame, Control: Fade{Frames: frames}}
+	return VoiceEvent{
+		Frame:   frame,
+		Control: Fade{Frames: frames},
+	}
 }

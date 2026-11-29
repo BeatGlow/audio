@@ -33,10 +33,30 @@ type fixture struct {
 }
 
 var modules = []fixture{
-	{"mod", mod.Profile, "Paula periods and LRRL channels", openModule(mod.Load, mod.NewReplay[float32])},
-	{"xm", xm.Profile, "low and high keymaps, delta PCM and envelope release", openModule(xm.Load, xm.NewReplay[float32])},
-	{"s3m", s3m.Profile, "skipped order and two different 16-bit PCM planes", openModule(s3m.Load, s3m.NewReplay[float32])},
-	{"it", it.Profile, "packed note reuse and volume-column pan moving left to right", openModule(it.Load, it.NewReplay[float32])},
+	{
+		"mod",
+		mod.Profile,
+		"Paula periods and LRRL channels",
+		openModule(mod.Load, mod.NewReplay[float32]),
+	},
+	{
+		"xm",
+		xm.Profile,
+		"low and high keymaps, delta PCM and envelope release",
+		openModule(xm.Load, xm.NewReplay[float32]),
+	},
+	{
+		"s3m",
+		s3m.Profile,
+		"skipped order and two different 16-bit PCM planes",
+		openModule(s3m.Load, s3m.NewReplay[float32]),
+	},
+	{
+		"it",
+		it.Profile,
+		"packed note reuse and volume-column pan moving left to right",
+		openModule(it.Load, it.NewReplay[float32]),
+	},
 }
 
 func main() {
@@ -74,7 +94,15 @@ func arrange(ctx context.Context, format audio.Format, selected string, nativeOn
 		if err != nil {
 			return nil, 0, fmt.Errorf("%s fixture: %w", demo.extension, err)
 		}
-		if _, err := fmt.Fprintf(trace, "%s at %.3fs (%s, %d Hz): %s\n", demo.extension, float64(frames)/float64(format.RateHz), demo.profile, format.RateHz, demo.passage); err != nil {
+		if _, err := fmt.Fprintf(
+			trace,
+			"%s at %.3fs (%s, %d Hz): %s\n",
+			demo.extension,
+			float64(frames)/float64(format.RateHz),
+			demo.profile,
+			format.RateHz,
+			demo.passage,
+		); err != nil {
 			return nil, 0, err
 		}
 		frames += length
@@ -84,7 +112,11 @@ func arrange(ctx context.Context, format audio.Format, selected string, nativeOn
 		return nil, 0, fmt.Errorf("unknown fixture %q; use mod, xm, s3m or it", selected)
 	}
 	if !nativeOnly && selected == "" {
-		if _, err := fmt.Fprintf(trace, "Korobeiniki at %.3fs: FM lead, tracker effects, PCM answer and alternating 808/909-style kicks\n", float64(frames)/float64(format.RateHz)); err != nil {
+		if _, err := fmt.Fprintf(
+			trace,
+			"Korobeiniki at %.3fs: FM lead, tracker effects, PCM answer and alternating 808/909-style kicks\n",
+			float64(frames)/float64(format.RateHz),
+		); err != nil {
 			return nil, 0, err
 		}
 		earlier, length, err := authorplay.Arrange(ctx, format, sample, root, trace)

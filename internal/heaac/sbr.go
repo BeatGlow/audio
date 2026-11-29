@@ -136,7 +136,10 @@ type sbrElement struct {
 }
 
 func newSBRElement(rate int, stereo bool) *sbrElement {
-	e := &sbrElement{rate: rate, stereo: stereo}
+	e := &sbrElement{
+		rate:   rate,
+		stereo: stereo,
+	}
 	for i := range e.ch {
 		e.ch[i].smoothReset = true
 	}

@@ -30,7 +30,10 @@ func openAIFF(ctx context.Context, stream *io.SectionReader, compressed bool) (*
 	if channels < 1 || channels > 32 || rate == 0 {
 		return nil, audio.ErrUnsupportedFormat
 	}
-	encoding := audio.Encoding{Kind: audio.SignedPCM, Bits: int(binary.BigEndian.Uint16(common[6:]))}
+	encoding := audio.Encoding{
+		Kind: audio.SignedPCM,
+		Bits: int(binary.BigEndian.Uint16(common[6:])),
+	}
 	var order binary.ByteOrder = binary.BigEndian
 	if compressed {
 		encodingOrder, floatBits, ok := aifcPCMEncoding(string(common[18:]))
@@ -39,7 +42,10 @@ func openAIFF(ctx context.Context, stream *io.SectionReader, compressed bool) (*
 		}
 		order = encodingOrder
 		if floatBits != 0 {
-			encoding = audio.Encoding{Kind: audio.FloatPCM, Bits: floatBits}
+			encoding = audio.Encoding{
+				Kind: audio.FloatPCM,
+				Bits: floatBits,
+			}
 		}
 	}
 	if encoding.Kind != audio.FloatPCM && encoding.Bits != 8 && encoding.Bits != 16 && encoding.Bits != 24 && encoding.Bits != 32 {
@@ -61,14 +67,28 @@ func openAIFF(ctx context.Context, stream *io.SectionReader, compressed bool) (*
 	layout := audio.LayoutFromMask(channels, 0)
 	if channels == 6 {
 		layout = audio.Layout{
-			audio.FrontLeft, audio.FrontLeftOfCenter, audio.FrontCenter,
-			audio.FrontRight, audio.FrontRightOfCenter, audio.BackCenter,
+			audio.FrontLeft,
+			audio.FrontLeftOfCenter,
+			audio.FrontCenter,
+			audio.FrontRight,
+			audio.FrontRightOfCenter,
+			audio.BackCenter,
 		}
 	}
 	return &aiffDecoder{
-		ctx: ctx, input: io.NewSectionReader(stream, offset+skip, dataBytes), remaining: dataBytes,
-		format: audio.Format{RateHz: rate, Layout: layout, Encoding: encoding},
-		pcm:    planarPCM{channels: channels, encoding: encoding, order: order},
+		ctx:       ctx,
+		input:     io.NewSectionReader(stream, offset+skip, dataBytes),
+		remaining: dataBytes,
+		format: audio.Format{
+			RateHz:   rate,
+			Layout:   layout,
+			Encoding: encoding,
+		},
+		pcm: planarPCM{
+			channels: channels,
+			encoding: encoding,
+			order:    order,
+		},
 	}, nil
 }
 

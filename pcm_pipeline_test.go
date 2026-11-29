@@ -29,13 +29,19 @@ func TestPCMAdaptersConnectADecoderToADifferentSinkFormat(t *testing.T) {
 	t.Cleanup(func() { _ = decoder.Close() })
 
 	var output bytes.Buffer
-	format := streamFormat(outputRate, audio.Layout{audio.FrontLeft, audio.FrontRight}, audio.SignedPCM, 24)
+	format := streamFormat(outputRate, audio.Layout{
+		audio.FrontLeft,
+		audio.FrontRight,
+	}, audio.SignedPCM, 24)
 	sink, err := audio.NewRawSink[int32](&output, format, binary.LittleEndian)
 	if err != nil {
 		t.Fatal(err)
 	}
 	target := sink.PCMFormat()
-	source, err := audio.SourceFromDecoder[float32](decoder, audio.Encoding{Kind: audio.FloatPCM, Bits: 32})
+	source, err := audio.SourceFromDecoder[float32](decoder, audio.Encoding{
+		Kind: audio.FloatPCM,
+		Bits: 32,
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -74,14 +80,23 @@ func TestPCMAdaptersConnectADecoderToADifferentSinkFormat(t *testing.T) {
 	const wantLeft, wantRight = 1 << 21, 1 << 20
 	left, right := pcmFrames[0][last], pcmFrames[1][last]
 	if left < wantLeft-1 || left > wantLeft+1 || right < wantRight-1 || right > wantRight+1 {
-		t.Fatalf("settled stereo sample = (%d, %d), want (%d, %d) within one PCM step", left, right, wantLeft, wantRight)
+		t.Fatalf(
+			"settled stereo sample = (%d, %d), want (%d, %d) within one PCM step",
+			left,
+			right,
+			wantLeft,
+			wantRight,
+		)
 	}
 }
 
 func TestPCMAdaptersReuseBuffersDuringStreaming(t *testing.T) {
 	const frames = 256
 	mono := streamFormat(48000, audio.Layout{audio.Mono}, audio.FloatPCM, 32)
-	target := streamFormat(44117, audio.Layout{audio.FrontLeft, audio.FrontRight}, audio.SignedPCM, 16)
+	target := streamFormat(44117, audio.Layout{
+		audio.FrontLeft,
+		audio.FrontRight,
+	}, audio.SignedPCM, 16)
 	tone, err := synth.NewTone[float32](mono, 1000, 0.5)
 	if err != nil {
 		t.Fatal(err)

@@ -53,10 +53,14 @@ func NewMixer[T Sample](sink Sink[T], sources ...Source[T]) (Mixer[T], error) {
 		return nil, errors.New("mixer block is too large")
 	}
 	m := &blockMixer[T]{
-		sources: append([]Source[T](nil), sources...),
-		sink:    sink, format: format.Clone(), frames: frames,
-		input: planarBuffer[T](channels, frames), output: planarBuffer[T](channels, frames),
-		readView: make(Buffer[T], channels), writeView: make(Buffer[T], channels),
+		sources:   append([]Source[T](nil), sources...),
+		sink:      sink,
+		format:    format.Clone(),
+		frames:    frames,
+		input:     planarBuffer[T](channels, frames),
+		output:    planarBuffer[T](channels, frames),
+		readView:  make(Buffer[T], channels),
+		writeView: make(Buffer[T], channels),
 	}
 	m.mix = NewMixBuffer[T](format, frames)
 	return m, nil

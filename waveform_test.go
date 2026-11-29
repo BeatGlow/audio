@@ -23,8 +23,14 @@ func TestWaveFormPreservesLoudAndQuietSectionsAcrossTheTrack(t *testing.T) {
 		name string
 		data []byte
 	}{
-		{"WAV", waveformWAV()},
-		{"FLAC", waveformFLAC(t)},
+		{
+			"WAV",
+			waveformWAV(),
+		},
+		{
+			"FLAC",
+			waveformFLAC(t),
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			reader := bytes.NewReader(tc.data)
@@ -54,7 +60,10 @@ func TestWaveFormPreservesLoudAndQuietSectionsAcrossTheTrack(t *testing.T) {
 func TestWaveFormReportsCancellationDuringMetadataRead(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
-	reader := cancelWaveformMetadata{Reader: bytes.NewReader(waveformWAV()), cancel: cancel}
+	reader := cancelWaveformMetadata{
+		Reader: bytes.NewReader(waveformWAV()),
+		cancel: cancel,
+	}
 	if _, err := audio.WaveForm(ctx, reader, reader.Size()); !errors.Is(err, context.Canceled) {
 		t.Fatalf("waveform cancellation error = %v, want context.Canceled", err)
 	}
@@ -122,9 +131,27 @@ func TestWaveFormKeepsWAVEChannelMasksAndUnclippedFloatMix(t *testing.T) {
 		mask  uint32
 		want  [2]float32
 	}{
-		{"center stays centered and LFE stays out of stereo", signedFrame, 1, 0x0c, [2]float32{0.35355339, 0.35355339}},
-		{"opposing float samples mix before clipping", floatFrame, 3, 0x104, [2]float32{0.35355339, 0.35355339}},
-		{"NaN silences only its own channel", nanFrame, 3, 0x03, [2]float32{0.5, 0}},
+		{
+			"center stays centered and LFE stays out of stereo",
+			signedFrame,
+			1,
+			0x0c,
+			[2]float32{0.35355339, 0.35355339},
+		},
+		{
+			"opposing float samples mix before clipping",
+			floatFrame,
+			3,
+			0x104,
+			[2]float32{0.35355339, 0.35355339},
+		},
+		{
+			"NaN silences only its own channel",
+			nanFrame,
+			3,
+			0x03,
+			[2]float32{0.5, 0},
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			data := extensibleStereoWAVE(tc.frame, tc.tag, tc.mask)
@@ -143,7 +170,12 @@ func TestWaveFormKeepsWAVEChannelMasksAndUnclippedFloatMix(t *testing.T) {
 
 func TestCodecOpenRecognizesWAVEFromAReader(t *testing.T) {
 	data := waveformWAV()
-	d, err := audio.NewDecoderContext[int32](t.Context(), struct{ io.Reader }{bytes.NewReader(data)}, nil, audio.WithBlockConversion())
+	d, err := audio.NewDecoderContext[int32](
+		t.Context(),
+		struct{ io.Reader }{bytes.NewReader(data)},
+		nil,
+		audio.WithBlockConversion(),
+	)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -211,7 +243,12 @@ func waveformFLAC(t *testing.T) []byte {
 	const block = 4096
 	var buffer bytes.Buffer
 	encoder, err := flac.NewEncoder(&buffer, &meta.StreamInfo{
-		BlockSizeMin: block, BlockSizeMax: block, SampleRate: 16000, NChannels: 1, BitsPerSample: 16, NSamples: 4 * block,
+		BlockSizeMin:  block,
+		BlockSizeMax:  block,
+		SampleRate:    16000,
+		NChannels:     1,
+		BitsPerSample: 16,
+		NSamples:      4 * block,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -222,8 +259,11 @@ func waveformFLAC(t *testing.T) []byte {
 			samples[i] = amplitude
 		}
 		if err := encoder.WriteFrame(&frame.Frame{
-			Channels: frame.ChannelsMono, BlockSize: block, SampleRate: 16000, BitsPerSample: 16,
-			Subframes: []*frame.Subframe{{Samples: samples, NSamples: len(samples)}},
+			Channels:      frame.ChannelsMono,
+			BlockSize:     block,
+			SampleRate:    16000,
+			BitsPerSample: 16,
+			Subframes:     []*frame.Subframe{{Samples: samples, NSamples: len(samples)}},
 		}); err != nil {
 			t.Fatal(err)
 		}
@@ -242,7 +282,11 @@ func TestStreamWaveFormDropsOldPeaksAndClearsWhenCaptureRestarts(t *testing.T) {
 		if i == 1 || i == audio.WaveformWindowPoints+1 {
 			frames[0].Right = -0.75
 		}
-		wave.AddBatch(audio.StreamBatch{Frames: frames, Epoch: 1, FirstFrame: uint64(i * len(frames))})
+		wave.AddBatch(audio.StreamBatch{
+			Frames:     frames,
+			Epoch:      1,
+			FirstFrame: uint64(i * len(frames)),
+		})
 	}
 	var points [audio.WaveformWindowPoints + 1][2]float32
 	n := wave.ReadLatest(points[:])
@@ -252,7 +296,10 @@ func TestStreamWaveFormDropsOldPeaksAndClearsWhenCaptureRestarts(t *testing.T) {
 		t.Fatalf("recent waveform has the wrong channel peaks or length %d", n)
 	}
 	frames[0].Right = -0.5
-	wave.AddBatch(audio.StreamBatch{Frames: frames, Epoch: 2})
+	wave.AddBatch(audio.StreamBatch{
+		Frames: frames,
+		Epoch:  2,
+	})
 	if n := wave.ReadLatest(points[:]); n != 1 || points[0] != [2]float32{0, 0.5} {
 		t.Fatalf("first peak after restart = %v in %d points, want a single right-hand peak", points[0], n)
 	}

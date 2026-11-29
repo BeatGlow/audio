@@ -136,7 +136,10 @@ func readCUESheet(ctx context.Context, library fs.FS, sheetPath string) ([]cueTr
 }
 
 func readCUE(ctx context.Context, source io.Reader) ([]cueTrack, error) {
-	limited := &io.LimitedReader{R: source, N: maxCUESheet + 1}
+	limited := &io.LimitedReader{
+		R: source,
+		N: maxCUESheet + 1,
+	}
 	scanner := bufio.NewScanner(limited)
 	var tracks []cueTrack
 	var name string
@@ -178,7 +181,11 @@ func readCUE(ctx context.Context, source io.Reader) ([]cueTrack, error) {
 				return nil, invalid()
 			}
 			seen[number] = true
-			tracks = append(tracks, cueTrack{number: number, audio: strings.EqualFold(fields[2], "AUDIO"), start: -1})
+			tracks = append(tracks, cueTrack{
+				number: number,
+				audio:  strings.EqualFold(fields[2], "AUDIO"),
+				start:  -1,
+			})
 			current = &tracks[len(tracks)-1]
 		case "INDEX":
 			if len(fields) < 2 || current == nil {
@@ -297,8 +304,11 @@ func openCUEWaveform(ctx context.Context, library fs.FS, sheetPath, fileName str
 		total, known = decoder.backend.FrameCount()
 	}
 	return &cueWaveformFile{
-		input: input, cursor: newWaveformCursor(decoder),
-		rate: int64(decoder.PCMFormat().RateHz), total: total, haveTotal: known,
+		input:     input,
+		cursor:    newWaveformCursor(decoder),
+		rate:      int64(decoder.PCMFormat().RateHz),
+		total:     total,
+		haveTotal: known,
 	}, nil
 }
 

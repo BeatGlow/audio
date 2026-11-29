@@ -78,7 +78,11 @@ func NewDecoder(rate int) (*Decoder, error) {
 	if idx < 0 || idx >= len(swbOffsetLong) {
 		return nil, fmt.Errorf("%w: no AAC-LC band table for %d Hz", errors.ErrUnsupported, rate)
 	}
-	return &Decoder{rate: rate, rateIdx: idx, pnsState: 0x1f2e3d4c}, nil
+	return &Decoder{
+		rate:     rate,
+		rateIdx:  idx,
+		pnsState: 0x1f2e3d4c,
+	}, nil
 }
 
 // PCMFormat returns the native float PCM format.
@@ -86,10 +90,17 @@ func (d *Decoder) PCMFormat() audio.Format {
 	return audio.Format{
 		RateHz: d.rate,
 		Layout: audio.Layout{
-			audio.FrontLeft, audio.FrontRight, audio.FrontCenter, audio.LFE,
-			audio.BackLeft, audio.BackRight,
+			audio.FrontLeft,
+			audio.FrontRight,
+			audio.FrontCenter,
+			audio.LFE,
+			audio.BackLeft,
+			audio.BackRight,
 		},
-		Encoding: audio.Encoding{Kind: audio.FloatPCM, Bits: 32},
+		Encoding: audio.Encoding{
+			Kind: audio.FloatPCM,
+			Bits: 32,
+		},
 	}
 }
 

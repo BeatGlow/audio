@@ -43,7 +43,14 @@ func TestWAVDemoPlaysFrereJacquesWithBothKickSounds(t *testing.T) {
 			}
 		}
 		if best != want || strength < .015 {
-			t.Fatalf("melody note %d at frame %d: got key %d at %.3f, want key %d", i+1, frame, best, strength, want)
+			t.Fatalf(
+				"melody note %d at frame %d: got key %d at %.3f, want key %d",
+				i+1,
+				frame,
+				best,
+				strength,
+				want,
+			)
 		}
 		frame += units[i] * 9600
 	}
@@ -55,7 +62,14 @@ func TestWAVDemoPlaysFrereJacquesWithBothKickSounds(t *testing.T) {
 			tail := demoqa.BandLevel(mono[start+9600:start+12480], 49, rate)
 			longKick := (bar/2)%2 == 0
 			if early < .05 || (longKick && tail < .025) || (!longKick && tail > .02) {
-				t.Fatalf("kick at bar %d + %dms: early %.3f, tail %.3f, long kick %t", bar+1, ms, early, tail, longKick)
+				t.Fatalf(
+					"kick at bar %d + %dms: early %.3f, tail %.3f, long kick %t",
+					bar+1,
+					ms,
+					early,
+					tail,
+					longKick,
+				)
 			}
 		}
 	}

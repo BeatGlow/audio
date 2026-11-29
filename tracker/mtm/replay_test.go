@@ -15,10 +15,31 @@ import (
 
 func TestReplaySpeedAndTempoCommandOrdering(t *testing.T) {
 	m := &mtm.Module{
-		Channels: 2, Rows: 64, Orders: []uint8{0}, Patterns: []mtm.Pattern{{1, 2}},
+		Channels: 2,
+		Rows:     64,
+		Orders:   []uint8{0},
+		Patterns: []mtm.Pattern{{1, 2}},
 		Tracks: []mtm.Track{
-			{{Effect: 15, Param: 3}, {Effect: 15, Param: 150}, {Effect: 15, Param: 3}, {Effect: 15, Param: 150}},
-			{2: {Effect: 15, Param: 150}, 3: {Effect: 15, Param: 3}, 5: {Effect: 13}},
+			{{
+				Effect: 15,
+				Param:  3,
+			}, {
+				Effect: 15,
+				Param:  150,
+			}, {
+				Effect: 15,
+				Param:  3,
+			}, {
+				Effect: 15,
+				Param:  150,
+			}},
+			{2: {
+				Effect: 15,
+				Param:  150,
+			}, 3: {
+				Effect: 15,
+				Param:  3,
+			}, 5: {Effect: 13}},
 		},
 	}
 	for _, tc := range []struct {
@@ -26,8 +47,16 @@ func TestReplaySpeedAndTempoCommandOrdering(t *testing.T) {
 		timing mtm.Profile
 		rows   []int64
 	}{
-		{"Renaissance retains two old timer intervals at a command", mtm.RenaissanceGUS, []int64{0, 3317, 7987, 12902, 16097, 19046}},
-		{"OpenMPT retains both values on the command row", mtm.OpenMPT, []int64{0, 2880, 5280, 7680, 10080, 12480}},
+		{
+			"Renaissance retains two old timer intervals at a command",
+			mtm.RenaissanceGUS,
+			[]int64{0, 3317, 7987, 12902, 16097, 19046},
+		},
+		{
+			"OpenMPT retains both values on the command row",
+			mtm.OpenMPT,
+			[]int64{0, 2880, 5280, 7680, 10080, 12480},
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			for _, readSize := range []int{113, 1024} {
@@ -37,8 +66,15 @@ func TestReplaySpeedAndTempoCommandOrdering(t *testing.T) {
 				}
 				trace := &rowTrace{Replay: r}
 				player, err := tracker.NewReplayPlayer(audio.Format{
-					RateHz: 48000, Layout: audio.Layout{audio.FrontLeft, audio.FrontRight},
-					Encoding: audio.Encoding{Kind: audio.FloatPCM, Bits: 32},
+					RateHz: 48000,
+					Layout: audio.Layout{
+						audio.FrontLeft,
+						audio.FrontRight,
+					},
+					Encoding: audio.Encoding{
+						Kind: audio.FloatPCM,
+						Bits: 32,
+					},
 				}, trace, cfg)
 				if err != nil {
 					t.Fatal(err)
@@ -76,15 +112,24 @@ func (t *rowTrace) StepTick(ctx *tracker.TickContext) error {
 
 func TestRenaissanceSharedIRQSkipsCoincidentEffectTick(t *testing.T) {
 	m := &mtm.Module{
-		Channels: 1, Rows: 64, Orders: []uint8{0}, Patterns: []mtm.Pattern{{1}},
-		Tracks: []mtm.Track{{2: {Effect: 13}}},
+		Channels: 1,
+		Rows:     64,
+		Orders:   []uint8{0},
+		Patterns: []mtm.Pattern{{1}},
+		Tracks:   []mtm.Track{{2: {Effect: 13}}},
 	}
 	for _, tc := range []struct {
 		rate int
 		want []int64
 	}{
-		{44100, []int64{10838, 12046, 12931, 13817, 14702, 15588}},
-		{48000, []int64{11796, 13111, 14075, 15039, 16003, 16967}},
+		{
+			44100,
+			[]int64{10838, 12046, 12931, 13817, 14702, 15588},
+		},
+		{
+			48000,
+			[]int64{11796, 13111, 14075, 15039, 16003, 16967},
+		},
 	} {
 		replay, config, err := mtm.NewReplay[float32](m, mtm.RenaissanceGUS)
 		if err != nil {
@@ -92,8 +137,12 @@ func TestRenaissanceSharedIRQSkipsCoincidentEffectTick(t *testing.T) {
 		}
 		trace := &thirdRowTrace{Replay: replay}
 		player, err := tracker.NewReplayPlayer(audio.Format{
-			RateHz: tc.rate, Layout: audio.Layout{audio.FrontLeft},
-			Encoding: audio.Encoding{Kind: audio.FloatPCM, Bits: 32},
+			RateHz: tc.rate,
+			Layout: audio.Layout{audio.FrontLeft},
+			Encoding: audio.Encoding{
+				Kind: audio.FloatPCM,
+				Bits: 32,
+			},
 		}, trace, config)
 		if err != nil {
 			t.Fatal(err)
@@ -132,18 +181,42 @@ func TestRenaissanceGUSUsesIndependentPanForAReusedTrack(t *testing.T) {
 		}
 	}
 	m := &mtm.Module{
-		Channels: 2, Rows: 64, Orders: []uint8{0}, Patterns: []mtm.Pattern{{1, 1}},
-		Pan:     [32]uint8{0, 15},
-		Tracks:  []mtm.Track{{{Note: 24, Sample: 1, Effect: 9, Param: 1}, {Note: 24, Effect: 9}}},
-		Samples: []mtm.Sample{{Bits: 16, Volume: 64, LoopStart: 512, LoopEnd: 2048, PCM: audio.Buffer[float64]{sample}}},
+		Channels: 2,
+		Rows:     64,
+		Orders:   []uint8{0},
+		Patterns: []mtm.Pattern{{1, 1}},
+		Pan:      [32]uint8{0, 15},
+		Tracks: []mtm.Track{{{
+			Note:   24,
+			Sample: 1,
+			Effect: 9,
+			Param:  1,
+		}, {
+			Note:   24,
+			Effect: 9,
+		}}},
+		Samples: []mtm.Sample{{
+			Bits:      16,
+			Volume:    64,
+			LoopStart: 512,
+			LoopEnd:   2048,
+			PCM:       audio.Buffer[float64]{sample},
+		}},
 	}
 	r, cfg, err := mtm.NewReplay[float32](m, mtm.RenaissanceGUS)
 	if err != nil {
 		t.Fatal(err)
 	}
 	player, err := tracker.NewReplayPlayer(audio.Format{
-		RateHz: 44100, Layout: audio.Layout{audio.FrontLeft, audio.FrontRight},
-		Encoding: audio.Encoding{Kind: audio.FloatPCM, Bits: 32},
+		RateHz: 44100,
+		Layout: audio.Layout{
+			audio.FrontLeft,
+			audio.FrontRight,
+		},
+		Encoding: audio.Encoding{
+			Kind: audio.FloatPCM,
+			Bits: 32,
+		},
 	}, r, cfg)
 	if err != nil {
 		t.Fatal(err)
@@ -175,11 +248,25 @@ func TestRenaissanceGUSComplementsSampleAndRampsBeforeTheFirstEffectTick(t *test
 		for j := range plane {
 			plane[j] = value
 		}
-		samples[i] = mtm.Sample{Bits: 8 * (i + 1), Volume: 60, PCM: audio.Buffer[float64]{plane}}
+		samples[i] = mtm.Sample{
+			Bits:   8 * (i + 1),
+			Volume: 60,
+			PCM:    audio.Buffer[float64]{plane},
+		}
 	}
 	m := &mtm.Module{
-		Channels: 2, Rows: 64, Orders: []uint8{0}, Patterns: []mtm.Pattern{{1, 2}},
-		Pan: [32]uint8{0, 15}, Tracks: []mtm.Track{{{Note: 24, Sample: 1}}, {{Note: 24, Sample: 2}}},
+		Channels: 2,
+		Rows:     64,
+		Orders:   []uint8{0},
+		Patterns: []mtm.Pattern{{1, 2}},
+		Pan:      [32]uint8{0, 15},
+		Tracks: []mtm.Track{{{
+			Note:   24,
+			Sample: 1,
+		}}, {{
+			Note:   24,
+			Sample: 2,
+		}}},
 		Samples: samples,
 	}
 	r, config, err := mtm.NewReplay[float32](m, mtm.RenaissanceGUS)
@@ -187,8 +274,15 @@ func TestRenaissanceGUSComplementsSampleAndRampsBeforeTheFirstEffectTick(t *test
 		t.Fatal(err)
 	}
 	format := audio.Format{
-		RateHz: 48000, Layout: audio.Layout{audio.FrontLeft, audio.FrontRight},
-		Encoding: audio.Encoding{Kind: audio.FloatPCM, Bits: 32},
+		RateHz: 48000,
+		Layout: audio.Layout{
+			audio.FrontLeft,
+			audio.FrontRight,
+		},
+		Encoding: audio.Encoding{
+			Kind: audio.FloatPCM,
+			Bits: 32,
+		},
 	}
 	player, err := tracker.NewReplayPlayer(format, r, config)
 	if err != nil {
@@ -223,19 +317,34 @@ func TestRenaissanceGUSInterpolatesThroughTheNextSampleSlot(t *testing.T) {
 			for j := range wave {
 				wave[j] = float64(int(value)-128) / 128
 			}
-			samples[i] = mtm.Sample{Bits: 8, Volume: 60, PCM: audio.Buffer[float64]{wave}}
+			samples[i] = mtm.Sample{
+				Bits:   8,
+				Volume: 60,
+				PCM:    audio.Buffer[float64]{wave},
+			}
 		}
 		m := &mtm.Module{
-			Channels: 1, Rows: 64, Orders: []uint8{0}, Patterns: []mtm.Pattern{{1}},
-			Tracks: []mtm.Track{{{Note: 24, Sample: 1}}}, Samples: samples,
+			Channels: 1,
+			Rows:     64,
+			Orders:   []uint8{0},
+			Patterns: []mtm.Pattern{{1}},
+			Tracks: []mtm.Track{{{
+				Note:   24,
+				Sample: 1,
+			}}},
+			Samples: samples,
 		}
 		replay, config, err := mtm.NewReplay[float32](m, mtm.RenaissanceGUS)
 		if err != nil {
 			t.Fatal(err)
 		}
 		player, err := tracker.NewReplayPlayer(audio.Format{
-			RateHz: rate, Layout: audio.Layout{audio.FrontLeft},
-			Encoding: audio.Encoding{Kind: audio.FloatPCM, Bits: 32},
+			RateHz: rate,
+			Layout: audio.Layout{audio.FrontLeft},
+			Encoding: audio.Encoding{
+				Kind: audio.FloatPCM,
+				Bits: 32,
+			},
 		}, replay, config)
 		if err != nil {
 			t.Fatal(err)
@@ -256,7 +365,10 @@ func TestRenaissanceGUSInterpolatesThroughTheNextSampleSlot(t *testing.T) {
 		peak = max(peak, withNegative[i]-withPositive[i])
 	}
 	if peak < 0.05 {
-		t.Errorf("changing the next sample slot changed the positive-going tail by %f, want at least 0.05", peak)
+		t.Errorf(
+			"changing the next sample slot changed the positive-going tail by %f, want at least 0.05",
+			peak,
+		)
 	}
 }
 
@@ -265,19 +377,33 @@ func TestRenaissanceGUSPanCommandsUseHardwareBalance(t *testing.T) {
 	attenuation := [...]int{0, 13, 26, 41, 57, 75, 94, 116, 141, 169, 203, 244, 297, 372, 500, 4095}
 	var track mtm.Track
 	for pan := range attenuation {
-		track[pan] = mtm.Cell{Effect: 14, Param: 0x80 | uint8(pan)}
+		track[pan] = mtm.Cell{
+			Effect: 14,
+			Param:  0x80 | uint8(pan),
+		}
 		track[17+pan] = track[pan]
 	}
 	track[0].Note, track[0].Sample = 24, 1
-	track[16] = mtm.Cell{Effect: 12, Param: 32}
+	track[16] = mtm.Cell{
+		Effect: 12,
+		Param:  32,
+	}
 	wave := make([]float64, 512)
 	for i := range wave {
 		wave[i] = 0.25
 	}
 	module := &mtm.Module{
-		Channels: 1, Rows: 64, Orders: []uint8{0}, Patterns: []mtm.Pattern{{1}},
-		Tracks:  []mtm.Track{track},
-		Samples: []mtm.Sample{{Bits: 8, Volume: 60, LoopEnd: 512, PCM: audio.Buffer[float64]{wave}}},
+		Channels: 1,
+		Rows:     64,
+		Orders:   []uint8{0},
+		Patterns: []mtm.Pattern{{1}},
+		Tracks:   []mtm.Track{track},
+		Samples: []mtm.Sample{{
+			Bits:    8,
+			Volume:  60,
+			LoopEnd: 512,
+			PCM:     audio.Buffer[float64]{wave},
+		}},
 	}
 	for _, rate := range []int{44100, 48000} {
 		replay, config, err := mtm.NewReplay[float32](module, mtm.RenaissanceGUS)
@@ -285,8 +411,15 @@ func TestRenaissanceGUSPanCommandsUseHardwareBalance(t *testing.T) {
 			t.Fatal(err)
 		}
 		player, err := tracker.NewReplayPlayer(audio.Format{
-			RateHz: rate, Layout: audio.Layout{audio.FrontLeft, audio.FrontRight},
-			Encoding: audio.Encoding{Kind: audio.FloatPCM, Bits: 32},
+			RateHz: rate,
+			Layout: audio.Layout{
+				audio.FrontLeft,
+				audio.FrontRight,
+			},
+			Encoding: audio.Encoding{
+				Kind: audio.FloatPCM,
+				Bits: 32,
+			},
 		}, replay, config)
 		if err != nil {
 			t.Fatal(err)
@@ -312,7 +445,15 @@ func TestRenaissanceGUSPanCommandsUseHardwareBalance(t *testing.T) {
 					ratio := float64(buffer[channel][frame] / reference)
 					// The GF1's integer mantissa approximates the ideal dB curve.
 					if math.Abs(ratio-want) > 0.05 {
-						t.Errorf("%d Hz, row %d, pan %d, channel %d: gain %.4f, want %.4f within 0.05", rate, firstRow, pan, channel, ratio, want)
+						t.Errorf(
+							"%d Hz, row %d, pan %d, channel %d: gain %.4f, want %.4f within 0.05",
+							rate,
+							firstRow,
+							pan,
+							channel,
+							ratio,
+							want,
+						)
 					}
 				}
 			}
@@ -326,9 +467,24 @@ func TestOpenMPTSoftwareMixUsesLinearPanAndReferenceLevel(t *testing.T) {
 		wave[i] = 0.75
 	}
 	song := &mtm.Module{
-		Channels: 12, Rows: 64, Orders: []uint8{0}, Patterns: []mtm.Pattern{{1}},
-		Pan: [32]uint8{2}, Tracks: []mtm.Track{{{Note: 24, Sample: 1}, {Effect: 14, Param: 0x8f}}},
-		Samples: []mtm.Sample{{Bits: 8, Volume: 60, LoopEnd: 1024, PCM: audio.Buffer[float64]{wave}}},
+		Channels: 12,
+		Rows:     64,
+		Orders:   []uint8{0},
+		Patterns: []mtm.Pattern{{1}},
+		Pan:      [32]uint8{2},
+		Tracks: []mtm.Track{{{
+			Note:   24,
+			Sample: 1,
+		}, {
+			Effect: 14,
+			Param:  0x8f,
+		}}},
+		Samples: []mtm.Sample{{
+			Bits:    8,
+			Volume:  60,
+			LoopEnd: 1024,
+			PCM:     audio.Buffer[float64]{wave},
+		}},
 	}
 	for _, rate := range []int{44100, 48000} {
 		replay, config, err := mtm.NewReplay[float32](song, mtm.OpenMPT)
@@ -336,8 +492,15 @@ func TestOpenMPTSoftwareMixUsesLinearPanAndReferenceLevel(t *testing.T) {
 			t.Fatal(err)
 		}
 		player, err := tracker.NewReplayPlayer(audio.Format{
-			RateHz: rate, Layout: audio.Layout{audio.FrontLeft, audio.FrontRight},
-			Encoding: audio.Encoding{Kind: audio.FloatPCM, Bits: 32},
+			RateHz: rate,
+			Layout: audio.Layout{
+				audio.FrontLeft,
+				audio.FrontRight,
+			},
+			Encoding: audio.Encoding{
+				Kind: audio.FloatPCM,
+				Bits: 32,
+			},
 		}, replay, config)
 		if err != nil {
 			t.Fatal(err)
@@ -351,8 +514,14 @@ func TestOpenMPTSoftwareMixUsesLinearPanAndReferenceLevel(t *testing.T) {
 			frame int
 			want  [2]float64
 		}{
-			{rate / 16, [2]float64{7290.0 / 32768, 1350.0 / 32768}}, // Header panning 2.
-			{rate / 5, [2]float64{0, 8640.0 / 32768}},               // E8F.
+			{
+				rate / 16,
+				[2]float64{7290.0 / 32768, 1350.0 / 32768},
+			}, // Header panning 2.
+			{
+				rate / 5,
+				[2]float64{0, 8640.0 / 32768},
+			}, // E8F.
 		} {
 			for channel, expected := range sample.want {
 				if got := float64(pcm[channel][sample.frame]); math.Abs(got-expected) > 0.0001 {
@@ -369,11 +538,30 @@ func TestOpenMPTPlaybackKeepsFinetunedPitchThroughSlides(t *testing.T) {
 		wave[i] = math.Round(100*math.Sin(float64(i)*2*math.Pi/64)) / 128
 	}
 	song := &mtm.Module{
-		Channels: 1, Rows: 64, Orders: []uint8{0}, Patterns: []mtm.Pattern{{1}},
-		Pan: [32]uint8{7}, Tracks: []mtm.Track{{
-			{Note: 50, Sample: 1}, {Effect: 1, Param: 7}, {Effect: 14, Param: 0x25},
+		Channels: 1,
+		Rows:     64,
+		Orders:   []uint8{0},
+		Patterns: []mtm.Pattern{{1}},
+		Pan:      [32]uint8{7},
+		Tracks: []mtm.Track{{
+			{
+				Note:   50,
+				Sample: 1,
+			}, {
+				Effect: 1,
+				Param:  7,
+			}, {
+				Effect: 14,
+				Param:  0x25,
+			},
 		}},
-		Samples: []mtm.Sample{{Bits: 8, FineTune: -3, Volume: 60, LoopEnd: 1025, PCM: audio.Buffer[float64]{wave}}},
+		Samples: []mtm.Sample{{
+			Bits:     8,
+			FineTune: -3,
+			Volume:   60,
+			LoopEnd:  1025,
+			PCM:      audio.Buffer[float64]{wave},
+		}},
 	}
 	// Left-channel S16 PCM from libopenmpt 0.8.10+r25841, with linear
 	// interpolation and ramping and dither disabled. Sample each row.
@@ -382,16 +570,29 @@ func TestOpenMPTPlaybackKeepsFinetunedPitchThroughSlides(t *testing.T) {
 		rate int
 		pcm  [6]int16
 	}{
-		{44100, [6]int16{3676, -3830, 4242, -2629, 4727, -2606}},
-		{48000, [6]int16{-2183, 3340, -4451, 1985, -4701, 3253}},
+		{
+			44100,
+			[6]int16{3676, -3830, 4242, -2629, 4727, -2606},
+		},
+		{
+			48000,
+			[6]int16{-2183, 3340, -4451, 1985, -4701, 3253},
+		},
 	} {
 		replay, config, err := mtm.NewReplay[float32](song, mtm.OpenMPT)
 		if err != nil {
 			t.Fatal(err)
 		}
 		player, err := tracker.NewReplayPlayer(audio.Format{
-			RateHz: reference.rate, Layout: audio.Layout{audio.FrontLeft, audio.FrontRight},
-			Encoding: audio.Encoding{Kind: audio.FloatPCM, Bits: 32},
+			RateHz: reference.rate,
+			Layout: audio.Layout{
+				audio.FrontLeft,
+				audio.FrontRight,
+			},
+			Encoding: audio.Encoding{
+				Kind: audio.FloatPCM,
+				Bits: 32,
+			},
 		}, replay, config)
 		if err != nil {
 			t.Fatal(err)
@@ -416,16 +617,41 @@ func TestOpenMPTVibratoMatchesReferenceAcrossRows(t *testing.T) {
 		wave[i] = math.Round(100*math.Sin(float64(i)*2*math.Pi/64)) / 128
 	}
 	song := &mtm.Module{
-		Channels: 1, Rows: 64, Orders: []uint8{0}, Patterns: []mtm.Pattern{{1}},
-		Pan: [32]uint8{7}, Tracks: []mtm.Track{{
-			0: {Note: 38, Sample: 1},
-			1: {Effect: 4, Param: 0x93},
+		Channels: 1,
+		Rows:     64,
+		Orders:   []uint8{0},
+		Patterns: []mtm.Pattern{{1}},
+		Pan:      [32]uint8{7},
+		Tracks: []mtm.Track{{
+			0: {
+				Note:   38,
+				Sample: 1,
+			},
+			1: {
+				Effect: 4,
+				Param:  0x93,
+			},
 			2: {Effect: 4},
-			3: {Effect: 6, Param: 1},
-			5: {Effect: 4, Param: 0x91},
-			6: {Note: 38, Sample: 1, Effect: 4},
+			3: {
+				Effect: 6,
+				Param:  1,
+			},
+			5: {
+				Effect: 4,
+				Param:  0x91,
+			},
+			6: {
+				Note:   38,
+				Sample: 1,
+				Effect: 4,
+			},
 		}},
-		Samples: []mtm.Sample{{Bits: 8, Volume: 60, LoopEnd: 1025, PCM: audio.Buffer[float64]{wave}}},
+		Samples: []mtm.Sample{{
+			Bits:    8,
+			Volume:  60,
+			LoopEnd: 1025,
+			PCM:     audio.Buffer[float64]{wave},
+		}},
 	}
 	// Left-channel S16 PCM from pinned OpenMPT with linear interpolation,
 	// including the first tick of continued vibrato and vibrato plus slide.
@@ -434,16 +660,29 @@ func TestOpenMPTVibratoMatchesReferenceAcrossRows(t *testing.T) {
 		rate int
 		pcm  [9]int16
 	}{
-		{44100, [9]int16{-4737, -3372, 1267, 4781, -3053, 4524, 556, -3429, 399}},
-		{48000, [9]int16{-4590, -1631, 3033, 4281, -1247, 4460, 2321, -4260, 2354}},
+		{
+			44100,
+			[9]int16{-4737, -3372, 1267, 4781, -3053, 4524, 556, -3429, 399},
+		},
+		{
+			48000,
+			[9]int16{-4590, -1631, 3033, 4281, -1247, 4460, 2321, -4260, 2354},
+		},
 	} {
 		replay, config, err := mtm.NewReplay[float32](song, mtm.OpenMPT)
 		if err != nil {
 			t.Fatal(err)
 		}
 		player, err := tracker.NewReplayPlayer(audio.Format{
-			RateHz: reference.rate, Layout: audio.Layout{audio.FrontLeft, audio.FrontRight},
-			Encoding: audio.Encoding{Kind: audio.FloatPCM, Bits: 32},
+			RateHz: reference.rate,
+			Layout: audio.Layout{
+				audio.FrontLeft,
+				audio.FrontRight,
+			},
+			Encoding: audio.Encoding{
+				Kind: audio.FloatPCM,
+				Bits: 32,
+			},
 		}, replay, config)
 		if err != nil {
 			t.Fatal(err)
@@ -457,7 +696,14 @@ func TestOpenMPTVibratoMatchesReferenceAcrossRows(t *testing.T) {
 			frame := tick*reference.rate/50 + 127
 			const tolerance = 64 // Allow about 0.2% of full scale for PCM mixing and interpolation.
 			if got, want := float64(pcm[0][frame])*32768, float64(reference.pcm[i]); math.Abs(got-want) > tolerance {
-				t.Errorf("%d Hz tick %d = %.1f, want %.1f within %d S16 units", reference.rate, tick, got, want, tolerance)
+				t.Errorf(
+					"%d Hz tick %d = %.1f, want %.1f within %d S16 units",
+					reference.rate,
+					tick,
+					got,
+					want,
+					tolerance,
+				)
 			}
 		}
 	}
@@ -470,20 +716,62 @@ func TestOpenMPTFinetuneChangesTheSharedSampleUntilRestart(t *testing.T) {
 	}
 	var notes mtm.Track
 	for row := range 18 {
-		notes[row] = mtm.Cell{Note: 24, Sample: 1}
+		notes[row] = mtm.Cell{
+			Note:   24,
+			Sample: 1,
+		}
 	}
 	song := &mtm.Module{
-		Channels: 3, Rows: 64, Orders: []uint8{0}, Patterns: []mtm.Pattern{{1, 2, 1}},
-		Pan: [32]uint8{0, 7, 15}, Tracks: []mtm.Track{notes, {
-			1:  {Note: 24, Sample: 1, Effect: 14, Param: 0x5f},
-			3:  {Note: 24, Effect: 14, Param: 0x54},
-			5:  {Sample: 1, Effect: 14, Param: 0x55},
-			7:  {Effect: 14, Param: 0x56},
-			9:  {Note: 24, Sample: 1, Effect: 14, Param: 0x58},
-			11: {Note: 24, Sample: 1, Effect: 14, Param: 0x50},
-			13: {Note: 24, Effect: 14, Param: 0x57},
+		Channels: 3,
+		Rows:     64,
+		Orders:   []uint8{0},
+		Patterns: []mtm.Pattern{{1, 2, 1}},
+		Pan:      [32]uint8{0, 7, 15},
+		Tracks: []mtm.Track{notes, {
+			1: {
+				Note:   24,
+				Sample: 1,
+				Effect: 14,
+				Param:  0x5f,
+			},
+			3: {
+				Note:   24,
+				Effect: 14,
+				Param:  0x54,
+			},
+			5: {
+				Sample: 1,
+				Effect: 14,
+				Param:  0x55,
+			},
+			7: {
+				Effect: 14,
+				Param:  0x56,
+			},
+			9: {
+				Note:   24,
+				Sample: 1,
+				Effect: 14,
+				Param:  0x58,
+			},
+			11: {
+				Note:   24,
+				Sample: 1,
+				Effect: 14,
+				Param:  0x50,
+			},
+			13: {
+				Note:   24,
+				Effect: 14,
+				Param:  0x57,
+			},
 		}},
-		Samples: []mtm.Sample{{Bits: 8, Volume: 60, LoopEnd: 1024, PCM: audio.Buffer[float64]{wave}}},
+		Samples: []mtm.Sample{{
+			Bits:    8,
+			Volume:  60,
+			LoopEnd: 1024,
+			PCM:     audio.Buffer[float64]{wave},
+		}},
 	}
 	// Stereo S16 PCM from OpenMPT's finetune-memory.mtm capture. The left
 	// channel leads the E5x write on each row, and the right channel follows it.
@@ -492,16 +780,29 @@ func TestOpenMPTFinetuneChangesTheSharedSampleUntilRestart(t *testing.T) {
 		rate int
 		pcm  [8][2]int16
 	}{
-		{44100, [8][2]int16{{-2981, -2981}, {1665, 11542}, {3100, -11863}, {-8072, -8114}, {-11363, -8436}, {-6055, -6012}, {-6959, -10498}, {-3486, -3928}}},
-		{48000, [8][2]int16{{5259, 5259}, {572, -11393}, {-2929, 12169}, {7256, 7419}, {11019, 7040}, {5728, 5608}, {8679, 9323}, {3084, 3471}}},
+		{
+			44100,
+			[8][2]int16{{-2981, -2981}, {1665, 11542}, {3100, -11863}, {-8072, -8114}, {-11363, -8436}, {-6055, -6012}, {-6959, -10498}, {-3486, -3928}},
+		},
+		{
+			48000,
+			[8][2]int16{{5259, 5259}, {572, -11393}, {-2929, 12169}, {7256, 7419}, {11019, 7040}, {5728, 5608}, {8679, 9323}, {3084, 3471}},
+		},
 	} {
 		replay, config, err := mtm.NewReplay[float32](song, mtm.OpenMPT)
 		if err != nil {
 			t.Fatal(err)
 		}
 		player, err := tracker.NewReplayPlayer(audio.Format{
-			RateHz: reference.rate, Layout: audio.Layout{audio.FrontLeft, audio.FrontRight},
-			Encoding: audio.Encoding{Kind: audio.FloatPCM, Bits: 32},
+			RateHz: reference.rate,
+			Layout: audio.Layout{
+				audio.FrontLeft,
+				audio.FrontRight,
+			},
+			Encoding: audio.Encoding{
+				Kind: audio.FloatPCM,
+				Bits: 32,
+			},
 		}, replay, config)
 		if err != nil {
 			t.Fatal(err)
@@ -515,7 +816,14 @@ func TestOpenMPTFinetuneChangesTheSharedSampleUntilRestart(t *testing.T) {
 			frame := row*6*reference.rate/50 + 1875
 			for ch, want := range reference.pcm[i] {
 				if got := float64(rendered[ch][frame]) * 32768; math.Abs(got-float64(want)) > 32 {
-					t.Errorf("%d Hz row %d channel %d = %.1f, want %d within 32 S16 units", reference.rate, row, ch, got, want)
+					t.Errorf(
+						"%d Hz row %d channel %d = %.1f, want %d within 32 S16 units",
+						reference.rate,
+						row,
+						ch,
+						got,
+						want,
+					)
 				}
 			}
 		}
@@ -542,17 +850,52 @@ func TestOpenMPTPlaybackWrapsOffsetsAndRetriggersOnce(t *testing.T) {
 		pulse[i] = 0.5
 	}
 	song := &mtm.Module{
-		Channels: 1, Rows: 64, Orders: []uint8{0}, Patterns: []mtm.Pattern{{1}},
-		Pan: [32]uint8{7}, Tracks: []mtm.Track{{
-			{Note: 24, Sample: 1, Effect: 9, Param: 1},
-			{Note: 24, Sample: 1, Effect: 9, Param: 2},
-			{Note: 24, Sample: 2, Effect: 14, Param: 0x92},
-			{Note: 24, Sample: 1},
-			{Effect: 9, Param: 3},
+		Channels: 1,
+		Rows:     64,
+		Orders:   []uint8{0},
+		Patterns: []mtm.Pattern{{1}},
+		Pan:      [32]uint8{7},
+		Tracks: []mtm.Track{{
+			{
+				Note:   24,
+				Sample: 1,
+				Effect: 9,
+				Param:  1,
+			},
+			{
+				Note:   24,
+				Sample: 1,
+				Effect: 9,
+				Param:  2,
+			},
+			{
+				Note:   24,
+				Sample: 2,
+				Effect: 14,
+				Param:  0x92,
+			},
+			{
+				Note:   24,
+				Sample: 1,
+			},
+			{
+				Effect: 9,
+				Param:  3,
+			},
 		}},
 		Samples: []mtm.Sample{
-			{Bits: 16, Volume: 60, LoopStart: 32, LoopEnd: 481, PCM: audio.Buffer[float64]{ramp}},
-			{Bits: 8, Volume: 60, PCM: audio.Buffer[float64]{pulse}},
+			{
+				Bits:      16,
+				Volume:    60,
+				LoopStart: 32,
+				LoopEnd:   481,
+				PCM:       audio.Buffer[float64]{ramp},
+			},
+			{
+				Bits:   8,
+				Volume: 60,
+				PCM:    audio.Buffer[float64]{pulse},
+			},
 		},
 	}
 	// The pinned OpenMPT capture starts the ramp at source frames 32 and
@@ -563,16 +906,29 @@ func TestOpenMPTPlaybackWrapsOffsetsAndRetriggersOnce(t *testing.T) {
 		rate int
 		pcm  [7]int16
 	}{
-		{44100, [7]int16{227, 419, 3060, 3070, 10, 610, 271}},
-		{48000, [7]int16{224, 416, 3060, 3066, 6, 607, 268}},
+		{
+			44100,
+			[7]int16{227, 419, 3060, 3070, 10, 610, 271},
+		},
+		{
+			48000,
+			[7]int16{224, 416, 3060, 3066, 6, 607, 268},
+		},
 	} {
 		replay, config, err := mtm.NewReplay[float32](song, mtm.OpenMPT)
 		if err != nil {
 			t.Fatal(err)
 		}
 		player, err := tracker.NewReplayPlayer(audio.Format{
-			RateHz: reference.rate, Layout: audio.Layout{audio.FrontLeft, audio.FrontRight},
-			Encoding: audio.Encoding{Kind: audio.FloatPCM, Bits: 32},
+			RateHz: reference.rate,
+			Layout: audio.Layout{
+				audio.FrontLeft,
+				audio.FrontRight,
+			},
+			Encoding: audio.Encoding{
+				Kind: audio.FloatPCM,
+				Bits: 32,
+			},
 		}, replay, config)
 		if err != nil {
 			t.Fatal(err)
@@ -597,17 +953,65 @@ func TestOpenMPTKeepsThePlayingSampleUntilANoteSwitchesIt(t *testing.T) {
 		first[i], second[i] = 0.5, -0.25
 	}
 	song := &mtm.Module{
-		Channels: 1, Rows: 64, Orders: []uint8{0}, Patterns: []mtm.Pattern{{1}},
-		Pan: [32]uint8{7}, Tracks: []mtm.Track{{
-			{Note: 24, Sample: 1}, {Sample: 2}, {Note: 24},
-			{Note: 24, Sample: 1}, {Note: 36, Sample: 2, Effect: 3, Param: 4}, {Note: 36},
-			{Note: 24, Sample: 1}, {Note: 36, Sample: 2, Effect: 5, Param: 1}, {Note: 36},
-			{Note: 24, Sample: 1}, {Sample: 2, Effect: 14, Param: 0xd2}, {Note: 24},
-			{Note: 24, Sample: 1}, {Note: 24, Sample: 2, Effect: 14, Param: 0xd2},
+		Channels: 1,
+		Rows:     64,
+		Orders:   []uint8{0},
+		Patterns: []mtm.Pattern{{1}},
+		Pan:      [32]uint8{7},
+		Tracks: []mtm.Track{{
+			{
+				Note:   24,
+				Sample: 1,
+			}, {Sample: 2}, {Note: 24},
+			{
+				Note:   24,
+				Sample: 1,
+			}, {
+				Note:   36,
+				Sample: 2,
+				Effect: 3,
+				Param:  4,
+			}, {Note: 36},
+			{
+				Note:   24,
+				Sample: 1,
+			}, {
+				Note:   36,
+				Sample: 2,
+				Effect: 5,
+				Param:  1,
+			}, {Note: 36},
+			{
+				Note:   24,
+				Sample: 1,
+			}, {
+				Sample: 2,
+				Effect: 14,
+				Param:  0xd2,
+			}, {Note: 24},
+			{
+				Note:   24,
+				Sample: 1,
+			}, {
+				Note:   24,
+				Sample: 2,
+				Effect: 14,
+				Param:  0xd2,
+			},
 		}},
 		Samples: []mtm.Sample{
-			{Bits: 8, Volume: 60, LoopEnd: 1025, PCM: audio.Buffer[float64]{first[:]}},
-			{Bits: 8, Volume: 40, LoopEnd: 1025, PCM: audio.Buffer[float64]{second[:]}},
+			{
+				Bits:    8,
+				Volume:  60,
+				LoopEnd: 1025,
+				PCM:     audio.Buffer[float64]{first[:]},
+			},
+			{
+				Bits:    8,
+				Volume:  40,
+				LoopEnd: 1025,
+				PCM:     audio.Buffer[float64]{second[:]},
+			},
 		},
 	}
 	// Settled left-channel PCM from the pinned OpenMPT capture. The two
@@ -616,8 +1020,48 @@ func TestOpenMPTKeepsThePlayingSampleUntilANoteSwitchesIt(t *testing.T) {
 		row, tick int
 		pcm       int16
 	}{
-		{0, 2, 3060}, {1, 2, 2040}, {2, 2, -1020}, {4, 2, 2040}, {5, 2, 2040},
-		{8, 2, 1784}, {10, 2, 2040}, {11, 2, 2040}, {13, 0, -1020}, {13, 2, -1020},
+		{
+			0,
+			2,
+			3060,
+		}, {
+			1,
+			2,
+			2040,
+		}, {
+			2,
+			2,
+			-1020,
+		}, {
+			4,
+			2,
+			2040,
+		}, {
+			5,
+			2,
+			2040,
+		},
+		{
+			8,
+			2,
+			1784,
+		}, {
+			10,
+			2,
+			2040,
+		}, {
+			11,
+			2,
+			2040,
+		}, {
+			13,
+			0,
+			-1020,
+		}, {
+			13,
+			2,
+			-1020,
+		},
 	}
 	for _, rate := range []int{44100, 48000} {
 		replay, config, err := mtm.NewReplay[float32](song, mtm.OpenMPT)
@@ -625,8 +1069,15 @@ func TestOpenMPTKeepsThePlayingSampleUntilANoteSwitchesIt(t *testing.T) {
 			t.Fatal(err)
 		}
 		player, err := tracker.NewReplayPlayer(audio.Format{
-			RateHz: rate, Layout: audio.Layout{audio.FrontLeft, audio.FrontRight},
-			Encoding: audio.Encoding{Kind: audio.FloatPCM, Bits: 32},
+			RateHz: rate,
+			Layout: audio.Layout{
+				audio.FrontLeft,
+				audio.FrontRight,
+			},
+			Encoding: audio.Encoding{
+				Kind: audio.FloatPCM,
+				Bits: 32,
+			},
 		}, replay, config)
 		if err != nil {
 			t.Fatal(err)
@@ -639,7 +1090,14 @@ func TestOpenMPTKeepsThePlayingSampleUntilANoteSwitchesIt(t *testing.T) {
 		for _, c := range checks {
 			frame := (c.row*6+c.tick)*rate/50 + 127
 			if got, want := float64(pcm[0][frame])*32768, float64(c.pcm); math.Abs(got-want) > 40 {
-				t.Errorf("%d Hz row %d tick %d = %.1f, want %.1f within 40 S16 units", rate, c.row, c.tick, got, want)
+				t.Errorf(
+					"%d Hz row %d tick %d = %.1f, want %.1f within 40 S16 units",
+					rate,
+					c.row,
+					c.tick,
+					got,
+					want,
+				)
 			}
 		}
 	}
@@ -652,14 +1110,48 @@ func TestOpenMPTCarriesEffectMemoryIntoTheNextRow(t *testing.T) {
 		tone[i] = math.Round(96*math.Sin(float64(i)*2*math.Pi/64)) / 128
 	}
 	song := &mtm.Module{
-		Channels: 2, Rows: 64, Orders: []uint8{0}, Patterns: []mtm.Pattern{{1, 2}},
-		Pan: [32]uint8{0, 15}, Tracks: []mtm.Track{
-			{{Note: 24, Sample: 1}, {Effect: 4, Param: 0x80}, {Effect: 6}, {Effect: 10, Param: 2}, {Effect: 5}},
-			{{Note: 24, Sample: 2, Param: 0x37}, {Effect: 1, Param: 3}, {Effect: 2, Param: 3}},
+		Channels: 2,
+		Rows:     64,
+		Orders:   []uint8{0},
+		Patterns: []mtm.Pattern{{1, 2}},
+		Pan:      [32]uint8{0, 15},
+		Tracks: []mtm.Track{
+			{{
+				Note:   24,
+				Sample: 1,
+			}, {
+				Effect: 4,
+				Param:  0x80,
+			}, {Effect: 6}, {
+				Effect: 10,
+				Param:  2,
+			}, {Effect: 5}},
+			{{
+				Note:   24,
+				Sample: 2,
+				Param:  0x37,
+			}, {
+				Effect: 1,
+				Param:  3,
+			}, {
+				Effect: 2,
+				Param:  3,
+			}},
 		},
 		Samples: []mtm.Sample{
-			{Bits: 8, Volume: 32, LoopEnd: 1025, PCM: audio.Buffer[float64]{level[:]}},
-			{Bits: 8, Volume: 60, FineTune: -3, LoopEnd: 1025, PCM: audio.Buffer[float64]{tone[:]}},
+			{
+				Bits:    8,
+				Volume:  32,
+				LoopEnd: 1025,
+				PCM:     audio.Buffer[float64]{level[:]},
+			},
+			{
+				Bits:     8,
+				Volume:   60,
+				FineTune: -3,
+				LoopEnd:  1025,
+				PCM:      audio.Buffer[float64]{tone[:]},
+			},
 		},
 	}
 	// Pinned OpenMPT stereo PCM. The level increases on 600 after 480 and
@@ -669,16 +1161,29 @@ func TestOpenMPTCarriesEffectMemoryIntoTheNextRow(t *testing.T) {
 		rate int
 		pcm  [7][2]int16
 	}{
-		{44100, [7][2]int16{{3185, 6571}, {3150, 5480}, {2754, -6776}, {4830, -8206}, {5994, 1483}, {5113, 2294}, {4207, 3076}}},
-		{48000, [7][2]int16{{2863, -3406}, {2754, -6790}, {2864, -3367}, {5061, 566}, {6213, 8297}, {5310, 8033}, {4372, 7684}}},
+		{
+			44100,
+			[7][2]int16{{3185, 6571}, {3150, 5480}, {2754, -6776}, {4830, -8206}, {5994, 1483}, {5113, 2294}, {4207, 3076}},
+		},
+		{
+			48000,
+			[7][2]int16{{2863, -3406}, {2754, -6790}, {2864, -3367}, {5061, 566}, {6213, 8297}, {5310, 8033}, {4372, 7684}},
+		},
 	} {
 		replay, config, err := mtm.NewReplay[float32](song, mtm.OpenMPT)
 		if err != nil {
 			t.Fatal(err)
 		}
 		player, err := tracker.NewReplayPlayer(audio.Format{
-			RateHz: reference.rate, Layout: audio.Layout{audio.FrontLeft, audio.FrontRight},
-			Encoding: audio.Encoding{Kind: audio.FloatPCM, Bits: 32},
+			RateHz: reference.rate,
+			Layout: audio.Layout{
+				audio.FrontLeft,
+				audio.FrontRight,
+			},
+			Encoding: audio.Encoding{
+				Kind: audio.FloatPCM,
+				Bits: 32,
+			},
 		}, replay, config)
 		if err != nil {
 			t.Fatal(err)
@@ -695,7 +1200,15 @@ func TestOpenMPTCarriesEffectMemoryIntoTheNextRow(t *testing.T) {
 					tolerance = 192 // OpenMPT smooths the intermediate volume step.
 				}
 				if got := float64(pcm[ch][frame]) * 32768; math.Abs(got-float64(want)) > float64(tolerance) {
-					t.Errorf("%d Hz tick %d channel %d = %.1f, want %d within %d S16 units", reference.rate, tick, ch, got, want, tolerance)
+					t.Errorf(
+						"%d Hz tick %d channel %d = %.1f, want %d within %d S16 units",
+						reference.rate,
+						tick,
+						ch,
+						got,
+						want,
+						tolerance,
+					)
 				}
 			}
 		}

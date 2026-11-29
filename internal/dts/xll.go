@@ -90,13 +90,20 @@ func parseLossless(data []byte, asset assetDescriptor, headersOnly bool) (Frame,
 	gotMask := uint32(0)
 	dependent := false
 	totalChannels, lowerHierChannels := 0, 0
-	precision := xllPrecision{assetBits: asset.depth, setCount: setCount}
+	precision := xllPrecision{
+		assetBits: asset.depth,
+		setCount:  setCount,
+	}
 	pos := head
 	var sets [maxMappedAssetChannels]losslessSet
 	for index := range setCount {
 		set, n, err := parseLosslessSet(data[pos:], asset, maskWidth, lowerHierChannels)
 		if set.pcmBits != 0 {
-			precision.sets[index] = XLLChannelSetPrecision{Channels: set.channels, PCMBits: set.pcmBits, StorageBits: set.storage}
+			precision.sets[index] = XLLChannelSetPrecision{
+				Channels:    set.channels,
+				PCMBits:     set.pcmBits,
+				StorageBits: set.storage,
+			}
 			precision.parsed++
 		}
 		if err != nil {
@@ -122,11 +129,19 @@ func parseLossless(data []byte, asset assetDescriptor, headersOnly bool) (Frame,
 		return Frame{}, precision.wrap(err)
 	}
 	frame := Frame{
-		Fmt: pcmFormat(asset.rate, asset.depth, layout), Samples: segments * samplesPerSegment,
-		XLL: data, CoreDependent: dependent,
+		Fmt:           pcmFormat(asset.rate, asset.depth, layout),
+		Samples:       segments * samplesPerSegment,
+		XLL:           data,
+		CoreDependent: dependent,
 		lossless: losslessPlan{
-			sets: sets, precision: precision, channelMask: gotMask, samplesPerSegment: samplesPerSegment,
-			sizeWidth: sizeWidth, bandCRC: bandCRC, scalable: scalable, fixedLSBWidth: fixedLSBWidth,
+			sets:              sets,
+			precision:         precision,
+			channelMask:       gotMask,
+			samplesPerSegment: samplesPerSegment,
+			sizeWidth:         sizeWidth,
+			bandCRC:           bandCRC,
+			scalable:          scalable,
+			fixedLSBWidth:     fixedLSBWidth,
 		},
 	}
 	if !headersOnly {
@@ -157,7 +172,11 @@ func parseLosslessSet(data []byte, asset assetDescriptor, maskWidth, lowerHierCh
 	if r.err != nil {
 		return losslessSet{}, 0, fmt.Errorf("%w: incomplete XLL channel-set precision", ErrInvalid)
 	}
-	set := losslessSet{channels: channels, pcmBits: depth, storage: storage}
+	set := losslessSet{
+		channels: channels,
+		pcmBits:  depth,
+		storage:  storage,
+	}
 	if depth > storage || depth > asset.depth {
 		return set, 0, fmt.Errorf("%w: XLL channel-set PCM depth exceeds storage or ExSS maximum", ErrInvalid)
 	}

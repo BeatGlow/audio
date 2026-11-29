@@ -14,16 +14,31 @@ import (
 
 func TestRawSourceKeepsPacked24BitValuesAndChannelOrder(t *testing.T) {
 	format := audio.Format{
-		RateHz: 48000, Layout: audio.Layout{audio.FrontLeft, audio.FrontRight},
-		Encoding: audio.Encoding{Kind: audio.SignedPCM, Bits: 24},
+		RateHz: 48000,
+		Layout: audio.Layout{
+			audio.FrontLeft,
+			audio.FrontRight,
+		},
+		Encoding: audio.Encoding{
+			Kind: audio.SignedPCM,
+			Bits: 24,
+		},
 	}
 	for _, test := range []struct {
 		name  string
 		order binary.ByteOrder
 		data  []byte
 	}{
-		{"little", binary.LittleEndian, []byte{0, 0, 0x80, 0xff, 0xff, 0x7f, 1}},
-		{"big", binary.BigEndian, []byte{0x80, 0, 0, 0x7f, 0xff, 0xff, 1}},
+		{
+			"little",
+			binary.LittleEndian,
+			[]byte{0, 0, 0x80, 0xff, 0xff, 0x7f, 1},
+		},
+		{
+			"big",
+			binary.BigEndian,
+			[]byte{0x80, 0, 0, 0x7f, 0xff, 0xff, 1},
+		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			source, err := audio.NewRawSource[int32](bytes.NewReader(test.data), format, test.order)
@@ -46,8 +61,12 @@ func TestRawPCMSeekUsesMediaStartAndReturnsAlignedTime(t *testing.T) {
 		t.Fatal(err)
 	}
 	format := audio.Format{
-		RateHz: 48000, Layout: audio.Layout{audio.Mono},
-		Encoding: audio.Encoding{Kind: audio.UnsignedPCM, Bits: 8},
+		RateHz: 48000,
+		Layout: audio.Layout{audio.Mono},
+		Encoding: audio.Encoding{
+			Kind: audio.UnsignedPCM,
+			Bits: 8,
+		},
 	}
 	source, err := audio.NewRawReadSeeker[uint8](data, format, binary.LittleEndian)
 	if err != nil {
@@ -69,8 +88,15 @@ func TestRawPCMSeekUsesMediaStartAndReturnsAlignedTime(t *testing.T) {
 
 func TestRawSinkWritesPacked24BitStereo(t *testing.T) {
 	format := audio.Format{
-		RateHz: 48000, Layout: audio.Layout{audio.FrontLeft, audio.FrontRight},
-		Encoding: audio.Encoding{Kind: audio.SignedPCM, Bits: 24},
+		RateHz: 48000,
+		Layout: audio.Layout{
+			audio.FrontLeft,
+			audio.FrontRight,
+		},
+		Encoding: audio.Encoding{
+			Kind: audio.SignedPCM,
+			Bits: 24,
+		},
 	}
 	var output bytes.Buffer
 	sink, err := audio.NewRawSink[int32](&output, format, binary.LittleEndian)

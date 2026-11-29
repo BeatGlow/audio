@@ -75,17 +75,27 @@ func preserveSourceCapabilities[T, U Sample](adapted sourceAdapter[T], upstream 
 				ContextSource[T]
 				TimeSeeker
 				DurationSource
-			}{contextual, seeker, duration}
+			}{
+				contextual,
+				seeker,
+				duration,
+			}
 		case seeks:
 			return struct {
 				ContextSource[T]
 				TimeSeeker
-			}{contextual, seeker}
+			}{
+				contextual,
+				seeker,
+			}
 		case reports:
 			return struct {
 				ContextSource[T]
 				DurationSource
-			}{contextual, duration}
+			}{
+				contextual,
+				duration,
+			}
 		default:
 			return contextual
 		}
@@ -96,17 +106,27 @@ func preserveSourceCapabilities[T, U Sample](adapted sourceAdapter[T], upstream 
 			Source[T]
 			TimeSeeker
 			DurationSource
-		}{adapted, seeker, duration}
+		}{
+			adapted,
+			seeker,
+			duration,
+		}
 	case seeks:
 		return struct {
 			Source[T]
 			TimeSeeker
-		}{adapted, seeker}
+		}{
+			adapted,
+			seeker,
+		}
 	case reports:
 		return struct {
 			Source[T]
 			DurationSource
-		}{adapted, duration}
+		}{
+			adapted,
+			duration,
+		}
 	default:
 		return adapted
 	}

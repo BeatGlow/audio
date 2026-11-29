@@ -21,13 +21,23 @@ func (i busInstrument[T]) NewVoice(format audio.Format) (synth.Voice[T], error) 
 		return nil, fmt.Errorf("%w: STM requires mono or stereo output", audio.ErrFormat)
 	}
 	input := format.Clone()
-	input.Encoding = audio.Encoding{Kind: audio.FloatPCM, Bits: 64}
-	mixer := &monoMixer{format: input, voices: i.voices, driver: i.driver}
+	input.Encoding = audio.Encoding{
+		Kind: audio.FloatPCM,
+		Bits: 64,
+	}
+	mixer := &monoMixer{
+		format: input,
+		voices: i.voices,
+		driver: i.driver,
+	}
 	output, err := audio.ConvertSource[T](mixer, format.Encoding)
 	if err != nil {
 		return nil, err
 	}
-	return &monoVoice[T]{Source: output, mixer: mixer}, nil
+	return &monoVoice[T]{
+		Source: output,
+		mixer:  mixer,
+	}, nil
 }
 
 type monoVoice[T audio.Sample] struct {

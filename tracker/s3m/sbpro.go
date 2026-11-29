@@ -21,7 +21,10 @@ func newSBPro(pcm *hardwarePCM, rate int) sbPro {
 	if pcm.stereo {
 		timeConstant = 210
 	}
-	s := sbPro{pcm: pcm, resampler: st3sinc.New(1000000/float64(256-timeConstant), rate)}
+	s := sbPro{
+		pcm:       pcm,
+		resampler: st3sinc.New(1000000/float64(256-timeConstant), rate),
+	}
 	width := 2048 * 16 / pcm.master
 	low := (2048 - width) / 2
 	delta := 65536 / width

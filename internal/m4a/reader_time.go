@@ -93,7 +93,10 @@ func appendTimeRun(runs []box.SttsRun, count, delta uint32) []box.SttsRun {
 		runs[n-1].Count = math.MaxUint32
 		count -= room
 	}
-	return append(runs, box.SttsRun{Count: count, Delta: delta})
+	return append(runs, box.SttsRun{
+		Count: count,
+		Delta: delta,
+	})
 }
 
 // sumTicks returns the total duration of runs in media ticks, saturating at

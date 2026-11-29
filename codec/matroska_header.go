@@ -98,12 +98,21 @@ func parseMatroskaElement(data []byte, offset, limit int64) (matroskaElement, er
 	body := offset + int64(idWidth+sizeWidth)
 	unknown := length == uint64(1)<<(7*sizeWidth)-1
 	if unknown {
-		return matroskaElement{id: id, body: body, end: limit, unknown: true}, nil
+		return matroskaElement{
+			id:      id,
+			body:    body,
+			end:     limit,
+			unknown: true,
+		}, nil
 	}
 	if length > uint64(limit-body) {
 		return matroskaElement{}, io.ErrUnexpectedEOF
 	}
-	return matroskaElement{id: id, body: body, end: body + int64(length)}, nil
+	return matroskaElement{
+		id:   id,
+		body: body,
+		end:  body + int64(length),
+	}, nil
 }
 
 func matroskaVINT(data []byte, size bool) (uint64, int) {

@@ -88,7 +88,14 @@ func xllSmoothingFrame(t *testing.T, amplitude int) ([]byte, [6][]int32) {
 			source[ch][n] = int32(amplitude*(ch+1)*(n%31-15) + n/43)
 		}
 	}
-	set := xllLinearSet{mask: 0x3f, channels: []int{2, 0, 1, 4, 5, 3}, bits: 24, storage: 24, entropy: 15, common: true}
+	set := xllLinearSet{
+		mask:     0x3f,
+		channels: []int{2, 0, 1, 4, 5, 3},
+		bits:     24,
+		storage:  24,
+		entropy:  15,
+		common:   true,
+	}
 	frame, err := dts.ParsePacket(xllLinearVector(source, []xllLinearSet{set}, 0))
 	if err != nil {
 		t.Fatal(err)
@@ -100,7 +107,12 @@ func checkXLLSmoothingPCM(t *testing.T, d *dts.Decoder, packet []byte, expected 
 	t.Helper()
 	block, err := d.Decode(packet)
 	if err != nil || decodedFrames(block) != 512 || len(planesAs[int32](block)) != len(expected) {
-		t.Fatalf("decoded %d samples in %d planes: %v", decodedFrames(block), len(planesAs[int32](block)), err)
+		t.Fatalf(
+			"decoded %d samples in %d planes: %v",
+			decodedFrames(block),
+			len(planesAs[int32](block)),
+			err,
+		)
 	}
 	for ch, plane := range expected {
 		if !slices.Equal(planesAs[int32](block)[ch], plane) {

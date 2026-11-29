@@ -37,7 +37,11 @@ func NewDecimator(profile DecimationProfile) (*Decimator, error) {
 	}
 	nyquist := float64(profile.OutputHz) / 2
 	if profile.PassbandHz <= 0 || float64(profile.PassbandHz) >= nyquist {
-		return nil, fmt.Errorf("passband %d Hz needs a transition below %.1f Hz output Nyquist", profile.PassbandHz, nyquist)
+		return nil, fmt.Errorf(
+			"passband %d Hz needs a transition below %.1f Hz output Nyquist",
+			profile.PassbandHz,
+			nyquist,
+		)
 	}
 	divisor := gcd(profile.InputHz, profile.OutputHz)
 	d := &Decimator{

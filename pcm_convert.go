@@ -83,8 +83,12 @@ func newPCMConversion(input, output Encoding) pcmConversion {
 	inputCenter, inputScale := pcmLevel(input)
 	outputCenter, outputScale := pcmLevel(output)
 	return pcmConversion{
-		input: input, output: output, inputCenter: inputCenter,
-		scale: outputScale / inputScale, outputScale: outputScale, outputCenter: outputCenter,
+		input:        input,
+		output:       output,
+		inputCenter:  inputCenter,
+		scale:        outputScale / inputScale,
+		outputScale:  outputScale,
+		outputCenter: outputCenter,
 	}
 }
 

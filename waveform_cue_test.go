@@ -39,9 +39,21 @@ FILE "audio/side two.FLAC" WAVE
 		track       int
 		first, last float32
 	}{
-		{1, 0.25, 0.75},
-		{2, 0.5, 0.5},
-		{3, 0.125, 0.125},
+		{
+			1,
+			0.25,
+			0.75,
+		},
+		{
+			2,
+			0.5,
+			0.5,
+		},
+		{
+			3,
+			0.125,
+			0.125,
+		},
 	} {
 		points, err := audio.WaveFormCUE(t.Context(), library, "album/disc.cue", tc.track)
 		if err != nil || len(points) != audio.WaveformPoints {
@@ -92,7 +104,11 @@ func TestWaveFormCUEOpensUTF8FLACNameFromWindows1252Sheet(t *testing.T) {
 		t.Fatalf("legacy sheet returned %d points: %v", len(points), err)
 	}
 	if points[0] != [2]float32{0.125, 0.125} || points[len(points)-1] != [2]float32{0.25, 0.25} {
-		t.Fatalf("legacy sheet measured the wrong samples: got %v through %v", points[0], points[len(points)-1])
+		t.Fatalf(
+			"legacy sheet measured the wrong samples: got %v through %v",
+			points[0],
+			points[len(points)-1],
+		)
 	}
 }
 
@@ -138,7 +154,10 @@ FILE "side two.flac" WAVE
 		"side one.flac": {Data: cueTestFLAC(t, sideOne)},
 		"side two.flac": {Data: cueTestFLAC(t, sideTwo)},
 	}
-	input := countingCUEFS{FS: library, opens: make(map[string]int)}
+	input := countingCUEFS{
+		FS:    library,
+		opens: make(map[string]int),
+	}
 	batch, err := audio.WaveFormsCUE(t.Context(), input, "disc.cue")
 	if err != nil {
 		t.Fatal(err)
@@ -157,11 +176,31 @@ FILE "side two.flac" WAVE
 	for _, tc := range []struct {
 		track, firstPeak, lastPeak int
 	}{
-		{1, 1000, 4000},
-		{2, 5000, 6000},
-		{4, 9000, 19000},
-		{5, 100, 200},
-		{6, 300, 500},
+		{
+			1,
+			1000,
+			4000,
+		},
+		{
+			2,
+			5000,
+			6000,
+		},
+		{
+			4,
+			9000,
+			19000,
+		},
+		{
+			5,
+			100,
+			200,
+		},
+		{
+			6,
+			300,
+			500,
+		},
 	} {
 		points := batch[tc.track]
 		single, err := audio.WaveFormCUE(t.Context(), library, "disc.cue", tc.track)
@@ -170,7 +209,12 @@ FILE "side two.flac" WAVE
 		}
 		first, last := float32(tc.firstPeak)/32768, float32(tc.lastPeak)/32768
 		if points[0] != [2]float32{first, first} || points[len(points)-1] != [2]float32{last, last} {
-			t.Fatalf("track %d measured outside its range, with endpoints %v and %v", tc.track, points[0], points[len(points)-1])
+			t.Fatalf(
+				"track %d measured outside its range, with endpoints %v and %v",
+				tc.track,
+				points[0],
+				points[len(points)-1],
+			)
 		}
 	}
 }
@@ -180,9 +224,24 @@ func TestWaveFormsCUEReturnsAnErrorForInvalidTrackRangesAndFormat(t *testing.T) 
 		name, file, nextIndex string
 		want                  error
 	}{
-		{"range exceeds FLAC", "side.flac", "00:00:03", io.ErrUnexpectedEOF},
-		{"range is reversed", "side.flac", "00:00:00", audio.ErrCUETrack},
-		{"non-FLAC reference", "side.wav", "00:00:02", audio.ErrCUETrack},
+		{
+			"range exceeds FLAC",
+			"side.flac",
+			"00:00:03",
+			io.ErrUnexpectedEOF,
+		},
+		{
+			"range is reversed",
+			"side.flac",
+			"00:00:00",
+			audio.ErrCUETrack,
+		},
+		{
+			"non-FLAC reference",
+			"side.wav",
+			"00:00:02",
+			audio.ErrCUETrack,
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			library := fstest.MapFS{
@@ -219,8 +278,12 @@ func cueTestFLAC(t *testing.T, amplitudes []int32) []byte {
 	const block = 2 * sector
 	var encoded bytes.Buffer
 	encoder, err := flac.NewEncoder(&encoded, &meta.StreamInfo{
-		BlockSizeMin: block, BlockSizeMax: block, SampleRate: rate,
-		NChannels: 1, BitsPerSample: 16, NSamples: uint64(len(amplitudes) * sector),
+		BlockSizeMin:  block,
+		BlockSizeMax:  block,
+		SampleRate:    rate,
+		NChannels:     1,
+		BitsPerSample: 16,
+		NSamples:      uint64(len(amplitudes) * sector),
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -231,8 +294,11 @@ func cueTestFLAC(t *testing.T, amplitudes []int32) []byte {
 			samples[j] = amplitudes[i+j/sector]
 		}
 		if err := encoder.WriteFrame(&frame.Frame{
-			Channels: frame.ChannelsMono, BlockSize: block, SampleRate: rate, BitsPerSample: 16,
-			Subframes: []*frame.Subframe{{SubHeader: frame.SubHeader{Pred: frame.PredVerbatim}, Samples: samples, NSamples: len(samples)}},
+			Channels:      frame.ChannelsMono,
+			BlockSize:     block,
+			SampleRate:    rate,
+			BitsPerSample: 16,
+			Subframes:     []*frame.Subframe{{SubHeader: frame.SubHeader{Pred: frame.PredVerbatim}, Samples: samples, NSamples: len(samples)}},
 		}); err != nil {
 			t.Fatal(err)
 		}

@@ -57,7 +57,12 @@ func decodeSubframeT[T Sample](br *Reader, dst []T, bps int) error {
 	}
 	effBps := bps - wasted
 	if effBps <= 0 {
-		return fmt.Errorf("subframe: wasted bits %d leave no sample bits (bps %d): %w", wasted, bps, ErrUnsupported)
+		return fmt.Errorf(
+			"subframe: wasted bits %d leave no sample bits (bps %d): %w",
+			wasted,
+			bps,
+			ErrUnsupported,
+		)
 	}
 
 	switch {
@@ -164,7 +169,12 @@ func readWastedBits(br *Reader) (int, error) {
 
 func decodeWarmup[T Sample](br *Reader, dst []T, order, bps int) error {
 	if order > len(dst) {
-		return fmt.Errorf("subframe: predictor order %d exceeds block size %d: %w", order, len(dst), ErrUnsupported)
+		return fmt.Errorf(
+			"subframe: predictor order %d exceeds block size %d: %w",
+			order,
+			len(dst),
+			ErrUnsupported,
+		)
 	}
 	for i := range order {
 		v, err := br.ReadSigned(uint(bps))
@@ -224,7 +234,12 @@ func restoreFixed[T Sample](dst []T, order int) error {
 		return nil
 	}
 	if order < 0 || order >= len(fixedCoeffs) || order > len(dst) {
-		return fmt.Errorf("subframe: invalid fixed predictor order %d for %d samples: %w", order, len(dst), ErrUnsupported)
+		return fmt.Errorf(
+			"subframe: invalid fixed predictor order %d for %d samples: %w",
+			order,
+			len(dst),
+			ErrUnsupported,
+		)
 	}
 	if d, ok := any(dst).([]int32); ok {
 		restoreFixed32(d, order)
