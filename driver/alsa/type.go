@@ -8,13 +8,13 @@ import (
 type Access int
 
 const (
-	MmapInterleaved Access = iota
-	MmapNonInterleaved
-	MmapComplex
-	RWInterleaved
-	RWNonInterleaved
-	AccessTypeLast  = RWNonInterleaved
-	AccessTypeFirst = MmapInterleaved
+	MmapInterleaved    Access             = iota // Memory-mapped interleaved frames.
+	MmapNonInterleaved                           // Memory-mapped channel planes.
+	MmapComplex                                  // Memory-mapped complex channel layout.
+	RWInterleaved                                // Interleaved read/write frames.
+	RWNonInterleaved                             // Read/write channel planes.
+	AccessTypeLast     = RWNonInterleaved        // Last access mode.
+	AccessTypeFirst    = MmapInterleaved         // First access mode.
 )
 
 func (a Access) String() string {
@@ -37,7 +37,7 @@ func (a Access) String() string {
 type sampleFormat int
 
 const (
-	Unknown sampleFormat = -1
+	Unknown sampleFormat = -1 // Unrecognized sample format.
 )
 const (
 	formatInt8 sampleFormat = iota
@@ -59,8 +59,6 @@ const (
 	formatFloat64
 	formatFloat64BE
 	// There are so many more...
-	formatTypeFirst = formatInt8
-	formatTypeLast  = formatFloat64BE
 )
 
 func (f sampleFormat) BitsPerSample() int {
@@ -139,9 +137,9 @@ func (f sampleFormat) String() string {
 type SubformatType int
 
 const (
-	StandardSubformat  SubformatType = iota
-	SubformatTypeFirst               = StandardSubformat
-	SubformatTypeLast                = StandardSubformat
+	StandardSubformat  SubformatType = iota              // Standard PCM subformat.
+	SubformatTypeFirst               = StandardSubformat // First PCM subformat.
+	SubformatTypeLast                = StandardSubformat // Last PCM subformat.
 )
 
 func (f SubformatType) String() string {
@@ -166,10 +164,10 @@ func (v Version) String() string {
 type Flags uint32
 
 const (
-	OpenMin Flags = 1 << iota
-	OpenMax
-	Integer
-	Empty
+	OpenMin Flags = 1 << iota // Exclusive lower bound.
+	OpenMax                   // Exclusive upper bound.
+	Integer                   // Integer values only.
+	Empty                     // Empty range.
 )
 
 func (f Flags) String() string {
@@ -192,22 +190,6 @@ func (f Flags) String() string {
 type Timespec struct {
 	Sec  int
 	Nsec int
-}
-
-type swParams struct {
-	TstampMode       int32
-	PeriodStep       uint32
-	SleepMin         uint32
-	AvailMin         uFrames
-	XferAlign        uFrames
-	StartThreshold   uFrames
-	StopThreshold    uFrames
-	SilenceThreshold uFrames
-	SilenceSize      uFrames
-	Boundary         uFrames
-	Proto            Version
-	TstampType       uint32
-	Reserved         [56]byte
 }
 
 func cstr(b []byte) string {

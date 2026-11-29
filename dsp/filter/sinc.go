@@ -1,3 +1,6 @@
+// Package filter designs and applies finite impulse response filters. [Sinc]
+// calculates windowed low-pass and high-pass coefficients, and [FIR] applies
+// them to a sample slice.
 package filter
 
 import (
@@ -22,8 +25,7 @@ type Sinc struct {
 	// shape but the more delays being injected.
 	Taps int
 
-	// Window function to apply.
-	Window window.GeneratorFunc
+	Window window.GeneratorFunc // Window function to apply.
 
 	lpCoefficients []float64
 	hpCoefficients []float64

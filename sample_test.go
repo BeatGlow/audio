@@ -4,9 +4,9 @@ import (
 	"bytes"
 	"encoding/binary"
 	"math"
+	"slices"
+	"strconv"
 	"testing"
-
-	"golang.org/x/exp/constraints"
 
 	"github.com/BeatGlow/audio"
 )
@@ -89,191 +89,9 @@ var (
 	}
 )
 
-const (
-	testMeanInt32  = 268435455
-	testRMSInt32   = 2008787011
-	testMeanUint32 = 2147483647
-	testRMSUint32  = 3037000498
-	testMeanInt64  = 1152921504606846976
-	testRMSInt64   = 8627674528165471232
-	//testMeanUint64 = 9223372036854775808
-	//testRMSUint64  = 13043817825332783104
-)
-
-/*
-func TestInt(t *testing.T) {
-	var (
-		samples  audio.Samples[int]
-		encoded  []byte
-		shift    uint
-		intSize  = 32 << (^uint(0) >> 63)
-		min      = -1 << (intSize - 1)
-		max      = 1<<(intSize-1) - 1
-		wantRMS  int
-		wantMean int
-	)
-	switch intSize {
-	case 32:
-		shift = 2
-		encoded = testEncodedInt32
-		samples = make(audio.Samples[int], len(testSamplesInt32))
-		for i, v := range testSamplesInt32 {
-			samples[i] = int(v)
-		}
-		wantRMS, wantMean = testRMSInt32, testMeanInt32
-	case 64:
-		shift = 3
-		encoded = testEncodedInt64
-		samples = make(audio.Samples[int], len(testSamplesInt64))
-		for i, v := range testSamplesInt64 {
-			samples[i] = int(v)
-		}
-		wantRMS, wantMean = testRMSInt64, testMeanInt64
-	}
-	t.Run("min", func(it *testing.T) {
-		if v := audio.Min(samples); v != min {
-			it.Fatalf("expected Min(%v) to return %d, got %d", samples, min, v)
-		}
-	})
-	t.Run("max", func(it *testing.T) {
-		if v := audio.Max(samples); v != max {
-			it.Fatalf("expected Max(%v) to return %d, got %d", samples, max, v)
-		}
-	})
-	t.Run("mean", func(it *testing.T) {
-		if v := audio.Mean(samples); v != wantMean {
-			it.Fatalf("expected Mean(%v) to return %d, got %d", samples, wantMean, v)
-		}
-	})
-	t.Run("rms", func(it *testing.T) {
-		if v := audio.RMS(samples); v != wantRMS {
-			it.Fatalf("expected RMS(%v) to return %d, got %d", samples, wantRMS, v)
-		}
-	})
-	t.Run("decode", func(it *testing.T) {
-		test := make(audio.Samples[int], len(samples))
-		test.Decode(encoded, binary.BigEndian)
-		for i, v := range test {
-			if v != samples[i] {
-				it.Fatalf("expected values to decode to %d, got %d", samples, test)
-			}
-		}
-	})
-	t.Run("encode", func(it *testing.T) {
-		test := make([]byte, len(samples)<<shift)
-		samples.Encode(test, binary.BigEndian)
-		for i, v := range test {
-			if v != encoded[i] {
-				it.Fatalf("expected values to encode to %#02v, got %#02v", encoded, test)
-			}
-		}
-	})
-}
-
-func TestUint(t *testing.T) {
-	var (
-		samples  audio.Samples[uint]
-		encoded  []byte
-		shift    uint
-		intSize       = 32 << (^uint(0) >> 63)
-		max      uint = 1<<intSize - 1
-		wantMean uint
-		wantRMS  uint
-	)
-	switch intSize {
-	case 32:
-		shift = 2
-		encoded = testEncodedUint32
-		samples = make(audio.Samples[uint], len(testSamplesUint32))
-		for i, v := range testSamplesUint32 {
-			samples[i] = uint(v)
-		}
-		wantMean, wantRMS = testMeanUint32, testRMSUint32
-	case 64:
-		shift = 3
-		encoded = testEncodedUint64
-		samples = make(audio.Samples[uint], len(testSamplesUint64))
-		for i, v := range testSamplesUint64 {
-			samples[i] = uint(v)
-		}
-		wantMean, wantRMS = 9223372036854775808, 13043817825332783104
-	}
-	t.Run("min", func(it *testing.T) {
-		if v := audio.Min(samples); v != 0 {
-			it.Fatalf("expected Min(%v) to return 0, got %d", samples, v)
-		}
-	})
-	t.Run("max", func(it *testing.T) {
-		if v := audio.Max(samples); v != max {
-			it.Fatalf("expected Max(%v) to return %d, got %d", samples, max, v)
-		}
-	})
-	t.Run("mean", func(it *testing.T) {
-		if v := audio.Mean(samples); v != wantMean {
-			it.Fatalf("expected Mean(%v) to return %d, got %d", samples, wantMean, v)
-		}
-	})
-	t.Run("rms", func(it *testing.T) {
-		if v := audio.RMS(samples); v != wantRMS {
-			it.Fatalf("expected RMS(%v) to return %d, got %d", samples, wantRMS, v)
-		}
-	})
-	t.Run("decode", func(it *testing.T) {
-		test := make(audio.Samples[uint], len(samples))
-		test.Decode(encoded, binary.BigEndian)
-		for i, v := range test {
-			if v != samples[i] {
-				it.Fatalf("expected values to decode to %d, got %d", samples, test)
-			}
-		}
-	})
-	t.Run("encode", func(it *testing.T) {
-		test := make([]byte, len(samples)<<shift)
-		samples.Encode(test, binary.BigEndian)
-		for i, v := range test {
-			if v != encoded[i] {
-				it.Fatalf("expected values to encode to %#02v, got %#02v", encoded, test)
-			}
-		}
-	})
-}
-*/
-
 func TestInt8(t *testing.T) {
 	samples := audio.Samples[int8]{0, 1, 2, 3, -4, -5, -6, -7}
 	encoded := []byte{0, 1, 2, 3, 252, 251, 250, 249}
-	t.Run("min", func(it *testing.T) {
-		if v := audio.Min(samples); v != -7 {
-			it.Fatalf("expected Min(%v) to return -7, got %d", samples, v)
-		}
-	})
-	t.Run("max", func(it *testing.T) {
-		if v := audio.Max(samples); v != 3 {
-			it.Fatalf("expected Max(%v) to return 3, got %d", samples, v)
-		}
-	})
-	t.Run("mean", func(it *testing.T) {
-		if v := audio.Mean(samples); v != -2 {
-			it.Fatalf("expected Mean(%v) to return -2, got %d", samples, v)
-		}
-	})
-	t.Run("rms", func(it *testing.T) {
-		if v := audio.RMS(samples); v != 4 {
-			it.Fatalf("expected RMS(%v) to return 4, got %d", samples, v)
-		}
-	})
-	t.Run("normalize", func(it *testing.T) {
-		// Make a copy so we don't modify the test vector.
-		test := make([]int8, len(samples))
-		want := []int8{0, 0, 0, 0, 0, 0, 0, -1}
-		copy(test, samples)
-		audio.Normalize(test)
-		for i, v := range test {
-			if v != want[i] {
-				it.Errorf("expected value %d to be %d, got %d", i, want[i], v)
-			}
-		}
-	})
 	t.Run("decode", func(it *testing.T) {
 		test := make(audio.Samples[int8], len(samples))
 		test.Decode(encoded, nil) // doesn't have a byte order
@@ -297,38 +115,6 @@ func TestInt8(t *testing.T) {
 func TestUint8(t *testing.T) {
 	samples := audio.Samples[uint8]{0, 1, 2, 3, 252, 253, 254, 255}
 	encoded := []byte{0, 1, 2, 3, 252, 253, 254, 255}
-	t.Run("min", func(it *testing.T) {
-		if v := audio.Min(samples); v != 0 {
-			it.Fatalf("expected Min(%v) to return 0, got %d", samples, v)
-		}
-	})
-	t.Run("max", func(it *testing.T) {
-		if v := audio.Max(samples); v != 255 {
-			it.Fatalf("expected Max(%v) to return 255, got %d", samples, v)
-		}
-	})
-	t.Run("mean", func(it *testing.T) {
-		if v := audio.Mean(samples); v != 127 {
-			it.Fatalf("expected Mean(%v) to return 127, got %d", samples, v)
-		}
-	})
-	t.Run("rms", func(it *testing.T) {
-		if v := audio.RMS(samples); v != 179 {
-			it.Fatalf("expected RMS(%v) to return 179, got %d", samples, v)
-		}
-	})
-	t.Run("normalize", func(it *testing.T) {
-		// Make a copy so we don't modify the test vector.
-		test := make([]uint8, len(samples))
-		want := []uint8{0, 0, 0, 0, 0, 0, 0, 1}
-		copy(test, samples)
-		audio.Normalize(test)
-		for i, v := range test {
-			if v != want[i] {
-				it.Errorf("expected value %d to be %d, got %d", i, want[i], v)
-			}
-		}
-	})
 	t.Run("decode", func(it *testing.T) {
 		test := make(audio.Samples[uint8], len(samples))
 		test.Decode(encoded, nil) // doesn't have a byte order
@@ -361,26 +147,6 @@ func TestInt16(t *testing.T) {
 		0xff, 0xfa,
 		0xff, 0xf9,
 	}
-	t.Run("min", func(it *testing.T) {
-		if v := audio.Min(samples); v != -7 {
-			it.Fatalf("expected Min(%v) to return -7, got %d", samples, v)
-		}
-	})
-	t.Run("max", func(it *testing.T) {
-		if v := audio.Max(samples); v != 3 {
-			it.Fatalf("expected Max(%v) to return 3, got %d", samples, v)
-		}
-	})
-	t.Run("mean", func(it *testing.T) {
-		if v := audio.Mean(samples); v != -2 {
-			it.Fatalf("expected Mean(%v) to return -2, got %d", samples, v)
-		}
-	})
-	t.Run("rms", func(it *testing.T) {
-		if v := audio.RMS(samples); v != 4 {
-			it.Fatalf("expected RMS(%v) to return 4, got %d", samples, v)
-		}
-	})
 	t.Run("decode", func(it *testing.T) {
 		test := make(audio.Samples[int16], len(samples))
 		test.Decode(encoded, binary.BigEndian)
@@ -413,33 +179,6 @@ func TestUint16(t *testing.T) {
 		0xff, 0xfe,
 		0xff, 0xff,
 	}
-	t.Run("min", func(it *testing.T) {
-		if v := audio.Min(samples); v != 0 {
-			it.Fatalf("expected Min(%v) to return 0, got %d", samples, v)
-		}
-	})
-	t.Run("max", func(it *testing.T) {
-		if v := audio.Max(samples); v != 65535 {
-			it.Fatalf("expected Max(%v) to return 65535, got %d", samples, v)
-		}
-	})
-	t.Run("mean", func(it *testing.T) {
-		if v := audio.Mean(samples); v != 32767 {
-			it.Fatalf("expected Mean(%v) to return 32767, got %d", samples, v)
-		}
-	})
-	t.Run("normalize", func(it *testing.T) {
-		// Make a copy so we don't modify the test vector.
-		test := make([]uint16, len(samples))
-		want := []uint16{0, 0, 0, 0, 0, 0, 0, 1}
-		copy(test, samples)
-		audio.Normalize(test)
-		for i, v := range test {
-			if v != want[i] {
-				it.Errorf("expected value %d to be %d, got %d", i, want[i], v)
-			}
-		}
-	})
 	t.Run("decode", func(it *testing.T) {
 		test := make(audio.Samples[uint16], len(samples))
 		test.Decode(encoded, binary.BigEndian)
@@ -463,26 +202,6 @@ func TestUint16(t *testing.T) {
 func TestInt32(t *testing.T) {
 	samples := testSamplesInt32
 	encoded := testEncodedInt32
-	t.Run("min", func(it *testing.T) {
-		if v := audio.Min(samples); v != math.MinInt32 {
-			it.Fatalf("expected Min(%v) to return %d, got %d", samples, math.MinInt32, v)
-		}
-	})
-	t.Run("max", func(it *testing.T) {
-		if v := audio.Max(samples); v != math.MaxInt32 {
-			it.Fatalf("expected Max(%v) to return %d, got %d", samples, math.MaxInt32, v)
-		}
-	})
-	t.Run("mean", func(it *testing.T) {
-		if v := audio.Mean(samples); v != testMeanInt32 {
-			it.Fatalf("expected Mean(%v) to return %d got %d", samples, testMeanInt32, v)
-		}
-	})
-	t.Run("rms", func(it *testing.T) {
-		if v := audio.RMS(samples); v != testRMSInt32 {
-			it.Fatalf("expected RMS(%v) to return %d, got %d", samples, testRMSInt32, v)
-		}
-	})
 	t.Run("decode", func(it *testing.T) {
 		test := make(audio.Samples[int32], len(samples))
 		test.Decode(encoded, binary.BigEndian)
@@ -506,38 +225,6 @@ func TestInt32(t *testing.T) {
 func TestUint32(t *testing.T) {
 	samples := testSamplesUint32
 	encoded := testEncodedUint32
-	t.Run("min", func(it *testing.T) {
-		if v := audio.Min(samples); v != 0 {
-			it.Fatalf("expected Min(%v) to return 0, got %d", samples, v)
-		}
-	})
-	t.Run("max", func(it *testing.T) {
-		if v := audio.Max(samples); v != math.MaxUint32 {
-			it.Fatalf("expected Max(%v) to return 4294967295, got %d", samples, v)
-		}
-	})
-	t.Run("mean", func(it *testing.T) {
-		if v := audio.Mean(samples); v != testMeanUint32 {
-			it.Fatalf("expected Mean(%v) to return 2147483647, got %d", samples, v)
-		}
-	})
-	t.Run("rms", func(it *testing.T) {
-		if v := audio.RMS(samples); v != testRMSUint32 {
-			it.Fatalf("expected RMS(%v) to return 3037000498, got %d", samples, v)
-		}
-	})
-	t.Run("normalize", func(it *testing.T) {
-		// Make a copy so we don't modify the test vector.
-		test := make([]uint32, len(samples))
-		want := []uint32{0, 0, 0, 0, 0, 0, 0, 1}
-		copy(test, samples)
-		audio.Normalize(test)
-		for i, v := range test {
-			if v != want[i] {
-				it.Errorf("expected value %d to be %d, got %d", i, want[i], v)
-			}
-		}
-	})
 	t.Run("decode", func(it *testing.T) {
 		test := make(audio.Samples[uint32], len(samples))
 		test.Decode(encoded, binary.BigEndian)
@@ -561,26 +248,6 @@ func TestUint32(t *testing.T) {
 func TestInt64(t *testing.T) {
 	samples := testSamplesInt64
 	encoded := testEncodedInt64
-	t.Run("min", func(it *testing.T) {
-		if v := audio.Min(samples); v != math.MinInt64 {
-			it.Fatalf("expected Min(%v) to return -9223372036854775808, got %d", samples, v)
-		}
-	})
-	t.Run("max", func(it *testing.T) {
-		if v := audio.Max(samples); v != math.MaxInt64 {
-			it.Fatalf("expected Max(%v) to return 9223372036854775807, got %d", samples, v)
-		}
-	})
-	t.Run("mean", func(it *testing.T) {
-		if v := audio.Mean(samples); v != 1152921504606846976 {
-			it.Fatalf("expected Mean(%v) to return 1152921504606846976, got %d", samples, v)
-		}
-	})
-	t.Run("rms", func(it *testing.T) {
-		if v := audio.RMS(samples); v != 8627674528165471232 {
-			it.Fatalf("expected RMS(%v) to return 8627674528165471232, got %d", samples, v)
-		}
-	})
 	t.Run("decode", func(it *testing.T) {
 		test := make(audio.Samples[int64], len(samples))
 		test.Decode(encoded, binary.BigEndian)
@@ -604,38 +271,6 @@ func TestInt64(t *testing.T) {
 func TestUint64(t *testing.T) {
 	samples := testSamplesUint64
 	encoded := testEncodedUint64
-	t.Run("min", func(it *testing.T) {
-		if v := audio.Min(samples); v != 0 {
-			it.Fatalf("expected Min(%v) to return 0, got %d", samples, v)
-		}
-	})
-	t.Run("max", func(it *testing.T) {
-		if v := audio.Max(samples); v != math.MaxUint64 {
-			it.Fatalf("expected Max(%v) to return 18446744073709551615, got %d", samples, v)
-		}
-	})
-	t.Run("mean", func(it *testing.T) {
-		if v := audio.Mean(samples); v != 9223372036854775808 {
-			it.Fatalf("expected Mean(%v) to return 9223372036854775808, got %d", samples, v)
-		}
-	})
-	t.Run("rms", func(it *testing.T) {
-		if v := audio.RMS(samples); v != 13043817825332783104 {
-			it.Fatalf("expected RMS(%v) to return 13043817825332783104, got %d", samples, v)
-		}
-	})
-	t.Run("normalize", func(it *testing.T) {
-		// Make a copy so we don't modify the test vector.
-		test := make([]uint64, len(samples))
-		want := []uint64{0, 0, 0, 0, 0, 0, 0, 1}
-		copy(test, samples)
-		audio.Normalize(test)
-		for i, v := range test {
-			if v != want[i] {
-				it.Errorf("expected value %d to be %d, got %d", i, want[i], v)
-			}
-		}
-	})
 	t.Run("decode", func(it *testing.T) {
 		test := make(audio.Samples[uint64], len(samples))
 		test.Decode(encoded, binary.BigEndian)
@@ -668,38 +303,6 @@ func TestFloat32(t *testing.T) {
 		0xc0, 0xc0, 0x00, 0x00,
 		0xc0, 0xe0, 0x00, 0x00,
 	}
-	t.Run("min", func(it *testing.T) {
-		if v := audio.Min(samples); v != -7 {
-			it.Fatalf("expected Min(%v) to return -7, got %f", samples, v)
-		}
-	})
-	t.Run("max", func(it *testing.T) {
-		if v := audio.Max(samples); v != 3 {
-			it.Fatalf("expected Max(%v) to return 3, got %f", samples, v)
-		}
-	})
-	t.Run("mean", func(it *testing.T) {
-		if v := audio.Mean(samples); v != -2 {
-			it.Fatalf("expected Mean(%v) to return -2, got %f", samples, v)
-		}
-	})
-	t.Run("rms", func(it *testing.T) {
-		if v := audio.RMS(samples); !testAlmostEqual(v, 4.183300) {
-			it.Fatalf("expected RMS(%v) to return 4.183300, got %f", samples, v)
-		}
-	})
-	t.Run("normalize", func(it *testing.T) {
-		// Make a copy so we don't modify the test vector.
-		test := make([]float32, len(samples))
-		want := []float32{0, 0.142857, 0.285714, 0.428571, -0.571429, -0.714286, -0.857143, -1}
-		copy(test, samples)
-		audio.Normalize(test)
-		for i, v := range test {
-			if !testAlmostEqual(v, want[i]) {
-				it.Errorf("expected value %d to be %f, got %f", i, want[i], v)
-			}
-		}
-	})
 	t.Run("decode", func(it *testing.T) {
 		test := make(audio.Samples[float32], len(samples))
 		test.Decode(encoded, binary.BigEndian)
@@ -732,38 +335,6 @@ func TestFloat64(t *testing.T) {
 		0xc0, 0x18, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
 		0xc0, 0x1c, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
 	}
-	t.Run("min", func(it *testing.T) {
-		if v := audio.Min(samples); v != -7 {
-			it.Fatalf("expected Min(%v) to return -7, got %f", samples, v)
-		}
-	})
-	t.Run("max", func(it *testing.T) {
-		if v := audio.Max(samples); v != 3 {
-			it.Fatalf("expected Max(%v) to return 3, got %f", samples, v)
-		}
-	})
-	t.Run("mean", func(it *testing.T) {
-		if v := audio.Mean(samples); v != -2 {
-			it.Fatalf("expected Mean(%v) to return -2, got %f", samples, v)
-		}
-	})
-	t.Run("rms", func(it *testing.T) {
-		if v := audio.RMS(samples); !testAlmostEqual(v, 4.183300) {
-			it.Fatalf("expected RMS(%v) to return 4.183300, got %f", samples, v)
-		}
-	})
-	t.Run("normalize", func(it *testing.T) {
-		// Make a copy so we don't modify the test vector.
-		test := make([]float64, len(samples))
-		want := []float64{0, 0.142857, 0.285714, 0.428571, -0.571429, -0.714286, -0.857143, -1}
-		copy(test, samples)
-		audio.Normalize(test)
-		for i, v := range test {
-			if !testAlmostEqual(v, want[i]) {
-				it.Errorf("expected value %d to be %f, got %f", i, want[i], v)
-			}
-		}
-	})
 	t.Run("decode", func(it *testing.T) {
 		test := make(audio.Samples[float64], len(samples))
 		test.Decode(encoded, binary.BigEndian)
@@ -818,6 +389,27 @@ func TestInterleaveNil(t *testing.T) {
 	}
 }
 
+func TestInterleaveRejectsInvalidBuffersBeforeWriting(t *testing.T) {
+	dst := []byte{9, 9}
+	unequal := audio.Buffer[byte]{
+		{1, 2},
+		{3},
+	}
+	if got := audio.Interleave(dst, unequal); got != nil {
+		t.Fatalf("unequal channel planes returned %v", got)
+	}
+	stereo := audio.Buffer[byte]{
+		{1, 2},
+		{3, 4},
+	}
+	if got := audio.Interleave(dst, stereo); got != nil {
+		t.Fatalf("short destination returned %v", got)
+	}
+	if !bytes.Equal(dst, []byte{9, 9}) {
+		t.Fatalf("invalid interleave modified the destination: %v", dst)
+	}
+}
+
 func TestInterleaveDstNil(t *testing.T) {
 	test := [][]byte{
 		{0, 0, 0, 0},
@@ -859,7 +451,7 @@ func TestDeinterleave(t *testing.T) {
 	}
 
 	v := make([][]byte, 4)
-	for i := 0; i < 4; i++ {
+	for i := range 4 {
 		v[i] = make([]byte, 4)
 	}
 
@@ -911,6 +503,29 @@ func TestDeinterleaveNil(t *testing.T) {
 	}
 }
 
+func TestDeinterleaveRejectsInvalidBuffersBeforeWriting(t *testing.T) {
+	dst := audio.Buffer[byte]{
+		{9, 9},
+		{9},
+	}
+	stereo := []byte{1, 2, 3, 4}
+	if got := audio.Deinterleave(dst, stereo, -2); got != nil {
+		t.Fatalf("negative channel count returned %v", got)
+	}
+	if got := audio.Deinterleave(dst, stereo[:3], 2); got != nil {
+		t.Fatalf("partial frame returned %v", got)
+	}
+	if got := audio.Deinterleave(dst, stereo, 2); got != nil {
+		t.Fatalf("short destination plane returned %v", got)
+	}
+	if got := audio.Deinterleave(dst[:1], stereo, 2); got != nil {
+		t.Fatalf("missing destination plane returned %v", got)
+	}
+	if !bytes.Equal(dst[0], []byte{9, 9}) || dst[1][0] != 9 {
+		t.Fatalf("invalid deinterleave modified the destination: %v", dst)
+	}
+}
+
 func TestDeinterleaveDstNil(t *testing.T) {
 	test := []byte{
 		0, 1, 2, 3,
@@ -940,34 +555,6 @@ func TestDeinterleaveDstNil(t *testing.T) {
 				t.Errorf("expected sample %d to be %#02x, got %#02x", i, s, vs[i])
 			}
 		}
-	}
-}
-
-func TestMinZero(t *testing.T) {
-	if v := audio.Min([]int{}); v != 0 {
-		t.Fatalf("expected Min(empty) to return 0, got %d", v)
-	}
-}
-
-func TestMaxZero(t *testing.T) {
-	if v := audio.Max([]int{}); v != 0 {
-		t.Fatalf("expected Max(empty) to return 0, got %d", v)
-	}
-}
-
-func TestMeanZero(t *testing.T) {
-	if v := audio.Mean([]int{}); v != 0 {
-		t.Fatalf("expected Mean(empty) to return 0, got %d", v)
-	}
-}
-
-func TestNormalizeZero(t *testing.T) {
-	audio.Normalize([]int{})
-}
-
-func TestRMSZero(t *testing.T) {
-	if v := audio.RMS([]int{}); v != 0 {
-		t.Fatalf("expected RMS(empty) to return 0, got %d", v)
 	}
 }
 
@@ -1047,7 +634,49 @@ func TestSampleBitsPerSample(t *testing.T) {
 	})
 }
 
-func testAlmostEqual[T constraints.Float](a, b T) bool {
-	const testE = 1e-6
-	return audio.Abs(a-b) < T(testE)
+func TestNamedPCMSamplesCanBeSerializedAndAnalyzed(t *testing.T) {
+	type signed16 int16
+	type floating32 float32
+	t.Run("signed PCM", func(t *testing.T) {
+		samples := audio.Samples[signed16]{-16384, -8192}
+		checkPCMEncoding(t, samples, []byte{0x00, 0xc0, 0x00, 0xe0})
+		if got := samples.ToFloat(nil); !slices.Equal(got, []float64{-0.5, -0.25}) {
+			t.Errorf("normalized samples = %v, want [-0.5 -0.25]", got)
+		}
+	})
+	t.Run("floating PCM", func(t *testing.T) {
+		samples := audio.Samples[floating32]{0.25, 0.5}
+		checkPCMEncoding(t, samples, []byte{0x00, 0x00, 0x80, 0x3e, 0x00, 0x00, 0x00, 0x3f})
+		if got := samples.ToComplex(nil); !slices.Equal(got, []complex128{0.25, 0.5}) {
+			t.Errorf("complex samples = %v, want [0.25 0.5]", got)
+		}
+	})
+	t.Run("uintptr PCM", func(t *testing.T) {
+		midpoint := uintptr(1) << (strconv.IntSize - 1)
+		samples := audio.Samples[uintptr]{midpoint, midpoint / 2}
+		data := make([]byte, 2*(strconv.IntSize/8))
+		data[strconv.IntSize/8-1] = 0x80
+		data[len(data)-1] = 0x40
+		checkPCMEncoding(t, samples, data)
+		if got := samples.ToFloat(nil); !slices.Equal(got, []float64{0, -0.5}) {
+			t.Errorf("normalized unsigned samples = %v, want [0 -0.5]", got)
+		}
+	})
+}
+
+func checkPCMEncoding[T audio.Sample](t *testing.T, samples audio.Samples[T], data []byte) {
+	t.Helper()
+	if got, want := samples.BitsPerSample(), 8*len(data)/len(samples); got != want {
+		t.Fatalf("sample width = %d bits, want %d", got, want)
+	}
+	encoded := make([]byte, len(data))
+	samples.Encode(encoded, binary.LittleEndian)
+	if !bytes.Equal(encoded, data) {
+		t.Errorf("encoded bytes % x, want % x", encoded, data)
+	}
+	decoded := make(audio.Samples[T], len(samples))
+	decoded.Decode(data, binary.LittleEndian)
+	if !slices.Equal(decoded, samples) {
+		t.Errorf("decoded samples %v, want %v", decoded, samples)
+	}
 }

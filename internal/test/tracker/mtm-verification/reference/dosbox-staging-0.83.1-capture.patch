@@ -1,0 +1,318 @@
+--- a/meson.build
++++ b/meson.build
+@@ -1160,0 +1161,2 @@
++subdir('src/libs/riffcpp')
++
+--- a/src/dos/meson.build
++++ b/src/dos/meson.build
+@@ -28,0 +29,2 @@
++    'mount.cpp',
++
+@@ -67,0 +70 @@
++        asio_dep,
+--- a/src/misc/meson.build
++++ b/src/misc/meson.build
+@@ -11,4 +10,0 @@
+-    'host_locale.cpp',
+-    'host_locale_macos.cpp',
+-    'host_locale_posix.cpp',
+-    'host_locale_win32.cpp',
+@@ -16 +11,0 @@
+-    'iso_locale_codes.cpp',
+--- a/src/midi/meson.build
++++ b/src/midi/meson.build
+@@ -6,0 +7,2 @@
++    'midi_synth.cpp',
++
+--- a/src/hardware/meson.build
++++ b/src/hardware/meson.build
+@@ -91 +91 @@
+-        libriffcpp,
++        libriffcpp_dep,
+--- a/src/libs/riffcpp/meson.build
++++ b/src/libs/riffcpp/meson.build
+@@ -4 +4 @@
+-
++)
+@@ -8 +8 @@
+-libriffcpp_dep = declare_dependency(link_with: libriffcpp)
++libriffcpp_dep = declare_dependency(link_with: libriffcpp, include_directories: include_directories('.'))
+--- a/src/dosbox_config.h.in
++++ b/src/dosbox_config.h.in
+@@ -15 +15,2 @@
+-#define DOSBOX_VERSION "@version@"
++#define DOSBOX_VERSION "0.83.1-instrumented"
++#define DOSBOX_VERSION_SHORT "0.83.1"
+--- a/src/gui/render/shader.cpp
++++ b/src/gui/render/shader.cpp
+@@ -230,0 +231,4 @@
++
++#if !C_OPENGL
++bool Shader::BuildShaderProgram(const std::string&) { return false; }
++#endif
+--- a/src/audio/mixer.cpp
++++ b/src/audio/mixer.cpp
+@@ -4,0 +5,2 @@
++#include <cstdio>
++#include <cstdlib>
+@@ -2497,0 +2500,14 @@
++	// Optional pre-SDL PCM tap for the MTM verification run.
++	static std::FILE* verification_pcm = [] {
++		const auto path = std::getenv("MTM_CAPTURE_RAW");
++		return path ? std::fopen(path, "wb") : nullptr;
++	}();
++	if (verification_pcm) {
++		static std::vector<uint16_t> pcm;
++		pcm.clear();
++		for (const auto frame : mixer.output_buffer) {
++			pcm.push_back(host_to_le16(static_cast<uint16_t>(clamp_to_int16(static_cast<int>(frame.left)))));
++			pcm.push_back(host_to_le16(static_cast<uint16_t>(clamp_to_int16(static_cast<int>(frame.right)))));
++		}
++		std::fwrite(pcm.data(), sizeof(uint16_t), pcm.size(), verification_pcm);
++	}
+--- a/src/hardware/audio/gus.cpp
++++ b/src/hardware/audio/gus.cpp
+@@ -4,0 +5,2 @@
++#include <cstdio>
++#include <cstdlib>
+@@ -154 +156,5 @@
+-	for (auto& frame : frames) {
++	static const bool check_stop_each_frame = std::getenv("MTM_DIAGNOSTIC_PER_SAMPLE_STOP") != nullptr;
++	for (auto& frame : frames) {
++		if (check_stop_each_frame && (vol_ctrl.state & wave_ctrl.state & CTRL::DISABLED)) {
++			break;
++		}
+@@ -155,4 +161,18 @@
+-		float sample = GetSample(ram);
+-		sample *= PopVolScalar(vol_scalars);
+-		frame.left += sample * pan_scalar.left;
+-		frame.right += sample * pan_scalar.right;
++		float sample = GetSample(ram);
++		static const bool use_gf1_offsets = std::getenv("MTM_GF1_PAN_OFFSETS") != nullptr;
++		if (use_gf1_offsets) {
++			// AMD InterWave Programmer's Guide, table 7-7, GF1-compatible pan.
++			constexpr std::array<int, 16> offsets = {
++			        0, 13, 26, 41, 57, 75, 94, 116,
++			        141, 169, 203, 244, 297, 372, 500, 4095};
++			const auto volume = ceil_sdivide(vol_ctrl.pos, VOLUME_INC_SCALAR);
++			IncrementCtrlPos(vol_ctrl, false);
++			const auto left = std::max(0, volume - offsets.at(pan_position));
++			const auto right = std::max(0, volume - offsets.at(15u - pan_position));
++			frame.left += sample * vol_scalars.at(static_cast<size_t>(left));
++			frame.right += sample * vol_scalars.at(static_cast<size_t>(right));
++		} else {
++			sample *= PopVolScalar(vol_scalars);
++			frame.left += sample * pan_scalar.left;
++			frame.right += sample * pan_scalar.right;
++		}
+@@ -290 +310,2 @@
+-	wave_ctrl.inc  = ceil_udivide(val, 2u);
++	static const bool mask_low_bit = std::getenv("MTM_GF1_MASK_FREQ_BIT") != nullptr;
++	wave_ctrl.inc  = mask_low_bit ? val >> 1 : ceil_udivide(val, 2u);
+@@ -493,0 +515,13 @@
++	// Optional GF1 PCM tap before any resampling or mixer queuing.
++	static auto* pcm = [] {
++		const auto path = std::getenv("MTM_CAPTURE_GF1");
++		return path ? std::fopen(path, "wb") : nullptr;
++	}();
++	if (pcm && active_voices == 32) {
++		for (const auto& frame : rendered_frames) {
++			const auto left = static_cast<int16_t>(std::clamp(frame.left, -32768.0f, 32767.0f));
++			const auto right = static_cast<int16_t>(std::clamp(frame.right, -32768.0f, 32767.0f));
++			std::fwrite(&left, sizeof(left), 1, pcm);
++			std::fwrite(&right, sizeof(right), 1, pcm);
++		}
++	}
+@@ -497,0 +532,36 @@
++}
++
++
++static std::FILE* exact_pcm_file()
++{
++	static auto* file = [] {
++		const auto path = std::getenv("MTM_CAPTURE_EXACT_GF1");
++		return path ? std::fopen(path, "wb") : nullptr;
++	}();
++	return file;
++}
++
++void Gus::RenderExactChip(const double now)
++{
++	auto* pcm = exact_pcm_file();
++	assert(pcm && sample_rate_hz == 19293);
++	static const double capture_rate = std::getenv("MTM_GF1_FRACTIONAL_CLOCK")
++	        ? 44100.0 * 14.0 / 32.0 : 19293.0;
++	static const double epoch = [now] {
++		std::fprintf(stderr, "GF1EXACT %.9f %.2f\n", now, capture_rate);
++		return now;
++	}();
++	static int64_t written = 0;
++	const auto target = static_cast<int64_t>(std::floor((now - epoch) * capture_rate / 1000.0));
++	if (target <= written) {
++		return;
++	}
++	const auto count = static_cast<int>(target - written);
++	for (const auto& frame : RenderFrames(count)) {
++		const int16_t stereo[] = {
++		        static_cast<int16_t>(std::clamp(frame.left, -32768.0f, 32767.0f)),
++		        static_cast<int16_t>(std::clamp(frame.right, -32768.0f, 32767.0f)),
++		};
++		std::fwrite(stereo, sizeof(int16_t), 2, pcm);
++	}
++	written = target;
+@@ -502,0 +573,4 @@
++	if (exact_pcm_file() && sample_rate_hz == 19293) {
++		RenderExactChip(now);
++		return;
++	}
+@@ -521,0 +596,15 @@
++	}
++}
++
++// Write the chosen chip frames against the emulated clock. A sleeping chip
++// contributes silence in the gap before its next callback.
++static void capture_gf1_timed(const std::vector<AudioFrame>& frames,
++                              int count, int offset, int requested,
++                              int rate)
++{
++	static auto* pcm = [] {
++		const auto path = std::getenv("MTM_CAPTURE_GF1_SYNC");
++		return path ? std::fopen(path, "wb") : nullptr;
++	}();
++	if (!pcm || rate != 19293 || count <= 0) {
++		return;
+@@ -522,0 +612,23 @@
++	const double end_ms = PIC_FullIndex();
++	static const double start_ms = end_ms - (1000.0 * requested / rate);
++	static const bool announced = [] {
++		std::fprintf(stderr, "GF1PCM %.9f 19293\n", start_ms);
++		return true;
++	}();
++	(void)announced;
++	static int64_t written = 0;
++	const int64_t end = std::llround((end_ms - start_ms) * rate / 1000.0);
++	const int64_t begin = end - requested + offset;
++	const int16_t silence[] = {0, 0};
++	for (; written < begin; ++written) {
++		std::fwrite(silence, sizeof(int16_t), 2, pcm);
++	}
++	for (auto i = std::max<int64_t>(0, written - begin); i < count; ++i) {
++		const auto& frame = frames.at(static_cast<size_t>(i));
++		const int16_t stereo[] = {
++		        static_cast<int16_t>(std::clamp(frame.left, -32768.0f, 32767.0f)),
++		        static_cast<int16_t>(std::clamp(frame.right, -32768.0f, 32767.0f)),
++		};
++		std::fwrite(stereo, sizeof(int16_t), 2, pcm);
++		++written;
++	}
+@@ -527,0 +640,7 @@
++	if (exact_pcm_file() && sample_rate_hz == 19293) {
++		RenderExactChip(PIC_FullIndex());
++		static std::vector<AudioFrame> placeholder;
++		placeholder.assign(num_requested_frames, {0.0f, 0.0f});
++		output_queue.NonblockingBulkEnqueue(placeholder, num_requested_frames);
++		return;
++	}
+@@ -539,0 +659 @@
++		capture_gf1_timed(fifo, num_from_fifo, 0, num_requested_frames, sample_rate_hz);
+@@ -546,0 +667,3 @@
++		capture_gf1_timed(frames, num_frames_remaining,
++		                  num_requested_frames - num_frames_remaining,
++		                  num_requested_frames, sample_rate_hz);
+@@ -913 +1036,5 @@
+-	case 0x206: return irq_status;
++	case 0x206:
++		if (std::getenv("MTM_TRACE_IO")) {
++			std::fprintf(stderr, "GUSIRQ %.6f %u\n", PIC_FullIndex(), unsigned(irq_status));
++		}
++		return irq_status;
+@@ -1068,0 +1196,3 @@
++	if (std::getenv("MTM_TRACE_IO")) {
++		std::fprintf(stderr, "GUSTIMER %.6f %u\n", PIC_FullIndex(), unsigned(t));
++	}
+@@ -1161,0 +1292,16 @@
++
++
++	if (std::getenv("MTM_TRACE_IO") && port == 0x345 && selected_register == 0 &&
++	    (val & 3) == 0 && target_voice) {
++		const auto address = unsigned(target_voice->wave_ctrl.pos) / WAVE_WIDTH;
++		std::fprintf(stderr, "GF1DATA %.6f %u %u", PIC_FullIndex(), unsigned(voice_index), address);
++		for (unsigned i = 0; i < 16; ++i) {
++			std::fprintf(stderr, " %u", unsigned(ram[(address+i) & 0xfffff]));
++		}
++		std::fputc('\n', stderr);
++	}
++	static const bool trace = std::getenv("MTM_TRACE_IO") != nullptr;
++	if (trace && port - port_base != 0x307) {
++		std::fprintf(stderr, "GF1 %.6f %x %x %x %u\n", PIC_FullIndex(), unsigned(port), unsigned(voice_index),
++		             unsigned(selected_register), unsigned(val));
++	}
+--- a/src/hardware/audio/private/gus.h
++++ b/src/hardware/audio/private/gus.h
+@@ -310,0 +311 @@
++	void RenderExactChip(double now);
+--- a/src/hardware/timer.cpp
++++ b/src/hardware/timer.cpp
+@@ -4,0 +5,2 @@
++#include <cstdio>
++#include <cstdlib>
+@@ -173,0 +176,4 @@
++	static const bool trace = std::getenv("MTM_TRACE_IO") != nullptr;
++	if (trace) {
++		std::fprintf(stderr, "IRQ0 %.6f %u\n", PIC_FullIndex(), unsigned(channel_0.count));
++	}
+@@ -402,0 +409,4 @@
++		static const bool trace = std::getenv("MTM_TRACE_IO") != nullptr;
++		if (trace && channel_num == 0) {
++			std::fprintf(stderr, "PIT %.6f %u\n", PIC_FullIndex(), unsigned(channel.write_latch));
++		}
+--- a/src/hardware/pic.cpp
++++ b/src/hardware/pic.cpp
+@@ -6,0 +7,4 @@
++#include <array>
++#include <cstdio>
++#include <cstdlib>
++#include <cstring>
+@@ -10,0 +15 @@
++#include "hardware/memory.h"
+@@ -606,0 +612,38 @@
++// Sample the editor display on the emulated millisecond clock. Wait for
++// consecutive matches because the program draws the two counters separately.
++static void CaptureMultiTrackerPosition()
++{
++	static const bool enabled = std::getenv("MTM_TRACE_POSITION") != nullptr;
++	if (!enabled) {
++		return;
++	}
++	std::array<uint8_t, 320> video = {};
++	MEM_BlockRead(0xb8000 + 160 * 10, video.data(), video.size());
++	std::array<char, 161> text = {};
++	for (size_t i = 0; i < 160; ++i) {
++		text[i] = static_cast<char>(video[2 * i]);
++	}
++	const auto* order_text = std::strstr(text.data(), "Playing Ordr:");
++	const auto* row_text = std::strstr(text.data(), "Playing Note:");
++	int order = -1;
++	int row = -1;
++	if (!order_text || !row_text || std::sscanf(order_text, "Playing Ordr:%d", &order) != 1 ||
++	    std::sscanf(row_text, "Playing Note:%d", &row) != 1) {
++		return;
++	}
++	static int candidate_order = -1;
++	static int candidate_row = -1;
++	static int previous_order = -1;
++	static int previous_row = -1;
++	if (order != candidate_order || row != candidate_row) {
++		candidate_order = order;
++		candidate_row = row;
++		return;
++	}
++	if (order != previous_order || row != previous_row) {
++		std::fprintf(stderr, "MTMPOS %.6f %d %d\n", PIC_FullIndex() - 1.0, order, row);
++		previous_order = order;
++		previous_row = row;
++	}
++}
++
+@@ -611,0 +655 @@
++	CaptureMultiTrackerPosition();

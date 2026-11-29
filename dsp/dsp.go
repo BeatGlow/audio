@@ -2,8 +2,8 @@ package dsp
 
 import (
 	"math"
+	"slices"
 
-	"github.com/BeatGlow/audio"
 	"github.com/BeatGlow/audio/dsp/fourier"
 	"github.com/BeatGlow/audio/dsp/window"
 )
@@ -20,45 +20,52 @@ type FrequencyPower struct {
 	Magnitude float64
 }
 
-type FrequencyPowerCalculator[T audio.Sample] struct {
-	// SampleRate in samples per second.
-	SampleRate int
+// FrequencyPowerCalculator computes spectra from mono PCM and reuses its work
+// buffers. Use one calculator per concurrent caller.
+type FrequencyPowerCalculator[T sample] struct {
+	SampleRate int // Samples per second.
 
-	// Window function
-	Window window.Window
+	Window window.Window // Optional window function.
 
-	// buffer gets dynamically allocated
-	samples audio.Samples[float64]
+	samples []float64
 	complex []complex128
 }
 
-func NewFrequencyPowerCalculator[T audio.Sample](sampleRate int, window window.Window) *FrequencyPowerCalculator[T] {
+// NewFrequencyPowerCalculator creates a mono spectrum calculator. Set
+// sampleRate to the input rate in Hz. Pass nil to skip windowing.
+func NewFrequencyPowerCalculator[T sample](sampleRate int, window window.Window) *FrequencyPowerCalculator[T] {
 	return &FrequencyPowerCalculator[T]{
 		SampleRate: sampleRate,
 		Window:     window,
 	}
 }
 
-// Apply applies a Fast Fourier Transform (FFT) on a slice of float64 `data`,
-// with sample rate `sampleRate`. It returns a slice of FrequencyPower.
-func (c *FrequencyPowerCalculator[T]) Apply(dst []FrequencyPower, samples audio.Samples[T]) []FrequencyPower {
-	var length = len(samples)
-	if dst == nil {
-		dst = make([]FrequencyPower, (length/2)-1)
+// Apply returns the positive-frequency bins between DC and Nyquist, in order.
+// Magnitudes are unscaled FFT magnitudes of the normalized, optionally
+// windowed samples. Apply leaves samples unchanged.
+//
+// The input length must be a power of two of at least four. A non-nil Window
+// must have at least one weight per sample. Invalid input returns dst[:0]
+// without writing to dst.
+//
+// Apply appends len(samples)/2-1 bins to dst[:0]. It reuses dst when its
+// capacity is sufficient and allocates otherwise. The returned slice contains
+// exactly the bins written. Any unused destination elements are untouched.
+func (c *FrequencyPowerCalculator[T]) Apply(dst []FrequencyPower, samples []T) []FrequencyPower {
+	length := len(samples)
+	if length < 4 || length&(length-1) != 0 || (c.Window != nil && len(c.Window) < length) {
+		return dst[:0]
 	}
 
-	// Convert samples to floats.
-	c.samples = samples.ToFloat(c.samples)
-
-	// Apply a window function to the values.
+	bins := length/2 - 1
+	dst = slices.Grow(dst[:0], bins)[:bins]
+	c.samples = slices.Grow(c.samples[:0], length)[:length]
+	c.complex = slices.Grow(c.complex[:0], length)[:length]
+	NormalizeSamples(c.samples, samples)
 	if c.Window != nil {
 		c.Window.Apply(c.samples)
 	}
-
-	// Convert samples to complex.
-	c.complex = c.samples.ToComplex(c.complex)
-
-	// apply a fast Fourier transform on the data; exclude index 0, no 0Hz-freq results
+	NormalizeComplexSamples(c.complex, c.samples)
 	spectrum := fourier.FFT(c.complex)
 
 	for i := 1; i < length/2; i++ {

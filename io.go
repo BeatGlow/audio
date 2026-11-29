@@ -24,8 +24,7 @@ func NewReader[T Sample](r io.Reader, order binary.ByteOrder) Reader[T] {
 }
 
 func (r reader[T]) ReadSamples(samples Samples[T]) (int, error) {
-	i, err := samples.DecodeFrom(r.r, r.order)
-	return int(i), err
+	return samples.DecodeFrom(r.r, r.order)
 }
 
 // Writer can write samples.
@@ -47,8 +46,7 @@ func NewWriter[T Sample](w io.Writer, order binary.ByteOrder) Writer[T] {
 }
 
 func (w writer[T]) WriteSamples(samples Samples[T]) (int, error) {
-	i, err := samples.EncodeTo(w.w, w.order)
-	return int(i), err
+	return samples.EncodeTo(w.w, w.order)
 }
 
 // DecodeFrom reads samples from r to s.
@@ -56,80 +54,60 @@ func (s Samples[T]) DecodeFrom(r io.Reader, order binary.ByteOrder) (n int, err 
 	return s.DecodeFromChunked(r, order, len(s))
 }
 
-// DecodeFromChunked reads samples from r to s.
-//
-// If s doesn't contain a multiple of chunkSize samples, an additional smaller chunk will be read
-// to complete to read.
-func (s Samples[T]) DecodeFromChunked(r io.Reader, order binary.ByteOrder, chunkSize int) (n int, err error) {
+// DecodeFromChunked reads samples from r to s in chunks of at most chunkSize
+// samples. It returns the number of complete samples decoded.
+func (s Samples[T]) DecodeFromChunked(r io.Reader, order binary.ByteOrder, chunkSize int) (int, error) {
 	if len(s) == 0 || chunkSize < 1 {
 		return 0, io.ErrShortBuffer
 	}
 
-	var (
-		samples        = len(s)
-		bytesPerSample = s.BitsPerSample() / 8
-		bytesPerChunk  = bytesPerSample * chunkSize
-		buf            = make([]byte, bytesPerChunk)
-	)
+	bytesPerSample := s.BitsPerSample() / 8
+	buf := make([]byte, bytesPerSample*min(len(s), chunkSize))
 
-	// Read chunks of samples.
-	for ; n < samples; n += chunkSize {
-		if _, err = r.Read(buf); err != nil {
-			return
+	n := 0
+	for n < len(s) {
+		chunk := min(chunkSize, len(s)-n)
+		size, err := io.ReadFull(r, buf[:chunk*bytesPerSample])
+		decoded := size / bytesPerSample
+		s[n:n+decoded].Decode(buf[:decoded*bytesPerSample], order)
+		n += decoded
+		if err != nil {
+			return n, err
 		}
-		s[n:n+chunkSize].Decode(buf, order)
 	}
-
-	// Read remaining bytes if chunkSize doesn't align with the number of samples.
-	if remain := samples % chunkSize; remain > 0 {
-		buf = buf[:bytesPerSample*int(remain)]
-		if _, err = r.Read(buf); err != nil {
-			return
-		}
-		s[n:n+remain].Decode(buf, order)
-		n += remain
-	}
-
-	return
+	return n, nil
 }
 
-// Write samples contained in src to w.
-func (s Samples[T]) EncodeTo(w io.Writer, order binary.ByteOrder) (n int, err error) {
+// EncodeTo writes samples contained in s to w.
+func (s Samples[T]) EncodeTo(w io.Writer, order binary.ByteOrder) (int, error) {
 	return s.EncodeToChunked(w, order, len(s))
 }
 
-// WriteChunked writes samples contained in src to w.
-func (s Samples[T]) EncodeToChunked(w io.Writer, order binary.ByteOrder, chunkSize int) (n int, err error) {
+// EncodeToChunked writes samples to w in chunks of at most chunkSize samples.
+// It returns the number of complete samples written.
+func (s Samples[T]) EncodeToChunked(w io.Writer, order binary.ByteOrder, chunkSize int) (int, error) {
 	if len(s) == 0 || chunkSize < 1 {
-		return
+		return 0, nil
 	}
 
-	var (
-		samples        = len(s)
-		bytesPerSample = s.BitsPerSample() / 8
-		bytesPerChunk  = bytesPerSample * chunkSize
-		buf            = make([]byte, bytesPerChunk)
-	)
+	bytesPerSample := s.BitsPerSample() / 8
+	buf := make([]byte, bytesPerSample*min(len(s), chunkSize))
 
-	// Write chunks of samples.
-	for ; n < samples; n += chunkSize {
-		s[n:n+chunkSize].Encode(buf, order)
-		if _, err = w.Write(buf); err != nil {
-			return
+	n := 0
+	for n < len(s) {
+		chunk := min(chunkSize, len(s)-n)
+		data := buf[:chunk*bytesPerSample]
+		s[n:n+chunk].Encode(data, order)
+		size, err := w.Write(data)
+		n += size / bytesPerSample
+		if err != nil {
+			return n, err
+		}
+		if size < len(data) {
+			return n, io.ErrShortWrite
 		}
 	}
-
-	// Write remaining bytes if chunkSize doesn't align with the number of samples.
-	if remain := samples % chunkSize; remain > 0 {
-		buf = buf[:bytesPerSample*int(remain)]
-		s[n:].Encode(buf, order)
-		if _, err = w.Write(buf); err != nil {
-			return
-		}
-		n += remain
-	}
-
-	return
+	return n, nil
 }
 
 /*

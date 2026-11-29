@@ -1,5 +1,17 @@
 module github.com/BeatGlow/audio
 
-go 1.23.4
+go 1.27.3
 
-require golang.org/x/exp v0.0.0-20250106191152-7588d65b2ba8
+require (
+	github.com/Eyevinn/mp4ff v0.46.0
+	github.com/ebitengine/purego v0.11.0
+	github.com/gravity-zero/mkvgo v0.72.0
+	github.com/icza/bitio v1.1.0
+	github.com/mewkiz/flac v1.0.14
+	golang.org/x/sys v0.50.0
+)
+
+require (
+	github.com/mewkiz/pkg v0.0.0-20250417130911-3f050ff8c56d // indirect
+	github.com/mewpkg/term v0.0.0-20241026122259-37a80af23985 // indirect
+)

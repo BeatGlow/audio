@@ -29,7 +29,7 @@ func IOR(t, nr, size uintptr) uintptr {
 	return IOC(iocRead, t, nr, size)
 }
 
-func IORData(t, nr uintptr, data interface{}) uintptr {
+func IORData(t, nr uintptr, data any) uintptr {
 	var size uintptr
 	if data != nil {
 		size = reflect.TypeOf(data).Elem().Size()
@@ -49,7 +49,7 @@ func IOC(dir, t, nr, size uintptr) uintptr {
 	return (dir << iocDirShift) | (t << iocTypeShift) | (nr << iocNrShift) | (size << iocSizeShift)
 }
 
-func Data(fd, request uintptr, data interface{}) error {
+func Data(fd, request uintptr, data any) error {
 	if data != nil {
 		return Value(fd, request, reflect.ValueOf(data).Pointer())
 	}

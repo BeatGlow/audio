@@ -1,0 +1,134 @@
+[
+  {
+    "fixture_id": 1,
+    "filename": "AdlibZeroVolumeNote.s3m",
+    "source": "https://resources.openmpt.org/player_tests/s3m/AdlibZeroVolumeNote.s3m",
+    "sha256": "db29976af4490ecb629fda7d8f37369e9c1aac0caa64b6b49ba5bfcbdc3b4c59"
+  },
+  {
+    "fixture_id": 2,
+    "filename": "FreqLimits.s3m",
+    "source": "https://resources.openmpt.org/player_tests/s3m/FreqLimits.s3m",
+    "sha256": "9644d959bd16fb355c82528c7dd2040ea8c8f33f02caeaad8340b99a450c0a4a"
+  },
+  {
+    "fixture_id": 3,
+    "filename": "LoopReset.s3m",
+    "source": "https://resources.openmpt.org/player_tests/s3m/LoopReset.s3m",
+    "sha256": "776d8a32f8caf666cf4cd9b4c457e8aafb567414cdb917733627df65fad6bce5"
+  },
+  {
+    "fixture_id": 4,
+    "filename": "NOP.s3m",
+    "source": "https://resources.openmpt.org/player_tests/s3m/NOP.s3m",
+    "sha256": "26f62284c31da22289c980d4ee62ae2d49b02cb92b0d923ec46340c37a6e63ca"
+  },
+  {
+    "fixture_id": 5,
+    "filename": "NoCombinedSlidesOnFirstTick-Fast.s3m",
+    "source": "https://resources.openmpt.org/player_tests/s3m/NoCombinedSlidesOnFirstTick-Fast.s3m",
+    "sha256": "7bfbd560442f84e986f46c6ce939e50305ffb32aea206b904a9a2ea4d0fb289b"
+  },
+  {
+    "fixture_id": 6,
+    "filename": "NoCombinedSlidesOnFirstTick-Normal.s3m",
+    "source": "https://resources.openmpt.org/player_tests/s3m/NoCombinedSlidesOnFirstTick-Normal.s3m",
+    "sha256": "8552b2ab1f2f2a62034d0ad51b868f5841067ec02dc9fa50773adcfb549d1cb9"
+  },
+  {
+    "fixture_id": 7,
+    "filename": "OffsetLoopWraparound.s3m",
+    "source": "https://resources.openmpt.org/player_tests/s3m/OffsetLoopWraparound.s3m",
+    "sha256": "833e6ace0a2d474d41ecae3ab0eb10d894a4fd098f20a0897d4f9937c81e0174"
+  },
+  {
+    "fixture_id": 8,
+    "filename": "OffsetPastSampleEnd.s3m",
+    "source": "https://resources.openmpt.org/player_tests/s3m/OffsetPastSampleEnd.s3m",
+    "sha256": "7554d96dcc6842ec91a31ce90d95d1a61fc9d7f1b9c6f0ce166d7ce5734c800b"
+  },
+  {
+    "fixture_id": 9,
+    "filename": "OxxMemory.s3m",
+    "source": "https://resources.openmpt.org/player_tests/s3m/OxxMemory.s3m",
+    "sha256": "aac61d208e44875eb94acc90ab2611411377c7224637cd7b17892163256ecf32"
+  },
+  {
+    "fixture_id": 10,
+    "filename": "OxxMemoryWithRetrig.s3m",
+    "source": "https://resources.openmpt.org/player_tests/s3m/OxxMemoryWithRetrig.s3m",
+    "sha256": "1decbcca688f4299120291368e221ae3051d75283cee0ce3be36970c2b4c33a7"
+  },
+  {
+    "fixture_id": 11,
+    "filename": "ParamMemory.s3m",
+    "source": "https://resources.openmpt.org/player_tests/s3m/ParamMemory.s3m",
+    "sha256": "bf1a262f0b81b9a9d4368ccb73c20cfab0b01ff723931839767ffe39c67374a7"
+  },
+  {
+    "fixture_id": 12,
+    "filename": "PatternDelays.s3m",
+    "source": "https://resources.openmpt.org/player_tests/s3m/PatternDelays.s3m",
+    "sha256": "72893ffcf8d3e352f572bd9a1353fdf447c599028a060a86fa4b4e0fde7f749a"
+  },
+  {
+    "fixture_id": 13,
+    "filename": "PatternDelaysRetrig.s3m",
+    "source": "https://resources.openmpt.org/player_tests/s3m/PatternDelaysRetrig.s3m",
+    "sha256": "23e9308d75ca6a92e17cb19a83475e9e9de76f9708050e7fded2cb53bd3d2b9e"
+  },
+  {
+    "fixture_id": 14,
+    "filename": "PeriodLimit.s3m",
+    "source": "https://resources.openmpt.org/player_tests/s3m/PeriodLimit.s3m",
+    "sha256": "2dd95bcf593c17f1e56513585bd20cbaecafb99a5b6808024d4d9e9d2b8c1b55"
+  },
+  {
+    "fixture_id": 15,
+    "filename": "PeriodLimitUpper.s3m",
+    "source": "https://resources.openmpt.org/player_tests/s3m/PeriodLimitUpper.s3m",
+    "sha256": "39b8f379090b2877f03bee0981b818b745173023556ec2e4a567de71f050baeb"
+  },
+  {
+    "fixture_id": 16,
+    "filename": "PortaAfterArp.s3m",
+    "source": "https://resources.openmpt.org/player_tests/s3m/PortaAfterArp.s3m",
+    "sha256": "7b489fb6ce2ecd5c0d799537b8c1cc2f32be9ae67f017a39b150ac6807405f12"
+  },
+  {
+    "fixture_id": 17,
+    "filename": "PortaSmpChange.s3m",
+    "source": "https://resources.openmpt.org/player_tests/s3m/PortaSmpChange.s3m",
+    "sha256": "c790a78ececab3790b34c5c5e0f9f71917fc840906bebbd73beeec69c8d7dcb6"
+  },
+  {
+    "fixture_id": 18,
+    "filename": "RetrigAfterNoteCut.s3m",
+    "source": "https://resources.openmpt.org/player_tests/s3m/RetrigAfterNoteCut.s3m",
+    "sha256": "f59f956c59b9f27435305c0e96e3f888dace5546aa0ddad35eb061283fd56b26"
+  },
+  {
+    "fixture_id": 19,
+    "filename": "RetrigSlide.s3m",
+    "source": "https://resources.openmpt.org/player_tests/s3m/RetrigSlide.s3m",
+    "sha256": "4c1572a30fc16a4416308a1630798db76491a31ca3976b3a3625f27ae3c71d67"
+  },
+  {
+    "fixture_id": 20,
+    "filename": "TonePortamentoWithAdlibNote.s3m",
+    "source": "https://resources.openmpt.org/player_tests/s3m/TonePortamentoWithAdlibNote.s3m",
+    "sha256": "49c42edda65cee4c7cb73f7220f396e9e3c9d676eb6028ce92381bcd8c0f0df8"
+  },
+  {
+    "fixture_id": 21,
+    "filename": "VibratoTypeChange.s3m",
+    "source": "https://resources.openmpt.org/player_tests/s3m/VibratoTypeChange.s3m",
+    "sha256": "a35dfe87befff5af405a4c7c3a4652d7cea292b5897959b210071156534b4747"
+  },
+  {
+    "fixture_id": 22,
+    "filename": "weirdloop.s3m",
+    "source": "https://resources.openmpt.org/player_tests/s3m/weirdloop.s3m",
+    "sha256": "bf042c9f6ebc56e071f55f6e75c7fcbc709dc19f90ee902d3509dd4ca06caaad"
+  }
+]

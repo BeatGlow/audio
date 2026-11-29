@@ -1,0 +1,32 @@
+[
+  {
+    "id": 1001,
+    "filename": "layout-200.stm",
+    "driver": "st22",
+    "sha256": "fdfea89f490d5a832f088ef67a83b8903ef9e3ff1b85f8e4f715ff7eaa9e702b"
+  },
+  {
+    "id": 1002,
+    "filename": "tempo-210.stm",
+    "driver": "st22",
+    "sha256": "7465b037bcec87a27af21c6cad7a4def0872ecb3e4b2ded7832a6c9929b873a4"
+  },
+  {
+    "id": 1003,
+    "filename": "effects-220.stm",
+    "driver": "st22",
+    "sha256": "6ca666971303d2585ffd6309266d8152f14ce5d325965cd1a45e65b4d3b78dbd"
+  },
+  {
+    "id": 1004,
+    "filename": "arpeggio-224.stm",
+    "driver": "st224",
+    "sha256": "7a1b1151e68f87b3df5ebabb862ce85f7bb32cd450bdd3d9a9f456af75bfc7bb"
+  },
+  {
+    "id": 1005,
+    "filename": "combined-23.stm",
+    "driver": "st23",
+    "sha256": "3a1d742cecd6830ccf5a6e0ca6a16fec5f6ab07673ea9f72e6383c932e486a48"
+  }
+]

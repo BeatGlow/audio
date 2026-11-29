@@ -67,7 +67,7 @@ func (c ioctlCommand) String() string {
 	return fmt.Sprintf("ioctl%s (%d bytes) 0x%04x", str, size, uintptr(cmd))
 }
 
-func ioctl(fd uintptr, command ioctlCommand, ptr interface{}) error {
+func ioctl(fd uintptr, command ioctlCommand, ptr any) error {
 	var p uintptr
 
 	if ptr != nil {
@@ -87,6 +87,6 @@ func ioctlEncode(mode byte, size uint16, cmd uintptr) ioctlCommand {
 	return ioctlCommand(mode)<<30 | ioctlCommand(size)<<16 | ioctlCommand(cmd)
 }
 
-func ioctlPointer(mode byte, ref interface{}, cmd uintptr) ioctlCommand {
+func ioctlPointer(mode byte, ref any, cmd uintptr) ioctlCommand {
 	return ioctlEncode(mode, uint16(reflect.TypeOf(ref).Elem().Size()), cmd)
 }

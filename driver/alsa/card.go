@@ -17,6 +17,11 @@ const (
 	modulesPath = procPath + "/asound/modules"
 )
 
+const (
+	pcmPlayback = iota
+	pcmCapture
+)
+
 type Card struct {
 	Path    string
 	ID      string
@@ -64,17 +69,20 @@ func OpenDriver(name string) (*Card, error) {
 	if err != nil {
 		return nil, err
 	}
+	defer func() { _ = f.Close() }()
 
 	s := bufio.NewScanner(f)
 	for s.Scan() {
-		line := strings.Split(strings.TrimSpace(s.Text()), " ")
-		if len(line) < 2 {
+		fields := strings.Fields(s.Text())
+		if len(fields) < 2 {
 			continue
 		}
-		if index, err := strconv.Atoi(line[0]); err == nil && strings.EqualFold(line[1], name) {
-			_ = f.Close()
+		if index, err := strconv.Atoi(fields[0]); err == nil && strings.EqualFold(fields[1], name) {
 			return Open(index)
 		}
+	}
+	if err := s.Err(); err != nil {
+		return nil, fmt.Errorf("alsa: scan card modules: %w", err)
 	}
 
 	return nil, fmt.Errorf("alsa: no card for driver %q was found", name)
@@ -113,54 +121,47 @@ func (card *Card) Close() error {
 	return card.fh.Close()
 }
 
+// Devices lists one descriptor per available PCM direction on the open card.
+// For an ALSA hardware PCM name, use hw:<card index>,<device index> with
+// [OpenPlayback]. Read the negotiated format with [Playback.PCMFormat].
 func (card *Card) Devices() ([]*Device, error) {
-	var (
-		devs []*Device
-		next int32 = -1
-		err  error
-	)
+	return card.devices(ioctl)
+}
+
+func (card *Card) devices(control func(uintptr, ioctlCommand, any) error) ([]*Device, error) {
+	var devs []*Device
+	next := int32(-1)
 	for {
-		if err = ioctl(card.fd, ioctlPointer(cmdRead, &next, cmdControlPCMNextDevice), &next); err != nil {
+		if err := control(card.fd, ioctlPointer(cmdRead, &next, cmdControlPCMNextDevice), &next); err != nil {
 			return nil, err
-		} else if next == -1 {
-			break // no more cards
+		}
+		if next == -1 {
+			return devs, nil
 		}
 
-		var stream int32
-		for ; stream < 2; stream++ {
-			var (
-				info = pcmInfo{
-					Device: uint32(next),
-					Card:   int32(card.Index),
-					Stream: stream,
-				}
-				canPlay   = true
-				canRecord = true
-				ext       = "p"
-			)
-			if err = ioctl(card.fd, ioctlPointer(cmdRead|cmdWrite, &info, cmdControlPCMInfo), &info); err != nil {
+		for stream := int32(pcmPlayback); stream <= pcmCapture; stream++ {
+			info := pcmInfo{
+				Device: uint32(next),
+				Card:   int32(card.Index),
+				Stream: stream,
+			}
+			if err := control(card.fd, ioctlPointer(cmdRead|cmdWrite, &info, cmdControlPCMInfo), &info); err != nil {
 				continue
 			}
-
-			if stream == 1 {
-				canPlay = false
-				canRecord = false
-				ext = "c"
+			direction := "p"
+			if stream == pcmCapture {
+				direction = "c"
 			}
-
 			devs = append(devs, &Device{
 				Type:      PCM,
-				Path:      fmt.Sprintf("/dev/snd/pcmC%dD%d%s", card.Index, next, ext),
-				CanPlay:   canPlay,
-				CanRecord: canRecord,
 				Index:     int(next),
+				Path:      fmt.Sprintf("%s/pcmC%dD%d%s", cardPath, card.Index, next, direction),
 				Name:      cstr(info.Name[:]),
-				info:      info,
+				CanPlay:   stream == pcmPlayback,
+				CanRecord: stream == pcmCapture,
 			})
 		}
 	}
-
-	return devs, nil
 }
 
 type cardInfo struct {

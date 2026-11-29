@@ -1,23 +1,20 @@
+// Package fourier computes forward and inverse discrete Fourier transforms
+// over complex samples. Use equal power-of-two lengths for circular
+// convolution with [Convolve].
 package fourier
 
 import (
 	"math"
 )
 
-const (
-	tau = 2 * math.Pi
+const tau = 2 * math.Pi
 
-	// DefaultMagnitudeThreshold describes the default value where a certain
-	// frequency is strong enough to be considered relevant to the spectrum filter.
-	DefaultMagnitudeThreshold = 10
-)
-
-// FFT applies a Fast Fourier Transform to the input slice of complex128 values, to
-// retrieve the frequency spectrum of a digital signal.
+// FFT returns the frequency spectrum of src without modifying src.
+// Use a power-of-two input length. Calls may run concurrently.
 func FFT(src []complex128) []complex128 {
 	var (
 		valueLen = len(src)
-		factors  = GetRadix2Factors(valueLen)
+		factors  = factorsFor(valueLen)
 		temp     = make([]complex128, valueLen) // temp
 	)
 
@@ -44,7 +41,7 @@ func FFT(src []complex128) []complex128 {
 				continue
 			}
 
-			for iter := 0; iter < stage2Value; iter++ {
+			for iter := range stage2Value {
 				var (
 					idx        = iter + batchIdx
 					idx2       = idx + stage2Value

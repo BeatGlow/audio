@@ -1,0 +1,20 @@
+// Package tag describes audio metadata, including normalized fields, native
+// tags, embedded artwork, and snapshots delivered during playback.
+package tag
+
+// Key identifies a normalized metadata field.
+type Key int
+
+const (
+	Unknown      Key = iota // Native field without a canonical mapping.
+	Title                   // Selected recording title.
+	Artists                 // Performers credited on the recording.
+	Album                   // Album containing the recording.
+	AlbumArtists            // Performers credited for the album.
+	NowPlaying              // Current title supplied by a live stream.
+	Station                 // Station or service carrying the stream.
+	Genres                  // Musical styles listed for the recording.
+	Date                    // Release or recording date supplied by the source.
+	TrackNumber             // Positive decimal position within a disc or release.
+	DiscNumber              // Positive decimal position within a multi-disc release.
+)
