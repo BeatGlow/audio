@@ -7,11 +7,7 @@ import (
 	"math"
 )
 
-const (
-	tau = 2 * math.Pi
-
-	DefaultMagnitudeThreshold = 10 // Minimum relevant spectrum magnitude.
-)
+const tau = 2 * math.Pi
 
 // FFT returns the frequency spectrum of src without modifying src.
 // Use a power-of-two input length. Calls may run concurrently.
