@@ -1,38 +1,32 @@
 package tracker
 
 import (
-	"bufio"
 	"context"
 	"errors"
 	"fmt"
 	"io"
-	"strings"
 
 	"github.com/BeatGlow/audio"
-
-	"github.com/BeatGlow/audio/tag"
 )
 
 // RegisterFormat enables a native module format in audio.NewDecoder.
-// probe inspects up to size bytes. titleStart and titleEnd give the byte range
-// of the module title, or can both be zero for a format with no header title.
-// load reads the module from its beginning, and newReplay supplies its player
-// configuration. The decoder renders signed 16-bit stereo at a requested rate
-// or at 48 kHz by default.
-func RegisterFormat[M any, R Replay](name string, size int, probe func([]byte) bool, titleStart, titleEnd int, load func(io.Reader) (*M, error), newReplay func(*M) (R, ReplayConfig[int32], error)) {
+// probe inspects up to size bytes. load reads the module from its beginning,
+// newReplay supplies its player configuration, and metadata reads tags from
+// the loaded module. Pass nil for metadata if the format supplies no tags.
+// The decoder renders signed 16-bit stereo at the requested rate or at 48 kHz
+// by default.
+func RegisterFormat[M any, R Replay](
+	name string, size int, probe func([]byte) bool,
+	load func(io.Reader) (*M, error),
+	newReplay func(*M) (R, ReplayConfig[int32], error),
+	metadata func(*M) audio.Metadata,
+) {
 	audio.RegisterFormatProbe(name, size, probe, func(ctx context.Context, input io.Reader, config audio.DecodeConfig) (audio.DecodeBackend, error) {
 		const defaultRate = 48000
 		if config.ICYInterval != 0 {
 			return audio.DecodeBackend{}, errors.New("ICY metadata is unavailable for tracker modules")
 		}
-		reader := bufio.NewReaderSize(input, max(size, titleEnd))
-		prefix, _ := reader.Peek(titleEnd)
-		var title string
-		if len(prefix) >= titleEnd {
-			title, _, _ = strings.Cut(string(prefix[titleStart:titleEnd]), "\x00")
-			title = strings.TrimRight(title, " ")
-		}
-		module, err := load(reader)
+		module, err := load(input)
 		if err != nil {
 			return audio.DecodeBackend{}, fmt.Errorf("open %s: %w", name, err)
 		}
@@ -60,14 +54,12 @@ func RegisterFormat[M any, R Replay](name string, size int, probe func([]byte) b
 		frames := player.PreferredBlockFrames()
 		d := &trackerDecoder{ctx: ctx, player: player, format: output,
 			buffer: audio.Buffer[int32]{make([]int32, frames), make([]int32, frames)}}
-		metadata := audio.Metadata{}
-		if title != "" {
-			metadata = audio.NewMetadata([]audio.SourceTag{{
-				Key: tag.Title, Namespace: name, Name: "title", Values: []string{title},
-			}}, nil)
+		var snapshot audio.Metadata
+		if metadata != nil {
+			snapshot = metadata(module)
 		}
 		return audio.DecodeBackend{Format: output, Read: func() (any, error) { return d.NextBlock() },
-			Close: d.Close, Metadata: func() audio.Metadata { return metadata }, SeekFrame: d.SeekFrame}, nil
+			Close: d.Close, Metadata: func() audio.Metadata { return snapshot }, SeekFrame: d.SeekFrame}, nil
 	})
 }
 

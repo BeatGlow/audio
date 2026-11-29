@@ -8,10 +8,12 @@ import (
 	"io"
 	"math"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/BeatGlow/audio"
 	"github.com/BeatGlow/audio/synth"
+	"github.com/BeatGlow/audio/tag"
 	"github.com/BeatGlow/audio/tracker"
 )
 
@@ -53,35 +55,55 @@ func TestApplicationCanRegisterItsOwnDecoder(t *testing.T) {
 }
 
 func TestApplicationCanRegisterItsOwnTracker(t *testing.T) {
-	const magic, title = "BG-TRACK", "Test tune"
+	const magic, songName = "BG-TRACK", "Test tune"
+	type module struct {
+		key      byte
+		songName string
+	}
 	tracker.RegisterFormat("custom tracker", len(magic), func(prefix []byte) bool { return string(prefix) == magic },
-		len(magic), len(magic)+len(title),
-		func(r io.Reader) (*byte, error) {
-			data := make([]byte, len(magic)+len(title)+1)
+		func(r io.Reader) (*module, error) {
+			header := make([]byte, len(magic)+1)
+			if _, err := io.ReadFull(r, header); err != nil {
+				return nil, err
+			}
+			if string(header[:len(magic)]) != magic {
+				return nil, errors.New("invalid custom tracker signature")
+			}
+			size := int(header[len(magic)])
+			data := make([]byte, size+1)
 			if _, err := io.ReadFull(r, data); err != nil {
 				return nil, err
 			}
-			if string(data[:len(magic)]) != magic {
-				return nil, errors.New("invalid custom tracker signature")
-			}
-			return &data[len(data)-1], nil
+			return &module{key: data[size], songName: string(data[:size])}, nil
 		},
-		func(note *byte) (customReplay, tracker.ReplayConfig[int32], error) {
-			return customReplay{key: *note}, tracker.ReplayConfig[int32]{
+		func(m *module) (customReplay, tracker.ReplayConfig[int32], error) {
+			return customReplay{key: m.key}, tracker.ReplayConfig[int32]{
 				Channels: 1, VoiceLimit: 1, OrderRows: []int{1},
 				InitialTiming: tracker.TickTiming{SecondsPerTick: .02, TicksPerRow: 1},
 				Instruments:   map[tracker.InstrumentID]synth.Instrument[int32]{1: synth.Sine[int32]{}},
 			}, nil
+		},
+		func(m *module) audio.Metadata {
+			return audio.NewMetadata([]audio.SourceTag{{
+				Key: tag.Title, Namespace: "custom tracker", Name: "song name",
+				Values: []string{m.songName}, Normalized: []string{strings.ToUpper(m.songName)},
+			}}, nil)
 		})
 
-	input := bytes.NewReader(append([]byte(magic+title), 69))
-	d, err := audio.NewDecoder[int32](input, nil, audio.WithSampleRate(24000))
+	input := append([]byte(magic), byte(len(songName)))
+	input = append(input, songName...)
+	input = append(input, 69)
+	d, err := audio.NewDecoder[int32](bytes.NewReader(input), nil, audio.WithSampleRate(24000))
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = d.Close() })
-	if d.Metadata().Title() != title || d.PCMFormat().RateHz != 24000 {
+	if d.Metadata().Title() != "TEST TUNE" || d.PCMFormat().RateHz != 24000 {
 		t.Fatalf("custom tracker title = %q, format = %+v", d.Metadata().Title(), d.PCMFormat())
+	}
+	if tags := d.Metadata().SourceTags(); len(tags) != 1 || tags[0].Name != "song name" ||
+		!slices.Equal(tags[0].Values, []string{songName}) {
+		t.Fatalf("custom tracker source tags = %+v", tags)
 	}
 	block, err := d.NextBlock()
 	if err != nil || len(block) != 2 || !slices.ContainsFunc(block[0], func(v int32) bool { return v != 0 }) {

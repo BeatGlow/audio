@@ -21,6 +21,8 @@ register their own formats.
 Applications can register custom codecs with `audio.RegisterFormat` or
 `audio.RegisterFormatProbe`. Use `tracker.RegisterFormat` to register a module
 loader and replay implementation.
+The format can supply metadata from its parsed module, with the song name
+mapped to the decoder's metadata title.
 
 ```go
 decoder, err := audio.NewDecoderContext[float32](ctx, input, nil, audio.WithBlockConversion())
