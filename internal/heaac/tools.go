@@ -149,14 +149,25 @@ func tnsFilterRegions(tns *tnsData, w int, offsets []uint16, maxSFB, specLen int
 		if len(filter.coefficients) == 0 || hi <= lo || hi > specLen {
 			continue
 		}
-		region := tnsRegion{start: lo, step: 1, count: hi - lo}
+		region := tnsRegion{
+			start: lo,
+			step:  1,
+			count: hi - lo,
+		}
 		if filter.direction {
-			region = tnsRegion{start: hi - 1, step: -1, count: hi - lo}
+			region = tnsRegion{
+				start: hi - 1,
+				step:  -1,
+				count: hi - lo,
+			}
 		}
 		out = append(out, struct {
 			filter *tnsFilter
 			region tnsRegion
-		}{filter, region})
+		}{
+			filter,
+			region,
+		})
 	}
 	return out
 }

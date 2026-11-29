@@ -12,6 +12,7 @@ import (
 	"os/signal"
 
 	"github.com/BeatGlow/audio"
+
 	"github.com/BeatGlow/audio/internal/test/internal/authorplay"
 	"github.com/BeatGlow/audio/internal/test/internal/demoplay"
 	"github.com/BeatGlow/audio/tracker"
@@ -29,7 +30,7 @@ type excerpt struct {
 	seconds                              int
 	gain                                 float64
 	markers                              []marker
-	open                                 func(audio.PCMFormat, []byte, float64, []marker, io.Writer) (*tracker.Player[float32], error)
+	open                                 func(audio.Format, []byte, float64, []marker, io.Writer) (*tracker.Player[float32], error)
 }
 
 type marker struct {
@@ -38,19 +39,99 @@ type marker struct {
 }
 
 var playlist = []excerpt{
-	{"mod", "k0w-rsnd.mod", "robotsound", "k0wax", mod.Profile, 18, .50,
-		[]marker{{1, 11, "volume slide A0A, channel 1"}, {1, 63, "pitch slide down 204, channel 4"}},
-		opener(mod.Load, mod.NewReplay[float32])},
-	{"xm", "tgm-tiny_fm.xm", "Tiny FM Tune", "The Goofy-Mouse", xm.Profile, 16, .29,
-		[]marker{{0, 0, "set speed F05, channel 2"}, {0, 22, "sample offset 902, channel 2"}, {0, 45, "set volume C11, channel 9"}},
-		opener(xm.Load, xm.NewReplay[float32])},
-	{"s3m", "rm-hip_-_ohne_titel.s3m", "Ohne Titel", "RepellantMold and vf_hip", s3m.Profile, 18, .35,
-		[]marker{{0, 0, "set speed A04, channel 1"}, {0, 8, "volume slide D08, channel 1"},
-			{1, 60, "pitch slide up F0F, channel 1"}, {1, 62, "pitch slide down E0F, channel 1"}},
-		opener(s3m.Load, s3m.NewReplay[float32])},
-	{"it", "dmcjingl.it", "Jingle Bells", "DrMcCoy", it.Profile, 32, .30,
-		[]marker{{0, 0, "set speed A09, channel 1"}, {0, 15, "pattern break C00, channel 1"}, {2, 60, "pitch slide down E09, channel 1"}},
-		opener(it.Load, it.NewReplay[float32])},
+	{
+		"mod",
+		"k0w-rsnd.mod",
+		"robotsound",
+		"k0wax",
+		mod.Profile,
+		18,
+		.50,
+		[]marker{{
+			1,
+			11,
+			"volume slide A0A, channel 1",
+		}, {
+			1,
+			63,
+			"pitch slide down 204, channel 4",
+		}},
+		opener(mod.Load, mod.NewReplay[float32]),
+	},
+	{
+		"xm",
+		"tgm-tiny_fm.xm",
+		"Tiny FM Tune",
+		"The Goofy-Mouse",
+		xm.Profile,
+		16,
+		.29,
+		[]marker{{
+			0,
+			0,
+			"set speed F05, channel 2",
+		}, {
+			0,
+			22,
+			"sample offset 902, channel 2",
+		}, {
+			0,
+			45,
+			"set volume C11, channel 9",
+		}},
+		opener(xm.Load, xm.NewReplay[float32]),
+	},
+	{
+		"s3m",
+		"rm-hip_-_ohne_titel.s3m",
+		"Ohne Titel",
+		"RepellantMold and vf_hip",
+		s3m.Profile,
+		18,
+		.35,
+		[]marker{{
+			0,
+			0,
+			"set speed A04, channel 1",
+		}, {
+			0,
+			8,
+			"volume slide D08, channel 1",
+		},
+			{
+				1,
+				60,
+				"pitch slide up F0F, channel 1",
+			}, {
+				1,
+				62,
+				"pitch slide down E0F, channel 1",
+			}},
+		opener(s3m.Load, s3m.NewReplay[float32]),
+	},
+	{
+		"it",
+		"dmcjingl.it",
+		"Jingle Bells",
+		"DrMcCoy",
+		it.Profile,
+		32,
+		.30,
+		[]marker{{
+			0,
+			0,
+			"set speed A09, channel 1",
+		}, {
+			0,
+			15,
+			"pattern break C00, channel 1",
+		}, {
+			2,
+			60,
+			"pitch slide down E09, channel 1",
+		}},
+		opener(it.Load, it.NewReplay[float32]),
+	},
 }
 
 func main() {
@@ -62,7 +143,7 @@ func main() {
 	flag.Parse()
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
-	if err := demoplay.Run(ctx, *wav, func(format audio.PCMFormat) (audio.Source[float32], int, error) {
+	if err := demoplay.Run(ctx, *wav, func(format audio.Format) (audio.Source[float32], int, error) {
 		return arrange(ctx, format, *profile, *nativeOnly, *sample, *root, os.Stdout)
 	}); err != nil {
 		fmt.Fprintln(os.Stderr, err)
@@ -71,7 +152,7 @@ func main() {
 	}
 }
 
-func arrange(ctx context.Context, format audio.PCMFormat, selected string, nativeOnly bool, sample string, root float64, trace io.Writer) (audio.Source[float32], int, error) {
+func arrange(ctx context.Context, format audio.Format, selected string, nativeOnly bool, sample string, root float64, trace io.Writer) (audio.Source[float32], int, error) {
 	var sources []audio.Source[float32]
 	frames := 0
 	for _, entry := range playlist {
@@ -86,7 +167,14 @@ func arrange(ctx context.Context, format audio.PCMFormat, selected string, nativ
 		if err != nil {
 			return nil, 0, fmt.Errorf("%s: %w", entry.title, err)
 		}
-		if _, err := fmt.Fprintf(trace, "%6.2fs  %s by %s (%s)\n", float64(frames)/float64(format.RateHz), entry.title, entry.artist, entry.profile); err != nil {
+		if _, err := fmt.Fprintf(
+			trace,
+			"%6.2fs  %s by %s (%s)\n",
+			float64(frames)/float64(format.RateHz),
+			entry.title,
+			entry.artist,
+			entry.profile,
+		); err != nil {
 			return nil, 0, err
 		}
 		length := entry.seconds * format.RateHz
@@ -97,7 +185,11 @@ func arrange(ctx context.Context, format audio.PCMFormat, selected string, nativ
 		return nil, 0, fmt.Errorf("unknown tracker format %q", selected)
 	}
 	if !nativeOnly && selected == "" {
-		if _, err := fmt.Fprintf(trace, "%6.2fs  Korobeiniki (FM, pitched PCM, 808-style and 909-style kicks)\n", float64(frames)/float64(format.RateHz)); err != nil {
+		if _, err := fmt.Fprintf(
+			trace,
+			"%6.2fs  Korobeiniki (FM, pitched PCM, 808-style and 909-style kicks)\n",
+			float64(frames)/float64(format.RateHz),
+		); err != nil {
 			return nil, 0, err
 		}
 		source, length, err := authorplay.Arrange(ctx, format, sample, root, trace)
@@ -110,8 +202,8 @@ func arrange(ctx context.Context, format audio.PCMFormat, selected string, nativ
 	return demoplay.Join(format, sources...), frames, nil
 }
 
-func opener[M any, R tracker.Replay](load func(io.Reader) (*M, error), newReplay func(*M) (R, tracker.ReplayConfig[float32], error)) func(audio.PCMFormat, []byte, float64, []marker, io.Writer) (*tracker.Player[float32], error) {
-	return func(format audio.PCMFormat, data []byte, gain float64, markers []marker, trace io.Writer) (*tracker.Player[float32], error) {
+func opener[M any, R tracker.Replay](load func(io.Reader) (*M, error), newReplay func(*M) (R, tracker.ReplayConfig[float32], error)) func(audio.Format, []byte, float64, []marker, io.Writer) (*tracker.Player[float32], error) {
+	return func(format audio.Format, data []byte, gain float64, markers []marker, trace io.Writer) (*tracker.Player[float32], error) {
 		module, err := load(bytes.NewReader(data))
 		if err != nil {
 			return nil, err
@@ -121,7 +213,15 @@ func opener[M any, R tracker.Replay](load func(io.Reader) (*M, error), newReplay
 			return nil, err
 		}
 		config.MixGain = gain
-		return tracker.NewReplayPlayer(format, &markedReplay{Replay: replay, markers: markers, trace: trace}, config)
+		return tracker.NewReplayPlayer(
+			format,
+			&markedReplay{
+				Replay:  replay,
+				markers: markers,
+				trace:   trace,
+			},
+			config,
+		)
 	}
 }
 

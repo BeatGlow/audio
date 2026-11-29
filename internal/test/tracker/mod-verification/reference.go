@@ -54,9 +54,24 @@ func compareProTrackerTrace(source io.Reader, path string, rate int, actual []ti
 			}
 		}
 		at := int64(math.Round(elapsed))
-		want := tracker.Position{Order: fields[0], Row: fields[2], Tick: fields[3]}
+		want := tracker.Position{
+			Order: fields[0],
+			Row:   fields[2],
+			Tick:  fields[3],
+		}
 		if got.Position != want || got.Frame != at || int(got.Speed) != fields[6] || int(got.BPM) != fields[7] {
-			return fmt.Sprintf("first timing mismatch at tick %d: reference %+v frame %d speed %d BPM %d, BeatGlow %+v frame %d speed %d BPM %d", i, want, at, fields[6], fields[7], got.Position, got.Frame, got.Speed, got.BPM), firstStateDifference, nil
+			return fmt.Sprintf(
+				"first timing mismatch at tick %d: reference %+v frame %d speed %d BPM %d, BeatGlow %+v frame %d speed %d BPM %d",
+				i,
+				want,
+				at,
+				fields[6],
+				fields[7],
+				got.Position,
+				got.Frame,
+				got.Speed,
+				got.BPM,
+			), firstStateDifference, nil
 		}
 		if firstStateDifference == "" {
 			firstStateDifference, err = compareRegisters(row[8:], got)

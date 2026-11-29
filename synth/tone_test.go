@@ -6,13 +6,18 @@ import (
 	"time"
 
 	"github.com/BeatGlow/audio"
+
 	"github.com/BeatGlow/audio/synth"
 )
 
 func TestToneCanSeekToTheSamePhaseAsContinuousPCM(t *testing.T) {
-	format := audio.PCMFormat{
-		RateHz: 48000, Layout: audio.ChannelLayout{audio.Mono},
-		Encoding: audio.PCMEncoding{Kind: audio.SignedPCM, Bits: 24},
+	format := audio.Format{
+		RateHz: 48000,
+		Layout: audio.Layout{audio.Mono},
+		Encoding: audio.Encoding{
+			Kind: audio.SignedPCM,
+			Bits: 24,
+		},
 	}
 	tone, err := synth.NewTone[int32](format, 441, 0.5)
 	if err != nil {

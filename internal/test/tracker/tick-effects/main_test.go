@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/BeatGlow/audio"
+
 	"github.com/BeatGlow/audio/internal/test/internal/demoplay"
 	"github.com/BeatGlow/audio/internal/test/internal/demoqa"
 )
@@ -15,7 +16,7 @@ import (
 func TestTrackerDemoRendersMelodyKicksFlowAndReleaseTail(t *testing.T) {
 	var output, trace bytes.Buffer
 	ctx := t.Context()
-	if err := demoplay.RenderWAV(ctx, &output, func(format audio.PCMFormat) (audio.Source[float32], int, error) {
+	if err := demoplay.RenderWAV(ctx, &output, func(format audio.Format) (audio.Source[float32], int, error) {
 		return arrange(ctx, format, "", 220, &trace, 1)
 	}); err != nil {
 		t.Fatal(err)
@@ -27,7 +28,11 @@ func TestTrackerDemoRendersMelodyKicksFlowAndReleaseTail(t *testing.T) {
 	}
 	for _, plane := range [][]float64{left, right} {
 		if peak(plane) >= .90 || maxStep(plane) > .035 {
-			t.Fatalf("demo has insufficient headroom or an abrupt sample step: peak %.4f, step %.4f", peak(plane), maxStep(plane))
+			t.Fatalf(
+				"demo has insufficient headroom or an abrupt sample step: peak %.4f, step %.4f",
+				peak(plane),
+				maxStep(plane),
+			)
 		}
 	}
 	mono := make([]float64, frames)
@@ -38,14 +43,119 @@ func TestTrackerDemoRendersMelodyKicksFlowAndReleaseTail(t *testing.T) {
 	// The introductory score leads into the two opening phrases, the rising
 	// phrases, the faster middle phrases, and the two bell phrases.
 	notes := []struct{ key, ms int }{
-		{60, 0}, {62, 200}, {64, 400},
-		{60, 800}, {62, 1200}, {64, 1600}, {60, 2000},
-		{60, 2400}, {62, 2800}, {64, 3200}, {60, 3600},
-		{64, 4000}, {65, 4400}, {67, 4800},
-		{64, 5600}, {65, 6000}, {67, 6400},
-		{67, 7200}, {69, 7360}, {67, 7520}, {65, 7680}, {64, 7840}, {60, 8160},
-		{67, 8480}, {69, 8640}, {67, 8800}, {65, 8960}, {64, 9120}, {60, 9440},
-		{60, 9760}, {55, 10160}, {60, 10560}, {60, 11360}, {55, 11760}, {60, 12160},
+		{
+			60,
+			0,
+		}, {
+			62,
+			200,
+		}, {
+			64,
+			400,
+		},
+		{
+			60,
+			800,
+		}, {
+			62,
+			1200,
+		}, {
+			64,
+			1600,
+		}, {
+			60,
+			2000,
+		},
+		{
+			60,
+			2400,
+		}, {
+			62,
+			2800,
+		}, {
+			64,
+			3200,
+		}, {
+			60,
+			3600,
+		},
+		{
+			64,
+			4000,
+		}, {
+			65,
+			4400,
+		}, {
+			67,
+			4800,
+		},
+		{
+			64,
+			5600,
+		}, {
+			65,
+			6000,
+		}, {
+			67,
+			6400,
+		},
+		{
+			67,
+			7200,
+		}, {
+			69,
+			7360,
+		}, {
+			67,
+			7520,
+		}, {
+			65,
+			7680,
+		}, {
+			64,
+			7840,
+		}, {
+			60,
+			8160,
+		},
+		{
+			67,
+			8480,
+		}, {
+			69,
+			8640,
+		}, {
+			67,
+			8800,
+		}, {
+			65,
+			8960,
+		}, {
+			64,
+			9120,
+		}, {
+			60,
+			9440,
+		},
+		{
+			60,
+			9760,
+		}, {
+			55,
+			10160,
+		}, {
+			60,
+			10560,
+		}, {
+			60,
+			11360,
+		}, {
+			55,
+			11760,
+		}, {
+			60,
+			12160,
+		},
 	}
 	for _, note := range notes {
 		start := note.ms * 48
@@ -64,8 +174,35 @@ func TestTrackerDemoRendersMelodyKicksFlowAndReleaseTail(t *testing.T) {
 		ms   int
 		long bool
 	}{
-		{800, true}, {1600, true}, {2400, false}, {3300, false}, {5600, false}, {7200, true},
-		{8480, false}, {9760, true}, {11360, false},
+		{
+			800,
+			true,
+		}, {
+			1600,
+			true,
+		}, {
+			2400,
+			false,
+		}, {
+			3300,
+			false,
+		}, {
+			5600,
+			false,
+		}, {
+			7200,
+			true,
+		},
+		{
+			8480,
+			false,
+		}, {
+			9760,
+			true,
+		}, {
+			11360,
+			false,
+		},
 	} {
 		start := kick.ms * 48
 		attack := demoqa.BandLevel(mono[start+1680:start+4560], 59, rate)
@@ -112,7 +249,7 @@ func TestTrackerDemoRendersMelodyKicksFlowAndReleaseTail(t *testing.T) {
 func TestTrackerDemoRepeatPreservesTheRenderedPass(t *testing.T) {
 	var output bytes.Buffer
 	ctx := t.Context()
-	if err := demoplay.RenderWAV(ctx, &output, func(format audio.PCMFormat) (audio.Source[float32], int, error) {
+	if err := demoplay.RenderWAV(ctx, &output, func(format audio.Format) (audio.Source[float32], int, error) {
 		return arrange(ctx, format, "", 220, io.Discard, 2)
 	}); err != nil {
 		t.Fatal(err)

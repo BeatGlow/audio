@@ -30,7 +30,11 @@ func NewReaderBits(buf []byte, posBits, limitBits int) Reader {
 	if limitBits > 8*len(buf) {
 		limitBits = 8 * len(buf)
 	}
-	return Reader{buf: buf, pos: posBits, limit: limitBits}
+	return Reader{
+		buf:   buf,
+		pos:   posBits,
+		limit: limitBits,
+	}
 }
 
 // byteAt returns buf[i], or 0 if i falls outside buf. Upstream get_bits

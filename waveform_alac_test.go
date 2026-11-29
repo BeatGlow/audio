@@ -15,8 +15,9 @@ import (
 	"github.com/icza/bitio"
 
 	"github.com/BeatGlow/audio"
-	nativecodec "github.com/BeatGlow/audio/codec"
 	"github.com/BeatGlow/audio/codec/alac"
+	_ "github.com/BeatGlow/audio/codec/all"
+	"github.com/BeatGlow/audio/waveform"
 )
 
 func TestALACDecoderAndWaveformPreserveTheRecordedChannels(t *testing.T) {
@@ -25,10 +26,30 @@ func TestALACDecoderAndWaveformPreserveTheRecordedChannels(t *testing.T) {
 		depth, channels int
 		compressed      bool
 	}{
-		{"compressed stereo 24-bit", 24, 2, true},
-		{"compressed correlated stereo 16-bit", 16, 2, true},
-		{"verbatim surround 20-bit", 20, 6, false},
-		{"verbatim stereo 32-bit", 32, 2, false},
+		{
+			"compressed stereo 24-bit",
+			24,
+			2,
+			true,
+		},
+		{
+			"compressed correlated stereo 16-bit",
+			16,
+			2,
+			true,
+		},
+		{
+			"verbatim surround 20-bit",
+			20,
+			6,
+			false,
+		},
+		{
+			"verbatim stereo 32-bit",
+			32,
+			2,
+			false,
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			pcm := alacTestSamples(tc.channels, 4609, tc.depth)
@@ -37,15 +58,15 @@ func TestALACDecoderAndWaveformPreserveTheRecordedChannels(t *testing.T) {
 			}
 			cookie, packets := alacTestPackets(t, pcm, tc.depth, tc.compressed)
 			data := alacTestMP4(cookie, packets, true)
-			decoder, err := nativecodec.Open(t.Context(), bytes.NewReader(data))
+			decoder, err := audio.NewDecoderContext[int32](t.Context(), bytes.NewReader(data), nil)
 			if err != nil {
 				t.Fatal(err)
 			}
-			if channels, depth := decoder.Format(); channels != tc.channels || depth != tc.depth {
+			if channels, depth := len(decoder.PCMFormat().Layout), decoder.PCMFormat().Encoding.Bits; channels != tc.channels || depth != tc.depth {
 				t.Fatalf("decoded format = %d channels, %d bits", channels, depth)
 			}
 			first := 0
-			err = decoder.Decode(func(block [][]int32) {
+			err = decodeTestPCM(decoder, func(block [][]int32) {
 				end := first + len(block[0])
 				for ch := range pcm {
 					if end > len(pcm[ch]) || !slices.Equal(block[ch], pcm[ch][first:end]) {
@@ -57,12 +78,12 @@ func TestALACDecoderAndWaveformPreserveTheRecordedChannels(t *testing.T) {
 			if err != nil || first != len(pcm[0]) {
 				t.Fatalf("decoded %d of %d frames: %v", first, len(pcm[0]), err)
 			}
-			got, err := audio.WaveForm(t.Context(), bytes.NewReader(data), int64(len(data)))
+			got, err := waveform.WaveForm(t.Context(), bytes.NewReader(data), int64(len(data)), waveform.Options{})
 			if err != nil {
 				t.Fatal(err)
 			}
 			wav := alacTestWAV(pcm, tc.depth)
-			want, err := audio.WaveForm(t.Context(), bytes.NewReader(wav), int64(len(wav)))
+			want, err := waveform.WaveForm(t.Context(), bytes.NewReader(wav), int64(len(wav)), waveform.Options{})
 			if err != nil || !slices.Equal(got, want) {
 				t.Fatalf("ALAC waveform differs from the original PCM's waveform: %v", err)
 			}
@@ -88,7 +109,7 @@ func TestALACPlaybackUsesTheSharedMP4MetadataReader(t *testing.T) {
 	meta := box("meta", append(make([]byte, 4), box("ilst", box("\xa9nam", box("data", value)))...))
 	data = append(data, box("udta", meta)...)
 	binary.BigEndian.PutUint32(data[movie:], uint32(len(data)-movie))
-	decoder, err := nativecodec.OpenBlocksWithMetadata(t.Context(), bytes.NewReader(data), nativecodec.MetadataOptions{})
+	decoder, err := audio.NewDecoderContext[int32](t.Context(), bytes.NewReader(data), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -97,7 +118,7 @@ func TestALACPlaybackUsesTheSharedMP4MetadataReader(t *testing.T) {
 		t.Fatalf("ALAC title = %q", got)
 	}
 	block, err := decoder.NextBlock()
-	if err != nil || len(block.Int32) != 2 || !slices.Equal(block.Int32[0], pcm[0]) {
+	if err != nil || len(block) != 2 || !slices.Equal(block[0], pcm[0]) {
 		t.Fatalf("ALAC packet was changed by metadata reading: %v", err)
 	}
 }
@@ -119,11 +140,11 @@ func TestWaveFormDecodesALACBeyondTheSourceFormatBoxBudget(t *testing.T) {
 	if got := audio.ReadSourceFormat(reader); got != (audio.SourceFormat{}) {
 		t.Fatalf("source format read beyond its box budget: %+v", got)
 	}
-	want, err := audio.WaveForm(t.Context(), bytes.NewReader(data), int64(len(data)))
+	want, err := waveform.WaveForm(t.Context(), bytes.NewReader(data), int64(len(data)), waveform.Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	got, err := audio.WaveForm(t.Context(), reader, reader.Size())
+	got, err := waveform.WaveForm(t.Context(), reader, reader.Size(), waveform.Options{})
 	if err != nil || !slices.Equal(got, want) {
 		t.Fatalf("metadata padding changed the ALAC waveform: %v", err)
 	}
@@ -134,9 +155,21 @@ func TestALACWaveformKeepsCenterSpeakersInBothSides(t *testing.T) {
 		name             string
 		channels, center int
 	}{
-		{"four channels with front center", 4, 2},
-		{"four channels with rear center", 4, 3},
-		{"seven channels with rear center", 7, 6},
+		{
+			"four channels with front center",
+			4,
+			2,
+		},
+		{
+			"four channels with rear center",
+			4,
+			3,
+		},
+		{
+			"seven channels with rear center",
+			7,
+			6,
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			const depth, frames = 16, 4096
@@ -149,8 +182,8 @@ func TestALACWaveformKeepsCenterSpeakersInBothSides(t *testing.T) {
 			}
 			cookie, packets := alacTestPackets(t, pcm, depth, false)
 			data := alacTestMP4(cookie, packets, false)
-			points, err := audio.WaveForm(t.Context(), bytes.NewReader(data), int64(len(data)))
-			if err != nil || len(points) != audio.WaveformPoints {
+			points, err := waveform.WaveForm(t.Context(), bytes.NewReader(data), int64(len(data)), waveform.Options{})
+			if err != nil || len(points) != waveform.DefaultPoints {
 				t.Fatalf("got %d waveform points and error %v", len(points), err)
 			}
 			const centerPeak = float32(0.5 / math.Sqrt2)
@@ -187,14 +220,14 @@ func TestALACStopsDeliveringPCMWhenCanceledOrTruncated(t *testing.T) {
 		damaged := slices.Clone(packets)
 		damaged[1] = damaged[1][:len(damaged[1])/2]
 		data := alacTestMP4(cookie, damaged, false)
-		points, err := audio.WaveForm(t.Context(), bytes.NewReader(data), int64(len(data)))
+		points, err := waveform.WaveForm(t.Context(), bytes.NewReader(data), int64(len(data)), waveform.Options{})
 		if points != nil || !errors.Is(err, alac.ErrDecode) {
 			t.Fatalf("got %d waveform points and error %v for truncated packet", len(points), err)
 		}
 	})
 	t.Run("open requires seeking", func(t *testing.T) {
 		data := alacTestMP4(cookie, packets, false)
-		if _, err := nativecodec.Open(t.Context(), bytes.NewBuffer(data)); !errors.Is(err, alac.ErrSeekRequired) {
+		if _, err := audio.NewDecoderContext[int32](t.Context(), bytes.NewBuffer(data), nil); !errors.Is(err, audio.ErrSeekRequired) {
 			t.Fatalf("open returned %v, want the seek requirement", err)
 		}
 	})
@@ -203,8 +236,14 @@ func TestALACStopsDeliveringPCMWhenCanceledOrTruncated(t *testing.T) {
 			name  string
 			limit bool
 		}{
-			{"oversized extended box", false},
-			{"header crossing its parent", true},
+			{
+				"oversized extended box",
+				false,
+			},
+			{
+				"header crossing its parent",
+				true,
+			},
 		} {
 			t.Run(tc.name, func(t *testing.T) {
 				data := alacTestMP4(cookie, packets, false)
@@ -229,10 +268,30 @@ func BenchmarkALACWaveForm(b *testing.B) {
 		channels, depth int
 		compressed      bool
 	}{
-		{"stereo16", 2, 16, true},
-		{"stereo24", 2, 24, true},
-		{"verbatim16", 2, 16, false},
-		{"surround24", 6, 24, false},
+		{
+			"stereo16",
+			2,
+			16,
+			true,
+		},
+		{
+			"stereo24",
+			2,
+			24,
+			true,
+		},
+		{
+			"verbatim16",
+			2,
+			16,
+			false,
+		},
+		{
+			"surround24",
+			6,
+			24,
+			false,
+		},
 	} {
 		b.Run(tc.name, func(b *testing.B) {
 			pcm := alacTestSamples(tc.channels, 131072, tc.depth)
@@ -242,7 +301,7 @@ func BenchmarkALACWaveForm(b *testing.B) {
 			b.ReportAllocs()
 			for b.Loop() {
 				reader := bytes.NewReader(data)
-				if _, err := audio.WaveForm(b.Context(), reader, reader.Size()); err != nil {
+				if _, err := waveform.WaveForm(b.Context(), reader, reader.Size(), waveform.Options{}); err != nil {
 					b.Fatal(err)
 				}
 			}
@@ -395,7 +454,13 @@ func alacTestMP4(cookie []byte, packets [][]byte, individualRuns bool) []byte {
 		}
 	}
 	entry := box("alac", make([]byte, 28), box("alac", numbers(0), cookie))
-	table := box("stbl", box("stsd", numbers(0, 1), entry), box("stsz", sizes), box("stco", offsets), box("stsc", runs))
+	table := box(
+		"stbl",
+		box("stsd", numbers(0, 1), entry),
+		box("stsz", sizes),
+		box("stco", offsets),
+		box("stsc", runs),
+	)
 	moov := box("moov", box("trak", box("mdia", box("minf", table))))
 	return bytes.Join([][]byte{ftyp, box("mdat", packets...), moov}, nil)
 }

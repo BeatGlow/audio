@@ -149,7 +149,10 @@ func (d *Decoder) decodeFrame(payload []byte, strictLC bool) ([][]float64, error
 			if err != nil {
 				return nil, err
 			}
-			elems = append(elems, frameElement{first: len(chans), tag: tag})
+			elems = append(elems, frameElement{
+				first: len(chans),
+				tag:   tag,
+			})
 			chans = append(chans, ch)
 		case idCPE:
 			if len(chans)+2 > d.channels {
@@ -159,7 +162,11 @@ func (d *Decoder) decodeFrame(payload []byte, strictLC bool) ([][]float64, error
 			if err != nil {
 				return nil, err
 			}
-			elems = append(elems, frameElement{first: len(chans), stereo: true, tag: tag})
+			elems = append(elems, frameElement{
+				first:  len(chans),
+				stereo: true,
+				tag:    tag,
+			})
 			chans = append(chans, left, right)
 		case idDSE:
 			if err := skipDSE(r); err != nil {
@@ -186,7 +193,11 @@ func (d *Decoder) decodeFrame(payload []byte, strictLC bool) ([][]float64, error
 			if err != nil {
 				return nil, err
 			}
-			elems = append(elems, frameElement{first: len(chans), lfe: true, tag: tag})
+			elems = append(elems, frameElement{
+				first: len(chans),
+				lfe:   true,
+				tag:   tag,
+			})
 			chans = append(chans, ch)
 		case idCCE:
 			return nil, unsupportedf("syntactic element id %d", id)
@@ -573,7 +584,11 @@ func (d *Decoder) decodeSpectra(r *bits.BitReader, ch *channelState) error {
 			idx := g*ics.maxSFB + sfb
 			width := int(ics.offsets[sfb+1] - ics.offsets[sfb])
 			n := width * ics.groupLen[g]
-			spans = append(spans, bandSpan{idx, cursor, width})
+			spans = append(spans, bandSpan{
+				idx,
+				cursor,
+				width,
+			})
 			book := ch.bandBooks[idx]
 			if book >= 1 && book <= 11 {
 				if cursor+n > len(quant) {

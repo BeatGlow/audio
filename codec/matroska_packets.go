@@ -10,6 +10,8 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/BeatGlow/audio"
+
 	"github.com/gravity-zero/mkvgo/mkv"
 	"github.com/gravity-zero/mkvgo/mkv/reader"
 )
@@ -43,7 +45,10 @@ type matroskaPacketCursor struct {
 // openMatroskaPacketTracks lists enabled matching audio tracks in preference
 // order. The caller shares the packet scan budget across opening attempts.
 func openMatroskaPacketTracks(ctx context.Context, stream *io.SectionReader, codecs ...string) (*matroskaPacketInput, []matroskaPacketTrack, error) {
-	input := &matroskaPacketInput{SectionReader: io.NewSectionReader(stream, 0, stream.Size()), ctx: ctx}
+	input := &matroskaPacketInput{
+		SectionReader: io.NewSectionReader(stream, 0, stream.Size()),
+		ctx:           ctx,
+	}
 	input.resetBudget()
 	tracks, err := readMatroskaPacketTracks(input, codecs)
 	if err != nil {
@@ -73,7 +78,12 @@ func newMatroskaPacketCursor(input *matroskaPacketInput, track matroskaPacketTra
 	blocks.SetHeaderOnly(true)
 	blocks.SetSparse(true)
 	blocks.SetDamageScan(1)
-	return &matroskaPacketCursor{input: input, blocks: blocks, track: track, blockOffset: -1}, nil
+	return &matroskaPacketCursor{
+		input:       input,
+		blocks:      blocks,
+		track:       track,
+		blockOffset: -1,
+	}, nil
 }
 
 func readMatroskaPacketTracks(input *matroskaPacketInput, codecs []string) ([]matroskaPacketTrack, error) {
@@ -124,7 +134,7 @@ func readMatroskaPacketTracks(input *matroskaPacketInput, codecs []string) ([]ma
 	}
 	tracks := slices.Concat(byPreference[:]...)
 	if len(tracks) == 0 {
-		return nil, ErrUnsupportedFormat
+		return nil, audio.ErrUnsupportedFormat
 	}
 	return tracks, nil
 }
@@ -235,10 +245,10 @@ func (t *matroskaPacketTrack) readMetadata(input io.ReaderAt, budget *int) error
 			if field.end-field.body == 4 {
 				rate = float64(math.Float32frombits(uint32(value)))
 			} else if field.end-field.body != 8 {
-				return ErrUnsupportedFormat
+				return audio.ErrUnsupportedFormat
 			}
 			if !(rate >= 1 && rate <= float64(math.MaxInt32)) || math.Trunc(rate) != rate {
-				return ErrUnsupportedFormat
+				return audio.ErrUnsupportedFormat
 			}
 			t.rate = int(rate)
 		case mkv.IDChannels, mkv.IDBitDepth:
@@ -247,7 +257,7 @@ func (t *matroskaPacketTrack) readMetadata(input io.ReaderAt, budget *int) error
 				return err
 			}
 			if value > math.MaxInt32 {
-				return ErrUnsupportedFormat
+				return audio.ErrUnsupportedFormat
 			}
 			if field.id == mkv.IDChannels {
 				t.channels = int(value)
@@ -335,7 +345,11 @@ func (c *matroskaPacketCursor) nextPacket() (packet matroskaPacket, err error) {
 		return matroskaPacket{}, err
 	}
 	c.blockOffset = offset
-	return matroskaPacket{data: c.packet, blockOffset: offset, discardPaddingNs: padding}, nil
+	return matroskaPacket{
+		data:             c.packet,
+		blockOffset:      offset,
+		discardPaddingNs: padding,
+	}, nil
 }
 
 func matroskaLeadingLacePadding(input *matroskaPacketInput, offset int64) (int64, error) {

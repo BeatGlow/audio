@@ -41,10 +41,34 @@ func TestParseVersionedSTMLayout(t *testing.T) {
 		name                                      string
 		minor, initialTempo, commandTempo, volume uint8
 	}{
-		{"2.00 compact orders and decimal tempo", 0, 0x67, 0x66, 64},
-		{"2.10 expanded orders and decimal tempo", 10, 0x67, 0x66, 64},
-		{"2.20 decimal tempo and global volume", 20, 0x67, 0x66, 48},
-		{"2.21 nibble tempo and global volume", 21, 0x43, 0x42, 48},
+		{
+			"2.00 compact orders and decimal tempo",
+			0,
+			0x67,
+			0x66,
+			64,
+		},
+		{
+			"2.10 expanded orders and decimal tempo",
+			10,
+			0x67,
+			0x66,
+			64,
+		},
+		{
+			"2.20 decimal tempo and global volume",
+			20,
+			0x67,
+			0x66,
+			48,
+		},
+		{
+			"2.21 nibble tempo and global volume",
+			21,
+			0x43,
+			0x42,
+			48,
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			raw := moduleFixture(tc.minor)
@@ -56,9 +80,21 @@ func TestParseVersionedSTMLayout(t *testing.T) {
 				t.Fatalf("tempo, gain and orders = %02x, %d, %v", m.Tempo, m.GlobalVolume, m.Orders)
 			}
 			cells := m.Patterns[0][0]
-			if cells[0] != (stm.Cell{Note: 0x30, Instrument: 1, Volume: 65, Command: 1, Param: tc.commandTempo}) ||
-				cells[1] != (stm.Cell{Note: 254, Volume: 65}) || cells[2] != (stm.Cell{}) ||
-				cells[3] != (stm.Cell{Note: 255, Volume: 65}) {
+			if cells[0] != (stm.Cell{
+				Note:       0x30,
+				Instrument: 1,
+				Volume:     65,
+				Command:    1,
+				Param:      tc.commandTempo,
+			}) ||
+				cells[1] != (stm.Cell{
+					Note:   254,
+					Volume: 65,
+				}) || cells[2] != (stm.Cell{}) ||
+				cells[3] != (stm.Cell{
+					Note:   255,
+					Volume: 65,
+				}) {
 				t.Errorf("decoded first row = %+v", cells)
 			}
 			s := m.Samples[0]

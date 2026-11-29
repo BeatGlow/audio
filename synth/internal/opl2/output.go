@@ -11,7 +11,10 @@ type Output struct {
 
 // NewOutput sets up native OPL2 output at the requested positive sample rate.
 func NewOutput(rate int) Output {
-	return Output{Chip: New(), resampler: st3sinc.New(Rate, rate)}
+	return Output{
+		Chip:      New(),
+		resampler: st3sinc.New(Rate, rate),
+	}
 }
 
 // RenderSample produces one output frame.

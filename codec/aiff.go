@@ -7,14 +7,13 @@ import (
 	"io"
 	"math"
 
-	"github.com/BeatGlow/audio/internal/codecpcm"
-	"github.com/BeatGlow/audio/internal/pcmformat"
+	"github.com/BeatGlow/audio"
 )
 
 type aiffDecoder struct {
 	ctx       context.Context
 	input     *io.SectionReader
-	format    PCMFormat
+	format    audio.Format
 	pcm       planarPCM
 	raw       [32 << 10]byte
 	remaining int64
@@ -29,22 +28,28 @@ func openAIFF(ctx context.Context, stream *io.SectionReader, compressed bool) (*
 	channels := int(binary.BigEndian.Uint16(common[:]))
 	rate := aiffSampleRate(common[:])
 	if channels < 1 || channels > 32 || rate == 0 {
-		return nil, ErrUnsupportedFormat
+		return nil, audio.ErrUnsupportedFormat
 	}
-	encoding := pcmformat.Encoding{Kind: pcmformat.SignedPCM, Bits: int(binary.BigEndian.Uint16(common[6:]))}
+	encoding := audio.Encoding{
+		Kind: audio.SignedPCM,
+		Bits: int(binary.BigEndian.Uint16(common[6:])),
+	}
 	var order binary.ByteOrder = binary.BigEndian
 	if compressed {
 		encodingOrder, floatBits, ok := aifcPCMEncoding(string(common[18:]))
 		if !ok {
-			return nil, ErrUnsupportedFormat
+			return nil, audio.ErrUnsupportedFormat
 		}
 		order = encodingOrder
 		if floatBits != 0 {
-			encoding = pcmformat.Encoding{Kind: pcmformat.FloatPCM, Bits: floatBits}
+			encoding = audio.Encoding{
+				Kind: audio.FloatPCM,
+				Bits: floatBits,
+			}
 		}
 	}
-	if encoding.Kind != pcmformat.FloatPCM && encoding.Bits != 8 && encoding.Bits != 16 && encoding.Bits != 24 && encoding.Bits != 32 {
-		return nil, ErrUnsupportedFormat
+	if encoding.Kind != audio.FloatPCM && encoding.Bits != 8 && encoding.Bits != 16 && encoding.Bits != 24 && encoding.Bits != 32 {
+		return nil, audio.ErrUnsupportedFormat
 	}
 	offset, length := mediaChunkBounds(stream, stream.Size(), "SSND", binary.BigEndian)
 	var sound [8]byte
@@ -59,17 +64,31 @@ func openAIFF(ctx context.Context, stream *io.SectionReader, compressed bool) (*
 	if skip > length || dataBytes > length-skip {
 		return nil, io.ErrUnexpectedEOF
 	}
-	layout := codecpcm.Layout(channels, 0)
+	layout := audio.LayoutFromMask(channels, 0)
 	if channels == 6 {
-		layout = pcmformat.ChannelLayout{
-			pcmformat.FrontLeft, codecpcm.FrontLeftOfCenter, pcmformat.FrontCenter,
-			pcmformat.FrontRight, codecpcm.FrontRightOfCenter, pcmformat.BackCenter,
+		layout = audio.Layout{
+			audio.FrontLeft,
+			audio.FrontLeftOfCenter,
+			audio.FrontCenter,
+			audio.FrontRight,
+			audio.FrontRightOfCenter,
+			audio.BackCenter,
 		}
 	}
 	return &aiffDecoder{
-		ctx: ctx, input: io.NewSectionReader(stream, offset+skip, dataBytes), remaining: dataBytes,
-		format: PCMFormat{RateHz: rate, Layout: layout, Encoding: encoding},
-		pcm:    planarPCM{channels: channels, encoding: encoding, order: order},
+		ctx:       ctx,
+		input:     io.NewSectionReader(stream, offset+skip, dataBytes),
+		remaining: dataBytes,
+		format: audio.Format{
+			RateHz:   rate,
+			Layout:   layout,
+			Encoding: encoding,
+		},
+		pcm: planarPCM{
+			channels: channels,
+			encoding: encoding,
+			order:    order,
+		},
 	}, nil
 }
 
@@ -79,11 +98,11 @@ func aiffSampleRate(common []byte) int {
 		return 0
 	}
 	rate := math.Ldexp(float64(binary.BigEndian.Uint64(common[10:18])), exponent-16_383-63)
-	return sourceFormat(CodecPCM, int(rate)).SampleRateHz
+	return sourceFormat(audio.CodecPCM, int(rate)).SampleRateHz
 }
 
-func (d *aiffDecoder) PCMFormat() PCMFormat { return d.format.Clone() }
-func (d *aiffDecoder) Close() error         { return nil }
+func (d *aiffDecoder) PCMFormat() audio.Format { return d.format.Clone() }
+func (d *aiffDecoder) Close() error            { return nil }
 
 func (d *aiffDecoder) FrameCount() (int64, bool) {
 	return d.input.Size() / int64(d.pcm.frameBytes()), true
@@ -105,24 +124,24 @@ func (d *aiffDecoder) SeekFrame(frame int64) error {
 	return nil
 }
 
-func (d *aiffDecoder) NextBlock() (Block, error) {
+func (d *aiffDecoder) NextBlock() (any, error) {
 	if err := d.ctx.Err(); err != nil {
-		return Block{}, err
+		return nil, err
 	}
 	if d.remaining == 0 {
-		return Block{}, io.EOF
+		return nil, io.EOF
 	}
 	stride := d.pcm.frameBytes()
 	target := d.raw[:min(int64(len(d.raw)/stride*stride), d.remaining)]
 	_, err := io.ReadFull(d.input, target)
 	if ctxErr := d.ctx.Err(); ctxErr != nil {
-		return Block{}, ctxErr
+		return nil, ctxErr
 	}
 	if err != nil {
 		if err == io.EOF {
 			err = io.ErrUnexpectedEOF
 		}
-		return Block{}, err
+		return nil, err
 	}
 	d.remaining -= int64(len(target))
 	return d.pcm.unpack(target), nil
@@ -130,35 +149,41 @@ func (d *aiffDecoder) NextBlock() (Block, error) {
 
 type planarPCM struct {
 	channels int
-	encoding pcmformat.Encoding
+	encoding audio.Encoding
 	order    binary.ByteOrder
-	block    Block
+	block    any
 }
 
 func (p *planarPCM) frameBytes() int { return p.channels * (p.encoding.Bits / 8) }
 
-func (p *planarPCM) unpack(data []byte) Block {
+func (p *planarPCM) unpack(data []byte) any {
 	stride := p.frameBytes()
 	width := p.encoding.Bits / 8
 	frames := len(data) / stride
 	switch {
-	case p.encoding.Kind == pcmformat.FloatPCM && width == 8:
-		p.block.Float64 = resizePlanes(p.block.Float64, p.channels, frames)
-		for ch, dst := range p.block.Float64 {
+	case p.encoding.Kind == audio.FloatPCM && width == 8:
+		planes, _ := p.block.(audio.Block[float64])
+		planes = resizePlanes(planes, p.channels, frames)
+		p.block = planes
+		for ch, dst := range planes {
 			for i := range dst {
 				dst[i] = math.Float64frombits(p.order.Uint64(data[i*stride+ch*width:]))
 			}
 		}
-	case p.encoding.Kind == pcmformat.FloatPCM:
-		p.block.Float32 = resizePlanes(p.block.Float32, p.channels, frames)
-		for ch, dst := range p.block.Float32 {
+	case p.encoding.Kind == audio.FloatPCM:
+		planes, _ := p.block.(audio.Block[float32])
+		planes = resizePlanes(planes, p.channels, frames)
+		p.block = planes
+		for ch, dst := range planes {
 			for i := range dst {
 				dst[i] = math.Float32frombits(p.order.Uint32(data[i*stride+ch*width:]))
 			}
 		}
 	default:
-		p.block.Int32 = resizePlanes(p.block.Int32, p.channels, frames)
-		for ch, dst := range p.block.Int32 {
+		planes, _ := p.block.(audio.Block[int32])
+		planes = resizePlanes(planes, p.channels, frames)
+		p.block = planes
+		for ch, dst := range planes {
 			for i := range dst {
 				offset := i*stride + ch*width
 				dst[i] = p.unpackInt(data[offset : offset+width])
@@ -171,7 +196,7 @@ func (p *planarPCM) unpack(data []byte) Block {
 func (p *planarPCM) unpackInt(data []byte) int32 {
 	switch len(data) {
 	case 1:
-		if p.encoding.Kind == pcmformat.UnsignedPCM {
+		if p.encoding.Kind == audio.UnsignedPCM {
 			return int32(data[0])
 		}
 		return int32(int8(data[0]))

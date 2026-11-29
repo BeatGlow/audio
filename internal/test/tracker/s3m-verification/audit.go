@@ -11,6 +11,7 @@ import (
 	"strconv"
 
 	"github.com/BeatGlow/audio"
+
 	"github.com/BeatGlow/audio/internal/test/tracker/internal/verify"
 	"github.com/BeatGlow/audio/tracker"
 	"github.com/BeatGlow/audio/tracker/s3m"
@@ -34,14 +35,26 @@ func audit(corpus, suite, references string, chart []chartTrack) error {
 	var cases []auditInput
 	for _, track := range chart {
 		path := filepath.Join(corpus, fmt.Sprintf("%d.s3m", track.ID))
-		cases = append(cases, auditInput{track.ID, 600, track.Title, path, track.SHA256})
+		cases = append(cases, auditInput{
+			track.ID,
+			600,
+			track.Title,
+			path,
+			track.SHA256,
+		})
 	}
 	fixtures, err := loadFixtureManifest()
 	if err != nil {
 		return err
 	}
 	for _, f := range fixtures {
-		cases = append(cases, auditInput{1000 + f.ID, 45, f.Filename, filepath.Join(suite, f.Filename), f.SHA256})
+		cases = append(cases, auditInput{
+			1000 + f.ID,
+			45,
+			f.Filename,
+			filepath.Join(suite, f.Filename),
+			f.SHA256,
+		})
 	}
 	var failures []error
 	for _, input := range cases {
@@ -54,7 +67,13 @@ func audit(corpus, suite, references string, chart []chartTrack) error {
 			for _, native := range []struct {
 				card  string
 				clock s3m.Clock
-			}{{"sbpro", s3m.SoundBlasterClock}, {"gus", s3m.GravisClock}} {
+			}{{
+				"sbpro",
+				s3m.SoundBlasterClock,
+			}, {
+				"gus",
+				s3m.GravisClock,
+			}} {
 				err := auditReplay(m, input, references, native.card, native.clock, rate)
 				if err != nil {
 					failures = append(failures, fmt.Errorf("%s %s %d Hz: %w", input.title, native.card, rate, err))
@@ -142,7 +161,10 @@ func auditReplay(m *s3m.Module, input auditInput, root, card string, clock s3m.C
 		return errors.Join(timing, errors.New("replay reached the safety bound"))
 	}
 	if failed, first := nativePCM.Deviations(); failed != 0 {
-		return errors.Join(timing, fmt.Errorf("%d native PCM windows outside tolerance, first at frame %d", failed, first))
+		return errors.Join(
+			timing,
+			fmt.Errorf("%d native PCM windows outside tolerance, first at frame %d", failed, first),
+		)
 	}
 	return timing
 }

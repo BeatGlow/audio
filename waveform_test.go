@@ -14,7 +14,8 @@ import (
 	"github.com/mewkiz/flac/meta"
 
 	"github.com/BeatGlow/audio"
-	"github.com/BeatGlow/audio/codec"
+	_ "github.com/BeatGlow/audio/codec/all"
+	"github.com/BeatGlow/audio/waveform"
 )
 
 func TestWaveFormPreservesLoudAndQuietSectionsAcrossTheTrack(t *testing.T) {
@@ -22,15 +23,21 @@ func TestWaveFormPreservesLoudAndQuietSectionsAcrossTheTrack(t *testing.T) {
 		name string
 		data []byte
 	}{
-		{"WAV", waveformWAV()},
-		{"FLAC", waveformFLAC(t)},
+		{
+			"WAV",
+			waveformWAV(),
+		},
+		{
+			"FLAC",
+			waveformFLAC(t),
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			reader := bytes.NewReader(tc.data)
 			if _, err := reader.Seek(1, io.SeekStart); err != nil {
 				t.Fatal(err)
 			}
-			wave, err := audio.WaveForm(t.Context(), reader, reader.Size())
+			wave, err := waveform.WaveForm(t.Context(), reader, reader.Size(), waveform.Options{})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -45,7 +52,7 @@ func TestWaveFormPreservesLoudAndQuietSectionsAcrossTheTrack(t *testing.T) {
 		})
 	}
 	truncated := bytes.NewReader(waveformWAV()[:47])
-	if _, err := audio.WaveForm(t.Context(), truncated, truncated.Size()); !errors.Is(err, io.ErrUnexpectedEOF) {
+	if _, err := waveform.WaveForm(t.Context(), truncated, truncated.Size(), waveform.Options{}); !errors.Is(err, io.ErrUnexpectedEOF) {
 		t.Fatalf("truncated recording error = %v, want unexpected EOF", err)
 	}
 }
@@ -53,8 +60,11 @@ func TestWaveFormPreservesLoudAndQuietSectionsAcrossTheTrack(t *testing.T) {
 func TestWaveFormReportsCancellationDuringMetadataRead(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
-	reader := cancelWaveformMetadata{Reader: bytes.NewReader(waveformWAV()), cancel: cancel}
-	if _, err := audio.WaveForm(ctx, reader, reader.Size()); !errors.Is(err, context.Canceled) {
+	reader := cancelWaveformMetadata{
+		Reader: bytes.NewReader(waveformWAV()),
+		cancel: cancel,
+	}
+	if _, err := waveform.WaveForm(ctx, reader, reader.Size(), waveform.Options{}); !errors.Is(err, context.Canceled) {
 		t.Fatalf("waveform cancellation error = %v, want context.Canceled", err)
 	}
 }
@@ -99,7 +109,7 @@ func TestWaveFormFoldsSurroundIntoSeparateLeftAndRightPeaks(t *testing.T) {
 		}
 		le.PutUint16(data[68+frame*channels*2+channel*2:], 16384)
 	}
-	wave, err := audio.WaveForm(t.Context(), bytes.NewReader(data), int64(len(data)))
+	wave, err := waveform.WaveForm(t.Context(), bytes.NewReader(data), int64(len(data)), waveform.Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -121,14 +131,32 @@ func TestWaveFormKeepsWAVEChannelMasksAndUnclippedFloatMix(t *testing.T) {
 		mask  uint32
 		want  [2]float32
 	}{
-		{"center stays centered and LFE stays out of stereo", signedFrame, 1, 0x0c, [2]float32{0.35355339, 0.35355339}},
-		{"opposing float samples mix before clipping", floatFrame, 3, 0x104, [2]float32{0.35355339, 0.35355339}},
-		{"NaN silences only its own channel", nanFrame, 3, 0x03, [2]float32{0.5, 0}},
+		{
+			"center stays centered and LFE stays out of stereo",
+			signedFrame,
+			1,
+			0x0c,
+			[2]float32{0.35355339, 0.35355339},
+		},
+		{
+			"opposing float samples mix before clipping",
+			floatFrame,
+			3,
+			0x104,
+			[2]float32{0.35355339, 0.35355339},
+		},
+		{
+			"NaN silences only its own channel",
+			nanFrame,
+			3,
+			0x03,
+			[2]float32{0.5, 0},
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			data := extensibleStereoWAVE(tc.frame, tc.tag, tc.mask)
-			points, err := audio.WaveForm(t.Context(), bytes.NewReader(data), int64(len(data)))
-			if err != nil || len(points) != audio.WaveformPoints {
+			points, err := waveform.WaveForm(t.Context(), bytes.NewReader(data), int64(len(data)), waveform.Options{})
+			if err != nil || len(points) != waveform.DefaultPoints {
 				t.Fatalf("waveform has %d points and error %v", len(points), err)
 			}
 			for _, point := range points {
@@ -142,15 +170,20 @@ func TestWaveFormKeepsWAVEChannelMasksAndUnclippedFloatMix(t *testing.T) {
 
 func TestCodecOpenRecognizesWAVEFromAReader(t *testing.T) {
 	data := waveformWAV()
-	d, err := codec.Open(t.Context(), struct{ io.Reader }{bytes.NewReader(data)})
+	d, err := audio.NewDecoderContext[int32](
+		t.Context(),
+		struct{ io.Reader }{bytes.NewReader(data)},
+		nil,
+		audio.WithBlockConversion(),
+	)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if channels, depth := d.Format(); channels != 1 || depth != 16 {
+	if channels, depth := len(d.PCMFormat().Layout), d.PCMFormat().Encoding.Bits; channels != 1 || depth != 16 {
 		t.Fatalf("decoded format = %d channels at %d bits, want mono at 16 bits", channels, depth)
 	}
 	var frames int
-	if err := d.Decode(func(block [][]int32) { frames += len(block[0]) }); err != nil || frames != (len(data)-44)/2 {
+	if err := decodeTestPCM(d, func(block [][]int32) { frames += len(block[0]) }); err != nil || frames != (len(data)-44)/2 {
 		t.Fatalf("decoded %d frames with error %v, want %d frames", frames, err, (len(data)-44)/2)
 	}
 }
@@ -210,7 +243,12 @@ func waveformFLAC(t *testing.T) []byte {
 	const block = 4096
 	var buffer bytes.Buffer
 	encoder, err := flac.NewEncoder(&buffer, &meta.StreamInfo{
-		BlockSizeMin: block, BlockSizeMax: block, SampleRate: 16000, NChannels: 1, BitsPerSample: 16, NSamples: 4 * block,
+		BlockSizeMin:  block,
+		BlockSizeMax:  block,
+		SampleRate:    16000,
+		NChannels:     1,
+		BitsPerSample: 16,
+		NSamples:      4 * block,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -221,8 +259,11 @@ func waveformFLAC(t *testing.T) []byte {
 			samples[i] = amplitude
 		}
 		if err := encoder.WriteFrame(&frame.Frame{
-			Channels: frame.ChannelsMono, BlockSize: block, SampleRate: 16000, BitsPerSample: 16,
-			Subframes: []*frame.Subframe{{Samples: samples, NSamples: len(samples)}},
+			Channels:      frame.ChannelsMono,
+			BlockSize:     block,
+			SampleRate:    16000,
+			BitsPerSample: 16,
+			Subframes:     []*frame.Subframe{{Samples: samples, NSamples: len(samples)}},
 		}); err != nil {
 			t.Fatal(err)
 		}
@@ -233,26 +274,25 @@ func waveformFLAC(t *testing.T) []byte {
 	return buffer.Bytes()
 }
 
-func TestStreamWaveFormDropsOldPeaksAndClearsWhenCaptureRestarts(t *testing.T) {
-	var wave audio.StreamWaveForm
-	frames := make([]audio.StereoSample, audio.WaveformPCMFrames)
-	for i := range audio.WaveformWindowPoints + 2 {
-		frames[0].Right = -0.25
-		if i == 1 || i == audio.WaveformWindowPoints+1 {
-			frames[0].Right = -0.75
-		}
-		wave.AddBatch(audio.StreamBatch{Frames: frames, Epoch: 1, FirstFrame: uint64(i * len(frames))})
+func TestWaveFormOptionsChangePointCountAndResampleBeforeMeasuring(t *testing.T) {
+	data := waveformWAV()
+	// Alternate polarity at the input Nyquist frequency.
+	for i := 44; i < len(data); i += 4 {
+		binary.LittleEndian.PutUint16(data[i:], 24576)
+		binary.LittleEndian.PutUint16(data[i+2:], 40960)
 	}
-	var points [audio.WaveformWindowPoints + 1][2]float32
-	n := wave.ReadLatest(points[:])
-	quiet := [2]float32{0, 0.25}
-	if n != audio.WaveformWindowPoints || points[0] != quiet || points[n-2] != quiet ||
-		points[n-1] != [2]float32{0, 0.75} {
-		t.Fatalf("recent waveform has the wrong channel peaks or length %d", n)
+	reader := bytes.NewReader(data)
+	options := waveform.Options{Points: 8}
+	native, err := waveform.WaveForm(t.Context(), reader, reader.Size(), options)
+	if err != nil || len(native) != 8 || native[4] != [2]float32{0.75, 0.75} {
+		t.Fatalf("native peaks = %v, error %v", native, err)
 	}
-	frames[0].Right = -0.5
-	wave.AddBatch(audio.StreamBatch{Frames: frames, Epoch: 2})
-	if n := wave.ReadLatest(points[:]); n != 1 || points[0] != [2]float32{0, 0.5} {
-		t.Fatalf("first peak after restart = %v in %d points, want a single right-hand peak", points[0], n)
+	options.SampleRate = 8000
+	resampled, err := waveform.WaveForm(t.Context(), reader, reader.Size(), options)
+	if err != nil || len(resampled) != 8 {
+		t.Fatalf("resampled peaks = %v, error %v", resampled, err)
+	}
+	if middle := resampled[4]; middle[0] > 0.025 || middle[1] > 0.025 {
+		t.Fatalf("downsampled peak in the middle of the file = %v, want Nyquist tone attenuated", middle)
 	}
 }

@@ -8,7 +8,8 @@ import (
 	"github.com/gravity-zero/mkvgo/mkv"
 	"github.com/gravity-zero/mkvgo/mkv/writer"
 
-	"github.com/BeatGlow/audio"
+	_ "github.com/BeatGlow/audio/codec/all"
+	"github.com/BeatGlow/audio/waveform"
 )
 
 func TestWaveFormKeepsALACAndMatroskaChannelsDistinct(t *testing.T) {
@@ -18,17 +19,27 @@ func TestWaveFormKeepsALACAndMatroskaChannelsDistinct(t *testing.T) {
 		leftPeak  float32
 		rightPeak float32
 	}{
-		{"Apple Lossless stereo", waveformALAC, 0.5, 0},
-		{"Matroska 5.1 with rear-right signal", waveformMatroskaPCM, 0, 0.35355338},
+		{
+			"Apple Lossless stereo",
+			waveformALAC,
+			0.5,
+			0,
+		},
+		{
+			"Matroska 5.1 with rear-right signal",
+			waveformMatroskaPCM,
+			0,
+			0.35355338,
+		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			reader := bytes.NewReader(test.data(t))
-			peaks, err := audio.WaveForm(t.Context(), reader, reader.Size())
+			peaks, err := waveform.WaveForm(t.Context(), reader, reader.Size(), waveform.Options{})
 			if err != nil {
 				t.Fatal(err)
 			}
-			if len(peaks) != audio.WaveformPoints {
-				t.Fatalf("got %d points, want %d", len(peaks), audio.WaveformPoints)
+			if len(peaks) != waveform.DefaultPoints {
+				t.Fatalf("got %d points, want %d", len(peaks), waveform.DefaultPoints)
 			}
 			var left, right float32
 			for _, pair := range peaks {
@@ -47,8 +58,13 @@ func waveformMatroskaPCM(t *testing.T) []byte {
 	channels, depth, rate := uint8(6), uint8(16), float64(48000)
 	var file bytes.Buffer
 	muxer, err := writer.NewStreamWriter(&file, mkv.SegmentInfo{}, []mkv.Track{{
-		ID: 1, Type: mkv.AudioTrack, Codec: "A_PCM/INT/LIT", IsDefault: true,
-		Channels: &channels, BitDepth: &depth, SampleRate: &rate,
+		ID:         1,
+		Type:       mkv.AudioTrack,
+		Codec:      "A_PCM/INT/LIT",
+		IsDefault:  true,
+		Channels:   &channels,
+		BitDepth:   &depth,
+		SampleRate: &rate,
 	}})
 	if err != nil {
 		t.Fatal(err)
@@ -57,7 +73,11 @@ func waveformMatroskaPCM(t *testing.T) []byte {
 	for i := range frames {
 		binary.LittleEndian.PutUint16(data[(i*int(channels)+5)*2:], 16_384)
 	}
-	if err := muxer.WriteBlock(mkv.Block{TrackNumber: 1, Data: data, Keyframe: true}); err != nil {
+	if err := muxer.WriteBlock(mkv.Block{
+		TrackNumber: 1,
+		Data:        data,
+		Keyframe:    true,
+	}); err != nil {
 		t.Fatal(err)
 	}
 	if err := muxer.Close(); err != nil {

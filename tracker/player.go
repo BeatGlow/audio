@@ -10,8 +10,7 @@ import (
 	"time"
 
 	"github.com/BeatGlow/audio"
-	"github.com/BeatGlow/audio/internal/pcmformat"
-	"github.com/BeatGlow/audio/internal/pcmmix"
+
 	"github.com/BeatGlow/audio/synth"
 )
 
@@ -20,7 +19,7 @@ const mixBlockFrames = 256
 // Player renders a replay in its negotiated PCM format. Its caller serializes
 // reads, seeks, and restarts.
 type Player[T audio.Sample] struct {
-	format      audio.PCMFormat
+	format      audio.Format
 	replay      Replay
 	config      ReplayConfig[T]
 	initialTick fixedTick
@@ -32,12 +31,13 @@ type Player[T audio.Sample] struct {
 	repeats        int
 	finished       bool
 	failure        error
+	visitedRows    map[Position]struct{}
 
 	slots       []voiceSlot[T]
 	foreground  map[ChannelID]VoiceID
 	lastVoiceID VoiceID
 
-	mix                        pcmmix.Sum[T]
+	mix                        audio.MixBuffer[T]
 	input, readView, writeView audio.Buffer[T]
 }
 
@@ -45,9 +45,9 @@ type Player[T audio.Sample] struct {
 // the replay. An empty order list plays no frames. The replay instance is
 // mutable and belongs exclusively to the returned player.
 func NewReplayPlayer[T audio.Sample](
-	format audio.PCMFormat, replay Replay, config ReplayConfig[T],
+	format audio.Format, replay Replay, config ReplayConfig[T],
 ) (*Player[T], error) {
-	if err := audio.ValidatePCMFormat[T](format); err != nil {
+	if err := audio.ValidateFormat[T](format); err != nil {
 		return nil, err
 	}
 	if replay == nil {
@@ -84,9 +84,15 @@ func NewReplayPlayer[T audio.Sample](
 	config.OrderRows = slices.Clone(config.OrderRows)
 	config.Instruments = maps.Clone(config.Instruments)
 	p := &Player[T]{
-		format: format.Clone(), replay: replay, config: config, initialTick: initial,
-		foreground: make(map[ChannelID]VoiceID), mix: pcmmix.New[T](format, mixBlockFrames),
-		input: make(audio.Buffer[T], channels), readView: make(audio.Buffer[T], channels), writeView: make(audio.Buffer[T], channels),
+		format:      format.Clone(),
+		replay:      replay,
+		config:      config,
+		initialTick: initial,
+		foreground:  make(map[ChannelID]VoiceID),
+		mix:         audio.NewMixBuffer[T](format, mixBlockFrames),
+		input:       make(audio.Buffer[T], channels),
+		readView:    make(audio.Buffer[T], channels),
+		writeView:   make(audio.Buffer[T], channels),
 	}
 	p.tick.host, p.tick.channels = p, config.Channels
 	store := make([]T, channels*mixBlockFrames)
@@ -101,7 +107,7 @@ func NewReplayPlayer[T audio.Sample](
 }
 
 // PCMFormat returns the format used for the player's entire lifetime.
-func (p *Player[T]) PCMFormat() audio.PCMFormat { return p.format.Clone() }
+func (p *Player[T]) PCMFormat() audio.Format { return p.format.Clone() }
 
 // PreferredBlockFrames reports the number of frames in the internal mix block.
 func (p *Player[T]) PreferredBlockFrames() int { return mixBlockFrames }
@@ -113,7 +119,7 @@ func (p *Player[T]) SeekTime(at time.Duration) (time.Duration, error) {
 	if p.tick.active {
 		return 0, errors.New("cannot seek a tracker player during StepTick")
 	}
-	target, ok := pcmformat.FrameAt(at, p.format.RateHz)
+	target, ok := audio.FrameAt(at, p.format.RateHz)
 	if !ok {
 		return 0, errors.New("invalid tracker seek time")
 	}
@@ -134,7 +140,7 @@ func (p *Player[T]) SeekTime(at time.Duration) (time.Duration, error) {
 
 func (p *Player[T]) frameTime() time.Duration {
 	// A seek only advances as far as a valid time.Duration target.
-	at, _ := pcmformat.TimeAtFrame(p.frame, p.format.RateHz)
+	at, _ := audio.TimeAtFrame(p.frame, p.format.RateHz)
 	return at
 }
 
@@ -162,6 +168,13 @@ func (p *Player[T]) Restart() error {
 
 func (p *Player[T]) resetPassTiming() {
 	p.position = Position{}
+	if p.config.StopAtOrderLoop {
+		if p.visitedRows == nil {
+			p.visitedRows = make(map[Position]struct{})
+		}
+		clear(p.visitedRows)
+		p.visitedRows[p.position] = struct{}{}
+	}
 	p.tick.length = p.initialTick
 	p.tick.speed = p.config.InitialTiming.TicksPerRow
 	p.tick.flow = noFlow()
@@ -176,7 +189,7 @@ func (p *Player[T]) ReadFrames(dst audio.Buffer[T]) (int, error) {
 		return 0, errors.New("cannot read a tracker player during StepTick")
 	}
 	if p.failure == nil && !p.finished && len(dst) != len(p.format.Layout) {
-		return 0, fmt.Errorf("%w: tracker buffer has wrong channel count", audio.ErrPCMFormat)
+		return 0, fmt.Errorf("%w: tracker buffer has wrong channel count", audio.ErrFormat)
 	}
 	n, err := p.readFrames(dst, int64(dst.Samples()))
 	return int(n), err
@@ -220,7 +233,11 @@ func (p *Player[T]) readFrames(dst audio.Buffer[T], total int64) (int64, error) 
 func (p *Player[T]) beginTick() error {
 	p.tick.generation++
 	ctx := TickContext{
-		state: &p.tick, generation: p.tick.generation, position: p.position, frame: p.frame, rate: p.format.RateHz,
+		state:      &p.tick,
+		generation: p.tick.generation,
+		position:   p.position,
+		frame:      p.frame,
+		rate:       p.format.RateHz,
 	}
 	p.tick.active = true
 	err := p.replay.StepTick(&ctx)
@@ -257,6 +274,11 @@ func (p *Player[T]) finishTick() error {
 	next, end, err := p.tick.flow.next(p.position, p.config.OrderRows)
 	if err != nil {
 		return fmt.Errorf("tracker flow at %+v: %w", p.position, err)
+	}
+	if !end && p.visitedRows != nil {
+		_, visited := p.visitedRows[next]
+		end = visited && p.tick.flow.jump >= 0
+		p.visitedRows[next] = struct{}{}
 	}
 	if !end {
 		p.position, p.tick.flow = next, noFlow()

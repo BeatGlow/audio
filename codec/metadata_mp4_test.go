@@ -8,19 +8,25 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/BeatGlow/audio"
+	_ "github.com/BeatGlow/audio/codec/all"
+
 	"github.com/BeatGlow/audio/codec"
 	"github.com/BeatGlow/audio/tag"
 )
 
 func TestMP4MetadataKeepsTrackPriorityAndOpensCoverOnlyOnDemand(t *testing.T) {
-	audio, err := os.ReadFile("../testdata/aac-lc-51.m4a")
+	samples, err := os.ReadFile("../testdata/aac-lc-51.m4a")
 	if err != nil {
 		t.Fatal(err)
 	}
 	image := []byte{0x89, 'P', 'N', 'G', 13, 10, 26, 10, 0, 1, 2, 3}
 	movieTags := mp4TestMeta(slices.Concat(
 		mp4TestAtom("\xa9nam", mp4TestValue(1, 0, []byte("File title"))),
-		mp4TestAtom("\xa9ART", slices.Concat(mp4TestValue(1, 0, []byte("Artist 1")), mp4TestValue(1, 0, []byte("Artist 2")))),
+		mp4TestAtom(
+			"\xa9ART",
+			slices.Concat(mp4TestValue(1, 0, []byte("Artist 1")), mp4TestValue(1, 0, []byte("Artist 2"))),
+		),
 		mp4TestAtom("\xa9gen", mp4TestValue(1, 0, []byte("Electronic"))),
 		mp4TestAtom("gnre", mp4TestValue(0, 0, []byte{0, 18})),
 		mp4TestAtom("\xa9day", mp4TestValue(1, 0, []byte("2025-04-18"))),
@@ -41,12 +47,16 @@ func TestMP4MetadataKeepsTrackPriorityAndOpensCoverOnlyOnDemand(t *testing.T) {
 		mp4TestAtom("keys", keys),
 	))
 	trackTags := mp4TestMeta(mp4TestAtom("\xa9nam", mp4TestValue(1, 0, []byte("Selected track title"))))
-	data := mp4TestWithMetadata(audio, trackTags, append(movieTags, keyed...))
+	data := mp4TestWithMetadata(samples, trackTags, append(movieTags, keyed...))
 	imageOffset := bytes.Index(data, image)
 	if imageOffset < 0 {
 		t.Fatal("artwork fixture missing")
 	}
-	source := &artworkReadCounter{Reader: bytes.NewReader(data), start: int64(imageOffset), end: int64(imageOffset + len(image))}
+	source := &artworkReadCounter{
+		Reader: bytes.NewReader(data),
+		start:  int64(imageOffset),
+		end:    int64(imageOffset + len(image)),
+	}
 	metadata, err := codec.ReadMetadata(t.Context(), source, int64(len(data)))
 	if err != nil {
 		t.Fatal(err)
@@ -70,7 +80,7 @@ func TestMP4MetadataKeepsTrackPriorityAndOpensCoverOnlyOnDemand(t *testing.T) {
 		t.Fatalf("missing freeform field: %+v", metadata.SourceTags())
 	}
 	artwork := metadata.Artwork()
-	if source.reads != 0 || len(artwork) != 1 || artwork[0].MIMEType != "image/png" || artwork[0].Role != codec.ArtworkFront {
+	if source.reads != 0 || len(artwork) != 1 || artwork[0].MIMEType != "image/png" || artwork[0].Role != audio.ArtworkFront {
 		t.Fatalf("artwork = %+v after %d image reads", artwork, source.reads)
 	}
 	reader, err := artwork[0].Open(t.Context())
@@ -82,14 +92,19 @@ func TestMP4MetadataKeepsTrackPriorityAndOpensCoverOnlyOnDemand(t *testing.T) {
 	if err != nil || !bytes.Equal(got, image) {
 		t.Fatalf("artwork bytes = %x, err %v", got, err)
 	}
-	decoder, err := codec.OpenBlocksWithMetadata(t.Context(), bytes.NewReader(data), codec.MetadataOptions{})
+	decoder, err := audio.NewDecoderContext[float32](t.Context(), bytes.NewReader(data), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer func() { _ = decoder.Close() }()
 	block, err := decoder.NextBlock()
 	if err != nil || block.Frames() == 0 || decoder.Metadata().Title() != metadata.First(tag.Title) {
-		t.Fatalf("AAC playback returned %d frames, title %q and error %v", block.Frames(), decoder.Metadata().Title(), err)
+		t.Fatalf(
+			"AAC playback returned %d frames, title %q and error %v",
+			block.Frames(),
+			decoder.Metadata().Title(),
+			err,
+		)
 	}
 }
 

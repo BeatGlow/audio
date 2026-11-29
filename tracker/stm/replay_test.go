@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/BeatGlow/audio"
+
 	"github.com/BeatGlow/audio/tracker"
 	"github.com/BeatGlow/audio/tracker/stm"
 )
@@ -17,16 +18,37 @@ func TestSTMTempoChangeKeepsTheFirstTickAtTheOldRate(t *testing.T) {
 	}
 	m.Tempo = 0x60
 	m.Patterns[0][0][0].Param = 0x4f
-	format := audio.PCMFormat{RateHz: 48000, Layout: audio.ChannelLayout{audio.FrontLeft, audio.FrontRight},
-		Encoding: audio.PCMEncoding{Kind: audio.FloatPCM, Bits: 32}}
+	format := audio.Format{
+		RateHz: 48000,
+		Layout: audio.Layout{
+			audio.FrontLeft,
+			audio.FrontRight,
+		},
+		Encoding: audio.Encoding{
+			Kind: audio.FloatPCM,
+			Bits: 32,
+		},
+	}
 	for _, tc := range []struct {
 		name       string
 		driver     stm.Driver
 		boundaries [4]int
 	}{
-		{"2.2", stm.ST22, [4]int{979, 2179, 3379, 4579}},
-		{"2.24", stm.ST224, [4]int{979, 2179, 3379, 4579}},
-		{"2.3", stm.ST23, [4]int{960, 2130, 3300, 4470}},
+		{
+			"2.2",
+			stm.ST22,
+			[4]int{979, 2179, 3379, 4579},
+		},
+		{
+			"2.24",
+			stm.ST224,
+			[4]int{979, 2179, 3379, 4579},
+		},
+		{
+			"2.3",
+			stm.ST23,
+			[4]int{960, 2130, 3300, 4470},
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			r, config, err := stm.NewReplayWithDriver[float32](m, tc.driver)
@@ -51,7 +73,10 @@ func TestSTMTempoChangeKeepsTheFirstTickAtTheOldRate(t *testing.T) {
 					if end == boundary {
 						tick++
 					}
-					if got, want := p.Position(), (tracker.Position{Row: tick / 4, Tick: tick % 4}); got != want {
+					if got, want := p.Position(), (tracker.Position{
+						Row:  tick / 4,
+						Tick: tick % 4,
+					}); got != want {
 						t.Errorf("frame %d: position %+v, want %+v", end, got, want)
 					}
 				}

@@ -16,7 +16,10 @@ func (d *Decoder) parseICSInfo(r *bitReader, info *icsInfo) bool {
 	r.bit() // ics_reserved_bit
 	seq := int(r.read(2))
 	shape := int(r.bit())
-	*info = icsInfo{windowSequence: seq, windowShape: shape}
+	*info = icsInfo{
+		windowSequence: seq,
+		windowShape:    shape,
+	}
 	if info.windowSequence == eightShort {
 		info.maxSfb = int(r.read(4))
 		grouping := int(r.read(7))

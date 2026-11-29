@@ -7,8 +7,6 @@ import (
 	"io"
 	"math"
 	"sync/atomic"
-
-	"github.com/BeatGlow/audio/internal/pcmmix"
 )
 
 const defaultBlockFrames = 256
@@ -16,14 +14,14 @@ const defaultBlockFrames = 256
 type blockMixer[T Sample] struct {
 	sources []Source[T]
 	sink    Sink[T]
-	format  PCMFormat
+	format  Format
 
 	frames    int
 	input     Buffer[T]
 	readView  Buffer[T]
 	output    Buffer[T]
 	writeView Buffer[T]
-	mix       pcmmix.Sum[T]
+	mix       MixBuffer[T]
 	started   atomic.Bool
 }
 
@@ -35,12 +33,12 @@ func NewMixer[T Sample](sink Sink[T], sources ...Source[T]) (Mixer[T], error) {
 		return nil, errors.New("a mixer requires a sink and at least one source")
 	}
 	format := sink.PCMFormat()
-	if err := ValidatePCMFormat[T](format); err != nil {
+	if err := ValidateFormat[T](format); err != nil {
 		return nil, err
 	}
 	for i, src := range sources {
 		if src == nil || !format.Equal(src.PCMFormat()) {
-			return nil, fmt.Errorf("%w: source %d must match the sink", ErrPCMFormat, i+1)
+			return nil, fmt.Errorf("%w: source %d must match the sink", ErrFormat, i+1)
 		}
 	}
 
@@ -55,12 +53,16 @@ func NewMixer[T Sample](sink Sink[T], sources ...Source[T]) (Mixer[T], error) {
 		return nil, errors.New("mixer block is too large")
 	}
 	m := &blockMixer[T]{
-		sources: append([]Source[T](nil), sources...),
-		sink:    sink, format: format.Clone(), frames: frames,
-		input: planarBuffer[T](channels, frames), output: planarBuffer[T](channels, frames),
-		readView: make(Buffer[T], channels), writeView: make(Buffer[T], channels),
+		sources:   append([]Source[T](nil), sources...),
+		sink:      sink,
+		format:    format.Clone(),
+		frames:    frames,
+		input:     planarBuffer[T](channels, frames),
+		output:    planarBuffer[T](channels, frames),
+		readView:  make(Buffer[T], channels),
+		writeView: make(Buffer[T], channels),
 	}
-	m.mix = pcmmix.New[T](format, frames)
+	m.mix = NewMixBuffer[T](format, frames)
 	return m, nil
 }
 
@@ -73,7 +75,7 @@ func planarBuffer[T Sample](channels, frames int) Buffer[T] {
 	return planes
 }
 
-func (m *blockMixer[T]) PCMFormat() PCMFormat { return m.format.Clone() }
+func (m *blockMixer[T]) PCMFormat() Format { return m.format.Clone() }
 
 func (m *blockMixer[T]) Run(ctx context.Context) error {
 	if !m.started.CompareAndSwap(false, true) {

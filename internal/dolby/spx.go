@@ -88,7 +88,13 @@ func (d *coreDecoder) parseSpectralExtension(blk int) error {
 				x.end = endf*2 + 3
 			}
 			if x.begin >= x.end || x.strtf >= x.begin {
-				return fmt.Errorf("%w: spectral extension of sub-bands %d to %d, copied from %d", ErrFormat, x.begin, x.end, x.strtf)
+				return fmt.Errorf(
+					"%w: spectral extension of sub-bands %d to %d, copied from %d",
+					ErrFormat,
+					x.begin,
+					x.end,
+					x.strtf,
+				)
 			}
 			if r.flag() { // spxbndstrce
 				for s := x.begin + 1; s < x.end; s++ {

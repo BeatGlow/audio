@@ -104,7 +104,9 @@ func amd64ParityResults(t *testing.T) []float32 {
 	}
 	for _, rate := range []int{44100, 45000, 46000} {
 		d, err := dsp.NewDecimator(dsp.DecimationProfile{
-			InputHz: 48000, OutputHz: rate, PassbandHz: 20000,
+			InputHz:    48000,
+			OutputHz:   rate,
+			PassbandHz: 20000,
 		})
 		if err != nil {
 			t.Fatal(err)

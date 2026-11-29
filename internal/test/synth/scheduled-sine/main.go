@@ -9,6 +9,7 @@ import (
 	"os/signal"
 
 	"github.com/BeatGlow/audio"
+
 	"github.com/BeatGlow/audio/internal/test/internal/demoplay"
 	"github.com/BeatGlow/audio/synth"
 )
@@ -26,14 +27,17 @@ func main() {
 	}
 }
 
-func phrase(format audio.PCMFormat) (audio.Source[float32], int, error) {
+func phrase(format audio.Format) (audio.Source[float32], int, error) {
 	voice, err := (synth.Sine[float32]{}).NewVoice(format)
 	if err != nil {
 		return nil, 0, err
 	}
 	at := func(ms int64) int64 { return ms * int64(format.RateHz) / 1000 }
 	note := func(ms int64, hz float64) synth.VoiceEvent {
-		return synth.TriggerAt(at(ms), synth.Pitch{Kind: synth.PitchHz, Value: hz}, 0.2, 0)
+		return synth.TriggerAt(at(ms), synth.Pitch{
+			Kind:  synth.PitchHz,
+			Value: hz,
+		}, 0.2, 0)
 	}
 	for _, event := range []synth.VoiceEvent{
 		synth.SetPanAt(at(31), -0.65),

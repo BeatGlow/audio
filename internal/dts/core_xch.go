@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"slices"
 
-	"github.com/BeatGlow/audio/internal/pcmformat"
+	"github.com/BeatGlow/audio"
 )
 
 const coreXChSync = 0x5a5a5a5a
@@ -33,9 +33,14 @@ func (c *coreCoding) readXChHeader(f Frame) error {
 		return r.err
 	}
 	if mode != 1 || channels != 1 {
-		return fmt.Errorf("%w: DTS Core XCh channel arrangement %d with %d channels", ErrUnsupported, mode, channels)
+		return fmt.Errorf(
+			"%w: DTS Core XCh channel arrangement %d with %d channels",
+			ErrUnsupported,
+			mode,
+			channels,
+		)
 	}
-	c.planes[c.channels] = slices.Index(f.Fmt.Layout, pcmformat.BackCenter)
+	c.planes[c.channels] = slices.Index(f.Fmt.Layout, audio.BackCenter)
 	if c.planes[c.channels] == -1 {
 		return fmt.Errorf("%w: DTS Core XCh layout omits center surround", ErrInvalid)
 	}
@@ -46,9 +51,12 @@ func (c *coreCoding) readXChHeader(f Frame) error {
 	return nil
 }
 
-func restoreCoreXChFloat(layout pcmformat.ChannelLayout, planes [][]float32) {
-	center := planes[slices.Index(layout, pcmformat.BackCenter)]
-	for _, channel := range []pcmformat.Channel{pcmformat.SideLeft, pcmformat.SideRight} {
+func restoreCoreXChFloat(layout audio.Layout, planes [][]float32) {
+	center := planes[slices.Index(layout, audio.BackCenter)]
+	for _, channel := range []audio.Channel{
+		audio.SideLeft,
+		audio.SideRight,
+	} {
 		surround := planes[slices.Index(layout, channel)]
 		for i, sample := range center {
 			surround[i] -= sample * (23170.0 / 32768)

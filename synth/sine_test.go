@@ -6,17 +6,31 @@ import (
 	"testing"
 
 	"github.com/BeatGlow/audio"
+
 	"github.com/BeatGlow/audio/synth"
 )
 
 func TestSineControlsApplyAtTheSameFramesAcrossReadSizes(t *testing.T) {
 	instrument := synth.Sine[uint8]{}
-	format := audio.PCMFormat{
-		RateHz: 8, Layout: audio.ChannelLayout{audio.FrontLeft, audio.FrontRight},
-		Encoding: audio.PCMEncoding{Kind: audio.UnsignedPCM, Bits: 8},
+	format := audio.Format{
+		RateHz: 8,
+		Layout: audio.Layout{
+			audio.FrontLeft,
+			audio.FrontRight,
+		},
+		Encoding: audio.Encoding{
+			Kind: audio.UnsignedPCM,
+			Bits: 8,
+		},
 	}
-	twoHz := synth.Pitch{Kind: synth.PitchHz, Value: 2}
-	oneHz := synth.Pitch{Kind: synth.PitchHz, Value: 1}
+	twoHz := synth.Pitch{
+		Kind:  synth.PitchHz,
+		Value: 2,
+	}
+	oneHz := synth.Pitch{
+		Kind:  synth.PitchHz,
+		Value: 1,
+	}
 	events := []synth.VoiceEvent{
 		synth.CutAt(17),
 		synth.TriggerAt(2, twoHz, 0.5, 0),
@@ -38,8 +52,14 @@ func TestSineControlsApplyAtTheSameFramesAcrossReadSizes(t *testing.T) {
 		name string
 		size int
 	}{
-		{name: "whole phrase", size: len(wantLeft)},
-		{name: "blocks that cross note boundaries", size: 3},
+		{
+			name: "whole phrase",
+			size: len(wantLeft),
+		},
+		{
+			name: "blocks that cross note boundaries",
+			size: 3,
+		},
 	} {
 		t.Run(read.name, func(t *testing.T) {
 			voice, err := instrument.NewVoice(format)
@@ -75,9 +95,13 @@ func TestSineControlsApplyAtTheSameFramesAcrossReadSizes(t *testing.T) {
 
 func TestSineRejectsInvalidEventsWithoutChangingEitherVoice(t *testing.T) {
 	instrument := synth.Sine[float32]{}
-	format := audio.PCMFormat{
-		RateHz: 8, Layout: audio.ChannelLayout{audio.Mono},
-		Encoding: audio.PCMEncoding{Kind: audio.FloatPCM, Bits: 32},
+	format := audio.Format{
+		RateHz: 8,
+		Layout: audio.Layout{audio.Mono},
+		Encoding: audio.Encoding{
+			Kind: audio.FloatPCM,
+			Bits: 32,
+		},
 	}
 	voice, err := instrument.NewVoice(format)
 	if err != nil {
@@ -87,7 +111,10 @@ func TestSineRejectsInvalidEventsWithoutChangingEitherVoice(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	pitch := synth.Pitch{Kind: synth.PitchHz, Value: 2}
+	pitch := synth.Pitch{
+		Kind:  synth.PitchHz,
+		Value: 2,
+	}
 	if err := voice.Schedule(synth.TriggerAt(1, pitch, 0.5, 0)); err != nil {
 		t.Fatal(err)
 	}
@@ -100,13 +127,37 @@ func TestSineRejectsInvalidEventsWithoutChangingEitherVoice(t *testing.T) {
 		name  string
 		event synth.VoiceEvent
 	}{
-		{name: "past cut", event: synth.CutAt(1)},
-		{name: "sample offset", event: synth.TriggerAt(2, pitch, 0.5, 1)},
-		{name: "sample step", event: synth.SetPitchAt(2, synth.Pitch{Kind: synth.PitchSampleStep, Value: 1})},
-		{name: "nonfinite gain", event: synth.SetGainAt(2, math.NaN())},
-		{name: "pan outside stereo field", event: synth.SetPanAt(2, -2)},
-		{name: "empty fade", event: synth.FadeAt(2, 0)},
-		{name: "missing control", event: synth.VoiceEvent{Frame: 2}},
+		{
+			name:  "past cut",
+			event: synth.CutAt(1),
+		},
+		{
+			name:  "sample offset",
+			event: synth.TriggerAt(2, pitch, 0.5, 1),
+		},
+		{
+			name: "sample step",
+			event: synth.SetPitchAt(2, synth.Pitch{
+				Kind:  synth.PitchSampleStep,
+				Value: 1,
+			}),
+		},
+		{
+			name:  "nonfinite gain",
+			event: synth.SetGainAt(2, math.NaN()),
+		},
+		{
+			name:  "pan outside stereo field",
+			event: synth.SetPanAt(2, -2),
+		},
+		{
+			name:  "empty fade",
+			event: synth.FadeAt(2, 0),
+		},
+		{
+			name:  "missing control",
+			event: synth.VoiceEvent{Frame: 2},
+		},
 	} {
 		t.Run(invalid.name, func(t *testing.T) {
 			if err := voice.Schedule(invalid.event); err == nil {

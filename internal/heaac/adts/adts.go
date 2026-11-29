@@ -95,7 +95,11 @@ func Parse(buf []byte) (Header, error) {
 		return Header{}, err
 	}
 	if h.FrameLength < h.PayloadOffset() {
-		return Header{}, fmt.Errorf("ADTS frame length %d is shorter than its header (%d bytes)", h.FrameLength, h.PayloadOffset())
+		return Header{}, fmt.Errorf(
+			"ADTS frame length %d is shorter than its header (%d bytes)",
+			h.FrameLength,
+			h.PayloadOffset(),
+		)
 	}
 	return h, nil
 }

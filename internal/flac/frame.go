@@ -142,7 +142,11 @@ func Decode(br *Reader, si StreamInfo, dst *Frame) (err error) {
 		return fmt.Errorf("frame: CRC-16 %#x != %#x: %w", stored, computed, ErrCRCMismatch)
 	}
 	if outOfRange {
-		return fmt.Errorf("frame: sample or Rice residual out of range in a %d-bit frame: %w", hdr.bitsPerSample, ErrSampleOutOfRange)
+		return fmt.Errorf(
+			"frame: sample or Rice residual out of range in a %d-bit frame: %w",
+			hdr.bitsPerSample,
+			ErrSampleOutOfRange,
+		)
 	}
 
 	dst.BlockSize = hdr.blockSize

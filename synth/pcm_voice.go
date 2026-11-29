@@ -9,7 +9,7 @@ import (
 )
 
 type pcmVoice[T audio.Sample] struct {
-	format           audio.PCMFormat
+	format           audio.Format
 	left, sourceLeft int
 	samples          audio.Buffer[float64]
 	sourceRate       int
@@ -33,7 +33,7 @@ type scheduledTick struct{ end int64 }
 
 func (scheduledTick) voiceControl() {}
 
-func (v *pcmVoice[T]) PCMFormat() audio.PCMFormat { return v.format.Clone() }
+func (v *pcmVoice[T]) PCMFormat() audio.Format { return v.format.Clone() }
 
 func (v *pcmVoice[T]) Active() bool { return v.active }
 
@@ -47,7 +47,10 @@ func (v *pcmVoice[T]) ScheduleTick(firstFrame, endFrame int64) error {
 		return errors.New("PCM voice ticks must be positive and nonoverlapping")
 	}
 	v.lastTickEnd = endFrame
-	v.timeline.enqueue(VoiceEvent{Frame: firstFrame, Control: scheduledTick{end: endFrame}})
+	v.timeline.enqueue(VoiceEvent{
+		Frame:   firstFrame,
+		Control: scheduledTick{end: endFrame},
+	})
 	return nil
 }
 
@@ -113,7 +116,7 @@ func (v *pcmVoice[T]) pitchStep(pitch Pitch) float64 {
 
 func (v *pcmVoice[T]) ReadFrames(dst audio.Buffer[T]) (int, error) {
 	if len(dst) != len(v.format.Layout) {
-		return 0, fmt.Errorf("%w: PCM voice buffer has wrong channel count", audio.ErrPCMFormat)
+		return 0, fmt.Errorf("%w: PCM voice buffer has wrong channel count", audio.ErrFormat)
 	}
 	frames := dst.Samples()
 	if err := v.timeline.validateRead(frames); err != nil {
@@ -180,7 +183,11 @@ func (v *pcmVoice[T]) apply(control Control) {
 	case Cut:
 		v.active = false
 	case Fade:
-		v.fade = voiceFade{gain: v.fade.multiplier(), total: c.Frames, remain: c.Frames}
+		v.fade = voiceFade{
+			gain:   v.fade.multiplier(),
+			total:  c.Frames,
+			remain: c.Frames,
+		}
 	case scheduledTick:
 		v.tickEnd = c.end
 	}

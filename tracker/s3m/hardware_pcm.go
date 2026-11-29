@@ -50,7 +50,11 @@ func makeHardwareSample(sample Sample, signed bool) hardwareSample {
 		if end < 500 {
 			end += (500-end+span-1)/span*span - span
 		}
-		return hardwareSample{data: data, start: start, end: end}
+		return hardwareSample{
+			data:  data,
+			start: start,
+			end:   end,
+		}
 	}
 	value := int(data[length-1])
 	for i := length; i < length+32; i++ {
@@ -61,7 +65,11 @@ func makeHardwareSample(sample Sample, signed bool) hardwareSample {
 			value = max(value-4, 0)
 		}
 	}
-	return hardwareSample{data: data, start: -1, end: length + 32}
+	return hardwareSample{
+		data:  data,
+		start: -1,
+		end:   length + 32,
+	}
 }
 
 type hardwareChannel struct {
@@ -194,7 +202,11 @@ func (r *Replay[T]) playHardwareCell(index int, cell Cell) {
 }
 
 func newHardwarePCM(m *Module, card Clock) *hardwarePCM {
-	p := &hardwarePCM{bank: make([]hardwareSample, len(m.Samples)), card: card, gusVoices: 16}
+	p := &hardwarePCM{
+		bank:      make([]hardwareSample, len(m.Samples)),
+		card:      card,
+		gusVoices: 16,
+	}
 	master := m.MasterVolume
 	if m.SampleFormat == 1 && master <= 7 {
 		master = min((master+1)*16, 127)
@@ -235,8 +247,8 @@ func newHardwarePCM(m *Module, card Clock) *hardwarePCM {
 // Native hardware mixes all channel values before it performs interpolation.
 type hardwareInstrument[T audio.Sample] struct{ pcm *hardwarePCM }
 
-func (i hardwareInstrument[T]) NewVoice(format audio.PCMFormat) (synth.Voice[T], error) {
-	if err := audio.ValidatePCMFormat[T](format); err != nil {
+func (i hardwareInstrument[T]) NewVoice(format audio.Format) (synth.Voice[T], error) {
+	if err := audio.ValidateFormat[T](format); err != nil {
 		return nil, err
 	}
 	left := -1
@@ -248,9 +260,13 @@ func (i hardwareInstrument[T]) NewVoice(format audio.PCMFormat) (synth.Voice[T],
 		}
 	}
 	if left < 0 && len(format.Layout) != 1 {
-		return nil, fmt.Errorf("%w: native S3M requires mono or front stereo", audio.ErrPCMFormat)
+		return nil, fmt.Errorf("%w: native S3M requires mono or front stereo", audio.ErrFormat)
 	}
-	v := &hardwareVoice[T]{format: format.Clone(), left: left, pcm: i.pcm}
+	v := &hardwareVoice[T]{
+		format: format.Clone(),
+		left:   left,
+		pcm:    i.pcm,
+	}
 	if i.pcm.card == GravisClock {
 		i.pcm.gus = newGUS(i.pcm, format.RateHz)
 		v.sample = i.pcm.gus.sample
@@ -268,7 +284,7 @@ func (i hardwareInstrument[T]) NewVoice(format audio.PCMFormat) (synth.Voice[T],
 }
 
 type hardwareVoice[T audio.Sample] struct {
-	format          audio.PCMFormat
+	format          audio.Format
 	pcm             *hardwarePCM
 	sample          func() st3sinc.Frame
 	left            int
@@ -276,8 +292,8 @@ type hardwareVoice[T audio.Sample] struct {
 	active          bool
 }
 
-func (v *hardwareVoice[T]) PCMFormat() audio.PCMFormat { return v.format.Clone() }
-func (v *hardwareVoice[T]) Active() bool               { return v.active }
+func (v *hardwareVoice[T]) PCMFormat() audio.Format { return v.format.Clone() }
+func (v *hardwareVoice[T]) Active() bool            { return v.active }
 
 func (v *hardwareVoice[T]) Schedule(event synth.VoiceEvent) error {
 	switch event.Control.(type) {
@@ -293,7 +309,7 @@ func (v *hardwareVoice[T]) Schedule(event synth.VoiceEvent) error {
 
 func (v *hardwareVoice[T]) ReadFrames(dst audio.Buffer[T]) (int, error) {
 	if dst.Channels() != len(v.format.Layout) {
-		return 0, audio.ErrPCMFormat
+		return 0, audio.ErrFormat
 	}
 	frames := dst.Samples()
 	for i := range frames {

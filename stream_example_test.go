@@ -4,24 +4,46 @@ import (
 	"fmt"
 
 	"github.com/BeatGlow/audio"
+	"github.com/BeatGlow/audio/waveform"
 )
 
 func ExampleStreamBatch() {
 	// Each captured batch contains 25 ms of normalized 48 kHz stereo PCM.
-	const framesPerBatch = 48_000 / 40
-	history := audio.NewHistory(3 * framesPerBatch)
-	var waveform audio.StreamWaveForm
+	const framesPerBatch = waveform.DefaultLiveFramesPerPoint
+	history, err := audio.NewHistory[float32](audio.Format{
+		RateHz: waveform.DefaultLiveSampleRate,
+		Layout: audio.StereoLayout,
+		Encoding: audio.Encoding{
+			Kind: audio.FloatPCM,
+			Bits: 32,
+		},
+	}, 3*framesPerBatch)
+	if err != nil {
+		panic(err)
+	}
+	var live waveform.StreamWaveForm
 	epoch, firstFrame := uint64(1), uint64(0)
+	planes := audio.Block[float32]{make([]float32, framesPerBatch), make([]float32, framesPerBatch)}
 
 	deliver := func(left, right float32) {
 		frames := make([]audio.StereoSample, framesPerBatch)
 		for i := range frames {
-			frames[i] = audio.StereoSample{Left: left, Right: right}
+			frames[i] = audio.StereoSample{
+				Left:  left,
+				Right: right,
+			}
+			planes[0][i], planes[1][i] = left, right
 		}
-		batch := audio.StreamBatch{Frames: frames, Epoch: epoch, FirstFrame: firstFrame}
+		batch := audio.StreamBatch{
+			Frames:     frames,
+			Epoch:      epoch,
+			FirstFrame: firstFrame,
+		}
+		if err := history.AddBlock(planes, epoch, firstFrame); err != nil {
+			panic(err)
+		}
 		firstFrame += uint64(len(frames))
-		history.AddBatch(batch)
-		waveform.AddBatch(batch)
+		live.AddBatch(batch)
 	}
 
 	deliver(0.5, -0.25)
@@ -30,10 +52,10 @@ func ExampleStreamBatch() {
 	deliver(0.25, -0.75)
 
 	var peaks [3][2]float32
-	n := waveform.ReadLatest(peaks[:])
+	n := live.ReadLatest(peaks[:])
 	fmt.Println("Web waveform:", peaks[:n])
 
-	screen := make([]audio.Stereo, 2*framesPerBatch)
+	screen := audio.Buffer[float32]{make([]float32, 2*framesPerBatch), make([]float32, 2*framesPerBatch)}
 	_, ready := history.SnapshotConsecutive(screen)
 	fmt.Println("Consecutive screen samples after the gap:", ready)
 
@@ -42,9 +64,9 @@ func ExampleStreamBatch() {
 	firstFrame = 0
 	deliver(0.125, 0.5)
 
-	n = waveform.ReadLatest(peaks[:])
+	n = live.ReadLatest(peaks[:])
 	fmt.Println("Web waveform after restart:", peaks[:n])
-	_, ready = history.SnapshotConsecutive(screen[:framesPerBatch])
+	_, ready = history.SnapshotConsecutive(audio.Buffer[float32]{screen[0][:framesPerBatch], screen[1][:framesPerBatch]})
 	fmt.Println("Consecutive screen samples after restart:", ready)
 
 	// Output:

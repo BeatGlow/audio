@@ -61,7 +61,10 @@ func (s pitchSlideEffect) Apply(ctx *TickContext) error {
 		return nil
 	}
 	pitch := state.pitch * float64(s)
-	if err := ctx.Emit(voice, synth.SetPitchAt(ctx.Frame(), synth.Pitch{Kind: synth.PitchHz, Value: pitch})); err != nil {
+	if err := ctx.Emit(voice, synth.SetPitchAt(ctx.Frame(), synth.Pitch{
+		Kind:  synth.PitchHz,
+		Value: pitch,
+	})); err != nil {
 		return err
 	}
 	state.pitch = pitch

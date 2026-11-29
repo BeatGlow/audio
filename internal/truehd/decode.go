@@ -6,8 +6,7 @@ import (
 	"fmt"
 	"math/bits"
 
-	"github.com/BeatGlow/audio/internal/codecpcm"
-	"github.com/BeatGlow/audio/internal/pcmformat"
+	"github.com/BeatGlow/audio"
 )
 
 const (
@@ -25,7 +24,7 @@ type Decoder struct {
 	layers [maxSubstreams]channelLayer
 	output [matrixSlots][maxSamples]int32
 	planes [matrixSlots][]int32
-	format pcmformat.Format
+	format audio.Format
 	mask   uint8
 	err    error
 }
@@ -33,9 +32,9 @@ type Decoder struct {
 // Decode consumes one access unit, returning its borrowed planar PCM.
 // The planes are valid until the next Decode. An error is terminal for this
 // decoder because later access units can depend on the damaged predictor.
-func (d *Decoder) Decode(data []byte) (codecpcm.Block, error) {
+func (d *Decoder) Decode(data []byte) (audio.Block[int32], error) {
 	if d.err != nil {
-		return codecpcm.Block{}, d.err
+		return nil, d.err
 	}
 	block, err := d.decode(data)
 	d.err = err
@@ -43,24 +42,27 @@ func (d *Decoder) Decode(data []byte) (codecpcm.Block, error) {
 }
 
 // PCMFormat describes the decoded output after the first successful Decode.
-func (d *Decoder) PCMFormat() pcmformat.Format { return d.format.Clone() }
+func (d *Decoder) PCMFormat() audio.Format { return d.format.Clone() }
 
-func (d *Decoder) decode(data []byte) (codecpcm.Block, error) {
+func (d *Decoder) decode(data []byte) (audio.Block[int32], error) {
 	unit, err := d.parser.Parse(data)
 	if err != nil {
-		return codecpcm.Block{}, err
+		return nil, err
 	}
 	mask := d.mask
 	format := d.format
 	if unit.MajorSync {
 		mask, format.Layout, err = nativePresentation(unit)
 		if err != nil {
-			return codecpcm.Block{}, err
+			return nil, err
 		}
 		format.RateHz = unit.Format.SampleRate
-		format.Encoding = pcmformat.Encoding{Kind: pcmformat.SignedPCM, Bits: 24}
+		format.Encoding = audio.Encoding{
+			Kind: audio.SignedPCM,
+			Bits: 24,
+		}
 		if d.format.RateHz != 0 && !d.format.Equal(format) {
-			return codecpcm.Block{}, fmt.Errorf("%w: PCM format changed", ErrUnsupported)
+			return nil, fmt.Errorf("%w: PCM format changed", ErrUnsupported)
 		}
 	}
 	top := bits.Len8(mask) - 1
@@ -71,10 +73,10 @@ func (d *Decoder) decode(data []byte) (codecpcm.Block, error) {
 		}
 		substream := unit.Substreams[i]
 		if substream.HasRestart && !unit.MajorSync {
-			return codecpcm.Block{}, fmt.Errorf("%w: restart outside a major sync", ErrUnsupported)
+			return nil, fmt.Errorf("%w: restart outside a major sync", ErrUnsupported)
 		}
 		if err := d.decodeLayer(i, mask, top, substream, frames); err != nil {
-			return codecpcm.Block{}, fmt.Errorf("TrueHD substream %d: %w", i, err)
+			return nil, fmt.Errorf("TrueHD substream %d: %w", i, err)
 		}
 	}
 	d.format = format
@@ -83,7 +85,7 @@ func (d *Decoder) decode(data []byte) (codecpcm.Block, error) {
 	for ch := range d.format.Layout {
 		d.planes[ch] = d.output[ch][:frames:frames]
 	}
-	return codecpcm.Block{Int32: d.planes[:len(d.format.Layout)]}, nil
+	return audio.Block[int32](d.planes[:len(d.format.Layout)]), nil
 }
 
 type channelLayer struct {
@@ -104,8 +106,10 @@ type channelLayer struct {
 
 func (s *channelLayer) begin(restart RestartHeader) {
 	*s = channelLayer{
-		restart: restart,
-		guards:  0xff, blockSize: 8, seed: restart.DitherSeed,
+		restart:   restart,
+		guards:    0xff,
+		blockSize: 8,
+		seed:      restart.DitherSeed,
 	}
 	for ch := range s.channels {
 		s.channels[ch].huffLSBs = 24

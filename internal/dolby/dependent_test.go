@@ -9,25 +9,43 @@ import (
 	"os"
 	"testing"
 
+	"github.com/BeatGlow/audio"
+
 	"github.com/BeatGlow/audio/internal/dolby"
-	"github.com/BeatGlow/audio/internal/pcmformat"
 )
 
 func TestEAC3DependentSubstreamPreservesSevenPointOne(t *testing.T) {
-	layout := pcmformat.ChannelLayout{
-		pcmformat.FrontLeft, pcmformat.FrontRight, pcmformat.FrontCenter, pcmformat.LFE,
-		pcmformat.BackLeft, pcmformat.BackRight, pcmformat.SideLeft, pcmformat.SideRight,
+	layout := audio.Layout{
+		audio.FrontLeft,
+		audio.FrontRight,
+		audio.FrontCenter,
+		audio.Subwoofer,
+		audio.BackLeft,
+		audio.BackRight,
+		audio.SideLeft,
+		audio.SideRight,
 	}
-	wantFormat := pcmformat.Format{
-		RateHz: 48000, Layout: layout, Encoding: pcmformat.Encoding{Kind: pcmformat.FloatPCM, Bits: 32},
+	wantFormat := audio.Format{
+		RateHz: 48000,
+		Layout: layout,
+		Encoding: audio.Encoding{
+			Kind: audio.FloatPCM,
+			Bits: 32,
+		},
 	}
 	frequencies := [...]float64{733, 1009, 869, 79, 1499, 1637, 1223, 1357}
 	for _, tc := range []struct {
 		name        string
 		packetBytes int
 	}{
-		{"replacement", 4096},
-		{"additive", 3072},
+		{
+			"replacement",
+			4096,
+		},
+		{
+			"additive",
+			3072,
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			input := readDolbyFixture(t, "tones-7.1-"+tc.name+".eac3")
@@ -43,10 +61,10 @@ func TestEAC3DependentSubstreamPreservesSevenPointOne(t *testing.T) {
 			packets := [][]byte{input[:tc.packetBytes], input[tc.packetBytes:]}
 			for i, data := range packets {
 				block, err := d.Decode(data)
-				if err != nil || block.Frames() != (i+1)*1536 || len(block.Float32) != len(layout) {
-					t.Fatalf("packet %d = %d frames, %d channels, %v", i, block.Frames(), len(block.Float32), err)
+				if err != nil || block.Frames() != (i+1)*1536 || len(block) != len(layout) {
+					t.Fatalf("packet %d = %d frames, %d channels, %v", i, block.Frames(), len(block), err)
 				}
-				for ch, plane := range block.Float32 {
+				for ch, plane := range block {
 					collected[ch] = append(collected[ch], plane...)
 				}
 			}
@@ -100,9 +118,21 @@ func TestEAC3IncompleteProgramReturnsNoPCM(t *testing.T) {
 		packet []byte
 		want   error
 	}{
-		{"missing trailing dependent syncframe", stream[:2*4096+independentBytes], io.ErrUnexpectedEOF},
-		{"corrupt trailing dependent syncframe", corrupt, dolby.ErrFormat},
-		{"dependent syncframe without an independent syncframe", basePacket[independentBytes:], dolby.ErrUnsupported},
+		{
+			"missing trailing dependent syncframe",
+			stream[:2*4096+independentBytes],
+			io.ErrUnexpectedEOF,
+		},
+		{
+			"corrupt trailing dependent syncframe",
+			corrupt,
+			dolby.ErrFormat,
+		},
+		{
+			"dependent syncframe without an independent syncframe",
+			basePacket[independentBytes:],
+			dolby.ErrUnsupported,
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			d, err := dolby.NewDecoder(basePacket, true)

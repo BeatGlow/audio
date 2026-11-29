@@ -7,25 +7,46 @@ import (
 	"testing"
 
 	"github.com/BeatGlow/audio"
-	"github.com/BeatGlow/audio/codec"
+	_ "github.com/BeatGlow/audio/codec/all"
+	"github.com/BeatGlow/audio/waveform"
 )
 
 func TestMatroskaDolbyKeepsSpeakerOrderAndFeedsTheWaveform(t *testing.T) {
 	for _, tc := range []struct {
 		fixture string
-		layout  audio.ChannelLayout
+		layout  audio.Layout
 		frames  int
 		lfeTone bool
 	}{
-		{"matroska-ac3.mka", audio.ChannelLayout{audio.FrontLeft, audio.FrontRight}, 18176, false},
-		{"matroska-eac3.mka", audio.ChannelLayout{audio.FrontLeft, audio.FrontRight, audio.FrontCenter, audio.LFE, audio.SideLeft, audio.SideRight}, 22784, true},
+		{
+			"matroska-ac3.mka",
+			audio.Layout{
+				audio.FrontLeft,
+				audio.FrontRight,
+			},
+			18176,
+			false,
+		},
+		{
+			"matroska-eac3.mka",
+			audio.Layout{
+				audio.FrontLeft,
+				audio.FrontRight,
+				audio.FrontCenter,
+				audio.Subwoofer,
+				audio.SideLeft,
+				audio.SideRight,
+			},
+			22784,
+			true,
+		},
 	} {
 		t.Run(tc.fixture, func(t *testing.T) {
 			data, err := os.ReadFile("testdata/" + tc.fixture)
 			if err != nil {
 				t.Fatal(err)
 			}
-			d, err := codec.OpenBlocks(t.Context(), bytes.NewReader(data))
+			d, err := audio.NewDecoderContext[float32](t.Context(), bytes.NewReader(data), nil)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -40,16 +61,16 @@ func TestMatroskaDolbyKeepsSpeakerOrderAndFeedsTheWaveform(t *testing.T) {
 				if err == io.EOF {
 					break
 				}
-				if err != nil || block.Frames() == 0 || len(block.Float32) != len(tc.layout) {
-					t.Fatalf("decoded block has %d frames, %d planes: %v", block.Frames(), len(block.Float32), err)
+				if err != nil || block.Frames() == 0 || len(block) != len(tc.layout) {
+					t.Fatalf("decoded block has %d frames, %d planes: %v", block.Frames(), len(block), err)
 				}
 				frames += block.Frames()
 			}
 			if frames != tc.frames {
 				t.Fatalf("decoded %d frames, want %d", frames, tc.frames)
 			}
-			peaks, err := audio.WaveForm(t.Context(), bytes.NewReader(data), int64(len(data)))
-			if err != nil || len(peaks) != audio.WaveformPoints {
+			peaks, err := waveform.WaveForm(t.Context(), bytes.NewReader(data), int64(len(data)), waveform.Options{})
+			if err != nil || len(peaks) != waveform.DefaultPoints {
 				t.Fatalf("waveform returned %d points: %v", len(peaks), err)
 			}
 			left := dolbyPeaks(peaks[256:460])
@@ -71,8 +92,8 @@ func TestMatroskaEAC3DependentSubstreamProducesCompleteWaveform(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	points, err := audio.WaveForm(t.Context(), bytes.NewReader(data), int64(len(data)))
-	if err != nil || len(points) != audio.WaveformPoints {
+	points, err := waveform.WaveForm(t.Context(), bytes.NewReader(data), int64(len(data)), waveform.Options{})
+	if err != nil || len(points) != waveform.DefaultPoints {
 		t.Fatalf("waveform returned %d points: %v", len(points), err)
 	}
 	for section, region := range [][][2]float32{points[:len(points)/2], points[len(points)/2:]} {
@@ -104,7 +125,7 @@ func BenchmarkMatroskaDolbyWaveform(b *testing.B) {
 			b.SetBytes(int64(len(data)))
 			for b.Loop() {
 				source.Reset(data)
-				if _, err := audio.WaveForm(b.Context(), &source, int64(len(data))); err != nil {
+				if _, err := waveform.WaveForm(b.Context(), &source, int64(len(data)), waveform.Options{}); err != nil {
 					b.Fatal(err)
 				}
 			}

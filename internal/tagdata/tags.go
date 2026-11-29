@@ -70,8 +70,13 @@ type Artwork struct {
 // NewArtwork records an already validated byte extent.
 func NewArtwork(source io.ReaderAt, offset, size int64, mime string, role ArtworkRole, description string) Artwork {
 	return Artwork{
-		MIMEType: mime, Role: role, Description: description, Size: size,
-		source: independentSource(source), offset: offset, length: size,
+		MIMEType:    mime,
+		Role:        role,
+		Description: description,
+		Size:        size,
+		source:      independentSource(source),
+		offset:      offset,
+		length:      size,
 	}
 }
 
@@ -101,7 +106,10 @@ func (a Artwork) Open(ctx context.Context) (io.ReadCloser, error) {
 // WithReadContext checks cancellation between metadata reads. Artwork views
 // acquire their own context when opened.
 func WithReadContext(ctx context.Context, source io.ReaderAt) io.ReaderAt {
-	return contextReaderAt{ctx, source}
+	return contextReaderAt{
+		ctx,
+		source,
+	}
 }
 
 func independentSource(source io.ReaderAt) io.ReaderAt {

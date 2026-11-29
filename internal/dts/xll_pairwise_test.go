@@ -3,15 +3,22 @@ package dts_test
 import (
 	"testing"
 
+	"github.com/BeatGlow/audio"
+
 	"github.com/BeatGlow/audio/internal/dts"
-	"github.com/BeatGlow/audio/internal/pcmformat"
 )
 
 func TestXLLRestoresNonzeroPairwiseChannelsBeforeJoiningLSBs(t *testing.T) {
 	for _, tc := range []struct {
 		name     string
 		scalable bool
-	}{{"unsplit PCM", false}, {"scalable PCM", true}} {
+	}{{
+		"unsplit PCM",
+		false,
+	}, {
+		"scalable PCM",
+		true,
+	}} {
 		t.Run(tc.name, func(t *testing.T) {
 			packet, want := xllPairwiseVector(tc.scalable)
 			decoder, err := dts.NewDecoder(packet)
@@ -19,19 +26,35 @@ func TestXLLRestoresNonzeroPairwiseChannelsBeforeJoiningLSBs(t *testing.T) {
 				t.Fatal(err)
 			}
 			format := decoder.PCMFormat()
-			wantFormat := pcmformat.Format{
-				RateHz: 48000, Encoding: pcmformat.Encoding{Kind: pcmformat.SignedPCM, Bits: 24},
-				Layout: pcmformat.ChannelLayout{pcmformat.FrontLeft, pcmformat.FrontRight, pcmformat.FrontCenter, pcmformat.LFE, pcmformat.SideLeft, pcmformat.SideRight},
+			wantFormat := audio.Format{
+				RateHz: 48000,
+				Encoding: audio.Encoding{
+					Kind: audio.SignedPCM,
+					Bits: 24,
+				},
+				Layout: audio.Layout{
+					audio.FrontLeft,
+					audio.FrontRight,
+					audio.FrontCenter,
+					audio.Subwoofer,
+					audio.SideLeft,
+					audio.SideRight,
+				},
 			}
 			if !format.Equal(wantFormat) {
 				t.Fatalf("format = %+v, want %+v", format, wantFormat)
 			}
 			for range 2 {
 				block, err := decoder.Decode(packet)
-				if err != nil || block.Frames() != 512 || len(block.Int32) != len(want) {
-					t.Fatalf("decoded %d samples in %d channels, %v", block.Frames(), len(block.Int32), err)
+				if err != nil || decodedFrames(block) != 512 || len(planesAs[int32](block)) != len(want) {
+					t.Fatalf(
+						"decoded %d samples in %d channels, %v",
+						decodedFrames(block),
+						len(planesAs[int32](block)),
+						err,
+					)
 				}
-				for ch, plane := range block.Int32 {
+				for ch, plane := range planesAs[int32](block) {
 					for i, sample := range plane {
 						if sample != want[ch][i] {
 							t.Fatalf("speaker %s sample %d = %d, want %d", format.Layout[ch], i, sample, want[ch][i])
@@ -45,8 +68,13 @@ func TestXLLRestoresNonzeroPairwiseChannelsBeforeJoiningLSBs(t *testing.T) {
 
 func xllPairwiseVector(scalable bool) ([]byte, [6][]int32) {
 	set := xllLinearSet{
-		mask: 0x3f, channels: []int{2, 0, 1, 4, 5, 3}, bits: 24, storage: 24, entropy: 9,
-		permutation: []int{2, 1, 5, 0, 4, 3}, pairwise: []int{5, -7, -64},
+		mask:        0x3f,
+		channels:    []int{2, 0, 1, 4, 5, 3},
+		bits:        24,
+		storage:     24,
+		entropy:     9,
+		permutation: []int{2, 1, 5, 0, 4, 3},
+		pairwise:    []int{5, -7, -64},
 	}
 	inputs := [...]int32{-10, -7, -4, -3, -1, 0, 1, 3, 4, 7, 10}
 	// Each row gives the expected correction to the target in native speaker
@@ -74,7 +102,10 @@ func xllPairwiseVector(scalable bool) ([]byte, [6][]int32) {
 	if scalable {
 		for _, ch := range set.channels {
 			width := 1 + ch%3
-			field := xllVectorLSB{width: width, salt: ch}
+			field := xllVectorLSB{
+				width: width,
+				salt:  ch,
+			}
 			set.lsbs = append(set.lsbs, field)
 			for n, msb := range want[ch] {
 				want[ch][n] = msb*(1<<width) + int32(field.code(n))

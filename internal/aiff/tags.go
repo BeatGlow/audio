@@ -7,8 +7,8 @@ import (
 	"io"
 	"strings"
 
-	"github.com/BeatGlow/audio/codec/mp3"
 	"github.com/BeatGlow/audio/internal/iffchunks"
+	"github.com/BeatGlow/audio/internal/mp3"
 	"github.com/BeatGlow/audio/internal/tagdata"
 	"github.com/BeatGlow/audio/tag"
 )
@@ -124,7 +124,11 @@ func readComments(result *tagdata.Result, block *io.SectionReader) error {
 func addText(result *tagdata.Result, id string, key tag.Key, raw []byte) {
 	value := strings.ToValidUTF8(string(raw), "\uFFFD")
 	result.Texts = append(result.Texts, tagdata.Text{
-		Key:       key,
-		SourceTag: tagdata.SourceTag{Namespace: namespace, Name: id, Values: []string{value}},
+		Key: key,
+		SourceTag: tagdata.SourceTag{
+			Namespace: namespace,
+			Name:      id,
+			Values:    []string{value},
+		},
 	})
 }

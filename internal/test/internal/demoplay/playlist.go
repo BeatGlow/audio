@@ -9,21 +9,24 @@ import (
 )
 
 // Join reads the sources sequentially, continuing after each source's EOF.
-func Join(format audio.PCMFormat, parts ...audio.Source[float32]) audio.Source[float32] {
-	return &playlist{format: format.Clone(), parts: slices.Clone(parts)}
+func Join(format audio.Format, parts ...audio.Source[float32]) audio.Source[float32] {
+	return &playlist{
+		format: format.Clone(),
+		parts:  slices.Clone(parts),
+	}
 }
 
 type playlist struct {
-	format audio.PCMFormat
+	format audio.Format
 	parts  []audio.Source[float32]
 	view   [2][]float32
 }
 
-func (p *playlist) PCMFormat() audio.PCMFormat { return p.format.Clone() }
+func (p *playlist) PCMFormat() audio.Format { return p.format.Clone() }
 
 func (p *playlist) ReadFrames(dst audio.Buffer[float32]) (int, error) {
 	if len(dst) != len(p.format.Layout) || len(dst) > len(p.view) {
-		return 0, audio.ErrPCMFormat
+		return 0, audio.ErrFormat
 	}
 	total, written := dst.Samples(), 0
 	for written < total && len(p.parts) > 0 {
@@ -50,7 +53,10 @@ func (p *playlist) ReadFrames(dst audio.Buffer[float32]) (int, error) {
 
 // Bounded exposes at most frames from a continuous source.
 func Bounded(source audio.Source[float32], frames int) audio.Source[float32] {
-	return &bounded{source: source, remaining: frames}
+	return &bounded{
+		source:    source,
+		remaining: frames,
+	}
 }
 
 type bounded struct {
@@ -59,14 +65,14 @@ type bounded struct {
 	view      [2][]float32
 }
 
-func (s *bounded) PCMFormat() audio.PCMFormat { return s.source.PCMFormat() }
+func (s *bounded) PCMFormat() audio.Format { return s.source.PCMFormat() }
 
 func (s *bounded) ReadFrames(dst audio.Buffer[float32]) (int, error) {
 	if s.remaining == 0 {
 		return 0, io.EOF
 	}
 	if len(dst) == 0 || len(dst) > len(s.view) {
-		return 0, audio.ErrPCMFormat
+		return 0, audio.ErrFormat
 	}
 	size := min(s.remaining, dst.Samples())
 	for i, p := range dst {

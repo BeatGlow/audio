@@ -1,8 +1,5 @@
 package audio
 
-// Stereo holds one normalized floating-point PCM frame in left, right order.
-type Stereo [2]float32
-
 // StereoSample holds one normalized floating-point stereo PCM frame.
 type StereoSample struct {
 	Left, Right float32

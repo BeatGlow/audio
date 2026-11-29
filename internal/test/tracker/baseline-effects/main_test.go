@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/BeatGlow/audio"
+
 	"github.com/BeatGlow/audio/internal/test/internal/demoplay"
 	"github.com/BeatGlow/audio/internal/test/internal/demoqa"
 	"github.com/BeatGlow/audio/tracker/it"
@@ -20,10 +21,26 @@ func TestArchiveExcerptsRenderAtBothRates(t *testing.T) {
 	expected := []struct {
 		format, sha, passage string
 	}{
-		{"mod", "0c5cfb456c163a141bfa733792946eb7012c622ae79292c505c748a546c27e0b", "order 1 row 63  pitch slide down 204, channel 4"},
-		{"xm", "68b508807265bc9c2535ca1e31ca2946788d684616b25b56deccb76098bd56a5", "order 0 row 22  sample offset 902, channel 2"},
-		{"s3m", "f44d310ecc44880658362c24c058490cf5ae2ef6f1c4c9504ed74b55b44a34b7", "order 1 row 60  pitch slide up F0F, channel 1"},
-		{"it", "422a824658432c1826d1f55f6cbfe607198a9c387a9ad67d802d7de01e04b9a3", "order 2 row 60  pitch slide down E09, channel 1"},
+		{
+			"mod",
+			"0c5cfb456c163a141bfa733792946eb7012c622ae79292c505c748a546c27e0b",
+			"order 1 row 63  pitch slide down 204, channel 4",
+		},
+		{
+			"xm",
+			"68b508807265bc9c2535ca1e31ca2946788d684616b25b56deccb76098bd56a5",
+			"order 0 row 22  sample offset 902, channel 2",
+		},
+		{
+			"s3m",
+			"f44d310ecc44880658362c24c058490cf5ae2ef6f1c4c9504ed74b55b44a34b7",
+			"order 1 row 60  pitch slide up F0F, channel 1",
+		},
+		{
+			"it",
+			"422a824658432c1826d1f55f6cbfe607198a9c387a9ad67d802d7de01e04b9a3",
+			"order 2 row 60  pitch slide down E09, channel 1",
+		},
 	}
 	if len(expected) != len(playlist) {
 		t.Fatal("archive playlist and verified sources differ")
@@ -39,8 +56,17 @@ func TestArchiveExcerptsRenderAtBothRates(t *testing.T) {
 				t.Fatalf("archive song %s SHA-256 %s, want %s", entry.file, checksum, want.sha)
 			}
 			for _, rate := range []int{44100, 48000} {
-				format := audio.PCMFormat{RateHz: rate, Layout: audio.ChannelLayout{audio.FrontLeft, audio.FrontRight},
-					Encoding: audio.PCMEncoding{Kind: audio.FloatPCM, Bits: 32}}
+				format := audio.Format{
+					RateHz: rate,
+					Layout: audio.Layout{
+						audio.FrontLeft,
+						audio.FrontRight,
+					},
+					Encoding: audio.Encoding{
+						Kind: audio.FloatPCM,
+						Bits: 32,
+					},
+				}
 				render := func(blockSize int) ([sha256.Size]byte, string, float64, float64) {
 					var trace bytes.Buffer
 					player, err := entry.open(format, data, entry.gain, entry.markers, &trace)
@@ -95,7 +121,7 @@ func excerptDigest(t *testing.T, source audio.Source[float32], frames, blockSize
 func TestBaselinePlaylistWAVIncludesKorobeiniki(t *testing.T) {
 	var trace, wav bytes.Buffer
 	ctx := t.Context()
-	if err := demoplay.RenderWAV(ctx, &wav, func(format audio.PCMFormat) (audio.Source[float32], int, error) {
+	if err := demoplay.RenderWAV(ctx, &wav, func(format audio.Format) (audio.Source[float32], int, error) {
 		return arrange(ctx, format, "", false, "", 220, &trace)
 	}); err != nil {
 		t.Fatal(err)
@@ -125,8 +151,17 @@ func TestBaselinePlaylistWAVIncludesKorobeiniki(t *testing.T) {
 }
 
 func TestSingleProfileStopsAtItsExcerptBoundary(t *testing.T) {
-	format := audio.PCMFormat{RateHz: 12000, Layout: audio.ChannelLayout{audio.FrontLeft, audio.FrontRight},
-		Encoding: audio.PCMEncoding{Kind: audio.FloatPCM, Bits: 32}}
+	format := audio.Format{
+		RateHz: 12000,
+		Layout: audio.Layout{
+			audio.FrontLeft,
+			audio.FrontRight,
+		},
+		Encoding: audio.Encoding{
+			Kind: audio.FloatPCM,
+			Bits: 32,
+		},
+	}
 	player, frames, err := arrange(t.Context(), format, "s3m", false, "", 220, io.Discard)
 	if err != nil {
 		t.Fatal(err)

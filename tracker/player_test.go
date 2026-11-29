@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/BeatGlow/audio"
+
 	"github.com/BeatGlow/audio/synth"
 	"github.com/BeatGlow/audio/tracker"
 )
@@ -33,8 +34,29 @@ func TestTrackerClockFlowAndRepeatAreIndependentOfReadSize(t *testing.T) {
 	var baseline []float64
 	wantFrames := []int64{0, 2, 4, 7, 8, 10, 11, 12, 15, 17, 19, 20}
 	path := []tracker.Position{
-		{Order: 0, Row: 0, Tick: 0}, {Order: 0, Row: 0, Tick: 1}, {Order: 0, Row: 0, Tick: 2},
-		{Order: 2, Row: 1}, {Order: 2, Row: 1}, {Order: 2, Row: 2},
+		{
+			Order: 0,
+			Row:   0,
+			Tick:  0,
+		}, {
+			Order: 0,
+			Row:   0,
+			Tick:  1,
+		}, {
+			Order: 0,
+			Row:   0,
+			Tick:  2,
+		},
+		{
+			Order: 2,
+			Row:   1,
+		}, {
+			Order: 2,
+			Row:   1,
+		}, {
+			Order: 2,
+			Row:   2,
+		},
 	}
 	for _, size := range []int{1, 7, 64} {
 		var trace []tickTrace
@@ -43,7 +65,10 @@ func TestTrackerClockFlowAndRepeatAreIndependentOfReadSize(t *testing.T) {
 			reset: func() error { resetCount++; visits = 0; return nil },
 			step: func(ctx *tracker.TickContext) error {
 				pos := ctx.Position()
-				trace = append(trace, tickTrace{position: pos, frame: ctx.Frame()})
+				trace = append(trace, tickTrace{
+					position: pos,
+					frame:    ctx.Frame(),
+				})
 				switch pos {
 				case path[0]:
 					_, err := ctx.StartVoice(0, 1, testTrigger(1), tracker.CutPrior)
@@ -76,8 +101,15 @@ func TestTrackerClockFlowAndRepeatAreIndependentOfReadSize(t *testing.T) {
 		}
 		bank := map[tracker.InstrumentID]synth.Instrument[float64]{1: clip}
 		player, err := tracker.NewReplayPlayer(format, replay, tracker.ReplayConfig[float64]{
-			Channels: 1, OrderRows: rows, Instruments: bank, VoiceLimit: 1, RepeatCount: 1,
-			InitialTiming: tracker.TickTiming{SecondsPerTick: .1875, TicksPerRow: 2},
+			Channels:    1,
+			OrderRows:   rows,
+			Instruments: bank,
+			VoiceLimit:  1,
+			RepeatCount: 1,
+			InitialTiming: tracker.TickTiming{
+				SecondsPerTick: .1875,
+				TicksPerRow:    2,
+			},
 		})
 		if err != nil {
 			t.Fatal(err)
@@ -120,7 +152,13 @@ func TestTrackerDetachesVoicesAndAdvancesTheirTickEnvelopes(t *testing.T) {
 		t.Fatal(err)
 	}
 	point := synth.PointEnvelope{
-		Points: []synth.EnvelopePoint{{Tick: 0, Value: .5}, {Tick: 1, Value: .25}},
+		Points: []synth.EnvelopePoint{{
+			Tick:  0,
+			Value: .5,
+		}, {
+			Tick:  1,
+			Value: .25,
+		}},
 	}
 	bank := map[tracker.InstrumentID]synth.Instrument[float64]{
 		1: constantInstrument(t, .5, release),
@@ -164,8 +202,14 @@ func TestTrackerDetachesVoicesAndAdvancesTheirTickEnvelopes(t *testing.T) {
 			},
 		}
 		player, err := tracker.NewReplayPlayer(trackerFormat(8), replay, tracker.ReplayConfig[float64]{
-			Channels: 1, OrderRows: []int{4}, Instruments: bank, VoiceLimit: 3,
-			InitialTiming: tracker.TickTiming{SecondsPerTick: .25, TicksPerRow: 1},
+			Channels:    1,
+			OrderRows:   []int{4},
+			Instruments: bank,
+			VoiceLimit:  3,
+			InitialTiming: tracker.TickTiming{
+				SecondsPerTick: .25,
+				TicksPerRow:    1,
+			},
 		})
 		if err != nil {
 			t.Fatal(err)
@@ -212,9 +256,14 @@ func TestTrackerFailedReplacementKeepsForegroundAtVoiceLimit(t *testing.T) {
 		},
 	}
 	player, err := tracker.NewReplayPlayer(trackerFormat(8), replay, tracker.ReplayConfig[float64]{
-		Channels: 1, OrderRows: []int{2}, VoiceLimit: 1,
-		Instruments:   map[tracker.InstrumentID]synth.Instrument[float64]{1: constantInstrument(t, .5, nil)},
-		InitialTiming: tracker.TickTiming{SecondsPerTick: .125, TicksPerRow: 1},
+		Channels:    1,
+		OrderRows:   []int{2},
+		VoiceLimit:  1,
+		Instruments: map[tracker.InstrumentID]synth.Instrument[float64]{1: constantInstrument(t, .5, nil)},
+		InitialTiming: tracker.TickTiming{
+			SecondsPerTick: .125,
+			TicksPerRow:    1,
+		},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -230,7 +279,9 @@ func TestTrackerNativeSampleStepUsesTheOutputRate(t *testing.T) {
 		clip[i] = float64(i) / 4096
 	}
 	instrument, err := synth.NewPCMInstrument[float64](synth.PCMInstrumentConfig[float64]{
-		Samples: audio.Buffer[float64]{clip}, Format: trackerFormat(12000), RootHz: 440,
+		Samples: audio.Buffer[float64]{clip},
+		Format:  trackerFormat(12000),
+		RootHz:  440,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -246,23 +297,38 @@ func TestTrackerNativeSampleStepUsesTheOutputRate(t *testing.T) {
 					return ctx.SetTickDuration(1.25 / float64(rate))
 				}
 				trigger := synth.Trigger{
-					Pitch: synth.Pitch{Kind: synth.PitchSampleStep, Value: 24000 / float64(ctx.RateHz())}, Gain: 1,
+					Pitch: synth.Pitch{
+						Kind:  synth.PitchSampleStep,
+						Value: 24000 / float64(ctx.RateHz()),
+					},
+					Gain: 1,
 				}
 				_, err := ctx.StartVoice(0, 1, trigger, tracker.CutPrior)
 				return err
 			},
 		}
 		player, err := tracker.NewReplayPlayer(trackerFormat(rate), replay, tracker.ReplayConfig[float64]{
-			Channels: 1, OrderRows: []int{2}, VoiceLimit: 1,
-			Instruments:   map[tracker.InstrumentID]synth.Instrument[float64]{1: instrument},
-			InitialTiming: tracker.TickTiming{SecondsPerTick: .1, TicksPerRow: 1},
+			Channels:    1,
+			OrderRows:   []int{2},
+			VoiceLimit:  1,
+			Instruments: map[tracker.InstrumentID]synth.Instrument[float64]{1: instrument},
+			InitialTiming: tracker.TickTiming{
+				SecondsPerTick: .1,
+				TicksPerRow:    1,
+			},
 		})
 		if err != nil {
 			t.Fatal(err)
 		}
 		got := renderTracker(t, player, 127)
 		if len(got) != rate/10+1 || math.Abs(got[len(got)-1]-2400.0/4096) > 1e-11 {
-			t.Fatalf("rate %d: %d frames, last sample %g; want %d frames and source frame 2400", rate, len(got), got[len(got)-1], rate/10+1)
+			t.Fatalf(
+				"rate %d: %d frames, last sample %g; want %d frames and source frame 2400",
+				rate,
+				len(got),
+				got[len(got)-1],
+				rate/10+1,
+			)
 		}
 	}
 }
@@ -281,18 +347,28 @@ func (effect gainEffect) Apply(ctx *tracker.TickContext) error {
 	return ctx.Emit(id, synth.SetGainAt(ctx.Frame(), float64(effect)))
 }
 
-func trackerFormat(rate int) audio.PCMFormat {
-	return audio.PCMFormat{
-		RateHz: rate, Layout: audio.ChannelLayout{audio.Mono},
-		Encoding: audio.PCMEncoding{Kind: audio.FloatPCM, Bits: 64},
+func trackerFormat(rate int) audio.Format {
+	return audio.Format{
+		RateHz: rate,
+		Layout: audio.Layout{audio.Mono},
+		Encoding: audio.Encoding{
+			Kind: audio.FloatPCM,
+			Bits: 64,
+		},
 	}
 }
 
 func constantInstrument(t *testing.T, level float64, envelope synth.Envelope) synth.Instrument[float64] {
 	t.Helper()
 	clip, err := synth.NewPCMInstrument[float64](synth.PCMInstrumentConfig[float64]{
-		Samples: audio.Buffer[float64]{{level}}, Format: trackerFormat(8), RootHz: 2,
-		Envelope: envelope, Loop: &synth.SampleLoop{StartFrame: 0, EndFrame: 1},
+		Samples:  audio.Buffer[float64]{{level}},
+		Format:   trackerFormat(8),
+		RootHz:   2,
+		Envelope: envelope,
+		Loop: &synth.SampleLoop{
+			StartFrame: 0,
+			EndFrame:   1,
+		},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -301,7 +377,13 @@ func constantInstrument(t *testing.T, level float64, envelope synth.Envelope) sy
 }
 
 func testTrigger(gain float64) synth.Trigger {
-	return synth.Trigger{Pitch: synth.Pitch{Kind: synth.PitchHz, Value: 2}, Gain: gain}
+	return synth.Trigger{
+		Pitch: synth.Pitch{
+			Kind:  synth.PitchHz,
+			Value: 2,
+		},
+		Gain: gain,
+	}
 }
 
 func startTestVoice(t *testing.T, ctx *tracker.TickContext, id tracker.InstrumentID, gain float64, prior tracker.PriorVoice) tracker.VoiceID {
@@ -353,22 +435,32 @@ func TestTrackerValidatesOnlyTheSelectedFlowTargetAtRowEnd(t *testing.T) {
 		request  func(*tracker.TickContext) error
 		endError bool
 	}{
-		{name: "break on the final order ends the pass", request: func(ctx *tracker.TickContext) error {
-			return ctx.BreakPattern(10)
-		}},
-		{name: "invalid selected entry row", endError: true, request: func(ctx *tracker.TickContext) error {
-			if err := ctx.JumpOrder(0); err != nil {
-				return err
-			}
-			return ctx.BreakPattern(3)
-		}},
-		{name: "earlier invalid target is superseded", request: func(ctx *tracker.TickContext) error {
-			if err := ctx.JumpOrder(10); err != nil {
-				return err
-			}
-			ctx.EndSong()
-			return nil
-		}},
+		{
+			name: "break on the final order ends the pass",
+			request: func(ctx *tracker.TickContext) error {
+				return ctx.BreakPattern(10)
+			},
+		},
+		{
+			name:     "invalid selected entry row",
+			endError: true,
+			request: func(ctx *tracker.TickContext) error {
+				if err := ctx.JumpOrder(0); err != nil {
+					return err
+				}
+				return ctx.BreakPattern(3)
+			},
+		},
+		{
+			name: "earlier invalid target is superseded",
+			request: func(ctx *tracker.TickContext) error {
+				if err := ctx.JumpOrder(10); err != nil {
+					return err
+				}
+				ctx.EndSong()
+				return nil
+			},
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			player, err := tracker.NewReplayPlayer(trackerFormat(8), replayFuncs{
@@ -384,8 +476,14 @@ func TestTrackerValidatesOnlyTheSelectedFlowTargetAtRowEnd(t *testing.T) {
 					}
 					return tc.request(ctx)
 				},
-			}, tracker.ReplayConfig[float64]{Channels: 1, OrderRows: []int{1}, VoiceLimit: 1,
-				InitialTiming: tracker.TickTiming{SecondsPerTick: .25, TicksPerRow: 1},
+			}, tracker.ReplayConfig[float64]{
+				Channels:   1,
+				OrderRows:  []int{1},
+				VoiceLimit: 1,
+				InitialTiming: tracker.TickTiming{
+					SecondsPerTick: .25,
+					TicksPerRow:    1,
+				},
 			})
 			if err != nil {
 				t.Fatal(err)

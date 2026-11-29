@@ -1,0 +1,285 @@
+package audio
+
+import (
+	"bufio"
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"sync"
+)
+
+// ErrUnsupportedFormat means no registered decoder recognized the input.
+var ErrUnsupportedFormat = errors.New("unsupported audio codec format")
+
+// ErrSeekRequired means the container needs random access to the input.
+var ErrSeekRequired = errors.New("audio container requires a seekable reader")
+
+// DecodeConfig holds the options passed to a format's decoder factory.
+type DecodeConfig struct {
+	SampleRate      int
+	Resampling      bool
+	BlockConversion bool
+	ICYInterval     int
+	ICYStationName  string
+	registered      []registeredFormat
+}
+
+// FormatRegistered reports whether another format can participate in a
+// shared container or transport handled by the factory.
+func (c DecodeConfig) FormatRegistered(name string) bool {
+	for _, format := range c.registered {
+		if format.name == name {
+			return true
+		}
+	}
+	return false
+}
+
+// DecodeBackend provides the native operations for one registered stream.
+// Read returns Block[int32], Block[float32], or Block[float64]. Unsigned native
+// integer samples use the bit pattern of int32. Metadata and seek operations
+// are optional.
+type DecodeBackend struct {
+	Format              Format
+	Read                func() (any, error)
+	Close               func() error
+	Metadata            func() Metadata
+	TakeMetadataUpdates func() []MetadataUpdate
+	FrameCount          func() (int64, bool)
+	SeekFrame           func(int64) error
+}
+
+// DecodeFactory opens the selected format at the input's original position.
+type DecodeFactory func(context.Context, io.Reader, DecodeConfig) (DecodeBackend, error)
+
+type registeredFormat struct {
+	name  string
+	size  int
+	match func([]byte) bool
+	open  DecodeFactory
+}
+
+var formatRegistry struct {
+	sync.RWMutex
+	formats []registeredFormat
+}
+
+// RegisterFormat registers a decoder for magic at the start of an input.
+// A '?' in magic matches any byte, as in image.RegisterFormat.
+func RegisterFormat(name, magic string, open DecodeFactory) {
+	RegisterFormatProbe(name, len(magic), func(prefix []byte) bool {
+		return len(prefix) >= len(magic) && magicMatch(magic, prefix)
+	}, open)
+}
+
+func magicMatch(magic string, prefix []byte) bool {
+	for i := range len(magic) {
+		if magic[i] != '?' && magic[i] != prefix[i] {
+			return false
+		}
+	}
+	return true
+}
+
+// RegisterFormatProbe registers a decoder using a bounded prefix probe.
+// Probe may receive a shorter prefix if the input ends before size bytes.
+func RegisterFormatProbe(name string, size int, probe func([]byte) bool, open DecodeFactory) {
+	if name == "" || size < 1 || probe == nil || open == nil {
+		panic("audio: invalid format registration")
+	}
+	formatRegistry.Lock()
+	defer formatRegistry.Unlock()
+	formatRegistry.formats = append(formatRegistry.formats, registeredFormat{
+		name,
+		size,
+		probe,
+		open,
+	})
+}
+
+func detectRegisteredFormat(r *bufio.Reader, formats []registeredFormat) (registeredFormat, error) {
+	short := false
+	for _, format := range formats {
+		prefix, err := r.Peek(format.size)
+		if err != nil && !errors.Is(err, io.EOF) {
+			return registeredFormat{}, err
+		}
+		if format.match(prefix) {
+			return format, nil
+		}
+		short = short || err == io.EOF && len(prefix) > 0 && len(prefix) < 4
+	}
+	if short {
+		return registeredFormat{}, io.ErrUnexpectedEOF
+	}
+	return registeredFormat{}, ErrUnsupportedFormat
+}
+
+func openRegisteredDecoder(ctx context.Context, input io.Reader, config DecodeConfig) (*registeredDecoder, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	if input == nil {
+		return nil, ErrUnsupportedFormat
+	}
+	formatRegistry.RLock()
+	formats := append([]registeredFormat(nil), formatRegistry.formats...)
+	formatRegistry.RUnlock()
+	if len(formats) == 0 {
+		return nil, ErrUnsupportedFormat
+	}
+	maxSize := 0
+	for _, f := range formats {
+		maxSize = max(maxSize, f.size)
+	}
+	var start int64
+	seeker, seekable := input.(io.ReadSeeker)
+	if seekable {
+		var err error
+		start, err = seeker.Seek(0, io.SeekCurrent)
+		seekable = err == nil
+	}
+	var captured bytes.Buffer
+	probeInput := input
+	icy := config.ICYInterval > 0 && config.ICYInterval < maxSize
+	if icy {
+		if !seekable {
+			probeInput = io.TeeReader(input, &captured)
+		}
+		probeInput = &icyProbeReader{
+			source:    probeInput,
+			interval:  config.ICYInterval,
+			remaining: config.ICYInterval,
+		}
+	}
+	reader := bufio.NewReaderSize(probeInput, maxSize)
+	format, err := detectRegisteredFormat(reader, formats)
+	if seekable {
+		_, restoreErr := seeker.Seek(start, io.SeekStart)
+		err = errors.Join(err, restoreErr)
+	} else if icy {
+		input = io.MultiReader(bytes.NewReader(captured.Bytes()), input)
+	} else {
+		input = reader
+	}
+	if err != nil {
+		return nil, err
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	config.registered = formats
+	backend, err := format.open(ctx, input, config)
+	if err != nil {
+		return nil, err
+	}
+	if backend.Read == nil || backend.Close == nil {
+		err := errors.New("audio: registered decoder is missing a read or close operation")
+		if backend.Close != nil {
+			err = errors.Join(err, backend.Close())
+		}
+		return nil, err
+	}
+	if err := validateNativeFormat(backend.Format); err != nil {
+		return nil, errors.Join(err, backend.Close())
+	}
+	return &registeredDecoder{
+		name:    format.name,
+		backend: backend,
+	}, nil
+}
+
+type icyProbeReader struct {
+	source              io.Reader
+	interval, remaining int
+}
+
+func (r *icyProbeReader) Read(p []byte) (int, error) {
+	if r.remaining == 0 {
+		var units [1]byte
+		if _, err := io.ReadFull(r.source, units[:]); err != nil {
+			return 0, err
+		}
+		if _, err := io.CopyN(io.Discard, r.source, 16*int64(units[0])); err != nil {
+			return 0, err
+		}
+		r.remaining = r.interval
+	}
+	n, err := r.source.Read(p[:min(len(p), r.remaining)])
+	r.remaining -= n
+	return n, err
+}
+
+type registeredDecoder struct {
+	name    string
+	backend DecodeBackend
+}
+
+func (d *registeredDecoder) PCMFormat() Format { return d.backend.Format.Clone() }
+func (d *registeredDecoder) Close() error      { return d.backend.Close() }
+
+func (d *registeredDecoder) NextBlock() (decodedBlock, error) {
+	block, err := d.backend.Read()
+	channels := len(d.backend.Format.Layout)
+	encoding := d.backend.Format.Encoding
+	switch block := block.(type) {
+	case Block[int32]:
+		if len(block) == 0 || encoding.Kind != FloatPCM && validPlanes(block, channels, block.Frames()) {
+			return Block[int32](block), err
+		}
+	case Block[float32]:
+		if len(block) == 0 || encoding == (Encoding{
+			Kind: FloatPCM,
+			Bits: 32,
+		}) && validPlanes(block, channels, block.Frames()) {
+			return Block[float32](block), err
+		}
+	case Block[float64]:
+		if len(block) == 0 || encoding == (Encoding{
+			Kind: FloatPCM,
+			Bits: 64,
+		}) && validPlanes(block, channels, block.Frames()) {
+			return Block[float64](block), err
+		}
+	case nil:
+		if err != nil {
+			return nil, err
+		}
+	}
+	return nil, fmt.Errorf("%w: %s returned an invalid PCM block", ErrFormat, d.name)
+}
+
+var sourceProbes struct {
+	sync.RWMutex
+	read []func(io.Reader) SourceFormat
+}
+
+// RegisterSourceFormatProbe registers a header reader for ReadSourceFormat.
+func RegisterSourceFormatProbe(probe func(io.Reader) SourceFormat) {
+	sourceProbes.Lock()
+	defer sourceProbes.Unlock()
+	sourceProbes.read = append(sourceProbes.read, probe)
+}
+
+func readRegisteredSourceFormat(input io.Reader) SourceFormat {
+	if input == nil {
+		return SourceFormat{}
+	}
+	sourceProbes.RLock()
+	probes := append([]func(io.Reader) SourceFormat(nil), sourceProbes.read...)
+	sourceProbes.RUnlock()
+	if len(probes) != 0 {
+		if seeker, ok := input.(io.ReadSeeker); ok {
+			for _, probe := range probes {
+				if f := probe(seeker); f.Codec != "" {
+					return f
+				}
+			}
+			return SourceFormat{}
+		}
+		return probes[0](input)
+	}
+	return SourceFormat{}
+}

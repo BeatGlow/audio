@@ -52,9 +52,27 @@ func TestCardDevicesDescribePlaybackAndCaptureRows(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := []Device{
-		{Type: PCM, Index: 2, Path: "/dev/snd/pcmC3D2p", Name: "Speakers", CanPlay: true},
-		{Type: PCM, Index: 2, Path: "/dev/snd/pcmC3D2c", Name: "Microphone", CanRecord: true},
-		{Type: PCM, Index: 4, Path: "/dev/snd/pcmC3D4c", Name: "Line in", CanRecord: true},
+		{
+			Type:    PCM,
+			Index:   2,
+			Path:    "/dev/snd/pcmC3D2p",
+			Name:    "Speakers",
+			CanPlay: true,
+		},
+		{
+			Type:      PCM,
+			Index:     2,
+			Path:      "/dev/snd/pcmC3D2c",
+			Name:      "Microphone",
+			CanRecord: true,
+		},
+		{
+			Type:      PCM,
+			Index:     4,
+			Path:      "/dev/snd/pcmC3D4c",
+			Name:      "Line in",
+			CanRecord: true,
+		},
 	}
 	if len(rows) != len(want) {
 		t.Fatalf("listed %d PCM descriptors, want %d", len(rows), len(want))

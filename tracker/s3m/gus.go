@@ -1,6 +1,9 @@
 package s3m
 
-import "github.com/BeatGlow/audio/internal/st3sinc"
+import (
+	"github.com/BeatGlow/audio/internal/gf1"
+	"github.com/BeatGlow/audio/internal/st3sinc"
+)
 
 // gusMixer follows the GF1 driver used by st3play. See the BSD license in
 // internal/st3sinc/LICENSE.st3play.
@@ -16,12 +19,11 @@ type gusVoice struct {
 	position       uint32 // 23.9 sample address
 	step           uint32
 	volume, target int
-	left, right    int
+	pan            gf1.StereoPan
 	used           int
 	ramp, running  bool
 }
 
-var gusPan = [...]int{0, 13, 26, 41, 57, 75, 94, 116, 141, 169, 203, 244, 297, 372, 500, 4095}
 var gusVolume = [...]int{
 	4096, 36848, 40944, 43008, 45040, 46080, 47104, 48128, 49136, 49664, 50176,
 	50688, 51200, 51712, 52224, 52736, 53232, 53504, 53760, 54016, 54272, 54528,
@@ -35,8 +37,9 @@ var gusVolume = [...]int{
 func newGUS(pcm *hardwarePCM, rate int) *gusMixer {
 	voices := pcm.gusVoices
 	return &gusMixer{
-		pcm: pcm, voices: make([]gusVoice, voices),
-		resampler: st3sinc.New(14*44100/float64(voices), rate),
+		pcm:       pcm,
+		voices:    make([]gusVoice, voices),
+		resampler: st3sinc.New(gf1.VoiceClock/float64(voices), rate),
 	}
 }
 
@@ -62,7 +65,7 @@ func (g *gusMixer) update() {
 				if ch.step != 0 {
 					ch.position = 0
 					if voice.sample == ch.sample {
-						ch.position = voice.position >> 9
+						ch.position = voice.position >> gf1.AddressFractionBits
 					}
 				}
 				step := ch.step >> 6
@@ -91,8 +94,12 @@ func (g *gusMixer) update() {
 		ch.gusSlot = slot
 		voice := &g.voices[slot]
 		*voice = gusVoice{
-			sample: ch.sample, position: ch.position << 9, step: uint32(uint16(ch.step>>6) >> 1),
-			left: gusPan[ch.pan], right: gusPan[15-ch.pan], used: 1, running: true,
+			sample:   ch.sample,
+			position: ch.position << gf1.AddressFractionBits,
+			step:     uint32(uint16(ch.step>>6) >> 1),
+			pan:      gf1.Pan(uint8(ch.pan)),
+			used:     1,
+			running:  true,
 		}
 		from := 1
 		if ch.volume == from {
@@ -149,21 +156,21 @@ func (g *gusMixer) mix() st3sinc.Frame {
 	for i := range g.voices {
 		v := &g.voices[i]
 		if v.running {
-			position := int(v.position >> 9)
+			position := int(v.position >> gf1.AddressFractionBits)
 			if position >= v.sample.end {
 				if v.sample.start >= 0 {
 					span := v.sample.end - v.sample.start
 					position = v.sample.start + (position-v.sample.end)%span
-					v.position = uint32(position)<<9 | v.position&511
+					v.position = uint32(position)<<gf1.AddressFractionBits | v.position&gf1.AddressMask
 				} else {
 					v.running = false
 				}
 			}
 			if v.running {
 				a, b := int(v.sample.data[position])<<8, int(v.sample.data[position+1])<<8
-				value := a + ((b - a) * int(v.position&511) >> 9)
-				left += gusApplyVolume(value, v.volume>>3, v.left)
-				right += gusApplyVolume(value, v.volume>>3, v.right)
+				value := gf1.Interpolate(a, b, v.position)
+				left += gf1.Attenuate(value, v.volume>>3, v.pan.Left)
+				right += gf1.Attenuate(value, v.volume>>3, v.pan.Right)
 				v.position += v.step
 			}
 		}
@@ -177,12 +184,7 @@ func (g *gusMixer) mix() st3sinc.Frame {
 		}
 	}
 	return st3sinc.Frame{
-		float32(min(max(left, -32768), 32767)) / 32768,
-		float32(min(max(right, -32768), 32767)) / 32768,
+		gf1.Normalize(left),
+		gf1.Normalize(right),
 	}
-}
-
-func gusApplyVolume(sample, level, pan int) int {
-	volume := max(level-pan, 0)
-	return sample * (256 + (volume & 255)) >> (24 - (volume >> 8))
 }

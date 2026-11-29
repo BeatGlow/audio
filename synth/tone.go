@@ -7,14 +7,13 @@ import (
 	"time"
 
 	"github.com/BeatGlow/audio"
-	"github.com/BeatGlow/audio/internal/pcmformat"
 )
 
 const phaseToRadians = (2 * math.Pi) / (1 << 64)
 
 // Tone generates an indefinite mono sine wave.
 type Tone[T audio.Sample] struct {
-	format audio.PCMFormat
+	format audio.Format
 	phase  uint64
 	step   uint64
 	gain   float64
@@ -23,8 +22,8 @@ type Tone[T audio.Sample] struct {
 }
 
 // NewTone creates a mono source at hz and linear gain in [0, 1].
-func NewTone[T audio.Sample](format audio.PCMFormat, hz, gain float64) (*Tone[T], error) {
-	if err := audio.ValidatePCMFormat[T](format); err != nil {
+func NewTone[T audio.Sample](format audio.Format, hz, gain float64) (*Tone[T], error) {
+	if err := audio.ValidateFormat[T](format); err != nil {
 		return nil, err
 	}
 	if len(format.Layout) != 1 || !(hz > 0 && hz < float64(format.RateHz)/2) || !(gain >= 0 && gain <= 1) {
@@ -36,12 +35,16 @@ func NewTone[T audio.Sample](format audio.PCMFormat, hz, gain float64) (*Tone[T]
 	}
 	half, offset := pcmLevels(format.Encoding)
 	return &Tone[T]{
-		format: format.Clone(), step: step, gain: gain, half: half, offset: offset,
+		format: format.Clone(),
+		step:   step,
+		gain:   gain,
+		half:   half,
+		offset: offset,
 	}, nil
 }
 
 // PCMFormat reports the configured tone format.
-func (t *Tone[T]) PCMFormat() audio.PCMFormat { return t.format.Clone() }
+func (t *Tone[T]) PCMFormat() audio.Format { return t.format.Clone() }
 
 // ReadFrames fills the caller's mono plane, maintaining phase across reads.
 func (t *Tone[T]) ReadFrames(dst audio.Buffer[T]) (int, error) {
@@ -66,11 +69,11 @@ func (t *Tone[T]) ReadFrames(dst audio.Buffer[T]) (int, error) {
 // SeekTime sets the same phase the oscillator would have reached by rendering
 // from time zero to the corresponding frame.
 func (t *Tone[T]) SeekTime(at time.Duration) (time.Duration, error) {
-	frame, ok := pcmformat.FrameAt(at, t.format.RateHz)
+	frame, ok := audio.FrameAt(at, t.format.RateHz)
 	if !ok {
 		return 0, errors.New("invalid tone seek time")
 	}
-	actual, ok := pcmformat.TimeAtFrame(frame, t.format.RateHz)
+	actual, ok := audio.TimeAtFrame(frame, t.format.RateHz)
 	if !ok {
 		return 0, errors.New("tone seek time overflow")
 	}
@@ -82,7 +85,7 @@ func sineStep(hz float64, rate int) uint64 {
 	return uint64(math.Round(math.Ldexp(hz/float64(rate), 64)))
 }
 
-func pcmLevels(encoding audio.PCMEncoding) (half, offset float64) {
+func pcmLevels(encoding audio.Encoding) (half, offset float64) {
 	if encoding.Kind == audio.FloatPCM {
 		return 0, 0
 	}

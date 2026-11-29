@@ -56,6 +56,9 @@ type ReplayConfig[T audio.Sample] struct {
 	VoiceLimit    int
 	RepeatCount   int
 	MixGain       float64
+	// StopAtOrderLoop ends a pass when an order jump returns to an already
+	// visited row. Pattern loops requested through LoopRow still play out.
+	StopAtOrderLoop bool
 }
 
 // PriorVoice selects what happens to the previous foreground voice.
@@ -180,6 +183,19 @@ func (ctx *TickContext) SetTickDuration(seconds float64) error {
 		return err
 	}
 	ctx.state.length = duration
+	return nil
+}
+
+// SetTickFrames sets this tick's duration to an exact number of output
+// frames. The duration carries forward until another timing change.
+func (ctx *TickContext) SetTickFrames(frames int64) error {
+	if !ctx.valid() {
+		return errTickContext
+	}
+	if frames <= 0 || frames >= 1<<32 {
+		return errors.New("tracker tick must contain between 1 and 4294967295 frames")
+	}
+	ctx.state.length = fixedTick(uint64(frames) << 32)
 	return nil
 }
 

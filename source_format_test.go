@@ -7,6 +7,8 @@ import (
 	"os"
 	"testing"
 
+	_ "github.com/BeatGlow/audio/codec/all"
+
 	"github.com/BeatGlow/audio"
 )
 
@@ -16,7 +18,10 @@ func TestReadSourceFormatProbesStreamsAndPreservesSeekablePosition(t *testing.T)
 	binary.BigEndian.PutUint16(flac[8:], 4096)
 	binary.BigEndian.PutUint16(flac[10:], 4096)
 	binary.BigEndian.PutUint32(flac[18:], (48_000<<12)|(1<<9)|(23<<4))
-	want := audio.SourceFormat{Codec: "FLAC", SampleRateHz: 48_000}
+	want := audio.SourceFormat{
+		Codec:        "FLAC",
+		SampleRateHz: 48_000,
+	}
 	t.Run("buffer consumes only the header", func(t *testing.T) {
 		tail := "untouched samples"
 		stream := bytes.NewBuffer(append(append([]byte(nil), flac...), tail...))

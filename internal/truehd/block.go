@@ -92,7 +92,10 @@ func (s *channelLayer) readMatrices(r *bitReader) error {
 		if channel > s.restart.MaxMatrixChannel || fraction > 14 {
 			return fmt.Errorf("%w: invalid inverse matrix", ErrMalformed)
 		}
-		matrix := matrix{channel: channel, bypass: bypass}
+		matrix := matrix{
+			channel: channel,
+			bypass:  bypass,
+		}
 		for ch := range matrix.weights[:s.matrixInputCount()] {
 			if r.read(1) != 0 {
 				matrix.weights[ch] = r.signed(fraction+2) << (18 - fraction)
@@ -150,7 +153,13 @@ func (f *filter) read(r *bitReader, iir bool) error {
 	shift := r.read(3)
 	// Integer coefficients (Q=0) occur in FFmpeg's ordinary FBA output.
 	if width == 0 || width+int(shift) > 16 {
-		return fmt.Errorf("%w: invalid prediction coefficient Q %d, width %d, shift %d", ErrMalformed, f.q, width, shift)
+		return fmt.Errorf(
+			"%w: invalid prediction coefficient Q %d, width %d, shift %d",
+			ErrMalformed,
+			f.q,
+			width,
+			shift,
+		)
 	}
 	for i := range f.coeff[:f.order] {
 		coefficient := r.signed(width) << shift

@@ -8,20 +8,42 @@ import (
 	"os"
 	"testing"
 
+	"github.com/BeatGlow/audio"
+
 	"github.com/BeatGlow/audio/internal/opus"
-	"github.com/BeatGlow/audio/internal/pcmformat"
 )
 
 func TestDecoderPreservesTonesAndFrameCountsInAllOpusModes(t *testing.T) {
 	for _, tc := range []struct {
 		mode    string
 		preSkip int64
-		layout  pcmformat.ChannelLayout
+		layout  audio.Layout
 		peaks   [][2]float64 // FFmpeg's decoded amplitude at 500 Hz and 900 Hz.
 	}{
-		{"silk", 312, pcmformat.ChannelLayout{pcmformat.Mono}, [][2]float64{{0.397, 0.001}}},
-		{"celt", 120, pcmformat.ChannelLayout{pcmformat.FrontLeft, pcmformat.FrontRight}, [][2]float64{{0.401, 0}, {0, 0.198}}},
-		{"hybrid", 312, pcmformat.ChannelLayout{pcmformat.FrontLeft, pcmformat.FrontRight}, [][2]float64{{0.145, 0.117}, {0.059, 0.158}}},
+		{
+			"silk",
+			312,
+			audio.Layout{audio.Mono},
+			[][2]float64{{0.397, 0.001}},
+		},
+		{
+			"celt",
+			120,
+			audio.Layout{
+				audio.FrontLeft,
+				audio.FrontRight,
+			},
+			[][2]float64{{0.401, 0}, {0, 0.198}},
+		},
+		{
+			"hybrid",
+			312,
+			audio.Layout{
+				audio.FrontLeft,
+				audio.FrontRight,
+			},
+			[][2]float64{{0.145, 0.117}, {0.059, 0.158}},
+		},
 	} {
 		t.Run(tc.mode, func(t *testing.T) {
 			head, packets := fixture(t, tc.mode)
@@ -29,20 +51,30 @@ func TestDecoderPreservesTonesAndFrameCountsInAllOpusModes(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			format := pcmformat.Format{
-				RateHz: 48000, Layout: tc.layout,
-				Encoding: pcmformat.Encoding{Kind: pcmformat.FloatPCM, Bits: 32},
+			format := audio.Format{
+				RateHz: 48000,
+				Layout: tc.layout,
+				Encoding: audio.Encoding{
+					Kind: audio.FloatPCM,
+					Bits: 32,
+				},
 			}
 			if got := decoder.PCMFormat(); !got.Equal(format) || decoder.PreSkip() != tc.preSkip {
-				t.Fatalf("format = %+v, pre-skip = %d, want %+v with pre-skip %d", got, decoder.PreSkip(), format, tc.preSkip)
+				t.Fatalf(
+					"format = %+v, pre-skip = %d, want %+v with pre-skip %d",
+					got,
+					decoder.PreSkip(),
+					format,
+					tc.preSkip,
+				)
 			}
 			samples := make([][]float32, len(tc.layout))
 			for i, packet := range packets {
 				block, err := decoder.Decode(packet)
-				if err != nil || block.Frames() != 960 || len(block.Float32) != len(samples) {
-					t.Fatalf("packet %d returned %d frames, %d channels, %v", i, block.Frames(), len(block.Float32), err)
+				if err != nil || block.Frames() != 960 || len(block) != len(samples) {
+					t.Fatalf("packet %d returned %d frames, %d channels, %v", i, block.Frames(), len(block), err)
 				}
-				for channel, plane := range block.Float32 {
+				for channel, plane := range block {
 					samples[channel] = append(samples[channel], plane...)
 				}
 			}
@@ -50,7 +82,13 @@ func TestDecoderPreservesTonesAndFrameCountsInAllOpusModes(t *testing.T) {
 				for i, frequency := range []float64{500, 900} {
 					amplitude := toneAmplitude(plane[3840:], frequency)
 					if !(math.Abs(amplitude-tc.peaks[channel][i]) <= 0.03) {
-						t.Fatalf("channel %d amplitude at %g Hz = %.3f, FFmpeg = %.3f", channel, frequency, amplitude, tc.peaks[channel][i])
+						t.Fatalf(
+							"channel %d amplitude at %g Hz = %.3f, FFmpeg = %.3f",
+							channel,
+							frequency,
+							amplitude,
+							tc.peaks[channel][i],
+						)
 					}
 				}
 			}
@@ -81,9 +119,9 @@ func TestDecoderAppliesOpusHeadGainAndSingleStreamChannelMapping(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		for channel, plane := range after.Float32 {
+		for channel, plane := range after {
 			for i, sample := range plane {
-				want := 0.5 * before.Float32[1-channel][i]
+				want := 0.5 * before[1-channel][i]
 				if !(math.Abs(float64(sample-want)) <= 0.0001) {
 					t.Fatalf("channel %d frame %d = %g, want half-scale opposite channel %g", channel, i, sample, want)
 				}

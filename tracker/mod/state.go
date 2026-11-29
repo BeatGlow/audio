@@ -15,7 +15,11 @@ type ChannelState struct {
 func (r *Replay[T]) ChannelStates() [channels]ChannelState {
 	var snapshots [channels]ChannelState
 	for i, state := range r.channels {
-		snapshot := ChannelState{Sample: state.sample, Period: state.period & 0xfff, Volume: state.volume}
+		snapshot := ChannelState{
+			Sample: state.sample,
+			Period: state.period & 0xfff,
+			Volume: state.volume,
+		}
 		if state.sample != 0 {
 			sample := r.module.Samples[state.sample-1]
 			snapshot.Offset, snapshot.Length = state.start, state.end-state.start

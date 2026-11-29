@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	"github.com/BeatGlow/audio"
+
 	"github.com/BeatGlow/audio/tracker/internal/module"
 )
 

@@ -32,7 +32,10 @@ func New(n int) *MDCT {
 	}
 	m := n / 2
 	q := n / 4
-	mdct := &MDCT{n: n, fft: newFFTPlan(q)}
+	mdct := &MDCT{
+		n:   n,
+		fft: newFFTPlan(q),
+	}
 	mdct.pre = make([]complex128, q)
 	mdct.post = make([]complex128, q)
 	for t := range q {
@@ -108,7 +111,11 @@ func newFFTPlan(size int) *fftPlan {
 	if size == 0 || size&(size-1) != 0 {
 		panic("transform: FFT size must be a power of two")
 	}
-	p := &fftPlan{size: size, rev: make([]int, size), twiddle: make([]complex128, size/2)}
+	p := &fftPlan{
+		size:    size,
+		rev:     make([]int, size),
+		twiddle: make([]complex128, size/2),
+	}
 	bits := 0
 	for 1<<bits < size {
 		bits++

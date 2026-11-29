@@ -6,8 +6,7 @@ import (
 	"math/bits"
 	"slices"
 
-	"github.com/BeatGlow/audio/internal/codecpcm"
-	"github.com/BeatGlow/audio/internal/pcmformat"
+	"github.com/BeatGlow/audio"
 )
 
 func residualCoreFrame(f *Frame) (Frame, error) {
@@ -40,16 +39,16 @@ func (d *Decoder) addResidualCore(f *Frame, states []xllSetDecoder, speakers *[3
 	// An applied hierarchy uses Core PCM while its history is established.
 	// A single set can combine its first residual with the initial Core PCM.
 	leadIn = !continued && f.lossless.downmix.targetCount != 0
-	if err := combineCoreResidual(f, states, speakers, next.format.Layout, block.Int32, leadIn); err != nil {
+	if err := combineCoreResidual(f, states, speakers, next.format.Layout, block, leadIn); err != nil {
 		return false, false, err
 	}
 	return true, leadIn, nil
 }
 
-func (d *Decoder) decodeCompatibleCore(f *Frame, next *fixedCoreDecoder) (codecpcm.Block, bool, error) {
+func (d *Decoder) decodeCompatibleCore(f *Frame, next *fixedCoreDecoder) (audio.Block[int32], bool, error) {
 	core, err := residualCoreFrame(f)
 	if err != nil {
-		return codecpcm.Block{}, false, err
+		return nil, false, err
 	}
 	continued := d.xllCore != nil && d.xllCore.format.RateHz == core.Fmt.RateHz &&
 		slices.Equal(d.xllCore.format.Layout, core.Fmt.Layout)
@@ -60,7 +59,7 @@ func (d *Decoder) decodeCompatibleCore(f *Frame, next *fixedCoreDecoder) (codecp
 	return block, continued, err
 }
 
-func combineCoreResidual(f *Frame, states []xllSetDecoder, speakers *[32][]int32, coreLayout pcmformat.ChannelLayout, corePCM [][]int32, leadIn bool) error {
+func combineCoreResidual(f *Frame, states []xllSetDecoder, speakers *[32][]int32, coreLayout audio.Layout, corePCM [][]int32, leadIn bool) error {
 	for i, set := range f.lossless.sets[:len(states)] {
 		mask := set.mask
 		promote := f.Fmt.Encoding.Bits - set.pcmBits
@@ -112,8 +111,8 @@ func combineCoreResidual(f *Frame, states []xllSetDecoder, speakers *[32][]int32
 	return nil
 }
 
-func coreSpeakerIndex(layout pcmformat.ChannelLayout, speaker int) int {
-	if speaker == 0 && len(layout) == 1 && layout[0] == pcmformat.Mono {
+func coreSpeakerIndex(layout audio.Layout, speaker int) int {
+	if speaker == 0 && len(layout) == 1 && layout[0] == audio.Mono {
 		return 0
 	}
 	for _, desc := range speakerPositions {

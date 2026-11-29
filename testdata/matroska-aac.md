@@ -23,7 +23,7 @@ Decode the full presentation with `ffmpeg -c:a aac -i FIXTURE.mka -f f32le FULL.
 
 ## Full parametric stereo conformance
 
-The three ISO/IEC 14496-26:2024 PS files were fetched by byte range and verified against the SHA-256 and ISO MD5 values in the [pinned download manifest](https://github.com/cloudburrow/cloudburrow/blob/d3f43ea79c5d2c4585fbca629054e85dedfb11fa/internal/isoconformance/isoconformance.go#L76). Remux the three MP4s with `ffmpeg -i SOURCE.mp4 -c copy OUTPUT.mka`. Decode with `codec.OpenBlocks` and compare against the corresponding unrestricted (`_ur`) 24-bit WAV. All three files had the exact reference presentation lengths and the largest sample error was 1.53e-6 at full scale.
+The three ISO/IEC 14496-26:2024 PS files were fetched by byte range and verified against the SHA-256 and ISO MD5 values in the [pinned download manifest](https://github.com/cloudburrow/cloudburrow/blob/d3f43ea79c5d2c4585fbca629054e85dedfb11fa/internal/isoconformance/isoconformance.go#L76). Remux the three MP4s with `ffmpeg -i SOURCE.mp4 -c copy OUTPUT.mka`. Decode with `audio.NewDecoder` and compare against the corresponding unrestricted (`_ur`) 24-bit WAV. All three files had the exact reference presentation lengths and the largest sample error was 1.53e-6 at full scale.
 
 | ISO file | PS tool | Frames | SNR |
 | --- | --- | ---: | ---: |

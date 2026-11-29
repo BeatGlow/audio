@@ -37,7 +37,7 @@ type PlaybackOptions struct {
 // queue's input format to the format of the selected system output device.
 type Playback struct {
 	api      *nativeAPI
-	format   audio.PCMFormat
+	format   audio.Format
 	block    int
 	ctx      context.Context
 	cancel   context.CancelCauseFunc
@@ -62,16 +62,19 @@ var (
 // OpenPlayback prepares a mono or stereo float32 queue for the macOS default
 // output device. Playback starts with the first nonempty write. Canceling ctx
 // aborts playback and releases the native queue.
-func OpenPlayback(ctx context.Context, format audio.PCMFormat, options PlaybackOptions) (*Playback, error) {
+func OpenPlayback(ctx context.Context, format audio.Format, options PlaybackOptions) (*Playback, error) {
 	if err := context.Cause(ctx); err != nil {
 		return nil, err
 	}
-	if err := audio.ValidatePCMFormat[float32](format); err != nil {
+	if err := audio.ValidateFormat[float32](format); err != nil {
 		return nil, err
 	}
-	if !slices.Equal(format.Layout, audio.ChannelLayout{audio.Mono}) &&
-		!slices.Equal(format.Layout, audio.ChannelLayout{audio.FrontLeft, audio.FrontRight}) {
-		return nil, fmt.Errorf("%w: CoreAudio playback requires mono or front-left/front-right stereo", audio.ErrPCMFormat)
+	if !slices.Equal(format.Layout, audio.Layout{audio.Mono}) &&
+		!slices.Equal(format.Layout, audio.Layout{
+			audio.FrontLeft,
+			audio.FrontRight,
+		}) {
+		return nil, fmt.Errorf("%w: CoreAudio playback requires mono or front-left/front-right stereo", audio.ErrFormat)
 	}
 	if options.BlockFrames == 0 {
 		options.BlockFrames = defaultBlockFrames
@@ -81,7 +84,11 @@ func OpenPlayback(ctx context.Context, format audio.PCMFormat, options PlaybackO
 	}
 	if options.BlockFrames < 1 || options.BlockFrames > maxBlockFrames ||
 		options.QueueBuffers < 1 || options.QueueBuffers > maxQueueBuffers {
-		return nil, fmt.Errorf("CoreAudio buffering requires 1 to %d frames per block and 1 to %d buffers", maxBlockFrames, maxQueueBuffers)
+		return nil, fmt.Errorf(
+			"CoreAudio buffering requires 1 to %d frames per block and 1 to %d buffers",
+			maxBlockFrames,
+			maxQueueBuffers,
+		)
 	}
 
 	api, err := loadNative()
@@ -90,11 +97,14 @@ func OpenPlayback(ctx context.Context, format audio.PCMFormat, options PlaybackO
 	}
 	playbackCtx, cancel := context.WithCancelCause(ctx)
 	p := &Playback{
-		api: api, format: format.Clone(), block: options.BlockFrames,
-		ctx: playbackCtx, cancel: cancel,
-		gate: make(chan struct{}, 1),
-		free: make(chan *audioQueueBuffer, options.QueueBuffers),
-		done: make(chan struct{}),
+		api:    api,
+		format: format.Clone(),
+		block:  options.BlockFrames,
+		ctx:    playbackCtx,
+		cancel: cancel,
+		gate:   make(chan struct{}, 1),
+		free:   make(chan *audioQueueBuffer, options.QueueBuffers),
+		done:   make(chan struct{}),
 	}
 	p.unlock()
 
@@ -193,7 +203,7 @@ func returnOutputBuffer(id, _ uintptr, buffer *audioQueueBuffer) {
 }
 
 // PCMFormat reports the input format accepted by the AudioQueue.
-func (p *Playback) PCMFormat() audio.PCMFormat { return p.format.Clone() }
+func (p *Playback) PCMFormat() audio.Format { return p.format.Clone() }
 
 // PreferredBlockFrames reports the capacity of one native queue buffer.
 func (p *Playback) PreferredBlockFrames() int { return p.block }
@@ -204,12 +214,17 @@ func (p *Playback) WriteFrames(src audio.Buffer[float32]) (int, error) {
 		return 0, err
 	}
 	if len(src) != len(p.format.Layout) {
-		return 0, fmt.Errorf("%w: CoreAudio received %d planes, expected %d", audio.ErrPCMFormat, len(src), len(p.format.Layout))
+		return 0, fmt.Errorf(
+			"%w: CoreAudio received %d planes, expected %d",
+			audio.ErrFormat,
+			len(src),
+			len(p.format.Layout),
+		)
 	}
 	frames := len(src[0])
 	for _, plane := range src[1:] {
 		if len(plane) != frames {
-			return 0, fmt.Errorf("%w: CoreAudio requires equal-length planes", audio.ErrPCMFormat)
+			return 0, fmt.Errorf("%w: CoreAudio requires equal-length planes", audio.ErrFormat)
 		}
 	}
 	if frames == 0 {
@@ -290,7 +305,10 @@ func (p *Playback) Drain() error {
 		if len(p.free) == cap(p.free) {
 			var running uint32
 			size := uint32(4)
-			if err := statusError("AudioQueueGetProperty(IsRunning)", p.api.getProperty(p.queue, isRunning, &running, &size)); err != nil {
+			if err := statusError(
+				"AudioQueueGetProperty(IsRunning)",
+				p.api.getProperty(p.queue, isRunning, &running, &size),
+			); err != nil {
 				p.cancel(err)
 				return err
 			}

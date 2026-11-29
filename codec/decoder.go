@@ -8,49 +8,23 @@ import (
 	"io"
 	"math"
 
-	"github.com/BeatGlow/audio/codec/alac"
-	"github.com/BeatGlow/audio/codec/flac"
-	"github.com/BeatGlow/audio/codec/mp3"
-	"github.com/BeatGlow/audio/codec/wave"
+	"github.com/BeatGlow/audio"
+	"github.com/BeatGlow/audio/internal/alac"
 	"github.com/BeatGlow/audio/internal/alac/mp4"
-	core "github.com/BeatGlow/audio/internal/flac"
+	"github.com/BeatGlow/audio/internal/flac"
+	wave "github.com/BeatGlow/audio/internal/iffchunks"
+	"github.com/BeatGlow/audio/internal/mp3"
 )
 
-// Decoder reads one pass of signed, right-justified PCM at its decoded bit depth.
-// A decoder is used by one goroutine at a time.
-type Decoder interface {
-	// Format reports the channel count and decoded PCM sample depth.
-	Format() (channels, bitsPerSample int)
-
-	// Decode calls consume synchronously for each block. Each block has
-	// one slice per channel, all with the same sample count. The slices are
-	// read-only and valid only during the call. Decode uses Open's context.
-	Decode(consume func(channels [][]int32)) error
-}
-
-// ErrUnsupportedFormat means no codec recognizes the input format.
-var ErrUnsupportedFormat = errors.New("unsupported audio codec format")
-
-// Open selects a native FLAC, MP3, WAVE, or ALAC decoder from the input.
-// ALAC requires an io.ReadSeeker positioned at the start of the MP4 file.
-// MP3 probing uses the first 64 KiB. Seekable sources that support ReadAt
-// can skip a larger leading ID3 tag. The caller owns r and
-// must keep it open until decoding finishes.
-func Open(ctx context.Context, r io.Reader) (Decoder, error) {
-	return openNative(ctx, r)
-}
-
-type nativeDecoder interface {
-	Decoder
-	BlockDecoder
-}
-
-func openNative(ctx context.Context, r io.Reader) (nativeDecoder, error) {
+func openNative(ctx context.Context, r io.Reader) (nativeBlockDecoder, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	stream := bufio.NewReaderSize(probeReader{ctx: ctx, reader: r}, len(core.Signature))
-	header, err := stream.Peek(len(core.Signature))
+	stream := bufio.NewReaderSize(probeReader{
+		ctx:    ctx,
+		reader: r,
+	}, len(flac.Signature))
+	header, err := stream.Peek(len(flac.Signature))
 	if ctxErr := ctx.Err(); ctxErr != nil {
 		return nil, ctxErr
 	}
@@ -60,9 +34,9 @@ func openNative(ctx context.Context, r io.Reader) (nativeDecoder, error) {
 		}
 		return nil, err
 	}
-	var decoder nativeDecoder
+	var decoder nativeBlockDecoder
 	switch string(header) {
-	case core.Signature:
+	case flac.Signature:
 		decoder, err = flac.Open(ctx, stream)
 	case "RIFF", "RF64", "BW64":
 		decoder, err = openWave(ctx, stream)
@@ -79,7 +53,7 @@ func openNative(ctx context.Context, r io.Reader) (nativeDecoder, error) {
 		case mp4.Sniff(prefix):
 			decoder, err = openALAC(ctx, r)
 		default:
-			return nil, ErrUnsupportedFormat
+			return nil, audio.ErrUnsupportedFormat
 		}
 	}
 	if err != nil {
@@ -92,7 +66,7 @@ func openALAC(ctx context.Context, input io.Reader) (*alac.Decoder, error) {
 	// Pass the original reader so ALAC can seek from the start of the MP4.
 	decoder, err := alac.Open(ctx, input)
 	if errors.Is(err, mp4.ErrNoALACTrack) {
-		return nil, fmt.Errorf("%w: %w", ErrUnsupportedFormat, err)
+		return nil, fmt.Errorf("%w: %w", audio.ErrUnsupportedFormat, err)
 	}
 	return decoder, err
 }
@@ -107,7 +81,7 @@ func openWave(ctx context.Context, stream *bufio.Reader) (*wave.Decoder, error) 
 
 const maxMP3Probe = 64 << 10
 
-func openMP3(ctx context.Context, input io.Reader, stream *bufio.Reader, tagged bool) (*mp3.Decoder, error) {
+func openMP3(ctx context.Context, input io.Reader, stream *bufio.Reader, tagged bool) (*mp3.StreamDecoder, error) {
 	var offset int64
 	if tagged {
 		header, err := stream.Peek(mp3.ID3HeaderSize)
@@ -117,7 +91,7 @@ func openMP3(ctx context.Context, input io.Reader, stream *bufio.Reader, tagged 
 		var ok bool
 		offset, ok = mp3.ID3v2Size(header)
 		if !ok {
-			return nil, ErrUnsupportedFormat
+			return nil, audio.ErrUnsupportedFormat
 		}
 		if source, ok := input.(readSeekerAt); ok {
 			if position, err := source.Seek(0, io.SeekCurrent); err == nil {
@@ -138,9 +112,9 @@ type readSeekerAt interface {
 	io.ReaderAt
 }
 
-func openTaggedMP3(ctx context.Context, source readSeekerAt, start, offset int64) (*mp3.Decoder, error) {
+func openTaggedMP3(ctx context.Context, source readSeekerAt, start, offset int64) (*mp3.StreamDecoder, error) {
 	if start < 0 || start > math.MaxInt64-offset {
-		return nil, ErrUnsupportedFormat
+		return nil, audio.ErrUnsupportedFormat
 	}
 	frameStart := start + offset
 	// Probe reads at most two headers. ReadAt detects EOF without a size
@@ -176,7 +150,7 @@ func probeError(ctx context.Context, err error) error {
 	if err != nil && !errors.Is(err, io.EOF) {
 		return err
 	}
-	return ErrUnsupportedFormat
+	return audio.ErrUnsupportedFormat
 }
 
 type probeReader struct {

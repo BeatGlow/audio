@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"github.com/BeatGlow/audio"
-	"github.com/BeatGlow/audio/internal/pcmformat"
+
 	"github.com/BeatGlow/audio/internal/test/internal/demoplay"
 	"github.com/BeatGlow/audio/synth"
 	"github.com/BeatGlow/audio/tracker"
@@ -26,7 +26,7 @@ const (
 
 // Arrange prepares the preview, sequencer prelude, and authored song.
 func Arrange(
-	ctx context.Context, format audio.PCMFormat, path string, root float64, log io.Writer,
+	ctx context.Context, format audio.Format, path string, root float64, log io.Writer,
 ) (audio.Source[float32], int, error) {
 	bank, err := makeBank(ctx, path, root)
 	if err != nil {
@@ -45,29 +45,56 @@ func Arrange(
 	if err != nil {
 		return nil, 0, err
 	}
-	if err := preview.Schedule(synth.TriggerAt(0, synth.Pitch{Kind: synth.PitchHz, Value: pitch}, .3, 0)); err != nil {
+	if err := preview.Schedule(synth.TriggerAt(0, synth.Pitch{
+		Kind:  synth.PitchHz,
+		Value: pitch,
+	}, .3, 0)); err != nil {
 		return nil, 0, err
 	}
 	if err := preview.Schedule(synth.ReleaseAt(int64(at(130*time.Millisecond, format)))); err != nil {
 		return nil, 0, err
 	}
 	intro, err := synth.NewSequencer(format, introDuration,
-		synth.Track[float32]{Instrument: bank[leadFM], Notes: []synth.Note{
-			{Duration: 145 * time.Millisecond, FrequencyHz: pitch, Gain: .22}, synth.Silence(55 * time.Millisecond),
-			{Duration: 140 * time.Millisecond, FrequencyHz: pitch * 1.12, Gain: .19}, synth.Silence(60 * time.Millisecond),
-		}},
-		synth.Track[float32]{Instrument: bank[bed], Notes: []synth.Note{
-			{Duration: 215 * time.Millisecond, FrequencyHz: 98, Gain: .075}, synth.Silence(185 * time.Millisecond),
-		}},
+		synth.Track[float32]{
+			Instrument: bank[leadFM],
+			Notes: []synth.Note{
+				{
+					Duration:    145 * time.Millisecond,
+					FrequencyHz: pitch,
+					Gain:        .22,
+				}, synth.Silence(55 * time.Millisecond),
+				{
+					Duration:    140 * time.Millisecond,
+					FrequencyHz: pitch * 1.12,
+					Gain:        .19,
+				}, synth.Silence(60 * time.Millisecond),
+			},
+		},
+		synth.Track[float32]{
+			Instrument: bank[bed],
+			Notes: []synth.Note{
+				{
+					Duration:    215 * time.Millisecond,
+					FrequencyHz: 98,
+					Gain:        .075,
+				}, synth.Silence(185 * time.Millisecond),
+			},
+		},
 	)
 	if err != nil {
 		return nil, 0, err
 	}
 
 	click, err := tracker.NewReplayPlayer(format, previewReplay{}, tracker.ReplayConfig[float32]{
-		Channels: 1, VoiceLimit: 1, RepeatCount: 1, OrderRows: []int{1},
-		Instruments:   map[tracker.InstrumentID]synth.Instrument[float32]{1: bank[pluck]},
-		InitialTiming: tracker.TickTiming{SecondsPerTick: .1, TicksPerRow: 1},
+		Channels:    1,
+		VoiceLimit:  1,
+		RepeatCount: 1,
+		OrderRows:   []int{1},
+		Instruments: map[tracker.InstrumentID]synth.Instrument[float32]{1: bank[pluck]},
+		InitialTiming: tracker.TickTiming{
+			SecondsPerTick: .1,
+			TicksPerRow:    1,
+		},
 	})
 	if err != nil {
 		return nil, 0, err
@@ -93,8 +120,8 @@ func Arrange(
 		at(prefixDuration+songDuration, format), nil
 }
 
-func at(duration time.Duration, format audio.PCMFormat) int {
-	frames, _ := pcmformat.FrameAt(duration, format.RateHz)
+func at(duration time.Duration, format audio.Format) int {
+	frames, _ := audio.FrameAt(duration, format.RateHz)
 	return int(frames)
 }
 
@@ -103,12 +130,16 @@ type previewReplay struct{}
 func (previewReplay) Reset() error { return nil }
 func (previewReplay) StepTick(ctx *tracker.TickContext) error {
 	_, err := ctx.StartVoice(0, 1, synth.Trigger{
-		Pitch: synth.Pitch{Kind: synth.PitchHz, Value: 220}, Gain: .17,
+		Pitch: synth.Pitch{
+			Kind:  synth.PitchHz,
+			Value: 220,
+		},
+		Gain: .17,
 	}, tracker.CutPrior)
 	return err
 }
 
-func showRestart(player *tracker.Player[float32], format audio.PCMFormat, out io.Writer) error {
+func showRestart(player *tracker.Player[float32], format audio.Format, out io.Writer) error {
 	frames := at(360*time.Millisecond, format)
 	a, b := make(audio.Buffer[float32], len(format.Layout)), make(audio.Buffer[float32], len(format.Layout))
 	for i := range a {

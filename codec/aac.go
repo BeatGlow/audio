@@ -9,14 +9,15 @@ import (
 	"io"
 	"time"
 
+	"github.com/BeatGlow/audio"
+
 	mp4aac "github.com/Eyevinn/mp4ff/aac"
 
 	"github.com/BeatGlow/audio/internal/aaclc"
-	"github.com/BeatGlow/audio/internal/codecpcm"
+
 	"github.com/BeatGlow/audio/internal/heaac"
 	"github.com/BeatGlow/audio/internal/heaac/adts"
 	"github.com/BeatGlow/audio/internal/m4a"
-	"github.com/BeatGlow/audio/internal/pcmformat"
 )
 
 const (
@@ -36,7 +37,7 @@ type aacDecoder struct {
 	ctx        context.Context
 	decoder    *heaac.Decoder
 	surround   *aaclc.Decoder
-	format     PCMFormat
+	format     audio.Format
 	planes     [][]int32
 	readPacket func([]byte) ([]byte, error)
 	adtsBuffer *bufio.Reader
@@ -48,14 +49,26 @@ type aacDecoder struct {
 
 func newAACDecoder(ctx context.Context, rate, channels int) (*aacDecoder, error) {
 	decoder, err := heaac.NewDecoder(&heaac.ASC{
-		ObjectType: mp4aac.AAClc, SamplingFrequency: rate, ChannelConfiguration: channels,
+		ObjectType:           mp4aac.AAClc,
+		SamplingFrequency:    rate,
+		ChannelConfiguration: channels,
 	})
 	if err != nil {
 		return nil, err
 	}
 	return &aacDecoder{
-		ctx: ctx, decoder: decoder, remaining: -1, count: -1,
-		format: PCMFormat{RateHz: rate, Layout: codecpcm.Layout(channels, 0), Encoding: pcmformat.Encoding{Kind: pcmformat.SignedPCM, Bits: 16}},
+		ctx:       ctx,
+		decoder:   decoder,
+		remaining: -1,
+		count:     -1,
+		format: audio.Format{
+			RateHz: rate,
+			Layout: audio.LayoutFromMask(channels, 0),
+			Encoding: audio.Encoding{
+				Kind: audio.SignedPCM,
+				Bits: 16,
+			},
+		},
 	}, nil
 }
 
@@ -65,7 +78,11 @@ func newAAC51Decoder(ctx context.Context, rate int) (*aacDecoder, error) {
 		return nil, err
 	}
 	return &aacDecoder{
-		ctx: ctx, surround: decoder, remaining: -1, count: -1, format: decoder.PCMFormat(),
+		ctx:       ctx,
+		surround:  decoder,
+		remaining: -1,
+		count:     -1,
+		format:    decoder.PCMFormat(),
 	}, nil
 }
 
@@ -120,59 +137,59 @@ func parseADTS(data []byte) (adts.Header, error) {
 	if frame.Profile != aacLCADTSProfile || frame.NumRawDataBlocks != 0 ||
 		!validADTSChannels(frame.ChannelConfiguration) ||
 		frame.FrameLength <= frame.PayloadOffset() {
-		return adts.Header{}, ErrUnsupportedFormat
+		return adts.Header{}, audio.ErrUnsupportedFormat
 	}
 	return frame, nil
 }
 
-func (d *aacDecoder) PCMFormat() PCMFormat { return d.format.Clone() }
+func (d *aacDecoder) PCMFormat() audio.Format { return d.format.Clone() }
 
 func (d *aacDecoder) Close() error { return nil }
 
 func (d *aacDecoder) FrameCount() (int64, bool) { return d.count, d.count >= 0 }
 
-func (d *aacDecoder) NextBlock() (Block, error) {
+func (d *aacDecoder) NextBlock() (any, error) {
 	for {
 		if err := d.ctx.Err(); err != nil {
-			return Block{}, err
+			return nil, err
 		}
 		if d.remaining == 0 {
-			return Block{}, io.EOF
+			return nil, io.EOF
 		}
 		packet, err := d.readPacket(d.packet[:])
 		if err != nil {
-			return Block{}, err
+			return nil, err
 		}
-		var block Block
+		var block any
 		if d.surround != nil {
 			block, err = d.decodeSurround(packet)
 		} else {
 			block, err = d.decodeLC(packet)
 		}
 		if err != nil {
-			return Block{}, err
+			return nil, err
 		}
-		if block.Frames() > 0 {
+		if blockFrames(block) > 0 {
 			return block, nil
 		}
 	}
 }
 
-func (d *aacDecoder) decodeLC(packet []byte) (Block, error) {
+func (d *aacDecoder) decodeLC(packet []byte) (audio.Block[int32], error) {
 	pcm, err := d.decoder.DecodeLCAU(packet)
 	if err != nil {
-		return Block{}, err
+		return nil, err
 	}
 	if err := d.ctx.Err(); err != nil {
-		return Block{}, err
+		return nil, err
 	}
 	channels := len(d.format.Layout)
 	if d.decoder.OutputChannels() != channels || len(pcm)%channels != 0 {
-		return Block{}, errors.New("AAC audio format changed")
+		return nil, errors.New("AAC audio format changed")
 	}
 	first, frames := d.presentationRange(len(pcm) / channels)
 	if frames == 0 {
-		return Block{}, nil
+		return nil, nil
 	}
 	d.planes = resizePlanes(d.planes, channels, frames)
 	pcm = pcm[first*channels:]
@@ -181,24 +198,24 @@ func (d *aacDecoder) decodeLC(packet []byte) (Block, error) {
 			dst[i] = int32(pcm[i*channels+ch])
 		}
 	}
-	return Block{Int32: d.planes}, nil
+	return audio.Block[int32](d.planes), nil
 }
 
-func (d *aacDecoder) decodeSurround(packet []byte) (Block, error) {
+func (d *aacDecoder) decodeSurround(packet []byte) (audio.Block[float32], error) {
 	block, err := d.surround.Decode(packet)
 	if err != nil {
-		return Block{}, err
+		return nil, err
 	}
 	if err := d.ctx.Err(); err != nil {
-		return Block{}, err
+		return nil, err
 	}
 	first, frames := d.presentationRange(block.Frames())
 	if frames == 0 {
-		return Block{}, nil
+		return nil, nil
 	}
 	end := first + frames
-	for ch, plane := range block.Float32 {
-		block.Float32[ch] = plane[first:end:end]
+	for ch, plane := range block {
+		block[ch] = plane[first:end:end]
 	}
 	return block, nil
 }
@@ -231,7 +248,10 @@ func (r *mp4Input) Read(p []byte) (int, error) {
 }
 
 func openMP4AAC(ctx context.Context, stream *io.SectionReader) (*aacDecoder, error) {
-	input := &mp4Input{SectionReader: stream, remaining: maxMP4Metadata}
+	input := &mp4Input{
+		SectionReader: stream,
+		remaining:     maxMP4Metadata,
+	}
 	media, err := m4a.NewReader(input, m4a.WithMaxBoxBuffer(maxMP4Metadata), m4a.WithMaxSamples(maxPackets))
 	if errors.Is(err, m4a.ErrSampleLimit) {
 		return nil, fmt.Errorf("%w: %w", errPacketLimit, err)
@@ -294,7 +314,7 @@ func aacLCConfig(asc []byte) (rate, channels int, err error) {
 		flagsByte += 3
 	}
 	if len(asc) <= flagsByte || asc[flagsByte]&0x06 != 0 {
-		return 0, 0, ErrUnsupportedFormat
+		return 0, 0, audio.ErrUnsupportedFormat
 	}
 	config, err := mp4aac.DecodeAudioSpecificConfig(bytes.NewReader(asc))
 	if err != nil {
@@ -303,7 +323,7 @@ func aacLCConfig(asc []byte) (rate, channels int, err error) {
 	_, known := mp4aac.ReverseFrequencies[config.SamplingFrequency]
 	if !known || config.ObjectType != mp4aac.AAClc ||
 		(!validADTSChannels(config.ChannelConfiguration) && config.ChannelConfiguration != aac51Config) {
-		return 0, 0, ErrUnsupportedFormat
+		return 0, 0, audio.ErrUnsupportedFormat
 	}
 	return config.SamplingFrequency, int(config.ChannelConfiguration), nil
 }

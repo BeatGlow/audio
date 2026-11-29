@@ -137,7 +137,11 @@ func (card *Card) devices(control func(uintptr, ioctlCommand, any) error) ([]*De
 		}
 
 		for stream := int32(pcmPlayback); stream <= pcmCapture; stream++ {
-			info := pcmInfo{Device: uint32(next), Card: int32(card.Index), Stream: stream}
+			info := pcmInfo{
+				Device: uint32(next),
+				Card:   int32(card.Index),
+				Stream: stream,
+			}
 			if err := control(card.fd, ioctlPointer(cmdRead|cmdWrite, &info, cmdControlPCMInfo), &info); err != nil {
 				continue
 			}

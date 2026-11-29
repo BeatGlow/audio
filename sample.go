@@ -4,13 +4,13 @@ import (
 	"encoding/binary"
 	"math"
 	"reflect"
-
-	"github.com/BeatGlow/audio/internal/pcmformat"
 )
 
 // Sample permits Go integer and floating-point types and their named forms.
 type Sample interface {
-	pcmformat.Sample
+	~int | ~int8 | ~int16 | ~int32 | ~int64 |
+		~uint | ~uint8 | ~uint16 | ~uint32 | ~uint64 | ~uintptr |
+		~float32 | ~float64
 }
 
 // Samples represents a mono audio buffer, or a single channel.
@@ -110,35 +110,6 @@ const intSize = 32 << (^uint(0) >> 63)
 // BitsPerSample is the number of bits required to store one sample.
 func (s Samples[T]) BitsPerSample() int {
 	return int(reflect.TypeFor[T]().Size()) * 8
-}
-
-// Buffer represents a multi channel audio buffer.
-type Buffer[T Sample] [][]T
-
-// Channels is the number of channels in the buffer.
-func (b Buffer[T]) Channels() int {
-	return len(b)
-}
-
-// Samples is the number of samples per channel.
-func (b Buffer[T]) Samples() int {
-	if len(b) == 0 {
-		return 0
-	}
-
-	min := len(b[0])
-	for _, samples := range b[1:] {
-		if l := len(samples); l < min {
-			min = l
-		}
-	}
-	return min
-}
-
-// BitsPerSample is the number of bits required to store one sample.
-func (b Buffer[T]) BitsPerSample() int {
-	var zero Samples[T]
-	return zero.BitsPerSample()
 }
 
 // minOfType returns the minimum value for the given type.

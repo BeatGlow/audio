@@ -21,7 +21,13 @@ func TestMatroskaPacketCursorSelectsAudioAndPreservesLaces(t *testing.T) {
 		matroskaPacketTestGroup(4, []byte{1, 2, 3, 4}, 0xfb),
 		matroskaPacketTestGroup(4, []byte{5, 6, 7, 8}, 0x05),
 	)
-	cursor := matroskaPacketTestOpenCursor(t, t.Context(), io.NewSectionReader(bytes.NewReader(data), 0, int64(len(data))), "A_EAC3", "A_AC3")
+	cursor := matroskaPacketTestOpenCursor(
+		t,
+		t.Context(),
+		io.NewSectionReader(bytes.NewReader(data), 0, int64(len(data))),
+		"A_EAC3",
+		"A_AC3",
+	)
 	if cursor.track.codecID != "A_AC3" || cursor.track.codecDelayNs != 1000 {
 		t.Fatalf("selected track = %+v, want default A_AC3 with 1000 ns delay", cursor.track)
 	}
@@ -33,7 +39,14 @@ func TestMatroskaPacketCursorSelectsAudioAndPreservesLaces(t *testing.T) {
 			t.Fatal(err)
 		}
 		if !bytes.Equal(packet.data, want) || packet.discardPaddingNs != wantPadding[i] {
-			t.Fatalf("packet %d = %v, padding %d ns, want %v and %d ns", i, packet.data, packet.discardPaddingNs, want, wantPadding[i])
+			t.Fatalf(
+				"packet %d = %v, padding %d ns, want %v and %d ns",
+				i,
+				packet.data,
+				packet.discardPaddingNs,
+				want,
+				wantPadding[i],
+			)
 		}
 		if sameBlock := packet.blockOffset == lastBlock; sameBlock != (i%2 == 1) {
 			t.Fatalf("packet %d shares block with the previous packet = %v", i, sameBlock)
@@ -144,7 +157,10 @@ func matroskaPacketTestFile(tracks []byte, blocks ...[]byte) []byte {
 	cluster := append([]byte{0xe7, 0x81, 0}, bytes.Join(blocks, nil)...)
 	body := matroskaPacketTestElement(matroskaTracks, tracks)
 	body = append(body, matroskaPacketTestElement(matroskaCluster, cluster)...)
-	header := matroskaPacketTestElement(matroskaEBML, []byte{0x42, 0x82, 0x88, 'm', 'a', 't', 'r', 'o', 's', 'k', 'a'})
+	header := matroskaPacketTestElement(
+		matroskaEBML,
+		[]byte{0x42, 0x82, 0x88, 'm', 'a', 't', 'r', 'o', 's', 'k', 'a'},
+	)
 	return append(header, matroskaPacketTestElement(matroskaSegment, body)...)
 }
 

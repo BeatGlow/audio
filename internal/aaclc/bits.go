@@ -12,7 +12,10 @@ type bitReader struct {
 }
 
 func newBitReader(data []byte) *bitReader {
-	return &bitReader{data: data, n: len(data) * 8}
+	return &bitReader{
+		data: data,
+		n:    len(data) * 8,
+	}
 }
 
 func (r *bitReader) byteAt(i int) uint32 {

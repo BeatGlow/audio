@@ -35,7 +35,10 @@ type BitBuffer struct {
 
 // Reset binds the reader to a packet and its padding for the duration of decode.
 func (b *BitBuffer) Reset(data []byte, size int) {
-	*b = BitBuffer{Buf: data, Size: size}
+	*b = BitBuffer{
+		Buf:  data,
+		Size: size,
+	}
 }
 
 // Read reads up to 16 bits and returns them right-aligned.

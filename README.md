@@ -3,20 +3,71 @@
 Go 1.27.3 or later. The module builds with `CGO_ENABLED=0`.
 
 - `audio.Reader[T]` and `audio.Writer[T]` read and write raw PCM using the selected sample type and byte order.
-- `audio.WaveForm` produces stereo peak envelopes from supported audio files,
-  including 5.1 AAC-LC in MP4. See [audio codecs](codec/README.md) for native decoder contracts.
-- `audio.WaveFormCUE` produces a stereo waveform for an individual CUE track
-  using the `INDEX 01` range in its referenced FLAC file. Use
-  `audio.WaveFormsCUE` to produce every track waveform in a sheet with
-  one forward scan per referenced FILE group.
+- `github.com/BeatGlow/audio/waveform` produces stereo peak previews from
+  decoded files, CUE tracks, and live stereo PCM.
 - `dsp` provides stereo spectrum analysis, decimation, and RMS power. The `purego` build tag selects scalar DSP and codec kernels.
+
+## Decoding files and tracker modules
+
+Import the formats you use. Import `github.com/BeatGlow/audio/codec/all` for
+all built-in file codecs and `github.com/BeatGlow/audio/tracker/all` for all
+tracker modules. Individual packages such as `codec/wave` and `tracker/mod`
+register their own formats.
+
+Applications can register custom codecs with `audio.RegisterFormat` or
+`audio.RegisterFormatProbe`. Use `tracker.RegisterFormat` to register a module
+loader and replay implementation.
+The format can supply metadata from its parsed module, with the song name
+mapped to the decoder's metadata title.
+
+```go
+decoder, err := audio.NewDecoderContext[float32](ctx, input, nil, audio.WithBlockConversion())
+```
+
+Use `audio.NewDecoder` when you do not need a context. The nil block lets the
+decoder manage its sample planes. Supply an `audio.Block[T]` to reuse your own
+storage. Each plane must have the same nonzero length, and the plane count must
+match the decoded layout. `audio.WithBlockConversion()` permits a different
+sample encoding. `audio.WithResampling()` permits a different sample rate
+requested with `audio.WithSampleRate(rate)`.
+
+## Waveform previews
+
+Use `waveform.WaveForm(ctx, reader, size, waveform.Options{})` for a file.
+Use `waveform.WaveFormCUE` for one track or `waveform.WaveFormsCUE` for
+every audio track in a sheet. Both use the `INDEX 01` ranges of the referenced
+FLAC files. The decoder uses the formats the application registers.
+
+The default file or CUE waveform has 2,048 stereo peaks at the decoded sample
+rate. Set `Options.Points` to change the peak count and `Options.SampleRate` to
+resample before measuring. Mono appears on both sides. Surround channels are
+mixed into stereo by speaker position, with LFE omitted.
+
+Feed `audio.StreamBatch` values to `waveform.StreamWaveForm` for live previews.
+The zero value expects 48 kHz stereo PCM and retains 320 peaks at 40 peaks per
+second. Use `waveform.NewStreamWaveForm` to set the incoming PCM rate, peak rate,
+or retained peak count.
 
 ## Sources, sinks, and mixing
 
 `audio.Source[T]` and `audio.Sink[T]` exchange planar PCM and report counts in
-frames. Their `PCMFormat` specifies the rate, ordered channel layout, and
+frames. The `audio.Format` returned by `PCMFormat()` specifies the rate, ordered channel layout, and
 encoding. The Go type describes storage. For example, signed 24-bit PCM uses
 right-justified values in `int32`.
+
+Use `audio.MonoLayout` or `audio.StereoLayout` when constructing a PCM format
+with a known channel order.
+
+```go
+format := audio.Format{
+    RateHz:   48000,
+    Layout:   audio.StereoLayout,
+    Encoding: audio.Encoding{Kind: audio.FloatPCM, Bits: 32},
+}
+```
+
+Treat the shared layouts as read-only. Call `format.Clone()` before editing
+its channel order.
 
 `audio.NewMixer(sink, sources...)` checks that each source matches the sink's
 format, then mixes with reusable buffers in `Run(ctx)`. The sink can suggest a
@@ -26,7 +77,7 @@ error even if its final read reports EOF. Live sources and sinks can implement
 `audio.ContextSource` and `audio.ContextSink` so cancellation interrupts pending
 I/O. For plain sources and sinks, the caller must unblock any pending I/O.
 
-- `pcm.NewRawSource`, `pcm.NewRawReadSeeker`, and `pcm.NewRawSink` handle
+- `audio.NewRawSource`, `audio.NewRawReadSeeker`, and `audio.NewRawSink` handle
   interleaved raw PCM.
 - `synth.NewTone` generates mono PCM and supports phase-aligned time seeks.
   `synth.Sine[T]` creates voices that can start, change pitch, and stop on
@@ -46,7 +97,7 @@ I/O. For plain sources and sinks, the caller must unblock any pending I/O.
 - `tracker.NewSong` and `tracker.NewSongPlayer` edit patterns and play an
   independent snapshot. `synth.FM[T]` provides a two-operator instrument
   with scheduled controls and optional envelopes.
-- `codec.OpenBlocks` pulls native decoder blocks. `pcm.SourceFromDecoder` bridges
+- `audio.NewDecoder` pulls typed decoder blocks. `audio.SourceFromDecoder` bridges
   them to a typed source at the decoded rate and channel layout.
 - `driver.OpenPlayback` opens a float32 sink on the default output using
   CoreAudio on macOS or ALSA on Linux AMD64 and ARM64.
@@ -63,8 +114,8 @@ device. Codec inputs and raw stream readers and writers remain caller-owned.
 ### Matching an opened sink
 
 Read the negotiated format from `sink.PCMFormat()`, then adapt each source
-before constructing the mixer. `pcm.ResampleSource` changes the sample rate,
-`pcm.MapChannels` applies a gain matrix, and `pcm.ConvertSource` changes the
+before constructing the mixer. `audio.ResampleSource` changes the sample rate,
+`audio.MapChannels` applies a gain matrix, and `audio.ConvertSource` changes the
 sample type and encoding. Keep the signal in floating-point PCM through
 resampling and channel mixing if you want to quantize to integer PCM once.
 
@@ -75,15 +126,15 @@ plane in the sink's channel order.
 ```go
 func playMono(ctx context.Context, sink audio.Sink[int16], source audio.Source[float32]) error {
     target := sink.PCMFormat()
-    rated, err := pcm.ResampleSource(source, target.RateHz)
+    rated, err := audio.ResampleSource(source, target.RateHz)
     if err != nil {
         return err
     }
-    stereo, err := pcm.MapChannels(rated, target.Layout, [][]float64{{1}, {1}})
+    stereo, err := audio.MapChannels(rated, target.Layout, [][]float64{{1}, {1}})
     if err != nil {
         return err
     }
-    converted, err := pcm.ConvertSource[int16](stereo, target.Encoding)
+    converted, err := audio.ConvertSource[int16](stereo, target.Encoding)
     if err != nil {
         return err
     }

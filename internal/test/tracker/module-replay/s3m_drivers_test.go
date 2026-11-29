@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/BeatGlow/audio"
+
 	"github.com/BeatGlow/audio/internal/test/internal/demoqa"
 	"github.com/BeatGlow/audio/tracker"
 	"github.com/BeatGlow/audio/tracker/s3m"
@@ -19,7 +20,11 @@ func TestS3MDriverPanUsesThePhysicalChannel(t *testing.T) {
 	m.HasPan = false
 	m.ChannelSettings[0] = 0
 	m.Patterns[0] = s3m.Pattern{}
-	m.Patterns[0][0][0] = s3m.Cell{HasNote: true, Note: 0x40, Instrument: 1}
+	m.Patterns[0][0][0] = s3m.Cell{
+		HasNote:    true,
+		Note:       0x40,
+		Instrument: 1,
+	}
 	m.Samples[0].Flags = 1
 	m.Samples[0].PCM = audio.Buffer[float64]{{.25, -.25}}
 	m.Samples[0].LoopStart, m.Samples[0].LoopEnd = 0, 2
@@ -29,8 +34,16 @@ func TestS3MDriverPanUsesThePhysicalChannel(t *testing.T) {
 		clock  s3m.Clock
 		louder int
 	}{
-		{"SB Pro physical channel 0", s3m.SoundBlasterClock, 1},
-		{"GUS physical channel 0", s3m.GravisClock, 0},
+		{
+			"SB Pro physical channel 0",
+			s3m.SoundBlasterClock,
+			1,
+		},
+		{
+			"GUS physical channel 0",
+			s3m.GravisClock,
+			0,
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			r, config, err := s3m.NewReplayWithClock[float64](m, tc.clock)
@@ -71,9 +84,20 @@ func TestS3MFinetuneAppliesToTheNextNote(t *testing.T) {
 	m.Speed, m.BPM = 6, 125
 	m.ChannelSettings[0] = 0
 	m.Patterns[0] = s3m.Pattern{}
-	m.Patterns[0][0][0] = s3m.Cell{HasNote: true, Note: 0x40, Instrument: 1}
-	m.Patterns[0][1][0] = s3m.Cell{HasEffect: true, Command: 19, Param: 0x27}
-	m.Patterns[0][2][0] = s3m.Cell{HasNote: true, Note: 0x40}
+	m.Patterns[0][0][0] = s3m.Cell{
+		HasNote:    true,
+		Note:       0x40,
+		Instrument: 1,
+	}
+	m.Patterns[0][1][0] = s3m.Cell{
+		HasEffect: true,
+		Command:   19,
+		Param:     0x27,
+	}
+	m.Patterns[0][2][0] = s3m.Cell{
+		HasNote: true,
+		Note:    0x40,
+	}
 	wave := make([]float64, 32)
 	for i := range wave {
 		wave[i] = .5 * math.Sin(2*math.Pi*float64(i)/32)

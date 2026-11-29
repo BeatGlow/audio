@@ -85,9 +85,12 @@ func Parse(raw []byte) (*Module, error) {
 		orderCount = 64
 	}
 	m := &Module{
-		Title: module.Name(header[:20]), Tracker: module.Name(header[20:28]),
-		Version: version, Tempo: decodeTempo(header[32], version), GlobalVolume: 64,
-		Patterns: make([]Pattern, count),
+		Title:        module.Name(header[:20]),
+		Tracker:      module.Name(header[20:28]),
+		Version:      version,
+		Tempo:        decodeTempo(header[32], version),
+		GlobalVolume: 64,
+		Patterns:     make([]Pattern, count),
 	}
 	if m.Tempo == 0 {
 		m.Tempo = 0x60
@@ -160,9 +163,15 @@ func readCell(raw []byte, offset, version int) (Cell, int, error) {
 	case 251:
 		return Cell{}, offset + 1, nil
 	case 252:
-		return Cell{Note: 255, Volume: 65}, offset + 1, nil
+		return Cell{
+			Note:   255,
+			Volume: 65,
+		}, offset + 1, nil
 	case 253:
-		return Cell{Note: 254, Volume: 65}, offset + 1, nil
+		return Cell{
+			Note:   254,
+			Volume: 65,
+		}, offset + 1, nil
 	}
 	if len(raw)-offset < 4 {
 		return Cell{}, offset, io.ErrUnexpectedEOF
@@ -175,15 +184,24 @@ func readCell(raw []byte, offset, version int) (Cell, int, error) {
 	if cmd == 1 {
 		parameter = decodeTempo(parameter, version)
 	}
-	return Cell{note, insVol >> 3, (insVol & 7) | ((volCmd >> 1) & 0x78), cmd, parameter}, offset + 4, nil
+	return Cell{
+		note,
+		insVol >> 3,
+		(insVol & 7) | ((volCmd >> 1) & 0x78),
+		cmd,
+		parameter,
+	}, offset + 4, nil
 }
 
 func readSample(raw, header []byte, patternEnd int) (Sample, error) {
 	sample := Sample{
 		Filename:   module.Name(header[:12]),
-		DataOffset: module.U16(header[14:]) * 16, Length: module.U16(header[16:]),
-		LoopStart: module.U16(header[18:]), LoopEnd: module.U16(header[20:]),
-		Volume: min(header[22], 64), Rate: module.U16(header[24:]),
+		DataOffset: module.U16(header[14:]) * 16,
+		Length:     module.U16(header[16:]),
+		LoopStart:  module.U16(header[18:]),
+		LoopEnd:    module.U16(header[20:]),
+		Volume:     min(header[22], 64),
+		Rate:       module.U16(header[24:]),
 	}
 	if sample.LoopEnd == 0 || sample.LoopEnd == 65535 {
 		sample.LoopStart, sample.LoopEnd = 65535, 65535

@@ -6,8 +6,9 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/BeatGlow/audio"
+
 	"github.com/BeatGlow/audio/internal/dts"
-	"github.com/BeatGlow/audio/internal/pcmformat"
 )
 
 func TestHybridXLLRestoresIsolatedPeaks(t *testing.T) {
@@ -28,11 +29,26 @@ func TestHybridXLLRestoresIsolatedPeaks(t *testing.T) {
 		locations []int
 		invalid   bool
 	}{
-		{"isolated positive and negative residuals", []int{3, 4, 100, 101}, false},
-		{"duplicate location", []int{3, 3, 100, 101}, true},
+		{
+			"isolated positive and negative residuals",
+			[]int{3, 4, 100, 101},
+			false,
+		},
+		{
+			"duplicate location",
+			[]int{3, 3, 100, 101},
+			true,
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			set := xllLinearSet{mask: 0x3f, channels: []int{2, 0, 1, 4, 5, 3}, bits: 24, storage: 24, entropy: 13, hybridLocations: tc.locations}
+			set := xllLinearSet{
+				mask:            0x3f,
+				channels:        []int{2, 0, 1, 4, 5, 3},
+				bits:            24,
+				storage:         24,
+				entropy:         13,
+				hybridLocations: tc.locations,
+			}
 			packet := xllLinearVector(pcm, []xllLinearSet{set}, 0)
 			decoder, err := dts.NewDecoder(packet)
 			if err != nil {
@@ -40,15 +56,20 @@ func TestHybridXLLRestoresIsolatedPeaks(t *testing.T) {
 			}
 			block, err := decoder.Decode(packet)
 			if tc.invalid {
-				if !errors.Is(err, dts.ErrInvalid) || block.Frames() != 0 {
-					t.Fatalf("duplicate position returned %d frames and %v, want ErrInvalid", block.Frames(), err)
+				if !errors.Is(err, dts.ErrInvalid) || decodedFrames(block) != 0 {
+					t.Fatalf("duplicate position returned %d frames and %v, want ErrInvalid", decodedFrames(block), err)
 				}
 				return
 			}
-			if err != nil || block.Frames() != len(pcm[0]) || len(block.Int32) != len(pcm) {
-				t.Fatalf("decoded %d frames in %d planes, %v", block.Frames(), len(block.Int32), err)
+			if err != nil || decodedFrames(block) != len(pcm[0]) || len(planesAs[int32](block)) != len(pcm) {
+				t.Fatalf(
+					"decoded %d frames in %d planes, %v",
+					decodedFrames(block),
+					len(planesAs[int32](block)),
+					err,
+				)
 			}
-			for ch, plane := range block.Int32 {
+			for ch, plane := range planesAs[int32](block) {
 				for i, got := range plane {
 					if want := pcm[ch][i]; got != want {
 						t.Fatalf("channel %d sample %d = %d, want %d", ch, i, got, want)
@@ -64,8 +85,16 @@ func TestIndependentXLLSetsReconstructEverySpeakerAtAssetPrecision(t *testing.T)
 		name          string
 		bits, storage int
 	}{
-		{"16-bit set in 16-bit storage", 16, 16},
-		{"20-bit set in 24-bit storage", 20, 24},
+		{
+			"16-bit set in 16-bit storage",
+			16,
+			16,
+		},
+		{
+			"20-bit set in 24-bit storage",
+			20,
+			24,
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			// §8.6.2.1 permits two primary sets with different precisions.
@@ -82,19 +111,35 @@ func TestIndependentXLLSetsReconstructEverySpeakerAtAssetPrecision(t *testing.T)
 			if err != nil {
 				t.Fatalf("open mixed-precision XLL: %v", err)
 			}
-			wantFormat := pcmformat.Format{
-				RateHz: 48000, Encoding: pcmformat.Encoding{Kind: pcmformat.SignedPCM, Bits: 24},
-				Layout: pcmformat.ChannelLayout{pcmformat.FrontLeft, pcmformat.FrontRight, pcmformat.FrontCenter, pcmformat.LFE, pcmformat.SideLeft, pcmformat.SideRight},
+			wantFormat := audio.Format{
+				RateHz: 48000,
+				Encoding: audio.Encoding{
+					Kind: audio.SignedPCM,
+					Bits: 24,
+				},
+				Layout: audio.Layout{
+					audio.FrontLeft,
+					audio.FrontRight,
+					audio.FrontCenter,
+					audio.Subwoofer,
+					audio.SideLeft,
+					audio.SideRight,
+				},
 			}
 			if got := decoder.PCMFormat(); !got.Equal(wantFormat) {
 				t.Fatalf("format = %+v, want %+v", got, wantFormat)
 			}
 			for range 2 {
 				block, err := decoder.Decode(packet)
-				if err != nil || block.Frames() != 512 || len(block.Int32) != len(source) {
-					t.Fatalf("decoded %d frames in %d planes, %v", block.Frames(), len(block.Int32), err)
+				if err != nil || decodedFrames(block) != 512 || len(planesAs[int32](block)) != len(source) {
+					t.Fatalf(
+						"decoded %d frames in %d planes, %v",
+						decodedFrames(block),
+						len(planesAs[int32](block)),
+						err,
+					)
 				}
-				for ch, plane := range block.Int32 {
+				for ch, plane := range planesAs[int32](block) {
 					shift := 0
 					if ch >= 2 {
 						shift = 24 - tc.bits
@@ -123,10 +168,15 @@ func TestIndependentXLLSetsKeepReferenceSurroundSilence(t *testing.T) {
 		t.Fatal(err)
 	}
 	block, err := decoder.Decode(packet)
-	if err != nil || block.Frames() != 512 || len(block.Int32) != 8 {
-		t.Fatalf("surround PCM has %d frames in %d channels: %v", block.Frames(), len(block.Int32), err)
+	if err != nil || decodedFrames(block) != 512 || len(planesAs[int32](block)) != 8 {
+		t.Fatalf(
+			"surround PCM has %d frames in %d channels: %v",
+			decodedFrames(block),
+			len(planesAs[int32](block)),
+			err,
+		)
 	}
-	for ch, plane := range block.Int32 {
+	for ch, plane := range planesAs[int32](block) {
 		for i, sample := range plane {
 			if sample != 0 {
 				t.Fatalf("silence on channel %d, frame %d decoded as %d", ch, i, sample)
@@ -138,12 +188,25 @@ func TestIndependentXLLSetsKeepReferenceSurroundSilence(t *testing.T) {
 // xllMultiSetVector encodes a synthetic 5.1 source using only the ETSI
 // header syntax and linear coding. The sets carry L/R and C/Ls/Rs/LFE.
 func xllMultiSetVector(pcm [6][]int32, bits, storage int) []byte {
-	front := xllLinearSet{mask: 0x06, channels: []int{0, 1}, bits: 24, storage: 24, entropy: 13, common: true}
+	front := xllLinearSet{
+		mask:     0x06,
+		channels: []int{0, 1},
+		bits:     24,
+		storage:  24,
+		entropy:  13,
+		common:   true,
+	}
 	restEntropy := 12
 	if storage > 16 {
 		restEntropy = 17
 	}
-	rest := xllLinearSet{mask: 0x39, channels: []int{2, 4, 5, 3}, bits: bits, storage: storage, entropy: restEntropy}
+	rest := xllLinearSet{
+		mask:     0x39,
+		channels: []int{2, 4, 5, 3},
+		bits:     bits,
+		storage:  storage,
+		entropy:  restEntropy,
+	}
 	return xllLinearVector(pcm, []xllLinearSet{front, rest}, 0)
 }
 

@@ -15,7 +15,10 @@ func FuzzReadMetadata(f *testing.F) {
 	frame := append([]byte{'A', 'P', 'I', 'C', 0, 0, 0, byte(len(apic)), 0, 2}, apic...)
 	f.Add(append([]byte{'I', 'D', '3', 4, 0, 0, 0, 0, 0, byte(len(frame))}, frame...))
 	mka := matroskaPacketTestFile(matroskaPacketTestTrack(1, 2, matroskaAC3, nil))
-	tags := matroskaPacketTestElement(matroskaTags, matroskaMetadataTestTag(30, 0, matroskaMetadataTestText("TITLE", "Track")))
+	tags := matroskaPacketTestElement(
+		matroskaTags,
+		matroskaMetadataTestTag(30, 0, matroskaMetadataTestText("TITLE", "Track")),
+	)
 	f.Add(matroskaMetadataTestFile(f, mka, tags, false))
 
 	f.Fuzz(func(t *testing.T, data []byte) {
@@ -37,7 +40,13 @@ func FuzzReadMetadata(f *testing.F) {
 				t.Fatal(err)
 			}
 			if n > int64(len(data)) || (err == nil && artwork.Size >= 0 && n != artwork.Size) {
-				t.Fatalf("image supplied %d bytes, expected %d in %d bytes of input, error %v", n, artwork.Size, len(data), err)
+				t.Fatalf(
+					"image supplied %d bytes, expected %d in %d bytes of input, error %v",
+					n,
+					artwork.Size,
+					len(data),
+					err,
+				)
 			}
 		}
 	})

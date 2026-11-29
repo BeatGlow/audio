@@ -28,7 +28,10 @@ func (t Timing) tickTiming() (TickTiming, error) {
 	if !(seconds > 0) || math.IsInf(seconds, 0) {
 		return TickTiming{}, errors.New("authored tick duration is not representable")
 	}
-	return TickTiming{SecondsPerTick: seconds, TicksPerRow: t.TicksPerRow}, nil
+	return TickTiming{
+		SecondsPerTick: seconds,
+		TicksPerRow:    t.TicksPerRow,
+	}, nil
 }
 
 // NoteAction determines what a cell does to its channel's foreground note.
@@ -83,7 +86,10 @@ func NewSong[T audio.Sample](channels int, timing Timing) (*Song[T], error) {
 	if _, err := timing.tickTiming(); err != nil {
 		return nil, err
 	}
-	return &Song[T]{channels: channels, timing: timing}, nil
+	return &Song[T]{
+		channels: channels,
+		timing:   timing,
+	}, nil
 }
 
 // AddInstrument adds a reusable instrument and returns its nonzero ID.
@@ -106,7 +112,10 @@ func (s *Song[T]) AddPattern(rows int) (PatternID, error) {
 	if uint64(len(s.patterns)) >= math.MaxUint32 {
 		return 0, errors.New("authored pattern ID space exhausted")
 	}
-	s.patterns = append(s.patterns, pattern{rows: rows, cells: make([]Cell, rows*s.channels)})
+	s.patterns = append(s.patterns, pattern{
+		rows:  rows,
+		cells: make([]Cell, rows*s.channels),
+	})
 	return PatternID(len(s.patterns)), nil
 }
 
@@ -214,11 +223,11 @@ func (s *Song[T]) SetRowTiming(id PatternID, row int, timing Timing) error {
 
 // PreviewInstrument opens an independent voice in the host's PCM format.
 // Schedule a trigger and release or cut on the returned voice to play it.
-func (s *Song[T]) PreviewInstrument(id InstrumentID, format audio.PCMFormat) (synth.Voice[T], error) {
+func (s *Song[T]) PreviewInstrument(id InstrumentID, format audio.Format) (synth.Voice[T], error) {
 	if id == 0 || uint64(id) > uint64(len(s.instruments)) {
 		return nil, fmt.Errorf("unknown authored instrument %d", id)
 	}
-	if err := audio.ValidatePCMFormat[T](format); err != nil {
+	if err := audio.ValidateFormat[T](format); err != nil {
 		return nil, err
 	}
 	voice, err := s.instruments[int(id)-1].NewVoice(format.Clone())
@@ -226,7 +235,7 @@ func (s *Song[T]) PreviewInstrument(id InstrumentID, format audio.PCMFormat) (sy
 		return nil, err
 	}
 	if voice == nil || !format.Equal(voice.PCMFormat()) {
-		return nil, fmt.Errorf("%w: preview voice must match the requested format", audio.ErrPCMFormat)
+		return nil, fmt.Errorf("%w: preview voice must match the requested format", audio.ErrFormat)
 	}
 	return voice, nil
 }

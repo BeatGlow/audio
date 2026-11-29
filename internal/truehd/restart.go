@@ -35,7 +35,10 @@ func parseRestartHeader(data []byte) (RestartHeader, error) {
 	// The first block declares both a block header and a restart header in
 	// its first two bits. The restart CRC covers the fields after those bits.
 	const start = 2
-	r := bitReader{data: data, pos: start}
+	r := bitReader{
+		data: data,
+		pos:  start,
+	}
 	sync := uint16(r.read(14))
 	if sync != restartSyncA && sync != restartSyncB && sync != restartSyncC {
 		return RestartHeader{}, fmt.Errorf("%w: restart sync %#x", ErrUnsupported, sync)

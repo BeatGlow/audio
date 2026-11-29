@@ -9,6 +9,8 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/BeatGlow/audio"
+
 	"github.com/gravity-zero/mkvgo/mkv"
 
 	"github.com/BeatGlow/audio/internal/tagdata"
@@ -122,7 +124,7 @@ func (r *matroskaTagReader) scan(size int64, selected uint64, sections map[int64
 		return err
 	}
 	if header.id != matroskaEBML || header.unknown || segment.id != matroskaSegment {
-		return ErrUnsupportedFormat
+		return audio.ErrUnsupportedFormat
 	}
 	for pos := segment.body; pos < segment.end; {
 		el, err := r.element(pos, segment.end)
@@ -137,7 +139,7 @@ func (r *matroskaTagReader) scan(size int64, selected uint64, sections map[int64
 			}
 			continue
 		case el.unknown:
-			return ErrUnsupportedFormat
+			return audio.ErrUnsupportedFormat
 		case el.id == matroskaTracks:
 			if err := r.readTrackUID(el, selected); err != nil {
 				return err
@@ -195,7 +197,7 @@ func (r *matroskaTagReader) skipCluster(cluster matroskaElement) (int64, error) 
 			return pos, nil
 		}
 		if el.unknown {
-			return 0, ErrUnsupportedFormat
+			return 0, audio.ErrUnsupportedFormat
 		}
 		pos = el.end
 	}
@@ -251,8 +253,12 @@ func (r *matroskaTagReader) readSection(el matroskaElement) error {
 				return err
 			}
 			r.result.Texts = append(r.result.Texts, tagdata.Text{
-				Key: tag.Title, SourceTag: tagdata.SourceTag{
-					Namespace: matroskaInfoNamespace, Name: matroskaTagTitle, Values: []string{value}, Scope: tagdata.File,
+				Key: tag.Title,
+				SourceTag: tagdata.SourceTag{
+					Namespace: matroskaInfoNamespace,
+					Name:      matroskaTagTitle,
+					Values:    []string{value},
+					Scope:     tagdata.File,
 				},
 			})
 			return nil
@@ -361,9 +367,14 @@ func (r *matroskaTagReader) readSimpleTag(el matroskaElement, scope tagdata.Scop
 			language = bcp47
 		}
 		r.result.Texts = append(r.result.Texts, tagdata.Text{
-			Key: key, SourceTag: tagdata.SourceTag{
-				Namespace: matroskaTagNamespace, Name: name, Qualifier: parent,
-				Values: []string{value}, Language: language, Scope: scope,
+			Key: key,
+			SourceTag: tagdata.SourceTag{
+				Namespace: matroskaTagNamespace,
+				Name:      name,
+				Qualifier: parent,
+				Values:    []string{value},
+				Language:  language,
+				Scope:     scope,
 			},
 		})
 	}
@@ -460,7 +471,7 @@ func (r *matroskaTagReader) children(parent matroskaElement, consume func(matros
 			return err
 		}
 		if el.unknown {
-			return ErrUnsupportedFormat
+			return audio.ErrUnsupportedFormat
 		}
 		if err := consume(el); err != nil {
 			return err

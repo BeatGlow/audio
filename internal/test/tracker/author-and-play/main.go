@@ -10,6 +10,7 @@ import (
 	"os/signal"
 
 	"github.com/BeatGlow/audio"
+
 	"github.com/BeatGlow/audio/internal/test/internal/authorplay"
 	"github.com/BeatGlow/audio/internal/test/internal/demoplay"
 )
@@ -23,7 +24,7 @@ func main() {
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
-	if err := demoplay.Run(ctx, *out, func(format audio.PCMFormat) (audio.Source[float32], int, error) {
+	if err := demoplay.Run(ctx, *out, func(format audio.Format) (audio.Source[float32], int, error) {
 		var log io.Writer
 		if *trace {
 			log = os.Stdout

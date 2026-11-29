@@ -11,6 +11,7 @@ import (
 	"slices"
 
 	"github.com/BeatGlow/audio"
+
 	"github.com/BeatGlow/audio/tracker"
 )
 
@@ -30,12 +31,28 @@ type observer struct {
 	tracker.Replay
 	locate Locate
 	ticks  []Tick
+	rows   map[[2]int]struct{}
 }
+
+var errLoopBoundary = errors.New("first traversal of song loop ended")
 
 func (r *observer) StepTick(ctx *tracker.TickContext) error {
 	pos := ctx.Position()
 	order, pattern := r.locate(pos.Order)
-	r.ticks = append(r.ticks, Tick{ctx.Frame(), order, pattern, pos.Row, pos.Tick})
+	if r.rows != nil && pos.Tick == 0 && ctx.RowRepeat() == 0 {
+		row := [2]int{order, pos.Row}
+		if _, seen := r.rows[row]; seen {
+			return errLoopBoundary
+		}
+		r.rows[row] = struct{}{}
+	}
+	r.ticks = append(r.ticks, Tick{
+		ctx.Frame(),
+		order,
+		pattern,
+		pos.Row,
+		pos.Tick,
+	})
 	return r.Replay.StepTick(ctx)
 }
 
@@ -43,26 +60,50 @@ func (r *observer) StepTick(ctx *tracker.TickContext) error {
 type Result struct {
 	Frames int
 	End    bool
+	Loop   bool
 	PCM    [32]byte
 	Ticks  []Tick
 }
 
 // Same compares both the traced events and the exact PCM sample digest.
 func (r Result) Same(other Result) bool {
-	return r.Frames == other.Frames && r.End == other.End && r.PCM == other.PCM && slices.Equal(r.Ticks, other.Ticks)
+	return r.Frames == other.Frames && r.End == other.End && r.Loop == other.Loop && r.PCM == other.PCM && slices.Equal(r.Ticks, other.Ticks)
 }
 
 // Render plays one pass, stopping at EOF or the explicit output frame bound.
 // inspect can compare each rendered block without buffering the entire song.
 func Render(factory Replay, locate Locate, rate, readSize, limit int, inspect func(audio.Buffer[float32]) error) (Result, error) {
+	return render(factory, locate, rate, readSize, limit, false, inspect)
+}
+
+// RenderFirstPass stops at EOF or after one traversal of a song loop.
+// Use it for formats without finite loops that revisit the same order and row.
+func RenderFirstPass(factory Replay, locate Locate, rate, readSize, limit int, inspect func(audio.Buffer[float32]) error) (Result, error) {
+	return render(factory, locate, rate, readSize, limit, true, inspect)
+}
+
+func render(factory Replay, locate Locate, rate, readSize, limit int, stopAtLoop bool, inspect func(audio.Buffer[float32]) error) (Result, error) {
 	replay, config, err := factory()
 	if err != nil {
 		return Result{}, err
 	}
-	r := &observer{Replay: replay, locate: locate}
-	player, err := tracker.NewReplayPlayer(audio.PCMFormat{
-		RateHz: rate, Layout: audio.ChannelLayout{audio.FrontLeft, audio.FrontRight},
-		Encoding: audio.PCMEncoding{Kind: audio.FloatPCM, Bits: 32},
+	r := &observer{
+		Replay: replay,
+		locate: locate,
+	}
+	if stopAtLoop {
+		r.rows = make(map[[2]int]struct{})
+	}
+	player, err := tracker.NewReplayPlayer(audio.Format{
+		RateHz: rate,
+		Layout: audio.Layout{
+			audio.FrontLeft,
+			audio.FrontRight,
+		},
+		Encoding: audio.Encoding{
+			Kind: audio.FloatPCM,
+			Bits: 32,
+		},
 	}, r, config)
 	if err != nil {
 		return Result{}, err
@@ -87,10 +128,14 @@ func Render(factory Replay, locate Locate, rate, readSize, limit int, inspect fu
 		_, _ = digest.Write(encoded[:n*8])
 		result.Frames += n
 		if readErr != nil {
-			if !errors.Is(readErr, io.EOF) {
+			switch {
+			case errors.Is(readErr, io.EOF):
+				result.End = true
+			case errors.Is(readErr, errLoopBoundary):
+				result.Loop = true
+			default:
 				return Result{}, readErr
 			}
-			result.End = true
 			break
 		}
 		if n == 0 {

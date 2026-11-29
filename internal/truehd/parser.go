@@ -92,7 +92,8 @@ func (p *Parser) Parse(data []byte) (AccessUnit, error) {
 		return AccessUnit{}, fmt.Errorf("%w: got %d bytes for an access unit of %d bytes", ErrMalformed, len(data), size)
 	}
 	unit := AccessUnit{
-		Format: p.format, InputTiming: binary.BigEndian.Uint16(data[2:4]),
+		Format:      p.format,
+		InputTiming: binary.BigEndian.Uint16(data[2:4]),
 	}
 	directoryStart := 4
 	switch binary.BigEndian.Uint32(data[4:8]) {
@@ -161,7 +162,9 @@ func parseMajorSync(data []byte) (Format, int, error) {
 	}
 	assignment := binary.BigEndian.Uint32(data[8:12])
 	return Format{
-		SampleRate: rate, SamplesPerAccessUnit: samples, SubstreamCount: count,
+		SampleRate:             rate,
+		SamplesPerAccessUnit:   samples,
+		SubstreamCount:         count,
 		SixChannelAssignment:   uint8(assignment >> 15 & 31),
 		EightChannelAssignment: uint16(assignment & 0x1fff),
 		PresentationMasks:      masks,
@@ -234,7 +237,10 @@ func parseSubstream(data []byte, protected bool) (Substream, error) {
 			return Substream{}, fmt.Errorf("%w: substream CRC", ErrMalformed)
 		}
 	}
-	segment := Substream{Payload: data[:end:end], HasChecksum: protected}
+	segment := Substream{
+		Payload:     data[:end:end],
+		HasChecksum: protected,
+	}
 	if data[0]&0xc0 == 0xc0 {
 		restart, err := parseRestartHeader(segment.Payload)
 		if err != nil {

@@ -7,7 +7,10 @@ import (
 	"slices"
 	"testing"
 
+	_ "github.com/BeatGlow/audio/codec/wave"
+
 	"github.com/BeatGlow/audio"
+
 	"github.com/BeatGlow/audio/synth"
 )
 
@@ -34,7 +37,11 @@ func TestLoadPCMInstrumentReleasesFileAndKeepsDecodedSamples(t *testing.T) {
 		t.Fatal(err)
 	}
 	instrument, err := synth.LoadPCMInstrument[float32](t.Context(), path, synth.PCMFileOptions{
-		RootHz: 220, Loop: &synth.SampleLoop{StartFrame: 1, EndFrame: 3},
+		RootHz: 220,
+		Loop: &synth.SampleLoop{
+			StartFrame: 1,
+			EndFrame:   3,
+		},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -46,7 +53,10 @@ func TestLoadPCMInstrumentReleasesFileAndKeepsDecodedSamples(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	requireSchedule(t, voice, synth.TriggerAt(0, synth.Pitch{Kind: synth.PitchHz, Value: 220}, 1, 0))
+	requireSchedule(t, voice, synth.TriggerAt(0, synth.Pitch{
+		Kind:  synth.PitchHz,
+		Value: 220,
+	}, 1, 0))
 	got := make([]float32, 5)
 	n, err := voice.ReadFrames(audio.Buffer[float32]{got})
 	if n != 5 || err != nil || !slices.Equal(got, []float32{.25, .5, -1, .5, -1}) {

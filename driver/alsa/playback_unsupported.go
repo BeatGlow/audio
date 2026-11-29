@@ -8,6 +8,6 @@ import (
 	"github.com/BeatGlow/audio"
 )
 
-func openPlaybackPCM(context.Context, PlaybackConfig, audio.PCMEncoding) (playbackPCM, audio.PCMFormat, int, error) {
-	return nil, audio.PCMFormat{}, 0, ErrPlaybackUnsupported
+func openPlaybackPCM(context.Context, PlaybackConfig, audio.Encoding) (playbackPCM, audio.Format, int, error) {
+	return nil, audio.Format{}, 0, ErrPlaybackUnsupported
 }

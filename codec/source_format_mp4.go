@@ -5,9 +5,11 @@ import (
 	"encoding/binary"
 	"io"
 
+	"github.com/BeatGlow/audio"
+
 	"github.com/Eyevinn/mp4ff/aac"
 
-	"github.com/BeatGlow/audio/codec/alac"
+	"github.com/BeatGlow/audio/internal/alac"
 	"github.com/BeatGlow/audio/internal/m4a/box"
 )
 
@@ -18,8 +20,8 @@ type mediaAtom struct {
 
 // inspectMP4Audio seeks across atom headers, including a potentially large mdat.
 // The only payload decoded is one bounded audio configuration box.
-func inspectMP4Audio(file io.ReaderAt, size int64) (SourceFormat, int64) {
-	var format SourceFormat
+func inspectMP4Audio(file io.ReaderAt, size int64) (audio.SourceFormat, int64) {
+	var format audio.SourceFormat
 	var selectedTrack int64
 	budget := 256
 	path := [...]string{"moov", "trak", "mdia", "minf", "stbl", "stsd"}
@@ -51,13 +53,13 @@ func inspectMP4Audio(file io.ReaderAt, size int64) (SourceFormat, int64) {
 	return format, selectedTrack
 }
 
-func inspectMP4AudioEntry(file io.ReaderAt, entry mediaAtom, budget *int) SourceFormat {
+func inspectMP4AudioEntry(file io.ReaderAt, entry mediaAtom, budget *int) audio.SourceFormat {
 	var header [28]byte
 	if entry.body+int64(len(header)) > entry.end {
-		return SourceFormat{}
+		return audio.SourceFormat{}
 	}
 	if _, err := file.ReadAt(header[:], entry.body); err != nil {
-		return SourceFormat{}
+		return audio.SourceFormat{}
 	}
 	version := binary.BigEndian.Uint16(header[8:10])
 	if entry.name == "alac" {
@@ -66,22 +68,22 @@ func inspectMP4AudioEntry(file io.ReaderAt, entry mediaAtom, budget *int) Source
 			offset += 16 // QuickTime sound sample description extension.
 		}
 		if version > 1 || offset >= entry.end || entry.end-offset > 4096 {
-			return SourceFormat{}
+			return audio.SourceFormat{}
 		}
 		cookie := make([]byte, entry.end-offset)
 		if _, err := file.ReadAt(cookie, offset); err != nil {
-			return SourceFormat{}
+			return audio.SourceFormat{}
 		}
 		config, err := alac.ParseMagicCookie(cookie)
 		if err != nil {
-			return SourceFormat{}
+			return audio.SourceFormat{}
 		}
-		return sourceFormat(CodecALAC, int(config.SampleRate))
+		return sourceFormat(audio.CodecALAC, int(config.SampleRate))
 	}
 	if version != 0 {
-		return SourceFormat{}
+		return audio.SourceFormat{}
 	}
-	var format SourceFormat
+	var format audio.SourceFormat
 	walkMediaAtoms(file, entry.body+int64(len(header)), entry.end, budget, func(atom mediaAtom) bool {
 		if atom.name != "esds" || atom.end-atom.start > 4096 {
 			return false
@@ -90,7 +92,7 @@ func inspectMP4AudioEntry(file io.ReaderAt, entry mediaAtom, budget *int) Source
 		if _, err := file.ReadAt(data, atom.body); err != nil {
 			return false
 		}
-		format = sourceFormat(CodecAAC, decodeAACDescriptor(data))
+		format = sourceFormat(audio.CodecAAC, decodeAACDescriptor(data))
 		return format.Codec != ""
 	})
 	return format
@@ -124,7 +126,12 @@ func walkMediaAtoms(file io.ReaderAt, start, end int64, budget *int, visit func(
 		if err != nil {
 			return false
 		}
-		if visit(mediaAtom{name: child.Type.String(), start: start, body: child.Body, end: child.End}) {
+		if visit(mediaAtom{
+			name:  child.Type.String(),
+			start: start,
+			body:  child.Body,
+			end:   child.End,
+		}) {
 			return true
 		}
 		start = child.End

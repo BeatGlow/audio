@@ -4,8 +4,7 @@ import (
 	"fmt"
 	"slices"
 
-	"github.com/BeatGlow/audio/internal/codecpcm"
-	"github.com/BeatGlow/audio/internal/pcmformat"
+	"github.com/BeatGlow/audio"
 )
 
 const (
@@ -57,17 +56,50 @@ type coreChannelCoding struct {
 }
 
 // Table 5-4 lists the primary channels in coded order.
-var corePrimaryOrder = [...][maxCorePrimary]pcmformat.Channel{
-	{pcmformat.Mono},
-	{"A", "B"},
-	{pcmformat.FrontLeft, pcmformat.FrontRight},
+var corePrimaryOrder = [...][maxCorePrimary]audio.Channel{
+	{audio.Mono},
+	{
+		"A",
+		"B",
+	},
+	{
+		audio.FrontLeft,
+		audio.FrontRight,
+	},
 	{}, // Sum/difference requires an additional reconstruction step.
-	{pcmformat.FrontLeft, pcmformat.FrontRight},
-	{pcmformat.FrontCenter, pcmformat.FrontLeft, pcmformat.FrontRight},
-	{pcmformat.FrontLeft, pcmformat.FrontRight, pcmformat.BackCenter},
-	{pcmformat.FrontCenter, pcmformat.FrontLeft, pcmformat.FrontRight, pcmformat.BackCenter},
-	{pcmformat.FrontLeft, pcmformat.FrontRight, pcmformat.SideLeft, pcmformat.SideRight},
-	{pcmformat.FrontCenter, pcmformat.FrontLeft, pcmformat.FrontRight, pcmformat.SideLeft, pcmformat.SideRight},
+	{
+		audio.FrontLeft,
+		audio.FrontRight,
+	},
+	{
+		audio.FrontCenter,
+		audio.FrontLeft,
+		audio.FrontRight,
+	},
+	{
+		audio.FrontLeft,
+		audio.FrontRight,
+		audio.BackCenter,
+	},
+	{
+		audio.FrontCenter,
+		audio.FrontLeft,
+		audio.FrontRight,
+		audio.BackCenter,
+	},
+	{
+		audio.FrontLeft,
+		audio.FrontRight,
+		audio.SideLeft,
+		audio.SideRight,
+	},
+	{
+		audio.FrontCenter,
+		audio.FrontLeft,
+		audio.FrontRight,
+		audio.SideLeft,
+		audio.SideRight,
+	},
 }
 
 // readCoreCoding reads the primary Core coding header (Tables 5-1
@@ -134,12 +166,12 @@ func readCoreCoding(f Frame) (bitReader, coreCoding, error) {
 	order := corePrimaryOrder[mode]
 	if coding.lfe {
 		want--
-		coding.lfePlane = slices.Index(f.Fmt.Layout, pcmformat.LFE)
+		coding.lfePlane = slices.Index(f.Fmt.Layout, audio.Subwoofer)
 		if coding.lfePlane < 0 {
 			return r, coreCoding{}, fmt.Errorf("%w: DTS Core layout omits LFE", ErrInvalid)
 		}
 		if mode == 0 {
-			order[0] = pcmformat.FrontCenter
+			order[0] = audio.FrontCenter
 		}
 	}
 	if coding.channels != want || coding.channels > maxCorePrimary {
@@ -228,7 +260,28 @@ var coreScaleAdjustment = [...]float64{1, 1.125, 1.25, 1.4375} // Table 5-27.
 // ETSI TS 102 114, Annex C.2.1 and Annex D.6, define four signed
 // quantization indices packed as digits, with the first sample least significant.
 var coreBlockCodes = [...]struct{ levels, bits int }{
-	{3, 7}, {5, 10}, {7, 12}, {9, 13}, {13, 15}, {17, 17}, {25, 19},
+	{
+		3,
+		7,
+	}, {
+		5,
+		10,
+	}, {
+		7,
+		12,
+	}, {
+		9,
+		13,
+	}, {
+		13,
+		15,
+	}, {
+		17,
+		17,
+	}, {
+		25,
+		19,
+	},
 }
 
 type coreChannelScalars struct {
@@ -493,18 +546,27 @@ func (coding *coreCoding) decodeSubframe(r *bitReader, output *coreScalars, hist
 	}
 	for ch, channel := range channels {
 		if fixed {
-			restoreCoreADPCMFixed(&history[channelStart+ch], primary[ch][firstBlock:blocks], &scalars[ch].prediction, channel.bands)
+			restoreCoreADPCMFixed(
+				&history[channelStart+ch],
+				primary[ch][firstBlock:blocks],
+				&scalars[ch].prediction,
+				channel.bands,
+			)
 		} else {
-			history[channelStart+ch].restore(primary[ch][firstBlock:blocks], &scalars[ch].prediction, channel.bands)
+			history[channelStart+ch].restore(
+				primary[ch][firstBlock:blocks],
+				&scalars[ch].prediction,
+				channel.bands,
+			)
 		}
 	}
 	return r.err
 }
 
-func (d *coreDecoder) decode(f Frame) (codecpcm.Block, error) {
+func (d *coreDecoder) decode(f Frame) (audio.Block[float32], error) {
 	r, coding, err := readCoreCoding(f)
 	if err != nil {
-		return codecpcm.Block{}, err
+		return nil, err
 	}
 	scalars := &d.scalars
 	history := d.predictor
@@ -512,13 +574,13 @@ func (d *coreDecoder) decode(f Frame) (codecpcm.Block, error) {
 		history = corePredictorHistory{}
 	}
 	if err := parseCoreScalars(r, coding, f.Samples, scalars, &history, false); err != nil {
-		return codecpcm.Block{}, err
+		return nil, err
 	}
 	d.predictor = history
 	channels := len(f.Fmt.Layout)
 	size := channels * f.Samples
 	d.samples = slices.Grow(d.samples[:0], size)[:size]
-	planes := codecpcm.Planes(d.planes[:channels], d.samples, f.Samples, f.Samples)
+	planes := audio.BlockPlanes(d.planes[:channels], d.samples, f.Samples, f.Samples)
 	fir := &coreNonPerfectFIR
 	if coding.perfect {
 		fir = &corePerfectFIR
@@ -537,11 +599,14 @@ func (d *coreDecoder) decode(f Frame) (codecpcm.Block, error) {
 	if coding.xch.data != nil {
 		restoreCoreXChFloat(f.Fmt.Layout, planes)
 	}
-	return codecpcm.Block{Float32: planes}, nil
+	return audio.Block[float32](planes), nil
 }
 
-func coreOutputFormat(f Frame) pcmformat.Format {
+func coreOutputFormat(f Frame) audio.Format {
 	format := f.Fmt
-	format.Encoding = pcmformat.Encoding{Kind: pcmformat.FloatPCM, Bits: 32}
+	format.Encoding = audio.Encoding{
+		Kind: audio.FloatPCM,
+		Bits: 32,
+	}
 	return format
 }

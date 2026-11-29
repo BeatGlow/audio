@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/BeatGlow/audio"
+
 	"github.com/BeatGlow/audio/synth"
 )
 
@@ -19,7 +20,7 @@ type preparedInstrument struct {
 	root       float64
 }
 
-func (p preparedInstrument) NewVoice(format audio.PCMFormat) (synth.Voice[float32], error) {
+func (p preparedInstrument) NewVoice(format audio.Format) (synth.Voice[float32], error) {
 	voice, err := p.instrument.NewVoice(format)
 	if err != nil {
 		return nil, err
@@ -47,7 +48,11 @@ func (p preparedInstrument) NewVoice(format audio.PCMFormat) (synth.Voice[float3
 	if p.stepRate > 0 {
 		stepRatio = float64(p.stepRate) / float64(format.RateHz) / p.root
 	}
-	return scoreVoice{Voice: voice, offset: p.offset, stepRatio: stepRatio}, nil
+	return scoreVoice{
+		Voice:     voice,
+		offset:    p.offset,
+		stepRatio: stepRatio,
+	}, nil
 }
 
 type scoreVoice struct {
@@ -60,7 +65,10 @@ func (v scoreVoice) Schedule(event synth.VoiceEvent) error {
 	if trigger, ok := event.Control.(synth.Trigger); ok {
 		trigger.OffsetSourceFrame = v.offset
 		if v.stepRatio > 0 {
-			trigger.Pitch = synth.Pitch{Kind: synth.PitchSampleStep, Value: trigger.Pitch.Value * v.stepRatio}
+			trigger.Pitch = synth.Pitch{
+				Kind:  synth.PitchSampleStep,
+				Value: trigger.Pitch.Value * v.stepRatio,
+			}
 		}
 		event.Control = trigger
 	}
@@ -68,7 +76,7 @@ func (v scoreVoice) Schedule(event synth.VoiceEvent) error {
 }
 
 func leadInstruments(
-	ctx context.Context, format audio.PCMFormat, samplePath string, root float64,
+	ctx context.Context, format audio.Format, samplePath string, root float64,
 ) ([8]synth.Instrument[float32], error) {
 	var lead [8]synth.Instrument[float32]
 	clip := make([]float32, clipRate*2/5)
@@ -85,11 +93,16 @@ func leadInstruments(
 	}
 
 	config := synth.PCMInstrumentConfig[float32]{
-		Format: audio.PCMFormat{
-			RateHz: clipRate, Layout: audio.ChannelLayout{audio.Mono},
-			Encoding: audio.PCMEncoding{Kind: audio.FloatPCM, Bits: 32},
+		Format: audio.Format{
+			RateHz: clipRate,
+			Layout: audio.MonoLayout,
+			Encoding: audio.Encoding{
+				Kind: audio.FloatPCM,
+				Bits: 32,
+			},
 		},
-		Samples: audio.Buffer[float32]{clip}, RootHz: 220,
+		Samples: audio.Buffer[float32]{clip},
+		RootHz:  220,
 	}
 	var err error
 	if samplePath == "" {
@@ -101,7 +114,8 @@ func leadInstruments(
 			return lead, err
 		}
 		lead[0], err = synth.LoadPCMInstrument[float32](ctx, samplePath, synth.PCMFileOptions{
-			RootHz: root, Envelope: envelope,
+			RootHz:   root,
+			Envelope: envelope,
 		})
 	}
 	if err != nil {
@@ -121,23 +135,67 @@ func leadInstruments(
 	if err != nil {
 		return lead, err
 	}
-	forward := &synth.SampleLoop{StartFrame: 600, EndFrame: 1500, Mode: synth.LoopForward}
+	forward := &synth.SampleLoop{
+		StartFrame: 600,
+		EndFrame:   1500,
+		Mode:       synth.LoopForward,
+	}
 	config.Loop = forward
 	lead[3], err = synth.NewPCMInstrument[float32](config)
 	if err != nil {
 		return lead, err
 	}
-	lead[3] = preparedInstrument{instrument: lead[3], events: []synth.VoiceEvent{
-		synth.SetPitchAt(frameAt(3*bar+3*beat, format), synth.Pitch{Kind: synth.PitchHz, Value: keyHz(62) * 1.012}),
-	}}
-	config.Loop = &synth.SampleLoop{StartFrame: 600, EndFrame: 1501, Mode: synth.LoopPingPong}
+	lead[3] = preparedInstrument{
+		instrument: lead[3],
+		events: []synth.VoiceEvent{
+			synth.SetPitchAt(
+				frameAt(3*bar+3*beat, format),
+				synth.Pitch{
+					Kind:  synth.PitchHz,
+					Value: keyHz(62) * 1.012,
+				},
+			),
+		},
+	}
+	config.Loop = &synth.SampleLoop{
+		StartFrame: 600,
+		EndFrame:   1501,
+		Mode:       synth.LoopPingPong,
+	}
 	config.PanEnvelope = synth.PointEnvelope{
-		Points: []synth.EnvelopePoint{{Tick: 0, Value: -.7}, {Tick: 8, Value: .7}, {Tick: 16, Value: -.7}},
-		Loop:   &synth.EnvelopeLoop{StartTick: 0, EndTick: 16},
+		Points: []synth.EnvelopePoint{{
+			Tick:  0,
+			Value: -.7,
+		}, {
+			Tick:  8,
+			Value: .7,
+		}, {
+			Tick:  16,
+			Value: -.7,
+		}},
+		Loop: &synth.EnvelopeLoop{
+			StartTick: 0,
+			EndTick:   16,
+		},
 	}
 	config.PitchEnvelope = synth.PointEnvelope{
-		Points: []synth.EnvelopePoint{{Tick: 0, Value: 0}, {Tick: 4, Value: .15}, {Tick: 12, Value: -.15}, {Tick: 16, Value: 0}},
-		Loop:   &synth.EnvelopeLoop{StartTick: 0, EndTick: 16},
+		Points: []synth.EnvelopePoint{{
+			Tick:  0,
+			Value: 0,
+		}, {
+			Tick:  4,
+			Value: .15,
+		}, {
+			Tick:  12,
+			Value: -.15,
+		}, {
+			Tick:  16,
+			Value: 0,
+		}},
+		Loop: &synth.EnvelopeLoop{
+			StartTick: 0,
+			EndTick:   16,
+		},
 	}
 	ping, err := synth.NewPCMInstrument[float32](config)
 	if err != nil {
@@ -154,7 +212,11 @@ func leadInstruments(
 			at = min(at+step, begin+bar)
 			ticks = append(ticks, at)
 		}
-		lead[i] = preparedInstrument{instrument: ping, ticks: ticks, offset: 60}
+		lead[i] = preparedInstrument{
+			instrument: ping,
+			ticks:      ticks,
+			offset:     60,
+		}
 	}
 	config.PanEnvelope, config.PitchEnvelope = nil, nil
 	config.Loop, config.SustainLoop = nil, forward
@@ -170,10 +232,10 @@ func leadInstruments(
 	return lead, nil
 }
 
-func toneBed(format audio.PCMFormat) (synth.Instrument[float32], error) {
+func toneBed(format audio.Format) (synth.Instrument[float32], error) {
 	mono := format
 	mono.RateHz = clipRate
-	mono.Layout = audio.ChannelLayout{audio.Mono}
+	mono.Layout = audio.MonoLayout
 	tone, err := synth.NewTone[float32](mono, 98, .7)
 	if err != nil {
 		return nil, err
@@ -187,7 +249,13 @@ func toneBed(format audio.PCMFormat) (synth.Instrument[float32], error) {
 		return nil, err
 	}
 	return synth.NewPCMInstrument[float32](synth.PCMInstrumentConfig[float32]{
-		Samples: clip, Format: mono, RootHz: 98, Envelope: envelope,
-		Loop: &synth.SampleLoop{StartFrame: 0, EndFrame: int64(len(clip[0]))},
+		Samples:  clip,
+		Format:   mono,
+		RootHz:   98,
+		Envelope: envelope,
+		Loop: &synth.SampleLoop{
+			StartFrame: 0,
+			EndFrame:   int64(len(clip[0])),
+		},
 	})
 }

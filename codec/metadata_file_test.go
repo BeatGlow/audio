@@ -9,12 +9,15 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/BeatGlow/audio"
+	_ "github.com/BeatGlow/audio/codec/all"
+
 	"github.com/BeatGlow/audio/codec"
 	"github.com/BeatGlow/audio/tag"
 )
 
 func TestReadMetadataKeepsNativeFieldsAndLazyArtworkOnOpenMP3(t *testing.T) {
-	audio, err := os.ReadFile("../testdata/mp3-left-44100.mp3")
+	mp3Data, err := os.ReadFile("../testdata/mp3-left-44100.mp3")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -31,7 +34,7 @@ func TestReadMetadataKeepsNativeFieldsAndLazyArtworkOnOpenMP3(t *testing.T) {
 	}
 	data = append(data, frame("APIC", append([]byte("\x03image/jpeg\x00\x03Original\x00"), image...))...)
 	tag := []byte{'I', 'D', '3', 4, 0, 0, 0, 0, byte(len(data) >> 7), byte(len(data) & 0x7f)}
-	tag = append(append(tag, data...), audio...)
+	tag = append(append(tag, data...), mp3Data...)
 	file := bytes.NewReader(tag)
 	if _, err := file.Seek(5, io.SeekStart); err != nil {
 		t.Fatal(err)
@@ -61,7 +64,7 @@ func TestReadMetadataKeepsNativeFieldsAndLazyArtworkOnOpenMP3(t *testing.T) {
 		t.Fatalf("release metadata = %+v", metadata.SourceTags())
 	}
 	artwork := metadata.Artwork()
-	if len(artwork) != 1 || artwork[0].Role != codec.ArtworkFront {
+	if len(artwork) != 1 || artwork[0].Role != audio.ArtworkFront {
 		t.Fatalf("artwork = %+v", artwork)
 	}
 	artwork[0].Size++
@@ -74,7 +77,7 @@ func TestReadMetadataKeepsNativeFieldsAndLazyArtworkOnOpenMP3(t *testing.T) {
 	if err != nil || !bytes.Equal(got, image) {
 		t.Fatalf("cover image = %x, %v", got, err)
 	}
-	stream, err := codec.OpenBlocksWithMetadata(t.Context(), bytes.NewBuffer(tag), codec.MetadataOptions{})
+	stream, err := audio.NewDecoderContext[float32](t.Context(), bytes.NewBuffer(tag), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -82,7 +85,7 @@ func TestReadMetadataKeepsNativeFieldsAndLazyArtworkOnOpenMP3(t *testing.T) {
 	if stream.Metadata().Title() != metadata.Title() {
 		t.Fatalf("stream metadata title = %q", stream.Metadata().Title())
 	}
-	fileDecoder, err := codec.OpenBlocks(t.Context(), bytes.NewReader(tag))
+	fileDecoder, err := audio.NewDecoderContext[float32](t.Context(), bytes.NewReader(tag), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -92,7 +95,7 @@ func TestReadMetadataKeepsNativeFieldsAndLazyArtworkOnOpenMP3(t *testing.T) {
 		t.Fatal(err)
 	}
 	wantPCM, err := fileDecoder.NextBlock()
-	if err != nil || !slices.Equal(gotPCM.Float32[0], wantPCM.Float32[0]) {
+	if err != nil || !slices.Equal(gotPCM[0], wantPCM[0]) {
 		t.Fatalf("stream tag reading changed the PCM: %v", err)
 	}
 }

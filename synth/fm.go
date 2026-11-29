@@ -21,7 +21,7 @@ type FM[T audio.Sample] struct {
 // ratios must be finite and positive, and the modulation index must be
 // finite and nonnegative. Both operator frequencies must stay below Nyquist.
 // With a nil envelope, Release stops the voice immediately.
-func (f FM[T]) NewVoice(format audio.PCMFormat) (Voice[T], error) {
+func (f FM[T]) NewVoice(format audio.Format) (Voice[T], error) {
 	if !positiveFinite(f.CarrierRatio) || !positiveFinite(f.ModulatorRatio) {
 		return nil, errors.New("FM operator ratios must be finite and positive")
 	}
@@ -33,7 +33,9 @@ func (f FM[T]) NewVoice(format audio.PCMFormat) (Voice[T], error) {
 		return nil, err
 	}
 	state := &fmState{
-		carrierRatio: f.CarrierRatio, modulatorRatio: f.ModulatorRatio, index: f.ModulationIndex,
+		carrierRatio:   f.CarrierRatio,
+		modulatorRatio: f.ModulatorRatio,
+		index:          f.ModulationIndex,
 	}
 	if f.Envelope != nil {
 		state.envelope, err = f.Envelope.NewState(format.RateHz)
@@ -64,7 +66,10 @@ func (v *fmVoice[T]) ScheduleTick(firstFrame, endFrame int64) error {
 	}
 	v.fm.lastTickEnd = endFrame
 	if v.fm.tick != nil {
-		v.timeline.enqueue(VoiceEvent{Frame: firstFrame, Control: scheduledTick{end: endFrame}})
+		v.timeline.enqueue(VoiceEvent{
+			Frame:   firstFrame,
+			Control: scheduledTick{end: endFrame},
+		})
 	}
 	return nil
 }

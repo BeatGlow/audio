@@ -14,17 +14,134 @@ type event struct {
 
 // The folk melody is transposed into D minor. Durations are in eighth-note rows.
 var verse = []event{
-	{"A4", 2}, {"E4", 1}, {"F4", 1}, {"G4", 2}, {"F4", 1}, {"E4", 1},
-	{"D4", 2}, {"D4", 1}, {"F4", 1}, {"A4", 2}, {"G4", 1}, {"F4", 1},
-	{"E4", 3}, {"F4", 1}, {"G4", 2}, {"A4", 2},
-	{"F4", 2}, {"D4", 2}, {"D4", 3}, {"", 1},
+	{
+		"A4",
+		2,
+	}, {
+		"E4",
+		1,
+	}, {
+		"F4",
+		1,
+	}, {
+		"G4",
+		2,
+	}, {
+		"F4",
+		1,
+	}, {
+		"E4",
+		1,
+	},
+	{
+		"D4",
+		2,
+	}, {
+		"D4",
+		1,
+	}, {
+		"F4",
+		1,
+	}, {
+		"A4",
+		2,
+	}, {
+		"G4",
+		1,
+	}, {
+		"F4",
+		1,
+	},
+	{
+		"E4",
+		3,
+	}, {
+		"F4",
+		1,
+	}, {
+		"G4",
+		2,
+	}, {
+		"A4",
+		2,
+	},
+	{
+		"F4",
+		2,
+	}, {
+		"D4",
+		2,
+	}, {
+		"D4",
+		3,
+	}, {
+		"",
+		1,
+	},
 }
 
 var answer = []event{
-	{"G4", 3}, {"Bb4", 1}, {"D5", 2}, {"C5", 1}, {"Bb4", 1},
-	{"A4", 3}, {"F4", 1}, {"A4", 2}, {"G4", 1}, {"F4", 1},
-	{"E4", 2}, {"E4", 1}, {"F4", 1}, {"G4", 2}, {"A4", 2},
-	{"F4", 2}, {"D4", 2}, {"D4", 3}, {"", 1},
+	{
+		"G4",
+		3,
+	}, {
+		"Bb4",
+		1,
+	}, {
+		"D5",
+		2,
+	}, {
+		"C5",
+		1,
+	}, {
+		"Bb4",
+		1,
+	},
+	{
+		"A4",
+		3,
+	}, {
+		"F4",
+		1,
+	}, {
+		"A4",
+		2,
+	}, {
+		"G4",
+		1,
+	}, {
+		"F4",
+		1,
+	},
+	{
+		"E4",
+		2,
+	}, {
+		"E4",
+		1,
+	}, {
+		"F4",
+		1,
+	}, {
+		"G4",
+		2,
+	}, {
+		"A4",
+		2,
+	},
+	{
+		"F4",
+		2,
+	}, {
+		"D4",
+		2,
+	}, {
+		"D4",
+		3,
+	}, {
+		"",
+		1,
+	},
 }
 
 const (
@@ -40,7 +157,11 @@ func compose(bank [instrumentCount]synth.Instrument[float32]) (
 	*tracker.Song[float32], [instrumentCount]tracker.InstrumentID, error,
 ) {
 	var ids [instrumentCount]tracker.InstrumentID
-	initial := tracker.Timing{BPM: 150, RowsPerBeat: 2, TicksPerRow: 4}
+	initial := tracker.Timing{
+		BPM:         150,
+		RowsPerBeat: 2,
+		TicksPerRow: 4,
+	}
 	song, err := tracker.NewSong[float32](8, initial)
 	if err != nil {
 		return nil, ids, err
@@ -65,7 +186,11 @@ func compose(bank [instrumentCount]synth.Instrument[float32]) (
 	if err := song.SetRowTiming(a, 1, initial); err != nil {
 		return nil, ids, err
 	}
-	if err := song.SetRowTiming(b, 0, tracker.Timing{BPM: 187.5, RowsPerBeat: 2, TicksPerRow: 4}); err != nil {
+	if err := song.SetRowTiming(b, 0, tracker.Timing{
+		BPM:         187.5,
+		RowsPerBeat: 2,
+		TicksPerRow: 4,
+	}); err != nil {
 		return nil, ids, err
 	}
 	if err := putLead(song, a, 1, verse, ids, false); err != nil {
@@ -82,7 +207,10 @@ func compose(bank [instrumentCount]synth.Instrument[float32]) (
 	if err := song.SetCell(a, 0, ornamentChannel, pickup); err != nil {
 		return nil, ids, err
 	}
-	dimmer := visitGainSpec{first: .60, again: .36}
+	dimmer := visitGainSpec{
+		first: .60,
+		again: .36,
+	}
 	if err := appendEffects(song, a, 1, melodyChannel, dimmer); err != nil {
 		return nil, ids, err
 	}
@@ -92,7 +220,14 @@ func compose(bank [instrumentCount]synth.Instrument[float32]) (
 	if err := appendEffects(song, a, 17, melodyChannel, tracker.Volume{Gain: .50}); err != nil {
 		return nil, ids, err
 	}
-	if err := appendEffects(song, b, 0, melodyChannel, tracker.NoteDelay{Ticks: 1}, tracker.PitchSlide{SemitonesPerTick: .08}); err != nil {
+	if err := appendEffects(
+		song,
+		b,
+		0,
+		melodyChannel,
+		tracker.NoteDelay{Ticks: 1},
+		tracker.PitchSlide{SemitonesPerTick: .08},
+	); err != nil {
 		return nil, ids, err
 	}
 
@@ -101,7 +236,15 @@ func compose(bank [instrumentCount]synth.Instrument[float32]) (
 		start int
 		drum  tracker.InstrumentID
 	}{
-		{a, 1, ids[kick808]}, {b, 0, ids[kick909]},
+		{
+			a,
+			1,
+			ids[kick808],
+		}, {
+			b,
+			0,
+			ids[kick909],
+		},
 	} {
 		for i := 0; i < 32; i += 4 {
 			row := phrase.start + i
@@ -125,7 +268,11 @@ func compose(bank [instrumentCount]synth.Instrument[float32]) (
 			}
 			if err := song.SetCell(phrase.id, row, drumChannel, tracker.Cell{
 				Effects: []tracker.EffectSpec{rawNote{
-					id: phrase.drum, gain: gain, sourceRate: clipRate, ratio: 1, prior: tracker.CutPrior,
+					id:         phrase.drum,
+					gain:       gain,
+					sourceRate: clipRate,
+					ratio:      1,
+					prior:      tracker.CutPrior,
 				}},
 			}); err != nil {
 				return nil, ids, err
@@ -133,7 +280,10 @@ func compose(bank [instrumentCount]synth.Instrument[float32]) (
 		}
 	}
 
-	ornament, err := noteCell("D5", ids[pluck], .135, tracker.Retrigger{Every: 2, ResetEnvelope: true})
+	ornament, err := noteCell("D5", ids[pluck], .135, tracker.Retrigger{
+		Every:         2,
+		ResetEnvelope: true,
+	})
 	if err != nil {
 		return nil, ids, err
 	}
@@ -142,8 +292,13 @@ func compose(bank [instrumentCount]synth.Instrument[float32]) (
 	}
 	for i, prior := range []tracker.PriorVoice{tracker.CutPrior, tracker.KeepPrior, tracker.ReleasePrior} {
 		if err := appendEffects(song, b, 8+i, overlayChannel, rawNote{
-			id: ids[sustain], gain: .09, sourceRate: clipRate, ratio: .55, offset: 60,
-			prior: prior, releasePrior: i == 1,
+			id:           ids[sustain],
+			gain:         .09,
+			sourceRate:   clipRate,
+			ratio:        .55,
+			offset:       60,
+			prior:        prior,
+			releasePrior: i == 1,
 		}); err != nil {
 			return nil, ids, err
 		}
@@ -160,7 +315,10 @@ func compose(bank [instrumentCount]synth.Instrument[float32]) (
 	if err := appendEffects(song, a, 33, flowChannel, tailLoopSpec{row: 33}); err != nil {
 		return nil, ids, err
 	}
-	if err := appendEffects(song, b, 32, flowChannel, jumpBreak{order: 2, row: 1}); err != nil {
+	if err := appendEffects(song, b, 32, flowChannel, jumpBreak{
+		order: 2,
+		row:   1,
+	}); err != nil {
 		return nil, ids, err
 	}
 	return song, ids, nil
@@ -216,7 +374,13 @@ func noteCell(
 	if err != nil {
 		return tracker.Cell{}, err
 	}
-	return tracker.Cell{Action: tracker.NoteTrigger, Key: key, Instrument: instrument, Gain: &gain, Effects: effects}, nil
+	return tracker.Cell{
+		Action:     tracker.NoteTrigger,
+		Key:        key,
+		Instrument: instrument,
+		Gain:       &gain,
+		Effects:    effects,
+	}, nil
 }
 
 func appendEffects(

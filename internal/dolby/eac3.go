@@ -20,7 +20,10 @@ var blocksOf = [4]int{1, 2, 3, 6}
 
 // parseEAC3 reads the bsi of an E-AC-3 syncframe, after its syncword.
 func (h *header) parseEAC3(r *bitReader) error {
-	*h = header{bsid: h.bsid, eac3: true}
+	*h = header{
+		bsid: h.bsid,
+		eac3: true,
+	}
 	h.strmtyp = r.read(2)
 	h.substreamid = r.read(3)
 	h.size = 2 * (r.read(11) + 1)
@@ -32,7 +35,11 @@ func (h *header) parseEAC3(r *bitReader) error {
 		if numblkscod == 3 {
 			return fmt.Errorf("%w: reserved E-AC-3 reduced sample rate code", ErrFormat)
 		}
-		return fmt.Errorf("ac3: E-AC-3 at %d Hz: %w", [3]int{24000, 22050, 16000}[numblkscod], errors.ErrUnsupported)
+		return fmt.Errorf(
+			"ac3: E-AC-3 at %d Hz: %w",
+			[3]int{24000, 22050, 16000}[numblkscod],
+			errors.ErrUnsupported,
+		)
 	}
 	h.rate = sampleRates[h.fscod]
 	h.numblks = blocksOf[numblkscod]

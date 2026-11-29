@@ -18,11 +18,68 @@ const (
 type melodyRow struct{ key, ticks int }
 
 var patterns = [][]melodyRow{
-	{{60, 4}, {62, 4}, {64, 4}, {60, 4}},
-	{{64, 4}, {65, 4}, {67, 8}},
-	{{67, 2}, {69, 2}, {67, 2}, {65, 2}, {64, 4}, {60, 4}},
-	{{61, 4}},
-	{{61, 4}, {60, 4}, {55, 4}, {60, 8}, {0, 4}},
+	{{
+		60,
+		4,
+	}, {
+		62,
+		4,
+	}, {
+		64,
+		4,
+	}, {
+		60,
+		4,
+	}},
+	{{
+		64,
+		4,
+	}, {
+		65,
+		4,
+	}, {
+		67,
+		8,
+	}},
+	{{
+		67,
+		2,
+	}, {
+		69,
+		2,
+	}, {
+		67,
+		2,
+	}, {
+		65,
+		2,
+	}, {
+		64,
+		4,
+	}, {
+		60,
+		4,
+	}},
+	{{
+		61,
+		4,
+	}},
+	{{
+		61,
+		4,
+	}, {
+		60,
+		4,
+	}, {
+		55,
+		4,
+	}, {
+		60,
+		8,
+	}, {
+		0,
+		4,
+	}},
 }
 
 var order = []int{0, 3, 1, 1, 2, 2, 3, 4, 4}
@@ -44,7 +101,15 @@ func (r *melodyReplay) StepTick(ctx *tracker.TickContext) error {
 	row := patterns[order[pos.Order]][pos.Row]
 	if pos.Tick == 0 {
 		if r.log != nil {
-			if _, err := fmt.Fprintf(r.log, "order %d row %d frame %d key %d speed %d\n", pos.Order, pos.Row, ctx.Frame(), row.key, row.ticks); err != nil {
+			if _, err := fmt.Fprintf(
+				r.log,
+				"order %d row %d frame %d key %d speed %d\n",
+				pos.Order,
+				pos.Row,
+				ctx.Frame(),
+				row.key,
+				row.ticks,
+			); err != nil {
 				return err
 			}
 		}
@@ -111,7 +176,10 @@ func (r *melodyReplay) lead(ctx *tracker.TickContext, pos tracker.Position, row 
 		patch = instSustain
 	}
 	const noteGain, instrumentGain, channelGain, songGain = .82, .91, .87, .96
-	trigger := synth.Trigger{Pitch: synth.Pitch{Kind: synth.PitchHz, Value: keyHz(row.key)},
+	trigger := synth.Trigger{Pitch: synth.Pitch{
+		Kind:  synth.PitchHz,
+		Value: keyHz(row.key),
+	},
 		Gain: noteGain * instrumentGain * channelGain * songGain}
 	if patch == instPingPong {
 		trigger.OffsetSourceFrame = 60
@@ -157,7 +225,10 @@ func (r *melodyReplay) effect(ctx *tracker.TickContext, pos tracker.Position) er
 	if pos.Order == 3 && pos.Row == 2 {
 		voice, ok := ctx.ForegroundVoice(leadChannel)
 		if ok && pos.Tick == 3 {
-			if err := ctx.Emit(voice, synth.SetPitchAt(frame, synth.Pitch{Kind: synth.PitchHz, Value: keyHz(67) * 1.008})); err != nil {
+			if err := ctx.Emit(voice, synth.SetPitchAt(frame, synth.Pitch{
+				Kind:  synth.PitchHz,
+				Value: keyHz(67) * 1.008,
+			})); err != nil {
 				return err
 			}
 		}
@@ -179,7 +250,11 @@ func (r *melodyReplay) effect(ctx *tracker.TickContext, pos tracker.Position) er
 
 	if pos.Tick == 0 && (pos.Row == 0 || (pos.Row == 1 && pos.Order >= 7)) {
 		voice, err := ctx.StartVoice(bassChannel, instSine, synth.Trigger{
-			Pitch: synth.Pitch{Kind: synth.PitchHz, Value: 130}, Gain: .034,
+			Pitch: synth.Pitch{
+				Kind:  synth.PitchHz,
+				Value: 130,
+			},
+			Gain: .034,
 		}, tracker.CutPrior)
 		if err != nil {
 			return err
@@ -193,7 +268,10 @@ func (r *melodyReplay) effect(ctx *tracker.TickContext, pos tracker.Position) er
 	}
 	if pos.Order == 0 && pos.Row == 0 && pos.Tick == 3 {
 		if voice, ok := ctx.ForegroundVoice(bassChannel); ok {
-			return ctx.Emit(voice, synth.SetPitchAt(frame, synth.Pitch{Kind: synth.PitchHz, Value: 100}))
+			return ctx.Emit(voice, synth.SetPitchAt(frame, synth.Pitch{
+				Kind:  synth.PitchHz,
+				Value: 100,
+			}))
 		}
 	}
 	if pos.Order == 0 && pos.Row == 1 && pos.Tick == 0 {
@@ -230,7 +308,11 @@ func (r *melodyReplay) drum(ctx *tracker.TickContext, pos tracker.Position) erro
 		patch = inst909
 	}
 	_, err := ctx.StartVoice(drumChannel, patch, synth.Trigger{
-		Pitch: synth.Pitch{Kind: synth.PitchSampleStep, Value: float64(clipRate) / float64(ctx.RateHz())}, Gain: .34,
+		Pitch: synth.Pitch{
+			Kind:  synth.PitchSampleStep,
+			Value: float64(clipRate) / float64(ctx.RateHz()),
+		},
+		Gain: .34,
 	}, tracker.CutPrior)
 	return err
 }

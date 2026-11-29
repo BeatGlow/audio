@@ -30,7 +30,7 @@ func OpenPlayback(ctx context.Context, rateHz, channels int) (Playback, error) {
 		return nil, err
 	}
 	if rateHz <= 0 || channels < 1 || channels > 2 {
-		return nil, fmt.Errorf("%w: playback requires a positive rate and one or two channels", audio.ErrPCMFormat)
+		return nil, fmt.Errorf("%w: playback requires a positive rate and one or two channels", audio.ErrFormat)
 	}
 	return openPlayback(ctx, rateHz, channels)
 }

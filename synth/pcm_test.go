@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/BeatGlow/audio"
+
 	"github.com/BeatGlow/audio/synth"
 )
 
@@ -23,24 +24,46 @@ func TestPCMSampleLoopsKeepTheirOrderAcrossReadBoundaries(t *testing.T) {
 		want          []float32
 	}{
 		{name: "one shot with a live pitch change",
-			events: []synth.VoiceEvent{synth.SetPitchAt(2, synth.Pitch{Kind: synth.PitchSampleStep, Value: 0.5})},
-			want:   []float32{.125, .25, .375, .4375, .5, .5625, .625, .625, 0}},
+			events: []synth.VoiceEvent{synth.SetPitchAt(2, synth.Pitch{
+				Kind:  synth.PitchSampleStep,
+				Value: 0.5,
+			})},
+			want: []float32{.125, .25, .375, .4375, .5, .5625, .625, .625, 0}},
 		{name: "forward loop",
-			loop: &synth.SampleLoop{StartFrame: 1, EndFrame: 4, Mode: synth.LoopForward},
+			loop: &synth.SampleLoop{
+				StartFrame: 1,
+				EndFrame:   4,
+				Mode:       synth.LoopForward,
+			},
 			want: []float32{.125, .25, .375, .5, .25, .375, .5, .25}},
 		{name: "ping-pong turns without repeating endpoints",
-			loop: &synth.SampleLoop{StartFrame: 1, EndFrame: 4, Mode: synth.LoopPingPong},
+			loop: &synth.SampleLoop{
+				StartFrame: 1,
+				EndFrame:   4,
+				Mode:       synth.LoopPingPong,
+			},
 			want: []float32{.125, .25, .375, .5, .375, .25, .375, .5}},
-		{name: "sustain loop exits during the release tail",
-			sustain:  &synth.SampleLoop{StartFrame: 1, EndFrame: 3, Mode: synth.LoopForward},
-			envelope: release, events: []synth.VoiceEvent{synth.ReleaseAt(5)},
-			want: []float32{.125, .25, .375, .25, .375, .25, .28125, .25, .15625, 0}},
+		{
+			name: "sustain loop exits during the release tail",
+			sustain: &synth.SampleLoop{
+				StartFrame: 1,
+				EndFrame:   3,
+				Mode:       synth.LoopForward,
+			},
+			envelope: release,
+			events:   []synth.VoiceEvent{synth.ReleaseAt(5)},
+			want:     []float32{.125, .25, .375, .25, .375, .25, .28125, .25, .15625, 0},
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			clip := []float32{.125, .25, .375, .5, .625}
 			instrument, err := synth.NewPCMInstrument[float32](synth.PCMInstrumentConfig[float32]{
-				Samples: audio.Buffer[float32]{clip}, Format: format, RootHz: 2,
-				Loop: tc.loop, SustainLoop: tc.sustain, Envelope: tc.envelope,
+				Samples:     audio.Buffer[float32]{clip},
+				Format:      format,
+				RootHz:      2,
+				Loop:        tc.loop,
+				SustainLoop: tc.sustain,
+				Envelope:    tc.envelope,
 			})
 			if err != nil {
 				t.Fatal(err)
@@ -51,7 +74,10 @@ func TestPCMSampleLoopsKeepTheirOrderAcrossReadBoundaries(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				requireSchedule(t, voice, synth.TriggerAt(0, synth.Pitch{Kind: synth.PitchHz, Value: 2}, 1, 0))
+				requireSchedule(t, voice, synth.TriggerAt(0, synth.Pitch{
+					Kind:  synth.PitchHz,
+					Value: 2,
+				}, 1, 0))
 				for _, event := range tc.events {
 					requireSchedule(t, voice, event)
 				}
@@ -73,8 +99,14 @@ func TestADSRReleaseStartsAtAttackLevelAtVoiceOutputRate(t *testing.T) {
 		t.Fatal(err)
 	}
 	instrument, err := synth.NewPCMInstrument[float32](synth.PCMInstrumentConfig[float32]{
-		Samples: audio.Buffer[float32]{{1, 1}}, Format: testClipFormat(4), RootHz: 2,
-		Envelope: envelope, Loop: &synth.SampleLoop{StartFrame: 0, EndFrame: 2},
+		Samples:  audio.Buffer[float32]{{1, 1}},
+		Format:   testClipFormat(4),
+		RootHz:   2,
+		Envelope: envelope,
+		Loop: &synth.SampleLoop{
+			StartFrame: 0,
+			EndFrame:   2,
+		},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -83,7 +115,10 @@ func TestADSRReleaseStartsAtAttackLevelAtVoiceOutputRate(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	requireSchedule(t, voice, synth.TriggerAt(1, synth.Pitch{Kind: synth.PitchHz, Value: 2}, 1, 0))
+	requireSchedule(t, voice, synth.TriggerAt(1, synth.Pitch{
+		Kind:  synth.PitchHz,
+		Value: 2,
+	}, 1, 0))
 	requireSchedule(t, voice, synth.ReleaseAt(3))
 	got := make([]float32, 8)
 	requirePCM(t, voice, got)
@@ -96,12 +131,30 @@ func TestADSRReleaseStartsAtAttackLevelAtVoiceOutputRate(t *testing.T) {
 func TestPCMVoiceAppliesTickEnvelopesAfterSameFrameControls(t *testing.T) {
 	format := testClipFormat(8)
 	curve := synth.PointEnvelope{
-		Points:  []synth.EnvelopePoint{{Tick: 0, Value: 1}, {Tick: 1, Value: .5}, {Tick: 2, Value: 0}},
-		Sustain: &synth.EnvelopeLoop{StartTick: 1, EndTick: 1},
+		Points: []synth.EnvelopePoint{{
+			Tick:  0,
+			Value: 1,
+		}, {
+			Tick:  1,
+			Value: .5,
+		}, {
+			Tick:  2,
+			Value: 0,
+		}},
+		Sustain: &synth.EnvelopeLoop{
+			StartTick: 1,
+			EndTick:   1,
+		},
 	}
 	instrument, err := synth.NewPCMInstrument[float32](synth.PCMInstrumentConfig[float32]{
-		Samples: audio.Buffer[float32]{{1}}, Format: format, RootHz: 2,
-		Envelope: curve, Loop: &synth.SampleLoop{StartFrame: 0, EndFrame: 1},
+		Samples:  audio.Buffer[float32]{{1}},
+		Format:   format,
+		RootHz:   2,
+		Envelope: curve,
+		Loop: &synth.SampleLoop{
+			StartFrame: 0,
+			EndFrame:   1,
+		},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -119,7 +172,10 @@ func TestPCMVoiceAppliesTickEnvelopesAfterSameFrameControls(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	requireSchedule(t, voice, synth.TriggerAt(0, synth.Pitch{Kind: synth.PitchHz, Value: 2}, 1, 0))
+	requireSchedule(t, voice, synth.TriggerAt(0, synth.Pitch{
+		Kind:  synth.PitchHz,
+		Value: 2,
+	}, 1, 0))
 	requireSchedule(t, voice, synth.ReleaseAt(6))
 	got := make([]float32, 8)
 	requirePCM(t, voice, got[:3])
@@ -133,15 +189,26 @@ func TestPCMVoiceAppliesTickEnvelopesAfterSameFrameControls(t *testing.T) {
 func TestPCMPitchAndPanEnvelopesUseNegotiatedOutputRate(t *testing.T) {
 	format := testClipFormat(8)
 	instrument, err := synth.NewPCMInstrument[float32](synth.PCMInstrumentConfig[float32]{
-		Samples: audio.Buffer[float32]{{0, .25, .5, .75, 1}}, Format: format, RootHz: 2,
-		PanEnvelope:   synth.PointEnvelope{Points: []synth.EnvelopePoint{{Value: -1}, {Tick: 1, Value: 1}}},
-		PitchEnvelope: synth.PointEnvelope{Points: []synth.EnvelopePoint{{Value: 0}, {Tick: 1, Value: 12}}},
+		Samples: audio.Buffer[float32]{{0, .25, .5, .75, 1}},
+		Format:  format,
+		RootHz:  2,
+		PanEnvelope: synth.PointEnvelope{Points: []synth.EnvelopePoint{{Value: -1}, {
+			Tick:  1,
+			Value: 1,
+		}}},
+		PitchEnvelope: synth.PointEnvelope{Points: []synth.EnvelopePoint{{Value: 0}, {
+			Tick:  1,
+			Value: 12,
+		}}},
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	format.RateHz = 16
-	format.Layout = audio.ChannelLayout{audio.FrontRight, audio.FrontLeft}
+	format.Layout = audio.Layout{
+		audio.FrontRight,
+		audio.FrontLeft,
+	}
 	voice, err := instrument.NewVoice(format)
 	if err != nil {
 		t.Fatal(err)
@@ -155,7 +222,10 @@ func TestPCMPitchAndPanEnvelopesUseNegotiatedOutputRate(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	requireSchedule(t, voice, synth.TriggerAt(0, synth.Pitch{Kind: synth.PitchHz, Value: 2}, 1, 1))
+	requireSchedule(t, voice, synth.TriggerAt(0, synth.Pitch{
+		Kind:  synth.PitchHz,
+		Value: 2,
+	}, 1, 1))
 	right, left := make([]float32, 4), make([]float32, 4)
 	n, err := voice.ReadFrames(audio.Buffer[float32]{right, left})
 	if n != 4 || err != nil || !slices.Equal(left, []float32{.25, .375, 0, 0}) ||
@@ -164,10 +234,14 @@ func TestPCMPitchAndPanEnvelopesUseNegotiatedOutputRate(t *testing.T) {
 	}
 }
 
-func testClipFormat(rate int) audio.PCMFormat {
-	return audio.PCMFormat{
-		RateHz: rate, Layout: audio.ChannelLayout{audio.Mono},
-		Encoding: audio.PCMEncoding{Kind: audio.FloatPCM, Bits: 32},
+func testClipFormat(rate int) audio.Format {
+	return audio.Format{
+		RateHz: rate,
+		Layout: audio.Layout{audio.Mono},
+		Encoding: audio.Encoding{
+			Kind: audio.FloatPCM,
+			Bits: 32,
+		},
 	}
 }
 

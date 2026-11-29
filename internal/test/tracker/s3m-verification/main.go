@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/BeatGlow/audio"
+
 	"github.com/BeatGlow/audio/internal/test/internal/demoplay"
 	"github.com/BeatGlow/audio/tracker"
 	"github.com/BeatGlow/audio/tracker/s3m"
@@ -84,13 +85,30 @@ func renderDemos(corpus, demo, opl, suite string, track chartTrack) error {
 		start, length time.Duration
 		gain          float64
 	}
-	passages := []passage{{m, "unreal-2-pm", track.Title, 55614 * time.Millisecond, 20 * time.Second, .65}}
+	passages := []passage{{
+		m,
+		"unreal-2-pm",
+		track.Title,
+		55614 * time.Millisecond,
+		20 * time.Second,
+		.65,
+	}}
 	if opl != "" {
 		adlib, err := loadAdLibDemo(opl)
 		if err != nil {
 			return err
 		}
-		passages = append(passages, passage{adlib, "adlib-zero-volume-note", "AdlibZeroVolumeNote", 0, 4 * time.Second, 1})
+		passages = append(
+			passages,
+			passage{
+				adlib,
+				"adlib-zero-volume-note",
+				"AdlibZeroVolumeNote",
+				0,
+				4 * time.Second,
+				1,
+			},
+		)
 	}
 	if suite != "" {
 		fixtures, err := loadFixtureManifest()
@@ -112,7 +130,14 @@ func renderDemos(corpus, demo, opl, suite string, track chartTrack) error {
 			if err != nil {
 				return err
 			}
-			passages = append(passages, passage{m, name, fixture.Filename, 0, seconds, .8})
+			passages = append(passages, passage{
+				m,
+				name,
+				fixture.Filename,
+				0,
+				seconds,
+				.8,
+			})
 		}
 	}
 	for _, rate := range []int{44100, 48000} {
@@ -144,7 +169,7 @@ func parsePinned(name, sha string) (*s3m.Module, error) {
 }
 
 func writeDemo(m *s3m.Module, name string, rate int, start, duration time.Duration, gain float64) error {
-	phrase := func(format audio.PCMFormat) (audio.Source[float32], int, error) {
+	phrase := func(format audio.Format) (audio.Source[float32], int, error) {
 		r, config, err := s3m.NewReplayWithClock[float32](m, s3m.GravisClock)
 		if err != nil {
 			return nil, 0, err
@@ -157,7 +182,11 @@ func writeDemo(m *s3m.Module, name string, rate int, start, duration time.Durati
 		_, err = player.SeekTime(start)
 		frames := int(duration * time.Duration(format.RateHz) / time.Second)
 		if start > 0 {
-			return &previewFade{Source: player, total: frames, width: format.RateHz / 100}, frames, err
+			return &previewFade{
+				Source: player,
+				total:  frames,
+				width:  format.RateHz / 100,
+			}, frames, err
 		}
 		return player, frames, err
 	}

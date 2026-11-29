@@ -5,7 +5,6 @@ import (
 	"testing"
 
 	"github.com/BeatGlow/audio"
-
 	"github.com/BeatGlow/audio/driver/alsa"
 )
 

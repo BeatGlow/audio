@@ -8,7 +8,7 @@ import (
 	"fmt"
 	"io"
 
-	"github.com/BeatGlow/audio/internal/pcmformat"
+	"github.com/BeatGlow/audio"
 )
 
 const (
@@ -27,7 +27,7 @@ var (
 // Fmt describes the nominal PCM format in BeatGlow's conventional speaker
 // order. CoreDependent identifies an XLL frame whose samples require Core PCM.
 type Frame struct {
-	Fmt           pcmformat.Format
+	Fmt           audio.Format
 	Samples       int
 	Core          []byte
 	XLL           []byte
@@ -114,7 +114,12 @@ type bitReader struct {
 	err  error
 }
 
-func bitsIn(data []byte) bitReader { return bitReader{data: data, end: len(data) * 8} }
+func bitsIn(data []byte) bitReader {
+	return bitReader{
+		data: data,
+		end:  len(data) * 8,
+	}
+}
 
 func (r *bitReader) skip(n int) {
 	if r.err != nil {

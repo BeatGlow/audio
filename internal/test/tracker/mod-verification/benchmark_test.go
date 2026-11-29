@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/BeatGlow/audio"
+
 	"github.com/BeatGlow/audio/tracker"
 	"github.com/BeatGlow/audio/tracker/mod"
 )
@@ -20,17 +21,29 @@ func BenchmarkWarmedMOD(b *testing.B) {
 	}
 	song.SongLength = 2
 	song.Patterns[0] = mod.Pattern{}
-	song.Patterns[0][0][0] = mod.Cell{Sample: 1, Period: 428}
-	song.Patterns[0][0][1] = mod.Cell{Sample: 1, Period: 508}
+	song.Patterns[0][0][0] = mod.Cell{
+		Sample: 1,
+		Period: 428,
+	}
+	song.Patterns[0][0][1] = mod.Cell{
+		Sample: 1,
+		Period: 508,
+	}
 	song.Patterns[0][0][2] = mod.Cell{Effect: 13}
 	for row := range song.Patterns[1] {
 		argument := uint8(1)
 		if row&1 != 0 {
 			argument = 16
 		}
-		song.Patterns[1][row][0] = mod.Cell{Effect: 10, Param: argument}
+		song.Patterns[1][row][0] = mod.Cell{
+			Effect: 10,
+			Param:  argument,
+		}
 	}
-	song.Patterns[1][63][3] = mod.Cell{Effect: 11, Param: 1}
+	song.Patterns[1][63][3] = mod.Cell{
+		Effect: 11,
+		Param:  1,
+	}
 	for _, size := range []int{256, 960} {
 		b.Run(fmt.Sprintf("block-%d", size), func(b *testing.B) {
 			native, config, err := mod.NewReplay[float32](song)
@@ -38,9 +51,16 @@ func BenchmarkWarmedMOD(b *testing.B) {
 				b.Fatal(err)
 			}
 			config.MixGain = .5
-			player, err := tracker.NewReplayPlayer(audio.PCMFormat{
-				RateHz: 48000, Layout: audio.ChannelLayout{audio.FrontLeft, audio.FrontRight},
-				Encoding: audio.PCMEncoding{Kind: audio.FloatPCM, Bits: 32},
+			player, err := tracker.NewReplayPlayer(audio.Format{
+				RateHz: 48000,
+				Layout: audio.Layout{
+					audio.FrontLeft,
+					audio.FrontRight,
+				},
+				Encoding: audio.Encoding{
+					Kind: audio.FloatPCM,
+					Bits: 32,
+				},
 			}, native, config)
 			if err != nil {
 				b.Fatal(err)

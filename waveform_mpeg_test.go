@@ -13,9 +13,10 @@ import (
 	"github.com/Eyevinn/mp4ff/aac"
 
 	"github.com/BeatGlow/audio"
-	nativecodec "github.com/BeatGlow/audio/codec"
+	_ "github.com/BeatGlow/audio/codec/all"
 	"github.com/BeatGlow/audio/internal/heaac/adts"
 	"github.com/BeatGlow/audio/internal/m4a"
+	"github.com/BeatGlow/audio/waveform"
 )
 
 func TestWaveFormDecodesCompressedLibraryTracks(t *testing.T) {
@@ -38,11 +39,36 @@ func TestWaveFormDecodesCompressedLibraryTracks(t *testing.T) {
 		rate  int
 		data  []byte
 	}{
-		{"stereo MP3", audio.CodecMP3, 44_100, waveformMP3Fixture(t, "mp3-left-44100.mp3")},
-		{"fragmented M4A", audio.CodecAAC, 48_000, m4a},
-		{"progressive M4A", audio.CodecAAC, 48_000, progressive},
-		{"raw ADTS AAC", audio.CodecAAC, 48_000, rawADTS},
-		{"single ADTS frame", audio.CodecAAC, 48_000, rawADTS[:first.FrameLength]},
+		{
+			"stereo MP3",
+			audio.CodecMP3,
+			44_100,
+			waveformMP3Fixture(t, "mp3-left-44100.mp3"),
+		},
+		{
+			"fragmented M4A",
+			audio.CodecAAC,
+			48_000,
+			m4a,
+		},
+		{
+			"progressive M4A",
+			audio.CodecAAC,
+			48_000,
+			progressive,
+		},
+		{
+			"raw ADTS AAC",
+			audio.CodecAAC,
+			48_000,
+			rawADTS,
+		},
+		{
+			"single ADTS frame",
+			audio.CodecAAC,
+			48_000,
+			rawADTS[:first.FrameLength],
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			reader := bytes.NewReader(tc.data)
@@ -50,12 +76,12 @@ func TestWaveFormDecodesCompressedLibraryTracks(t *testing.T) {
 			if format.Codec != tc.codec || format.SampleRateHz != tc.rate {
 				t.Fatalf("format = %+v, want %s at %d Hz", format, tc.codec, tc.rate)
 			}
-			peaks, err := audio.WaveForm(t.Context(), reader, reader.Size())
+			peaks, err := waveform.WaveForm(t.Context(), reader, reader.Size(), waveform.Options{})
 			if err != nil {
 				t.Fatal(err)
 			}
-			if len(peaks) != audio.WaveformPoints {
-				t.Fatalf("got %d stereo points, want %d", len(peaks), audio.WaveformPoints)
+			if len(peaks) != waveform.DefaultPoints {
+				t.Fatalf("got %d stereo points, want %d", len(peaks), waveform.DefaultPoints)
 			}
 
 			var maxLeft, maxRight float32
@@ -79,23 +105,21 @@ func TestCodecOpenKeepsTaggedMP3GaplessAndDistinguishesTaggedAAC(t *testing.T) {
 	t.Run("tagged mono MP3", func(t *testing.T) {
 		data := waveformMP3Fixture(t, "mp3-gapless-mono-44100.mp3")
 		source := struct{ io.Reader }{bytes.NewReader(data)}
-		decoder, err := nativecodec.Open(t.Context(), source)
+		decoder, err := audio.NewDecoderContext[float32](t.Context(), source, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if channels, depth := decoder.Format(); channels != 1 || depth != 32 {
+		if channels, depth := len(decoder.PCMFormat().Layout), decoder.PCMFormat().Encoding.Bits; channels != 1 || depth != 32 {
 			t.Fatalf("MP3 PCM format = %d channels at %d bits, want mono at 32 bits", channels, depth)
 		}
 		var decoded int
-		err = decoder.Decode(func(block [][]int32) {
-			decoded += len(block[0])
-		})
+		decoded, err = countTestBlocks(decoder)
 		if err != nil || decoded != frames {
 			t.Fatalf("gapless decode produced %d frames with error %v, want %d frames", decoded, err, frames)
 		}
 		reader := bytes.NewReader(data)
-		peaks, err := audio.WaveForm(t.Context(), reader, reader.Size())
-		if err != nil || len(peaks) != audio.WaveformPoints {
+		peaks, err := waveform.WaveForm(t.Context(), reader, reader.Size(), waveform.Options{})
+		if err != nil || len(peaks) != waveform.DefaultPoints {
 			t.Fatalf("waveform has %d points and error %v", len(peaks), err)
 		}
 		var peak float32
@@ -115,8 +139,13 @@ func TestCodecOpenKeepsTaggedMP3GaplessAndDistinguishesTaggedAAC(t *testing.T) {
 			t.Fatal(err)
 		}
 		data := append([]byte("ID3\x04\x00\x00\x00\x00\x00\x00"), waveformADTS(t, m4a)...)
-		if decoder, err := nativecodec.Open(t.Context(), bytes.NewReader(data)); decoder != nil || !errors.Is(err, nativecodec.ErrUnsupportedFormat) {
-			t.Fatalf("codec.Open returned %v and %v for tagged AAC", decoder, err)
+		decoder, err := audio.NewDecoderContext[int32](t.Context(), bytes.NewReader(data), nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = decoder.Close() })
+		if block, err := decoder.NextBlock(); err != nil || block.Frames() == 0 {
+			t.Fatalf("tagged AAC produced %d frames with %v", block.Frames(), err)
 		}
 		if got := audio.ReadSourceFormat(bytes.NewReader(data)); got.Codec != audio.CodecAAC || got.SampleRateHz != 48_000 {
 			t.Fatalf("tagged AAC source format = %+v", got)
@@ -124,7 +153,7 @@ func TestCodecOpenKeepsTaggedMP3GaplessAndDistinguishesTaggedAAC(t *testing.T) {
 	})
 }
 
-func TestCodecOpenSkipsLargeMP3ArtworkInSeekableSources(t *testing.T) {
+func TestCodecOpenSkipsLargeMP3Artwork(t *testing.T) {
 	const tagSize = 128 << 10
 	raw := waveformMP3Fixture(t, "mp3-left-44100.mp3")
 	tag := make([]byte, 10+tagSize)
@@ -132,12 +161,11 @@ func TestCodecOpenSkipsLargeMP3ArtworkInSeekableSources(t *testing.T) {
 	data := append(tag, raw...)
 	decode := func(t *testing.T, source io.Reader) {
 		t.Helper()
-		decoder, err := nativecodec.Open(t.Context(), source)
+		decoder, err := audio.NewDecoderContext[float32](t.Context(), source, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
-		var decoded int
-		if err := decoder.Decode(func(block [][]int32) { decoded += len(block[0]) }); err != nil || decoded == 0 {
+		if decoded, err := countTestBlocks(decoder); err != nil || decoded == 0 {
 			t.Fatalf("decoded %d MP3 samples after the tag with error %v", decoded, err)
 		}
 	}
@@ -162,14 +190,36 @@ func TestCodecOpenSkipsLargeMP3ArtworkInSeekableSources(t *testing.T) {
 		decode(t, file)
 	})
 	t.Run("section containing unreadable artwork", func(t *testing.T) {
-		decode(t, io.NewSectionReader(unreadableMP3Artwork{bytes.NewReader(data), int64(len(tag))}, 0, int64(len(data))))
+		decode(
+			t,
+			io.NewSectionReader(
+				unreadableMP3Artwork{
+					bytes.NewReader(data),
+					int64(len(tag)),
+				},
+				0,
+				int64(len(data)),
+			),
+		)
 	})
-	t.Run("sequential source keeps its lookahead limit", func(t *testing.T) {
+	t.Run("sequential source reads the leading tag", func(t *testing.T) {
 		sequential := struct{ io.Reader }{bytes.NewReader(data)}
-		if _, err := nativecodec.Open(t.Context(), sequential); !errors.Is(err, nativecodec.ErrUnsupportedFormat) {
-			t.Fatalf("sequential MP3 probe returned %v after exceeding its lookahead limit", err)
-		}
+		decode(t, sequential)
 	})
+}
+
+func countTestBlocks[T audio.Sample](decoder audio.BlockDecoder[T]) (total int, err error) {
+	defer func() { err = errors.Join(err, decoder.Close()) }()
+	for {
+		block, err := decoder.NextBlock()
+		total += block.Frames()
+		if errors.Is(err, io.EOF) {
+			return total, nil
+		}
+		if err != nil {
+			return total, err
+		}
+	}
 }
 
 type unreadableMP3Artwork struct {
@@ -185,13 +235,18 @@ func (source unreadableMP3Artwork) ReadAt(p []byte, offset int64) (int, error) {
 	return source.ReaderAt.ReadAt(p, offset)
 }
 
-func TestCodecOpenRequiresAnALACTrackInMP4(t *testing.T) {
+func TestCodecOpenDecodesAACInMP4(t *testing.T) {
 	data, err := os.ReadFile("testdata/aac-48000-progressive.m4a")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if decoder, err := nativecodec.Open(t.Context(), bytes.NewReader(data)); decoder != nil || !errors.Is(err, nativecodec.ErrUnsupportedFormat) {
-		t.Fatalf("codec.Open returned %v and %v for AAC in MP4", decoder, err)
+	decoder, err := audio.NewDecoderContext[int32](t.Context(), bytes.NewReader(data), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = decoder.Close() })
+	if block, err := decoder.NextBlock(); err != nil || block.Frames() == 0 {
+		t.Fatalf("AAC in MP4 produced %d frames with %v", block.Frames(), err)
 	}
 }
 
@@ -208,8 +263,12 @@ func TestWaveFormRejectsOversizedProgressiveAACSampleTable(t *testing.T) {
 	binary.BigEndian.PutUint32(data[table+8:], 1)
 	binary.BigEndian.PutUint32(data[table+12:], 1<<31)
 	reader := bytes.NewReader(data)
-	if peaks, err := audio.WaveForm(t.Context(), reader, reader.Size()); !errors.Is(err, m4a.ErrSampleLimit) || peaks != nil {
-		t.Fatalf("WaveForm returned %d peaks and error %v for an oversized AAC sample table", len(peaks), err)
+	if peaks, err := waveform.WaveForm(t.Context(), reader, reader.Size(), waveform.Options{}); !errors.Is(err, m4a.ErrSampleLimit) || peaks != nil {
+		t.Fatalf(
+			"WaveForm returned %d peaks and error %v for an oversized AAC sample table",
+			len(peaks),
+			err,
+		)
 	}
 }
 
@@ -219,7 +278,7 @@ func TestWaveFormBudgetsOnlyTheSelectedAACFragmentTrack(t *testing.T) {
 		t.Fatal(err)
 	}
 	original := bytes.NewReader(data)
-	want, err := audio.WaveForm(t.Context(), original, original.Size())
+	want, err := waveform.WaveForm(t.Context(), original, original.Size(), waveform.Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -246,15 +305,26 @@ func TestWaveFormBudgetsOnlyTheSelectedAACFragmentTrack(t *testing.T) {
 		trackID   uint32
 		wantLimit bool
 	}{
-		{name: "fragment for another track", trackID: 2},
-		{name: "fragment for the selected AAC track", trackID: 1, wantLimit: true},
+		{
+			name:    "fragment for another track",
+			trackID: 2,
+		},
+		{
+			name:      "fragment for the selected AAC track",
+			trackID:   1,
+			wantLimit: true,
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			reader := bytes.NewReader(addFragment(tc.trackID))
-			peaks, err := audio.WaveForm(t.Context(), reader, reader.Size())
+			peaks, err := waveform.WaveForm(t.Context(), reader, reader.Size(), waveform.Options{})
 			if tc.wantLimit {
 				if !errors.Is(err, m4a.ErrSampleLimit) || peaks != nil {
-					t.Fatalf("WaveForm returned %d peaks and error %v after exceeding the AAC track budget", len(peaks), err)
+					t.Fatalf(
+						"WaveForm returned %d peaks and error %v after exceeding the AAC track budget",
+						len(peaks),
+						err,
+					)
 				}
 			} else if err != nil || !slices.Equal(peaks, want) {
 				t.Fatalf("another track changed the selected AAC waveform: %v", err)
@@ -312,8 +382,11 @@ func waveformADTS(t *testing.T, dataM4A []byte) []byte {
 			t.Fatal(err)
 		}
 		header, err := adts.Build(adts.Header{
-			Profile: 1, SamplingFrequencyIndex: samplingFrequencyIndex, ChannelConfiguration: channels,
-			FrameLength: n + adts.HeaderSize, BufferFullness: 0x7ff,
+			Profile:                1,
+			SamplingFrequencyIndex: samplingFrequencyIndex,
+			ChannelConfiguration:   channels,
+			FrameLength:            n + adts.HeaderSize,
+			BufferFullness:         0x7ff,
 		})
 		if err != nil {
 			t.Fatal(err)

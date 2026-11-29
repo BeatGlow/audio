@@ -53,8 +53,13 @@ func NewPlanarResampler(inputHz, outputHz, passbandHz, channels int) (*PlanarRes
 		entries, intervals = phaseLimit, phaseLimit-1
 	}
 	r := &PlanarResampler{
-		weights: make([][]float64, entries), history: make([][]float64, channels),
-		taps: taps, up: uint64(up), step: uint64(down / up), stepRem: uint64(down % up), needed: 1,
+		weights: make([][]float64, entries),
+		history: make([][]float64, channels),
+		taps:    taps,
+		up:      uint64(up),
+		step:    uint64(down / up),
+		stepRem: uint64(down % up),
+		needed:  1,
 	}
 	cutoff := (nyquist + float64(passbandHz)) / (2 * float64(inputHz))
 	weights := make([]float64, entries*taps)
@@ -76,6 +81,41 @@ func NewPlanarResampler(inputHz, outputHz, passbandHz, channels int) (*PlanarRes
 		r.history[ch] = history[ch*2*taps : (ch+1)*2*taps]
 	}
 	return r, nil
+}
+
+// SeekFrame positions the filter for an output frame. seekInput positions
+// the source at the first input frame required to rebuild the filter history.
+func (r *PlanarResampler) SeekFrame(frame int64, seekInput func(int64) error) error {
+	start, needed, phase, err := resamplingSeek(frame, r.up, r.step*r.up+r.stepRem, r.taps)
+	if err != nil {
+		return err
+	}
+	if err := seekInput(start); err != nil {
+		return err
+	}
+	for _, history := range r.history {
+		clear(history)
+	}
+	r.write, r.needed, r.phase = 0, uint64(needed), phase
+	return nil
+}
+
+func resamplingSeek(frame int64, up, down uint64, taps int) (start int64, needed int, phase uint64, err error) {
+	if frame < 0 {
+		return 0, 0, 0, errors.New("invalid resampling seek frame")
+	}
+	hi, lo := bits.Mul64(uint64(frame), down)
+	if hi >= up {
+		return 0, 0, 0, errors.New("resampling seek frame overflow")
+	}
+	input, phase := bits.Div64(hi, lo, up)
+	if input > math.MaxInt64 {
+		return 0, 0, 0, errors.New("resampling seek frame overflow")
+	}
+	// Output frame k uses input floor(k*down/up) and a window ending at
+	// that input frame. At the start of the stream, missing history is silent.
+	needed = int(min(input+1, uint64(taps)))
+	return int64(input) - int64(needed-1), needed, phase, nil
 }
 
 // Process copies as many resampled frames as fit in dst and reports the

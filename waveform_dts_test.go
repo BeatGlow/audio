@@ -9,7 +9,8 @@ import (
 	"testing"
 
 	"github.com/BeatGlow/audio"
-	"github.com/BeatGlow/audio/codec"
+	_ "github.com/BeatGlow/audio/codec/all"
+	"github.com/BeatGlow/audio/waveform"
 )
 
 func TestMatroskaCorelessDTSHDProducesNativePCMAndWaveform(t *testing.T) {
@@ -17,14 +18,18 @@ func TestMatroskaCorelessDTSHDProducesNativePCMAndWaveform(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	d, err := codec.OpenBlocks(t.Context(), bytes.NewReader(data))
+	d, err := audio.NewDecoderContext[int32](t.Context(), bytes.NewReader(data), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer func() { _ = d.Close() }()
-	want := streamFormat(48000, audio.ChannelLayout{
-		audio.FrontLeft, audio.FrontRight, audio.FrontCenter,
-		audio.LFE, audio.SideLeft, audio.SideRight,
+	want := streamFormat(48000, audio.Layout{
+		audio.FrontLeft,
+		audio.FrontRight,
+		audio.FrontCenter,
+		audio.Subwoofer,
+		audio.SideLeft,
+		audio.SideRight,
 	}, audio.SignedPCM, 24)
 	if got := d.PCMFormat(); !got.Equal(want) {
 		t.Fatalf("format = %+v, want %+v", got, want)
@@ -37,11 +42,11 @@ func TestMatroskaCorelessDTSHDProducesNativePCMAndWaveform(t *testing.T) {
 		if err == io.EOF {
 			break
 		}
-		if err != nil || block.Frames() == 0 || len(block.Int32) != len(want.Layout) {
-			t.Fatalf("decoded %d frames in %d planes: %v", block.Frames(), len(block.Int32), err)
+		if err != nil || block.Frames() == 0 || len(block) != len(want.Layout) {
+			t.Fatalf("decoded %d frames in %d planes: %v", block.Frames(), len(block), err)
 		}
 		for i := range block.Frames() {
-			for _, plane := range block.Int32 {
+			for _, plane := range block {
 				sample := plane[i]
 				pcm = append(pcm, byte(sample), byte(sample>>8), byte(sample>>16))
 			}
@@ -49,10 +54,16 @@ func TestMatroskaCorelessDTSHDProducesNativePCMAndWaveform(t *testing.T) {
 	}
 	const hash = "b810c5fc80fc13ddffb660c5446382281ae3082ba1ec6d42da22999f0f9fa89e"
 	if got := fmt.Sprintf("%x", sha256.Sum256(pcm)); len(pcm) != pcmBytes || got != hash {
-		t.Fatalf("decoded %d PCM bytes (SHA256 %s), want %d bytes (SHA256 %s)", len(pcm), got, pcmBytes, hash)
+		t.Fatalf(
+			"decoded %d PCM bytes (SHA256 %s), want %d bytes (SHA256 %s)",
+			len(pcm),
+			got,
+			pcmBytes,
+			hash,
+		)
 	}
-	wave, err := audio.WaveForm(t.Context(), bytes.NewReader(data), int64(len(data)))
-	if err != nil || len(wave) != audio.WaveformPoints {
+	wave, err := waveform.WaveForm(t.Context(), bytes.NewReader(data), int64(len(data)), waveform.Options{})
+	if err != nil || len(wave) != waveform.DefaultPoints {
 		t.Fatalf("waveform returned %d points: %v", len(wave), err)
 	}
 	if silent := dolbyPeaks(wave[:600]); silent != [2]float32{} {
@@ -67,16 +78,22 @@ func TestMatroskaDTSCoreSurroundProducesCompleteWaveform(t *testing.T) {
 	for _, tc := range []struct {
 		name, file string
 	}{
-		{"scalar subbands", "matroska-dts-core-51.mka"},
-		{"vector quantization and prediction", "matroska-dts-core-vq-adpcm-51.mka"},
+		{
+			"scalar subbands",
+			"matroska-dts-core-51.mka",
+		},
+		{
+			"vector quantization and prediction",
+			"matroska-dts-core-vq-adpcm-51.mka",
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			data, err := os.ReadFile("testdata/" + tc.file)
 			if err != nil {
 				t.Fatal(err)
 			}
-			points, err := audio.WaveForm(t.Context(), bytes.NewReader(data), int64(len(data)))
-			if err != nil || len(points) != audio.WaveformPoints {
+			points, err := waveform.WaveForm(t.Context(), bytes.NewReader(data), int64(len(data)), waveform.Options{})
+			if err != nil || len(points) != waveform.DefaultPoints {
 				t.Fatalf("waveform returned %d points: %v", len(points), err)
 			}
 			for section, region := range [][][2]float32{points[:len(points)/2], points[len(points)/2:]} {
@@ -94,8 +111,8 @@ func TestMatroskaDTSHDCombinesCoreAndResidualForWaveform(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	points, err := audio.WaveForm(t.Context(), bytes.NewReader(data), int64(len(data)))
-	if err != nil || len(points) != audio.WaveformPoints {
+	points, err := waveform.WaveForm(t.Context(), bytes.NewReader(data), int64(len(data)), waveform.Options{})
+	if err != nil || len(points) != waveform.DefaultPoints {
 		t.Fatalf("waveform returned %d points: %v", len(points), err)
 	}
 	if peak := dolbyPeaks(points[len(points)/2:]); peak[0] < 0.5 || peak[1] < 0.5 {

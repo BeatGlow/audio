@@ -6,8 +6,7 @@ import (
 	"fmt"
 	"math"
 
-	"github.com/BeatGlow/audio/internal/codecpcm"
-	"github.com/BeatGlow/audio/internal/pcmformat"
+	"github.com/BeatGlow/audio"
 )
 
 // Syntactic element types (ISO 14496-3 Table 4.85).
@@ -79,18 +78,29 @@ func NewDecoder(rate int) (*Decoder, error) {
 	if idx < 0 || idx >= len(swbOffsetLong) {
 		return nil, fmt.Errorf("%w: no AAC-LC band table for %d Hz", errors.ErrUnsupported, rate)
 	}
-	return &Decoder{rate: rate, rateIdx: idx, pnsState: 0x1f2e3d4c}, nil
+	return &Decoder{
+		rate:     rate,
+		rateIdx:  idx,
+		pnsState: 0x1f2e3d4c,
+	}, nil
 }
 
 // PCMFormat returns the native float PCM format.
-func (d *Decoder) PCMFormat() pcmformat.Format {
-	return pcmformat.Format{
+func (d *Decoder) PCMFormat() audio.Format {
+	return audio.Format{
 		RateHz: d.rate,
-		Layout: pcmformat.ChannelLayout{
-			pcmformat.FrontLeft, pcmformat.FrontRight, pcmformat.FrontCenter, pcmformat.LFE,
-			pcmformat.BackLeft, pcmformat.BackRight,
+		Layout: audio.Layout{
+			audio.FrontLeft,
+			audio.FrontRight,
+			audio.FrontCenter,
+			audio.Subwoofer,
+			audio.BackLeft,
+			audio.BackRight,
 		},
-		Encoding: pcmformat.Encoding{Kind: pcmformat.FloatPCM, Bits: 32},
+		Encoding: audio.Encoding{
+			Kind: audio.FloatPCM,
+			Bits: 32,
+		},
 	}
 }
 
@@ -99,24 +109,24 @@ var codedSlots = [channels]int{2, 0, 1, 4, 5, 3}
 var codedElements = [channels]uint32{elSCE, elCPE, elCPE, elCPE, elCPE, elLFE}
 
 // Decode decodes one raw access unit containing one AAC-LC frame.
-func (d *Decoder) Decode(packet []byte) (codecpcm.Block, error) {
+func (d *Decoder) Decode(packet []byte) (audio.Block[float32], error) {
 	if d.terminal != nil {
-		return codecpcm.Block{}, d.terminal
+		return nil, d.terminal
 	}
 	if err := d.decode(packet); err != nil {
 		d.terminal = err
-		return codecpcm.Block{}, err
+		return nil, err
 	}
 	for ch := range d.samples {
 		for _, sample := range d.samples[ch] {
 			if math.IsNaN(float64(sample)) || math.IsInf(float64(sample), 0) {
 				d.terminal = malformed("non-finite PCM")
-				return codecpcm.Block{}, d.terminal
+				return nil, d.terminal
 			}
 		}
 		d.planes[ch] = d.samples[ch][:]
 	}
-	return codecpcm.Block{Float32: d.planes[:]}, nil
+	return audio.Block[float32](d.planes[:]), nil
 }
 
 func (d *Decoder) decode(packet []byte) error {

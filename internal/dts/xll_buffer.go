@@ -6,8 +6,7 @@ import (
 	"fmt"
 	"slices"
 
-	"github.com/BeatGlow/audio/internal/codecpcm"
-	"github.com/BeatGlow/audio/internal/pcmformat"
+	"github.com/BeatGlow/audio"
 )
 
 // Table 7-7 permits a peak-rate smoothing buffer up to 240 KiB.
@@ -45,30 +44,30 @@ func validateXLLPending(data []byte) error {
 // Consume one XLL frame per ExSS time interval. Bytes written beyond that
 // frame are the front of the following frame and are retained until Decode
 // succeeds. The input packet can therefore be reused by the demuxer.
-func (d *Decoder) decodeXLLPacket(unit Frame) (codecpcm.Block, error) {
+func (d *Decoder) decodeXLLPacket(unit Frame) (audio.Block[int32], error) {
 	data := unit.XLL
 	syncAt := unit.asset.syncAt
 	if syncAt >= 0 && binary.BigEndian.Uint32(data[syncAt:syncAt+4]) != losslessSync {
-		return codecpcm.Block{}, fmt.Errorf("%w: missing XLL sync at advertised offset", ErrInvalid)
+		return nil, fmt.Errorf("%w: missing XLL sync at advertised offset", ErrInvalid)
 	}
 	switch {
 	case !d.xllStarted:
 		if syncAt < 0 {
-			return codecpcm.Block{}, fmt.Errorf("%w: missing initial XLL sync", ErrInvalid)
+			return nil, fmt.Errorf("%w: missing initial XLL sync", ErrInvalid)
 		}
 		data = data[syncAt:]
 	case len(d.xllPending) != 0:
 		data = append(d.xllPending, data...)
 	case syncAt != 0:
-		return codecpcm.Block{}, fmt.Errorf("%w: DTS XLL continuation has no pending frame", ErrInvalid)
+		return nil, fmt.Errorf("%w: DTS XLL continuation has no pending frame", ErrInvalid)
 	}
 	if d.xllDelay != 0 {
 		if err := validateXLLPending(data); err != nil {
-			return codecpcm.Block{}, err
+			return nil, err
 		}
 		block, err := d.decodeXLLDelay(&unit)
 		if err != nil {
-			return codecpcm.Block{}, err
+			return nil, err
 		}
 		d.xllPending = append(d.xllPending[:0], data...)
 		d.xllDelay--
@@ -77,21 +76,21 @@ func (d *Decoder) decodeXLLPacket(unit Frame) (codecpcm.Block, error) {
 	}
 	f, err := unit.parseXLL(data, false)
 	if err != nil {
-		return codecpcm.Block{}, err
+		return nil, err
 	}
 	pending := data[len(f.XLL):]
 	if err := validateXLLPending(pending); err != nil {
-		return codecpcm.Block{}, err
+		return nil, err
 	}
 	if !d.format.Equal(f.Fmt) {
-		return codecpcm.Block{}, f.lossless.precision.wrap(fmt.Errorf("%w: XLL PCM format changed", ErrUnsupported))
+		return nil, f.lossless.precision.wrap(fmt.Errorf("%w: XLL PCM format changed", ErrUnsupported))
 	}
 	if err := f.decodeProfile(); err != nil {
-		return codecpcm.Block{}, err
+		return nil, err
 	}
 	block, err := d.decodeXLL(&f)
 	if err != nil {
-		return codecpcm.Block{}, err
+		return nil, err
 	}
 	if zeroPadding(pending) {
 		pending = nil
@@ -101,33 +100,33 @@ func (d *Decoder) decodeXLLPacket(unit Frame) (codecpcm.Block, error) {
 	return block, nil
 }
 
-func (d *Decoder) decodeXLLDelay(unit *Frame) (codecpcm.Block, error) {
+func (d *Decoder) decodeXLLDelay(unit *Frame) (audio.Block[int32], error) {
 	channels := len(d.format.Layout)
 	frames := unit.asset.samples
 	length := channels * frames
 	d.samples = slices.Grow(d.samples[:0], length)[:length]
 	clear(d.samples)
-	planes := codecpcm.Planes(d.planes[:channels], d.samples, frames, frames)
+	planes := audio.BlockPlanes(d.planes[:channels], d.samples, frames, frames)
 	if len(unit.Core) == 0 {
 		d.xllCore = nil
-		return codecpcm.Block{Int32: planes}, nil
+		return audio.Block[int32](planes), nil
 	}
 	unit.Samples, unit.Fmt = frames, d.format
 	var next fixedCoreDecoder
 	block, _, err := d.decodeCompatibleCore(unit, &next)
 	if err != nil {
-		return codecpcm.Block{}, err
+		return nil, err
 	}
 	for ch, speaker := range d.format.Layout {
 		coreIndex := slices.Index(next.format.Layout, speaker)
-		if coreIndex < 0 && speaker == pcmformat.FrontCenter && slices.Equal(next.format.Layout, []pcmformat.Channel{pcmformat.Mono}) {
+		if coreIndex < 0 && speaker == audio.FrontCenter && slices.Equal(next.format.Layout, []audio.Channel{audio.Mono}) {
 			coreIndex = 0
 		}
 		if coreIndex < 0 {
 			continue
 		}
 		shift := 24 - d.format.Encoding.Bits
-		for i, sample := range block.Int32[coreIndex] {
+		for i, sample := range block[coreIndex] {
 			if shift >= 0 {
 				limit := int64(1) << (d.format.Encoding.Bits - 1)
 				value := roundCoreShift(int64(sample), shift)
@@ -141,5 +140,5 @@ func (d *Decoder) decodeXLLDelay(unit *Frame) (codecpcm.Block, error) {
 		d.xllCore = new(fixedCoreDecoder)
 	}
 	*d.xllCore = next
-	return codecpcm.Block{Int32: planes}, nil
+	return audio.Block[int32](planes), nil
 }

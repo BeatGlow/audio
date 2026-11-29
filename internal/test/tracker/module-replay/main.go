@@ -14,6 +14,7 @@ import (
 	"os/signal"
 
 	"github.com/BeatGlow/audio"
+
 	"github.com/BeatGlow/audio/internal/test/internal/authorplay"
 	"github.com/BeatGlow/audio/internal/test/internal/demoplay"
 	"github.com/BeatGlow/audio/tracker"
@@ -28,14 +29,34 @@ var fixtures embed.FS
 
 type fixture struct {
 	extension, profile, passage string
-	open                        func(audio.PCMFormat, []byte) (*tracker.Player[float32], int, error)
+	open                        func(audio.Format, []byte) (*tracker.Player[float32], int, error)
 }
 
 var modules = []fixture{
-	{"mod", mod.Profile, "Paula periods and LRRL channels", openModule(mod.Load, mod.NewReplay[float32])},
-	{"xm", xm.Profile, "low and high keymaps, delta PCM and envelope release", openModule(xm.Load, xm.NewReplay[float32])},
-	{"s3m", s3m.Profile, "skipped order and two different 16-bit PCM planes", openModule(s3m.Load, s3m.NewReplay[float32])},
-	{"it", it.Profile, "packed note reuse and volume-column pan moving left to right", openModule(it.Load, it.NewReplay[float32])},
+	{
+		"mod",
+		mod.Profile,
+		"Paula periods and LRRL channels",
+		openModule(mod.Load, mod.NewReplay[float32]),
+	},
+	{
+		"xm",
+		xm.Profile,
+		"low and high keymaps, delta PCM and envelope release",
+		openModule(xm.Load, xm.NewReplay[float32]),
+	},
+	{
+		"s3m",
+		s3m.Profile,
+		"skipped order and two different 16-bit PCM planes",
+		openModule(s3m.Load, s3m.NewReplay[float32]),
+	},
+	{
+		"it",
+		it.Profile,
+		"packed note reuse and volume-column pan moving left to right",
+		openModule(it.Load, it.NewReplay[float32]),
+	},
 }
 
 func main() {
@@ -48,7 +69,7 @@ func main() {
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
-	err := demoplay.Run(ctx, *out, func(format audio.PCMFormat) (audio.Source[float32], int, error) {
+	err := demoplay.Run(ctx, *out, func(format audio.Format) (audio.Source[float32], int, error) {
 		return arrange(ctx, format, *profile, *nativeOnly, *sample, *root, os.Stdout)
 	})
 	if err != nil {
@@ -58,7 +79,7 @@ func main() {
 	}
 }
 
-func arrange(ctx context.Context, format audio.PCMFormat, selected string, nativeOnly bool, sample string, root float64, trace io.Writer) (audio.Source[float32], int, error) {
+func arrange(ctx context.Context, format audio.Format, selected string, nativeOnly bool, sample string, root float64, trace io.Writer) (audio.Source[float32], int, error) {
 	var parts []audio.Source[float32]
 	var frames int
 	for _, demo := range modules {
@@ -73,7 +94,15 @@ func arrange(ctx context.Context, format audio.PCMFormat, selected string, nativ
 		if err != nil {
 			return nil, 0, fmt.Errorf("%s fixture: %w", demo.extension, err)
 		}
-		if _, err := fmt.Fprintf(trace, "%s at %.3fs (%s, %d Hz): %s\n", demo.extension, float64(frames)/float64(format.RateHz), demo.profile, format.RateHz, demo.passage); err != nil {
+		if _, err := fmt.Fprintf(
+			trace,
+			"%s at %.3fs (%s, %d Hz): %s\n",
+			demo.extension,
+			float64(frames)/float64(format.RateHz),
+			demo.profile,
+			format.RateHz,
+			demo.passage,
+		); err != nil {
 			return nil, 0, err
 		}
 		frames += length
@@ -83,7 +112,11 @@ func arrange(ctx context.Context, format audio.PCMFormat, selected string, nativ
 		return nil, 0, fmt.Errorf("unknown fixture %q; use mod, xm, s3m or it", selected)
 	}
 	if !nativeOnly && selected == "" {
-		if _, err := fmt.Fprintf(trace, "Korobeiniki at %.3fs: FM lead, tracker effects, PCM answer and alternating 808/909-style kicks\n", float64(frames)/float64(format.RateHz)); err != nil {
+		if _, err := fmt.Fprintf(
+			trace,
+			"Korobeiniki at %.3fs: FM lead, tracker effects, PCM answer and alternating 808/909-style kicks\n",
+			float64(frames)/float64(format.RateHz),
+		); err != nil {
 			return nil, 0, err
 		}
 		earlier, length, err := authorplay.Arrange(ctx, format, sample, root, trace)
@@ -101,8 +134,8 @@ func arrange(ctx context.Context, format audio.PCMFormat, selected string, nativ
 func openModule[M any, R tracker.Replay](
 	load func(io.Reader) (*M, error),
 	replay func(*M) (R, tracker.ReplayConfig[float32], error),
-) func(audio.PCMFormat, []byte) (*tracker.Player[float32], int, error) {
-	return func(format audio.PCMFormat, data []byte) (*tracker.Player[float32], int, error) {
+) func(audio.Format, []byte) (*tracker.Player[float32], int, error) {
+	return func(format audio.Format, data []byte) (*tracker.Player[float32], int, error) {
 		module, err := load(bytes.NewReader(data))
 		if err != nil {
 			return nil, 0, err

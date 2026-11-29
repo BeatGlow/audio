@@ -133,7 +133,13 @@ func (rd *Reader) buildFragmentGeometry(moofs []moofExtent, tr *track, trex box.
 			// each moof body so the fragmented path is bounded uniformly. A
 			// memory-exhaustion limit, not a malformation, so it wraps ErrBoxTooLarge;
 			// the remedy is a larger WithMaxBoxBuffer.
-			return nil, fmt.Errorf("go-m4a: moof body at %d length %d exceeds the %d-byte box-buffer limit: %w", ext.offset, ext.bodyLen, rd.maxBoxBuffer, ErrBoxTooLarge)
+			return nil, fmt.Errorf(
+				"go-m4a: moof body at %d length %d exceeds the %d-byte box-buffer limit: %w",
+				ext.offset,
+				ext.bodyLen,
+				rd.maxBoxBuffer,
+				ErrBoxTooLarge,
+			)
 		}
 		if ext.bodyLen > maxInt {
 			// bodyLen is already bounded by the stream length: scanTopLevel rejected any
@@ -145,7 +151,12 @@ func (rd *Reader) buildFragmentGeometry(moofs []moofExtent, tr *track, trex box.
 			// panic with "len out of range", so reject it as ErrCorrupt ahead of the
 			// make rather than crash. On a 64-bit build maxInt exceeds any real stream,
 			// so this never fires.
-			return nil, fmt.Errorf("go-m4a: moof body at %d length %d exceeds addressable memory: %w", ext.offset, ext.bodyLen, ErrCorrupt)
+			return nil, fmt.Errorf(
+				"go-m4a: moof body at %d length %d exceeds addressable memory: %w",
+				ext.offset,
+				ext.bodyLen,
+				ErrCorrupt,
+			)
 		}
 		if int64(cap(moofBody)) < ext.bodyLen {
 			moofBody = make([]byte, ext.bodyLen)
@@ -365,7 +376,12 @@ func (a *fragAccumulator) addRun(tn *box.Trun, base, dataCursor int64, tfhd box.
 		runStart = base + int64(tn.DataOffset)
 	}
 	if runStart < 0 || runStart > a.streamLen {
-		return 0, fmt.Errorf("go-m4a: trun data starts at %d outside stream %d: %w", runStart, a.streamLen, ErrCorrupt)
+		return 0, fmt.Errorf(
+			"go-m4a: trun data starts at %d outside stream %d: %w",
+			runStart,
+			a.streamLen,
+			ErrCorrupt,
+		)
 	}
 	// Each access unit occupies at least one byte of the stream and real samples do
 	// not overlap, so the running sample total cannot exceed the stream length.

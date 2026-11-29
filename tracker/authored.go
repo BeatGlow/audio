@@ -49,7 +49,7 @@ type authoredChannel struct {
 
 // NewSongPlayer snapshots an authored song and prepares an independent replay.
 // An empty order list produces no PCM. Edits apply to subsequently opened players.
-func NewSongPlayer[T audio.Sample](song *Song[T], format audio.PCMFormat) (*Player[T], error) {
+func NewSongPlayer[T audio.Sample](song *Song[T], format audio.Format) (*Player[T], error) {
 	replay, config, err := compileSong(song, format)
 	if err != nil {
 		return nil, err
@@ -57,12 +57,12 @@ func NewSongPlayer[T audio.Sample](song *Song[T], format audio.PCMFormat) (*Play
 	return NewReplayPlayer(format, replay, config)
 }
 
-func compileSong[T audio.Sample](song *Song[T], format audio.PCMFormat) (*authoredReplay, ReplayConfig[T], error) {
+func compileSong[T audio.Sample](song *Song[T], format audio.Format) (*authoredReplay, ReplayConfig[T], error) {
 	var config ReplayConfig[T]
 	if song == nil {
 		return nil, config, errors.New("tracker requires a song")
 	}
-	if err := audio.ValidatePCMFormat[T](format); err != nil {
+	if err := audio.ValidateFormat[T](format); err != nil {
 		return nil, config, err
 	}
 	initial, err := song.timing.tickTiming()
@@ -73,16 +73,19 @@ func compileSong[T audio.Sample](song *Song[T], format audio.PCMFormat) (*author
 		return nil, config, fmt.Errorf("initial authored timing: %w", err)
 	}
 	config = ReplayConfig[T]{
-		Channels: song.channels, VoiceLimit: song.channels, InitialTiming: initial,
-		OrderRows:   make([]int, len(song.order)),
-		Instruments: make(map[InstrumentID]synth.Instrument[T], len(song.instruments)),
+		Channels:      song.channels,
+		VoiceLimit:    song.channels,
+		InitialTiming: initial,
+		OrderRows:     make([]int, len(song.order)),
+		Instruments:   make(map[InstrumentID]synth.Instrument[T], len(song.instruments)),
 	}
 	for i, instrument := range song.instruments {
 		config.Instruments[InstrumentID(i+1)] = instrument
 	}
 	replay := &authoredReplay{
-		channelCount: song.channels, patterns: make([]authoredPattern, len(song.patterns)),
-		order: slices.Clone(song.order),
+		channelCount: song.channels,
+		patterns:     make([]authoredPattern, len(song.patterns)),
+		order:        slices.Clone(song.order),
 	}
 	for i, p := range song.patterns {
 		if err := replay.compilePattern(PatternID(i+1), p, len(song.instruments), format.RateHz); err != nil {
@@ -102,7 +105,13 @@ func compileSong[T audio.Sample](song *Song[T], format audio.PCMFormat) (*author
 				selected[channel] = cell.instrument
 			}
 			if cell.action == NoteTrigger && selected[channel] == 0 {
-				return nil, config, fmt.Errorf("order %d pattern %d row %d channel %d: note has no instrument", i, id, j/song.channels, channel)
+				return nil, config, fmt.Errorf(
+					"order %d pattern %d row %d channel %d: note has no instrument",
+					i,
+					id,
+					j/song.channels,
+					channel,
+				)
 			}
 		}
 	}
@@ -132,13 +141,22 @@ func (r *authoredReplay) compilePattern(id PatternID, p pattern, instruments, ra
 				return fmt.Errorf("pattern %d row %d channel %d: %w", id, row, channel, err)
 			}
 			compiled := authoredCell{
-				action: cell.Action, key: cell.Key, instrument: cell.Instrument, firstEffect: len(r.slots),
+				action:      cell.Action,
+				key:         cell.Key,
+				instrument:  cell.Instrument,
+				firstEffect: len(r.slots),
 			}
 			if cell.Gain != nil {
 				compiled.gain, compiled.hasGain = *cell.Gain, true
 			}
 			for i, spec := range cell.Effects {
-				r.slots = append(r.slots, effectSlot{pattern: id, row: row, channel: channel, index: i, spec: spec})
+				r.slots = append(r.slots, effectSlot{
+					pattern: id,
+					row:     row,
+					channel: channel,
+					index:   i,
+					spec:    spec,
+				})
 			}
 			compiled.endEffect = len(r.slots)
 			result.cells[index] = compiled
@@ -156,7 +174,14 @@ func (r *authoredReplay) Reset() error {
 			err = errors.New("factory returned a nil effect")
 		}
 		if err != nil {
-			return fmt.Errorf("pattern %d row %d channel %d effect %d: %w", slot.pattern, slot.row, slot.channel, slot.index, err)
+			return fmt.Errorf(
+				"pattern %d row %d channel %d effect %d: %w",
+				slot.pattern,
+				slot.row,
+				slot.channel,
+				slot.index,
+				err,
+			)
 		}
 		effects[i] = effect
 	}
@@ -261,7 +286,11 @@ func (c *authoredChannel) trigger(ctx *TickContext, key uint8) error {
 	}
 	channel, _ := ctx.Channel()
 	if _, err := ctx.StartVoice(channel, c.instrument, synth.Trigger{
-		Pitch: synth.Pitch{Kind: synth.PitchHz, Value: hz}, Gain: c.gain,
+		Pitch: synth.Pitch{
+			Kind:  synth.PitchHz,
+			Value: hz,
+		},
+		Gain: c.gain,
 	}, CutPrior); err != nil {
 		return err
 	}

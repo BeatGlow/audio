@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/BeatGlow/audio"
+
 	"github.com/BeatGlow/audio/synth"
 	"github.com/BeatGlow/audio/tracker"
 )
@@ -54,7 +55,10 @@ func TestAuthoredEffectsKeepIndependentSlotsAndPlayersThroughRestart(t *testing.
 	spec := countingSpec{creates: &calls}
 	for row := range 2 {
 		edit(t, song.SetCell(pattern, row, 0, tracker.Cell{
-			Action: tracker.NoteTrigger, Key: 69, Instrument: id, Effects: []tracker.EffectSpec{spec},
+			Action:     tracker.NoteTrigger,
+			Key:        69,
+			Instrument: id,
+			Effects:    []tracker.EffectSpec{spec},
 		}))
 	}
 	edit(t, song.SetOrder([]tracker.PatternID{pattern, pattern}))
@@ -86,7 +90,11 @@ func TestAuthoredSnapshotCopiesCellOrderAndTiming(t *testing.T) {
 	gain := .5
 	effects := []tracker.EffectSpec{tracker.Volume{Gain: .75}}
 	edit(t, song.SetCell(pattern, 0, 0, tracker.Cell{
-		Action: tracker.NoteTrigger, Key: 69, Instrument: id, Gain: &gain, Effects: effects,
+		Action:     tracker.NoteTrigger,
+		Key:        69,
+		Instrument: id,
+		Gain:       &gain,
+		Effects:    effects,
 	}))
 	gain = 0
 	effects[0] = nil
@@ -100,13 +108,24 @@ func TestAuthoredSnapshotCopiesCellOrderAndTiming(t *testing.T) {
 	order := []tracker.PatternID{pattern}
 	edit(t, song.SetOrder(order))
 	order[0] = 0
-	edit(t, song.SetCell(pattern, 1, 0, tracker.Cell{Action: tracker.NoteTrigger, Key: 69}))
-	edit(t, song.SetRowTiming(pattern, 1, tracker.Timing{BPM: 60, RowsPerBeat: 2, TicksPerRow: 1}))
+	edit(t, song.SetCell(pattern, 1, 0, tracker.Cell{
+		Action: tracker.NoteTrigger,
+		Key:    69,
+	}))
+	edit(t, song.SetRowTiming(pattern, 1, tracker.Timing{
+		BPM:         60,
+		RowsPerBeat: 2,
+		TicksPerRow: 1,
+	}))
 
 	player, err := tracker.NewSongPlayer(song, trackerFormat(8))
 	edit(t, err)
 	edit(t, song.SetOrder(nil))
-	edit(t, song.SetRowTiming(pattern, 1, tracker.Timing{BPM: 120, RowsPerBeat: 2, TicksPerRow: 1}))
+	edit(t, song.SetRowTiming(pattern, 1, tracker.Timing{
+		BPM:         120,
+		RowsPerBeat: 2,
+		TicksPerRow: 1,
+	}))
 	edit(t, song.SetCell(pattern, 0, 0, tracker.Cell{}))
 
 	got := renderTracker(t, player, 3)
@@ -126,8 +145,10 @@ func TestAuthoredEffectResetReportsTheSlotAndRecovers(t *testing.T) {
 	var calls atomic.Int32
 	edit(t, song.SetOrder([]tracker.PatternID{pattern, pattern}))
 	edit(t, song.SetCell(pattern, 0, 0, tracker.Cell{
-		Action: tracker.NoteTrigger, Key: 69, Instrument: id,
-		Effects: []tracker.EffectSpec{countingSpec{creates: &calls}, countingSpec{fail: &fail}},
+		Action:     tracker.NoteTrigger,
+		Key:        69,
+		Instrument: id,
+		Effects:    []tracker.EffectSpec{countingSpec{creates: &calls}, countingSpec{fail: &fail}},
 	}))
 	fail.Store(true)
 	if _, err := tracker.NewSongPlayer(song, trackerFormat(8)); !errors.Is(err, errFactory) || !strings.Contains(err.Error(), "pattern 1 row 0 channel 0 effect 1") {
@@ -157,10 +178,15 @@ func TestAuthoredBuiltInsDelaySlideAndRetriggerAtTheirTicks(t *testing.T) {
 	format := trackerFormat(8)
 	clip, err := synth.NewPCMInstrument[float64](synth.PCMInstrumentConfig[float64]{
 		Samples: audio.Buffer[float64]{{0, .125, .25, .375, .5, .625, .75, .875, 1}},
-		Format:  format, RootHz: 440,
+		Format:  format,
+		RootHz:  440,
 	})
 	edit(t, err)
-	song, err := tracker.NewSong[float64](1, tracker.Timing{BPM: 60, RowsPerBeat: 1, TicksPerRow: 4})
+	song, err := tracker.NewSong[float64](1, tracker.Timing{
+		BPM:         60,
+		RowsPerBeat: 1,
+		TicksPerRow: 4,
+	})
 	edit(t, err)
 	id, err := song.AddInstrument(clip)
 	edit(t, err)
@@ -168,7 +194,9 @@ func TestAuthoredBuiltInsDelaySlideAndRetriggerAtTheirTicks(t *testing.T) {
 	edit(t, err)
 	edit(t, song.SetOrder([]tracker.PatternID{pattern}))
 	edit(t, song.SetCell(pattern, 0, 0, tracker.Cell{
-		Action: tracker.NoteTrigger, Instrument: id, Key: 69,
+		Action:     tracker.NoteTrigger,
+		Instrument: id,
+		Key:        69,
 		Effects: []tracker.EffectSpec{
 			tracker.Volume{Gain: .5}, tracker.Volume{Gain: .25}, tracker.NoteDelay{Ticks: 1},
 			tracker.PitchSlide{SemitonesPerTick: 12}, tracker.Retrigger{Every: 3},
@@ -189,7 +217,10 @@ func TestAuthoredPreviewAndSilentGainKeepTheirMeaning(t *testing.T) {
 	format := trackerFormat(8)
 	preview, err := song.PreviewInstrument(id, format)
 	edit(t, err)
-	edit(t, preview.Schedule(synth.TriggerAt(0, synth.Pitch{Kind: synth.PitchHz, Value: 440}, .5, 0)))
+	edit(t, preview.Schedule(synth.TriggerAt(0, synth.Pitch{
+		Kind:  synth.PitchHz,
+		Value: 440,
+	}, .5, 0)))
 	edit(t, preview.Schedule(synth.ReleaseAt(1)))
 	clip := make([]float64, 2)
 	if n, err := preview.ReadFrames(audio.Buffer[float64]{clip}); n != 2 || err != nil || !slices.Equal(clip, []float64{.5, 0}) {
@@ -197,8 +228,24 @@ func TestAuthoredPreviewAndSilentGainKeepTheirMeaning(t *testing.T) {
 	}
 	gain := 0.0
 	edit(t, song.SetOrder([]tracker.PatternID{pattern}))
-	edit(t, song.SetCell(pattern, 0, 0, tracker.Cell{Action: tracker.NoteTrigger, Instrument: id, Key: 69, Gain: &gain}))
-	edit(t, song.SetCell(pattern, 1, 0, tracker.Cell{Action: tracker.NoteTrigger, Key: 69}))
+	edit(
+		t,
+		song.SetCell(
+			pattern,
+			0,
+			0,
+			tracker.Cell{
+				Action:     tracker.NoteTrigger,
+				Instrument: id,
+				Key:        69,
+				Gain:       &gain,
+			},
+		),
+	)
+	edit(t, song.SetCell(pattern, 1, 0, tracker.Cell{
+		Action: tracker.NoteTrigger,
+		Key:    69,
+	}))
 	gain = .5
 	edit(t, song.SetCell(pattern, 2, 0, tracker.Cell{Gain: &gain}))
 	player, err := tracker.NewSongPlayer(song, format)
@@ -220,12 +267,26 @@ func TestAuthoredValidationRejectsInvalidReferencesAndTiming(t *testing.T) {
 	if err := song.SetCell(pattern, 0, 0, tracker.Cell{Instrument: id + 1}); err == nil {
 		t.Fatal("accepted an unknown instrument")
 	}
-	edit(t, song.SetCell(pattern, 0, 0, tracker.Cell{Action: tracker.NoteTrigger, Key: 69}))
+	edit(t, song.SetCell(pattern, 0, 0, tracker.Cell{
+		Action: tracker.NoteTrigger,
+		Key:    69,
+	}))
 	if _, err := tracker.NewSongPlayer(song, trackerFormat(8)); err == nil {
 		t.Fatal("compiled a note with no instrument")
 	}
-	edit(t, song.SetCell(pattern, 0, 0, tracker.Cell{Action: tracker.NoteTrigger, Instrument: id, Key: 69}))
-	edit(t, song.SetRowTiming(pattern, 0, tracker.Timing{BPM: 120, RowsPerBeat: 8, TicksPerRow: 8}))
+	edit(
+		t,
+		song.SetCell(pattern, 0, 0, tracker.Cell{
+			Action:     tracker.NoteTrigger,
+			Instrument: id,
+			Key:        69,
+		}),
+	)
+	edit(t, song.SetRowTiming(pattern, 0, tracker.Timing{
+		BPM:         120,
+		RowsPerBeat: 8,
+		TicksPerRow: 8,
+	}))
 	if _, err := tracker.NewSongPlayer(song, trackerFormat(8)); err == nil {
 		t.Fatal("compiled timing below one output frame")
 	}
@@ -259,7 +320,11 @@ func TestScientificNoteNamesRoundTrip(t *testing.T) {
 
 func testSong(t *testing.T, rows int) (*tracker.Song[float64], tracker.InstrumentID, tracker.PatternID) {
 	t.Helper()
-	song, err := tracker.NewSong[float64](1, tracker.Timing{BPM: 120, RowsPerBeat: 2, TicksPerRow: 1})
+	song, err := tracker.NewSong[float64](1, tracker.Timing{
+		BPM:         120,
+		RowsPerBeat: 2,
+		TicksPerRow: 1,
+	})
 	edit(t, err)
 	id, err := song.AddInstrument(constantInstrument(t, 1, nil))
 	edit(t, err)

@@ -1,9 +1,11 @@
 # Audio codecs
 
-`codec.OpenBlocks` pulls native planar PCM from FLAC, MP3, RIFF/RF64/BW64 WAVE,
+`audio.NewDecoder[T]` pulls typed planar PCM from FLAC, MP3, RIFF/RF64/BW64 WAVE,
 AIFF/AIFC, ADTS AAC-LC, progressive or fragmented AAC-LC MP4, progressive ALAC
 MP4, and Matroska/WebM carrying PCM, FLAC, AAC, or Opus. AIFF, MP4, and
 Matroska use a seekable input. All decoding runs on the caller's goroutine.
+Import an individual format package, `codec/all`, or `tracker/all` to register
+the formats the application uses.
 AAC-LC in MP4 supports mono, stereo, and standard 5.1 (channel configuration 6).
 ADTS and mono or stereo MP4 AAC-LC return signed PCM with 16 valid bits.
 The 5.1 decoder returns float32 planes ordered front left, front right, center,
@@ -11,9 +13,13 @@ LFE, back left, and back right. Its in-tree decoder uses BeatGlow PCM types.
 The [source notice](../internal/aaclc/UPSTREAM.md) records its MIT decoder
 source and Apache-2.0 codebooks.
 
-`PCMFormat` reports the sample rate, speaker order, and decoded encoding.
+`PCMFormat()` returns an `audio.Format` with the sample rate, speaker order,
+and decoded encoding.
 `NextBlock` returns one borrowed block at a time. Read or copy its planes
-before advancing, seeking, or closing the decoder. Integer PCM is
+before advancing, seeking, or closing the decoder. Pass nil at open for
+decoder-owned storage, or supply a block with one equally sized, nonempty
+plane per output channel. Its plane length caps the frames returned per call.
+`audio.WithBlockConversion()` permits a change to the sample encoding. Integer PCM is
 right-justified. Float32 and float64 blocks retain native headroom and
 precision. Decoders can expose a known frame count through `FrameCounter` or
 exact seeking through `FrameSeeker`. The caller owns and closes the input.
@@ -42,9 +48,27 @@ a declared stereo presentation. See the [AAC source and fixture notes](../intern
 for the supported ASC and frame syntax. See the [Opus source and fixture notes](../internal/opus/UPSTREAM.md)
 for supported Opus mappings and decoder provenance.
 
-`codec.Open` and the individual native codecs still expose synchronous signed
-`int32` callbacks for existing callers. `wave.Decoder.DecodeFloat` still
-provides a float32 callback.
+The individual native codecs expose synchronous signed `int32` callbacks.
+`wave.Decoder.DecodeFloat` provides a float32 callback.
+
+MOD (four-channel M.K.), XM, IT, S3M, STM, and MTM use stereo signed 16-bit
+PCM at 48 kHz by default. Pass `audio.WithSampleRate(rate)` to render a
+tracker at another rate or require a matching native file rate. Open
+returns an error if the decoder cannot supply the requested rate. Tracker
+decoding reads the module at open and renders one pass on demand. Its
+initial metadata includes the module title. Use the individual tracker
+packages to select a specific replay profile or repeat behavior.
+
+Add `audio.WithResampling()` to allow conversion when the backing decoder
+cannot supply the requested rate. Matching rates skip resampling.
+Converted frame counts, metadata positions, and seeks use the
+output rate. For seekable inputs, the converter calculates the native frame
+offset and reads the samples needed to restore filter history. Forward-only
+inputs remain forward-only.
+
+The STM and MTM integration fixtures in `testdata` come from the
+[STM generator](../internal/test/tracker/stm-verification/reference/generate-fixtures.py)
+and [MTM generator](../internal/test/tracker/mtm-verification/reference/generate-fixtures.py).
 
 ## Metadata and artwork
 
@@ -65,15 +89,15 @@ image bytes determine the positions of later frames. ID3v2.4 can skip the
 image using the frame size. An unsynchronized frame without a data length
 indicator reports a picture size of -1.
 
-`codec.OpenBlocksWithMetadata` exposes the same PCM contract with an initial
+`audio.NewDecoderContext[T](ctx, r, nil)` returns a `audio.Decoder[T]` with an initial
 `Metadata` snapshot and a bounded `TakeMetadataUpdates` queue. Callers can
-pass this decoder to `pcm.SourceFromDecoder` and drain updates on the same
+pass this decoder to `audio.SourceFromDecoder` and drain updates on the same
 goroutine. When a seek succeeds, the decoder publishes its snapshot at the
 new presentation frame. Duration and seek capabilities are preserved.
 Forward-only WAVE playback reports the tags before its audio data chunk.
 
 For an HTTP body, pass the parsed ICY metadata interval and optional station
-name in `codec.MetadataOptions`. The decoder strips the metadata records
+name in `audio.WithICY(interval, stationName)`. The decoder strips the metadata records
 as input arrives and delivers title changes at the following decoded block
 boundary. ICY positions are approximate. HTTP requests and input ownership
 stay with the caller. Progressive MP4 and Matroska still require a seekable

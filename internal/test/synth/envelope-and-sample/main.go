@@ -12,8 +12,8 @@ import (
 	"time"
 
 	"github.com/BeatGlow/audio"
+
 	"github.com/BeatGlow/audio/internal/test/internal/demoplay"
-	"github.com/BeatGlow/audio/pcm"
 	"github.com/BeatGlow/audio/synth"
 )
 
@@ -31,7 +31,7 @@ func main() {
 
 const clipRate = 12000
 
-func phrase(format audio.PCMFormat) (audio.Source[float32], int, error) {
+func phrase(format audio.Format) (audio.Source[float32], int, error) {
 	at := func(ms int) int { return ms * format.RateHz / 1000 }
 	clip := make([]float32, clipRate*2/5)
 	for i := range clip {
@@ -41,10 +41,15 @@ func phrase(format audio.PCMFormat) (audio.Source[float32], int, error) {
 		clip[i] = float32(.35 * (math.Sin(phase) + .2*math.Sin(2*phase)) * (1 - 2.4*t) * edge)
 	}
 	config := synth.PCMInstrumentConfig[float32]{
-		Samples: audio.Buffer[float32]{clip}, RootHz: 220,
-		Format: audio.PCMFormat{
-			RateHz: clipRate, Layout: audio.ChannelLayout{audio.Mono},
-			Encoding: audio.PCMEncoding{Kind: audio.FloatPCM, Bits: 32},
+		Samples: audio.Buffer[float32]{clip},
+		RootHz:  220,
+		Format: audio.Format{
+			RateHz: clipRate,
+			Layout: audio.MonoLayout,
+			Encoding: audio.Encoding{
+				Kind: audio.FloatPCM,
+				Bits: 32,
+			},
 		},
 	}
 	attack, err := synth.NewADSR(300*time.Millisecond, 0, 1, 180*time.Millisecond)
@@ -67,19 +72,54 @@ func phrase(format audio.PCMFormat) (audio.Source[float32], int, error) {
 		tail := min(1, float64(len(loopClip)-1-i)/(clipRate/80))
 		loopClip[i] = float32(.32 * (math.Cos(phase) + .2*asymmetry*asymmetry*asymmetry) * texture * tail)
 	}
-	forward := &synth.SampleLoop{StartFrame: 600, EndFrame: 1500, Mode: synth.LoopForward}
-	pingPong := &synth.SampleLoop{StartFrame: 600, EndFrame: 1501, Mode: synth.LoopPingPong}
+	forward := &synth.SampleLoop{
+		StartFrame: 600,
+		EndFrame:   1500,
+		Mode:       synth.LoopForward,
+	}
+	pingPong := &synth.SampleLoop{
+		StartFrame: 600,
+		EndFrame:   1501,
+		Mode:       synth.LoopPingPong,
+	}
 	movingPan := synth.PointEnvelope{
 		Points: []synth.EnvelopePoint{
-			{Tick: 0, Value: -0.7}, {Tick: 18, Value: 0.7}, {Tick: 36, Value: -0.7},
+			{
+				Tick:  0,
+				Value: -0.7,
+			}, {
+				Tick:  18,
+				Value: 0.7,
+			}, {
+				Tick:  36,
+				Value: -0.7,
+			},
 		},
-		Loop: &synth.EnvelopeLoop{StartTick: 0, EndTick: 36},
+		Loop: &synth.EnvelopeLoop{
+			StartTick: 0,
+			EndTick:   36,
+		},
 	}
 	vibrato := synth.PointEnvelope{
 		Points: []synth.EnvelopePoint{
-			{Tick: 0, Value: 0}, {Tick: 3, Value: .18}, {Tick: 9, Value: -.18}, {Tick: 12, Value: 0},
+			{
+				Tick:  0,
+				Value: 0,
+			}, {
+				Tick:  3,
+				Value: .18,
+			}, {
+				Tick:  9,
+				Value: -.18,
+			}, {
+				Tick:  12,
+				Value: 0,
+			},
 		},
-		Loop: &synth.EnvelopeLoop{StartTick: 0, EndTick: 12},
+		Loop: &synth.EnvelopeLoop{
+			StartTick: 0,
+			EndTick:   12,
+		},
 	}
 	// Each bar has eight eighth-note units in the traditional melody.
 	type note struct{ key, units int }
@@ -92,10 +132,58 @@ func phrase(format audio.PCMFormat) (audio.Source[float32], int, error) {
 		g    = 67
 		a    = 69
 	)
-	opening := []note{{c, 2}, {d, 2}, {e, 2}, {c, 2}}
-	rising := []note{{e, 2}, {f, 2}, {g, 4}}
-	running := []note{{g, 1}, {a, 1}, {g, 1}, {f, 1}, {e, 2}, {c, 2}}
-	bells := []note{{c, 2}, {lowG, 2}, {c, 4}}
+	opening := []note{{
+		c,
+		2,
+	}, {
+		d,
+		2,
+	}, {
+		e,
+		2,
+	}, {
+		c,
+		2,
+	}}
+	rising := []note{{
+		e,
+		2,
+	}, {
+		f,
+		2,
+	}, {
+		g,
+		4,
+	}}
+	running := []note{{
+		g,
+		1,
+	}, {
+		a,
+		1,
+	}, {
+		g,
+		1,
+	}, {
+		f,
+		1,
+	}, {
+		e,
+		2,
+	}, {
+		c,
+		2,
+	}}
+	bells := []note{{
+		c,
+		2,
+	}, {
+		lowG,
+		2,
+	}, {
+		c,
+		4,
+	}}
 	const unitMS, barMS = 200, 1600
 
 	kicks, err := demoplay.Kicks()
@@ -111,14 +199,54 @@ func phrase(format audio.PCMFormat) (audio.Source[float32], int, error) {
 		releaseAfterMS, releaseBeforeEndMS int
 		bassKey                            int
 	}{
-		{notes: opening, bassKey: 48},
-		{notes: opening, bassKey: 48},
-		{notes: rising, volume: attack, releaseAfterMS: 120, bassKey: 48},
-		{notes: rising, volume: edge, loop: forward, bassKey: 48},
-		{notes: running, volume: edge, pan: movingPan, loop: pingPong, bassKey: 43},
-		{notes: running, volume: edge, pan: movingPan, loop: pingPong, bassKey: 43},
-		{notes: bells, volume: tail, sustain: forward, releaseBeforeEndMS: 210, bassKey: 48},
-		{notes: bells, volume: tail, sustain: forward, releaseBeforeEndMS: 210, bassKey: 48},
+		{
+			notes:   opening,
+			bassKey: 48,
+		},
+		{
+			notes:   opening,
+			bassKey: 48,
+		},
+		{
+			notes:          rising,
+			volume:         attack,
+			releaseAfterMS: 120,
+			bassKey:        48,
+		},
+		{
+			notes:   rising,
+			volume:  edge,
+			loop:    forward,
+			bassKey: 48,
+		},
+		{
+			notes:   running,
+			volume:  edge,
+			pan:     movingPan,
+			loop:    pingPong,
+			bassKey: 43,
+		},
+		{
+			notes:   running,
+			volume:  edge,
+			pan:     movingPan,
+			loop:    pingPong,
+			bassKey: 43,
+		},
+		{
+			notes:              bells,
+			volume:             tail,
+			sustain:            forward,
+			releaseBeforeEndMS: 210,
+			bassKey:            48,
+		},
+		{
+			notes:              bells,
+			volume:             tail,
+			sustain:            forward,
+			releaseBeforeEndMS: 210,
+			bassKey:            48,
+		},
 	} {
 		config.Envelope, config.PanEnvelope, config.PitchEnvelope = bar.volume, bar.pan, nil
 		if bar.pan != nil {
@@ -191,11 +319,20 @@ func phrase(format audio.PCMFormat) (audio.Source[float32], int, error) {
 		if err != nil {
 			return nil, 0, err
 		}
-		drumPitch := synth.Pitch{Kind: synth.PitchSampleStep, Value: float64(clipRate) / rate}
+		drumPitch := synth.Pitch{
+			Kind:  synth.PitchSampleStep,
+			Value: float64(clipRate) / rate,
+		}
 		for _, beat := range []struct {
 			ms   int
 			gain float64
-		}{{ms: 0, gain: .36}, {ms: 800, gain: .27}} {
+		}{{
+			ms:   0,
+			gain: .36,
+		}, {
+			ms:   800,
+			gain: .27,
+		}} {
 			if err := drum.Schedule(synth.TriggerAt(int64(at(beat.ms)), drumPitch, beat.gain, 0)); err != nil {
 				return nil, 0, err
 			}
@@ -213,7 +350,9 @@ func phrase(format audio.PCMFormat) (audio.Source[float32], int, error) {
 		}
 		frames := at(barMS)
 		demo.parts = append(demo.parts, part{
-			voice: voice, backing: [2]audio.Source[float32]{bass, drum}, remaining: frames,
+			voice:     voice,
+			backing:   [2]audio.Source[float32]{bass, drum},
+			remaining: frames,
 		})
 		total += frames
 	}
@@ -221,11 +360,11 @@ func phrase(format audio.PCMFormat) (audio.Source[float32], int, error) {
 	return demo, total, nil
 }
 
-func bassLine(format audio.PCMFormat, key, barMS int, continuous bool) (audio.Source[float32], error) {
+func bassLine(format audio.Format, key, barMS int, continuous bool) (audio.Source[float32], error) {
 	root := keyPitch(key)
 	if continuous {
 		mono := format
-		mono.Layout = audio.ChannelLayout{audio.Mono}
+		mono.Layout = audio.MonoLayout
 		tone, err := synth.NewTone[float32](mono, root.Value, .026)
 		if err != nil {
 			return nil, err
@@ -234,7 +373,7 @@ func bassLine(format audio.PCMFormat, key, barMS int, continuous bool) (audio.So
 		for i := range matrix {
 			matrix[i] = []float64{1}
 		}
-		return pcm.MapChannels(tone, format.Layout, matrix)
+		return audio.MapChannels(tone, format.Layout, matrix)
 	}
 	bass, err := (synth.Sine[float32]{}).NewVoice(format)
 	if err != nil {
@@ -261,7 +400,10 @@ func bassLine(format audio.PCMFormat, key, barMS int, continuous bool) (audio.So
 }
 
 func keyPitch(key int) synth.Pitch {
-	return synth.Pitch{Kind: synth.PitchHz, Value: 440 * math.Exp2(float64(key-69)/12)}
+	return synth.Pitch{
+		Kind:  synth.PitchHz,
+		Value: 440 * math.Exp2(float64(key-69)/12),
+	}
 }
 
 type part struct {
@@ -271,11 +413,11 @@ type part struct {
 }
 
 type sequence struct {
-	format audio.PCMFormat
+	format audio.Format
 	parts  []part
 }
 
-func (s *sequence) PCMFormat() audio.PCMFormat { return s.format.Clone() }
+func (s *sequence) PCMFormat() audio.Format { return s.format.Clone() }
 
 func (s *sequence) ReadFrames(dst audio.Buffer[float32]) (int, error) {
 	var planes, mixPlanes [2][]float32

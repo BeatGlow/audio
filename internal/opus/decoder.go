@@ -7,9 +7,9 @@ import (
 	"fmt"
 	"math"
 
-	"github.com/BeatGlow/audio/internal/codecpcm"
+	"github.com/BeatGlow/audio"
+
 	pion "github.com/BeatGlow/audio/internal/opus/pion"
-	"github.com/BeatGlow/audio/internal/pcmformat"
 )
 
 const (
@@ -27,7 +27,7 @@ var (
 // A Decoder is used by one goroutine at a time. The caller applies trimming
 // from the container timeline.
 type Decoder struct {
-	format   pcmformat.Format
+	format   audio.Format
 	decoder  pion.Decoder
 	preSkip  int64
 	gain     float32
@@ -65,10 +65,13 @@ func NewDecoder(head []byte) (*Decoder, error) {
 		return nil, err
 	}
 	return &Decoder{
-		format: pcmformat.Format{
-			RateHz:   sampleRate,
-			Layout:   codecpcm.Layout(channels, 0),
-			Encoding: pcmformat.Encoding{Kind: pcmformat.FloatPCM, Bits: 32},
+		format: audio.Format{
+			RateHz: sampleRate,
+			Layout: audio.LayoutFromMask(channels, 0),
+			Encoding: audio.Encoding{
+				Kind: audio.FloatPCM,
+				Bits: 32,
+			},
 		},
 		decoder:  decoder,
 		preSkip:  int64(binary.LittleEndian.Uint16(head[10:])),
@@ -108,7 +111,7 @@ func channelMapping(head []byte, channels int) ([2]uint8, int, error) {
 	return mapping, coded, nil
 }
 
-func (d *Decoder) PCMFormat() pcmformat.Format { return d.format.Clone() }
+func (d *Decoder) PCMFormat() audio.Format { return d.format.Clone() }
 
 // PreSkip reports the OpusHead delay at the output sample rate. The caller
 // applies the container's delay once, even when both headers carry it.
@@ -116,9 +119,9 @@ func (d *Decoder) PreSkip() int64 { return d.preSkip }
 
 // Decode returns Float32 planes valid until the next call. A decode error
 // leaves the stream terminal because later packets may depend on its state.
-func (d *Decoder) Decode(packet []byte) (codecpcm.Block, error) {
+func (d *Decoder) Decode(packet []byte) (audio.Block[float32], error) {
 	if d.err != nil {
-		return codecpcm.Block{}, d.err
+		return nil, d.err
 	}
 	count, err := d.decoder.DecodeToFloat32(packet, d.packed[:d.coded*maxPacketFrames])
 	if err != nil || count <= 0 || count > maxPacketFrames {
@@ -126,7 +129,7 @@ func (d *Decoder) Decode(packet []byte) (codecpcm.Block, error) {
 			err = fmt.Errorf("decoded frame count %d", count)
 		}
 		d.err = fmt.Errorf("%w: %w", ErrMalformed, err)
-		return codecpcm.Block{}, d.err
+		return nil, d.err
 	}
 	for ch, source := range d.mapping[:d.channels] {
 		out := d.samples[ch][:count:count]
@@ -140,5 +143,5 @@ func (d *Decoder) Decode(packet []byte) (codecpcm.Block, error) {
 		}
 		d.planes[ch] = out
 	}
-	return codecpcm.Block{Float32: d.planes[:d.channels:d.channels]}, nil
+	return audio.Block[float32](d.planes[:d.channels:d.channels]), nil
 }

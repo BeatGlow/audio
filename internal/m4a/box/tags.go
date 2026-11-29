@@ -58,7 +58,11 @@ const (
 // selectedTrack is the offset of its trak box, or zero when unknown.
 // Artwork refers to the original file bytes.
 func ReadTags(source io.ReaderAt, size, selectedTrack int64) (tagdata.Result, error) {
-	reader := mp4TagReader{source: source, atoms: maxTagAtoms, bytes: maxTagPayload}
+	reader := mp4TagReader{
+		source: source,
+		atoms:  maxTagAtoms,
+		bytes:  maxTagPayload,
+	}
 	for pos := int64(0); pos < size; {
 		movie, err := reader.readBox(pos, size)
 		if err != nil {
@@ -192,7 +196,10 @@ func (r *mp4TagReader) readKeys(keys FileBox) ([]metadataName, error) {
 		if err != nil {
 			return err
 		}
-		names = append(names, metadataName{namespace: entry.Type.String(), name: name})
+		names = append(names, metadataName{
+			namespace: entry.Type.String(),
+			name:      name,
+		})
 		return nil
 	})
 	if err == nil && len(names) != int(count) {
@@ -203,7 +210,10 @@ func (r *mp4TagReader) readKeys(keys FileBox) ([]metadataName, error) {
 
 func (r *mp4TagReader) readItem(item FileBox, keys []metadataName, scope tagdata.Scope) error {
 	native := item.Type.String()
-	name := metadataName{namespace: itunesNamespace, name: displayName(native)}
+	name := metadataName{
+		namespace: itunesNamespace,
+		name:      displayName(native),
+	}
 	index := binary.BigEndian.Uint32(item.Type[:])
 	switch {
 	case index > 0 && uint64(index) <= uint64(len(keys)):
@@ -261,7 +271,10 @@ func (r *mp4TagReader) readValue(value FileBox, native string, name metadataName
 			mime = mp4ImagePNG
 		}
 		if mime != "" && start < value.End {
-			r.result.Pictures = append(r.result.Pictures, tagdata.NewArtwork(r.source, start, value.End-start, mime, tagdata.FrontCover, ""))
+			r.result.Pictures = append(
+				r.result.Pictures,
+				tagdata.NewArtwork(r.source, start, value.End-start, mime, tagdata.FrontCover, ""),
+			)
 		}
 		return nil
 	}
@@ -319,9 +332,14 @@ func (r *mp4TagReader) readValue(value FileBox, native string, name metadataName
 		return nil
 	}
 	r.result.Texts = append(r.result.Texts, tagdata.Text{
-		Key: key, Normalized: normalized, SourceTag: tagdata.SourceTag{
-			Namespace: name.namespace, Name: name.name, Scope: scope,
-			Locale: binary.BigEndian.Uint32(head[4:]), Values: []string{text},
+		Key:        key,
+		Normalized: normalized,
+		SourceTag: tagdata.SourceTag{
+			Namespace: name.namespace,
+			Name:      name.name,
+			Scope:     scope,
+			Locale:    binary.BigEndian.Uint32(head[4:]),
+			Values:    []string{text},
 		},
 	})
 	return nil
@@ -346,9 +364,13 @@ func (r *mp4TagReader) readLegacyText(value FileBox, scope tagdata.Scope) error 
 	}
 	name := value.Type.String()
 	r.result.Texts = append(r.result.Texts, tagdata.Text{
-		Key: legacyTextKey(name), SourceTag: tagdata.SourceTag{
-			Namespace: quickTimeUser, Name: displayName(name), Scope: scope,
-			Locale: uint32(binary.BigEndian.Uint16(head[2:])), Values: []string{text},
+		Key: legacyTextKey(name),
+		SourceTag: tagdata.SourceTag{
+			Namespace: quickTimeUser,
+			Name:      displayName(name),
+			Scope:     scope,
+			Locale:    uint32(binary.BigEndian.Uint16(head[2:])),
+			Values:    []string{text},
 		},
 	})
 	return nil

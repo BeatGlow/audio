@@ -9,7 +9,8 @@ import (
 	"testing"
 
 	"github.com/BeatGlow/audio"
-	"github.com/BeatGlow/audio/codec"
+	_ "github.com/BeatGlow/audio/codec/all"
+	"github.com/BeatGlow/audio/waveform"
 )
 
 func TestMatroskaTrueHDDecodesLosslessPCMAndProducesStereoWaveform(t *testing.T) {
@@ -18,15 +19,19 @@ func TestMatroskaTrueHDDecodesLosslessPCMAndProducesStereoWaveform(t *testing.T)
 	if err != nil {
 		t.Fatal(err)
 	}
-	d, err := codec.OpenBlocks(t.Context(), bytes.NewReader(data))
+	d, err := audio.NewDecoderContext[int32](t.Context(), bytes.NewReader(data), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer func() { _ = d.Close() }()
 
-	want := streamFormat(48000, audio.ChannelLayout{
-		audio.FrontLeft, audio.FrontRight, audio.FrontCenter,
-		audio.LFE, audio.SideLeft, audio.SideRight,
+	want := streamFormat(48000, audio.Layout{
+		audio.FrontLeft,
+		audio.FrontRight,
+		audio.FrontCenter,
+		audio.Subwoofer,
+		audio.SideLeft,
+		audio.SideRight,
 	}, audio.SignedPCM, 24)
 	if got := d.PCMFormat(); !got.Equal(want) {
 		t.Fatalf("format = %+v, want %+v", got, want)
@@ -39,30 +44,36 @@ func TestMatroskaTrueHDDecodesLosslessPCMAndProducesStereoWaveform(t *testing.T)
 		if err == io.EOF {
 			break
 		}
-		if err != nil || block.Frames() == 0 || len(block.Int32) != len(want.Layout) {
-			t.Fatalf("decoded %d frames in %d planes: %v", block.Frames(), len(block.Int32), err)
+		if err != nil || block.Frames() == 0 || len(block) != len(want.Layout) {
+			t.Fatalf("decoded %d frames in %d planes: %v", block.Frames(), len(block), err)
 		}
 		for i := range block.Frames() {
-			for _, plane := range block.Int32 {
+			for _, plane := range block {
 				sample := plane[i]
 				packed = append(packed, byte(sample), byte(sample>>8), byte(sample>>16))
 			}
 		}
 	}
 	if frames, hash := len(packed)/(len(want.Layout)*3), fmt.Sprintf("%x", sha256.Sum256(packed)); frames != wantFrames || hash != wantHash {
-		t.Fatalf("decoded %d frames and PCM SHA256 %s, want %d frames and %s", frames, hash, wantFrames, wantHash)
+		t.Fatalf(
+			"decoded %d frames and PCM SHA256 %s, want %d frames and %s",
+			frames,
+			hash,
+			wantFrames,
+			wantHash,
+		)
 	}
 	file, err := os.Open(fixture)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer func() { _ = file.Close() }()
-	wave, err := audio.WaveForm(t.Context(), file, int64(len(data)))
-	if err != nil || len(wave) != audio.WaveformPoints {
+	wave, err := waveform.WaveForm(t.Context(), file, int64(len(data)), waveform.Options{})
+	if err != nil || len(wave) != waveform.DefaultPoints {
 		t.Fatalf("waveform returned %d points: %v", len(wave), err)
 	}
 	for i, want := range [][2]float32{{0.375, 0}, {0, 0.375}, {0.265, 0.265}, {}, {0.265, 0}, {0, 0.265}} {
-		start, end := (i*audio.WaveformPoints)/6+36, ((i+1)*audio.WaveformPoints)/6-36
+		start, end := (i*waveform.DefaultPoints)/6+36, ((i+1)*waveform.DefaultPoints)/6-36
 		got := dolbyPeaks(wave[start:end])
 		for ch, target := range want {
 			if got[ch] < target-0.025 || got[ch] > target+0.025 {

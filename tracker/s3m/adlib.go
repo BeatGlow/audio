@@ -197,6 +197,10 @@ func (r *Replay[T]) writeOPL(ctx *tracker.TickContext, address, value uint8) err
 	}
 	r.oplRegisters[address] = value
 	return module.Emit(ctx, oplChannel, synth.VoiceEvent{
-		Frame: ctx.Frame(), Control: synth.OPLWrite{Address: address, Value: value},
+		Frame: ctx.Frame(),
+		Control: synth.OPLWrite{
+			Address: address,
+			Value:   value,
+		},
 	})
 }

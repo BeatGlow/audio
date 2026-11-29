@@ -47,7 +47,11 @@ func openMPTRows(dir string, id, rate int, actual []tick) (string, error) {
 				return rowAnchor{}, fmt.Errorf("%s: non-integer OpenMPT row", path)
 			}
 			if !havePrior || prior.Order != order || prior.Row != row {
-				prior = rowAnchor{frame, order, row}
+				prior = rowAnchor{
+					frame,
+					order,
+					row,
+				}
 				havePrior = true
 				return prior, nil
 			}

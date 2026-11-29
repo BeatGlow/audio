@@ -62,13 +62,44 @@ func TestDecodeKeepsAllAudioBeforeTrailingMetadata(t *testing.T) {
 		frames  int
 		resume  bool
 	}{
-		{name: "short stream with ID3v1", trailer: id3v1, frames: 4},
-		{name: "short stream with appended ID3v2", trailer: id3v2, frames: 4},
-		{name: "established stream with APEv2", trailer: ape, frames: 20},
-		{name: "established stream with zero padding", trailer: make([]byte, largeSize), frames: 20},
-		{name: "audio resumes after one padding byte", trailer: make([]byte, 1), frames: 20, resume: true},
-		{name: "audio resumes after a short zero gap", trailer: make([]byte, 4), frames: 20, resume: true},
-		{name: "audio resumes after a long zero gap", trailer: make([]byte, largeSize), frames: 20, resume: true},
+		{
+			name:    "short stream with ID3v1",
+			trailer: id3v1,
+			frames:  4,
+		},
+		{
+			name:    "short stream with appended ID3v2",
+			trailer: id3v2,
+			frames:  4,
+		},
+		{
+			name:    "established stream with APEv2",
+			trailer: ape,
+			frames:  20,
+		},
+		{
+			name:    "established stream with zero padding",
+			trailer: make([]byte, largeSize),
+			frames:  20,
+		},
+		{
+			name:    "audio resumes after one padding byte",
+			trailer: make([]byte, 1),
+			frames:  20,
+			resume:  true,
+		},
+		{
+			name:    "audio resumes after a short zero gap",
+			trailer: make([]byte, 4),
+			frames:  20,
+			resume:  true,
+		},
+		{
+			name:    "audio resumes after a long zero gap",
+			trailer: make([]byte, largeSize),
+			frames:  20,
+			resume:  true,
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			frames := tc.frames
@@ -128,7 +159,10 @@ func TestDecodeStopsWithoutDeliveringAnotherBlock(t *testing.T) {
 	})
 	t.Run("read failure preserves complete buffered frames", func(t *testing.T) {
 		failure := errors.New("source lost")
-		reader := terminalErrorReader{reader: bytes.NewReader(raw), err: failure}
+		reader := terminalErrorReader{
+			reader: bytes.NewReader(raw),
+			err:    failure,
+		}
 		decoder, err := mp3.Open(t.Context(), reader)
 		if err != nil {
 			t.Fatal(err)

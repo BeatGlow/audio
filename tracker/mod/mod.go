@@ -80,7 +80,11 @@ func Parse(data []byte) (*Module, error) {
 	if string(header[1080:]) != "M.K." {
 		return nil, errors.New("MOD requires the four-channel M.K. signature")
 	}
-	m := &Module{Title: module.Name(header[:20]), SongLength: header[950], Restart: header[951]}
+	m := &Module{
+		Title:      module.Name(header[:20]),
+		SongLength: header[950],
+		Restart:    header[951],
+	}
 	copy(m.Orders[:], header[952:1080])
 	if m.SongLength == 0 || m.SongLength > uint8(len(m.Orders)) {
 		return nil, fmt.Errorf("MOD has invalid order count %d", m.SongLength)
@@ -102,7 +106,12 @@ func Parse(data []byte) (*Module, error) {
 			for ch := range m.Patterns[p][row] {
 				b := patternBytes[:4]
 				patternBytes = patternBytes[4:]
-				cell := Cell{Sample: b[0]&0xf0 | b[2]>>4, Period: uint16(b[0]&0xf)<<8 | uint16(b[1]), Effect: b[2] & 0xf, Param: b[3]}
+				cell := Cell{
+					Sample: b[0]&0xf0 | b[2]>>4,
+					Period: uint16(b[0]&0xf)<<8 | uint16(b[1]),
+					Effect: b[2] & 0xf,
+					Param:  b[3],
+				}
 				if cell.Sample > slots {
 					return nil, fmt.Errorf("MOD pattern %d row %d channel %d has invalid sample %d", p, row, ch, cell.Sample)
 				}
@@ -118,8 +127,12 @@ func Parse(data []byte) (*Module, error) {
 			fineTune -= 16
 		}
 		s := Sample{
-			Name: module.Name(h[:22]), Length: words(h[22:]), FineTune: fineTune, Volume: h[25],
-			LoopStart: words(h[26:]), LoopLength: words(h[28:]),
+			Name:       module.Name(h[:22]),
+			Length:     words(h[22:]),
+			FineTune:   fineTune,
+			Volume:     h[25],
+			LoopStart:  words(h[26:]),
+			LoopLength: words(h[28:]),
 		}
 		if s.Volume > 64 {
 			return nil, fmt.Errorf("MOD sample %d has invalid volume %d", i+1, s.Volume)
@@ -156,7 +169,10 @@ func NewReplay[T audio.Sample](m *Module) (*Replay[T], tracker.ReplayConfig[T], 
 		return nil, config, errors.New("MOD replay requires a parsed song with playable orders")
 	}
 	config.Channels, config.VoiceLimit = channels, channels
-	config.InitialTiming = tracker.TickTiming{SecondsPerTick: tickSeconds(125), TicksPerRow: 6}
+	config.InitialTiming = tracker.TickTiming{
+		SecondsPerTick: tickSeconds(125),
+		TicksPerRow:    6,
+	}
 	for _, order := range m.Orders[:m.SongLength] {
 		if int(order) >= len(m.Patterns) {
 			return nil, config, fmt.Errorf("MOD order points to missing pattern %d", order)
@@ -170,20 +186,23 @@ func NewReplay[T audio.Sample](m *Module) (*Replay[T], tracker.ReplayConfig[T], 
 		}
 		var loop *synth.SampleLoop
 		if sample.LoopLength > 2 {
-			loop = &synth.SampleLoop{StartFrame: sample.LoopStart, EndFrame: sample.LoopStart + sample.LoopLength}
+			loop = &synth.SampleLoop{
+				StartFrame: sample.LoopStart,
+				EndFrame:   sample.LoopStart + sample.LoopLength,
+			}
 		}
-		pcm := sample.PCM
-		if len(pcm) != 1 {
+		samples := sample.PCM
+		if len(samples) != 1 {
 			return nil, config, fmt.Errorf("MOD sample %d must be mono", i+1)
 		}
-		if sample.LoopStart+sample.LoopLength <= 2 && pcm.Samples() >= 2 {
+		if sample.LoopStart+sample.LoopLength <= 2 && samples.Samples() >= 2 {
 			// ProTracker silences the first word so the eventual DMA
 			// fallback loop does not buzz. Keep parsed source PCM intact.
-			plane := slices.Clone(pcm[0])
+			plane := slices.Clone(samples[0])
 			clear(plane[:2])
-			pcm = audio.Buffer[float64]{plane}
+			samples = audio.Buffer[float64]{plane}
 		}
-		instrument, err := module.Instrument[T](pcm, 8363, loop, nil, nil)
+		instrument, err := module.Instrument[T](samples, 8363, loop, nil, nil)
 		if err != nil {
 			return nil, config, fmt.Errorf("MOD sample %d: %w", i+1, err)
 		}
@@ -338,8 +357,12 @@ func (s *channelState) trigger(ctx *tracker.TickContext, ch tracker.ChannelID, s
 		s.applyOffset()
 	}
 	voice, err := ctx.StartVoice(ch, tracker.InstrumentID(s.sample), synth.Trigger{
-		Pitch: synth.Pitch{Kind: synth.PitchSampleStep, Value: paulaClock / (float64(s.period) * float64(ctx.RateHz()))},
-		Gain:  float64(s.volume) / 64, OffsetSourceFrame: start,
+		Pitch: synth.Pitch{
+			Kind:  synth.PitchSampleStep,
+			Value: paulaClock / (float64(s.period) * float64(ctx.RateHz())),
+		},
+		Gain:              float64(s.volume) / 64,
+		OffsetSourceFrame: start,
 	}, tracker.CutPrior)
 	if err != nil {
 		return err
@@ -350,7 +373,10 @@ func (s *channelState) trigger(ctx *tracker.TickContext, ch tracker.ChannelID, s
 	}
 	if end != normalEnd {
 		window := synth.PCMFirstPass{EndSourceFrame: end}
-		if err := ctx.Emit(voice, synth.VoiceEvent{Frame: ctx.Frame(), Control: window}); err != nil {
+		if err := ctx.Emit(voice, synth.VoiceEvent{
+			Frame:   ctx.Frame(),
+			Control: window,
+		}); err != nil {
 			return err
 		}
 	}

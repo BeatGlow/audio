@@ -32,23 +32,42 @@ func TestPlaybackKeepsChannelOrderAcrossShortWrites(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			ctx, cancel := context.WithCancel(t.Context())
 			defer cancel()
-			pcm := &shortPlaybackPCM{cancel: cancel, cancelAt: tc.cancelAt}
-			playback := newPlayback[float32](ctx, pcm, audio.PCMFormat{
-				RateHz:   48000,
-				Layout:   audio.ChannelLayout{audio.FrontRight, audio.FrontLeft},
-				Encoding: audio.PCMEncoding{Kind: audio.FloatPCM, Bits: 32},
+			device := &shortPlaybackPCM{
+				cancel:   cancel,
+				cancelAt: tc.cancelAt,
+			}
+			playback := newPlayback[float32](ctx, device, audio.Format{
+				RateHz: 48000,
+				Layout: audio.Layout{
+					audio.FrontRight,
+					audio.FrontLeft,
+				},
+				Encoding: audio.Encoding{
+					Kind: audio.FloatPCM,
+					Bits: 32,
+				},
 			}, 2)
 
 			reported := playback.PCMFormat()
-			if !slices.Equal(reported.Layout, audio.ChannelLayout{audio.FrontRight, audio.FrontLeft}) ||
+			if !slices.Equal(reported.Layout, audio.Layout{
+				audio.FrontRight,
+				audio.FrontLeft,
+			}) ||
 				reported.RateHz != 48000 || playback.PreferredBlockFrames() != 2 {
 				t.Fatalf("unexpected playback format %+v with period %d", reported, playback.PreferredBlockFrames())
 			}
 			reported.Layout[0] = audio.Mono
 			source := audio.Buffer[float32]{{0.5, 0.25, 1}, {-0.75, -0.5, -1}}
 			n, err := playback.WriteFrames(source)
-			if n != len(tc.want)/2 || !errors.Is(err, tc.wantError) || !slices.Equal(pcm.played, tc.want) {
-				t.Fatalf("WriteFrames() wrote %d frames, audio %v, error %v; want %v, %v", n, pcm.played, err, tc.want, tc.wantError)
+			if n != len(tc.want)/2 || !errors.Is(err, tc.wantError) || !slices.Equal(device.played, tc.want) {
+				t.Fatalf(
+					"WriteFrames() wrote %d frames, audio %v, error %v; want %v, %v",
+					n,
+					device.played,
+					err,
+					tc.want,
+					tc.wantError,
+				)
 			}
 
 			if err := playback.Close(); err != nil {

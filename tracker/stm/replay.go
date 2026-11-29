@@ -59,10 +59,19 @@ func NewReplayWithDriver[T audio.Sample](m *Module, driver Driver) (*Replay[T], 
 		}
 		config.OrderRows[i] = rows
 	}
-	replay := &Replay[T]{module: m, driver: driver}
+	replay := &Replay[T]{
+		module: m,
+		driver: driver,
+	}
 	config.Channels, config.VoiceLimit = 1, 1
-	config.InitialTiming = tracker.TickTiming{SecondsPerTick: 1.0 / 49, TicksPerRow: max(1, int(m.Tempo>>4))}
-	config.Instruments = map[tracker.InstrumentID]synth.Instrument[T]{1: busInstrument[T]{voices: &replay.voices, driver: driver}}
+	config.InitialTiming = tracker.TickTiming{
+		SecondsPerTick: 1.0 / 49,
+		TicksPerRow:    max(1, int(m.Tempo>>4)),
+	}
+	config.Instruments = map[tracker.InstrumentID]synth.Instrument[T]{1: busInstrument[T]{
+		voices: &replay.voices,
+		driver: driver,
+	}}
 	return replay, config, nil
 }
 

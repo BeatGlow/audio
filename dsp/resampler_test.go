@@ -16,10 +16,22 @@ func TestPlanarResamplerRejectsMalformedBuffersThenContinues(t *testing.T) {
 	for _, inputs := range []struct {
 		dst, src [][]float64
 	}{
-		{dst[:1], src},
-		{dst, src[:1]},
-		{[][]float64{{0, 0}, {0}}, src},
-		{dst, [][]float64{{1, 2}, {3}}},
+		{
+			dst[:1],
+			src,
+		},
+		{
+			dst,
+			src[:1],
+		},
+		{
+			[][]float64{{0, 0}, {0}},
+			src,
+		},
+		{
+			dst,
+			[][]float64{{1, 2}, {3}},
+		},
 	} {
 		if out, in, err := r.Process(inputs.dst, inputs.src); err == nil || out != 0 || in != 0 {
 			t.Fatalf("malformed buffer produced %d frames from %d with %v", out, in, err)

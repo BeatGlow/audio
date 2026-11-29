@@ -33,9 +33,24 @@ func TestStereoZeroPaddedSpectrumMatchesDFT(t *testing.T) {
 		window        dsp.Window
 		center, depth float64
 	}{
-		{"Hann", dsp.Hann, 0.5, 0.5},
-		{"Hamming", dsp.Hamming, 0.54, 0.46},
-		{"Rectangular", dsp.Rectangular, 1, 0},
+		{
+			"Hann",
+			dsp.Hann,
+			0.5,
+			0.5,
+		},
+		{
+			"Hamming",
+			dsp.Hamming,
+			0.54,
+			0.46,
+		},
+		{
+			"Rectangular",
+			dsp.Rectangular,
+			1,
+			0,
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			fft, err := dsp.NewZeroPaddedFFT(inputSize, transformSize, tc.window)
@@ -108,9 +123,24 @@ func testSpectrumAgainstDFT(t *testing.T, size int) {
 		window        dsp.Window
 		center, depth float64
 	}{
-		{"Hann", dsp.Hann, 0.5, 0.5},
-		{"Hamming", dsp.Hamming, 0.54, 0.46},
-		{"Rectangular", dsp.Rectangular, 1, 0},
+		{
+			"Hann",
+			dsp.Hann,
+			0.5,
+			0.5,
+		},
+		{
+			"Hamming",
+			dsp.Hamming,
+			0.54,
+			0.46,
+		},
+		{
+			"Rectangular",
+			dsp.Rectangular,
+			1,
+			0,
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			fft, err := dsp.NewFFT(size, tc.window)
@@ -145,7 +175,9 @@ func testSpectrumAgainstDFT(t *testing.T, size int) {
 func TestDecimationKeepsAudioBandAndRejectsAliases(t *testing.T) {
 	const inputRate, outputRate = 48000, 44100
 	d, err := dsp.NewDecimator(dsp.DecimationProfile{
-		InputHz: inputRate, OutputHz: outputRate, PassbandHz: 20000,
+		InputHz:    inputRate,
+		OutputHz:   outputRate,
+		PassbandHz: 20000,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -161,7 +193,13 @@ func TestDecimationKeepsAudioBandAndRejectsAliases(t *testing.T) {
 		n += d.Process(dst[n:], src[i:min(i+257, len(src))])
 	}
 	if n != 2*outputRate || d.OutputHz() != outputRate {
-		t.Fatalf("produced %d frames at %d Hz, want %d frames at %d Hz", n, d.OutputHz(), 2*outputRate, outputRate)
+		t.Fatalf(
+			"produced %d frames at %d Hz, want %d frames at %d Hz",
+			n,
+			d.OutputHz(),
+			2*outputRate,
+			outputRate,
+		)
 	}
 	var real, imag, aliasEnergy float64
 	for i, frame := range dst[outputRate:n] {
@@ -195,13 +233,27 @@ func TestDecimationPassbandMustFitOutputRate(t *testing.T) {
 		name             string
 		output, passband int
 	}{
-		{"above input rate", 96000, 20000},
-		{"below passband", 24000, 20000},
-		{"no transition", 40000, 20000},
+		{
+			"above input rate",
+			96000,
+			20000,
+		},
+		{
+			"below passband",
+			24000,
+			20000,
+		},
+		{
+			"no transition",
+			40000,
+			20000,
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if _, err := dsp.NewDecimator(dsp.DecimationProfile{
-				InputHz: 48000, OutputHz: tc.output, PassbandHz: tc.passband,
+				InputHz:    48000,
+				OutputHz:   tc.output,
+				PassbandHz: tc.passband,
 			}); err == nil {
 				t.Fatal("accepted a rate that cannot preserve the requested passband")
 			}
@@ -210,7 +262,11 @@ func TestDecimationPassbandMustFitOutputRate(t *testing.T) {
 }
 
 func TestResetReusesDecimatorForAnUnrelatedStream(t *testing.T) {
-	profile := dsp.DecimationProfile{InputHz: 48000, OutputHz: 44100, PassbandHz: 20000}
+	profile := dsp.DecimationProfile{
+		InputHz:    48000,
+		OutputHz:   44100,
+		PassbandHz: 20000,
+	}
 	reused, err := dsp.NewDecimator(profile)
 	if err != nil {
 		t.Fatal(err)
@@ -231,7 +287,11 @@ func TestResetReusesDecimatorForAnUnrelatedStream(t *testing.T) {
 	want = want[:fresh.Process(want, src)]
 	got := src[:reused.Process(src, src)]
 	if !slices.Equal(got, want) {
-		t.Fatalf("reset decimator produced %d in-place frames that differ from %d fresh frames", len(got), len(want))
+		t.Fatalf(
+			"reset decimator produced %d in-place frames that differ from %d fresh frames",
+			len(got),
+			len(want),
+		)
 	}
 }
 

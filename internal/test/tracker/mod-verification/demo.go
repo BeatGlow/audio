@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 
 	"github.com/BeatGlow/audio"
+
 	"github.com/BeatGlow/audio/internal/test/internal/demoplay"
 	"github.com/BeatGlow/audio/tracker"
 	"github.com/BeatGlow/audio/tracker/mod"
@@ -22,8 +23,16 @@ func renderDemo(dir string) error {
 		fixture, name string
 		deciSeconds   int
 	}{
-		{"baseline-check.mod", "mod-baseline", 20},
-		{"ode-to-joy-effects.mod", "mod-ode-to-joy", 65},
+		{
+			"baseline-check.mod",
+			"mod-baseline",
+			20,
+		},
+		{
+			"ode-to-joy-effects.mod",
+			"mod-ode-to-joy",
+			65,
+		},
 	} {
 		if err := renderDemoFixture(dir, demo.fixture, demo.name, demo.deciSeconds); err != nil {
 			return err
@@ -41,7 +50,7 @@ func renderDemoFixture(dir, fixture, name string, deciSeconds int) error {
 	if err != nil {
 		return err
 	}
-	phrase := func(format audio.PCMFormat) (audio.Source[float32], int, error) {
+	phrase := func(format audio.Format) (audio.Source[float32], int, error) {
 		r, c, err := mod.NewReplay[float32](m)
 		if err != nil {
 			return nil, 0, err
@@ -55,7 +64,13 @@ func renderDemoFixture(dir, fixture, name string, deciSeconds int) error {
 		for _, pass := range []struct {
 			size int
 			dst  *bytes.Buffer
-		}{{113, &first}, {1024, &second}} {
+		}{{
+			113,
+			&first,
+		}, {
+			1024,
+			&second,
+		}} {
 			if err := demoplay.RenderWAVAt(context.Background(), pass.dst, rate, pass.size, phrase); err != nil {
 				return err
 			}

@@ -8,8 +8,6 @@ import (
 	"os"
 
 	"github.com/BeatGlow/audio"
-	"github.com/BeatGlow/audio/codec"
-	"github.com/BeatGlow/audio/pcm"
 )
 
 // PCMFileOptions sets the root tuning, envelopes, and optional source-frame
@@ -41,7 +39,7 @@ func LoadPCMInstrument[T audio.Sample](
 			instrument, err = nil, errors.Join(err, closeErr)
 		}
 	}()
-	decoder, err := codec.OpenBlocks(ctx, file)
+	decoder, err := audio.NewDecoderContext[float64](ctx, file, nil, audio.WithBlockConversion())
 	if err != nil {
 		return nil, fmt.Errorf("open PCM instrument %q: %w", path, err)
 	}
@@ -50,7 +48,10 @@ func LoadPCMInstrument[T audio.Sample](
 			instrument, err = nil, errors.Join(err, closeErr)
 		}
 	}()
-	src, err := pcm.SourceFromDecoder[float64](decoder, audio.PCMEncoding{Kind: audio.FloatPCM, Bits: 64})
+	src, err := audio.SourceFromDecoder[float64](decoder, audio.Encoding{
+		Kind: audio.FloatPCM,
+		Bits: 64,
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -80,8 +81,13 @@ func LoadPCMInstrument[T audio.Sample](
 		}
 	}
 	return NewPCMInstrument[T](PCMInstrumentConfig[float64]{
-		Samples: samples, Format: format, RootHz: options.RootHz,
-		Envelope: options.Envelope, PanEnvelope: options.PanEnvelope, PitchEnvelope: options.PitchEnvelope,
-		Loop: options.Loop, SustainLoop: options.SustainLoop,
+		Samples:       samples,
+		Format:        format,
+		RootHz:        options.RootHz,
+		Envelope:      options.Envelope,
+		PanEnvelope:   options.PanEnvelope,
+		PitchEnvelope: options.PitchEnvelope,
+		Loop:          options.Loop,
+		SustainLoop:   options.SustainLoop,
 	})
 }

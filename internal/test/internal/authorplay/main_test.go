@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/BeatGlow/audio"
+
 	"github.com/BeatGlow/audio/internal/test/internal/demoplay"
 	"github.com/BeatGlow/audio/internal/test/internal/demoqa"
 )
@@ -14,7 +15,7 @@ import (
 func TestAuthoredWAVPlaysKorobeinikiWithFMEffectsAndPCMDrums(t *testing.T) {
 	var output, trace bytes.Buffer
 	ctx := t.Context()
-	if err := demoplay.RenderWAV(ctx, &output, func(format audio.PCMFormat) (audio.Source[float32], int, error) {
+	if err := demoplay.RenderWAV(ctx, &output, func(format audio.Format) (audio.Source[float32], int, error) {
 		return Arrange(ctx, format, "", 220, &trace)
 	}); err != nil {
 		t.Fatal(err)
@@ -48,7 +49,19 @@ func TestAuthoredWAVPlaysKorobeinikiWithFMEffectsAndPCMDrums(t *testing.T) {
 		start, rowMS int
 		melody       [][2]int
 	}{
-		{1000, 200, a}, {7800, 160, b}, {13080, 200, a},
+		{
+			1000,
+			200,
+			a,
+		}, {
+			7800,
+			160,
+			b,
+		}, {
+			13080,
+			200,
+			a,
+		},
 	} {
 		ms := part.start
 		for _, note := range part.melody {
@@ -80,7 +93,15 @@ func TestAuthoredWAVPlaysKorobeinikiWithFMEffectsAndPCMDrums(t *testing.T) {
 		first, again int
 		hz           float64
 	}{
-		{1060, 13140, 440}, {2660, 14740, 293.6647679},
+		{
+			1060,
+			13140,
+			440,
+		}, {
+			2660,
+			14740,
+			293.6647679,
+		},
 	} {
 		first := levelAt(mono, visit.first, 25, visit.hz)
 		again := levelAt(mono, visit.again, 25, visit.hz)
@@ -92,7 +113,19 @@ func TestAuthoredWAVPlaysKorobeinikiWithFMEffectsAndPCMDrums(t *testing.T) {
 	for _, part := range []struct {
 		start, rowMS int
 		long         bool
-	}{{1000, 200, true}, {7800, 160, false}, {13080, 200, true}} {
+	}{{
+		1000,
+		200,
+		true,
+	}, {
+		7800,
+		160,
+		false,
+	}, {
+		13080,
+		200,
+		true,
+	}} {
 		for row := 0; row < 32; row += 4 {
 			start := part.start + row*part.rowMS
 			attack := levelAt(mono, start+35, 60, 59)
