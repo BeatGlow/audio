@@ -81,7 +81,6 @@ func TestReadMetadataKeepsNativeFieldsAndLazyArtworkOnOpenMP3(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer func() { _ = stream.Close() }()
 	if stream.Metadata().Title() != metadata.Title() {
 		t.Fatalf("stream metadata title = %q", stream.Metadata().Title())
 	}
@@ -97,6 +96,73 @@ func TestReadMetadataKeepsNativeFieldsAndLazyArtworkOnOpenMP3(t *testing.T) {
 	wantPCM, err := fileDecoder.NextBlock()
 	if err != nil || !slices.Equal(gotPCM[0], wantPCM[0]) {
 		t.Fatalf("stream tag reading changed the PCM: %v", err)
+	}
+	cover := stream.Metadata().Artwork()
+	if err := stream.Close(); err != nil {
+		t.Fatal(err)
+	}
+	checkStreamArtwork(t, cover, image)
+}
+
+func TestForwardOnlyFLACKeepsLargeArtworkAfterClose(t *testing.T) {
+	// The encoded picture exceeds the old 4 MiB streaming picture limit.
+	image := bytes.Repeat([]byte{0xff, 0xd8, 0xff, 0xd9}, (4<<20)/4+1)
+	const mime = "image/jpeg"
+	picture := binary.BigEndian.AppendUint32(nil, 3)
+	picture = binary.BigEndian.AppendUint32(picture, uint32(len(mime)))
+	picture = append(picture, mime...)
+	picture = append(picture, make([]byte, 4+16)...)
+	picture = binary.BigEndian.AppendUint32(picture, uint32(len(image)))
+	length := len(picture) + len(image)
+
+	info := make([]byte, 34)
+	binary.BigEndian.PutUint16(info[:2], 16)
+	binary.BigEndian.PutUint16(info[2:4], 16)
+	binary.BigEndian.PutUint64(info[10:18], 44100<<44|15<<36)
+	data := append([]byte("fLaC\x00\x00\x00\x22"), info...)
+	data = binary.BigEndian.AppendUint32(data, 0x86000000|uint32(length))
+	data = append(data, picture...)
+
+	// MultiReader implements neither Seek nor ReadAt.
+	input := io.MultiReader(bytes.NewReader(data), bytes.NewReader(image))
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	decoder, err := audio.NewDecoder[int32](ctx, input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cover := decoder.Metadata().Artwork()
+	if err := decoder.Close(); err != nil {
+		t.Fatal(err)
+	}
+	cancel()
+	checkStreamArtwork(t, cover, image)
+}
+
+func checkStreamArtwork(t *testing.T, cover []tag.Artwork, want []byte) {
+	t.Helper()
+	if len(cover) != 1 || cover[0].Size != int64(len(want)) {
+		t.Fatalf("stream artwork = %+v, want one cover of %d bytes", cover, len(want))
+	}
+	first, err := cover[0].Open(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = first.Close() }()
+	var prefix [2]byte
+	if _, err := io.ReadFull(first, prefix[:]); err != nil {
+		t.Fatal(err)
+	}
+	second, err := cover[0].Open(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = second.Close() }()
+	if got, err := io.ReadAll(second); err != nil || !bytes.Equal(got, want) {
+		t.Fatalf("second reader returned %d artwork bytes, %v", len(got), err)
+	}
+	if got, err := io.ReadAll(first); err != nil || !bytes.Equal(prefix[:], want[:len(prefix)]) || !bytes.Equal(got, want[len(prefix):]) {
+		t.Fatalf("first reader returned %d remaining artwork bytes, %v", len(got), err)
 	}
 }
 

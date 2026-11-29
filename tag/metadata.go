@@ -64,9 +64,13 @@ type Artwork struct {
 	open func(context.Context) (io.ReadCloser, error)
 }
 
-// Open returns an independent reader for the original encoded image. Close
-// the reader after use and keep the backing input open until then. A nil
-// context returns [ErrNilContext].
+// Open returns a reader positioned at the start of the original encoded
+// image. Each call has its own cursor. Close the reader after use.
+// A nil context returns [ErrNilContext].
+//
+// Artwork retained by a forward-only decoder stays readable after the
+// decoder and its input close. For file-backed artwork, keep the input
+// open until the returned reader is closed.
 func (a Artwork) Open(ctx context.Context) (io.ReadCloser, error) {
 	if ctx == nil {
 		return nil, ErrNilContext
@@ -222,7 +226,8 @@ func NewMetadata(fields []SourceTag, artwork []Artwork) Metadata {
 	}
 }
 
-// NewArtwork describes artwork that open returns as an independent encoded stream.
+// NewArtwork describes an encoded image. The open function must return a
+// fresh reader positioned at the start of the same image on each call.
 func NewArtwork(mime string, role ArtworkRole, description string, size int64, open func(context.Context) (io.ReadCloser, error)) Artwork {
 	return Artwork{
 		MIMEType:    mime,

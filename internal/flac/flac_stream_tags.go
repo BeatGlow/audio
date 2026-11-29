@@ -14,8 +14,6 @@ const (
 	maxCommentBytes   = 1 << 20
 	maxPictureText    = 64 << 10
 	maxMetadataBlocks = 4096
-	maxStreamPicture  = 4 << 20
-	maxStreamTagBytes = 8 << 20
 	vorbisCommentType = 4
 	pictureBlockType  = 6
 )
@@ -68,7 +66,7 @@ func streamTagLimit(kind byte) int {
 	case vorbisCommentType:
 		return maxCommentBytes
 	case pictureBlockType:
-		return maxStreamPicture
+		return metadataLimit
 	default:
 		return -1
 	}

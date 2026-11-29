@@ -57,7 +57,7 @@ type FrameSeeker interface {
 
 // Decoder reads typed, planar PCM and metadata from one cursor. Serialize calls.
 // The caller owns the input and must keep it open while decoding or reading
-// artwork. Some decoders also implement [FrameSeeker], [FrameCounter] and
+// file-backed artwork. Some decoders also implement [FrameSeeker], [FrameCounter] and
 // [DurationSource].
 type Decoder[T Sample] interface {
 	Source[T]

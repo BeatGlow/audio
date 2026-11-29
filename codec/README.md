@@ -91,12 +91,18 @@ QuickTime tags and embedded covers. Matroska reads file and selected-track
 tags, album-level targets, and embedded image attachments. Use the
 `tag` keys for normalized lookups or `Metadata.SourceTags` for the original
 field names and values. `Metadata.Artwork` returns `tag.Artwork` descriptors.
-Call `Artwork.Open` to read the original encoded bytes. Close the returned
-reader after use and keep the input open until then. When an older ID3 tag uses whole-tag
+Call `Artwork.Open` to read the original encoded bytes through an independent
+reader. Close that reader after use. Keep file-backed inputs open until the
+artwork reader closes. When an older ID3 tag uses whole-tag
 unsynchronization, metadata scanning stops at the first image because the
 image bytes determine the positions of later frames. ID3v2.4 can skip the
 image using the frame size. An unsynchronized frame without a data length
 indicator reports a picture size of -1.
+
+On forward-only inputs, decoders retain leading ID3 artwork and FLAC picture
+blocks as they pass through the stream. An artwork snapshot can be reopened
+after the decoder and stream close. Leading ID3 and WAVE tag buffering use a
+16 MiB budget. FLAC artwork uses the decoder's 64 MiB metadata budget.
 
 A decoder exposes an initial `tag.Metadata` snapshot via `Metadata()`. Call
 `TakeMetadataUpdates()` on the decoding goroutine to drain `tag.Update` values through

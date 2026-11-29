@@ -28,6 +28,32 @@ func ExampleMetadata() {
 	// TITLE
 }
 
+func ExampleArtwork_Open() {
+	// A stream decoder keeps the encoded image after reading its tag.
+	image := []byte{0xff, 0xd8, 0xff, 0xd9}
+	cover := NewArtwork(
+		"image/jpeg",
+		ArtworkFront,
+		"Front cover",
+		int64(len(image)),
+		func(context.Context) (io.ReadCloser, error) {
+			return io.NopCloser(bytes.NewReader(image)), nil
+		},
+	)
+	reader, err := cover.Open(context.Background())
+	if err != nil {
+		panic(err)
+	}
+	defer func() { _ = reader.Close() }()
+	encoded, err := io.ReadAll(reader)
+	if err != nil {
+		panic(err)
+	}
+	fmt.Printf("%s %x\n", cover.MIMEType, encoded)
+
+	// Output: image/jpeg ffd8ffd9
+}
+
 func TestArtworkRejectsNilContext(t *testing.T) {
 	artwork := NewArtwork(
 		"image/png",

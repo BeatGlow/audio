@@ -62,13 +62,15 @@ func open(ctx context.Context, r io.Reader, tags *tagdata.Result) (*Decoder, err
 	}
 
 	var block [4]byte
-	tagBytes := 0
 	for last := header.LastMetadata; !last; last = block[0]&0x80 != 0 {
 		if _, err := io.ReadFull(buffered, block[:]); err != nil {
 			return nil, err
 		}
 		length := int(binary.BigEndian.Uint32(block[:]) & 0xffffff)
-		if tags != nil && length <= min(streamTagLimit(block[0]&0x7f), maxStreamTagBytes-tagBytes) {
+		if length > source.remaining+buffered.Buffered() {
+			return nil, errors.New("FLAC metadata limit exceeded")
+		}
+		if tags != nil && length <= streamTagLimit(block[0]&0x7f) {
 			data := make([]byte, length)
 			if _, err := io.ReadFull(buffered, data); err != nil {
 				return nil, err
@@ -76,7 +78,6 @@ func open(ctx context.Context, r io.Reader, tags *tagdata.Result) (*Decoder, err
 			source := bytes.NewReader(data)
 			// Optional tag errors cannot invalidate the following FLAC frames.
 			_ = readTagBlock(tags, source, 0, int64(length), block[0]&0x7f)
-			tagBytes += length
 			continue
 		}
 		if _, err := buffered.Discard(length); err != nil {
