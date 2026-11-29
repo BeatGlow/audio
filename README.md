@@ -34,3 +34,10 @@ A mixer needs sources and a sink with the same sample type and PCM format.
 For an integer sink, use its sample type, such as `int16`, and adapt the source
 with [`audio.ConvertSource`](https://pkg.go.dev/github.com/BeatGlow/audio#ConvertSource)
 if the sample type or encoding differs.
+
+## Examples
+
+- [Mix a float32 decoder and tracker player](https://pkg.go.dev/github.com/BeatGlow/audio#example-Mixer-Float32Playback)
+  shows how to read a PCM buffer and mix two sources.
+- [Play three chords with an int16 synth](https://pkg.go.dev/github.com/BeatGlow/audio/synth#example-NewSequencer-ThreeChords)
+  builds a score with three simultaneous sine voices.
