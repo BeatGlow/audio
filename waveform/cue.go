@@ -27,10 +27,10 @@ var ErrCUETrack = errors.New("invalid CUE audio track")
 // range and the next track's INDEX 01 in the same FILE ends it. The last track
 // in each FILE ends at EOF. CUE positions use 75 sectors per second.
 // WaveFormCUE opens and closes both the sheet and its referenced file.
-// A nil ctx uses context.Background.
+// A nil context returns [audio.ErrNilContext].
 func WaveFormCUE(ctx context.Context, library fs.FS, sheetPath string, trackNumber int, options Options) ([][Channels]float32, error) {
 	if ctx == nil {
-		ctx = context.Background()
+		return nil, audio.ErrNilContext
 	}
 	if err := checkCUELibrary(ctx, library); err != nil {
 		return nil, err
@@ -64,10 +64,10 @@ func WaveFormCUE(ctx context.Context, library fs.FS, sheetPath string, trackNumb
 // number. It uses the same INDEX 01 ranges as WaveFormCUE and decodes each FILE
 // group in one forward pass. It opens and closes the sheet and each FLAC used
 // by an AUDIO track. A sheet without AUDIO tracks returns ErrCUETrack.
-// A nil ctx uses context.Background.
+// A nil context returns [audio.ErrNilContext].
 func WaveFormsCUE(ctx context.Context, library fs.FS, sheetPath string, options Options) (map[int][][Channels]float32, error) {
 	if ctx == nil {
-		ctx = context.Background()
+		return nil, audio.ErrNilContext
 	}
 	if err := checkCUELibrary(ctx, library); err != nil {
 		return nil, err

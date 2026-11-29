@@ -14,7 +14,7 @@ import (
 )
 
 func ExampleWaveForm() {
-	var ctx context.Context // A nil context uses background processing.
+	ctx := context.Background()
 	input, err := os.Open("../testdata/aac-lc-stereo-44100.m4a")
 	if err != nil {
 		panic(err)

@@ -21,12 +21,12 @@ type PCMFileOptions struct {
 // LoadPCMInstrument decodes a mono or front-stereo audio file into a reusable
 // PCM instrument. It loads the entire clip into memory and closes the file
 // and decoder before returning.
-// A nil ctx uses context.Background.
+// A nil context returns [audio.ErrNilContext].
 func LoadPCMInstrument[T audio.Sample](
 	ctx context.Context, path string, options PCMFileOptions,
 ) (instrument *PCMInstrument[T, float64], err error) {
 	if ctx == nil {
-		ctx = context.Background()
+		return nil, audio.ErrNilContext
 	}
 	if err := ctx.Err(); err != nil {
 		return nil, err

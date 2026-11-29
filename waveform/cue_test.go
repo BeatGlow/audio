@@ -2,7 +2,6 @@ package waveform_test
 
 import (
 	"bytes"
-	"context"
 	"errors"
 	"io"
 	"io/fs"
@@ -55,8 +54,7 @@ FILE "audio/side two.FLAC" WAVE
 			0.125,
 		},
 	} {
-		var ctx context.Context
-		points, err := waveform.WaveFormCUE(ctx, library, "album/disc.cue", tc.track, waveform.Options{})
+		points, err := waveform.WaveFormCUE(t.Context(), library, "album/disc.cue", tc.track, waveform.Options{})
 		if err != nil || len(points) != waveform.DefaultPoints {
 			t.Fatalf("track %d returned %d waveform points: %v", tc.track, len(points), err)
 		}
@@ -79,8 +77,7 @@ FILE "two.flac" WAVE
 		"one.flac": {Data: cueTestFLAC(t, []int32{4096, 8192})},
 		"two.flac": {Data: cueTestFLAC(t, []int32{30000, 16384, 20000, 24576})},
 	}
-	var ctx context.Context
-	waveforms, err := waveform.WaveFormsCUE(ctx, library, "disc.cue", waveform.Options{})
+	waveforms, err := waveform.WaveFormsCUE(t.Context(), library, "disc.cue", waveform.Options{})
 	if err != nil {
 		t.Fatal(err)
 	}

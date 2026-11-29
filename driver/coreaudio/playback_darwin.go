@@ -61,10 +61,10 @@ var (
 
 // OpenPlayback prepares a mono or stereo float32 queue for the macOS default
 // output device. Playback starts with the first nonempty write. Canceling ctx
-// aborts playback and releases the native queue. A nil ctx uses context.Background.
+// aborts playback and releases the native queue. A nil context returns [audio.ErrNilContext].
 func OpenPlayback(ctx context.Context, format audio.Format, options PlaybackOptions) (*Playback, error) {
 	if ctx == nil {
-		ctx = context.Background()
+		return nil, audio.ErrNilContext
 	}
 	if err := context.Cause(ctx); err != nil {
 		return nil, err

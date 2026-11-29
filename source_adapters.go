@@ -335,7 +335,7 @@ type contextAdapter[T Sample] struct {
 
 func (s contextAdapter[T]) ReadFramesContext(ctx context.Context, dst Buffer[T]) (int, error) {
 	if ctx == nil {
-		ctx = context.Background()
+		return 0, ErrNilContext
 	}
 	return s.readFramesContext(ctx, dst)
 }

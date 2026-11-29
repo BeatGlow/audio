@@ -40,8 +40,7 @@ func TestOpenPlaybackRejectsIncompatiblePCM(t *testing.T) {
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			var ctx context.Context
-			p, err := coreaudio.OpenPlayback(ctx, audio.Format{
+			p, err := coreaudio.OpenPlayback(t.Context(), audio.Format{
 				RateHz:   48000,
 				Layout:   test.layout,
 				Encoding: test.encoding,
@@ -103,5 +102,13 @@ func TestIdlePlaybackReportsFormatAndReleasesQueueOnClose(t *testing.T) {
 	}
 	if n, err := p.WriteFrames(audio.Buffer[float32]{{1}, {1}}); n != 0 || !errors.Is(err, os.ErrClosed) {
 		t.Fatalf("closed sink wrote %d frames, error %v", n, err)
+	}
+}
+
+func TestOpenPlaybackRejectsNilContextBeforeOpeningDevice(t *testing.T) {
+	var ctx context.Context
+	if p, err := coreaudio.OpenPlayback(ctx, audio.Format{}, coreaudio.PlaybackOptions{}); p != nil ||
+		!errors.Is(err, audio.ErrNilContext) {
+		t.Fatalf("nil context CoreAudio playback returned %v, %v", p, err)
 	}
 }

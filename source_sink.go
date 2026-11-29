@@ -21,8 +21,8 @@ type Source[T Sample] interface {
 // ContextSource is a source whose pending reads can be interrupted by context
 // cancellation. ReadFramesContext uses the same buffer and frame-count rules
 // as Source.ReadFrames. A blocked read must return when ctx is canceled,
-// without requiring the caller to close the source. Library adapters treat
-// nil as context.Background.
+// without requiring the caller to close the source. A nil context returns
+// [ErrNilContext] from library adapters.
 type ContextSource[T Sample] interface {
 	Source[T]
 	ReadFramesContext(ctx context.Context, dst Buffer[T]) (int, error)

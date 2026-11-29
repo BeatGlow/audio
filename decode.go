@@ -82,10 +82,10 @@ type Decoder[T Sample] interface {
 // Matching integer types retain the native valid bits when they fit in T.
 // The caller owns r. To interrupt a blocked read, cancel the underlying
 // transport or close it. The decoder observes ctx before and after probing
-// and uses it for subsequent reads and seeks. A nil ctx uses context.Background.
+// and uses it for subsequent reads and seeks. A nil context returns [ErrNilContext].
 func NewDecoder[T Sample](ctx context.Context, r io.Reader, options ...DecodeOption) (Decoder[T], error) {
 	if ctx == nil {
-		ctx = context.Background()
+		return nil, ErrNilContext
 	}
 	if err := ctx.Err(); err != nil {
 		return nil, err

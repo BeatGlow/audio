@@ -2,7 +2,6 @@ package codec_test
 
 import (
 	"bytes"
-	"context"
 	"encoding/binary"
 	"slices"
 	"testing"
@@ -46,8 +45,7 @@ func TestWAVEMetadataReadsLeadingAndTrailingInfoWithoutChangingPCM(t *testing.T)
 				order.PutUint32(tc.data[4:], uint32(len(tc.data)-8))
 			}
 			file := bytes.NewReader(tc.data)
-			var ctx context.Context
-			metadata, err := codec.ReadMetadata(ctx, file, file.Size())
+			metadata, err := codec.ReadMetadata(t.Context(), file, file.Size())
 			if err != nil {
 				t.Fatal(err)
 			}

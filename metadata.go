@@ -56,10 +56,10 @@ type Artwork struct {
 }
 
 // Open returns an independent reader for the original encoded image.
-// A nil ctx uses context.Background.
+// A nil context returns [ErrNilContext].
 func (a Artwork) Open(ctx context.Context) (io.ReadCloser, error) {
 	if ctx == nil {
-		ctx = context.Background()
+		return nil, ErrNilContext
 	}
 	if err := ctx.Err(); err != nil {
 		return nil, err

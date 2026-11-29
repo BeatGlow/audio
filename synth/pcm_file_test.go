@@ -1,7 +1,6 @@
 package synth_test
 
 import (
-	"context"
 	"encoding/binary"
 	"os"
 	"path/filepath"
@@ -37,8 +36,7 @@ func TestLoadPCMInstrumentReleasesFileAndKeepsDecodedSamples(t *testing.T) {
 	if err := os.WriteFile(path, data, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	var ctx context.Context
-	instrument, err := synth.LoadPCMInstrument[float32](ctx, path, synth.PCMFileOptions{
+	instrument, err := synth.LoadPCMInstrument[float32](t.Context(), path, synth.PCMFileOptions{
 		RootHz: 220,
 		Loop: &synth.SampleLoop{
 			StartFrame: 1,
