@@ -39,14 +39,30 @@ func ExampleNewDecoder() {
 		panic(err)
 	}
 
-	fmt.Printf("%d Hz, %d channels, PCM written %t\n", format.RateHz, len(format.Layout), output.Len() > 0)
+	fmt.Printf(
+		"%d Hz, %d channels, PCM written %t\n",
+		format.RateHz,
+		len(format.Layout),
+		output.Len() > 0,
+	)
 	// Output: 44100 Hz, 2 channels, PCM written true
 }
 
 // Read PCM in caller-owned channel planes.
 func ExampleSource() {
-	format := audio.Format{RateHz: 8000, Layout: audio.MonoLayout, Encoding: audio.Encoding{Kind: audio.UnsignedPCM, Bits: 8}}
-	source, err := audio.NewRawSource[uint8](bytes.NewReader([]byte{128, 192}), format, binary.LittleEndian)
+	format := audio.Format{
+		RateHz: 8000,
+		Layout: audio.MonoLayout,
+		Encoding: audio.Encoding{
+			Kind: audio.UnsignedPCM,
+			Bits: 8,
+		},
+	}
+	source, err := audio.NewRawSource[uint8](
+		bytes.NewReader([]byte{128, 192}),
+		format,
+		binary.LittleEndian,
+	)
 	if err != nil {
 		panic(err)
 	}
@@ -60,12 +76,22 @@ func ExampleSource() {
 // Send one plane per channel, in the order reported by PCMFormat.
 func ExampleSink() {
 	var output bytes.Buffer
-	format := audio.Format{RateHz: 8000, Layout: audio.StereoLayout, Encoding: audio.Encoding{Kind: audio.UnsignedPCM, Bits: 8}}
+	format := audio.Format{
+		RateHz: 8000,
+		Layout: audio.StereoLayout,
+		Encoding: audio.Encoding{
+			Kind: audio.UnsignedPCM,
+			Bits: 8,
+		},
+	}
 	sink, err := audio.NewRawSink[uint8](&output, format, binary.LittleEndian)
 	if err != nil {
 		panic(err)
 	}
-	n, err := sink.WriteFrames(audio.Buffer[uint8]{{128, 192}, {64, 128}})
+	n, err := sink.WriteFrames(audio.Buffer[uint8]{
+		{128, 192},
+		{64, 128},
+	})
 	fmt.Printf("%d % x %v\n", n, output.Bytes(), err)
 
 	// Output: 2 80 40 c0 80 <nil>
@@ -86,8 +112,19 @@ func (s oneFrameSink) WriteFrames(src audio.Buffer[uint8]) (int, error) {
 }
 
 func ExampleBlockSizeHint() {
-	format := audio.Format{RateHz: 8000, Layout: audio.MonoLayout, Encoding: audio.Encoding{Kind: audio.UnsignedPCM, Bits: 8}}
-	source, err := audio.NewRawSource[uint8](bytes.NewReader([]byte{128, 192}), format, binary.LittleEndian)
+	format := audio.Format{
+		RateHz: 8000,
+		Layout: audio.MonoLayout,
+		Encoding: audio.Encoding{
+			Kind: audio.UnsignedPCM,
+			Bits: 8,
+		},
+	}
+	source, err := audio.NewRawSource[uint8](
+		bytes.NewReader([]byte{128, 192}),
+		format,
+		binary.LittleEndian,
+	)
 	if err != nil {
 		panic(err)
 	}
@@ -139,7 +176,11 @@ func ExampleFrameCounter() {
 	}
 	defer func() { _ = file.Close() }()
 
-	decoder, err := audio.NewDecoder[float32](context.Background(), file, audio.WithSampleRate(48000))
+	decoder, err := audio.NewDecoder[float32](
+		context.Background(),
+		file,
+		audio.WithSampleRate(48000),
+	)
 	if err != nil {
 		panic(err)
 	}
@@ -155,8 +196,19 @@ func ExampleFrameCounter() {
 }
 
 func ExampleFrameSeeker() {
-	format := audio.Format{RateHz: 8000, Layout: audio.MonoLayout, Encoding: audio.Encoding{Kind: audio.UnsignedPCM, Bits: 8}}
-	source, err := audio.NewRawSource[uint8](bytes.NewReader([]byte{128, 192}), format, binary.LittleEndian)
+	format := audio.Format{
+		RateHz: 8000,
+		Layout: audio.MonoLayout,
+		Encoding: audio.Encoding{
+			Kind: audio.UnsignedPCM,
+			Bits: 8,
+		},
+	}
+	source, err := audio.NewRawSource[uint8](
+		bytes.NewReader([]byte{128, 192}),
+		format,
+		binary.LittleEndian,
+	)
 	if err != nil {
 		panic(err)
 	}
@@ -174,8 +226,19 @@ func ExampleFrameSeeker() {
 }
 
 func ExampleDurationSource() {
-	format := audio.Format{RateHz: 8000, Layout: audio.MonoLayout, Encoding: audio.Encoding{Kind: audio.UnsignedPCM, Bits: 8}}
-	source, err := audio.NewRawSource[uint8](bytes.NewReader([]byte{128, 192}), format, binary.LittleEndian)
+	format := audio.Format{
+		RateHz: 8000,
+		Layout: audio.MonoLayout,
+		Encoding: audio.Encoding{
+			Kind: audio.UnsignedPCM,
+			Bits: 8,
+		},
+	}
+	source, err := audio.NewRawSource[uint8](
+		bytes.NewReader([]byte{128, 192}),
+		format,
+		binary.LittleEndian,
+	)
 	if err != nil {
 		panic(err)
 	}

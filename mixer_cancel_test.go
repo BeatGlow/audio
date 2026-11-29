@@ -174,7 +174,14 @@ type pcmQueue struct {
 }
 
 func (q pcmQueue) PCMFormat() audio.Format {
-	return audio.Format{RateHz: 48000, Layout: audio.MonoLayout, Encoding: audio.Encoding{Kind: audio.SignedPCM, Bits: 16}}
+	return audio.Format{
+		RateHz: 48000,
+		Layout: audio.MonoLayout,
+		Encoding: audio.Encoding{
+			Kind: audio.SignedPCM,
+			Bits: 16,
+		},
+	}
 }
 
 func (q pcmQueue) ReadFrames(dst audio.Buffer[int16]) (int, error) {
@@ -239,13 +246,19 @@ func ExampleContextSink() {
 	defer cancel()
 
 	src := audio.Buffer[int16]{{42, 84}}
-	if n, err := sink.WriteFramesContext(ctx, audio.Buffer[int16]{src[0][:1]}); n != 1 || err != nil {
+	if n, err := sink.WriteFramesContext(
+		ctx,
+		audio.Buffer[int16]{src[0][:1]},
+	); n != 1 || err != nil {
 		panic("expected one queued frame")
 	}
 
 	// The queue is full. Cancellation stops the pending write.
 	cancel()
-	if n, err := sink.WriteFramesContext(ctx, audio.Buffer[int16]{src[0][1:]}); n != 0 || !errors.Is(err, context.Canceled) {
+	if n, err := sink.WriteFramesContext(
+		ctx,
+		audio.Buffer[int16]{src[0][1:]},
+	); n != 0 || !errors.Is(err, context.Canceled) {
 		panic("write did not honor cancellation")
 	}
 	if <-frames != 42 {

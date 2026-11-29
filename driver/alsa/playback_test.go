@@ -105,7 +105,10 @@ func ExamplePlaybackSample() {
 	// This example cancels before opening an ALSA device.
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	_, err := OpenPlayback[sample](ctx, PlaybackConfig{RateHz: 48000, Channels: 2})
+	_, err := OpenPlayback[sample](ctx, PlaybackConfig{
+		RateHz:   48000,
+		Channels: 2,
+	})
 	if !errors.Is(err, context.Canceled) {
 		panic("expected the canceled open to stop before accessing hardware")
 	}

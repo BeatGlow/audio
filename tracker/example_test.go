@@ -45,7 +45,9 @@ func ExampleNewSongPlayer() {
 		TicksPerRow: 4,
 	}))
 	check(song.SetCell(pattern, 1, 0, tracker.Cell{
-		Effects: []tracker.EffectSpec{tracker.PitchSlide{SemitonesPerTick: .5}},
+		Effects: []tracker.EffectSpec{
+			tracker.PitchSlide{SemitonesPerTick: .5},
+		},
 	}))
 
 	format := audio.Format{
@@ -91,18 +93,41 @@ func (noteReplay) StepTick(tick *tracker.TickContext) error {
 	if tick.Position() != (tracker.Position{}) {
 		return nil
 	}
-	_, err := tick.StartVoice(0, 1, synth.Trigger{Pitch: synth.Pitch{Kind: synth.PitchHz, Value: 2000}, Gain: 0.5}, tracker.CutPrior)
+	_, err := tick.StartVoice(
+		0,
+		1,
+		synth.Trigger{
+			Pitch: synth.Pitch{
+				Kind:  synth.PitchHz,
+				Value: 2000,
+			},
+			Gain: 0.5,
+		},
+		tracker.CutPrior,
+	)
 	return err
 }
 
 func ExampleReplay() {
-	format := audio.Format{RateHz: 8000, Layout: audio.MonoLayout, Encoding: audio.Encoding{Kind: audio.FloatPCM, Bits: 64}}
+	format := audio.Format{
+		RateHz: 8000,
+		Layout: audio.MonoLayout,
+		Encoding: audio.Encoding{
+			Kind: audio.FloatPCM,
+			Bits: 64,
+		},
+	}
 	player, err := tracker.NewReplayPlayer(format, noteReplay{}, tracker.ReplayConfig[float64]{
-		Channels:      1,
-		VoiceLimit:    1,
-		OrderRows:     []int{1},
-		InitialTiming: tracker.TickTiming{SecondsPerTick: 0.01, TicksPerRow: 1},
-		Instruments:   map[tracker.InstrumentID]synth.Instrument[float64]{1: synth.Sine[float64]{}},
+		Channels:   1,
+		VoiceLimit: 1,
+		OrderRows:  []int{1},
+		InitialTiming: tracker.TickTiming{
+			SecondsPerTick: 0.01,
+			TicksPerRow:    1,
+		},
+		Instruments: map[tracker.InstrumentID]synth.Instrument[float64]{
+			1: synth.Sine[float64]{},
+		},
 	})
 	if err != nil {
 		panic(err)
@@ -132,13 +157,27 @@ func (r effectReplay) StepTick(tick *tracker.TickContext) error {
 }
 
 func ExampleEffect() {
-	format := audio.Format{RateHz: 8000, Layout: audio.MonoLayout, Encoding: audio.Encoding{Kind: audio.FloatPCM, Bits: 64}}
-	player, err := tracker.NewReplayPlayer(format, effectReplay{effect: tickLength(2)}, tracker.ReplayConfig[float64]{
-		Channels:      1,
-		VoiceLimit:    1,
-		OrderRows:     []int{1},
-		InitialTiming: tracker.TickTiming{SecondsPerTick: 0.01, TicksPerRow: 1},
-	})
+	format := audio.Format{
+		RateHz: 8000,
+		Layout: audio.MonoLayout,
+		Encoding: audio.Encoding{
+			Kind: audio.FloatPCM,
+			Bits: 64,
+		},
+	}
+	player, err := tracker.NewReplayPlayer(
+		format,
+		effectReplay{effect: tickLength(2)},
+		tracker.ReplayConfig[float64]{
+			Channels:   1,
+			VoiceLimit: 1,
+			OrderRows:  []int{1},
+			InitialTiming: tracker.TickTiming{
+				SecondsPerTick: 0.01,
+				TicksPerRow:    1,
+			},
+		},
+	)
 	if err != nil {
 		panic(err)
 	}
@@ -151,7 +190,11 @@ func ExampleEffect() {
 }
 
 func ExampleEffectSpec() {
-	song, err := tracker.NewSong[float64](1, tracker.Timing{BPM: 120, RowsPerBeat: 4, TicksPerRow: 1})
+	song, err := tracker.NewSong[float64](1, tracker.Timing{
+		BPM:         120,
+		RowsPerBeat: 4,
+		TicksPerRow: 1,
+	})
 	if err != nil {
 		panic(err)
 	}
@@ -164,10 +207,19 @@ func ExampleEffectSpec() {
 	}
 
 	// The player builds a runtime effect from the cell's specification.
-	if err := song.SetCell(pattern, 0, 0, tracker.Cell{Effects: []tracker.EffectSpec{tickLength(2)}}); err != nil {
+	if err := song.SetCell(pattern, 0, 0, tracker.Cell{
+		Effects: []tracker.EffectSpec{tickLength(2)},
+	}); err != nil {
 		panic(err)
 	}
-	format := audio.Format{RateHz: 8000, Layout: audio.MonoLayout, Encoding: audio.Encoding{Kind: audio.FloatPCM, Bits: 64}}
+	format := audio.Format{
+		RateHz: 8000,
+		Layout: audio.MonoLayout,
+		Encoding: audio.Encoding{
+			Kind: audio.FloatPCM,
+			Bits: 64,
+		},
+	}
 	player, err := tracker.NewSongPlayer(song, format)
 	if err != nil {
 		panic(err)

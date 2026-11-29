@@ -9,7 +9,14 @@ type capturedPlayback struct {
 }
 
 func (*capturedPlayback) PCMFormat() audio.Format {
-	return audio.Format{RateHz: 48000, Layout: audio.MonoLayout, Encoding: audio.Encoding{Kind: audio.FloatPCM, Bits: 32}}
+	return audio.Format{
+		RateHz: 48000,
+		Layout: audio.MonoLayout,
+		Encoding: audio.Encoding{
+			Kind: audio.FloatPCM,
+			Bits: 32,
+		},
+	}
 }
 
 func (*capturedPlayback) PreferredBlockFrames() int { return 2 }
@@ -49,7 +56,8 @@ func ExamplePlayback() {
 	if err := output.Close(); err != nil {
 		panic(err)
 	}
-	if len(device.samples) != 2 || device.samples[0] != 0.25 || len(device.steps) != 2 || device.steps[0] != "drain" || device.steps[1] != "close" {
+	if len(device.samples) != 2 || device.samples[0] != 0.25 ||
+		len(device.steps) != 2 || device.steps[0] != "drain" || device.steps[1] != "close" {
 		panic("expected the sample block to play before closing")
 	}
 
