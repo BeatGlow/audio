@@ -88,6 +88,7 @@ func main() {
     if err != nil {
         panic(err)
     }
+    fmt.Printf("Playing %s\n", song.Title)
     replay, config, err := xm.NewReplay[float32](song)
     if err != nil {
         panic(err)
