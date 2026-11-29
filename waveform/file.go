@@ -14,10 +14,14 @@ import (
 // ErrWaveformFormat indicates that the file has no supported PCM decoder.
 var ErrWaveformFormat = errors.New("unsupported waveform audio format")
 
-// WaveForm returns chronological stereo peaks in the range zero to one.
+// WaveForm returns chronological left/right peak pairs in the range zero to
+// one. Zero options produce [DefaultPoints] pairs at the native sample rate.
 // Mono contributes equally to both sides. Multichannel PCM is downmixed by
 // speaker position and the LFE channel contributes nothing to the mix.
-// WaveForm reads from offset zero without moving or closing stream.
+//
+// WaveForm reads from offset zero without moving or closing stream. It
+// returns [ErrWaveformFormat] when no registered decoder recognizes the input.
+// If a ReadAt is blocked, the caller must unblock or cancel the transport.
 func WaveForm(ctx context.Context, stream io.ReaderAt, size int64, options Options) ([][Channels]float32, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err

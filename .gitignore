@@ -24,6 +24,8 @@
 !go.mod
 
 !README.md
+!/docs/compatibility.md
+!/docs/releasing.md
 !LICENSE
 !LICENSE.*
 !/codec/alac/NOTICE.md

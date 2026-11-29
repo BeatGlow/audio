@@ -17,7 +17,9 @@ var ErrPlaybackUnsupported = errors.New("default audio playback is unsupported o
 type Playback interface {
 	audio.Sink[float32]
 	audio.BlockSizeHint
+	// Drain waits for the device to play frames it already accepted.
 	Drain() error
+	// Close releases the device. Call Drain first to let queued audio finish.
 	Close() error
 }
 
