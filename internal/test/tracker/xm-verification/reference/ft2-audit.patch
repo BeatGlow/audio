@@ -1,0 +1,114 @@
+diff --git a/src/ft2_main.c b/src/ft2_main.c
+index 3682819..8fa10be 100644
+--- a/src/ft2_main.c
++++ b/src/ft2_main.c
+@@ -52,0 +53,78 @@ static void disableWasapi(void);
++#include "ft2_wav_renderer.h"
++#include "mixer/ft2_mix.h"
++
++extern void dump_TickReplayer(void);
++extern bool auditLoadModule(const char *name);
++
++static int auditRender(char **argv)
++{
++	const int rate = atoi(argv[2]), seconds = atoi(argv[3]);
++	if ((rate != 44100 && rate != 48000) || seconds < 1 || seconds > 900)
++		return 2;
++
++	initializeVars();
++	hpc_Init();
++	config.interpolation = INTERPOLATION_LINEAR;
++	audio.interpolationType = INTERPOLATION_LINEAR;
++	audio.volumeRampingFlag = false;
++	audio.fMixBufferL = calloc(4096, sizeof(float));
++	audio.fMixBufferR = calloc(4096, sizeof(float));
++	if (!audio.fMixBufferL || !audio.fMixBufferR)
++		return 3;
++	setNewAudioFreq(rate);
++	if (!setupReplayer() || !auditLoadModule(argv[4]))
++		return 3;
++
++	setSongPos(0, 0, RESET_SONG_TICK);
++	playMode = PLAYMODE_SONG;
++	songPlaying = true;
++	resetChannels();
++	setAudioAmp(16, 256, true);
++	setMixerBPM(song.BPM);
++	editor.wavIsRendering = true;
++	editor.wavReachedEndFlag = false;
++
++	FILE *trace = fopen(argv[5], "w");
++	FILE *pcm = fopen(argv[6], "wb");
++	if (!trace || !pcm)
++		return 4;
++	fprintf(trace, "order,pattern,row,tick,frame,count,speed,bpm");
++	for (int i = 0; i < song.numChannels; i++)
++		fprintf(trace, ",instrument%d,sample%d,period%d,volume%d,pan%d", i, i, i, i, i);
++	fputc('\n', trace);
++
++	int frames = 0;
++	uint64_t fraction = 0;
++	float buffer[8192];
++	while (frames < rate * seconds && !editor.wavReachedEndFlag && song.speed > 0)
++	{
++		const int tick = song.tick == 1 ? 0 : song.speed - song.tick + 1;
++		dump_TickReplayer();
++		int count = audio.samplesPerTickInt;
++		fraction += audio.samplesPerTickFrac;
++		if (fraction >= BPM_FRAC_SCALE)
++		{
++			fraction &= BPM_FRAC_MASK;
++			count++;
++		}
++		fprintf(trace, "%u,%u,%u,%d,%d,%d,%d,%d", song.curReplayerSongPos,
++			song.curReplayerPattNum, song.curReplayerRow, tick, frames, count, song.speed, song.BPM);
++		for (int i = 0; i < song.numChannels; i++)
++			fprintf(trace, ",%u,%u,%u,%u,%u", channel[i].instrNum, channel[i].smpNum,
++				channel[i].realPeriod, channel[i].realVol, channel[i].finalPan);
++		fputc('\n', trace);
++		count = MIN(count, rate * seconds - frames);
++		mixReplayerTickToBuffer(count, buffer, 32);
++		for (int i = 0; i < count * 2; i++)
++		{
++			int sample = (int)round(buffer[i] * 32768.0);
++			const uint16_t value = (uint16_t)CLAMP(sample, -32768, 32767);
++			fputc(value & 255, pcm);
++			fputc(value >> 8, pcm);
++		}
++		frames += count;
++	}
++	const int error = ferror(trace) || ferror(pcm);
++	return fclose(trace) | fclose(pcm) | error;
++}
++
+@@ -54,0 +133,2 @@ int main(int argc, char *argv[])
++	if (argc == 7 && strcmp(argv[1], "--audit-render") == 0)
++		return auditRender(argv);
+diff --git a/src/ft2_module_loader.c b/src/ft2_module_loader.c
+index 8d468a3..d92993e 100644
+--- a/src/ft2_module_loader.c
++++ b/src/ft2_module_loader.c
+@@ -75,0 +76 @@ static uint8_t oldPlayMode;
++static bool auditLoad;
+@@ -291,0 +293,11 @@ static bool loadMusicUnthreaded(UNICHAR *filenameU)
++bool auditLoadModule(const char *name)
++{
++	auditLoad = true;
++	clearTmpModule();
++	editor.tmpFilenameU = (UNICHAR *)name;
++	if (!doLoadMusic(false))
++		return false;
++	setupLoadedModule();
++	return true;
++}
++
+@@ -477,2 +489,4 @@ static void setupLoadedModule(void)
+-	setScrollBarEnd(SB_POS_ED, (song.songLength - 1) + 5);
+-	setScrollBarPos(SB_POS_ED, 0, DONT_TRIGGER_CALLBACK);
++	if (!auditLoad) {
++		setScrollBarEnd(SB_POS_ED, (song.songLength - 1) + 5);
++		setScrollBarPos(SB_POS_ED, 0, DONT_TRIGGER_CALLBACK);
++	}
+@@ -492,0 +507,2 @@ static void setupLoadedModule(void)
++	if (auditLoad)
++		return;

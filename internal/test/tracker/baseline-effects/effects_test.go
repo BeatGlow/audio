@@ -140,10 +140,10 @@ func TestNativeBaselineEffectSequence(t *testing.T) {
 			closeEnough(t, level, .5)
 			switch profile {
 			case "xm":
-				requireControl[synth.Release](t, trace, tracker.Position{
-					Order: 2,
-					Row:   3,
-				}, true)
+				// The release holds the sustain value on the command tick,
+				// then sends the first decaying channel gain one tick later.
+				release := requireControl[synth.SetGain](t, trace, tracker.Position{Order: 2, Row: 3, Tick: 1}, true)
+				closeEnough(t, release.Gain, .375)
 			case "s3m":
 				requireControl[synth.Cut](t, trace, tracker.Position{
 					Order: 2,

@@ -7,6 +7,7 @@ import (
 	"math"
 	"testing"
 
+	"github.com/BeatGlow/audio/internal/test/tracker/internal/verify"
 	"github.com/BeatGlow/audio/tracker"
 	"github.com/BeatGlow/audio/tracker/mod"
 )
@@ -69,7 +70,7 @@ func TestCalibrationMODMatchesOpenMPTLinearPCM(t *testing.T) {
 				t.Fatal(err)
 			}
 			reference := fixture(t, fmt.Sprintf("calibration-%d.s16le", rate))
-			out, err := compareSamples(reference, "OpenMPT calibration", rate, 0, got.Samples)
+			out, err := verify.CompareSamples(reference, "OpenMPT calibration", rate, 0, got.Samples)
 			if err != nil {
 				t.Fatal(err)
 			}

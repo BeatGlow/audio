@@ -429,7 +429,8 @@ func TestModuleReplayWAVCoverage(t *testing.T) {
 		low < 1.5*band(right, xmStart, 40, 32, 330) || high < 1.5*band(left, xmStart, 990, 32, 349) {
 		t.Error("XM keymap did not switch between the left and right samples")
 	}
-	if held, released := band(left, xmStart, 285, 35, 330), band(left, xmStart, 438, 35, 330); held < .035 || released > .012 {
+	// FastTracker holds the sustain value on key-off before advancing the release.
+	if held, released := band(left, xmStart, 285, 35, 330), band(left, xmStart, 458, 35, 330); held < .035 || released > .012 {
 		t.Errorf("XM envelope: held %.3f, released %.3f", held, released)
 	}
 	s3mStart := starts[2]

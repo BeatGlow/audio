@@ -4,6 +4,8 @@ import (
 	"encoding/csv"
 	"fmt"
 	"io"
+	"os"
+	"path/filepath"
 	"strconv"
 )
 
@@ -79,4 +81,77 @@ func CompareRows(source io.Reader, actual []Tick, reference string) (string, err
 		return "", err
 	}
 	return fmt.Sprintf("%d matching rows, max drift %d frames", compared, maxDrift), nil
+}
+
+type RowAnchor struct {
+	Frame      int64
+	Order, Row int
+}
+
+func OpenMPTRows(dir string, id, rate int, actual []RowAnchor) (string, error) {
+	if len(actual) == 0 {
+		return "no playable rows", nil
+	}
+	path := filepath.Join(dir, fmt.Sprintf("%d-%d.csv", id, rate))
+	file, err := os.Open(path)
+	if err != nil {
+		return "", err
+	}
+	defer func() { _ = file.Close() }()
+	reader := csv.NewReader(file)
+	header, err := reader.Read()
+	if err != nil {
+		return "", err
+	}
+	if len(header) != 6 || header[0] != "frame" || header[3] != "row" {
+		return "", fmt.Errorf("%s: invalid OpenMPT row trace", path)
+	}
+	var prior RowAnchor
+	var havePrior bool
+	next := func() (RowAnchor, error) {
+		for {
+			record, err := reader.Read()
+			if err != nil {
+				return RowAnchor{}, err
+			}
+			frame, e1 := strconv.ParseInt(record[0], 10, 64)
+			order, e2 := strconv.Atoi(record[1])
+			row, e3 := strconv.Atoi(record[3])
+			if e1 != nil || e2 != nil || e3 != nil {
+				return RowAnchor{}, fmt.Errorf("%s: non-integer OpenMPT row", path)
+			}
+			if !havePrior || prior.Order != order || prior.Row != row {
+				prior = RowAnchor{frame, order, row}
+				havePrior = true
+				return prior, nil
+			}
+			// The capture logs tempo/speed updates within a row too.
+		}
+	}
+	var compared int
+	var maxDrift int64
+	var firstDrift string
+	for _, t := range actual {
+		ref, err := next()
+		if err == io.EOF {
+			return fmt.Sprintf("reference ended after %d comparable rows", compared), nil
+		}
+		if err != nil {
+			return "", err
+		}
+		if t.Order != ref.Order || t.Row != ref.Row {
+			return fmt.Sprintf("first row-flow difference after %d rows: reference order %d row %d at %d, BeatGlow order %d row %d at %d",
+				compared, ref.Order, ref.Row, ref.Frame, t.Order, t.Row, t.Frame), nil
+		}
+		drift := t.Frame - ref.Frame
+		if drift != 0 && firstDrift == "" {
+			firstDrift = fmt.Sprintf("first frame drift %+d at order %d row %d", drift, ref.Order, ref.Row)
+		}
+		maxDrift = max(maxDrift, drift, -drift)
+		compared++
+	}
+	if firstDrift == "" {
+		return fmt.Sprintf("%d row positions and frames match", compared), nil
+	}
+	return fmt.Sprintf("%d row positions match, %s, max frame drift %d", compared, firstDrift, maxDrift), nil
 }

@@ -14,6 +14,9 @@ type LoopMode uint8
 const (
 	LoopForward LoopMode = iota
 	LoopPingPong
+	// LoopPingPongExclusiveEnd reflects at the exclusive loop end.
+	// Linear interpolation holds the last sample through the upper turn.
+	LoopPingPongExclusiveEnd
 )
 
 // SampleLoop describes a half-open range of source frames.
@@ -22,6 +25,16 @@ type SampleLoop struct {
 	EndFrame   int64
 	Mode       LoopMode
 }
+
+// PCMPanLaw determines the left and right gains of stereo PCM output.
+type PCMPanLaw uint8
+
+const (
+	// PCMLinearBalance keeps the favored channel at unity gain.
+	PCMLinearBalance PCMPanLaw = iota
+	// PCMSquareRootPan distributes constant power across the two channels.
+	PCMSquareRootPan
+)
 
 // PCMInstrumentConfig describes a pitched PCM clip. Envelope controls volume,
 // PanEnvelope adds to the channel pan, and PitchEnvelope offsets pitch in
@@ -32,6 +45,7 @@ type PCMInstrumentConfig[Stored audio.Sample] struct {
 	RootHz        float64
 	Envelope      Envelope
 	PanEnvelope   Envelope
+	PanLaw        PCMPanLaw
 	PitchEnvelope Envelope
 	Loop          *SampleLoop
 	SustainLoop   *SampleLoop
@@ -43,6 +57,7 @@ type PCMInstrument[T, Stored audio.Sample] struct {
 	sourceRate int
 	left       int
 	rootHz     float64
+	panLaw     PCMPanLaw
 	envelopes  [envelopeCount]Envelope
 	loop       *SampleLoop
 	sustain    *SampleLoop
@@ -61,6 +76,9 @@ func NewPCMInstrument[T, Stored audio.Sample](
 	}
 	if !(config.RootHz > 0) || math.IsInf(config.RootHz, 0) {
 		return nil, errors.New("PCM instrument root frequency must be finite and positive")
+	}
+	if config.PanLaw > PCMSquareRootPan {
+		return nil, errors.New("synth: invalid PCM panning law")
 	}
 	frames := config.Samples.Frames()
 	if frames == 0 || config.Samples.Channels() != len(config.Format.Layout) {
@@ -97,6 +115,7 @@ func NewPCMInstrument[T, Stored audio.Sample](
 		sourceRate: config.Format.RateHz,
 		left:       left,
 		rootHz:     config.RootHz,
+		panLaw:     config.PanLaw,
 		envelopes:  [envelopeCount]Envelope{config.Envelope, config.PanEnvelope, config.PitchEnvelope},
 		loop:       loop,
 		sustain:    sustain,
@@ -108,7 +127,7 @@ func copySampleLoop(loop *SampleLoop, frames int64) (*SampleLoop, error) {
 		return nil, nil
 	}
 	if loop.StartFrame < 0 || loop.EndFrame <= loop.StartFrame || loop.EndFrame > frames ||
-		(loop.Mode != LoopForward && loop.Mode != LoopPingPong) {
+		loop.Mode > LoopPingPongExclusiveEnd {
 		return nil, errors.New("invalid PCM instrument sample loop")
 	}
 	copied := *loop
@@ -139,6 +158,7 @@ func (i *PCMInstrument[T, Stored]) NewVoice(format audio.Format) (Voice[T], erro
 		samples:    i.samples,
 		sourceRate: i.sourceRate,
 		rootHz:     i.rootHz,
+		panLaw:     i.panLaw,
 		loop:       i.loop,
 		sustain:    i.sustain,
 	}
