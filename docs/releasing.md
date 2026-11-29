@@ -7,10 +7,9 @@ absolute path for the release checks and their temporary files.
 
 ## Prepare the release PR
 
-- Agree on the tracker profiles and limits to include after the active
-  tracker PRs land. Update the [compatibility guide](compatibility.md) to
-  match the verified profiles. Review the licenses and fixture notices for
-  the files included in the release.
+- Check the tracker profiles and limits against the release candidate.
+  Review the licenses and fixture notices for the files included in the
+  release. [v1 compatibility guide](compatibility.md#tracker-replay-profiles)
 - Review the public API and the upgrade guide. Check single-file and
   multichannel playback, raw PCM tails, exact seeking through adapters,
   and cancellation while probing input.

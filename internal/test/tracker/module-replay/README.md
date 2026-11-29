@@ -66,9 +66,12 @@ The demo opens the four original loader fixtures. See the
 supported native commands and the archive song verification.
 
 MOD requires the four-channel M.K. tag. XM loads 1.04 mono PCM instruments
-and supports interpolation, sustain and looping on volume envelopes.
-S3M supports uncompressed mono and stereo PCM instruments. IT supports
-mono and stereo PCM in sample mode, including IT compressed samples.
+and supports volume and pan envelopes. S3M supports uncompressed mono and
+stereo PCM instruments. IT supports mono and stereo PCM in sample and
+instrument modes, including IT compressed samples. The format-specific
+guides cover the native commands and playback options.
+[XM verification](../xm-verification/README.md) and
+[IT verification](../it-verification/README.md).
 
 ## Fixture provenance
 

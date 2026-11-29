@@ -81,10 +81,25 @@ The `purego` tag selects scalar DSP and codec kernels. See the
 [codec and tracker profiles](../codec/README.md) for supported bitstreams,
 replay profiles and seek requirements.
 
+## Tracker replay profiles
+
+The verification guides describe the reference settings, fixtures and
+limits of each comparison.
+
+| Format | Profile and verification |
+| --- | --- |
+| MOD | Four-channel `M.K.` ProTracker 2 replay with PAL CIA timing. [MOD verification](../internal/test/tracker/mod-verification/README.md) |
+| XM | FastTracker 2 XM 1.04 PCM with keymaps, native effects and envelopes. [XM verification](../internal/test/tracker/xm-verification/README.md) |
+| S3M | PCM and melodic AdLib. [S3M verification](../internal/test/tracker/s3m-verification/README.md) |
+| STM | Mono Scream Tracker 2 replay with selectable 2.2, 2.24 and 2.3 driver behavior. [STM verification](../internal/test/tracker/stm-verification/README.md) |
+| IT | PCM sample and instrument modes, including compressed samples. [IT verification](../internal/test/tracker/it-verification/README.md) |
+| MTM | Renaissance Gravis UltraSound and OpenMPT software mixing profiles. Use OpenMPT for patterns with fewer than 64 rows. [MTM verification](../internal/test/tracker/mtm-verification/README.md) |
+
 ## Updating from earlier APIs
 
-- For ALSA output, replace the v0.1.0 `Device.Open`, `Device.BufferFormat`,
-  `Device.Write` and `Device.Close` sequence with `alsa.OpenPlayback`.
+- Use `alsa.Card.Devices` to discover PCM endpoints. For ALSA output, replace
+  the v0.1.0 `Device.Open`, `Device.BufferFormat`, `Device.Write` and
+  `Device.Close` sequence with `alsa.OpenPlayback`.
   Read `PCMFormat()` from the opened sink. For portable default playback
   use `driver.OpenPlayback`. Applications that used `Device.Read` can
   provide their own capture stream through `audio.NewRawSource`.
