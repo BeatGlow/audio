@@ -1,4 +1,4 @@
-package audio_test
+package waveform_test
 
 import (
 	"fmt"
@@ -29,23 +29,18 @@ func ExampleStreamBatch() {
 	}
 
 	deliver := func(left, right float32) {
-		frames := make([]audio.StereoSample, framesPerBatch)
-		for i := range frames {
-			frames[i] = audio.StereoSample{
-				Left:  left,
-				Right: right,
-			}
+		for i := range framesPerBatch {
 			planes[0][i], planes[1][i] = left, right
 		}
-		batch := audio.StreamBatch{
-			Frames:     frames,
+		batch := waveform.StreamBatch{
+			PCM:        planes,
 			Epoch:      epoch,
 			FirstFrame: firstFrame,
 		}
 		if err := history.AddBlock(planes, epoch, firstFrame); err != nil {
 			panic(err)
 		}
-		firstFrame += uint64(len(frames))
+		firstFrame += uint64(planes.Frames())
 		live.AddBatch(batch)
 	}
 

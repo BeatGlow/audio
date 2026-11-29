@@ -66,9 +66,10 @@ remote reads.
 
 Player owns its post-EQ ALSA capture PCM named `tap` at 48 kHz stereo
 S32_LE, along with route selection, session demand, and subscriber
-fan-out. The capture remains in Player. Feed frames into the library's
-history, waveform and DSP after checking the batch adapter across dropped
-frames and capture restarts.
+fan-out. The capture remains in Player. Feed the same normalized left and
+right PCM planes into history and `waveform.StreamBatch`. Keep frame offsets
+across dropped samples and increase the batch epoch on capture restart.
+The [live waveform example](../waveform/stream_example_test.go) shows both cases.
 
 ## Platforms and formats
 

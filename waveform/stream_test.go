@@ -9,16 +9,19 @@ import (
 
 func TestStreamWaveFormDropsOldPeaksAndClearsWhenCaptureRestarts(t *testing.T) {
 	var wave waveform.StreamWaveForm
-	frames := make([]audio.StereoSample, waveform.DefaultLiveFramesPerPoint)
+	pcm := audio.Buffer[float32]{
+		make([]float32, waveform.DefaultLiveFramesPerPoint),
+		make([]float32, waveform.DefaultLiveFramesPerPoint),
+	}
 	for i := range waveform.DefaultLiveWindowPoints + 2 {
-		frames[0].Right = -0.25
+		pcm[1][0] = -0.25
 		if i == 1 || i == waveform.DefaultLiveWindowPoints+1 {
-			frames[0].Right = -0.75
+			pcm[1][0] = -0.75
 		}
-		wave.AddBatch(audio.StreamBatch{
-			Frames:     frames,
+		wave.AddBatch(waveform.StreamBatch{
+			PCM:        pcm,
 			Epoch:      1,
-			FirstFrame: uint64(i * len(frames)),
+			FirstFrame: uint64(i * pcm.Frames()),
 		})
 	}
 	var points [waveform.DefaultLiveWindowPoints + 1][2]float32
@@ -28,10 +31,10 @@ func TestStreamWaveFormDropsOldPeaksAndClearsWhenCaptureRestarts(t *testing.T) {
 		points[n-1] != [2]float32{0, 0.75} {
 		t.Fatalf("recent waveform has the wrong channel peaks or length %d", n)
 	}
-	frames[0].Right = -0.5
-	wave.AddBatch(audio.StreamBatch{
-		Frames: frames,
-		Epoch:  2,
+	pcm[1][0] = -0.5
+	wave.AddBatch(waveform.StreamBatch{
+		PCM:   pcm,
+		Epoch: 2,
 	})
 	if n := wave.ReadLatest(points[:]); n != 1 || points[0] != [2]float32{0, 0.5} {
 		t.Fatalf("first peak after restart = %v in %d points, want a single right-hand peak", points[0], n)
@@ -48,30 +51,77 @@ func TestStreamWaveFormOptionsKeepFractionalTimingAcrossDrops(t *testing.T) {
 		t.Fatal(err)
 	}
 	var points [3][2]float32
-	wave.AddBatch(audio.StreamBatch{Frames: []audio.StereoSample{
-		{Left: 0.5},
-		{Left: 0.25},
-	}})
+	wave.AddBatch(waveform.StreamBatch{
+		PCM: audio.Buffer[float32]{
+			{0.5, 0.25},
+			{0, 0},
+		},
+	})
 	if n := wave.ReadLatest(points[:]); n != 0 {
 		t.Fatalf("received %d complete points before the first 3-frame bin ended", n)
 	}
-	wave.AddBatch(audio.StreamBatch{
+	wave.AddBatch(waveform.StreamBatch{
 		FirstFrame: 3, // The missing third frame completes the first bin.
-		Frames: []audio.StereoSample{
-			{Right: 0.75},
-			{Right: 0.25},
-			{Left: 0.625},
-			{Left: 0.125},
+		PCM: audio.Buffer[float32]{
+			{0, 0, 0.625, 0.125},
+			{0.75, 0.25, 0, 0},
 		},
 	})
 	if n := wave.ReadLatest(points[:]); n != 2 || points[0] != [2]float32{0.5, 0} || points[1] != [2]float32{0, 0.75} {
 		t.Fatalf("got %d peaks %v after the gap, want the first two bins", n, points)
 	}
-	wave.AddBatch(audio.StreamBatch{
+	wave.AddBatch(waveform.StreamBatch{
 		FirstFrame: 7,
-		Frames:     []audio.StereoSample{{Left: 0.25}},
+		PCM: audio.Buffer[float32]{
+			{0.25},
+			{0},
+		},
 	})
 	if n := wave.ReadLatest(points[:]); n != 2 || points[0] != [2]float32{0, 0.75} || points[1] != [2]float32{0.625, 0} {
 		t.Fatalf("got %d peaks %v, want the last two bins", n, points)
+	}
+}
+
+func TestStreamWaveFormKeepsCompleteStereoBatches(t *testing.T) {
+	wave, err := waveform.NewStreamWaveForm(waveform.Options{
+		SampleRate:          4,
+		LivePointsPerSecond: 4,
+		LiveWindowPoints:    4,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	pcm := audio.Buffer[float32]{
+		{0.25, 0.5},
+		{-0.125, -0.25},
+	}
+	wave.AddBatch(waveform.StreamBatch{
+		PCM:   pcm,
+		Epoch: 1,
+	})
+	pcm[0][0] = 1
+	wave.AddBatch(waveform.StreamBatch{
+		PCM: audio.Buffer[float32]{
+			{1},
+			{1, 1},
+		},
+		Epoch: 2,
+	})
+	wave.AddBatch(waveform.StreamBatch{
+		PCM: audio.Buffer[float32]{
+			{0.75, 0.625},
+			{-0.875, -0.5},
+		},
+		Epoch:      1,
+		FirstFrame: 1,
+	})
+	var peaks [3][2]float32
+	want := [3][2]float32{
+		{0.25, 0.125},
+		{0.5, 0.25},
+		{0.625, 0.5},
+	}
+	if n := wave.ReadLatest(peaks[:]); n != len(want) || peaks != want {
+		t.Fatalf("got %d peaks %v, want %v", n, peaks, want)
 	}
 }

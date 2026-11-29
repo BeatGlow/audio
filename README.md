@@ -45,7 +45,10 @@ pairs in `[0, 1]` at the native sample rate. Set `Options.Points` to change the 
 resample before measuring. Mono appears on both sides. Surround channels are
 mixed into stereo by speaker position, with LFE omitted.
 
-Feed `audio.StreamBatch` values to `waveform.StreamWaveForm` for live previews.
+For live previews, pass a `waveform.StreamBatch` to `StreamWaveForm.AddBatch`.
+The batch carries normalized left and right PCM planes and their position in
+the capture stream. The same planes can feed history, as shown in the
+[live waveform example](waveform/stream_example_test.go).
 The zero value expects 48 kHz stereo PCM and retains 320 peaks at 40 peaks per
 second. Use `waveform.NewStreamWaveForm` to set the incoming PCM rate, peak rate,
 or retained peak count.

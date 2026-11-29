@@ -68,7 +68,7 @@ type waveformCursor struct {
 	block   audio.Buffer[float32]
 	offset  int
 	frame   int64
-	mix     []audio.StereoSample
+	mix     []stereoSample
 }
 
 func newWaveformCursor(decoder audio.Decoder[float32]) waveformCursor {
@@ -86,7 +86,7 @@ func (c *waveformCursor) measure(ctx context.Context, start, count int64, points
 		return nil, fmt.Errorf("waveform: range starts before frame %d", c.frame)
 	}
 	wave := fileWaveform{
-		peaks:        make([]audio.StereoSample, 2*points),
+		peaks:        make([]stereoSample, 2*points),
 		framesPerBin: 1,
 	}
 	for count != 0 {
@@ -128,12 +128,12 @@ func (c *waveformCursor) measure(ctx context.Context, start, count int64, points
 // Coalesce adjacent bins when the buffer fills. This keeps memory bounded
 // when a decoder cannot provide an exact frame count before reading the file.
 type fileWaveform struct {
-	peaks        []audio.StereoSample
+	peaks        []stereoSample
 	frames       int64
 	framesPerBin int64
 }
 
-func (w *fileWaveform) add(peak audio.StereoSample) {
+func (w *fileWaveform) add(peak stereoSample) {
 	bin := int(w.frames / w.framesPerBin)
 	if bin == len(w.peaks) {
 		bin = len(w.peaks) / 2
@@ -154,11 +154,11 @@ func (w *fileWaveform) points() [][Channels]float32 {
 		hi, lo := bits.Mul64(uint64(i+1), uint64(w.frames))
 		end, _ := bits.Div64(hi, lo, uint64(len(points)))
 		last := max(first, int64(end)-1)
-		var peak audio.StereoSample
+		var peak stereoSample
 		for bin := first / w.framesPerBin; bin <= last/w.framesPerBin; bin++ {
 			peak = waveformPeak(peak, w.peaks[bin])
 		}
-		points[i] = [Channels]float32{peak.Left, peak.Right}
+		points[i] = [Channels]float32{peak.left, peak.right}
 		first = int64(end)
 	}
 	return points
