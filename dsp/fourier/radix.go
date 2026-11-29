@@ -1,19 +1,29 @@
 package fourier
 
-import "math"
+import (
+	"math"
+	"sync"
+)
 
 const (
 	firstCur  = 2048
 	firstPrev = 1024
 )
 
-// GetRadix2Factors is temporarily public, could become private at a later point.
-func GetRadix2Factors(inputLen int) []complex128 {
-	if factors, ok := radix2Factors[inputLen]; ok {
+var radix2FactorsMu sync.RWMutex
+
+// factorsFor returns a shared table that stays immutable once published.
+func factorsFor(inputLen int) []complex128 {
+	radix2FactorsMu.RLock()
+	factors, ok := radix2Factors[inputLen]
+	radix2FactorsMu.RUnlock()
+	if ok {
 		return factors
 	}
 
-	for factor, prev := firstCur, firstPrev; factor <= inputLen; factor, prev = factor<<1, factor {
+	radix2FactorsMu.Lock()
+	defer radix2FactorsMu.Unlock()
+	for factor, prev := firstCur, firstPrev; factor > 0 && factor <= inputLen; factor, prev = factor<<1, factor {
 		if _, ok := radix2Factors[factor]; !ok {
 			radix2Factors[factor] = make([]complex128, factor)
 			for n, j := 0, 0; n < factor; n, j = n+2, j+1 {
