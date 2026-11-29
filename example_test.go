@@ -332,3 +332,34 @@ func ExampleWriter() {
 
 	// Output: 2 01 00 02 00 <nil>
 }
+
+func ExampleNewDecoder_flacMetadata() {
+	ctx := context.Background()
+	input, err := os.Open("song.flac")
+	if err != nil {
+		panic(err)
+	}
+	defer func() { _ = input.Close() }()
+
+	decoder, err := audio.NewDecoder[float32](ctx, input)
+	if err != nil {
+		panic(err)
+	}
+	defer func() { _ = decoder.Close() }()
+
+	// The initial snapshot contains file tags and artwork before any PCM reads.
+	metadata := decoder.Metadata()
+	for _, field := range metadata.SourceTags() {
+		for _, value := range field.Values {
+			fmt.Printf("%s: %s\n", field.Name, value)
+		}
+	}
+	for _, image := range metadata.Artwork() {
+		fmt.Printf("Artwork: %s, role %v, %d bytes, %q\n",
+			image.MIMEType,
+			image.Role,
+			image.Size,
+			image.Description,
+		)
+	}
+}

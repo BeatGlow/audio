@@ -192,3 +192,49 @@ func main() {
 }
 
 ```
+
+### [Read FLAC metadata](https://pkg.go.dev/github.com/BeatGlow/audio#example-NewDecoder-FlacMetadata)
+
+```go
+package main
+
+import (
+    "context"
+    "fmt"
+    "os"
+
+    "github.com/BeatGlow/audio"
+    _ "github.com/BeatGlow/audio/codec/all"
+)
+
+func main() {
+    ctx := context.Background()
+    input, err := os.Open("song.flac")
+    if err != nil {
+        panic(err)
+    }
+    defer func() { _ = input.Close() }()
+
+    decoder, err := audio.NewDecoder[float32](ctx, input)
+    if err != nil {
+        panic(err)
+    }
+    defer func() { _ = decoder.Close() }()
+
+    // The initial snapshot contains file tags and artwork before any PCM reads.
+    metadata := decoder.Metadata()
+    for _, field := range metadata.SourceTags() {
+        for _, value := range field.Values {
+            fmt.Printf("%s: %s\n", field.Name, value)
+        }
+    }
+    for _, image := range metadata.Artwork() {
+        fmt.Printf("Artwork: %s, role %v, %d bytes, %q\n",
+            image.MIMEType,
+            image.Role,
+            image.Size,
+            image.Description,
+        )
+    }
+}
+```
