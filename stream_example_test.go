@@ -23,7 +23,7 @@ func ExampleStreamBatch() {
 	}
 	var live waveform.StreamWaveForm
 	epoch, firstFrame := uint64(1), uint64(0)
-	planes := audio.Block[float32]{make([]float32, framesPerBatch), make([]float32, framesPerBatch)}
+	planes := audio.Buffer[float32]{make([]float32, framesPerBatch), make([]float32, framesPerBatch)}
 
 	deliver := func(left, right float32) {
 		frames := make([]audio.StereoSample, framesPerBatch)

@@ -123,7 +123,7 @@ func (d *Decoder) Close() error { return nil }
 func (d *Decoder) BufferedInput() int { return d.reader.BufferedInput() }
 
 // NextBlock reads the next verified frame into borrowed channel planes.
-func (d *Decoder) NextBlock() (audio.Block[int32], error) {
+func (d *Decoder) NextBlock() (audio.Buffer[int32], error) {
 	if err := d.source.ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -146,7 +146,7 @@ func (d *Decoder) NextBlock() (audio.Block[int32], error) {
 		return nil, io.ErrUnexpectedEOF
 	}
 	d.source.remaining = frameLimit
-	return audio.Block[int32](frame.Channels), nil
+	return audio.Buffer[int32](frame.Channels), nil
 }
 
 // Decode calls consume synchronously for each verified block. The signed

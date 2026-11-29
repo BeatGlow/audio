@@ -58,7 +58,7 @@ func RegisterFormat[M any, R Replay](
 				ctx,
 				replay,
 			}, settings)
-			if err != nil && config.Resampling && rate != defaultRate {
+			if err != nil && rate != defaultRate {
 				output.RateHz = defaultRate
 				player, err = NewReplayPlayer(output, trackerContext{
 					ctx,
@@ -113,7 +113,7 @@ type trackerDecoder struct {
 
 func (d *trackerDecoder) PCMFormat() audio.Format { return d.format.Clone() }
 
-func (d *trackerDecoder) NextBlock() (audio.Block[int32], error) {
+func (d *trackerDecoder) NextBlock() (audio.Buffer[int32], error) {
 	if d.player == nil {
 		return nil, io.ErrClosedPipe
 	}
@@ -131,7 +131,7 @@ func (d *trackerDecoder) NextBlock() (audio.Block[int32], error) {
 	for i := range d.planes {
 		d.planes[i] = d.buffer[i][:n:n]
 	}
-	return audio.Block[int32](d.planes[:]), nil
+	return audio.Buffer[int32](d.planes[:]), nil
 }
 
 func (d *trackerDecoder) SeekFrame(frame int64) error {
@@ -141,13 +141,8 @@ func (d *trackerDecoder) SeekFrame(frame int64) error {
 	if err := d.ctx.Err(); err != nil {
 		return err
 	}
-	at, ok := audio.TimeAtFrame(frame, d.format.RateHz)
-	if !ok {
-		return fmt.Errorf("invalid tracker seek frame %d", frame)
-	}
 	d.terminal = nil
-	_, err := d.player.SeekTime(at)
-	return err
+	return d.player.SeekFrame(frame)
 }
 
 func (d *trackerDecoder) Close() error {

@@ -175,7 +175,7 @@ func (d *aacDecoder) NextBlock() (any, error) {
 	}
 }
 
-func (d *aacDecoder) decodeLC(packet []byte) (audio.Block[int32], error) {
+func (d *aacDecoder) decodeLC(packet []byte) (audio.Buffer[int32], error) {
 	pcm, err := d.decoder.DecodeLCAU(packet)
 	if err != nil {
 		return nil, err
@@ -198,10 +198,10 @@ func (d *aacDecoder) decodeLC(packet []byte) (audio.Block[int32], error) {
 			dst[i] = int32(pcm[i*channels+ch])
 		}
 	}
-	return audio.Block[int32](d.planes), nil
+	return audio.Buffer[int32](d.planes), nil
 }
 
-func (d *aacDecoder) decodeSurround(packet []byte) (audio.Block[float32], error) {
+func (d *aacDecoder) decodeSurround(packet []byte) (audio.Buffer[float32], error) {
 	block, err := d.surround.Decode(packet)
 	if err != nil {
 		return nil, err

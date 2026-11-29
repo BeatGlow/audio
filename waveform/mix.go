@@ -60,7 +60,7 @@ func waveformStereoMagnitude(sample audio.StereoSample) audio.StereoSample {
 	}
 }
 
-func addMixedWaveform(wave *fileWaveform, block audio.Block[float32], start, end int, mix []audio.StereoSample) {
+func addMixedWaveform(wave *fileWaveform, block audio.Buffer[float32], start, end int, mix []audio.StereoSample) {
 	for i := start; i < end; i++ {
 		var sample audio.StereoSample
 		for channel, weights := range mix {

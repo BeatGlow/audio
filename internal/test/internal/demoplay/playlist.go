@@ -28,7 +28,7 @@ func (p *playlist) ReadFrames(dst audio.Buffer[float32]) (int, error) {
 	if len(dst) != len(p.format.Layout) || len(dst) > len(p.view) {
 		return 0, audio.ErrFormat
 	}
-	total, written := dst.Samples(), 0
+	total, written := dst.Frames(), 0
 	for written < total && len(p.parts) > 0 {
 		for ch, plane := range dst {
 			p.view[ch] = plane[written:total:total]
@@ -74,7 +74,7 @@ func (s *bounded) ReadFrames(dst audio.Buffer[float32]) (int, error) {
 	if len(dst) == 0 || len(dst) > len(s.view) {
 		return 0, audio.ErrFormat
 	}
-	size := min(s.remaining, dst.Samples())
+	size := min(s.remaining, dst.Frames())
 	for i, p := range dst {
 		s.view[i] = p[:size:size]
 	}

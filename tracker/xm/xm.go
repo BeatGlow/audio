@@ -416,7 +416,7 @@ func NewReplay[T audio.Sample](m *Module) (*Replay[T], tracker.ReplayConfig[T], 
 			return nil, config, fmt.Errorf("XM instrument %d: %w", i+1, err)
 		}
 		for s, sample := range inst.Samples {
-			if sample.PCM.Samples() == 0 {
+			if sample.PCM.Frames() == 0 {
 				continue
 			}
 			voice, err := module.Instrument[T](sample.PCM, sampleRate, clipLoop(sample), nil, envelope)
@@ -508,7 +508,7 @@ func (r *Replay[T]) playCell(ctx *tracker.TickContext, index int, cell Cell) err
 	case 3:
 		module.Remember(&state.porta, cell.Param)
 	case 9:
-		if noteOn && !tonePorta && sample != nil && sample.PCM.Samples() > 0 {
+		if noteOn && !tonePorta && sample != nil && sample.PCM.Frames() > 0 {
 			module.Remember(&state.offset, cell.Param)
 		}
 	case 0xa:
@@ -559,7 +559,7 @@ func (r *Replay[T]) playCell(ctx *tracker.TickContext, index int, cell Cell) err
 			state.target = r.notePeriod(cell.Note, state.relative, state.fineTune)
 		}
 	} else if noteOn {
-		if sample == nil || sample.PCM.Samples() == 0 {
+		if sample == nil || sample.PCM.Frames() == 0 {
 			state.period = 0
 			return module.Emit(ctx, ch, synth.CutAt(ctx.Frame()))
 		}
@@ -569,7 +569,7 @@ func (r *Replay[T]) playCell(ctx *tracker.TickContext, index int, cell Cell) err
 		if cell.Effect == 9 {
 			offset = int64(state.offset) * 256
 		}
-		if offset >= int64(sample.PCM.Samples()) {
+		if offset >= int64(sample.PCM.Frames()) {
 			return module.Emit(ctx, ch, synth.CutAt(ctx.Frame()))
 		}
 		pan := float64(int(sample.Pan)-128) / 128

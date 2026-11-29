@@ -90,7 +90,7 @@ func (v *oplVoice[T]) ReadFrames(dst audio.Buffer[T]) (int, error) {
 	if dst.Channels() != len(v.format.Layout) {
 		return 0, fmt.Errorf("%w: OPL2 buffer has wrong channel count", audio.ErrFormat)
 	}
-	frames := dst.Samples()
+	frames := dst.Frames()
 	if err := v.timeline.validateRead(frames); err != nil {
 		return 0, err
 	}

@@ -44,7 +44,7 @@ func TestNativeModuleData(t *testing.T) {
 				Period: 339,
 			}) ||
 			m.Samples[0].FineTune != 1 || m.Samples[0].LoopStart != 1536 ||
-			m.Samples[0].PCM.Samples() != 2048 || m.Samples[0].PCM[0][23] >= 0 {
+			m.Samples[0].PCM.Frames() != 2048 || m.Samples[0].PCM[0][23] >= 0 {
 			t.Fatal("MOD period, CIA command or signed sample metadata changed")
 		}
 	})
@@ -60,7 +60,7 @@ func TestNativeModuleData(t *testing.T) {
 			Tick:  8,
 			Value: 40,
 		}) ||
-			instrument.Samples[0].PCM.Samples() != 2048 || instrument.Samples[1].PCM.Samples() != 2048 ||
+			instrument.Samples[0].PCM.Frames() != 2048 || instrument.Samples[1].PCM.Frames() != 2048 ||
 			instrument.Samples[1].Type != 0x11 || instrument.Samples[1].PCM[0][102] <= 0 {
 			t.Fatal("XM packed note, envelope, keymap or delta PCM changed")
 		}

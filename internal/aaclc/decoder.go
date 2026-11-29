@@ -109,7 +109,7 @@ var codedSlots = [channels]int{2, 0, 1, 4, 5, 3}
 var codedElements = [channels]uint32{elSCE, elCPE, elCPE, elCPE, elCPE, elLFE}
 
 // Decode decodes one raw access unit containing one AAC-LC frame.
-func (d *Decoder) Decode(packet []byte) (audio.Block[float32], error) {
+func (d *Decoder) Decode(packet []byte) (audio.Buffer[float32], error) {
 	if d.terminal != nil {
 		return nil, d.terminal
 	}
@@ -126,7 +126,7 @@ func (d *Decoder) Decode(packet []byte) (audio.Block[float32], error) {
 		}
 		d.planes[ch] = d.samples[ch][:]
 	}
-	return audio.Block[float32](d.planes[:]), nil
+	return audio.Buffer[float32](d.planes[:]), nil
 }
 
 func (d *Decoder) decode(packet []byte) error {

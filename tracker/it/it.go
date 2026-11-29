@@ -360,7 +360,7 @@ func NewReplay[T audio.Sample](m *Module) (*Replay[T], tracker.ReplayConfig[T], 
 	}
 	config.Instruments = make(map[tracker.InstrumentID]synth.Instrument[T])
 	for i, sample := range m.Samples {
-		if sample.PCM.Samples() == 0 {
+		if sample.PCM.Frames() == 0 {
 			continue
 		}
 		loop, sustain, err := sample.loops()
@@ -474,7 +474,7 @@ func (r *Replay[T]) playCell(ctx *tracker.TickContext, index int, cell Cell) err
 	if noteOn && tonePorta && state.period != 0 {
 		state.target = r.notePeriod(cell.Note, state.activeRate)
 	} else if noteOn {
-		if sample == nil || sample.PCM.Samples() == 0 {
+		if sample == nil || sample.PCM.Frames() == 0 {
 			state.period = 0
 			return module.Emit(ctx, ch, synth.CutAt(ctx.Frame()))
 		}
@@ -484,7 +484,7 @@ func (r *Replay[T]) playCell(ctx *tracker.TickContext, index int, cell Cell) err
 		if cell.has(8) && cell.Command == 15 {
 			offset = int64(state.offset) * 256
 		}
-		if offset >= int64(sample.PCM.Samples()) {
+		if offset >= int64(sample.PCM.Frames()) {
 			return module.Emit(ctx, ch, synth.CutAt(ctx.Frame()))
 		}
 		return module.TriggerAtOffset(ctx, ch, tracker.InstrumentID(state.selected),

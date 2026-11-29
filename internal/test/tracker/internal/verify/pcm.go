@@ -39,7 +39,7 @@ func ComparePCM(reference io.Reader, frames, rate int) *PCM {
 
 // Add consumes matching frames until the capture ends.
 func (p *PCM) Add(pcm audio.Buffer[float32]) error {
-	n := min(pcm.Samples(), p.remaining)
+	n := min(pcm.Frames(), p.remaining)
 	if n == 0 {
 		return nil
 	}

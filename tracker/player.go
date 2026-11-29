@@ -11,6 +11,7 @@ import (
 
 	"github.com/BeatGlow/audio"
 
+	"github.com/BeatGlow/audio/dsp"
 	"github.com/BeatGlow/audio/synth"
 )
 
@@ -37,7 +38,7 @@ type Player[T audio.Sample] struct {
 	foreground  map[ChannelID]VoiceID
 	lastVoiceID VoiceID
 
-	mix                        audio.MixBuffer[T]
+	mix                        dsp.MixBuffer[T]
 	input, readView, writeView audio.Buffer[T]
 }
 
@@ -89,7 +90,7 @@ func NewReplayPlayer[T audio.Sample](
 		config:      config,
 		initialTick: initial,
 		foreground:  make(map[ChannelID]VoiceID),
-		mix:         audio.NewMixBuffer[T](format, mixBlockFrames),
+		mix:         dsp.NewMixBuffer[T](len(format.Layout), mixBlockFrames, format.Encoding.Bits),
 		input:       make(audio.Buffer[T], channels),
 		readView:    make(audio.Buffer[T], channels),
 		writeView:   make(audio.Buffer[T], channels),
@@ -116,12 +117,26 @@ func (p *Player[T]) PreferredBlockFrames() int { return mixBlockFrames }
 // advance the current replay and voices. Backward seeks replay from the start.
 // Seeking beyond the end returns the actual end time and io.EOF.
 func (p *Player[T]) SeekTime(at time.Duration) (time.Duration, error) {
-	if p.tick.active {
-		return 0, errors.New("cannot seek a tracker player during StepTick")
-	}
 	target, ok := audio.FrameAt(at, p.format.RateHz)
 	if !ok {
 		return 0, errors.New("invalid tracker seek time")
+	}
+	return p.seekFrame(target)
+}
+
+// SeekFrame positions the player on its zero-based output timeline.
+// A request beyond the rendered pass reaches its end and returns io.EOF.
+func (p *Player[T]) SeekFrame(frame int64) error {
+	_, err := p.seekFrame(frame)
+	return err
+}
+
+func (p *Player[T]) seekFrame(target int64) (time.Duration, error) {
+	if target < 0 {
+		return 0, errors.New("invalid tracker seek frame")
+	}
+	if p.tick.active {
+		return 0, errors.New("cannot seek a tracker player during StepTick")
 	}
 	if target < p.frame || p.failure != nil {
 		if err := p.Restart(); err != nil {
@@ -191,7 +206,7 @@ func (p *Player[T]) ReadFrames(dst audio.Buffer[T]) (int, error) {
 	if p.failure == nil && !p.finished && len(dst) != len(p.format.Layout) {
 		return 0, fmt.Errorf("%w: tracker buffer has wrong channel count", audio.ErrFormat)
 	}
-	n, err := p.readFrames(dst, int64(dst.Samples()))
+	n, err := p.readFrames(dst, int64(dst.Frames()))
 	return int(n), err
 }
 

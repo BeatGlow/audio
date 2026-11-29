@@ -45,7 +45,7 @@ func (d *Decoder) addResidualCore(f *Frame, states []xllSetDecoder, speakers *[3
 	return true, leadIn, nil
 }
 
-func (d *Decoder) decodeCompatibleCore(f *Frame, next *fixedCoreDecoder) (audio.Block[int32], bool, error) {
+func (d *Decoder) decodeCompatibleCore(f *Frame, next *fixedCoreDecoder) (audio.Buffer[int32], bool, error) {
 	core, err := residualCoreFrame(f)
 	if err != nil {
 		return nil, false, err

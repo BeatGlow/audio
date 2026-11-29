@@ -2,6 +2,7 @@ package audio_test
 
 import (
 	"bytes"
+	"context"
 	"encoding/binary"
 	"errors"
 	"io"
@@ -49,13 +50,13 @@ type bufferedPCM[T audio.Sample] struct {
 func (s *bufferedPCM[T]) PCMFormat() audio.Format { return s.format }
 
 func (s *bufferedPCM[T]) ReadFrames(dst audio.Buffer[T]) (int, error) {
-	n := min(dst.Samples(), s.samples.Samples()-s.offset)
+	n := min(dst.Frames(), s.samples.Frames()-s.offset)
 	end := s.offset + n
 	for ch, plane := range dst {
 		copy(plane, s.samples[ch][s.offset:end])
 	}
 	s.offset = end
-	if n < dst.Samples() {
+	if n < dst.Frames() {
 		return n, io.EOF
 	}
 	return n, nil
@@ -176,24 +177,33 @@ func TestConvertSourceUsesValidBitsAndPCMAmplitude(t *testing.T) {
 	}
 }
 
-type unsignedBlock struct {
-	block audio.Block[uint32]
-}
-
-func (*unsignedBlock) PCMFormat() audio.Format { return monoPCM(pcmU32) }
-func (*unsignedBlock) Close() error            { return nil }
-func (s *unsignedBlock) NextBlock() (audio.Block[uint32], error) {
-	block := s.block
-	s.block = nil
-	return block, io.EOF
-}
-
-func TestDecoderSourceKeepsUnsigned32BitCodesAcrossReads(t *testing.T) {
-	native := &unsignedBlock{block: audio.Block[uint32]{{0, 1 << 31, math.MaxUint32}}}
-	source, err := audio.SourceFromDecoder[uint32](native, pcmU32)
+func TestRegisteredDecoderKeepsUnsigned32BitCodesAcrossReads(t *testing.T) {
+	const magic = "TEST-U32-PCM"
+	audio.RegisterFormat(magic, magic, func(_ context.Context, r io.Reader, _ audio.DecodeConfig) (audio.DecodeBackend, error) {
+		if _, err := io.CopyN(io.Discard, r, int64(len(magic))); err != nil {
+			return audio.DecodeBackend{}, err
+		}
+		return audio.DecodeBackend{
+			Format: monoPCM(pcmU32),
+			Read: func() (any, error) {
+				var codes [3]int32
+				if err := binary.Read(r, binary.LittleEndian, &codes); err != nil {
+					return nil, err
+				}
+				return audio.Buffer[int32]{codes[:]}, io.EOF
+			},
+			Close: func() error { return nil },
+		}, nil
+	})
+	input := []byte(magic)
+	for _, value := range []uint32{0, 1 << 31, math.MaxUint32} {
+		input = binary.LittleEndian.AppendUint32(input, value)
+	}
+	source, err := audio.NewDecoder[uint32](t.Context(), bytes.NewReader(input))
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(func() { _ = source.Close() })
 	first := audio.Buffer[uint32]{{3}}
 	rest := audio.Buffer[uint32]{{3, 3, 3}}
 	if n, err := source.ReadFrames(first); n != 1 || err != nil || first[0][0] != 0 {
@@ -269,7 +279,7 @@ func TestMapChannelsRoutesAndMixesUsingTheSourceEncoding(t *testing.T) {
 }
 
 func TestPCMAdaptersKeepSeekAndDurationForMappedMedia(t *testing.T) {
-	source, err := audio.NewRawReadSeeker[uint8](
+	source, err := audio.NewRawSource[uint8](
 		bytes.NewReader([]byte{128, 255, 0}),
 		monoPCM(pcmU8),
 		binary.LittleEndian,
@@ -288,7 +298,7 @@ func TestPCMAdaptersKeepSeekAndDurationForMappedMedia(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	seeker, canSeek := converted.(audio.TimeSeeker)
+	seeker, canSeek := converted.(audio.FrameSeeker)
 	durationSource, hasDuration := converted.(audio.DurationSource)
 	if !canSeek || !hasDuration {
 		t.Fatalf("adapted source lacks seek (%v) or duration (%v)", canSeek, hasDuration)
@@ -296,13 +306,13 @@ func TestPCMAdaptersKeepSeekAndDurationForMappedMedia(t *testing.T) {
 	if duration, known := durationSource.Duration(); duration != 62500*time.Nanosecond || !known {
 		t.Fatalf("duration = %v, %v", duration, known)
 	}
-	if at, err := seeker.SeekTime(45 * time.Microsecond); at != 41667*time.Nanosecond || err != nil {
-		t.Fatalf("seek = %v, %v", at, err)
+	if err := seeker.SeekFrame(2); err != nil {
+		t.Fatal(err)
 	}
 	dst := audio.Buffer[int16]{{7, 7}, {7, 7}}
 	want := audio.Buffer[int16]{{-32768, 7}, {-32768, 7}}
 	n, err := converted.ReadFrames(dst)
-	if n != 1 || !errors.Is(err, io.ErrUnexpectedEOF) || !slices.EqualFunc(dst, want, slices.Equal[[]int16]) {
+	if n != 1 || !errors.Is(err, io.EOF) || !slices.EqualFunc(dst, want, slices.Equal[[]int16]) {
 		t.Fatalf("read %d frames (%v) into %v, want %v", n, err, dst, want)
 	}
 }

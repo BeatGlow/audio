@@ -155,7 +155,7 @@ func (r *Replay[T]) playRow(ctx *tracker.TickContext, ch tracker.ChannelID, stat
 	if cell.Effect == 9 && cell.Note == 0 && state.sample != 0 {
 		sample := r.song.Samples[state.sample-1]
 		offset = sample.openMPTOffset(offset)
-		if offset < int64(sample.PCM.Samples()) {
+		if offset < int64(sample.PCM.Frames()) {
 			if err := module.Emit(ctx, ch, synth.RetriggerAt(ctx.Frame(), offset, false)); err != nil {
 				return err
 			}

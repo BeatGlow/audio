@@ -23,10 +23,10 @@ type hardwareSample struct {
 }
 
 func makeHardwareSample(sample Sample, signed bool) hardwareSample {
-	if sample.PCM.Samples() == 0 {
+	if sample.PCM.Frames() == 0 {
 		return hardwareSample{}
 	}
-	length := min(sample.PCM.Samples(), 64000)
+	length := min(sample.PCM.Frames(), 64000)
 	data := make([]int8, length+513)
 	for i := range length {
 		if sample.Flags&4 == 0 {
@@ -311,7 +311,7 @@ func (v *hardwareVoice[T]) ReadFrames(dst audio.Buffer[T]) (int, error) {
 	if dst.Channels() != len(v.format.Layout) {
 		return 0, audio.ErrFormat
 	}
-	frames := dst.Samples()
+	frames := dst.Frames()
 	for i := range frames {
 		var pair st3sinc.Frame
 		if v.active {

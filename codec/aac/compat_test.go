@@ -98,7 +98,7 @@ func TestStandaloneAACPreservesSignedPCMAndPresentation(t *testing.T) {
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			d, err := audio.NewDecoderContext[int32](t.Context(), bytes.NewReader(tc.data), nil)
+			d, err := audio.NewDecoder[int32](t.Context(), bytes.NewReader(tc.data))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -187,7 +187,7 @@ func TestStandaloneADTSRefusesAnEmbeddedSBRExtension(t *testing.T) {
 		t.Fatal(err)
 	}
 	frame := append(header, payload...)
-	d, err := audio.NewDecoderContext[int32](t.Context(), bytes.NewReader(append(frame, frame...)), nil)
+	d, err := audio.NewDecoder[int32](t.Context(), bytes.NewReader(append(frame, frame...)))
 	if err != nil {
 		t.Fatal(err)
 	}

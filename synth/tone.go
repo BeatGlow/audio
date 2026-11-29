@@ -77,8 +77,16 @@ func (t *Tone[T]) SeekTime(at time.Duration) (time.Duration, error) {
 	if !ok {
 		return 0, errors.New("tone seek time overflow")
 	}
+	return actual, t.SeekFrame(frame)
+}
+
+// SeekFrame restores the phase at a zero-based output frame.
+func (t *Tone[T]) SeekFrame(frame int64) error {
+	if frame < 0 {
+		return errors.New("invalid tone seek frame")
+	}
 	t.phase = uint64(frame) * t.step
-	return actual, nil
+	return nil
 }
 
 func sineStep(hz float64, rate int) uint64 {

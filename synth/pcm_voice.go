@@ -118,7 +118,7 @@ func (v *pcmVoice[T]) ReadFrames(dst audio.Buffer[T]) (int, error) {
 	if len(dst) != len(v.format.Layout) {
 		return 0, fmt.Errorf("%w: PCM voice buffer has wrong channel count", audio.ErrFormat)
 	}
-	frames := dst.Samples()
+	frames := dst.Frames()
 	if err := v.timeline.validateRead(frames); err != nil {
 		return 0, err
 	}

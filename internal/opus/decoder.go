@@ -119,7 +119,7 @@ func (d *Decoder) PreSkip() int64 { return d.preSkip }
 
 // Decode returns Float32 planes valid until the next call. A decode error
 // leaves the stream terminal because later packets may depend on its state.
-func (d *Decoder) Decode(packet []byte) (audio.Block[float32], error) {
+func (d *Decoder) Decode(packet []byte) (audio.Buffer[float32], error) {
 	if d.err != nil {
 		return nil, d.err
 	}
@@ -143,5 +143,5 @@ func (d *Decoder) Decode(packet []byte) (audio.Block[float32], error) {
 		}
 		d.planes[ch] = out
 	}
-	return audio.Block[float32](d.planes[:d.channels:d.channels]), nil
+	return audio.Buffer[float32](d.planes[:d.channels:d.channels]), nil
 }

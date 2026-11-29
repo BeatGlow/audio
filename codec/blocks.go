@@ -32,11 +32,11 @@ type nativeBlockReader interface {
 func readNativeBlock(d nativeBlockDecoder) (any, error) {
 	switch d := d.(type) {
 	case interface {
-		NextBlock() (audio.Block[int32], error)
+		NextBlock() (audio.Buffer[int32], error)
 	}:
 		return d.NextBlock()
 	case interface {
-		NextBlock() (audio.Block[float32], error)
+		NextBlock() (audio.Buffer[float32], error)
 	}:
 		return d.NextBlock()
 	case nativeBlockReader:
@@ -120,12 +120,12 @@ func openSeekableBlocks(ctx context.Context, source io.ReadSeeker, start int64, 
 	case audioFileADTS:
 		return openADTS(ctx, io.NewSectionReader(input, header.offset, input.Size()-header.offset))
 	case audioFileMP4:
-		if header.format.Codec != audio.CodecAAC && (registered == nil || registered("ALAC")) {
+		if header.format.Codec != CodecAAC && (registered == nil || registered("ALAC")) {
 			decoder, err := openALAC(ctx, input)
 			if err == nil {
 				return decoder, nil
 			}
-			if !errors.Is(err, audio.ErrUnsupportedFormat) || header.format.Codec == audio.CodecALAC {
+			if !errors.Is(err, audio.ErrUnsupportedFormat) || header.format.Codec == CodecALAC {
 				return nil, err
 			}
 		}
@@ -163,9 +163,9 @@ func registeredFile(registered func(string) bool, header audioFileHeader) bool {
 		return registered("Matroska")
 	case audioFileMP4:
 		switch header.format.Codec {
-		case audio.CodecALAC:
+		case CodecALAC:
 			return registered("ALAC")
-		case audio.CodecAAC:
+		case CodecAAC:
 			return registered("AAC")
 		default:
 			return registered("AAC") || registered("ALAC")

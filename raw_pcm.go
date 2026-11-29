@@ -20,9 +20,36 @@ type rawSource[T Sample] struct {
 }
 
 // NewRawSource opens interleaved PCM at the reader's current position. Integer
-// samples occupy 8, 16, 24, or 32 bits. The caller owns the reader.
+// samples occupy 8, 16, 24, or 32 bits. The caller owns the reader. If r is
+// seekable and the remaining length is frame-aligned, the source also
+// implements [FrameSeeker] and [DurationSource]. Frame zero is r's opening
+// position.
 func NewRawSource[T Sample](r io.Reader, format Format, order binary.ByteOrder) (Source[T], error) {
-	return newRawSource[T](r, format, order)
+	source, err := newRawSource[T](r, format, order)
+	if err != nil {
+		return nil, err
+	}
+	seeker, ok := r.(io.ReadSeeker)
+	if !ok {
+		return source, nil
+	}
+	start, err := seeker.Seek(0, io.SeekCurrent)
+	if err != nil {
+		return source, nil
+	}
+	end, endErr := seeker.Seek(0, io.SeekEnd)
+	if _, err := seeker.Seek(start, io.SeekStart); err != nil {
+		return nil, errors.Join(endErr, err)
+	}
+	if endErr != nil || start < 0 || end < start || (end-start)%int64(source.stride) != 0 {
+		return source, nil
+	}
+	return &seekableRawSource[T]{
+		rawSource: source,
+		seeker:    seeker,
+		start:     start,
+		frames:    (end - start) / int64(source.stride),
+	}, nil
 }
 
 func newRawSource[T Sample](r io.Reader, format Format, order binary.ByteOrder) (*rawSource[T], error) {
@@ -64,7 +91,7 @@ func (s *rawSource[T]) ReadFrames(dst Buffer[T]) (int, error) {
 	if dst.Channels() != len(s.format.Layout) {
 		return 0, fmt.Errorf("%w: raw PCM buffer has wrong channel count", ErrFormat)
 	}
-	frames := dst.Samples()
+	frames := dst.Frames()
 	if frames == 0 {
 		return 0, nil
 	}
@@ -78,6 +105,9 @@ func (s *rawSource[T]) ReadFrames(dst Buffer[T]) (int, error) {
 		s.buffer = make([]byte, size)
 	}
 	n, err := io.ReadFull(s.reader, s.buffer[:size])
+	if err == io.ErrUnexpectedEOF && n%s.stride == 0 {
+		err = io.EOF
+	}
 	frames = n / s.stride
 	for channel := range dst {
 		src := s.buffer[channel*s.width:]
@@ -126,52 +156,16 @@ type seekableRawSource[T Sample] struct {
 	frames int64
 }
 
-// NewRawReadSeeker opens raw PCM with time seeking and a known duration. Time
-// zero corresponds to the reader's position when opened.
-func NewRawReadSeeker[T Sample](r io.ReadSeeker, format Format, order binary.ByteOrder) (interface {
-	Source[T]
-	TimeSeeker
-	DurationSource
-}, error) {
-	source, err := newRawSource[T](r, format, order)
-	if err != nil {
-		return nil, err
-	}
-	start, err := r.Seek(0, io.SeekCurrent)
-	if err != nil {
-		return nil, err
-	}
-	end, endErr := r.Seek(0, io.SeekEnd)
-	_, restoreErr := r.Seek(start, io.SeekStart)
-	if err := errors.Join(endErr, restoreErr); err != nil {
-		return nil, err
-	}
-	if start < 0 || end < start || (end-start)%int64(source.stride) != 0 {
-		return nil, io.ErrUnexpectedEOF
-	}
-	return &seekableRawSource[T]{
-		rawSource: source,
-		seeker:    r,
-		start:     start,
-		frames:    (end - start) / int64(source.stride),
-	}, nil
-}
-
 func (s *seekableRawSource[T]) Duration() (time.Duration, bool) {
 	return TimeAtFrame(s.frames, s.format.RateHz)
 }
 
-func (s *seekableRawSource[T]) SeekTime(at time.Duration) (time.Duration, error) {
-	frame, ok := FrameAt(at, s.format.RateHz)
-	if !ok || frame > s.frames {
-		return 0, errors.New("raw PCM seek outside source")
-	}
-	actual, ok := TimeAtFrame(frame, s.format.RateHz)
-	if !ok {
-		return 0, errors.New("raw PCM seek time overflow")
+func (s *seekableRawSource[T]) SeekFrame(frame int64) error {
+	if frame < 0 || frame > s.frames {
+		return errors.New("raw PCM seek outside source")
 	}
 	_, err := s.seeker.Seek(s.start+frame*int64(s.stride), io.SeekStart)
-	return actual, err
+	return err
 }
 
 type rawSink[T Sample] struct {
@@ -210,7 +204,7 @@ func (s *rawSink[T]) WriteFrames(src Buffer[T]) (int, error) {
 	if src.Channels() != len(s.format.Layout) {
 		return 0, fmt.Errorf("%w: raw PCM buffer has wrong channel count", ErrFormat)
 	}
-	frames := min(src.Samples(), max(1, (32<<10)/s.stride))
+	frames := min(src.Frames(), max(1, (32<<10)/s.stride))
 	if frames == 0 {
 		return 0, nil
 	}

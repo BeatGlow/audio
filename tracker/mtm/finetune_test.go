@@ -65,7 +65,7 @@ func TestRenaissanceFinetuneChangesTheSampleInChannelOrder(t *testing.T) {
 		last := 0
 		for _, p := range points {
 			buffer := audio.Buffer[float32]{make([]float32, p.frame-last)}
-			if n, err := player.ReadFrames(buffer); n != buffer.Samples() || err != nil {
+			if n, err := player.ReadFrames(buffer); n != buffer.Frames() || err != nil {
 				t.Fatalf("ReadFrames ending at %d returned %d, %v", p.frame, n, err)
 			}
 			var got [3]uint32

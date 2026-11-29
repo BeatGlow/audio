@@ -131,11 +131,11 @@ type matroskaPacketPCM struct {
 func decodePacket(d packetPCMDecoder, packet []byte) (any, error) {
 	switch d := d.(type) {
 	case interface {
-		Decode([]byte) (audio.Block[int32], error)
+		Decode([]byte) (audio.Buffer[int32], error)
 	}:
 		return d.Decode(packet)
 	case interface {
-		Decode([]byte) (audio.Block[float32], error)
+		Decode([]byte) (audio.Buffer[float32], error)
 	}:
 		return d.Decode(packet)
 	case interface{ Decode([]byte) (any, error) }:
@@ -216,17 +216,17 @@ func (d *matroskaPacketPCM) trim(block any, discardNS int64) (any, error) {
 		return block, nil
 	}
 	switch block := block.(type) {
-	case audio.Block[int32]:
+	case audio.Buffer[int32]:
 		trimPacketPlanes(block, start, end)
-	case audio.Block[float32]:
+	case audio.Buffer[float32]:
 		trimPacketPlanes(block, start, end)
-	case audio.Block[float64]:
+	case audio.Buffer[float64]:
 		trimPacketPlanes(block, start, end)
 	}
 	return block, nil
 }
 
-func trimPacketPlanes[T audio.Sample](block audio.Block[T], start, end int64) {
+func trimPacketPlanes[T audio.Sample](block audio.Buffer[T], start, end int64) {
 	for ch, samples := range block {
 		block[ch] = samples[start:end:end]
 	}
@@ -320,7 +320,7 @@ func matroskaAACError(err error) error {
 
 func (d *matroskaAACDecoder) PCMFormat() audio.Format { return d.format.Clone() }
 
-func (d *matroskaAACDecoder) Decode(packet []byte) (audio.Block[float32], error) {
+func (d *matroskaAACDecoder) Decode(packet []byte) (audio.Buffer[float32], error) {
 	if d.err != nil {
 		return nil, d.err
 	}
@@ -345,7 +345,7 @@ func (d *matroskaAACDecoder) Decode(packet []byte) (audio.Block[float32], error)
 			d.plane[ch][i] = samples[i*channels+d.order[ch]]
 		}
 	}
-	return audio.Block[float32](d.plane[:channels]), nil
+	return audio.Buffer[float32](d.plane[:channels]), nil
 }
 
 const (
@@ -464,7 +464,7 @@ func (d *matroskaFLACDecoder) PCMFormat() audio.Format {
 	}
 }
 
-func (d *matroskaFLACDecoder) Decode(packet []byte) (audio.Block[int32], error) {
+func (d *matroskaFLACDecoder) Decode(packet []byte) (audio.Buffer[int32], error) {
 	d.input.Reset(packet)
 	defer d.input.Reset(nil)
 	d.reader.Reset(&d.input)
@@ -486,5 +486,5 @@ func (d *matroskaFLACDecoder) Decode(packet []byte) (audio.Block[int32], error) 
 		return nil, errors.New("matroska FLAC frame format disagrees with STREAMINFO")
 	}
 	copy(d.planes[:], frame.Channels)
-	return audio.Block[int32](d.planes[:d.info.Channels]), nil
+	return audio.Buffer[int32](d.planes[:d.info.Channels]), nil
 }

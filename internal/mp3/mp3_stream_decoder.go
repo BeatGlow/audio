@@ -113,7 +113,7 @@ func (d *StreamDecoder) Close() error { return nil }
 func (d *StreamDecoder) BufferedInput() int { return d.input.Buffered() }
 
 // NextBlock returns a borrowed planar block at native float32 precision.
-func (d *StreamDecoder) NextBlock() (audio.Block[float32], error) {
+func (d *StreamDecoder) NextBlock() (audio.Buffer[float32], error) {
 	if err := d.ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -123,7 +123,7 @@ func (d *StreamDecoder) NextBlock() (audio.Block[float32], error) {
 		}
 	}
 	d.pending = false
-	return audio.Block[float32](d.block[:d.channels:d.channels]), nil
+	return audio.Buffer[float32](d.block[:d.channels:d.channels]), nil
 }
 
 // Decode passes each signed 32-bit block to consume synchronously. The

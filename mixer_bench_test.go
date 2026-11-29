@@ -14,7 +14,7 @@ type benchmarkPCMSource[T audio.Sample] struct {
 
 func (s *benchmarkPCMSource[T]) PCMFormat() audio.Format { return s.format }
 func (s *benchmarkPCMSource[T]) ReadFrames(dst audio.Buffer[T]) (int, error) {
-	n := min(s.remaining, dst.Samples())
+	n := min(s.remaining, dst.Frames())
 	for _, plane := range dst {
 		for i := range plane[:n] {
 			plane[i] = 1
@@ -34,7 +34,7 @@ type benchmarkPCMSink[T audio.Sample] struct {
 
 func (s *benchmarkPCMSink[T]) PCMFormat() audio.Format { return s.format }
 func (s *benchmarkPCMSink[T]) WriteFrames(src audio.Buffer[T]) (int, error) {
-	n := src.Samples()
+	n := src.Frames()
 	s.frames += n
 	return n, nil
 }

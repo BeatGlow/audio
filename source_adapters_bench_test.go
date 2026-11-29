@@ -17,7 +17,7 @@ func adapterBenchBuffer[T audio.Sample](channels, frames int) audio.Buffer[T] {
 
 func benchmarkPCMAdapter[To, From audio.Sample](b *testing.B, source *bufferedPCM[From], adapter audio.Source[To]) {
 	b.Helper()
-	frames := source.samples.Samples()
+	frames := source.samples.Frames()
 	dst := adapterBenchBuffer[To](len(adapter.PCMFormat().Layout), frames)
 	b.ReportAllocs()
 	for b.Loop() {

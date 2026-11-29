@@ -9,7 +9,10 @@ import (
 
 // Source generates PCM in caller-owned channel planes. ReadFrames returns the
 // valid frame count, which may be positive with an error. The source may reuse
-// its own state as soon as the read returns.
+// its own state as soon as the read returns. Use the channel order in
+// PCMFormat, and consume the returned prefix of each plane before handling
+// the error. End of input is io.EOF, possibly with valid frames. Serialize
+// calls unless the implementation documents concurrent use.
 type Source[T Sample] interface {
 	PCMFormat() Format
 	ReadFrames(dst Buffer[T]) (int, error)
@@ -26,6 +29,7 @@ type ContextSource[T Sample] interface {
 
 // Sink consumes PCM channel planes. WriteFrames may accept a prefix and returns
 // the number of frames accepted. The sink reads the planes only during the call.
+// Retry an unwritten suffix after a short write with a nil error.
 type Sink[T Sample] interface {
 	PCMFormat() Format
 	WriteFrames(src Buffer[T]) (int, error)
@@ -44,28 +48,9 @@ type BlockSizeHint interface {
 	PreferredBlockFrames() int
 }
 
-// TimeSeeker seeks to a position on the source's presented audio timeline.
-type TimeSeeker interface {
-	SeekTime(at time.Duration) (actual time.Duration, err error)
-}
-
 // DurationSource reports the presented duration, if known.
 type DurationSource interface {
 	Duration() (time.Duration, bool)
-}
-
-// Mixer runs a fixed group of PCM sources into a sink.
-type Mixer[T Sample] interface {
-	PCMFormat() Format
-	// Run mixes until the sources finish, an operation fails, or ctx is
-	// canceled. Cancellation observed after I/O takes precedence over its
-	// result, including EOF. Run drops any mix it has yet to write.
-	//
-	// Run calls ContextSource and ContextSink methods when available. For
-	// other endpoints, the caller must arrange for pending I/O to return,
-	// for example by canceling the transport context or closing a pipe.
-	// Run neither closes endpoints nor waits for accepted frames to play.
-	Run(ctx context.Context) error
 }
 
 // FrameAt returns the frame at or immediately before an elapsed time.

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/BeatGlow/audio"
+	"github.com/BeatGlow/audio/dsp"
 )
 
 const scoreBlockFrames = 256
@@ -36,7 +37,7 @@ type Sequencer[T audio.Sample] struct {
 	remaining int64
 	failure   error
 
-	mix                        audio.MixBuffer[T]
+	mix                        dsp.MixBuffer[T]
 	input, readView, writeView audio.Buffer[T]
 	blockFrames                int
 }
@@ -84,7 +85,7 @@ func NewSequencer[T audio.Sample](
 	if s.blockFrames > math.MaxInt/channels {
 		return nil, errors.New("score mix block is too large")
 	}
-	s.mix = audio.NewMixBuffer[T](format, s.blockFrames)
+	s.mix = dsp.NewMixBuffer[T](len(format.Layout), s.blockFrames, format.Encoding.Bits)
 	s.input = make(audio.Buffer[T], channels)
 	s.readView, s.writeView = make(audio.Buffer[T], channels), make(audio.Buffer[T], channels)
 	samples := make([]T, s.blockFrames*channels)
@@ -142,7 +143,7 @@ func (s *Sequencer[T]) ReadFrames(dst audio.Buffer[T]) (int, error) {
 	if len(dst) != len(s.format.Layout) {
 		return 0, fmt.Errorf("%w: score buffer has wrong channel count", audio.ErrFormat)
 	}
-	frames := int(min(int64(dst.Samples()), s.remaining))
+	frames := int(min(int64(dst.Frames()), s.remaining))
 	for written := 0; written < frames; {
 		block := min(frames-written, s.blockFrames)
 		if err := s.renderBlock(dst, written, block); err != nil {

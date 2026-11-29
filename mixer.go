@@ -7,11 +7,14 @@ import (
 	"io"
 	"math"
 	"sync/atomic"
+
+	"github.com/BeatGlow/audio/dsp"
 )
 
 const defaultBlockFrames = 256
 
-type blockMixer[T Sample] struct {
+// Mixer runs a fixed group of PCM sources into a sink. Construct it with NewMixer.
+type Mixer[T Sample] struct {
 	sources []Source[T]
 	sink    Sink[T]
 	format  Format
@@ -21,14 +24,14 @@ type blockMixer[T Sample] struct {
 	readView  Buffer[T]
 	output    Buffer[T]
 	writeView Buffer[T]
-	mix       MixBuffer[T]
+	mix       dsp.MixBuffer[T]
 	started   atomic.Bool
 }
 
-// NewMixer prepares a worker-driven mix with one fixed PCM format. Sources and
+// NewMixer prepares a mix with one fixed PCM format. Sources and
 // the sink remain caller-owned. Each mixer runs once. Use PCM
 // adapters to change a source or sink's layout, rate, or sample format.
-func NewMixer[T Sample](sink Sink[T], sources ...Source[T]) (Mixer[T], error) {
+func NewMixer[T Sample](sink Sink[T], sources ...Source[T]) (*Mixer[T], error) {
 	if sink == nil || len(sources) == 0 {
 		return nil, errors.New("a mixer requires a sink and at least one source")
 	}
@@ -52,7 +55,7 @@ func NewMixer[T Sample](sink Sink[T], sources ...Source[T]) (Mixer[T], error) {
 	if frames > math.MaxInt/channels {
 		return nil, errors.New("mixer block is too large")
 	}
-	m := &blockMixer[T]{
+	m := &Mixer[T]{
 		sources:   append([]Source[T](nil), sources...),
 		sink:      sink,
 		format:    format.Clone(),
@@ -62,7 +65,7 @@ func NewMixer[T Sample](sink Sink[T], sources ...Source[T]) (Mixer[T], error) {
 		readView:  make(Buffer[T], channels),
 		writeView: make(Buffer[T], channels),
 	}
-	m.mix = NewMixBuffer[T](format, frames)
+	m.mix = dsp.NewMixBuffer[T](len(format.Layout), frames, format.Encoding.Bits)
 	return m, nil
 }
 
@@ -75,9 +78,17 @@ func planarBuffer[T Sample](channels, frames int) Buffer[T] {
 	return planes
 }
 
-func (m *blockMixer[T]) PCMFormat() Format { return m.format.Clone() }
+// PCMFormat returns a copy of the format shared by the sources and sink.
+func (m *Mixer[T]) PCMFormat() Format { return m.format.Clone() }
 
-func (m *blockMixer[T]) Run(ctx context.Context) error {
+// Run mixes until the sources finish, an operation fails, or ctx is
+// canceled. Each mixer can run once. Cancellation observed after I/O takes
+// precedence over its result. Run drops any block it has yet to write.
+//
+// Run calls context-aware methods when endpoints implement them. The caller
+// must arrange to unblock plain endpoints. The caller also owns endpoint
+// draining and closing.
+func (m *Mixer[T]) Run(ctx context.Context) error {
 	if !m.started.CompareAndSwap(false, true) {
 		return errors.New("mixer has already run")
 	}
@@ -109,7 +120,7 @@ func (m *blockMixer[T]) Run(ctx context.Context) error {
 	return ctx.Err()
 }
 
-func (m *blockMixer[T]) readBlock(ctx context.Context, source Source[T]) (int, error) {
+func (m *Mixer[T]) readBlock(ctx context.Context, source Source[T]) (int, error) {
 	contextual, interruptible := source.(ContextSource[T])
 	for filled := 0; ; {
 		if err := ctx.Err(); err != nil {
@@ -141,7 +152,7 @@ func (m *blockMixer[T]) readBlock(ctx context.Context, source Source[T]) (int, e
 	}
 }
 
-func (m *blockMixer[T]) writeBlock(ctx context.Context, frames int) error {
+func (m *Mixer[T]) writeBlock(ctx context.Context, frames int) error {
 	contextual, interruptible := m.sink.(ContextSink[T])
 	for written := 0; written < frames; {
 		if err := ctx.Err(); err != nil {

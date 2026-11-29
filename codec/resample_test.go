@@ -3,7 +3,6 @@ package codec_test
 import (
 	"bytes"
 	"encoding/binary"
-	"errors"
 	"io"
 	"math"
 	"slices"
@@ -19,7 +18,7 @@ func TestOpenResamplingKeepsNativeDecoderAtMatchingRate(t *testing.T) {
 	data, _ := metadataWave(8192)
 	open := func(options ...audio.DecodeOption) audio.Decoder[int32] {
 		t.Helper()
-		d, err := audio.NewDecoderContext[int32](t.Context(), bytes.NewReader(data), nil, options...)
+		d, err := audio.NewDecoder[int32](t.Context(), bytes.NewReader(data), options...)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -27,7 +26,7 @@ func TestOpenResamplingKeepsNativeDecoderAtMatchingRate(t *testing.T) {
 		return d
 	}
 	native := open()
-	match := open(audio.WithSampleRate(48000), audio.WithResampling())
+	match := open(audio.WithSampleRate(48000))
 	a, err := native.NextBlock()
 	if err != nil {
 		t.Fatal(err)
@@ -39,10 +38,7 @@ func TestOpenResamplingKeepsNativeDecoderAtMatchingRate(t *testing.T) {
 	if !slices.Equal(a[0], b[0]) {
 		t.Fatal("matching-rate open changed the native PCM block")
 	}
-	_, err = audio.NewDecoderContext[int32](t.Context(), bytes.NewReader(data), nil, audio.WithSampleRate(44100))
-	if !errors.Is(err, audio.ErrUnsupportedSampleRate) {
-		t.Fatalf("strict mismatched rate returned %v", err)
-	}
+
 }
 
 func TestResampledSeekMatchesContinuousDecodeWithBoundedInput(t *testing.T) {
@@ -72,7 +68,7 @@ func checkResampledSeek[T int32 | float32](t *testing.T, name string, data []byt
 	t.Run(name, func(t *testing.T) {
 		open := func(r io.Reader) audio.Decoder[T] {
 			t.Helper()
-			d, err := audio.NewDecoderContext[T](t.Context(), r, nil, audio.WithSampleRate(rate), audio.WithResampling())
+			d, err := audio.NewDecoder[T](t.Context(), r, audio.WithSampleRate(rate))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -165,7 +161,7 @@ func TestResamplingScalesForwardOnlyICYPositions(t *testing.T) {
 	read := func(options ...audio.DecodeOption) []update {
 		t.Helper()
 		options = append(options, audio.WithICY(interval, "Station"))
-		d, err := audio.NewDecoderContext[int32](t.Context(), bytes.NewBuffer(stream), nil, options...)
+		d, err := audio.NewDecoder[int32](t.Context(), bytes.NewBuffer(stream), options...)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -202,7 +198,7 @@ func TestResamplingScalesForwardOnlyICYPositions(t *testing.T) {
 	for i := range want {
 		want[i].frame = (want[i].frame*44100 + 47999) / 48000
 	}
-	if got := read(audio.WithSampleRate(44100), audio.WithResampling()); !slices.Equal(got, want) {
+	if got := read(audio.WithSampleRate(44100)); !slices.Equal(got, want) {
 		t.Fatalf("resampled ICY updates = %v, want %v", got, want)
 	}
 }

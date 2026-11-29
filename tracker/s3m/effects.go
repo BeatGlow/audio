@@ -204,7 +204,7 @@ func (r *Replay[T]) slide(ctx *tracker.TickContext, index int, command uint8) er
 			state.volume = retriggerVolume(state.volume, state.effect>>4)
 			return nil
 		}
-		if state.period == 0 || state.selected == 0 || r.module.Samples[state.selected-1].PCM.Samples() == 0 {
+		if state.period == 0 || state.selected == 0 || r.module.Samples[state.selected-1].PCM.Frames() == 0 {
 			return nil
 		}
 		state.volume = retriggerVolume(state.volume, state.effect>>4)

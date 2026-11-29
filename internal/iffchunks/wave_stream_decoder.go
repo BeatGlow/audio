@@ -188,19 +188,19 @@ func (d *Decoder) NextBlock() (any, error) {
 					dst[i] = math.Float32frombits(binary.LittleEndian.Uint32(src[offset:]))
 				}
 			}
-			return audio.Block[float32](planes), nil
+			return audio.Buffer[float32](planes), nil
 		}
 		if d.float64 == nil {
 			d.float64 = make([]float64, capacity*f.channels)
 		}
-		planes := audio.BlockPlanes(d.f64Planes[:f.channels], d.float64, frames, capacity)
+		planes := audio.BufferPlanes(d.f64Planes[:f.channels], d.float64, frames, capacity)
 		for ch, dst := range planes {
 			for i := range dst {
 				offset := ch*8 + i*f.frameSize
 				dst[i] = math.Float64frombits(binary.LittleEndian.Uint64(src[offset:]))
 			}
 		}
-		return audio.Block[float64](planes), nil
+		return audio.Buffer[float64](planes), nil
 	}
 	planes := d.integerBlock(frames)
 	switch {
@@ -216,7 +216,7 @@ func (d *Decoder) NextBlock() (any, error) {
 			}
 		}
 	}
-	return audio.Block[int32](planes), nil
+	return audio.Buffer[int32](planes), nil
 }
 
 func (d *Decoder) integerBlock(frames int) [][]int32 {
@@ -225,7 +225,7 @@ func (d *Decoder) integerBlock(frames int) [][]int32 {
 	if d.integer == nil {
 		d.integer = make([]int32, capacity*channels)
 	}
-	return audio.BlockPlanes(d.intPlanes[:channels], d.integer, frames, capacity)
+	return audio.BufferPlanes(d.intPlanes[:channels], d.integer, frames, capacity)
 }
 
 func (d *Decoder) float32Block(frames int) [][]float32 {
@@ -234,7 +234,7 @@ func (d *Decoder) float32Block(frames int) [][]float32 {
 	if d.float32 == nil {
 		d.float32 = make([]float32, capacity*channels)
 	}
-	return audio.BlockPlanes(d.f32Planes[:channels], d.float32, frames, capacity)
+	return audio.BufferPlanes(d.f32Planes[:channels], d.float32, frames, capacity)
 }
 
 // Decode calls consume synchronously for each block of signed PCM. Slices are
@@ -251,21 +251,21 @@ func (d *Decoder) Decode(consume func(channels [][]int32)) error {
 		}
 		var planes [][]int32
 		switch block := block.(type) {
-		case audio.Block[float32]:
+		case audio.Buffer[float32]:
 			planes = d.integerBlock(block.Frames())
 			for ch, src := range block {
 				for i, value := range src {
 					planes[ch][i] = signedFloat(float64(value))
 				}
 			}
-		case audio.Block[float64]:
+		case audio.Buffer[float64]:
 			planes = d.integerBlock(block.Frames())
 			for ch, src := range block {
 				for i, value := range src {
 					planes[ch][i] = signedFloat(value)
 				}
 			}
-		case audio.Block[int32]:
+		case audio.Buffer[int32]:
 			planes = block
 			if d.format.tag != pcmTag {
 				break
@@ -301,9 +301,9 @@ func (d *Decoder) DecodeFloat(consume func(channels [][]float32)) error {
 		if err != nil {
 			return err
 		}
-		planes, ok := block.(audio.Block[float32])
+		planes, ok := block.(audio.Buffer[float32])
 		if !ok {
-			block := block.(audio.Block[float64])
+			block := block.(audio.Buffer[float64])
 			planes = d.float32Block(block.Frames())
 			for ch, src := range block {
 				for i, value := range src {

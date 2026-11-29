@@ -45,7 +45,8 @@ func ConvertSource[To, From Sample](source Source[From], encoding Encoding) (Sou
 		format: format,
 		pcm:    newPCMConversion(input, encoding),
 	}
-	return preserveSourceCapabilities(adapter, source, true), nil
+	seeker, _ := source.(FrameSeeker)
+	return preserveSourceCapabilities(adapter, source, seeker), nil
 }
 
 func (s *encodingSource[To, From]) PCMFormat() Format { return s.format.Clone() }
@@ -64,7 +65,7 @@ func (s *encodingSource[To, From]) readFrames(dst Buffer[To], readFrames func(Bu
 	if dst.Channels() != len(s.format.Layout) {
 		return 0, fmt.Errorf("%w: PCM conversion buffer has wrong channel count", ErrFormat)
 	}
-	n, err := s.input.read(dst.Samples(), readFrames)
+	n, err := s.input.read(dst.Frames(), readFrames)
 	if n > 0 {
 		for ch, plane := range dst {
 			copyPCM[To, From](plane[:n], s.input.planes[ch][:n], s.pcm)
@@ -222,7 +223,8 @@ func MapChannels[T Sample](source Source[T], output Layout, matrix [][]float64) 
 		center: center,
 		scale:  scale,
 	}
-	return preserveSourceCapabilities(adapter, source, true), nil
+	seeker, _ := source.(FrameSeeker)
+	return preserveSourceCapabilities(adapter, source, seeker), nil
 }
 
 func (s *channelSource[T]) PCMFormat() Format { return s.format.Clone() }
@@ -241,7 +243,7 @@ func (s *channelSource[T]) readFrames(dst Buffer[T], readFrames func(Buffer[T]) 
 	if dst.Channels() != len(s.format.Layout) {
 		return 0, fmt.Errorf("%w: PCM channel mapping buffer has wrong channel count", ErrFormat)
 	}
-	n, err := s.input.read(dst.Samples(), readFrames)
+	n, err := s.input.read(dst.Frames(), readFrames)
 	if n > 0 {
 		for ch, plane := range dst {
 			s.mix(plane[:n], s.matrix[ch])
@@ -335,17 +337,16 @@ func (s contextAdapter[T]) ReadFramesContext(ctx context.Context, dst Buffer[T])
 	return s.readFramesContext(ctx, dst)
 }
 
-func preserveSourceCapabilities[T, U Sample](adapted sourceAdapter[T], upstream Source[U], retainSeek bool) Source[T] {
-	seeker, seeks := upstream.(TimeSeeker)
+func preserveSourceCapabilities[T, U Sample](adapted sourceAdapter[T], upstream Source[U], seeker FrameSeeker) Source[T] {
 	duration, reports := upstream.(DurationSource)
-	seeks = seeks && retainSeek
+	seeks := seeker != nil
 	if _, contextual := upstream.(ContextSource[U]); contextual {
 		contextual := contextAdapter[T]{adapted}
 		switch {
 		case seeks && reports:
 			return struct {
 				ContextSource[T]
-				TimeSeeker
+				FrameSeeker
 				DurationSource
 			}{
 				contextual,
@@ -355,7 +356,7 @@ func preserveSourceCapabilities[T, U Sample](adapted sourceAdapter[T], upstream 
 		case seeks:
 			return struct {
 				ContextSource[T]
-				TimeSeeker
+				FrameSeeker
 			}{
 				contextual,
 				seeker,
@@ -376,7 +377,7 @@ func preserveSourceCapabilities[T, U Sample](adapted sourceAdapter[T], upstream 
 	case seeks && reports:
 		return struct {
 			Source[T]
-			TimeSeeker
+			FrameSeeker
 			DurationSource
 		}{
 			adapted,
@@ -386,7 +387,7 @@ func preserveSourceCapabilities[T, U Sample](adapted sourceAdapter[T], upstream 
 	case seeks:
 		return struct {
 			Source[T]
-			TimeSeeker
+			FrameSeeker
 		}{
 			adapted,
 			seeker,

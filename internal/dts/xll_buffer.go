@@ -44,7 +44,7 @@ func validateXLLPending(data []byte) error {
 // Consume one XLL frame per ExSS time interval. Bytes written beyond that
 // frame are the front of the following frame and are retained until Decode
 // succeeds. The input packet can therefore be reused by the demuxer.
-func (d *Decoder) decodeXLLPacket(unit Frame) (audio.Block[int32], error) {
+func (d *Decoder) decodeXLLPacket(unit Frame) (audio.Buffer[int32], error) {
 	data := unit.XLL
 	syncAt := unit.asset.syncAt
 	if syncAt >= 0 && binary.BigEndian.Uint32(data[syncAt:syncAt+4]) != losslessSync {
@@ -100,16 +100,16 @@ func (d *Decoder) decodeXLLPacket(unit Frame) (audio.Block[int32], error) {
 	return block, nil
 }
 
-func (d *Decoder) decodeXLLDelay(unit *Frame) (audio.Block[int32], error) {
+func (d *Decoder) decodeXLLDelay(unit *Frame) (audio.Buffer[int32], error) {
 	channels := len(d.format.Layout)
 	frames := unit.asset.samples
 	length := channels * frames
 	d.samples = slices.Grow(d.samples[:0], length)[:length]
 	clear(d.samples)
-	planes := audio.BlockPlanes(d.planes[:channels], d.samples, frames, frames)
+	planes := audio.BufferPlanes(d.planes[:channels], d.samples, frames, frames)
 	if len(unit.Core) == 0 {
 		d.xllCore = nil
-		return audio.Block[int32](planes), nil
+		return audio.Buffer[int32](planes), nil
 	}
 	unit.Samples, unit.Fmt = frames, d.format
 	var next fixedCoreDecoder
@@ -140,5 +140,5 @@ func (d *Decoder) decodeXLLDelay(unit *Frame) (audio.Block[int32], error) {
 		d.xllCore = new(fixedCoreDecoder)
 	}
 	*d.xllCore = next
-	return audio.Block[int32](planes), nil
+	return audio.Buffer[int32](planes), nil
 }

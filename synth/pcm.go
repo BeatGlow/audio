@@ -62,7 +62,7 @@ func NewPCMInstrument[T, Stored audio.Sample](
 	if !(config.RootHz > 0) || math.IsInf(config.RootHz, 0) {
 		return nil, errors.New("PCM instrument root frequency must be finite and positive")
 	}
-	frames := config.Samples.Samples()
+	frames := config.Samples.Frames()
 	if frames == 0 || config.Samples.Channels() != len(config.Format.Layout) {
 		return nil, errors.New("PCM instrument requires a nonempty clip matching its format")
 	}

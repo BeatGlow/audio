@@ -181,7 +181,7 @@ func NewReplay[T audio.Sample](m *Module) (*Replay[T], tracker.ReplayConfig[T], 
 	}
 	config.Instruments = make(map[tracker.InstrumentID]synth.Instrument[T])
 	for i, sample := range m.Samples {
-		if sample.PCM.Samples() == 0 {
+		if sample.PCM.Frames() == 0 {
 			continue
 		}
 		var loop *synth.SampleLoop
@@ -195,7 +195,7 @@ func NewReplay[T audio.Sample](m *Module) (*Replay[T], tracker.ReplayConfig[T], 
 		if len(samples) != 1 {
 			return nil, config, fmt.Errorf("MOD sample %d must be mono", i+1)
 		}
-		if sample.LoopStart+sample.LoopLength <= 2 && samples.Samples() >= 2 {
+		if sample.LoopStart+sample.LoopLength <= 2 && samples.Frames() >= 2 {
 			// ProTracker silences the first word so the eventual DMA
 			// fallback loop does not buzz. Keep parsed source PCM intact.
 			plane := slices.Clone(samples[0])
@@ -328,7 +328,7 @@ func (r *Replay[T]) playRow(ctx *tracker.TickContext, index int, cell Cell) erro
 		} else if state.sample != 0 {
 			sample := r.module.Samples[state.sample-1]
 			state.period = tunedPeriod(int(cell.Period), fineTune)
-			if state.period == 0 || sample.PCM.Samples() == 0 || state.start >= state.end {
+			if state.period == 0 || sample.PCM.Frames() == 0 || state.start >= state.end {
 				return module.Emit(ctx, ch, synth.CutAt(ctx.Frame()))
 			}
 			return state.trigger(ctx, ch, sample, cell.Effect == 9)

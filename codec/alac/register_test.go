@@ -15,7 +15,7 @@ func TestImportingALACDoesNotEnableAACInMP4(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	d, err := audio.NewDecoder[int32](bytes.NewReader(data), nil)
+	d, err := audio.NewDecoder[int32](t.Context(), bytes.NewReader(data))
 	if d != nil {
 		_ = d.Close()
 		t.Fatal("an AAC stream opened with only ALAC registered")

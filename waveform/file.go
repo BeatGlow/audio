@@ -46,18 +46,18 @@ func WaveForm(ctx context.Context, stream io.ReaderAt, size int64, options Optio
 }
 
 func openDecoder(ctx context.Context, input io.Reader, sampleRate int) (audio.Decoder[float32], error) {
-	options := []audio.DecodeOption{audio.WithBlockConversion()}
+	var options []audio.DecodeOption
 	if sampleRate != DefaultFileSampleRate {
-		options = append(options, audio.WithSampleRate(sampleRate), audio.WithResampling())
+		options = append(options, audio.WithSampleRate(sampleRate))
 	}
-	return audio.NewDecoderContext[float32](ctx, input, nil, options...)
+	return audio.NewDecoder[float32](ctx, input, options...)
 }
 
 // waveformCursor retains the unused part of a borrowed decoder block until
 // the next range consumes it.
 type waveformCursor struct {
 	decoder audio.Decoder[float32]
-	block   audio.Block[float32]
+	block   audio.Buffer[float32]
 	offset  int
 	frame   int64
 	mix     []audio.StereoSample

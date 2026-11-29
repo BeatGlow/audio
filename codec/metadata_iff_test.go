@@ -57,7 +57,7 @@ func TestWAVEMetadataReadsLeadingAndTrailingInfoWithoutChangingPCM(t *testing.T)
 				metadata.TrackNumber() != "4" || metadata.DiscNumber() != "" {
 				t.Fatalf("release metadata = %+v", metadata.SourceTags())
 			}
-			stream, err := audio.NewDecoderContext[int32](t.Context(), bytes.NewBuffer(tc.data), nil)
+			stream, err := audio.NewDecoder[int32](t.Context(), bytes.NewBuffer(tc.data))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -87,7 +87,7 @@ func TestAIFFMetadataKeepsNativeAuthorAndPostAudioComments(t *testing.T) {
 		metadataChunk(order, "COMT", comment),
 	)
 	order.PutUint32(data[4:], uint32(len(data)-8))
-	decoder, err := audio.NewDecoderContext[int32](t.Context(), bytes.NewReader(data), nil)
+	decoder, err := audio.NewDecoder[int32](t.Context(), bytes.NewReader(data))
 	if err != nil {
 		t.Fatal(err)
 	}

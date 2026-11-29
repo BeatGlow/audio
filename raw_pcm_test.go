@@ -55,7 +55,7 @@ func TestRawSourceKeepsPacked24BitValuesAndChannelOrder(t *testing.T) {
 	}
 }
 
-func TestRawPCMSeekUsesMediaStartAndReturnsAlignedTime(t *testing.T) {
+func TestRawPCMSeekUsesMediaStart(t *testing.T) {
 	data := bytes.NewReader([]byte{99, 1, 2, 3})
 	if _, err := data.Seek(1, io.SeekStart); err != nil {
 		t.Fatal(err)
@@ -68,17 +68,16 @@ func TestRawPCMSeekUsesMediaStartAndReturnsAlignedTime(t *testing.T) {
 			Bits: 8,
 		},
 	}
-	source, err := audio.NewRawReadSeeker[uint8](data, format, binary.LittleEndian)
+	source, err := audio.NewRawSource[uint8](data, format, binary.LittleEndian)
 	if err != nil {
 		t.Fatal(err)
 	}
-	duration, known := source.Duration()
+	duration, known := source.(audio.DurationSource).Duration()
 	if !known || duration != 62500*time.Nanosecond {
 		t.Fatalf("duration %v, known %v", duration, known)
 	}
-	at, err := source.SeekTime(45 * time.Microsecond)
-	if err != nil || at != 41667*time.Nanosecond {
-		t.Fatalf("seek landed at %v, %v", at, err)
+	if err := source.(audio.FrameSeeker).SeekFrame(2); err != nil {
+		t.Fatal(err)
 	}
 	dst := audio.Buffer[uint8]{{0}}
 	if n, err := source.ReadFrames(dst); n != 1 || err != nil || dst[0][0] != 3 {

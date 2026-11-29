@@ -14,8 +14,8 @@ func (b Buffer[T]) Channels() int {
 	return len(b)
 }
 
-// Samples is the number of samples per channel.
-func (b Buffer[T]) Samples() int {
+// Frames reports the number of complete frames across all planes.
+func (b Buffer[T]) Frames() int {
 	if len(b) == 0 {
 		return 0
 	}
@@ -57,7 +57,7 @@ func (b Buffer[T]) ToMono(dst []T) int {
 		return copy(dst, b[0])
 	}
 
-	var samples = b.Samples()
+	var samples = b.Frames()
 	for sample := range samples {
 		var total float64
 		for channel := range channels {

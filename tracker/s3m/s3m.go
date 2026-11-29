@@ -339,7 +339,7 @@ func NewReplayWithClock[T audio.Sample](m *Module, clock Clock) (*Replay[T], tra
 		return r, config, nil
 	}
 	for i, sample := range m.Samples {
-		if sample.PCM.Samples() == 0 {
+		if sample.PCM.Frames() == 0 {
 			continue
 		}
 		var loop *synth.SampleLoop
@@ -487,7 +487,7 @@ func (r *Replay[T]) playCell(ctx *tracker.TickContext, index int, cell Cell) err
 		state.target = r.samplePeriod(cell.Note, state.activeRate)
 	case noteOn && state.selected != 0:
 		sample := &r.module.Samples[state.selected-1]
-		if sample.PCM.Samples() == 0 {
+		if sample.PCM.Frames() == 0 {
 			state.period = 0
 			return module.Emit(ctx, ch, synth.CutAt(ctx.Frame()))
 		}
@@ -500,7 +500,7 @@ func (r *Replay[T]) playCell(ctx *tracker.TickContext, index int, cell Cell) err
 		if cell.Command == 15 {
 			offset = int64(state.offset) * 256
 		}
-		if offset >= int64(sample.PCM.Samples()) {
+		if offset >= int64(sample.PCM.Frames()) {
 			return module.Emit(ctx, ch, synth.CutAt(ctx.Frame()))
 		}
 		return module.TriggerAtOffset(ctx, ch, tracker.InstrumentID(state.selected),

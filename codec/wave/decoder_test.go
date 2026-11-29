@@ -10,7 +10,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/BeatGlow/audio/codec/wave"
+	"github.com/BeatGlow/audio/internal/iffchunks"
 )
 
 func TestDecodePreservesChannelsInWAVEContainers(t *testing.T) {
@@ -81,7 +81,7 @@ func TestDecodePreservesChannelsInWAVEContainers(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			file := waveFixture(tc.container, tc.tag, tc.depth, tc.mask, tc.payload)
-			d, err := wave.Open(t.Context(), struct{ io.Reader }{bytes.NewReader(file)})
+			d, err := iffchunks.Open(t.Context(), struct{ io.Reader }{bytes.NewReader(file)})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -111,7 +111,7 @@ func TestDecodePreservesFloatHeadroomAndRejectsIncompleteAudio(t *testing.T) {
 		payload := binary.LittleEndian.AppendUint32(nil, math.Float32bits(1.5))
 		payload = binary.LittleEndian.AppendUint32(payload, math.Float32bits(-2))
 		file := waveFixture("RIFF", 3, 32, 0, payload)
-		d, err := wave.Open(t.Context(), bytes.NewReader(file))
+		d, err := iffchunks.Open(t.Context(), bytes.NewReader(file))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -126,7 +126,7 @@ func TestDecodePreservesFloatHeadroomAndRejectsIncompleteAudio(t *testing.T) {
 	})
 	t.Run("truncated declared data", func(t *testing.T) {
 		file := waveFixture("RIFF", 1, 16, 0, make([]byte, 8))
-		d, err := wave.Open(t.Context(), bytes.NewReader(file[:len(file)-4]))
+		d, err := iffchunks.Open(t.Context(), bytes.NewReader(file[:len(file)-4]))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -139,7 +139,7 @@ func TestDecodePreservesFloatHeadroomAndRejectsIncompleteAudio(t *testing.T) {
 		file := waveFixture("RF64", 1, 16, 0, nil)
 		file = append(file, 'J', 'U', 'N', 'K', 4, 0, 0, 0, 1, 2, 3, 4)
 		binary.LittleEndian.PutUint64(file[20:28], uint64(len(file)-8))
-		d, err := wave.Open(t.Context(), bytes.NewReader(file))
+		d, err := iffchunks.Open(t.Context(), bytes.NewReader(file))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -153,7 +153,7 @@ func TestDecodePreservesFloatHeadroomAndRejectsIncompleteAudio(t *testing.T) {
 		ctx, cancel := context.WithCancel(t.Context())
 		defer cancel()
 		file := waveFixture("RIFF", 1, 16, 0, make([]byte, 1<<18))
-		d, err := wave.Open(ctx, bytes.NewReader(file))
+		d, err := iffchunks.Open(ctx, bytes.NewReader(file))
 		if err != nil {
 			t.Fatal(err)
 		}

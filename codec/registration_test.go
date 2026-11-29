@@ -40,7 +40,7 @@ func TestApplicationCanRegisterItsOwnDecoder(t *testing.T) {
 					if _, err := io.ReadFull(r, frame[:]); err != nil {
 						return nil, err
 					}
-					return audio.Block[int32]{{int32(int16(binary.LittleEndian.Uint16(frame[:])))}}, nil
+					return audio.Buffer[int32]{{int32(int16(binary.LittleEndian.Uint16(frame[:])))}}, nil
 				},
 				Close: func() error { return nil },
 			}, nil
@@ -48,9 +48,8 @@ func TestApplicationCanRegisterItsOwnDecoder(t *testing.T) {
 	)
 
 	input := append([]byte(magic), 0x00, 0x10, 0x00, 0xc0)
-	d, err := audio.NewDecoder(
-		bytes.NewBuffer(input),
-		audio.Block[int32]{make([]int32, 2)},
+	d, err := audio.NewDecoder[int32](t.Context(), bytes.NewBuffer(input),
+
 		audio.WithSampleRate(32000),
 	)
 	if err != nil {
@@ -60,9 +59,9 @@ func TestApplicationCanRegisterItsOwnDecoder(t *testing.T) {
 	if format := d.PCMFormat(); format.RateHz != 32000 || !slices.Equal(format.Layout, audio.Layout{audio.Mono}) {
 		t.Fatalf("custom decoder format = %+v", format)
 	}
-	block, err := d.NextBlock()
-	if err != nil || len(block) != 1 || !slices.Equal(block[0], []int32{4096, -16384}) {
-		t.Fatalf("custom decoder returned %v, %v", block, err)
+	block := audio.Buffer[int32]{make([]int32, 2)}
+	if n, err := d.ReadFrames(block); err != nil || n != 2 || !slices.Equal(block[0], []int32{4096, -16384}) {
+		t.Fatalf("custom decoder returned %d frames, %v, %v", n, block, err)
 	}
 }
 
@@ -120,7 +119,7 @@ func TestApplicationCanRegisterItsOwnTracker(t *testing.T) {
 	input := append([]byte(magic), byte(len(songName)))
 	input = append(input, songName...)
 	input = append(input, 69)
-	d, err := audio.NewDecoder[int32](bytes.NewReader(input), nil, audio.WithSampleRate(24000))
+	d, err := audio.NewDecoder[int32](t.Context(), bytes.NewReader(input), audio.WithSampleRate(24000))
 	if err != nil {
 		t.Fatal(err)
 	}

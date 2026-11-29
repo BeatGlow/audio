@@ -5,10 +5,46 @@ import (
 	"io"
 
 	"github.com/BeatGlow/audio"
+	"github.com/BeatGlow/audio/internal/alac/mp4"
+	"github.com/BeatGlow/audio/internal/iffchunks"
+	"github.com/BeatGlow/audio/internal/mp3"
 )
 
-// OpenBackend opens one recognized native file for the audio registry.
-func OpenBackend(ctx context.Context, r io.Reader, cfg audio.DecodeConfig) (audio.DecodeBackend, error) {
+// RegisterBuiltinFormat installs a built-in file codec. Applications enable
+// these codecs by importing their format packages. A name with no built-in
+// codec panics.
+func RegisterBuiltinFormat(name string) {
+	switch name {
+	case "WAVE":
+		audio.RegisterFormatProbe(name, 12, iffchunks.Sniff, openBackend)
+	case "AIFF":
+		audio.RegisterFormat(name, "FORM????AIFF", openBackend)
+		audio.RegisterFormat(name, "FORM????AIFC", openBackend)
+	case CodecFLAC:
+		audio.RegisterFormat(name, "fLaC", openBackend)
+	case CodecMP3:
+		audio.RegisterFormatProbe(name, 4, func(prefix []byte) bool {
+			if len(prefix) < 4 {
+				return false
+			}
+			frames, _ := mp3.FrameFormat(prefix)
+			return string(prefix[:3]) == mp3.ID3Signature || frames != 0
+		}, openBackend)
+	case CodecAAC:
+		audio.RegisterFormatProbe(name, 12, func(prefix []byte) bool {
+			return len(prefix) >= 7 && (string(prefix[:3]) == "ID3" ||
+				prefix[0] == 0xff && prefix[1]&0xf6 == 0xf0 || mp4.Sniff(prefix))
+		}, openBackend)
+	case CodecALAC:
+		audio.RegisterFormatProbe(name, 12, mp4.Sniff, openBackend)
+	case "Matroska":
+		audio.RegisterFormat(name, "\x1a\x45\xdf\xa3", openBackend)
+	default:
+		panic("codec: unknown built-in format " + name)
+	}
+}
+
+func openBackend(ctx context.Context, r io.Reader, cfg audio.DecodeConfig) (audio.DecodeBackend, error) {
 	native, err := openWithMetadata(ctx, r, metadataOptions{
 		ICYInterval:    cfg.ICYInterval,
 		ICYStationName: cfg.ICYStationName,
@@ -31,8 +67,4 @@ func OpenBackend(ctx context.Context, r io.Reader, cfg audio.DecodeConfig) (audi
 		backend.SeekFrame = d.SeekFrame
 	}
 	return backend, nil
-}
-
-func init() {
-	audio.RegisterSourceFormatProbe(readSourceFormat)
 }

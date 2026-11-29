@@ -15,7 +15,7 @@ import (
 
 var (
 	_ audio.Source[float64] = (*tracker.Player[float64])(nil)
-	_ audio.TimeSeeker      = (*tracker.Player[float64])(nil)
+	_ audio.FrameSeeker     = (*tracker.Player[float64])(nil)
 	_ audio.BlockSizeHint   = (*tracker.Player[float64])(nil)
 )
 

@@ -39,7 +39,7 @@ func LoadPCMInstrument[T audio.Sample](
 			instrument, err = nil, errors.Join(err, closeErr)
 		}
 	}()
-	decoder, err := audio.NewDecoderContext[float64](ctx, file, nil, audio.WithBlockConversion())
+	decoder, err := audio.NewDecoder[float64](ctx, file)
 	if err != nil {
 		return nil, fmt.Errorf("open PCM instrument %q: %w", path, err)
 	}
@@ -48,14 +48,7 @@ func LoadPCMInstrument[T audio.Sample](
 			instrument, err = nil, errors.Join(err, closeErr)
 		}
 	}()
-	src, err := audio.SourceFromDecoder[float64](decoder, audio.Encoding{
-		Kind: audio.FloatPCM,
-		Bits: 64,
-	})
-	if err != nil {
-		return nil, err
-	}
-	format := src.PCMFormat()
+	format := decoder.PCMFormat()
 	if _, err := frontLeftChannel(format.Layout); err != nil {
 		return nil, err
 	}
@@ -69,7 +62,7 @@ func LoadPCMInstrument[T audio.Sample](
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		n, err := src.ReadFrames(scratch)
+		n, err := decoder.ReadFrames(scratch)
 		for i, plane := range scratch {
 			samples[i] = append(samples[i], plane[:n]...)
 		}

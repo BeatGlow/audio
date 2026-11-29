@@ -89,10 +89,10 @@ func NewReplay[T audio.Sample](m *Module, profile Profile) (*Replay[T], tracker.
 	if profile == RenaissanceGUS {
 		var bytes int64
 		for i, sample := range m.Samples {
-			if sample.PCM.Samples() != 0 && sample.PCM.Channels() != 1 {
+			if sample.PCM.Frames() != 0 && sample.PCM.Channels() != 1 {
 				return nil, config, fmt.Errorf("MTM sample %d must be mono", i+1)
 			}
-			bytes += int64(sample.PCM.Samples()) * sample.frameBytes()
+			bytes += int64(sample.PCM.Frames()) * sample.frameBytes()
 		}
 		if bytes > 1<<20 {
 			return nil, config, errors.New("MTM sample bank exceeds 1 MiB Gravis UltraSound memory")
@@ -104,7 +104,7 @@ func NewReplay[T audio.Sample](m *Module, profile Profile) (*Replay[T], tracker.
 	}
 	config.MixGain = 3.0 / 8 // Default MTM software mixing level in libopenmpt.
 	for i, sample := range m.Samples {
-		if sample.PCM.Samples() == 0 {
+		if sample.PCM.Frames() == 0 {
 			continue
 		}
 		patch, err := module.Instrument[T](sample.PCM, sampleRate, sample.loop(), nil, nil)
@@ -163,7 +163,7 @@ func (s Sample) loop() *synth.SampleLoop {
 	endByte := max(s.LoopEnd, 1) - 1
 	width := s.frameBytes()
 	start := s.LoopStart / width
-	end := min(endByte/width, int64(s.PCM.Samples()))
+	end := min(endByte/width, int64(s.PCM.Frames()))
 	if endByte-s.LoopStart <= 4 || end <= start {
 		return nil
 	}
@@ -259,7 +259,7 @@ func (r *Replay[T]) trigger(ctx *tracker.TickContext, ch tracker.ChannelID, stat
 	}
 	sample := r.song.Samples[state.sample-1]
 	offset = sample.openMPTOffset(offset)
-	if offset >= int64(sample.PCM.Samples()) {
+	if offset >= int64(sample.PCM.Frames()) {
 		return module.Emit(ctx, ch, synth.CutAt(ctx.Frame()))
 	}
 	pan, gain := softwareBalance(state.softwarePan)
