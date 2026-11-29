@@ -1,5 +1,6 @@
 // The STM replay arithmetic is adapted from st2play (Copyright 2017
 // Sergei "x0r" Kolzun). See LICENSE.st2play.
+
 package stm
 
 import (
