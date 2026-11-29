@@ -1,4 +1,5 @@
 // Package alsa discovers ALSA PCM endpoints and opens Linux playback streams.
+//
 // Use [List] and [Card.Devices] for discovery, and close each card when done.
 // [OpenPlayback] opens an int16 or float32 sink on Linux AMD64 and ARM64.
 // Read the negotiated format with [Playback.PCMFormat]. Call [Playback.Drain]
