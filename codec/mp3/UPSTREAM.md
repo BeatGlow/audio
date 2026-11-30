@@ -12,6 +12,24 @@ The BeatGlow stream reader borrows compressed data from a bounded buffer
 and delivers normalized 32-bit samples in channel slices. It applies
 encoder delay and padding from Xing/Info metadata before delivering samples.
 
+## Native MPEG-1 PCM implementation
+
+The internal frame decoder handles MPEG-1 Layer III with listed bitrates,
+stable sample rate and channel count, and up to two channels. It emits 1,152
+untrimmed samples per channel per frame. Reset clears the bit reservoir,
+transform overlap, and synthesis history together. Public stream decoding
+still uses the port described above while the native path gains MPEG-2 and
+MPEG-2.5 coverage.
+
+The internal PCM encoder writes CBR MPEG-1 Layer III at 44.1 or 48 kHz.
+It uses long blocks and a restricted set of Huffman codebooks. Its output
+includes analysis delay and end padding. It still needs gapless metadata and
+audio quality evaluation before public registration.
+
+The analysis and synthesis filters follow ISO/IEC 11172-3, with published
+table transcriptions identified in the source. FFmpeg and mpg123 serve as
+independent references for the encoded stream and decoded PCM.
+
 ## Stream recovery for the native replacement
 
 After a valid leading ID3v2 tag, probing and decoding may skip a bounded

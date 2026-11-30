@@ -122,3 +122,27 @@ func TestMPEG1SpectrumEncoderCanRetryInvalidInput(t *testing.T) {
 		t.Fatal("retry produced different audio bytes from a fresh encoder")
 	}
 }
+
+func TestMPEG1SpectrumEncoderWritesTableSevenPair(t *testing.T) {
+	encoder, err := mp3.NewMPEG1SpectrumEncoder(48_000, 1, 128)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var spectrum [2][2]mp3.MPEG1LongSpectrum
+	spectrum[0][0][0] = float32(math.Pow(4, 4.0/3))
+	spectrum[0][0][1] = -1
+	data, err := encoder.AppendFrame(nil, &spectrum)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var parser mp3.MPEG1FrameParser
+	frame, err := parser.Parse(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// ISO/IEC 11172-3 table B.7 encodes (4, 1) as 0000110. The
+	// appended sign bits are 01 because the second coefficient is negative.
+	if frame.MainDataBits != 9 || !bytes.Equal(frame.MainData, []byte{0x0c, 0x80}) {
+		t.Fatalf("main data = %08b (%d bits), want 000011001", frame.MainData, frame.MainDataBits)
+	}
+}
