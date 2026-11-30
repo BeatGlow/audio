@@ -1,39 +1,6 @@
 package flac
 
-import "github.com/BeatGlow/audio/internal/flac/i32"
-
-// Inter-channel decorrelation inverses. Each function writes len(...) samples into
-// outL and outR, which must not alias the inputs (guaranteed at the call sites in
-// decodeStereoDecorrelated: the subframes decode into separate work32 scratch and
-// the results go to distinct channel buffers).
-//
-// The int32 functions dispatch to the SIMD i32 kernels (AVX2/NEON/pure Go). They
-// use int32 wraparound, which is bit-identical to the int64 form below for every
-// valid stream: the int32 path is only chosen for bps <= 24 (frame.go), so mid is
-// at most 24 bits, side at most 25, and the mid/side intermediate at most 26,
-// leaving 5 bits of headroom in a signed int32. That headroom holds while the
-// subframes are within their widths, which decodeStereoDecorrelated checks before
-// calling them; the callers then check the computed channels against the frame
-// depth. The int64 *64 variants below serve the wide bps >= 25 path, where those
-// bounds no longer hold.
-
-func decorrelateLeftSide(left, side, outL, outR []int32) {
-	copy(outL[:len(left)], left) // outL = left
-	i32.Sub(outR, left, side)    // outR = left - side
-}
-
-func decorrelateRightSide(side, right, outL, outR []int32) {
-	copy(outR[:len(right)], right) // outR = right
-	i32.Add(outL, right, side)     // outL = right + side
-}
-
-func decorrelateMidSide(mid, side, outL, outR []int32) {
-	// (mid<<1)|(side&1) recovers the dropped low bit, then outL=(sum+side)>>1,
-	// outR=(sum-side)>>1, matching the int64 form for the bps <= 24 int32 path.
-	i32.MidSideDecode(outL, outR, mid, side)
-}
-
-// The int64 variants serve the wide path. Each computes a derived channel in
+// The wide path uses 64-bit intermediates. Each computes a derived channel in
 // int64, tests it against [-2^(bps-1), 2^(bps-1)) and only then narrows it to
 // int32, because the narrowing alone could wrap an out-of-range value back into
 // range. They return false when any derived sample is out of range, in which case

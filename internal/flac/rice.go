@@ -1,7 +1,9 @@
 package flac
 
 import (
+	"encoding/binary"
 	"fmt"
+	"math/bits"
 )
 
 // Sample is the integer width used for decoded residuals/samples.
@@ -102,21 +104,64 @@ func DecodeResidual[T Sample](br *Reader, dst []T, blockSize, predOrder int) err
 			}
 			continue
 		}
-		k := uint(param)
-		for range n {
-			q, r, err := br.ReadRice(k)
-			if err != nil {
-				return err
-			}
-			over |= highBits(q, k)
-			u := (q << k) | r
-			// zigzag decode
-			dst[idx] = T(int64(u>>1) ^ -int64(u&1))
-			idx++
+		partitionOver, err := readRicePartition(br, dst[idx:idx+n], uint(param))
+		if err != nil {
+			return err
 		}
+		over |= partitionOver
+		idx += n
 	}
 	if over != 0 {
 		return ErrResidualRange
 	}
 	return nil
+}
+
+// readRicePartition keeps the accumulator local across symbols and refills it
+// directly from buffered bytes. It hands state back to the reader when a symbol
+// needs more input or a tap needs each consumed byte immediately.
+func readRicePartition[T Sample](br *Reader, dst []T, k uint) (uint64, error) {
+	acc, nbits := br.acc, br.nbits
+	pos, buf := br.r, br.buf[:br.w]
+	immediateTap := br.tap != nil
+	mask := (uint64(1) << k) - 1
+	symbolBits := k + 1
+	var quotients uint64
+	for i := range dst {
+		q := uint64(bits.LeadingZeros64(acc))
+		used := uint(q) + symbolBits
+		if used > nbits && nbits <= 55 && len(buf)-pos >= 8 && !immediateTap {
+			// The partition header and ReadRice each consume at least one bit.
+			// Keep one bit free here too so shifts stay below 64.
+			space := 63 - nbits
+			count := space / 8
+			acc |= (binary.BigEndian.Uint64(buf[pos:]) >> (nbits & 63)) & (^uint64(0) << (space%8 + 1))
+			pos += int(count)
+			nbits += count * 8
+			q = uint64(bits.LeadingZeros64(acc))
+			used = uint(q) + symbolBits
+		}
+
+		var remainder uint64
+		if used <= nbits && !immediateTap {
+			remainder = (acc >> ((64 - used) & 63)) & mask
+			acc <<= used & 63
+			nbits -= used
+		} else {
+			br.acc, br.nbits, br.r = acc, nbits, pos
+			var err error
+			q, remainder, err = br.ReadRice(k)
+			if err != nil {
+				return 0, err
+			}
+			acc, nbits = br.acc, br.nbits
+			pos, buf = br.r, br.buf[:br.w]
+		}
+		// All quotients in this partition have the same range limit.
+		quotients |= q
+		u := (q << (k & 31)) | remainder
+		dst[i] = T(int64(u>>1) ^ -int64(u&1))
+	}
+	br.acc, br.nbits, br.r = acc, nbits, pos
+	return highBits(quotients, k), nil
 }

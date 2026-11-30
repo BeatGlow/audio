@@ -4,6 +4,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+
+	"github.com/BeatGlow/audio/internal/flac/i32"
 )
 
 // Frame holds one decoded FLAC frame. Channels and the decorrelation scratch
@@ -14,7 +16,6 @@ type Frame struct {
 	BitsPerSample int
 	Channels      [][]int32 // len == number of channels; each len == BlockSize
 
-	work32 [2][]int32 // reusable stereo-decorrelation scratch (common path)
 	work64 [2][]int64 // reusable scratch for the wide (25-32 bps) int64 decode path
 
 	crc frameCRC // reused per-frame CRC-8/CRC-16 tap state (no per-frame closure)
@@ -246,15 +247,9 @@ func decodeStereoDecorrelated(br *Reader, hdr *header, dst *Frame) error {
 		return nil
 	}
 
-	if cap(dst.work32[0]) < bs {
-		dst.work32[0] = make([]int32, bs)
-	}
-	if cap(dst.work32[1]) < bs {
-		dst.work32[1] = make([]int32, bs)
-	}
-	a := dst.work32[0][:bs]
-	b := dst.work32[1][:bs]
-	bad, err := decodePair(br, a, b, wa, wb)
+	// For depths up to 24 bits, the side channel and decorrelation
+	// intermediates fit in int32. Reuse the output planes for both subframes.
+	bad, err := decodePair(br, out0, out1, wa, wb)
 	if err != nil {
 		return err
 	}
@@ -264,13 +259,13 @@ func decodeStereoDecorrelated(br *Reader, hdr *header, dst *Frame) error {
 	ok := true
 	switch hdr.channelAssignment {
 	case 8:
-		decorrelateLeftSide(a, b, out0, out1)
+		i32.Sub(out1, out0, out1)
 		ok = inRange(out1, bps)
 	case 9:
-		decorrelateRightSide(a, b, out0, out1)
+		i32.Add(out0, out1, out0)
 		ok = inRange(out0, bps)
 	case 10:
-		decorrelateMidSide(a, b, out0, out1)
+		i32.MidSideDecode(out0, out1, out0, out1)
 		ok = inRange(out0, bps) && inRange(out1, bps)
 	}
 	if !ok {

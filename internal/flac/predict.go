@@ -12,30 +12,52 @@ var fixedCoeffs = [5][]int64{
 	4: {4, -6, 4, -1},
 }
 
-// restoreFixedWide reconstructs dst[order:] in place from residuals using the fixed
-// predictor of the given order (0..4). dst[:order] holds warmup samples.
+// restoreFixedWide reconstructs dst in place by integrating the residual
+// into the warm-up differences. The warm-up samples seed the differences,
+// which stay in registers for a single pass over the residuals.
 func restoreFixedWide[T Sample](dst []T, order int) {
-	coeffs := fixedCoeffs[order]
-	for n := order; n < len(dst); n++ {
-		var pred int64
-		for i, c := range coeffs {
-			pred += c * int64(dst[n-1-i])
+	switch order {
+	case 1:
+		sample := dst[0]
+		tail := dst[1:]
+		for i, residual := range tail {
+			sample += residual
+			tail[i] = sample
 		}
-		dst[n] += T(pred)
-	}
-}
-
-// restoreLPCWide reconstructs dst[len(coeffs):] in place from residuals using the
-// quantized linear predictor. shift is the right shift applied to the sum.
-// order is len(coeffs); it is accepted here for call-site clarity.
-func restoreLPCWide[T Sample](dst []T, coeffs []int32, shift, order int) {
-	_ = order // order == len(coeffs); kept for call-site clarity
-	for n := len(coeffs); n < len(dst); n++ {
-		var pred int64
-		for i, c := range coeffs {
-			pred += int64(c) * int64(dst[n-1-i])
+	case 2:
+		sample := dst[1]
+		delta1 := sample - dst[0]
+		tail := dst[2:]
+		for i, residual := range tail {
+			delta1 += residual
+			sample += delta1
+			tail[i] = sample
 		}
-		dst[n] += T(pred >> uint(shift))
+	case 3:
+		sample := dst[2]
+		delta1 := sample - dst[1]
+		delta2 := delta1 - (dst[1] - dst[0])
+		tail := dst[3:]
+		for i, residual := range tail {
+			delta2 += residual
+			delta1 += delta2
+			sample += delta1
+			tail[i] = sample
+		}
+	case 4:
+		sample := dst[3]
+		delta1 := sample - dst[2]
+		previousDelta1 := dst[2] - dst[1]
+		delta2 := delta1 - previousDelta1
+		delta3 := delta2 - (previousDelta1 - (dst[1] - dst[0]))
+		tail := dst[4:]
+		for i, residual := range tail {
+			delta3 += residual
+			delta2 += delta3
+			delta1 += delta2
+			sample += delta1
+			tail[i] = sample
+		}
 	}
 }
 

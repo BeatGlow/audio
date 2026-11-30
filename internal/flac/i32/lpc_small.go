@@ -1,10 +1,29 @@
 package i32
 
+// maxScalarKernelOrder is the largest order with a specialized kernel. Which of
+// these orders LPCRestore routes here is per architecture: maxScalarRestoreOrder
+// in i32_amd64.go, i32_arm64.go, restore_order_arm.go and restore_order_other.go.
+const maxScalarKernelOrder = 12
+
+// A routing ceiling above the kernels that exist would not compile.
+const _ = uint(maxScalarKernelOrder - maxScalarRestoreOrder)
+
+// LPCRestoreScalarInPlace reconstructs a subframe with int64 accumulation and
+// retains the reconstructed samples at their original width. The first
+// len(coeffs) samples are the warm-up history.
+func LPCRestoreScalarInPlace[T lpcSample](dst []T, coeffs []int32, shift uint) {
+	lpcRestoreScalar(dst, dst, coeffs, shift)
+}
+
+type lpcSample interface {
+	~int32 | ~int64
+}
+
 // lpcRestoreScalar is the pure-Go decode recurrence specialized for predictor
 // orders 1..maxScalarKernelOrder. It is bit-exact with lpcRestoreGo (same int64
-// accumulation, arithmetic shift of the full sum, int32 narrowing and wraparound
-// add) and keeps the same aliasing contract: out and residual may be the same
-// slice, partial overlap is not supported. Other orders use lpcRestoreGo.
+// accumulation, arithmetic shift of the full sum and wraparound add at the
+// destination width). The slices out and residual can alias exactly. Other
+// orders use lpcRestoreGo.
 //
 // The generic loop reloads out[i-1] from memory each sample and walks the taps
 // in an inner loop. The kernels below hoist the coefficients and carry the last
@@ -12,18 +31,9 @@ package i32
 // add chain and a shift. Each lpcRestoreN takes the destination and residual
 // past the warm-up, the coefficients and the warm-up samples (the history seed),
 // and in the loop x1 is the most recent output. The kernels are deliberately
-// unrolled per order; the shift is already clamped to maxLPCShift, and the
+// unrolled per order. The shift is clamped to maxLPCShift, and the
 // &63 in the loops only tells the compiler the count is in range.
-
-// maxScalarKernelOrder is the largest order with a specialized kernel. Which of
-// these orders LPCRestore routes here is per architecture: maxScalarRestoreOrder
-// in i32_amd64.go, i32_arm64.go, restore_order_arm.go and restore_order_other.go.
-const maxScalarKernelOrder = 10
-
-// A routing ceiling above the kernels that exist would not compile.
-const _ = uint(maxScalarKernelOrder - maxScalarRestoreOrder)
-
-func lpcRestoreScalar(out, residual, coeffs []int32, shift uint) {
+func lpcRestoreScalar[T lpcSample](out, residual []T, coeffs []int32, shift uint) {
 	order := len(coeffs)
 	if order < 1 || order > maxScalarKernelOrder {
 		lpcRestoreGo(out, residual, coeffs, shift)
@@ -61,19 +71,23 @@ func lpcRestoreScalar(out, residual, coeffs []int32, shift uint) {
 		lpcRestore9(dst, res, coeffs, hist, shift)
 	case 10:
 		lpcRestore10(dst, res, coeffs, hist, shift)
+	case 11:
+		lpcRestore11(dst, res, coeffs, hist, shift)
+	case 12:
+		lpcRestore12(dst, res, coeffs, hist, shift)
 	}
 }
 
 // lpcRestore1 is the order-1 kernel.
 //
 //nolint:dupl // intentional: order-specialized unrolled restore kernels
-func lpcRestore1(dst, res, coeffs, hist []int32, shift uint) {
+func lpcRestore1[T lpcSample](dst, res []T, coeffs []int32, hist []T, shift uint) {
 	c0 := int64(coeffs[0])
 	x1 := int64(hist[0])
 	dst = dst[:len(res)]
 	for i, r := range res {
 		acc := c0 * x1
-		v := r + int32(acc>>(shift&63))
+		v := r + T(acc>>(shift&63))
 		dst[i] = v
 		x1 = int64(v)
 	}
@@ -82,13 +96,13 @@ func lpcRestore1(dst, res, coeffs, hist []int32, shift uint) {
 // lpcRestore2 is the order-2 kernel.
 //
 //nolint:dupl // intentional: order-specialized unrolled restore kernels
-func lpcRestore2(dst, res, coeffs, hist []int32, shift uint) {
+func lpcRestore2[T lpcSample](dst, res []T, coeffs []int32, hist []T, shift uint) {
 	c0, c1 := int64(coeffs[0]), int64(coeffs[1])
 	x1, x2 := int64(hist[1]), int64(hist[0])
 	dst = dst[:len(res)]
 	for i, r := range res {
 		acc := c1*x2 + c0*x1
-		v := r + int32(acc>>(shift&63))
+		v := r + T(acc>>(shift&63))
 		dst[i] = v
 		x2, x1 = x1, int64(v)
 	}
@@ -97,13 +111,13 @@ func lpcRestore2(dst, res, coeffs, hist []int32, shift uint) {
 // lpcRestore3 is the order-3 kernel.
 //
 //nolint:dupl // intentional: order-specialized unrolled restore kernels
-func lpcRestore3(dst, res, coeffs, hist []int32, shift uint) {
+func lpcRestore3[T lpcSample](dst, res []T, coeffs []int32, hist []T, shift uint) {
 	c0, c1, c2 := int64(coeffs[0]), int64(coeffs[1]), int64(coeffs[2])
 	x1, x2, x3 := int64(hist[2]), int64(hist[1]), int64(hist[0])
 	dst = dst[:len(res)]
 	for i, r := range res {
 		acc := c2*x3 + c1*x2 + c0*x1
-		v := r + int32(acc>>(shift&63))
+		v := r + T(acc>>(shift&63))
 		dst[i] = v
 		x3, x2, x1 = x2, x1, int64(v)
 	}
@@ -112,13 +126,13 @@ func lpcRestore3(dst, res, coeffs, hist []int32, shift uint) {
 // lpcRestore4 is the order-4 kernel.
 //
 //nolint:dupl // intentional: order-specialized unrolled restore kernels
-func lpcRestore4(dst, res, coeffs, hist []int32, shift uint) {
+func lpcRestore4[T lpcSample](dst, res []T, coeffs []int32, hist []T, shift uint) {
 	c0, c1, c2, c3 := int64(coeffs[0]), int64(coeffs[1]), int64(coeffs[2]), int64(coeffs[3])
 	x1, x2, x3, x4 := int64(hist[3]), int64(hist[2]), int64(hist[1]), int64(hist[0])
 	dst = dst[:len(res)]
 	for i, r := range res {
 		acc := c3*x4 + c2*x3 + c1*x2 + c0*x1
-		v := r + int32(acc>>(shift&63))
+		v := r + T(acc>>(shift&63))
 		dst[i] = v
 		x4, x3, x2, x1 = x3, x2, x1, int64(v)
 	}
@@ -127,13 +141,13 @@ func lpcRestore4(dst, res, coeffs, hist []int32, shift uint) {
 // lpcRestore5 is the order-5 kernel.
 //
 //nolint:dupl // intentional: order-specialized unrolled restore kernels
-func lpcRestore5(dst, res, coeffs, hist []int32, shift uint) {
+func lpcRestore5[T lpcSample](dst, res []T, coeffs []int32, hist []T, shift uint) {
 	c0, c1, c2, c3, c4 := int64(coeffs[0]), int64(coeffs[1]), int64(coeffs[2]), int64(coeffs[3]), int64(coeffs[4])
 	x1, x2, x3, x4, x5 := int64(hist[4]), int64(hist[3]), int64(hist[2]), int64(hist[1]), int64(hist[0])
 	dst = dst[:len(res)]
 	for i, r := range res {
 		acc := c4*x5 + c3*x4 + c2*x3 + c1*x2 + c0*x1
-		v := r + int32(acc>>(shift&63))
+		v := r + T(acc>>(shift&63))
 		dst[i] = v
 		x5, x4, x3, x2, x1 = x4, x3, x2, x1, int64(v)
 	}
@@ -142,13 +156,13 @@ func lpcRestore5(dst, res, coeffs, hist []int32, shift uint) {
 // lpcRestore6 is the order-6 kernel.
 //
 //nolint:dupl // intentional: order-specialized unrolled restore kernels
-func lpcRestore6(dst, res, coeffs, hist []int32, shift uint) {
+func lpcRestore6[T lpcSample](dst, res []T, coeffs []int32, hist []T, shift uint) {
 	c0, c1, c2, c3, c4, c5 := int64(coeffs[0]), int64(coeffs[1]), int64(coeffs[2]), int64(coeffs[3]), int64(coeffs[4]), int64(coeffs[5])
 	x1, x2, x3, x4, x5, x6 := int64(hist[5]), int64(hist[4]), int64(hist[3]), int64(hist[2]), int64(hist[1]), int64(hist[0])
 	dst = dst[:len(res)]
 	for i, r := range res {
 		acc := c5*x6 + c4*x5 + c3*x4 + c2*x3 + c1*x2 + c0*x1
-		v := r + int32(acc>>(shift&63))
+		v := r + T(acc>>(shift&63))
 		dst[i] = v
 		x6, x5, x4, x3, x2, x1 = x5, x4, x3, x2, x1, int64(v)
 	}
@@ -157,13 +171,13 @@ func lpcRestore6(dst, res, coeffs, hist []int32, shift uint) {
 // lpcRestore7 is the order-7 kernel.
 //
 //nolint:dupl // intentional: order-specialized unrolled restore kernels
-func lpcRestore7(dst, res, coeffs, hist []int32, shift uint) {
+func lpcRestore7[T lpcSample](dst, res []T, coeffs []int32, hist []T, shift uint) {
 	c0, c1, c2, c3, c4, c5, c6 := int64(coeffs[0]), int64(coeffs[1]), int64(coeffs[2]), int64(coeffs[3]), int64(coeffs[4]), int64(coeffs[5]), int64(coeffs[6])
 	x1, x2, x3, x4, x5, x6, x7 := int64(hist[6]), int64(hist[5]), int64(hist[4]), int64(hist[3]), int64(hist[2]), int64(hist[1]), int64(hist[0])
 	dst = dst[:len(res)]
 	for i, r := range res {
 		acc := c6*x7 + c5*x6 + c4*x5 + c3*x4 + c2*x3 + c1*x2 + c0*x1
-		v := r + int32(acc>>(shift&63))
+		v := r + T(acc>>(shift&63))
 		dst[i] = v
 		x7, x6, x5, x4, x3, x2, x1 = x6, x5, x4, x3, x2, x1, int64(v)
 	}
@@ -172,13 +186,13 @@ func lpcRestore7(dst, res, coeffs, hist []int32, shift uint) {
 // lpcRestore8 is the order-8 kernel.
 //
 //nolint:dupl // intentional: order-specialized unrolled restore kernels
-func lpcRestore8(dst, res, coeffs, hist []int32, shift uint) {
+func lpcRestore8[T lpcSample](dst, res []T, coeffs []int32, hist []T, shift uint) {
 	c0, c1, c2, c3, c4, c5, c6, c7 := int64(coeffs[0]), int64(coeffs[1]), int64(coeffs[2]), int64(coeffs[3]), int64(coeffs[4]), int64(coeffs[5]), int64(coeffs[6]), int64(coeffs[7])
 	x1, x2, x3, x4, x5, x6, x7, x8 := int64(hist[7]), int64(hist[6]), int64(hist[5]), int64(hist[4]), int64(hist[3]), int64(hist[2]), int64(hist[1]), int64(hist[0])
 	dst = dst[:len(res)]
 	for i, r := range res {
 		acc := c7*x8 + c6*x7 + c5*x6 + c4*x5 + c3*x4 + c2*x3 + c1*x2 + c0*x1
-		v := r + int32(acc>>(shift&63))
+		v := r + T(acc>>(shift&63))
 		dst[i] = v
 		x8, x7, x6, x5, x4, x3, x2, x1 = x7, x6, x5, x4, x3, x2, x1, int64(v)
 	}
@@ -187,13 +201,13 @@ func lpcRestore8(dst, res, coeffs, hist []int32, shift uint) {
 // lpcRestore9 is the order-9 kernel.
 //
 //nolint:dupl // intentional: order-specialized unrolled restore kernels
-func lpcRestore9(dst, res, coeffs, hist []int32, shift uint) {
+func lpcRestore9[T lpcSample](dst, res []T, coeffs []int32, hist []T, shift uint) {
 	c0, c1, c2, c3, c4, c5, c6, c7, c8 := int64(coeffs[0]), int64(coeffs[1]), int64(coeffs[2]), int64(coeffs[3]), int64(coeffs[4]), int64(coeffs[5]), int64(coeffs[6]), int64(coeffs[7]), int64(coeffs[8])
 	x1, x2, x3, x4, x5, x6, x7, x8, x9 := int64(hist[8]), int64(hist[7]), int64(hist[6]), int64(hist[5]), int64(hist[4]), int64(hist[3]), int64(hist[2]), int64(hist[1]), int64(hist[0])
 	dst = dst[:len(res)]
 	for i, r := range res {
 		acc := c8*x9 + c7*x8 + c6*x7 + c5*x6 + c4*x5 + c3*x4 + c2*x3 + c1*x2 + c0*x1
-		v := r + int32(acc>>(shift&63))
+		v := r + T(acc>>(shift&63))
 		dst[i] = v
 		x9, x8, x7, x6, x5, x4, x3, x2, x1 = x8, x7, x6, x5, x4, x3, x2, x1, int64(v)
 	}
@@ -202,14 +216,44 @@ func lpcRestore9(dst, res, coeffs, hist []int32, shift uint) {
 // lpcRestore10 is the order-10 kernel.
 //
 //nolint:dupl // intentional: order-specialized unrolled restore kernels
-func lpcRestore10(dst, res, coeffs, hist []int32, shift uint) {
+func lpcRestore10[T lpcSample](dst, res []T, coeffs []int32, hist []T, shift uint) {
 	c0, c1, c2, c3, c4, c5, c6, c7, c8, c9 := int64(coeffs[0]), int64(coeffs[1]), int64(coeffs[2]), int64(coeffs[3]), int64(coeffs[4]), int64(coeffs[5]), int64(coeffs[6]), int64(coeffs[7]), int64(coeffs[8]), int64(coeffs[9])
 	x1, x2, x3, x4, x5, x6, x7, x8, x9, x10 := int64(hist[9]), int64(hist[8]), int64(hist[7]), int64(hist[6]), int64(hist[5]), int64(hist[4]), int64(hist[3]), int64(hist[2]), int64(hist[1]), int64(hist[0])
 	dst = dst[:len(res)]
 	for i, r := range res {
 		acc := c9*x10 + c8*x9 + c7*x8 + c6*x7 + c5*x6 + c4*x5 + c3*x4 + c2*x3 + c1*x2 + c0*x1
-		v := r + int32(acc>>(shift&63))
+		v := r + T(acc>>(shift&63))
 		dst[i] = v
 		x10, x9, x8, x7, x6, x5, x4, x3, x2, x1 = x9, x8, x7, x6, x5, x4, x3, x2, x1, int64(v)
+	}
+}
+
+// lpcRestore11 is the order-11 kernel.
+//
+//nolint:dupl // intentional: order-specialized unrolled restore kernels
+func lpcRestore11[T lpcSample](dst, res []T, coeffs []int32, hist []T, shift uint) {
+	c0, c1, c2, c3, c4, c5, c6, c7, c8, c9, c10 := int64(coeffs[0]), int64(coeffs[1]), int64(coeffs[2]), int64(coeffs[3]), int64(coeffs[4]), int64(coeffs[5]), int64(coeffs[6]), int64(coeffs[7]), int64(coeffs[8]), int64(coeffs[9]), int64(coeffs[10])
+	x1, x2, x3, x4, x5, x6, x7, x8, x9, x10, x11 := int64(hist[10]), int64(hist[9]), int64(hist[8]), int64(hist[7]), int64(hist[6]), int64(hist[5]), int64(hist[4]), int64(hist[3]), int64(hist[2]), int64(hist[1]), int64(hist[0])
+	dst = dst[:len(res)]
+	for i, r := range res {
+		acc := c10*x11 + c9*x10 + c8*x9 + c7*x8 + c6*x7 + c5*x6 + c4*x5 + c3*x4 + c2*x3 + c1*x2 + c0*x1
+		v := r + T(acc>>(shift&63))
+		dst[i] = v
+		x11, x10, x9, x8, x7, x6, x5, x4, x3, x2, x1 = x10, x9, x8, x7, x6, x5, x4, x3, x2, x1, int64(v)
+	}
+}
+
+// lpcRestore12 is the order-12 kernel.
+//
+//nolint:dupl // intentional: order-specialized unrolled restore kernels
+func lpcRestore12[T lpcSample](dst, res []T, coeffs []int32, hist []T, shift uint) {
+	c0, c1, c2, c3, c4, c5, c6, c7, c8, c9, c10, c11 := int64(coeffs[0]), int64(coeffs[1]), int64(coeffs[2]), int64(coeffs[3]), int64(coeffs[4]), int64(coeffs[5]), int64(coeffs[6]), int64(coeffs[7]), int64(coeffs[8]), int64(coeffs[9]), int64(coeffs[10]), int64(coeffs[11])
+	x1, x2, x3, x4, x5, x6, x7, x8, x9, x10, x11, x12 := int64(hist[11]), int64(hist[10]), int64(hist[9]), int64(hist[8]), int64(hist[7]), int64(hist[6]), int64(hist[5]), int64(hist[4]), int64(hist[3]), int64(hist[2]), int64(hist[1]), int64(hist[0])
+	dst = dst[:len(res)]
+	for i, r := range res {
+		acc := c11*x12 + c10*x11 + c9*x10 + c8*x9 + c7*x8 + c6*x7 + c5*x6 + c4*x5 + c3*x4 + c2*x3 + c1*x2 + c0*x1
+		v := r + T(acc>>(shift&63))
+		dst[i] = v
+		x12, x11, x10, x9, x8, x7, x6, x5, x4, x3, x2, x1 = x11, x10, x9, x8, x7, x6, x5, x4, x3, x2, x1, int64(v)
 	}
 }

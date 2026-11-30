@@ -59,7 +59,7 @@ func minMaxGo(res []int32) (minVal, maxVal int32) {
 // lpcRestoreGo is the exact inverse of lpcResidualEncodeGo: it reconstructs the
 // samples from the [order warm-up | residual] layout via the serial recurrence
 //
-//	out[i] = residual[i] + int32((Σ_j coeffs[j]*out[i-1-j]) >> shift)
+//	out[i] = residual[i] + T((Σ_j coeffs[j]*out[i-1-j]) >> shift)
 //
 // Each out[i] depends on the order previously reconstructed outputs, so unlike
 // the encode FIR this cannot be vectorized across i. out and residual are the
@@ -71,7 +71,7 @@ func minMaxGo(res []int32) (minVal, maxVal int32) {
 // Orders 1..maxScalarRestoreOrder (per architecture) take the specialized
 // kernels in lpc_small.go instead; this is the reference they are tested
 // against.
-func lpcRestoreGo(out, residual, coeffs []int32, shift uint) {
+func lpcRestoreGo[T lpcSample](out, residual []T, coeffs []int32, shift uint) {
 	order := len(coeffs)
 	w := min(order, len(out))
 	copy(out[:w], residual[:w])
@@ -80,6 +80,6 @@ func lpcRestoreGo(out, residual, coeffs []int32, shift uint) {
 		for j, c := range coeffs {
 			acc += int64(c) * int64(out[i-1-j])
 		}
-		out[i] = residual[i] + int32(acc>>shift)
+		out[i] = residual[i] + T(acc>>shift)
 	}
 }
