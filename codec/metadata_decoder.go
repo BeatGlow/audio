@@ -174,8 +174,8 @@ func openMetadataStream(ctx context.Context, source io.Reader, opts metadataOpti
 	if err != nil {
 		return nil, opened.format, err
 	}
-	// MP3 primes its first PCM block during open. The other decoders have
-	// consumed only headers, so their first block begins at this position.
+	// MP3 primes a block without including it in its buffered byte count.
+	// Other decoders report the bytes still pending in their first block.
 	if _, primed := opened.decoder.(*mp3.StreamDecoder); !primed {
 		initialOffset = input.offset - int64(opened.buffered())
 	}
@@ -234,6 +234,22 @@ func openMetadataStreamAudio(ctx context.Context, input *countedAudio, header []
 		return streamAudio{format: "Matroska"}, audio.ErrSeekRequired
 	case mp4.Sniff(header):
 		return streamAudio{format: "MP4"}, audio.ErrSeekRequired
+	}
+
+	dolby, err := peekDolbyStream(input.source, header)
+	if err != nil {
+		return streamAudio{}, err
+	}
+	if dolby.kind != audioFileUnknown {
+		format := dolby.formatName()
+		if !registeredFile(registered, dolby) {
+			return streamAudio{format: format}, audio.ErrUnsupportedFormat
+		}
+		decoder, err := openDolbyStream(ctx, input, dolby)
+		if err != nil {
+			return streamAudio{format: format}, err
+		}
+		return streamAudio{decoder: decoder, buffered: decoder.Buffered, format: format}, nil
 	}
 	if rate, _ := adtsFrame(header); rate != 0 {
 		const format = "ADTS/AAC"

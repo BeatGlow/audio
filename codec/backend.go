@@ -32,6 +32,15 @@ func RegisterBuiltinFormat(name string) {
 			frames, _ := mp3.FrameFormat(prefix)
 			return string(prefix[:3]) == mp3.ID3Signature || frames != 0
 		}, openBackend)
+
+	case CodecAC3, CodecEAC3, CodecTrueHD:
+		size := dolbyPrefixSize
+		if name == CodecTrueHD {
+			size = trueHDPrefixSize
+		}
+		audio.RegisterFormatProbe(name, size, func(prefix []byte) bool {
+			return dolbyStreamHeader(prefix).format.Codec == name
+		}, openBackend)
 	case CodecAAC:
 		audio.RegisterFormatProbe(name, 12, func(prefix []byte) bool {
 			return len(prefix) >= 7 && (string(prefix[:3]) == "ID3" ||

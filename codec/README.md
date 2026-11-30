@@ -2,7 +2,8 @@
 
 `audio.NewDecoder[T]` pulls typed planar PCM from FLAC, MP3, RIFF/RF64/BW64 WAVE,
 AIFF/AIFC, ADTS AAC-LC, progressive or fragmented AAC-LC and Opus MP4,
-progressive ALAC MP4, Ogg Vorbis, Ogg Opus, Ogg FLAC, and Matroska/WebM. AIFF, MP4, and
+progressive ALAC MP4, Ogg Vorbis, Ogg Opus, Ogg FLAC, standalone AC-3,
+E-AC-3, and TrueHD, and Matroska/WebM. AIFF, MP4, and
 Matroska use a seekable input. All decoding runs on the caller's goroutine.
 Import an individual format package, `codec/all`, or `tracker/all` to register
 the formats the application uses.
@@ -23,15 +24,21 @@ The caller owns and closes the input. Seekable decoders can implement
 `audio.FrameSeeker`, while a known extent is available through
 `audio.FrameCounter` and `audio.DurationSource`.
 
-Matroska can also carry AC-3 or E-AC-3. The Dolby decoder publishes planar
+AC-3 and E-AC-3 work as standalone syncframe streams and in Matroska. Import
+`codec/dolby` for standalone decoding from a file or forward-only reader.
+The Dolby decoder publishes planar
 float32 at the sample rate and speaker layout signaled by the first syncframe.
 E-AC-3 supports independent programs up to 5.1 at 32, 44.1, or 48 kHz,
 and 7.1 programs with a matching dependent rear pair or dependent replacement
 surrounds and rears. Other dependent layouts, reduced rates, and enhanced
 coupling return an unsupported-format error. See the [Dolby source notice](../internal/dolby/PROVENANCE.md).
-Matroska TrueHD uses the same packet reader and returns signed 24-bit PCM
-in native speaker order, with fixture coverage from mono through 7.1. See the [TrueHD source notice](../internal/truehd/UPSTREAM.md)
-for the supported FBA syntax and synthetic fixture sources.
+TrueHD works as a standalone FBA stream, with or without the optional SMPTE
+timestamp header, and in Matroska. Import `codec/truehd` for standalone
+decoding from a file or forward-only reader. The decoder returns signed
+24-bit PCM for the highest supported channel-based presentation in native
+speaker order. Standalone AC-3, E-AC-3, and TrueHD decode sequentially.
+See the [TrueHD source notice](../internal/truehd/UPSTREAM.md) for the
+supported FBA syntax and fixture sources.
 Matroska DTS supports Core audio and single-band DTS-HD Master Audio.
 The lossless decoder handles independent and Core-dependent XLL channel
 sets, including frames spread across container packets. It decodes the

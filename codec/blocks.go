@@ -127,6 +127,10 @@ func openSeekableBlocks(ctx context.Context, source io.ReadSeeker, start int64, 
 			return nil, format, err
 		}
 		return decoder, format, nil
+
+	case audioFileAC3, audioFileEAC3, audioFileTrueHD:
+		decoder, err := openDolbyStream(ctx, input, header)
+		return decoder, format, err
 	case audioFileADTS:
 		decoder, err := openADTS(ctx, io.NewSectionReader(input, header.offset, input.Size()-header.offset))
 		if err != nil {
@@ -182,7 +186,10 @@ func registeredFile(registered func(string) bool, header audioFileHeader) bool {
 	if registered == nil {
 		return true
 	}
+
 	switch header.kind {
+	case audioFileAC3, audioFileEAC3, audioFileTrueHD:
+		return registered(header.format.Codec)
 	case audioFileFLAC:
 		return registered("FLAC")
 	case audioFileWAV:
@@ -233,6 +240,12 @@ func openSequentialBlocks(ctx context.Context, r io.Reader, fallback fallback) (
 		return opened.decoder, err
 	case string(prefix[:4]) == "fLaC", wave.Sniff(prefix):
 		return openNativeBlocks(ctx, stream)
+	}
+
+	if header, err := peekDolbyStream(stream, prefix); err != nil {
+		return nil, err
+	} else if header.kind != audioFileUnknown {
+		return openDolbyStream(ctx, stream, header)
 	}
 	tagged := string(prefix[:3]) == "ID3"
 	offset := int64(0)
