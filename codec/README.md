@@ -92,7 +92,7 @@ target frame. Playback also accepts variable-size ASF packets, multiple
 codec blocks in an ASF media object, and finite broadcast captures with
 an unspecified Data Object size. See the [bitstream and table sources](../internal/wma/TABLES.md).
 
-MOD (four-channel `M.K.` and `M!K!`), XM, IT, S3M, STM, and MTM use stereo signed 16-bit
+MOD (four-channel `M.K.`, `M!K!`, and `N.T.`), XM, IT, S3M, STM, and MTM use stereo signed 16-bit
 PCM at 48 kHz by default. Pass `audio.WithSampleRate(rate)` to render a
 tracker at another rate or require a matching native file rate. Tracker
 decoding reads the module at open and renders one pass on demand. Its

@@ -57,7 +57,8 @@ type ReplayConfig[T audio.Sample] struct {
 	MixGain       float64 // Gain before clipping, or zero for unity gain.
 
 	// StopAtOrderLoop ends a pass when an order jump returns to an already
-	// visited row. Pattern loops requested through LoopRow still play out.
+	// visited row with the same loop key. Pattern loops requested through
+	// LoopRow still play out.
 	StopAtOrderLoop bool
 
 	// WrapWAVMixAccumulator reproduces the Impulse Tracker WAV mixer's
@@ -83,15 +84,16 @@ type tickHost interface {
 }
 
 type tickState struct {
-	host       tickHost
-	generation uint64
-	active     bool
-	channels   int
-	length     fixedTick
-	speed      int
-	flow       rowFlow
-	rowRepeat  int
-	rowRepeats int
+	host         tickHost
+	generation   uint64
+	active       bool
+	channels     int
+	length       fixedTick
+	speed        int
+	flow         rowFlow
+	rowRepeat    int
+	rowRepeats   int
+	orderLoopKey uint64
 }
 
 var errTickContext = errors.New("tracker: tick context is outside StepTick")
@@ -249,6 +251,17 @@ func (ctx *TickContext) JumpOrder(order int) error {
 		return errors.New("tracker: jump order must be nonnegative")
 	}
 	ctx.state.flow.jump = order
+	return nil
+}
+
+// SetOrderLoopKey distinguishes visits to the same row when a replay has
+// different native loop state. The key applies to subsequent row visits until
+// changed. Players with StopAtOrderLoop disabled ignore it.
+func (ctx *TickContext) SetOrderLoopKey(key uint64) error {
+	if !ctx.valid() {
+		return errTickContext
+	}
+	ctx.state.orderLoopKey = key
 	return nil
 }
 

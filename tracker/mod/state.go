@@ -42,6 +42,7 @@ func (r *Replay[T]) OutputChannelStates() [channels]ChannelState {
 	return snapshots
 }
 
-// ClockState reports the speed and BPM currently in effect. The scheduled
-// CIA interval changes at the tick following an Fxx tempo command.
+// ClockState reports the speed and BPM currently in effect. VBlank reports
+// the nominal equivalent BPM, 125 for PAL and 150 for NTSC. The scheduled CIA
+// interval changes at the tick following an Fxx tempo command.
 func (r *Replay[T]) ClockState() (speed, bpm uint8) { return r.speed, r.tempo }
