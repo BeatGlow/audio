@@ -52,5 +52,9 @@ CLI and README updates in the same change.
   the format and container names, `Encode` and `Decode` status, attribution,
   and linked footnotes where the change affects them. Update CLI examples
   that cover the affected behavior.
+- When editing the table, check the affected Green field implementations
+  against the code and its format references. Use short standard identifiers
+  or profile names for the parts implemented. Link to the reference when
+  available and omit the reference for formats without a standard or profile.
 - Record the results of both gates in the pull request or handoff. If either
   surface already describes the new behavior, record what you verified.
