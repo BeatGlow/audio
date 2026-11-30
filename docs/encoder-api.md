@@ -3,8 +3,9 @@
 Put encoding in `audio` alongside `NewDecoder` and `NewRawSink`. An encoder
 accepts typed, planar PCM through `audio.Sink[T]` and writes one complete
 audio stream to an `io.Writer`. The caller passes a codec value that specifies
-the container and codec. Start with RIFF/WAVE PCM and use native FLAC as the
-second backend to exercise block buffering and finalization.
+the container and codec. Start with RIFF/WAVE PCM, add classic AIFF using
+the same PCM input contract, and use native FLAC to exercise block buffering
+and finalization.
 
 ## Public API
 
@@ -51,48 +52,70 @@ when the source needs adaptation.
 A backend may reorder channels for its container and must preserve their
 meaning. The backend owns container-specific sample packing.
 
-This example passes borrowed decoder blocks directly to WAVE. It works with
-a WAVE-compatible `Decoder[int16]`. Supply the exact frame count as an option
-for a pipe or another forward-only destination.
+## Writing WAVE and AIFF
+
+Pass `wave.PCM{}` for a complete RIFF/WAVE file or `aiff.PCM{}` for a complete
+classic AIFF file. Both can accept the same signed 16-bit stereo planes.
+Each encoder interleaves the planes and writes its own container headers.
+WAVE writes little-endian PCM in `data`, with its format in `"fmt "`.
+AIFF writes big-endian signed PCM in `SSND`, with its audio parameters and
+frame count in `COMM`. [RIFF/WAVE chunk layout](https://learn.microsoft.com/en-us/windows/win32/xaudio2/resource-interchange-file-format--riff),
+[Apple AIFF specification](https://ich.music.mcgill.ca/classes/synth/AudioIFF1.2.1/AudioIFF1.2.1.html).
+
+If you know the exact frame count, pass `WithEncodeFrameCount` so either
+encoder can write its header up front to any `io.Writer`. For stereo, the
+frame count is the length of one plane. With an unknown count, pass an
+`io.WriteSeeker`. `Close` patches the RIFF and `data` sizes for WAVE, or the
+`FORM` and `SSND` sizes and `COMM` frame count for AIFF. The codec checks
+that the count and sizes fit the chosen format. [Apple container size guidance](https://developer.apple.com/library/archive/documentation/MusicAudio/Reference/CAFSpec/CAF_overview/CAF_overview.html).
+
+For example, with `codec/wave` and `codec/aiff` imported as `wave` and `aiff`,
+the two calls can share one buffer writer.
 
 ```go
-func writeWAVE(ctx context.Context, w io.Writer, decoder audio.Decoder[int16],
-    options ...audio.EncodeOption) error {
-    pcm := decoder.PCMFormat()
-    enc, err := audio.NewEncoder[int16](ctx, w, wave.PCM{}, pcm, options...)
+func writeStereoPCM16(ctx context.Context, dst io.Writer, codec audio.EncoderSpec,
+    rateHz int, left, right []int16) error {
+    if len(left) != len(right) {
+        return audio.ErrFormat
+    }
+    pcm := audio.Format{
+        RateHz: rateHz,
+        Layout: audio.StereoLayout,
+        Encoding: audio.Encoding{Kind: audio.SignedPCM, Bits: 16},
+    }
+    enc, err := audio.NewEncoder[int16](ctx, dst, codec, pcm,
+        audio.WithEncodeFrameCount(int64(len(left))))
     if err != nil {
         return err
     }
 
-    suffix := make(audio.Buffer[int16], len(pcm.Layout))
-    for {
-        block, err := decoder.NextBlock()
-        if errors.Is(err, io.EOF) {
-            return enc.Close()
-        }
+    for written := 0; written < len(left); {
+        n, err := enc.WriteFrames(audio.Buffer[int16]{left[written:], right[written:]})
         if err != nil {
             return errors.Join(err, enc.Abort())
         }
-        for written, frames := 0, block.Frames(); written < frames; {
-            for ch := range block {
-                suffix[ch] = block[ch][written:]
-            }
-            n, err := enc.WriteFrames(suffix)
-            if err != nil {
-                return errors.Join(err, enc.Abort())
-            }
-            written += n
-        }
+        written += n
     }
+    return enc.Close()
 }
 ```
 
-Consume the entire borrowed block before the next decoder read, seek or
-close. When using `ReadFrames` with a reusable buffer, write only the prefix
-returned in each plane. A read can return valid frames with `io.EOF`. Write
-that prefix before closing. Abort after a non-EOF source error.
+```go
+err := writeStereoPCM16(ctx, waveDst, wave.PCM{}, 48000, left, right)
+```
 
-### DSD input and output
+```go
+err := writeStereoPCM16(ctx, aiffDst, aiff.PCM{}, 48000, left, right)
+```
+
+When the source is a decoder, pass its `PCMFormat()` to `NewEncoder` if the
+destination accepts it. Consume each borrowed `NextBlock()` before the next
+decoder read, seek or close. When using `ReadFrames` with a reusable buffer,
+write only the prefix returned in each plane. A read can return valid frames
+with `io.EOF`. Write that prefix before closing. Abort after a non-EOF
+source error.
+
+## DSD input and output
 
 `NewEncoder[T]` describes the encoder's input. It can accept PCM from a DSD
 decoder, or feed a backend that converts PCM to one-bit DSD internally.
@@ -369,6 +392,9 @@ destination.
    the affected data. Add wider layouts and float WAVE after covering channel
    masks, valid bits and the float header variants. [RIFF chunk layout](https://learn.microsoft.com/en-us/windows/win32/xaudio2/resource-interchange-file-format--riff),
    [WAVE extensible format](https://learn.microsoft.com/en-us/windows-hardware/drivers/audio/extensible-wave-format-descriptors).
+   Add `aiff.PCM` for signed 8-, 16-, 24- and 32-bit mono and stereo. Reuse
+   the PCM serialization with AIFF byte order and handle `FORM`, `COMM` and
+   `SSND` in the AIFF backend.
 2. Implement `flac.Native`. Start with signed PCM and layouts
    whose channel order can be expressed by FLAC. Verify a forward-only
    encoder with legal STREAMINFO fields for unknown totals and MD5. The
@@ -388,10 +414,10 @@ destination.
    the presented frame count. Add MP4 and Matroska/WebM pairs individually
    after checking their configuration and timing with an independent reader.
 
-Exercise both destination modes for WAVE and verify FLAC output with an
-independent decoder. Check PCM round-trips and speaker labels. For packetized
-formats, also inspect container headers, packet timestamps and the last
-presented frame with an independent reader. Vary PCM write sizes and use
+Exercise both destination modes for WAVE and AIFF and verify FLAC output
+with an independent decoder. Check PCM round-trips and speaker labels. For
+packetized formats, inspect container headers, packet timestamps and the
+last presented frame with an independent reader. Vary PCM write sizes and use
 inputs shorter than one packet or ending partway through a packet or fragment.
 Include empty streams where supported, odd-byte
 padding, partial final blocks, a nonzero writer origin, 24-bit input in
