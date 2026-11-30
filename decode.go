@@ -25,9 +25,9 @@ var ErrTrackSelectionUnsupported = errors.New("audio: track selection is unsuppo
 // DecodeOption configures a decoder before it opens the input.
 type DecodeOption func(*DecodeConfig) error
 
-// WithTrack selects one track by its source number. CD-DA and BIN/CUE use
-// disc track numbers, with 0 selecting a captured or readable first pregap.
-// Without this option those formats present all their audio tracks in order.
+// WithTrack selects one track by its source number. CD-DA, BIN/CUE, and SACD
+// use disc track numbers, with 0 selecting the first pregap when available.
+// Without this option those formats present the full audio disc or area.
 func WithTrack(number int) DecodeOption {
 	return func(c *DecodeConfig) error {
 		if number < 0 {
@@ -151,6 +151,23 @@ func NewDecoder[T Sample](ctx context.Context, r io.Reader, options ...DecodeOpt
 		return nil, errors.Join(err, native.Close())
 	}
 	return d, nil
+}
+
+// NewDecoderFromBackend adapts an already opened backend to typed PCM.
+// A successful decoder owns the backend. If opening fails, the caller
+// retains ownership. The backend's Format specifies the output sample rate.
+func NewDecoderFromBackend[T Sample](ctx context.Context, backend DecodeBackend) (Decoder[T], error) {
+	if ctx == nil {
+		return nil, ErrNilContext
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	if backend.Read == nil || backend.Close == nil {
+		return nil, fmt.Errorf("%w: decoder backend needs read and close operations", ErrFormat)
+	}
+	backend.Format = backend.Format.Clone()
+	return makeDecoder[T](ctx, &registeredDecoder{name: "backend", backend: backend}, DecodeConfig{})
 }
 
 type decodeCursor[T Sample] struct {

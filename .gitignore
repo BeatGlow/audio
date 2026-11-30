@@ -30,12 +30,15 @@
 !**/testdata/**/*.adts
 !**/testdata/**/*.bin
 !**/testdata/**/*.csv.gz
+!**/testdata/**/*.dff
+!**/testdata/**/*.dsf
 !**/testdata/**/*.dts
 !**/testdata/**/*.eac3
 !**/testdata/**/*.f32le
 !**/testdata/**/*.f32le.gz
 !**/testdata/**/*.flac
 !**/testdata/**/*.it
+!**/testdata/**/*.iso.gz
 !**/testdata/**/*.m4a
 !**/testdata/**/*.mka
 !**/testdata/**/*.mod
@@ -54,6 +57,7 @@
 !**/testdata/**/*.wav
 !**/testdata/**/*.webm
 !**/testdata/**/*.wma
+!**/testdata/**/*.wv
 !**/testdata/**/*.xm
 
 !README.md
@@ -63,7 +67,9 @@
 !LICENSE
 !LICENSE.*
 !/codec/alac/NOTICE.md
-!/codec/*/UPSTREAM.md
+!/internal/dsd/LICENSE-WAVPACK.md
+!/codec/**/UPSTREAM.md
+!/internal/**/UPSTREAM.md
 !/internal/m4a/UPSTREAM.md
 !/internal/aaclc/LICENSE-VisualOn.md
 !/internal/aaclc/NOTICE-VisualOn.md
@@ -84,7 +90,6 @@
 !/internal/opus/UPSTREAM.md
 !/testdata/opus-webm.md
 !/testdata/opus-flac-containers.md
-
 !/internal/truehd/UPSTREAM.md
 !/internal/truehd/testdata/generate_71.py
 

@@ -53,14 +53,14 @@ func blockFrames(block any) int {
 // openNativeFile opens a built-in codec at the reader's current position.
 // AIFF, ASF, MP4, and Matroska require a seekable reader. The caller owns r.
 func openNativeFile(ctx context.Context, r io.Reader) (nativeBlockDecoder, error) {
-	decoder, _, err := openWithFallback(ctx, r, nil, nil, 0)
+	decoder, _, err := openWithFallback(ctx, r, nil, metadataOptions{})
 	return decoder, err
 }
 
 // fallback opens additional formats from the beginning of unrecognized input.
 type fallback func(context.Context, io.Reader) (nativeBlockDecoder, error)
 
-func openWithFallback(ctx context.Context, r io.Reader, fallback fallback, registered func(string) bool, matroskaPacketLimit int) (nativeBlockDecoder, string, error) {
+func openWithFallback(ctx context.Context, r io.Reader, fallback fallback, opts metadataOptions) (nativeBlockDecoder, string, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, "", err
 	}
@@ -70,7 +70,7 @@ func openWithFallback(ctx context.Context, r io.Reader, fallback fallback, regis
 	if source, ok := r.(io.ReadSeeker); ok {
 		start, err := source.Seek(0, io.SeekCurrent)
 		if err == nil {
-			return openSeekableBlocks(ctx, source, start, fallback, registered, matroskaPacketLimit)
+			return openSeekableBlocks(ctx, source, start, fallback, opts)
 		}
 		// Pipes can implement Seek while rejecting it.
 	}
@@ -78,7 +78,7 @@ func openWithFallback(ctx context.Context, r io.Reader, fallback fallback, regis
 	return decoder, "", err
 }
 
-func openSeekableBlocks(ctx context.Context, source io.ReadSeeker, start int64, fallback fallback, registered func(string) bool, matroskaPacketLimit int) (nativeBlockDecoder, string, error) {
+func openSeekableBlocks(ctx context.Context, source io.ReadSeeker, start int64, fallback fallback, opts metadataOptions) (nativeBlockDecoder, string, error) {
 	end, err := source.Seek(0, io.SeekEnd)
 	if err != nil {
 		return nil, "", err
@@ -105,10 +105,20 @@ func openSeekableBlocks(ctx context.Context, source io.ReadSeeker, start int64, 
 		return nil, "", err
 	}
 	format := header.formatName()
-	if !registeredFile(registered, header) {
+	if !registeredFile(opts.registered, header) {
 		return nil, format, audio.ErrUnsupportedFormat
 	}
 	switch header.kind {
+	case audioFileDSF, audioFileDFF:
+		decoder, err := openDSDFile(ctx, input, header.kind, opts.sampleRate)
+		return decoder, format, err
+	case audioFileWavPackDSD:
+		source, err := openWavPackDSD(ctx, input)
+		if err != nil {
+			return nil, format, err
+		}
+		decoder, err := openDSDPCM(ctx, source, opts.sampleRate)
+		return decoder, format, err
 	case audioFileWAV:
 		decoder, err := wave.Open(ctx, input)
 		if err != nil {
@@ -122,7 +132,7 @@ func openSeekableBlocks(ctx context.Context, source io.ReadSeeker, start int64, 
 		decoder, err := openASFWMA(ctx, input)
 		return decoder, format, err
 	case audioFileOgg:
-		opened, err := openOggAudio(ctx, input, registered)
+		opened, err := openOggAudio(ctx, input, opts.registered)
 		return opened.decoder, opened.format, err
 	case audioFileAIFF, audioFileAIFC:
 		decoder, err := openAIFF(ctx, input, header.kind == audioFileAIFC)
@@ -145,7 +155,7 @@ func openSeekableBlocks(ctx context.Context, source io.ReadSeeker, start int64, 
 			decoder, err := openMP4Opus(ctx, input)
 			return decoder, "MP4/Opus", err
 		}
-		if header.format.Codec != CodecAAC && (registered == nil || registered("ALAC")) {
+		if header.format.Codec != CodecAAC && (opts.registered == nil || opts.registered("ALAC")) {
 			decoder, err := openALAC(ctx, input)
 			if err == nil {
 				return decoder, "MP4/ALAC", nil
@@ -154,15 +164,15 @@ func openSeekableBlocks(ctx context.Context, source io.ReadSeeker, start int64, 
 				return nil, "MP4/ALAC", err
 			}
 		}
-		if registered != nil && !registered(CodecAAC) {
-			if header.format.Codec == "" && registered(CodecOpus) {
+		if opts.registered != nil && !opts.registered(CodecAAC) {
+			if header.format.Codec == "" && opts.registered(CodecOpus) {
 				decoder, err := openMP4Opus(ctx, input)
 				return decoder, "MP4/Opus", err
 			}
 			return nil, format, audio.ErrUnsupportedFormat
 		}
 		decoder, err := openMP4AAC(ctx, input)
-		if err != nil && header.format.Codec == "" && (registered == nil || registered(CodecOpus)) &&
+		if err != nil && header.format.Codec == "" && (opts.registered == nil || opts.registered(CodecOpus)) &&
 			errors.Is(err, m4a.ErrUnsupported) {
 			decoder, opusErr := openMP4Opus(ctx, input)
 			if !errors.Is(opusErr, audio.ErrUnsupportedFormat) {
@@ -175,7 +185,7 @@ func openSeekableBlocks(ctx context.Context, source io.ReadSeeker, start int64, 
 		return decoder, "MP4/AAC", nil
 	case audioFileMatroska:
 		input = matroskaFileReadWindow(ctx, input, reader)
-		return openMatroskaAudio(ctx, input, matroskaPacketLimit)
+		return openMatroskaAudio(ctx, input, opts.matroskaPacketLimit)
 	default:
 		if fallback != nil {
 			decoder, err := fallback(ctx, input)
@@ -193,6 +203,8 @@ func registeredFile(registered func(string) bool, header audioFileHeader) bool {
 	switch header.kind {
 	case audioFileAC3, audioFileEAC3, audioFileTrueHD:
 		return registered(header.format.Codec)
+	case audioFileDSF, audioFileDFF, audioFileWavPackDSD:
+		return registered(CodecDSD)
 	case audioFileFLAC:
 		return registered("FLAC")
 	case audioFileWAV:
@@ -238,6 +250,12 @@ func openSequentialBlocks(ctx context.Context, r io.Reader, fallback fallback) (
 		return nil, err
 	}
 	switch {
+	case string(prefix[:4]) == "DSD ", string(prefix[:4]) == "FRM8":
+		kind, err := dsdStreamKind(stream, prefix)
+		if err != nil {
+			return nil, err
+		}
+		return openDSDStream(ctx, stream, kind, 0)
 	case string(prefix[:4]) == "FORM", string(prefix[:4]) == "\x1a\x45\xdf\xa3", mp4.Sniff(prefix), string(prefix) == asfHeaderGUID:
 		return nil, audio.ErrSeekRequired
 	case string(prefix[:4]) == oggSignature:

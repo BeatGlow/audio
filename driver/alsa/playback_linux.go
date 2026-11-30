@@ -197,9 +197,25 @@ type alsaPlaybackPCM struct {
 }
 
 func openPlaybackPCM(ctx context.Context, config PlaybackConfig, encoding audio.Encoding) (_ playbackPCM, _ audio.Format, _ int, err error) {
-	api, err := loadPlaybackAPI()
+	sample := formatInt16
+	if encoding.Kind == audio.FloatPCM {
+		sample = formatFloat32
+	}
+	device, rate, period, err := openPlaybackDevice(ctx, config, sample)
 	if err != nil {
 		return nil, audio.Format{}, 0, err
+	}
+	layout, err := device.channelLayout(config.Channels)
+	if err != nil {
+		return nil, audio.Format{}, 0, errors.Join(fmt.Errorf("read ALSA playback PCM %q channel map: %w", config.Device, err), device.close())
+	}
+	return device, audio.Format{RateHz: rate, Layout: layout, Encoding: encoding}, period, nil
+}
+
+func openPlaybackDevice(ctx context.Context, config PlaybackConfig, sample sampleFormat) (_ *alsaPlaybackPCM, _ int, _ int, err error) {
+	api, err := loadPlaybackAPI()
+	if err != nil {
+		return nil, 0, 0, err
 	}
 
 	// Keep FFI output variables alive and stationary until configuration returns.
@@ -210,7 +226,7 @@ func openPlaybackPCM(ctx context.Context, config PlaybackConfig, encoding audio.
 
 	code := api.open(&handle, config.Device, pcmPlayback, pcmNonblock)
 	if code < 0 {
-		return nil, audio.Format{}, 0, fmt.Errorf("open ALSA playback PCM %q: %w", config.Device, syscall.Errno(-code))
+		return nil, 0, 0, fmt.Errorf("open ALSA playback PCM %q: %w", config.Device, syscall.Errno(-code))
 	}
 	device := &alsaPlaybackPCM{
 		api:    api,
@@ -222,23 +238,11 @@ func openPlaybackPCM(ctx context.Context, config PlaybackConfig, encoding audio.
 		}
 	}()
 
-	sample := formatInt16
-	if encoding.Kind == audio.FloatPCM {
-		sample = formatFloat32
-	}
 	rate, period, err := device.configure(ctx, config, sample)
 	if err != nil {
-		return nil, audio.Format{}, 0, fmt.Errorf("configure ALSA playback PCM %q: %w", config.Device, err)
+		return nil, 0, 0, fmt.Errorf("configure ALSA playback PCM %q: %w", config.Device, err)
 	}
-	layout, err := device.channelLayout(config.Channels)
-	if err != nil {
-		return nil, audio.Format{}, 0, fmt.Errorf("read ALSA playback PCM %q channel map: %w", config.Device, err)
-	}
-	return device, audio.Format{
-		RateHz:   rate,
-		Layout:   layout,
-		Encoding: encoding,
-	}, period, nil
+	return device, rate, period, nil
 }
 
 func (p *alsaPlaybackPCM) configure(ctx context.Context, config PlaybackConfig, sample sampleFormat) (int, int, error) {

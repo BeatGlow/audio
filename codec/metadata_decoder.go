@@ -34,6 +34,7 @@ type metadataOptions struct {
 	ICYInterval int
 	// ICYStationName is the optional station name supplied by the transport.
 	ICYStationName      string
+	sampleRate          int
 	registered          func(string) bool
 	matroskaPacketLimit int
 }
@@ -87,7 +88,7 @@ func openMetadataFile(ctx context.Context, source io.ReadSeeker, start int64, fa
 		reader = &lockedMetadataReaderAt{source: source}
 	}
 	input := io.NewSectionReader(reader, start, end-start)
-	decoder, format, err := openWithFallback(ctx, input, fallback, opts.registered, opts.matroskaPacketLimit)
+	decoder, format, err := openWithFallback(ctx, input, fallback, opts)
 	if err != nil {
 		return nil, format, err
 	}
@@ -170,7 +171,7 @@ func openMetadataStream(ctx context.Context, source io.Reader, opts metadataOpti
 	if len(header) < 4 {
 		return nil, "", io.ErrUnexpectedEOF
 	}
-	opened, err := openMetadataStreamAudio(ctx, input, header, fallback, opts.registered)
+	opened, err := openMetadataStreamAudio(ctx, input, header, fallback, opts)
 	if err != nil {
 		return nil, opened.format, err
 	}
@@ -209,8 +210,33 @@ type streamAudio struct {
 	format   string
 }
 
-func openMetadataStreamAudio(ctx context.Context, input *countedAudio, header []byte, fallback fallback, registered func(string) bool) (streamAudio, error) {
+func openMetadataStreamAudio(ctx context.Context, input *countedAudio, header []byte, fallback fallback, opts metadataOptions) (streamAudio, error) {
 	switch {
+	case string(header[:4]) == "wvpk":
+		const format = "WavPack DSD"
+		if opts.registered != nil && !opts.registered(CodecDSD) {
+			return streamAudio{}, audio.ErrUnsupportedFormat
+		}
+		source, err := openWavPackDSD(ctx, input)
+		if err != nil {
+			return streamAudio{format: format}, err
+		}
+		decoder, err := openDSDPCM(ctx, source, opts.sampleRate)
+		return streamAudio{decoder: decoder, buffered: func() int { return 0 }, format: format}, err
+	case string(header[:4]) == "DSD ", string(header[:4]) == "FRM8":
+		kind, err := dsdStreamKind(input.source, header)
+		if err != nil {
+			return streamAudio{}, err
+		}
+		if opts.registered != nil && !opts.registered(CodecDSD) {
+			return streamAudio{}, audio.ErrUnsupportedFormat
+		}
+		format := (audioFileHeader{kind: kind}).formatName()
+		decoder, err := openDSDStream(ctx, input, kind, opts.sampleRate)
+		if err != nil {
+			return streamAudio{format: format}, err
+		}
+		return streamAudio{decoder: decoder, buffered: func() int { return 0 }, format: format}, nil
 	case string(header[:4]) == flac.Signature:
 		decoder, tags, err := flac.OpenWithTags(ctx, input)
 		if err != nil {
@@ -218,7 +244,7 @@ func openMetadataStreamAudio(ctx context.Context, input *countedAudio, header []
 		}
 		return streamAudio{decoder: decoder, buffered: decoder.BufferedInput, tags: tags, format: CodecFLAC}, nil
 	case string(header[:4]) == oggSignature:
-		return openOggAudio(ctx, input, registered)
+		return openOggAudio(ctx, input, opts.registered)
 	case wave.Sniff(header):
 		decoder, tags, err := wave.OpenWithTags(ctx, input)
 		if err != nil {
@@ -244,7 +270,7 @@ func openMetadataStreamAudio(ctx context.Context, input *countedAudio, header []
 	}
 	if dolby.kind != audioFileUnknown {
 		format := dolby.formatName()
-		if !registeredFile(registered, dolby) {
+		if !registeredFile(opts.registered, dolby) {
 			return streamAudio{format: format}, audio.ErrUnsupportedFormat
 		}
 		decoder, err := openDolbyStream(ctx, input, dolby)
@@ -255,7 +281,7 @@ func openMetadataStreamAudio(ctx context.Context, input *countedAudio, header []
 	}
 	if rate, _ := adtsFrame(header); rate != 0 {
 		const format = "ADTS/AAC"
-		if registered != nil && !registered("AAC") {
+		if opts.registered != nil && !opts.registered("AAC") {
 			return streamAudio{format: format}, audio.ErrUnsupportedFormat
 		}
 		decoder, err := openADTS(ctx, input)
@@ -264,7 +290,7 @@ func openMetadataStreamAudio(ctx context.Context, input *countedAudio, header []
 		}
 		return streamAudio{decoder: decoder, buffered: decoder.adtsBuffer.Buffered, format: format}, nil
 	}
-	if registered != nil && !registered("MP3") {
+	if opts.registered != nil && !opts.registered("MP3") {
 		return streamAudio{}, audio.ErrUnsupportedFormat
 	}
 	rate, err := mp3.Probe(mp3Probe{input.source}, maxMP3Probe, 0)

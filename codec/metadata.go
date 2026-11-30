@@ -57,6 +57,8 @@ func readMetadata(ctx context.Context, src io.ReaderAt, size int64, selectedTrac
 			switch header.kind {
 			case audioFileWAV:
 				result, err = wave.ReadTags(source, size)
+			case audioFileDSF, audioFileDFF:
+				result, err = readDSDTags(source, size, header.kind)
 			case audioFileAIFF, audioFileAIFC:
 				result, err = aiff.ReadTags(source, size)
 			case audioFileMP4:

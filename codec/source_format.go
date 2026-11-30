@@ -3,6 +3,7 @@ package codec
 import (
 	"encoding/binary"
 	"io"
+	"math"
 
 	"github.com/Eyevinn/mp4ff/aac"
 
@@ -23,6 +24,7 @@ const (
 	CodecAC3    = "AC-3"   // Dolby Digital.
 	CodecEAC3   = "E-AC-3" // Dolby Digital Plus.
 	CodecTrueHD = "TrueHD" // Dolby TrueHD.
+	CodecDSD    = "DSD"    // Direct Stream Digital.
 	CodecFLAC   = "FLAC"   // Free Lossless Audio Codec.
 	CodecPCM    = "PCM"    // Uncompressed pulse-code modulation.
 	CodecMP3    = "MP3"    // MPEG Audio Layer III.
@@ -50,6 +52,9 @@ const (
 	audioFileEAC3
 	audioFileTrueHD
 	audioFileASF
+	audioFileDSF
+	audioFileDFF
+	audioFileWavPackDSD
 )
 
 type audioFileHeader struct {
@@ -86,6 +91,12 @@ func (h audioFileHeader) formatName() string {
 		return "Ogg"
 	case audioFileASF:
 		return wmaASFFormat
+	case audioFileDSF:
+		return "DSF"
+	case audioFileDFF:
+		return "DSDIFF"
+	case audioFileWavPackDSD:
+		return "WavPack DSD"
 	default:
 		return ""
 	}
@@ -208,6 +219,32 @@ func detectAudioFile(file io.ReaderAt, size int64) (audioFileHeader, error) {
 		}
 	}
 
+	var kindDSD audioFileFormat
+	switch string(header[:4]) {
+	case "wvpk":
+		var wavPack [wavPackHeaderSize]byte
+		if _, err := file.ReadAt(wavPack[:], 0); err == nil && isWavPackDSD(wavPack[:]) {
+			return audioFileHeader{
+				kind:   audioFileWavPackDSD,
+				format: inspectWavPackDSD(file, wavPack[:], size),
+			}, nil
+		}
+	case "DSD ":
+		kindDSD = audioFileDSF
+	case "FRM8":
+		var form [4]byte
+		if _, err := file.ReadAt(form[:], 12); err == nil && string(form[:]) == "DSD " {
+			kindDSD = audioFileDFF
+		}
+	}
+	if kindDSD != audioFileUnknown {
+		result := audioFileHeader{kind: kindDSD}
+		// Inspect the format without requiring the bounded probe to contain audio.
+		if dsd, err := readDSDHeader(file, math.MaxInt64, kindDSD); err == nil {
+			result.format = SourceFormat{Codec: CodecDSD, SampleRateHz: dsd.rate}
+		}
+		return result, nil
+	}
 	switch {
 	case string(header[:4]) == flac.Signature:
 		result := audioFileHeader{kind: audioFileFLAC}
