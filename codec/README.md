@@ -213,7 +213,8 @@ quantization controlled by the quality setting.
 
 Use `alac.MP4{}` from `codec/alac` with `audio.NewEncoder[int32]` and an
 `io.WriteSeeker`. The encoder writes progressive MP4 and finalizes the sample
-table when closed. It accepts signed 16-, 20-, 24-, and 32-bit PCM in the
+table when closed. BeatGlow implements the ALAC packet stream and its
+progressive MP4 container. It accepts signed 16-, 20-, 24-, and 32-bit PCM in the
 standard ALAC layouts for one to eight channels. It writes title, artist,
 album, album artist, genre, date, track and disc numbers, and JPEG or PNG cover
 art.

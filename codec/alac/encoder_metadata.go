@@ -1,7 +1,6 @@
 package alac
 
 import (
-	"bytes"
 	"context"
 	"encoding/binary"
 	"errors"
@@ -9,21 +8,35 @@ import (
 	"io"
 	"strconv"
 
-	"github.com/Eyevinn/mp4ff/mp4"
-
 	"github.com/BeatGlow/audio"
+	"github.com/BeatGlow/audio/internal/alac/mp4"
 	"github.com/BeatGlow/audio/tag"
 )
 
-const metadataBudget = 8 << 20
+const (
+	metadataBudget = 8 << 20
 
-func rawBox(kind string, payload []byte) (mp4.Box, error) {
-	header := mp4.BoxHeader{Name: kind, Size: uint64(len(payload)) + 8, Hdrlen: 8}
-	return mp4.DecodeUnknown(header, 0, bytes.NewReader(payload))
-}
+	metadataHandlerBox    = "hdlr"
+	metadataItemListBox   = "ilst"
+	metadataBox           = "meta"
+	metadataUserDataBox   = "udta"
+	metadataDataBox       = "data"
+	metadataCoverBox      = "covr"
+	iTunesMetadataHandler = "\x00\x00\x00\x00\x00\x00\x00\x00mdirappl"
+	iTunesTitle           = "\xa9nam"
+	iTunesArtist          = "\xa9ART"
+	iTunesAlbum           = "\xa9alb"
+	iTunesAlbumArtist     = "aART"
+	iTunesGenre           = "\xa9gen"
+	iTunesDate            = "\xa9day"
+	iTunesTrackNumber     = "trkn"
+	iTunesDiscNumber      = "disk"
+	mimeJPEG              = "image/jpeg"
+	mimePNG               = "image/png"
+)
 
-func encodeMetadata(ctx context.Context, metadata tag.Metadata, strict bool) (mp4.Box, error) {
-	items := &mp4.IlstBox{}
+func encodeMetadata(ctx context.Context, metadata tag.Metadata, strict bool) ([]byte, error) {
+	var items []byte
 	budget := metadataBudget
 	artwork := metadata.Artwork()
 	if strict {
@@ -41,7 +54,7 @@ func encodeMetadata(ctx context.Context, metadata tag.Metadata, strict bool) (mp
 	for _, key := range []tag.Key{tag.Title, tag.Artists, tag.Album, tag.AlbumArtists, tag.Genres, tag.Date} {
 		name, _ := metadataAtom(key)
 		for _, value := range metadata.Values(key) {
-			if err := addMetadata(items, &budget, name, 1, []byte(value)); err != nil {
+			if err := addMetadata(&items, &budget, name, 1, []byte(value)); err != nil {
 				return nil, err
 			}
 		}
@@ -52,50 +65,48 @@ func encodeMetadata(ctx context.Context, metadata tag.Metadata, strict bool) (mp
 		{key: tag.TrackNumber, total: tag.TrackCount},
 		{key: tag.DiscNumber, total: tag.DiscCount},
 	} {
-		if err := addIndexMetadata(items, &budget, metadata, pair.key, pair.total); err != nil {
+		if err := addIndexMetadata(&items, &budget, metadata, pair.key, pair.total); err != nil {
 			return nil, err
 		}
 	}
 	for _, image := range artwork {
-		if err := addCover(ctx, items, &budget, image); err != nil {
+		if err := addCover(ctx, &items, &budget, image); err != nil {
 			return nil, err
 		}
 	}
-	if len(items.Children) == 0 {
+	if len(items) == 0 {
 		return nil, nil
 	}
-	handler := &mp4.HdlrBox{HandlerType: "mdir"}
-	meta := mp4.CreateMetaBox(0, handler)
-	meta.AddChild(items)
-	udta := &mp4.UdtaBox{}
-	udta.AddChild(meta)
-	return udta, nil
+	handler := mp4.AppendBox(nil, metadataHandlerBox, []byte(iTunesMetadataHandler), make([]byte, 9))
+	list := mp4.AppendBox(nil, metadataItemListBox, items)
+	meta := mp4.AppendBox(nil, metadataBox, make([]byte, 4), handler, list)
+	return mp4.AppendBox(nil, metadataUserDataBox, meta), nil
 }
 
 func metadataAtom(key tag.Key) (string, bool) {
 	switch key {
 	case tag.Title:
-		return "\xa9nam", true
+		return iTunesTitle, true
 	case tag.Artists:
-		return "\xa9ART", true
+		return iTunesArtist, true
 	case tag.Album:
-		return "\xa9alb", true
+		return iTunesAlbum, true
 	case tag.AlbumArtists:
-		return "aART", true
+		return iTunesAlbumArtist, true
 	case tag.Genres:
-		return "\xa9gen", true
+		return iTunesGenre, true
 	case tag.Date:
-		return "\xa9day", true
+		return iTunesDate, true
 	case tag.TrackNumber, tag.TrackCount:
-		return "trkn", true
+		return iTunesTrackNumber, true
 	case tag.DiscNumber, tag.DiscCount:
-		return "disk", true
+		return iTunesDiscNumber, true
 	default:
 		return "", false
 	}
 }
 
-func addIndexMetadata(items *mp4.IlstBox, budget *int, m tag.Metadata, key, total tag.Key) error {
+func addIndexMetadata(items *[]byte, budget *int, m tag.Metadata, key, total tag.Key) error {
 	first, last := m.First(key), m.First(total)
 	if first == "" && last == "" {
 		return nil
@@ -118,16 +129,16 @@ func addIndexMetadata(items *mp4.IlstBox, budget *int, m tag.Metadata, key, tota
 
 func coverType(mime string) uint32 {
 	switch mime {
-	case "image/jpeg":
+	case mimeJPEG:
 		return 13
-	case "image/png":
+	case mimePNG:
 		return 14
 	default:
 		return 0
 	}
 }
 
-func addCover(ctx context.Context, items *mp4.IlstBox, budget *int, image tag.Artwork) error {
+func addCover(ctx context.Context, items *[]byte, budget *int, image tag.Artwork) error {
 	kind := coverType(image.MIMEType)
 	if kind == 0 {
 		return nil
@@ -143,24 +154,18 @@ func addCover(ctx context.Context, items *mp4.IlstBox, budget *int, image tag.Ar
 	if err := errors.Join(readErr, reader.Close()); err != nil {
 		return err
 	}
-	return addMetadata(items, budget, "covr", kind, data)
+	return addMetadata(items, budget, metadataCoverBox, kind, data)
 }
 
-func addMetadata(items *mp4.IlstBox, budget *int, name string, kind uint32, data []byte) error {
+func addMetadata(items *[]byte, budget *int, name string, kind uint32, data []byte) error {
 	const overhead = 24 // Item header, data box header, data type and locale.
 	if len(data) > *budget-overhead {
 		return fmt.Errorf("%w: ALAC metadata exceeds %d bytes", audio.ErrUnsupportedEncodeOption, metadataBudget)
 	}
 	*budget -= len(data) + overhead
-	payload := binary.BigEndian.AppendUint32(nil, uint32(len(data)+16))
-	payload = append(payload, "data"...)
-	payload = binary.BigEndian.AppendUint32(payload, kind)
-	payload = binary.BigEndian.AppendUint32(payload, 0)
-	payload = append(payload, data...)
-	item, err := rawBox(name, payload)
-	if err != nil {
-		return err
-	}
-	items.AddChild(item)
+	var prefix [8]byte
+	binary.BigEndian.PutUint32(prefix[:], kind)
+	payload := mp4.AppendBox(nil, metadataDataBox, prefix[:], data)
+	*items = mp4.AppendBox(*items, name, payload)
 	return nil
 }
