@@ -30,6 +30,8 @@ func TestAPERecoversVendorEncodedPCM(t *testing.T) {
 		{name: "extra-high24", depth: 24, channels: 2, frames: 143, digest: "d75c89a3f85f59aa1d321a3011f29ceaf2dfcb69761ab8604ccbf143e7c2752a"},
 		{name: "insane32", depth: 32, channels: 2, frames: 1320, digest: "e2ca5f1b0cc65e1b217b05fc74d5550b42d87d4216812fab16e49e67edd29df7"},
 		{name: "archive3510-fast8", depth: 8, channels: 1, frames: 1024, digest: "e482a047c3054255b2198142ed3c698f182866fb2e24fd7580fbb6e69f70bc86"},
+		{name: "archive3510-normal16", depth: 16, channels: 1, frames: 1024, digest: "dfd2cf87771d965a89dd10c87123fbea1acd3b90e54e37e1268a979f83dbdba5"},
+		{name: "archive3510-high16", depth: 16, channels: 1, frames: 1024, digest: "dfd2cf87771d965a89dd10c87123fbea1acd3b90e54e37e1268a979f83dbdba5"},
 		{name: "archive3800-fast-seek", depth: 16, channels: 1, frames: 9228, digest: "ae5a8ffaa235d54f3c7748d227edb9437afeabca22580123aaadfd07710cb35f"},
 		{name: "archive3880-normal16", depth: 16, channels: 2, frames: 1024, digest: "9a47de234e3f9e4bfdad41af63f6494117bd6fe83a35ea58376c5a28c74a1911"},
 		{name: "archive3920-normal16", depth: 16, channels: 2, frames: 1024, digest: "9a47de234e3f9e4bfdad41af63f6494117bd6fe83a35ea58376c5a28c74a1911"},

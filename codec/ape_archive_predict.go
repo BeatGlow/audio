@@ -13,15 +13,15 @@ func reconstructAPEArchive(ctx context.Context, h apeHeader, x, y []int32) error
 		}
 		return reconstructAPEArchiveFast(ctx, y)
 	case 1:
-		if err := reconstructAPEArchiveNormal(ctx, x); err != nil {
+		if err := reconstructAPEArchiveNormal(ctx, x, h.version); err != nil {
 			return err
 		}
-		return reconstructAPEArchiveNormal(ctx, y)
+		return reconstructAPEArchiveNormal(ctx, y, h.version)
 	case 2:
-		if err := reconstructAPEArchiveHigh(ctx, x); err != nil {
+		if err := reconstructAPEArchiveHigh(ctx, x, h.version); err != nil {
 			return err
 		}
-		return reconstructAPEArchiveHigh(ctx, y)
+		return reconstructAPEArchiveHigh(ctx, y, h.version)
 	case 3:
 		if err := reconstructAPEArchiveExtra(ctx, x, h.version); err != nil {
 			return err
@@ -33,12 +33,14 @@ func reconstructAPEArchive(ctx context.Context, h apeHeader, x, y []int32) error
 }
 
 // Normal frames shorter than eight samples store the PCM directly. Longer
-// frames start with four first differences, which also seed both predictors.
-func reconstructAPEArchiveNormal(ctx context.Context, samples []int32) error {
+// frames start with differences that prime the predictor histories.
+func reconstructAPEArchiveNormal(ctx context.Context, samples []int32, version int) error {
 	if len(samples) < 8 {
 		return nil
 	}
-
+	if version < 3800 {
+		return applyAPEArchiveOldCascade(ctx, samples, 5)
+	}
 	return applyAPEArchiveCascade(ctx, samples, 4, 10)
 }
 
@@ -119,4 +121,61 @@ func apeArchiveSign(value int32) int32 {
 		return -1
 	}
 	return 1
+}
+
+// Before 3.80, each stage rounds its prediction separately and adapts a
+// scalar gain. The last stage uses the preceding PCM sample as its history.
+func applyAPEArchiveOldCascade(ctx context.Context, samples []int32, warmup int) error {
+	directGain, curveGain, cubicGain, linearGain, outputGain := int32(0), int32(64), int32(28), int32(370), int32(3900)
+	var direct, output int32
+	var curve [5]int32
+	var cubic [3]int32
+	var linear [2]int32
+
+	for i, difference := range samples[:warmup] {
+		direct = difference
+		curve = [5]int32{difference, curve[0], curve[1], curve[2], curve[3]}
+		cubic = [3]int32{difference, cubic[0], cubic[1]}
+		linear = [2]int32{difference, linear[0]}
+		output += difference
+		samples[i] = output
+	}
+	for i, residual := range samples[warmup:] {
+		if i%1024 == 0 {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+		}
+
+		nextDirect := residual + ((directGain * direct) >> 8)
+		curvePrediction := curve[0] - 8*(curve[1]-curve[2]) - curve[3] + curve[4]
+		nextCurve := nextDirect + ((curveGain * curvePrediction) >> 11)
+		cubicPrediction := 3*(cubic[0]-cubic[1]) + cubic[2]
+		nextCubic := nextCurve + ((cubicGain * cubicPrediction) >> 9)
+		linearPrediction := 2*linear[0] - linear[1]
+		nextLinear := nextCubic + ((linearGain * linearPrediction) >> 9)
+		nextOutput := nextLinear + ((outputGain * output) >> 12)
+
+		directGain += apeArchiveOldStep(residual, direct)
+		curveGain += apeArchiveOldStep(nextDirect, curvePrediction)
+		cubicGain += apeArchiveOldStep(nextCurve, cubicPrediction)
+		linearGain += apeArchiveOldStep(nextCubic, linearPrediction)
+		outputGain += apeArchiveOldStep(nextLinear, output)
+
+		direct = nextDirect
+		curve = [5]int32{nextCurve, curve[0], curve[1], curve[2], curve[3]}
+		cubic = [3]int32{nextCubic, cubic[0], cubic[1]}
+		linear = [2]int32{nextLinear, linear[0]}
+		output = nextOutput
+		samples[i+warmup] = output
+	}
+	return nil
+}
+
+func apeArchiveOldStep(input, prediction int32) int32 {
+	// Equal inputs take the decreasing branch, including two zeroes.
+	if input^prediction > 0 {
+		return 1
+	}
+	return -1
 }

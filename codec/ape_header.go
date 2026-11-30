@@ -179,7 +179,7 @@ func (h apeHeader) minimumFrameBytes() int64 {
 }
 
 func apeArchiveSupported(version, level int) bool {
-	return level == 0 || version >= 3800 && level <= 3
+	return level <= 1 || level == 2 && version < 3600 || version >= 3800 && level <= 3
 }
 
 // The descriptor and audio header can acquire additional fields without

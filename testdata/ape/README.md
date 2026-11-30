@@ -35,7 +35,9 @@ Audio SDK 13.50 decoded them to the expected PCM.
 
 The `archive` inputs are synthetic PCM encoded with the original Monkey's
 Audio consoles, then decoded with SDK 13.50. The 3.51 Fast fixture covers
-the unsigned 8-bit predictor. The 3.80 Fast seek fixture has 9212 zeros
+the unsigned 8-bit predictor. The 3.51 Normal and High fixtures contain
+the same mono 16-bit PCM and exercise their different predictors. The
+3.80 Fast seek fixture has 9212 zeros
 followed by `1, 0, -1, 1, 31, -17, 0, 15, 0, -12, 1, 1, 5, 0, 0, 4`.
 Its second compressed frame starts 14 bits into a word. The 3.80 and
 3.92 Extra High fixtures contain 512 mono 16-bit samples and exercise

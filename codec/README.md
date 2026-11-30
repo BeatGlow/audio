@@ -124,10 +124,11 @@ Import `codec/ape` or `codec/all` to decode seekable APE files. APE 3.99
 supports up to 32 channels at all five compression levels, with 8-, 16-,
 24-, and 32-bit integer PCM or 32-bit IEEE float. The decoder also reads
 mono and stereo files from 3.80 through 3.92 at the four archival
-compression levels and from 3.93 through 3.98. Fast mode also reads
-stream markers 3320 through 3799. Earlier predictors and the other
-compression levels before 3800 remain unsupported. The vendor also
-accepts marker 4110 on 3.99 payloads, which this decoder supports.
+compression levels and from 3.93 through 3.98. Fast and Normal also read
+stream markers 3320 through 3799. High covers markers 3320 through 3599.
+Pre-3320 predictors, High from 3600 through 3799, and Extra High before
+3800 remain unsupported. The vendor also accepts marker 4110 on 3.99
+payloads, which this decoder supports.
 
 The decoder checks each frame's PCM CRC before returning samples and
 supports sample-exact seeking, including across 4 GiB seek-table
