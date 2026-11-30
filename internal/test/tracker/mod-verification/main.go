@@ -20,7 +20,7 @@ import (
 	"github.com/BeatGlow/audio/tracker/mod"
 )
 
-//go:embed corpus.json openmpt-fixtures.json reference/testdata/*
+//go:embed corpus.json openmpt-fixtures.json vblank-fixtures.json reference/testdata/*
 var documents embed.FS
 
 type archiveModule struct {
@@ -76,14 +76,19 @@ type referencePaths struct {
 }
 
 type verificationOptions struct {
-	seconds                        int
-	wholeSong, paula, openMPTCases bool
+	seconds                                   int
+	wholeSong, paula, openMPTCases, palVBlank bool
 }
 
 func run(dir string, references referencePaths, options verificationOptions, out io.Writer) error {
 	name := "corpus.json"
-	if options.openMPTCases {
+	profile := mod.Profile
+	switch {
+	case options.openMPTCases:
 		name = "openmpt-fixtures.json"
+	case options.palVBlank:
+		name = "vblank-fixtures.json"
+		profile = "four-channel ProTracker MOD (PAL VBlank)"
 	}
 	raw, err := documents.ReadFile(name)
 	if err != nil {
@@ -97,7 +102,7 @@ func run(dir string, references referencePaths, options verificationOptions, out
 	if options.paula {
 		mixer = "Paula"
 	}
-	if _, err := fmt.Fprintf(out, "%s, %s mixer\n", mod.Profile, mixer); err != nil {
+	if _, err := fmt.Fprintf(out, "%s, %s mixer\n", profile, mixer); err != nil {
 		return err
 	}
 	var failures error
@@ -133,6 +138,9 @@ func verifyEntry(entry archiveModule, dir string, references referencePaths, opt
 			capture:         references != (referencePaths{}),
 			stopAtOrderLoop: options.wholeSong,
 			paula:           options.paula,
+		}
+		if options.palVBlank {
+			settings.profile.Timing = mod.PALVBlank
 		}
 		first, err := renderWithOptions(m, rate, options.seconds*rate, 113, settings)
 		if err != nil {
@@ -262,6 +270,7 @@ func readArchiveFile(entry archiveModule, dir string) ([]byte, error) {
 
 type renderOptions struct {
 	capture, stopAtOrderLoop, paula bool
+	profile                         mod.ReplayOptions
 }
 
 func render(m *mod.Module, rate, limit, block int, capture bool) (result, error) {
@@ -271,7 +280,9 @@ func render(m *mod.Module, rate, limit, block int, capture bool) (result, error)
 func renderWithOptions(m *mod.Module, rate, limit, block int, options renderOptions) (result, error) {
 	newReplay := mod.NewReplay[float32]
 	if options.paula {
-		newReplay = mod.NewPaulaReplay[float32]
+		newReplay = func(m *mod.Module) (*mod.Replay[float32], tracker.ReplayConfig[float32], error) {
+			return mod.NewPaulaReplayWithOptions[float32](m, options.profile)
+		}
 	}
 	native, config, err := newReplay(m)
 	if err != nil {
@@ -369,6 +380,7 @@ func main() {
 	wholeSong := flag.Bool("whole-song", false, "require verified EOF, tick, register and PCM matches through one song pass")
 	paula := flag.Bool("paula", false, "render with the Paula mixer")
 	openMPTCases := flag.Bool("openmpt-fixtures", false, "use the pinned OpenMPT fixture corpus")
+	palVBlank := flag.Bool("pal-vblank-fixtures", false, "use the archival PAL VBlank fixture corpus")
 	demo := flag.String("demo-out", "", "write both WAV rates for the original MOD baseline fixture")
 	flag.Parse()
 	if (*dir == "" && *demo == "") || *seconds < 1 || *seconds > 900 {
@@ -379,10 +391,14 @@ func main() {
 		fmt.Fprintln(os.Stderr, "-whole-song requires -corpus and -references")
 		os.Exit(2)
 	}
+	if *palVBlank && (!*paula || *openMPTCases || *dir == "") {
+		fmt.Fprintln(os.Stderr, "-pal-vblank-fixtures requires -corpus and -paula and selects a separate corpus from -openmpt-fixtures")
+		os.Exit(2)
+	}
 	var err error
 	if *dir != "" {
 		err = run(*dir, references, verificationOptions{
-			seconds: *seconds, wholeSong: *wholeSong, paula: *paula, openMPTCases: *openMPTCases,
+			seconds: *seconds, wholeSong: *wholeSong, paula: *paula, openMPTCases: *openMPTCases, palVBlank: *palVBlank,
 		}, os.Stdout)
 	}
 	if *demo != "" {

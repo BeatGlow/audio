@@ -116,6 +116,12 @@ checks both counts. In a prepared reference build, set
 uses the nominal 60 Hz display frequency and the NTSC Paula clock. Tests
 check its output frame count and rendered pitch.
 
+The [NoiseTracker archive audit](reference/noisetracker/ARCHIVE.md) verifies
+seven modules from the tracker author's original release and demo collection.
+The [PAL VBlank archive audit](reference/VBLANK-ARCHIVE.md) verifies two
+independently identified VBlank songs through EOF, including full-song PCM
+against the pinned ProTracker reference at 44.1 and 48 kHz.
+
 ## OpenMPT regression fixtures
 
 The [OpenMPT MOD regression suite][cases] supplies 23 four-channel

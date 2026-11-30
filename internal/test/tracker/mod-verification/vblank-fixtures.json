@@ -1,0 +1,20 @@
+{
+  "modules": [
+    {
+      "mod_rank": 1,
+      "archive_id": 1,
+      "filename": "frame-of-mind.mod",
+      "bytes": 121322,
+      "sha256": "1c0ab06454d3b8b23a0965b7936935c972e759b7c615ac05e5c2203b3816f26d",
+      "url": "https://modland.com/pub/modules/Protracker/Dascon/frame%20of%20mind.mod"
+    },
+    {
+      "mod_rank": 2,
+      "archive_id": 2,
+      "filename": "flutious.mod",
+      "bytes": 341548,
+      "sha256": "7251385b5c2752e520db84851babed889c1c82a98b0b2f5f87ea4e0d143c6610",
+      "url": "https://modland.com/pub/modules/Protracker/Converse/flutious.mod"
+    }
+  ]
+}

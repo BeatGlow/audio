@@ -1,6 +1,7 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include "m68k.h"
 
 static uint8_t memory[1 << 24];
@@ -69,7 +70,8 @@ static int run(unsigned entry)
 
 int main(int argc, char **argv)
 {
-    if (argc != 4 || load(argv[1], 0x1000) || load(argv[2], 0x58000)) return 1;
+    const int all_channels = argc == 5 && !strcmp(argv[4], "--all-channels");
+    if ((argc != 4 && !all_channels) || load(argv[1], 0x1000) || load(argv[2], 0x58000)) return 1;
     const unsigned speed = m68k_read_memory_32(0x1008);
     const unsigned counter = m68k_read_memory_32(0x100c);
     const unsigned order = m68k_read_memory_32(0x1010);
@@ -82,14 +84,23 @@ int main(int argc, char **argv)
     m68k_pulse_reset();
     if (run(0x1000)) return 2;
     fprintf(stderr, "first PCM four bytes after init: %08x\n", m68k_read_memory_32(m68k_read_memory_32(first_sample)));
-    puts("tick,nextorder,nextrow,subtick,speed,period0,volume0,led");
+    fputs("tick,nextorder,nextrow,subtick,speed,period0,volume0,led", stdout);
+    if (all_channels) fputs(",period1,volume1,period2,volume2,period3,volume3", stdout);
+    putchar('\n');
     for (unsigned t = 0; t < strtoul(argv[3], NULL, 10); ++t) {
         if (run(0x1004)) return 3;
-        printf("%u,%u,%u,%u,%u,%u,%u,%u\n", t,
+        printf("%u,%u,%u,%u,%u,%u,%u,%u", t,
           m68k_read_memory_8(order), m68k_read_memory_16(row) / 16,
           m68k_read_memory_8(counter), m68k_read_memory_8(speed),
           m68k_read_memory_16(0xdff0a6), m68k_read_memory_16(0xdff0a8),
           !(m68k_read_memory_8(0xbfe001) & 2));
+        if (all_channels) {
+            for (unsigned ch = 1; ch < 4; ++ch) {
+                printf(",%u,%u", m68k_read_memory_16(0xdff0a6 + 16 * ch),
+                  m68k_read_memory_16(0xdff0a8 + 16 * ch));
+            }
+        }
+        putchar('\n');
     }
     return 0;
 }
