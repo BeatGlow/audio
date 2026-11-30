@@ -16,6 +16,7 @@
 !/scripts/check-goimports.sh
 !/scripts/check-go-race.sh
 !/scripts/generate-wma-tables.py
+!/scripts/mp3-iso-fixtures.py
 !/.golangci.yaml
 !/.markdownlint.yaml
 !/.yamllint.yaml

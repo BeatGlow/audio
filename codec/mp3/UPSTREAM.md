@@ -1,6 +1,6 @@
 # MP3 stream profile
 
-BeatGlow decodes MPEG-1, MPEG-2, and MPEG-2.5 Layer III in pure Go. It
+BeatGlow decodes MPEG-1, MPEG-2, and MPEG-2.5 Layer III without cgo. It
 accepts mono and stereo at the native sample rate and keeps the PCM format
 fixed for the stream. Free-format detection requires three compatible
 headers at a consistent frame spacing.
@@ -46,6 +46,32 @@ MPEG-2 and MPEG-2.5 intensity stereo. Encoding benchmarks use the
 44.1 kHz stereo and 48 kHz mono reference WAVs at 192 kb/s. Each result
 reports audio seconds processed per elapsed second. Compare same-host
 before and after runs with `benchstat`.
+
+## Hot paths
+
+The synthesis DCT processes two output rows per vector on ARM64 (NEON)
+and AMD64 (SSE2). `purego` builds and other architectures use the scalar
+DCT. The synthesis window visits contiguous samples for each history
+slice. The encoder computes the fractional power once per spectral line
+and reuses it across gain candidates.
+
+Ten alternating baseline and candidate runs with Go 1.27.3 and
+`GOMAXPROCS=1` measured the following reductions in time per operation.
+Decode and waveform each used four ISO streams. Encode used two clips.
+
+| Host | Stream decode | Waveform | CBR encode |
+| --- | ---: | ---: | ---: |
+| Apple M2 (ARM64) | 9% to 24% | 16% to 26% | 15% to 16% |
+| Intel N100 (AMD64) | 25% to 43% | 22% to 35% | 73% to 74% |
+
+The optimized decoder matched the baseline PCM sample-for-sample on
+37 complete ISO streams. The other three bitstreams returned the same
+errors as the baseline. The two encoder clips also produced identical
+bitstreams at 128, 192, and 320 kb/s.
+
+An encoder CPU profile still puts the gain search first and the PCM
+analysis filter next. Its subband matrix products can process multiple
+rows per SIMD vector while keeping the sum order within each row.
 
 ## Former decoder
 

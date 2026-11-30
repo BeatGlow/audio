@@ -89,11 +89,22 @@ func mpeg1QuantizeSpectrum(
 ) (mpeg1EncodeGranule, error) {
 	var best mpeg1EncodeGranule
 	var maxMagnitude, bestError float64
-	for _, value := range spectrum {
+	var lines [mpeg1GranuleSamples]mpeg1QuantizeLine
+	active := lines[:0]
+	for i, value := range spectrum {
 		x := math.Abs(float64(value))
 		if math.IsNaN(x) || math.IsInf(x, 0) {
 			return best, fmt.Errorf("MP3 encoder needs a finite spectrum: %w", audio.ErrFormat)
 		}
+		if x == 0 {
+			continue
+		}
+		active = append(active, mpeg1QuantizeLine{
+			magnitude: x,
+			power:     math.Sqrt(x * math.Sqrt(x)),
+			index:     i,
+			negative:  value < 0,
+		})
 		maxMagnitude = max(maxMagnitude, x)
 		bestError += x * x // Empty granule is always a legal candidate.
 	}
@@ -109,7 +120,7 @@ func mpeg1QuantizeSpectrum(
 	highest = min(255, max(lowest, highest))
 	budget = min(budget, 4095) // part2_3_length has 12 bits.
 	for gain := lowest; gain <= highest; gain++ {
-		candidate, distortion := mpeg1QuantizeGain(spectrum, gain)
+		candidate, distortion := mpeg1QuantizeGain(active, gain)
 		if distortion >= bestError {
 			continue
 		}
@@ -120,40 +131,48 @@ func mpeg1QuantizeSpectrum(
 	return best, nil
 }
 
-func mpeg1QuantizeGain(spectrum *MPEG1LongSpectrum, gain int) (mpeg1EncodeGranule, float64) {
+type mpeg1QuantizeLine struct {
+	magnitude, power float64
+	index            int
+	negative         bool
+}
+
+func mpeg1QuantizeGain(lines []mpeg1QuantizeLine, gain int) (mpeg1EncodeGranule, float64) {
 	// ISO/IEC 11172-3:1993 section 2.4.3.4.7.1 dequantizes a magnitude
 	// as level^(4/3) times the global gain step. Invert that expression
-	// and round at the midpoint in the dequantized domain.
+	// using the cached magnitude^(3/4). Round in the dequantized domain
+	// so the choice still minimizes error between adjacent levels.
 	step := math.Exp2(float64(gain-210) / 4)
 	inverse := 1 / step
+	inversePower := math.Exp2(float64(210-gain) * 3 / 16)
 	candidate := mpeg1EncodeGranule{gain: gain}
 	var distortion float64
-	for i, value := range spectrum {
-		if value == 0 {
-			continue
-		}
-		magnitude := math.Abs(float64(value))
-		scaled := magnitude * inverse
+	for _, line := range lines {
+		scaled := line.magnitude * inverse
 		level := mpeg1MaxLevel
 		if scaled < mpeg1Power43[mpeg1MaxLevel] {
-			level = int(math.Sqrt(scaled * math.Sqrt(scaled))) // scaled^(3/4)
+			level = min(int(line.power*inversePower), mpeg1MaxLevel)
+			// Roundoff in the split power can put the estimate above a level boundary.
+			if scaled < mpeg1Power43[level] {
+				level--
+			}
 			if level < mpeg1MaxLevel && 2*scaled > mpeg1Power43[level]+mpeg1Power43[level+1] {
 				level++
 			}
 		}
-		errorValue := magnitude - step*mpeg1Power43[level]
+		errorValue := line.magnitude - step*mpeg1Power43[level]
 		distortion += errorValue * errorValue
 		if level == 0 {
 			continue
 		}
-		candidate.countEnd = i + 1
+		candidate.countEnd = line.index + 1
 		if level > 1 {
-			candidate.bigEnd = (i + 2) &^ 1
+			candidate.bigEnd = (line.index + 2) &^ 1
 		}
-		if value < 0 {
+		if line.negative {
 			level = -level
 		}
-		candidate.values[i] = int16(level)
+		candidate.values[line.index] = int16(level)
 	}
 	return candidate, distortion
 }

@@ -188,14 +188,7 @@ func (f *mpeg1SynthesisFilter) polyphase(bands *[32]float64, dst []float32, stri
 		folded[0][k], folded[1][k] = low+high, low-high
 	}
 	var dct [32]float64
-	for i, row := range &mpeg1PolyphaseDCT {
-		bands := &folded[i&1]
-		var sum float64
-		for k, coefficient := range row {
-			sum += bands[k] * coefficient
-		}
-		dct[i] = sum
-	}
+	mpeg1PolyphaseTransform(&dct, &folded)
 	copy(current[:16], dct[16:])
 	current[16] = 0
 	for i := 17; i < 48; i++ {
@@ -204,12 +197,18 @@ func (f *mpeg1SynthesisFilter) polyphase(bands *[32]float64, dst []float32, stri
 	for i := 48; i < 64; i++ {
 		current[i] = -dct[i-48]
 	}
-	for j := range 32 {
-		var sample float64
-		for age := range 16 {
-			vector := &f.history[(f.head+age)&15]
-			sample += vector[(age&1)*32+j] * mpeg1SynthesisWindow[age*32+j]
+	// Visit a contiguous half-vector and window segment for each age.
+	// Each output still accumulates the contributions in age order.
+	var samples [32]float64
+	for age := range 16 {
+		vector := &f.history[(f.head+age)&15]
+		half := (*[32]float64)(vector[(age&1)*32:])
+		window := (*[32]float64)(mpeg1SynthesisWindow[age*32:])
+		for j := range samples {
+			samples[j] += half[j] * window[j]
 		}
+	}
+	for j, sample := range samples {
 		dst[j*stride] = float32(sample)
 	}
 }
