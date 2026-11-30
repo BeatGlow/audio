@@ -204,15 +204,15 @@ func (d *Decoder) decodeSubstream(core *coreDecoder, h header, frame []byte, gai
 	return nil
 }
 
-func readSyncframe(data []byte, enhanced bool) (header, []byte, error) {
-	var h header
+// SyncframeSize reads the declared size from the six-byte syncframe prefix.
+func SyncframeSize(data []byte) (int, error) {
 	if len(data) < 6 {
-		return h, nil, io.ErrUnexpectedEOF
+		return 0, io.ErrUnexpectedEOF
 	}
 	// Obtain the syncframe size before parsing BSI, so a malformed header
 	// cannot consume fields from the next frame in a concatenated packet.
 	if int(data[0])<<8|int(data[1]) != syncWord {
-		return h, nil, fmt.Errorf("%w: no syncword", ErrFormat)
+		return 0, fmt.Errorf("%w: no syncword", ErrFormat)
 	}
 	bsid := int(data[5] >> 3)
 	var size int
@@ -220,21 +220,53 @@ func readSyncframe(data []byte, enhanced bool) (header, []byte, error) {
 	case bsid <= 8:
 		fscod, frmsizecod := int(data[4]>>6), int(data[4]&63)
 		if fscod == 3 || frmsizecod >= 2*len(bitrates) {
-			return h, nil, fmt.Errorf("%w: invalid AC-3 frame size code", ErrFormat)
+			return 0, fmt.Errorf("%w: invalid AC-3 frame size code", ErrFormat)
 		}
 		size = 2 * frameWords(fscod, frmsizecod)
 	case bsid == 9 || bsid == 10:
-		return h, nil, fmt.Errorf("%w: AC-3 bsid %d", ErrUnsupported, bsid)
+		return 0, fmt.Errorf("%w: AC-3 bsid %d", ErrUnsupported, bsid)
 	case bsid <= 16:
 		size = 2 * ((int(data[2]&7)<<8 | int(data[3])) + 1)
 	default:
-		return h, nil, fmt.Errorf("%w: Dolby bsid %d", ErrFormat, bsid)
+		return 0, fmt.Errorf("%w: Dolby bsid %d", ErrFormat, bsid)
+	}
+	if size < 8 {
+		return 0, fmt.Errorf("%w: Dolby syncframe of %d bytes", ErrFormat, size)
+	}
+	return size, nil
+}
+
+// IsEnhanced identifies E-AC-3 syntax in a syncframe prefix.
+func IsEnhanced(prefix []byte) bool {
+	return len(prefix) >= 6 && prefix[0] == 0x0b && prefix[1] == 0x77 &&
+		prefix[5]>>3 >= 11 && prefix[5]>>3 <= 16
+}
+
+// IsDependent identifies a dependent E-AC-3 syncframe from its prefix.
+func IsDependent(prefix []byte) bool {
+	return IsEnhanced(prefix) && int(prefix[2]>>6) == streamDependent
+}
+
+// SyncframeRate validates a complete syncframe and returns its sample rate.
+func SyncframeRate(data []byte) (int, error) {
+	h, frame, err := readSyncframe(data, IsEnhanced(data))
+	if err != nil {
+		return 0, err
+	}
+	if err := checkCRC(frame, h.eac3); err != nil {
+		return 0, err
+	}
+	return h.rate, nil
+}
+
+func readSyncframe(data []byte, enhanced bool) (header, []byte, error) {
+	var h header
+	size, err := SyncframeSize(data)
+	if err != nil {
+		return h, nil, err
 	}
 	if size > len(data) {
 		return h, nil, io.ErrUnexpectedEOF
-	}
-	if size < 8 {
-		return h, nil, fmt.Errorf("%w: Dolby syncframe of %d bytes", ErrFormat, size)
 	}
 	frame := data[:size]
 	var bits bitReader

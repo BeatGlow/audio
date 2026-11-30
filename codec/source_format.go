@@ -20,6 +20,9 @@ type SourceFormat struct {
 }
 
 const (
+	CodecAC3    = "AC-3"   // Dolby Digital.
+	CodecEAC3   = "E-AC-3" // Dolby Digital Plus.
+	CodecTrueHD = "TrueHD" // Dolby TrueHD.
 	CodecFLAC   = "FLAC"   // Free Lossless Audio Codec.
 	CodecPCM    = "PCM"    // Uncompressed pulse-code modulation.
 	CodecMP3    = "MP3"    // MPEG Audio Layer III.
@@ -42,17 +45,22 @@ const (
 	audioFileMP4
 	audioFileMatroska
 	audioFileOgg
+	audioFileAC3
+	audioFileEAC3
+	audioFileTrueHD
 )
 
 type audioFileHeader struct {
 	kind        audioFileFormat
 	format      SourceFormat
-	offset      int64 // Audio frame offset for ADTS with a leading tag.
+	offset      int64 // Audio frame offset after a leading tag or timestamp.
 	trackOffset int64 // Selected MP4 track box offset, when known.
 }
 
 func (h audioFileHeader) formatName() string {
 	switch h.kind {
+	case audioFileAC3, audioFileEAC3, audioFileTrueHD:
+		return h.format.Codec
 	case audioFileFLAC:
 		return CodecFLAC
 	case audioFileWAV:
@@ -158,6 +166,8 @@ func (s seekerAt) ReadAt(dst []byte, offset int64) (int, error) {
 func inspectAudioHeader(file io.ReaderAt, size int64) SourceFormat {
 	header, _ := detectAudioFile(file, size)
 	switch header.kind {
+	case audioFileAC3, audioFileEAC3, audioFileTrueHD:
+		return inspectDolbyStream(file, header)
 	case audioFileMatroska:
 		return inspectMatroskaAudio(file, size)
 	case audioFileOgg:
@@ -203,6 +213,19 @@ func detectAudioFile(file io.ReaderAt, size int64) (audioFileHeader, error) {
 			kind:   audioFileAIFC,
 			format: inspectAIFF(file, size, true),
 		}, nil
+	}
+
+	if binary.BigEndian.Uint16(header[:]) == trueHDTimestampSync && size >= trueHDPrefixSize {
+		var prefix [trueHDPrefixSize]byte
+		if _, err := file.ReadAt(prefix[:], 0); err != nil {
+			return audioFileHeader{}, err
+		}
+		if dolby := dolbyStreamHeader(prefix[:]); dolby.kind != audioFileUnknown {
+			return dolby, nil
+		}
+	}
+	if dolby := dolbyStreamHeader(header[:]); dolby.kind != audioFileUnknown {
+		return dolby, nil
 	}
 
 	if binary.BigEndian.Uint32(header[:4]) == matroskaEBML {
