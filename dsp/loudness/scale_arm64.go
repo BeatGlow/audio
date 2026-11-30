@@ -35,6 +35,16 @@ func scaleInt32(samples []int32, gain, lower, upper float64) {
 	scaleInt32Scalar(samples[n:], gain, lower, upper)
 }
 
+func scaleInt16(samples []int16, gain, lower, upper float64) {
+	if len(samples) < neonMinSamples {
+		scaleInt16Scalar(samples, gain, lower, upper)
+		return
+	}
+	n := len(samples) &^ 7
+	scaleInt16NEON(samples[:n], gain, lower, upper)
+	scaleInt16Scalar(samples[n:], gain, lower, upper)
+}
+
 //go:noescape
 func scale32NEON(samples []float32, gain float32)
 
@@ -43,3 +53,6 @@ func scale64NEON(samples []float64, gain float64)
 
 //go:noescape
 func scaleInt32NEON(samples []int32, gain, lower, upper float64)
+
+//go:noescape
+func scaleInt16NEON(samples []int16, gain, lower, upper float64)

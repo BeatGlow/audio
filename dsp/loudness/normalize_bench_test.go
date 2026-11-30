@@ -17,6 +17,10 @@ func BenchmarkNormalizeBuffer(b *testing.B) {
 		b.Run(fmt.Sprintf("float64/%d", frames), func(b *testing.B) {
 			benchNormalize[float64](b, frames, floatFormat(48000, 64, audio.StereoLayout), 0.25)
 		})
+		b.Run(fmt.Sprintf("int16/%d", frames), func(b *testing.B) {
+			format := audio.Format{RateHz: 48000, Layout: audio.StereoLayout, Encoding: audio.Encoding{Kind: audio.SignedPCM, Bits: 16}}
+			benchNormalize[int16](b, frames, format, 4000)
+		})
 		b.Run(fmt.Sprintf("int24/%d", frames), func(b *testing.B) {
 			format := audio.Format{RateHz: 48000, Layout: audio.StereoLayout, Encoding: audio.Encoding{Kind: audio.SignedPCM, Bits: 24}}
 			benchNormalize[int32](b, frames, format, 1000000)

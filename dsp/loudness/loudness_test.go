@@ -215,3 +215,42 @@ func TestNormalizeBufferRoundsSignedHalfSamples(t *testing.T) {
 		})
 	}
 }
+
+func TestNormalizeBufferSigned16BitPCM(t *testing.T) {
+	for _, bits := range []int{12, 16} {
+		t.Run(fmt.Sprint(bits), func(t *testing.T) {
+			format := audio.Format{
+				RateHz: 48000, Layout: audio.MonoLayout,
+				Encoding: audio.Encoding{Kind: audio.SignedPCM, Bits: bits},
+			}
+			limit := 1 << (bits - 1)
+			input := []int16{int16(-limit), int16(-limit / 2), -11, -3, -1, 0, 1, 3, 11,
+				int16(limit / 2), int16(limit - 1)}
+			lower, upper := -float64(limit), float64(limit-1)
+			ref := loudness.Measurement{IntegratedLUFS: 0, TruePeakDBTP: -6, HasIntegrated: true}
+			for _, factor := range []float64{0.5, 0.49999999999999, 0.83, 1.5} {
+				target := loudness.Target{LUFS: 20 * math.Log10(factor), PeakCeilingDBTP: 0}
+				gain := math.Pow(10, target.LUFS/20)
+				storage := make([]int16, 99)
+				storage[0], storage[98] = 123, 123
+				samples := storage[1:98]
+				for i := range samples {
+					samples[i] = input[i%len(input)]
+				}
+				if err := loudness.NormalizeBuffer(audio.Buffer[int16]{samples}, format, ref, target); err != nil {
+					t.Fatal(err)
+				}
+				for i, got := range samples {
+					value := math.Round(float64(input[i%len(input)]) * gain)
+					want := int16(min(max(value, lower), upper))
+					if got != want {
+						t.Fatalf("gain %.16g frame %d: got %d, want %d", gain, i, got, want)
+					}
+				}
+				if storage[0] != 123 || storage[98] != 123 {
+					t.Fatal("normalization modified samples outside the PCM buffer")
+				}
+			}
+		})
+	}
+}

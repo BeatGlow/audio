@@ -177,10 +177,12 @@ func measurementChannels(format audio.Format) ([]measurementChannel, error) {
 		case audio.Mono, audio.FrontLeft, audio.FrontRight, audio.FrontCenter,
 			audio.FrontLeftOfCenter, audio.FrontRightOfCenter, audio.BackCenter,
 			audio.TopCenter, audio.TopFrontLeft, audio.TopFrontCenter, audio.TopFrontRight,
-			audio.TopBackLeft, audio.TopBackCenter, audio.TopBackRight:
+			audio.TopBackLeft, audio.TopBackCenter, audio.TopBackRight,
+			audio.TopSideLeft, audio.TopSideRight,
+			audio.BottomFrontLeft, audio.BottomFrontCenter, audio.BottomFrontRight:
 			weight = 1
 			main++
-		case audio.SideLeft, audio.SideRight:
+		case audio.SideLeft, audio.SideRight, audio.WideFrontLeft, audio.WideFrontRight:
 			weight = 1.41
 			main++
 		case audio.BackLeft, audio.BackRight:
@@ -189,7 +191,7 @@ func measurementChannels(format audio.Format) ([]measurementChannel, error) {
 				weight = 1.41
 			}
 			main++
-		case audio.Subwoofer:
+		case audio.Subwoofer, audio.SecondSubwoofer:
 		default:
 			return nil, fmt.Errorf("%w: unsupported loudness channel %q", audio.ErrFormat, label)
 		}

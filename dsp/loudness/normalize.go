@@ -187,13 +187,16 @@ func applyGain[T audio.Sample](g pcmGain, buf audio.Buffer[T], frames int) {
 		lower, upper := -g.fullScale, g.fullScale-1
 		for _, plane := range buf {
 			samples := plane[:frames]
-			if typed, ok := any(samples).([]int32); ok {
+			switch typed := any(samples).(type) {
+			case []int16:
+				scaleInt16(typed, g.factor, lower, upper)
+			case []int32:
 				scaleInt32(typed, g.factor, lower, upper)
-				continue
-			}
-			for i, sample := range samples {
-				scaled := math.Round((float64(sample) - g.center) * g.factor)
-				samples[i] = T(min(max(scaled, lower), upper) + g.center)
+			default:
+				for i, sample := range samples {
+					scaled := math.Round((float64(sample) - g.center) * g.factor)
+					samples[i] = T(min(max(scaled, lower), upper) + g.center)
+				}
 			}
 		}
 	}
