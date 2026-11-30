@@ -296,13 +296,13 @@ func (c EncodeConfig) FrameCount() (int64, bool)
 func (c EncodeConfig) Metadata() tag.Metadata
 func (c EncodeConfig) StrictMetadata() bool
 
-type EncodeBackend struct {
-    WriteInt32   func(Buffer[int32]) (int, error)
-    WriteUint32  func(Buffer[uint32]) (int, error)
-    WriteFloat32 func(Buffer[float32]) (int, error)
-    WriteFloat64 func(Buffer[float64]) (int, error)
-    Finish       func() error
-    Release      func() error
+type EncodeBackend interface {
+    Finish() error
+    Release() error
+}
+type EncodeStream[T Sample] interface {
+    EncodeBackend
+    WriteFrames(Buffer[T]) (int, error)
 }
 ```
 
@@ -320,17 +320,19 @@ The wrapper exposes `io.Writer` and preserves `io.WriteSeeker` when
 available. The caller owns the writer. If `OpenEncoder` fails, the codec
 releases its own resources.
 
-Only the callback matching the configured PCM representation is required.
-Signed and unsigned integer storage widens to `int32` and `uint32` without
-changing sample codes. Floats keep their width. The adapter can pass planes
-through when the storage type already matches. It uses bounded scratch
-space for other supported types, including named sample types.
+The codec returns one stream that implements `EncodeStream` for its PCM
+representation. Signed and unsigned integer streams use `int32` and
+`uint32`, and float streams use their configured width. `NewEncoder`
+checks that type when it opens the codec. The adapter can pass planes
+through when the storage type matches. It uses bounded scratch space to
+adapt other supported types, including named sample types, without changing
+sample codes or valid bits.
 
 `Finish` emits any remaining bytes and completes the stream. `Release`
 frees resources without writing and runs exactly once on every terminal
-path after a successful open, including after a failed `Finish`. Both
-callbacks are required, even if a backend uses a no-op release. A backend
-that provides a release callback but fails validation is released at open.
+path after a successful open, including after a failed `Finish`. A stream
+with an incompatible sample type is released before `NewEncoder` returns
+the error.
 
 ## Codecs in containers
 
@@ -394,7 +396,8 @@ destination.
    [WAVE extensible format](https://learn.microsoft.com/en-us/windows-hardware/drivers/audio/extensible-wave-format-descriptors).
    Add `aiff.PCM` for signed 8-, 16-, 24- and 32-bit mono and stereo. Reuse
    the PCM serialization with AIFF byte order and handle `FORM`, `COMM` and
-   `SSND` in the AIFF backend.
+   `SSND` in the AIFF backend. These initial WAVE and AIFF codecs skip
+   metadata by default and reject nonempty metadata in strict mode.
 2. Implement `flac.Native`. Start with signed PCM and layouts
    whose channel order can be expressed by FLAC. Verify a forward-only
    encoder with legal STREAMINFO fields for unknown totals and MD5. The
