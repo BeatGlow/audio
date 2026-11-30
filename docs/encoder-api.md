@@ -172,14 +172,6 @@ before output. Each codec type documents its defaults and writer requirements.
 It validates its settings and copies any configuration the stream needs
 after `NewEncoder` returns.
 
-`WithEncodeMetadata` supplies static `tag.Metadata` as a request to write
-tags. Each pair documents what fields and artwork it can represent. Reject
-unsupported requested fields with `ErrUnsupportedEncodeOption`. An empty
-snapshot has no effect. Backends consume supported artwork during open, with
-documented size limits. Callers keep file-backed artwork readable until that
-call returns. Add text metadata with the first backend that can test its tag
-mapping in both directions.
-
 | Error matched with `errors.Is` | Meaning |
 | --- | --- |
 | `ErrFormat` | PCM metadata, layout, sample values or plane shape are invalid or unsupported. |
@@ -191,6 +183,63 @@ mapping in both directions.
 Wrap errors with the codec type and operation when that adds context. Preserve
 writer, seek and cancellation errors for `errors.Is`, including when cleanup
 adds a second error.
+
+## Tags and artwork
+
+Use `tag.NewMetadata` to build the snapshot you pass to
+`audio.WithEncodeMetadata`. For new text tags, supply the canonical `Key`
+and one or more `Values` in each `tag.SourceTag`. The codec maps those keys
+to its own tag names. `Namespace` and `Name` can be empty for canonical
+fields. For text alone, call `tag.NewMetadata(fields, nil)`.
+
+```go
+func releaseMetadata(coverJPEG []byte) tag.Metadata {
+    fields := []tag.SourceTag{
+        {Key: tag.Title, Values: []string{"Night Flight"}},
+        {Key: tag.Artists, Values: []string{"Pine Radio", "Mara Vale"}},
+        {Key: tag.Album, Values: []string{"After Hours"}},
+    }
+
+    var artwork []tag.Artwork
+    if len(coverJPEG) > 0 {
+        cover := tag.NewArtwork("image/jpeg", tag.ArtworkFront,
+            "Front cover", int64(len(coverJPEG)),
+            func(context.Context) (io.ReadCloser, error) {
+                return io.NopCloser(bytes.NewReader(coverJPEG)), nil
+            })
+        artwork = append(artwork, cover)
+    }
+    return tag.NewMetadata(fields, artwork)
+}
+```
+
+Pass the result when opening a codec that supports those tags and artwork.
+For example, use the proposed native FLAC encoder with signed PCM in
+`Buffer[int32]`.
+
+```go
+enc, err := audio.NewEncoder[int32](ctx, dst, flac.Native{}, pcm,
+    audio.WithEncodeMetadata(releaseMetadata(coverJPEG)))
+```
+
+Artwork carries the original encoded image bytes. For a JPEG on disk,
+the opener can return `os.Open(path)`. Each call returns a fresh reader
+positioned at the start. Set `Size` to the encoded byte count, or `-1` when
+the size is unknown. The encoder opens, reads and closes each supported
+image during `NewEncoder`, within its documented size limits. Keep the
+bytes or file readable until that call returns.
+
+For a transcode, use `audio.WithEncodeMetadata(decoder.Metadata())` when
+the target can represent the requested fields and images. Keep the decoder's
+input open through `NewEncoder` for file-backed images. To copy a subset,
+build a new snapshot from selected canonical values and entries from
+`Metadata.Artwork()`.
+
+Each codec documents its writable keys, supported artwork roles and MIME
+types. When the same key occurs at different scopes, use the canonical values
+selected by `Metadata.Values`. Native-only fields require an explicit mapping
+from their namespace and name. Unsupported requested metadata returns
+`ErrUnsupportedEncodeOption` before output. An empty snapshot has no effect.
 
 ## Backend contract
 
@@ -295,13 +344,18 @@ destination.
    the affected data. Add wider layouts and float WAVE after covering channel
    masks, valid bits and the float header variants. [RIFF chunk layout](https://learn.microsoft.com/en-us/windows/win32/xaudio2/resource-interchange-file-format--riff),
    [WAVE extensible format](https://learn.microsoft.com/en-us/windows-hardware/drivers/audio/extensible-wave-format-descriptors).
-2. Implement native FLAC. Start with signed PCM and layouts
+2. Implement `flac.Native`. Start with signed PCM and layouts
    whose channel order can be expressed by FLAC. Verify a forward-only
    encoder with legal STREAMINFO fields for unknown totals and MD5. The
    existing `mewkiz/flac` dependency can write frames. Its `Close` closes an
    `io.Closer` and rewrites STREAMINFO on an `io.WriteSeeker`. Use a
    writer adapter and verify short final blocks before relying on it. A
-   future seekable mode can publish finalized STREAMINFO. [RFC 9639, section 8.2](https://www.rfc-editor.org/rfc/rfc9639.html#section-8.2).
+   future seekable mode can publish finalized STREAMINFO. Use FLAC for the
+   first text and cover art round-trip. Map title, artist and album to Vorbis
+   comments and embed the front cover as a PICTURE block.
+   [RFC 9639, STREAMINFO](https://www.rfc-editor.org/rfc/rfc9639.html#section-8.2),
+   [Vorbis comment](https://www.rfc-editor.org/rfc/rfc9639.html#section-8.6),
+   [Picture](https://www.rfc-editor.org/rfc/rfc9639.html#section-8.8).
 3. Add `ogg/flac` as the first shared encoder and muxer pairing. Verify that
    native and Ogg FLAC decode to identical PCM for the same input, including
    a partial final FLAC block. Add `ogg/opus` when a pure-Go Opus encoder is
