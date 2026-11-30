@@ -102,8 +102,9 @@ channel layout, and encoding.
 
 Integer PCM codes are right-justified. An `int32` slice can hold 18-bit samples,
 for example. Pass the source's `PCMFormat().Encoding` to
-`Samples.ToFloatWithEncoding`, `Samples.ToComplexWithEncoding`, or
-`Samples.ToInt16WithEncoding` to convert a channel using its valid bit depth.
+`Samples.ToFloatWithEncoding` or `Samples.ToComplexWithEncoding` to normalize a
+channel. `Samples.ToInt16WithEncoding` and `Samples.ToInt32WithEncoding` convert
+to signed 16-bit and 32-bit PCM using the source's valid bit depth.
 
 A mixer needs sources and a sink with the same sample type and PCM format.
 For an integer sink, use its sample type, such as `int16`, and adapt the source

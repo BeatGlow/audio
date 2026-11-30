@@ -151,6 +151,13 @@ func assertSampleConversions[T audio.Sample](
 	if err != nil || !slices.Equal(gotInt, wantInt) {
 		t.Errorf("int16 conversion = %v, %v, want %v", gotInt, err, wantInt)
 	}
+
+	step := int64(1) << (32 - encoding.Bits)
+	wantInt32 := []int32{math.MinInt32, 0, int32(1<<31 - step)}
+	gotInt32, err := samples.ToInt32WithEncoding(nil, encoding)
+	if err != nil || !slices.Equal(gotInt32, wantInt32) {
+		t.Errorf("int32 conversion = %v, %v, want %v", gotInt32, err, wantInt32)
+	}
 }
 
 func TestSamplesNarrowUsingValidBitsAndRoundTies(t *testing.T) {
@@ -160,6 +167,22 @@ func TestSamplesNarrowUsingValidBitsAndRoundTies(t *testing.T) {
 	want := []int16{-32768, -1, 0, 0, 0, 1, 32767}
 	if got, err := samples.ToInt16WithEncoding(nil, encoding); err != nil || !slices.Equal(got, want) {
 		t.Errorf("int16 conversion = %v, %v, want %v", got, err, want)
+	}
+}
+
+func TestSamplesConvertFloatToInt32WithRoundingAndSaturation(t *testing.T) {
+	const halfLSB = 0.5 / (1 << 31)
+	samples := audio.Samples[float64]{
+		math.Inf(-1), -1, -halfLSB, -halfLSB / 2, math.NaN(),
+		halfLSB / 2, halfLSB, .5, 1, math.Inf(1),
+	}
+	encoding := audio.Encoding{Kind: audio.FloatPCM, Bits: 64}
+	dst := make([]int32, len(samples)+1)
+	dst[len(samples)] = 42
+	want := []int32{math.MinInt32, math.MinInt32, -1, 0, 0, 0, 1, 1 << 30, math.MaxInt32, math.MaxInt32, 42}
+	got, err := samples.ToInt32WithEncoding(dst, encoding)
+	if err != nil || !slices.Equal(got, want) || !slices.Equal(dst, want) {
+		t.Errorf("int32 conversion = %v, %v, wrote %v, want %v", got, err, dst, want)
 	}
 }
 

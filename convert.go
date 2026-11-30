@@ -109,6 +109,22 @@ func (s Samples[T]) ToInt16WithEncoding(dst []int16, encoding Encoding) ([]int16
 	return dst, nil
 }
 
+// ToInt32WithEncoding converts samples in s from encoding to signed 32-bit PCM.
+// It scales right-justified integer samples from their valid bit depth and
+// centers unsigned PCM at its midpoint. Results round to nearest with ties
+// away from zero, saturate to the int32 range, and represent NaN as silence.
+//
+// Pass nil dst to allocate or provide room for all samples. An incompatible
+// encoding returns [ErrFormat] and a short dst returns [io.ErrShortBuffer].
+func (s Samples[T]) ToInt32WithEncoding(dst []int32, encoding Encoding) ([]int32, error) {
+	dst, err := prepareSampleConversion[T](dst, len(s), encoding)
+	if err != nil {
+		return nil, err
+	}
+	copyPCM[int32, T](dst, s, newPCMConversion(encoding, Encoding{Kind: SignedPCM, Bits: 32}))
+	return dst, nil
+}
+
 // ToFloatWithEncoding converts samples in s from encoding to normalized float64
 // samples. Right-justified integer PCM is centered at silence and scaled by
 // 2^(1 - encoding.Bits). Floating-point samples retain their values.
