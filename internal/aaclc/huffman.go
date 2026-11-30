@@ -1,136 +1,127 @@
 package aaclc
 
-// Huffman decoding uses the codewords and lengths in tables_hcb.go. Each book is
-// built into a binary tree stored flat in an int32 array (two entries per
-// node): decode walks the tree one bit at a time by array index, with no
-// per-bit hashing. A slot holds a child node index (> 0), a leaf value
-// (negative, encoding the codebook index), or 0 for an unreached path.
-
-type huffBook struct {
-	tree []int32 // node k occupies tree[2k] (bit 0) and tree[2k+1] (bit 1)
+type codeword struct {
+	code uint32
+	bits int
 }
 
-var (
-	spectralBooks   [11]huffBook
-	scalefactorBook huffBook
-)
-
-func init() {
-	for cb := range 11 {
-		codes := make([]uint32, len(spectralCodes[cb]))
-		for i, c := range spectralCodes[cb] {
-			codes[i] = uint32(c)
-		}
-		spectralBooks[cb] = buildBook(codes, spectralBits[cb])
-	}
-	scalefactorBook = buildBook(scalefactorCodes[:], scalefactorBits[:])
+type codebook struct {
+	words []codeword
+	tree  [][2]int16
 }
 
-// buildBook inserts each (codeword, length) pair into the tree, MSB first.
-// Node 0 is the root; since codewords are prefix-free and never empty, no
-// slot legitimately points back at node 0, so 0 marks an unreached path.
-func buildBook(codes []uint32, bits []uint8) huffBook {
-	tree := make([]int32, 2) // root node
-	for i := range codes {
-		cw, l := codes[i], int(bits[i])
+func makeCodebook(words []codeword) codebook {
+	tree := make([][2]int16, 1, len(words)-1)
+	for symbol, word := range words {
 		node := 0
-		for b := l - 1; b >= 0; b-- {
-			slot := 2*node + int(cw>>uint(b)&1)
-			if b == 0 {
-				tree[slot] = -(int32(i) + 1) // leaf: encodes index i
+		for shift := word.bits - 1; shift >= 0; shift-- {
+			next := word.code >> shift & 1
+			if shift == 0 {
+				tree[node][next] = -int16(symbol + 1)
 				break
 			}
-			if tree[slot] == 0 {
-				tree[slot] = int32(len(tree) / 2)
-				tree = append(tree, 0, 0)
+			if tree[node][next] == 0 {
+				tree[node][next] = int16(len(tree))
+				tree = append(tree, [2]int16{})
 			}
-			node = int(tree[slot])
+			node = int(tree[node][next])
 		}
 	}
-	return huffBook{tree}
+	return codebook{words: words, tree: tree}
 }
 
-// decode walks the tree bit by bit, returning the leaf's index or false on
-// an unreached path (a damaged bitstream). The walk is bounded by the tree
-// depth (the book's longest codeword).
-func (b *huffBook) decode(r *bitReader) (int, bool) {
+var scaleFactorBook = makeCodebook(scaleFactorWords[:])
+
+var spectralBooks = [...]codebook{
+	{}, makeCodebook(spectral1Words[:]), makeCodebook(spectral2Words[:]),
+	makeCodebook(spectral3Words[:]), makeCodebook(spectral4Words[:]),
+	makeCodebook(spectral5Words[:]), makeCodebook(spectral6Words[:]),
+	makeCodebook(spectral7Words[:]), makeCodebook(spectral8Words[:]),
+	makeCodebook(spectral9Words[:]), makeCodebook(spectral10Words[:]),
+	makeCodebook(spectral11Words[:]),
+}
+
+func scaleFactorCode(delta int) (code uint32, bits int) {
+	word := scaleFactorBook.words[delta+60]
+	return word.code, word.bits
+}
+
+func spectralCode(book, symbol int) (code uint32, bits int) {
+	word := spectralBooks[book].words[symbol]
+	return word.code, word.bits
+}
+
+func (book codebook) read(b *bitReader) int {
 	node := 0
-	for {
-		v := b.tree[2*node+int(r.bit())]
+	for b.err == nil {
+		node = int(book.tree[node][b.read(1)])
 		switch {
-		case v < 0:
-			return int(-v - 1), true
-		case v == 0:
-			return 0, false
-		default:
-			node = int(v)
-		}
-	}
-}
-
-// decodeSpectral reads one codebook tuple into out[:dim], applying the
-// index-to-value decomposition, sign bits (unsigned books), and the escape
-// sequence (codebook 11).
-func decodeSpectral(r *bitReader, cb int, out []int) bool {
-	idx, ok := spectralBooks[cb-1].decode(r)
-	if !ok {
-		return false
-	}
-	dim := hcbDim[cb-1]
-	mod := hcbMod[cb-1]
-	for d := dim - 1; d >= 0; d-- {
-		out[d] = idx % mod
-		idx /= mod
-	}
-	if !hcbUnsigned[cb-1] {
-		off := hcbOff[cb-1]
-		for d := range dim {
-			out[d] -= off // signed value, no sign bit
-		}
-		return true
-	}
-	// Unsigned books: the sign bits for every nonzero magnitude come first
-	// (in order), then the escape words for magnitude 16. Reading them in
-	// that order keeps the variable-length escape prefix bit-aligned.
-	var neg [4]bool
-	for d := range dim {
-		if out[d] != 0 {
-			neg[d] = r.bit() != 0
-		}
-	}
-	if cb == escHCB {
-		for d := range dim {
-			if out[d] == 16 {
-				out[d] = decodeEscape(r)
+		case node < 0:
+			return -node - 1
+		case node == 0:
+			if b.err == nil {
+				b.err = errInvalidCodeword
 			}
 		}
 	}
-	for d := range dim {
-		if neg[d] {
-			out[d] = -out[d]
-		}
-	}
-	return true
+	return 0
 }
 
-// decodeEscape reads codebook 11's escape word: a run of N ones, a zero,
-// then N+4 magnitude bits, giving 2^(N+4) + word.
-func decodeEscape(r *bitReader) int {
-	n := 0
-	for r.bit() == 1 {
-		n++
-		if n > 24 { // hostile input guard; real words stay small
-			break
-		}
-	}
-	return (1 << uint(n+4)) + int(r.read(uint(n+4)))
+type spectralBookShape struct {
+	width, radix, bias int
 }
 
-// decodeScalefactor reads one DPCM scalefactor delta in [-60, 60].
-func decodeScalefactor(r *bitReader) (int, bool) {
-	idx, ok := scalefactorBook.decode(r)
-	if !ok {
-		return 0, false
+func (s spectralBookShape) largestMagnitude() int { return s.radix - s.bias - 1 }
+
+// ISO/IEC 14496-3, Table 4.95. Book 11 uses 16 as the escape indicator.
+var spectralBookShapes = [...]spectralBookShape{
+	{},
+	{width: 4, radix: 3, bias: 1},
+	{width: 4, radix: 3, bias: 1},
+	{width: 4, radix: 3},
+	{width: 4, radix: 3},
+	{width: 2, radix: 9, bias: 4},
+	{width: 2, radix: 9, bias: 4},
+	{width: 2, radix: 8},
+	{width: 2, radix: 8},
+	{width: 2, radix: 13},
+	{width: 2, radix: 13},
+	{width: 2, radix: 17},
+}
+
+// AAC's spectral codebooks index tuples in lexicographic order. Unsigned
+// books carry the signs first, followed by any escape magnitudes.
+func readTuple(b *bitReader, bookID int) (values [4]int, width int) {
+	symbol := spectralBooks[bookID].read(b)
+	shape := spectralBookShapes[bookID]
+	width = shape.width
+	for i := width - 1; i >= 0; i-- {
+		values[i] = symbol%shape.radix - shape.bias
+		symbol /= shape.radix
 	}
-	return idx - 60, true
+	if shape.bias != 0 {
+		return values, width
+	}
+	var negative [4]bool
+	for i, value := range values[:width] {
+		negative[i] = value != 0 && b.read(1) != 0
+	}
+	for i, value := range values[:width] {
+		if bookID == 11 && value == 16 {
+			length := 4
+			for b.read(1) != 0 {
+				length++
+				if length > 12 {
+					b.err = errInvalidCodeword
+					return values, width
+				}
+			}
+			value = 1<<length | b.read(length)
+		}
+		if negative[i] {
+			value = -value
+		}
+		values[i] = value
+	}
+	return values, width
 }

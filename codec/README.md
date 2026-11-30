@@ -7,12 +7,15 @@ standalone AC-3, E-AC-3, TrueHD, ASF/WMA, and Matroska/WebM. AIFF, ASF, MP4, and
 Matroska use a seekable input. All decoding runs on the caller's goroutine.
 Import an individual format package, `codec/all`, or `tracker/all` to register
 the formats the application uses.
-AAC-LC in MP4 supports mono, stereo, and standard 5.1 (channel configuration 6).
-ADTS and mono or stereo MP4 AAC-LC return signed PCM with 16 valid bits.
-The 5.1 decoder returns float32 planes ordered front left, front right, center,
-LFE, back left, and back right. Its in-tree decoder uses BeatGlow PCM types.
-The [source notice](../internal/aaclc/UPSTREAM.md) records its MIT decoder
-source and Apache-2.0 codebooks.
+AAC-LC reads 1024-sample access units in ADTS, MP4, and Matroska.
+It supports standard channel configurations from mono through 5.1
+at the thirteen indexed AAC sample rates. ADTS and MP4 return signed
+16-bit PCM for mono and stereo and float32 planes for surround. In 5.1
+the plane order is front left, front right, center, LFE, back left, back
+right. Matroska publishes float32 for all layouts. MP4 and Matroska
+also accept mono and stereo layouts declared in a program config element.
+ADTS reads one raw data block per transport frame.
+See the [AAC-LC format references](../internal/aaclc/UPSTREAM.md).
 
 MP4 HE-AAC v1 and v2 return planar float32 at the decoded rate. The decoder
 handles explicit SBR, in-band SBR in the first 16 access units, and parametric
@@ -229,6 +232,25 @@ art.
 also selects ALAC. Use `--format alac` to select it explicitly. The CLI keeps
 supported signed PCM depths and rounds other signed PCM depths up to the next
 supported depth.
+
+## AAC-LC encoding
+
+Pass `aac.ADTS{}` or `aac.MP4{}` to `audio.NewEncoder[float32]` with mono or
+stereo PCM at an indexed AAC sample rate from 7350 through 96000 Hz.
+`BitrateKbps` sets the raw AAC bitrate ceiling. The default allows up to
+96 kb/s per channel, subject to the AAC frame size limit. The encoder
+uses long windows and varies the quantization by scalefactor band.
+
+ADTS writes to any `io.Writer` and supports optional ID3v2.4 metadata.
+Its decoded timeline includes 1024 samples of encoder priming and any
+final packet padding. Progressive MP4 requires an `io.WriteSeeker`.
+It writes the original sample range in an edit list and stores metadata
+in iTunes atoms.
+
+```sh
+ba transcode input.wav output.aac
+ba transcode --format aac-mp4 input.wav output.m4a
+```
 
 ## MP3 encoding
 

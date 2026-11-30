@@ -1,68 +1,42 @@
 package aaclc
 
-import "encoding/binary"
+import "io"
 
-// bitReader reads MSB-first bit fields from an AAC access unit. Byte reads
-// past the end return zero so decode never panics on a truncated packet;
-// callers check overrun against the payload length.
 type bitReader struct {
 	data []byte
-	pos  int // next bit, absolute from the start of data
-	n    int // valid bit count (len(data)*8)
+	pos  int
+	err  error
 }
 
-func newBitReader(data []byte) *bitReader {
-	return &bitReader{
-		data: data,
-		n:    len(data) * 8,
-	}
-}
-
-func (r *bitReader) byteAt(i int) uint32 {
-	if i >= 0 && i < len(r.data) {
-		return uint32(r.data[i])
-	}
-	return 0
-}
-
-// read returns the next n bits (n <= 32), MSB-first, advancing the cursor.
-func (r *bitReader) read(n uint) uint32 {
-	if n == 0 {
+func (b *bitReader) read(n int) int {
+	if b.err != nil {
 		return 0
 	}
-	byteOff := r.pos >> 3
-	bitOff := uint(r.pos & 7)
-	var acc uint64
-	if byteOff+8 <= len(r.data) {
-		acc = binary.BigEndian.Uint64(r.data[byteOff:])
-	} else {
-		for i := range 8 {
-			acc = acc<<8 | uint64(r.byteAt(byteOff+i))
-		}
+	if b.pos+n > len(b.data)*8 {
+		b.err = io.ErrUnexpectedEOF
+		return 0
 	}
-	r.pos += int(n)
-	return uint32((acc >> (64 - bitOff - n)) & (1<<n - 1))
-}
-
-// bit reads a single bit.
-func (r *bitReader) bit() uint32 {
-	b := r.byteAt(r.pos>>3) >> (7 - uint(r.pos&7)) & 1
-	r.pos++
-	return b
-}
-
-// skip advances the cursor by n bits.
-func (r *bitReader) skip(n int) { r.pos += n }
-
-// byteAlign rounds the cursor up to the next byte boundary.
-func (r *bitReader) byteAlign() {
-	if rem := r.pos & 7; rem != 0 {
-		r.pos += 8 - rem
+	var value int
+	for n > 0 {
+		available := 8 - b.pos%8
+		width := min(n, available)
+		part := int(b.data[b.pos/8]) >> (available - width)
+		value = value<<width | part&((1<<width)-1)
+		b.pos += width
+		n -= width
 	}
+	return value
 }
 
-// left reports the number of bits remaining in the payload.
-func (r *bitReader) left() int { return r.n - r.pos }
+func (b *bitReader) skip(n int) {
+	if b.err != nil {
+		return
+	}
+	if b.pos+n > len(b.data)*8 {
+		b.err = io.ErrUnexpectedEOF
+		return
+	}
+	b.pos += n
+}
 
-// overrun reports whether the cursor has passed the payload.
-func (r *bitReader) overrun() bool { return r.pos > r.n }
+func (b *bitReader) align() { b.skip((-b.pos) & 7) }

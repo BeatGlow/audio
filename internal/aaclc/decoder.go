@@ -1,239 +1,373 @@
-// Package aaclc decodes 5.1 AAC-LC access units (channel configuration 6).
+// Package aaclc implements the MPEG-4 AAC Low Complexity audio object.
 package aaclc
 
 import (
 	"errors"
 	"fmt"
-	"math"
+	"slices"
 
 	"github.com/BeatGlow/audio"
 )
 
-// Syntactic element types (ISO 14496-3 Table 4.85).
 const (
-	elSCE = 0
-	elCPE = 1
-	elCCE = 2
-	elLFE = 3
-	elDSE = 4
-	elPCE = 5
-	elFIL = 6
-	elEND = 7
+	singleChannel = iota
+	channelPair
+	couplingChannel
+	lfeChannel
+	dataStream
+	programConfig
+	fill
+	endBlock
 )
 
-const (
-	maxWindowGroups = 8
-	maxSFBCount     = 64
-	sfOffset        = 100 // scalefactor gain offset (2^0.25 steps)
+var (
+	errInvalidWindow   = errors.New("invalid AAC-LC window or scalefactor band")
+	errInvalidScale    = errors.New("invalid AAC-LC scalefactor")
+	errInvalidCodeword = errors.New("invalid AAC-LC codeword")
+	errInvalidElement  = errors.New("AAC-LC elements do not match channel configuration")
 )
 
-// icsInfo is the per-channel window and grouping description.
-type icsInfo struct {
-	windowSequence  int
-	windowShape     int
-	maxSfb          int
-	numWindows      int
-	numWindowGroups int
-	windowGroupLen  [maxWindowGroups]int
-	swb             []uint16 // scalefactor-band offsets for this window type
-	numSwb          int
+type audioElement struct {
+	id    int
+	first int
+	width int
+	tag   int
 }
 
-// channelData holds one channel's parsed ICS and decoded spectrum.
-type channelData struct {
-	info       icsInfo
-	globalGain int
-	sfbCb      [maxWindowGroups][maxSFBCount]uint8
-	sf         [maxWindowGroups][maxSFBCount]int
-	spec       [1024]float64
-	tns        tnsInfo
-	hasTNS     bool
-	hasPulse   bool
-	pulse      pulseInfo
+var channelElements = [...][]audioElement{
+	1: {{id: singleChannel, first: 0, width: 1}},
+	2: {{id: channelPair, first: 0, width: 2}},
+	3: {{id: singleChannel, first: 2, width: 1}, {id: channelPair, first: 0, width: 2}},
+	4: {
+		{id: singleChannel, first: 2, width: 1}, {id: channelPair, first: 0, width: 2},
+		{id: singleChannel, first: 3, width: 1},
+	},
+	5: {
+		{id: singleChannel, first: 2, width: 1}, {id: channelPair, first: 0, width: 2},
+		{id: channelPair, first: 3, width: 2},
+	},
+	6: {
+		{id: singleChannel, first: 2, width: 1}, {id: channelPair, first: 0, width: 2},
+		{id: channelPair, first: 4, width: 2}, {id: lfeChannel, first: 3, width: 1},
+	},
 }
 
-const (
-	channels       = 6
-	frameLength    = 1024
-	maxPacketBytes = 8191
-)
+var channelLayouts = [...]audio.Layout{
+	1: {audio.Mono},
+	2: {audio.FrontLeft, audio.FrontRight},
+	3: {audio.FrontLeft, audio.FrontRight, audio.FrontCenter},
+	4: {audio.FrontLeft, audio.FrontRight, audio.FrontCenter, audio.BackCenter},
+	5: {audio.FrontLeft, audio.FrontRight, audio.FrontCenter, audio.BackLeft, audio.BackRight},
+	6: {audio.FrontLeft, audio.FrontRight, audio.FrontCenter, audio.Subwoofer, audio.BackLeft, audio.BackRight},
+}
 
-// Decoder keeps filterbank history for one 5.1 AAC-LC stream. Its planar
-// output is borrowed until the next Decode call.
+// Extension holds a fill element and the PCM channels of the audio
+// element it follows. Data starts with the four-bit extension type.
+type Extension struct {
+	FirstChannel int
+	Channels     int
+	Data         []byte
+}
+
+// Decoder converts raw AAC-LC data blocks to planar float32 PCM.
 type Decoder struct {
-	rate     int
-	rateIdx  int
-	ch       [2]channelData
-	overlap  [channels][frameLength]float64
-	prevWin  [channels]int
-	pnsState uint32
-	samples  [channels][frameLength]float32
-	planes   [channels][]float32
-	terminal error
+	format     audio.Format
+	rateIndex  int
+	elements   []audioElement
+	tagged     bool
+	bank       filterbank
+	random     uint32
+	streams    []channelStream
+	pcm        [][SamplesPerFrame]float32
+	planes     audio.Buffer[float32]
+	extensions []Extension
 }
 
-// NewDecoder configures the sample rate of a channel-configuration 6 stream.
-func NewDecoder(rate int) (*Decoder, error) {
-	idx := samplingIndex(rate)
-	if idx < 0 || idx >= len(swbOffsetLong) {
-		return nil, fmt.Errorf("%w: no AAC-LC band table for %d Hz", errors.ErrUnsupported, rate)
+// NewDecoder creates a decoder for a standard channel configuration and
+// an indexed AAC sampling frequency.
+func NewDecoder(rate, channelConfig int) (*Decoder, error) {
+	if channelConfig < 1 || channelConfig >= len(channelLayouts) {
+		return nil, unsupported("AAC-LC channel configuration %d", channelConfig)
+	}
+	return newDecoder(rate, channelLayouts[channelConfig], channelElements[channelConfig])
+}
+
+// ProgramElement names an SCE or CPE in a mono or stereo program.
+type ProgramElement struct {
+	Pair bool
+	Tag  int
+}
+
+// NewProgramDecoder uses explicitly tagged elements in presentation order.
+func NewProgramDecoder(rate int, program []ProgramElement) (*Decoder, error) {
+	if len(program) == 0 || len(program) > 2 {
+		return nil, unsupported("AAC-LC program with %d audio elements", len(program))
+	}
+	elements := make([]audioElement, len(program))
+	channels := 0
+	for i, entry := range program {
+		if entry.Tag < 0 || entry.Tag > 15 {
+			return nil, errInvalidElement
+		}
+		id, width := singleChannel, 1
+		if entry.Pair {
+			id, width = channelPair, 2
+		}
+		elements[i] = audioElement{id: id, first: channels, width: width, tag: entry.Tag}
+		channels += width
+	}
+	if channels > 2 || len(program) == 2 && program[0] == program[1] {
+		return nil, unsupported("AAC-LC program layout")
+	}
+	d, err := newDecoder(rate, channelLayouts[channels], elements)
+	if err != nil {
+		return nil, err
+	}
+	d.tagged = true
+	return d, nil
+}
+
+func newDecoder(rate int, layout audio.Layout, elements []audioElement) (*Decoder, error) {
+	index := slices.Index(sampleRates[:], rate)
+	if index < 0 {
+		return nil, unsupported("AAC-LC rate %d", rate)
 	}
 	return &Decoder{
-		rate:     rate,
-		rateIdx:  idx,
-		pnsState: 0x1f2e3d4c,
+		format: audio.Format{
+			RateHz:   rate,
+			Layout:   layout,
+			Encoding: audio.Encoding{Kind: audio.FloatPCM, Bits: 32},
+		},
+		rateIndex: index,
+		elements:  elements,
+		bank:      filterbank{long: newMDCT(SamplesPerFrame), short: newMDCT(shortFrame)},
+		random:    1,
+		streams:   make([]channelStream, len(layout)),
+		pcm:       make([][SamplesPerFrame]float32, len(layout)),
+		planes:    make(audio.Buffer[float32], len(layout)),
 	}, nil
 }
 
-// PCMFormat returns the native float PCM format.
-func (d *Decoder) PCMFormat() audio.Format {
-	return audio.Format{
-		RateHz: d.rate,
-		Layout: audio.Layout{
-			audio.FrontLeft,
-			audio.FrontRight,
-			audio.FrontCenter,
-			audio.Subwoofer,
-			audio.BackLeft,
-			audio.BackRight,
-		},
-		Encoding: audio.Encoding{
-			Kind: audio.FloatPCM,
-			Bits: 32,
-		},
-	}
+// ChannelElement identifies the PCM planes carried by one AAC element.
+type ChannelElement struct {
+	FirstChannel int
+	Channels     int
+	LFE          bool
 }
 
-// ISO 14496-3 Table 1.19 codes center, the front pair, the back pair, then LFE.
-var codedSlots = [channels]int{2, 0, 1, 4, 5, 3}
-var codedElements = [channels]uint32{elSCE, elCPE, elCPE, elCPE, elCPE, elLFE}
-
-// Decode decodes one raw access unit containing one AAC-LC frame.
-func (d *Decoder) Decode(packet []byte) (audio.Buffer[float32], error) {
-	if d.terminal != nil {
-		return nil, d.terminal
+// ChannelElements reports how the configured bitstream groups its PCM planes.
+func (d *Decoder) ChannelElements() []ChannelElement {
+	groups := make([]ChannelElement, len(d.elements))
+	for i, element := range d.elements {
+		groups[i] = ChannelElement{
+			FirstChannel: element.first,
+			Channels:     element.width,
+			LFE:          element.id == lfeChannel,
+		}
 	}
-	if err := d.decode(packet); err != nil {
-		d.terminal = err
+	return groups
+}
+
+// PCMFormat reports the decoded sampling frequency and plane order.
+func (d *Decoder) PCMFormat() audio.Format { return d.format.Clone() }
+
+// Extensions returns the fill elements encountered by the last decode.
+// The slice and payloads are valid until the next call to Decode or ProbeSBR.
+func (d *Decoder) Extensions() []Extension { return d.extensions }
+
+// ProbeSBR checks a packet for an in-band SBR extension without changing
+// the synthesis history. A detected extension takes precedence over a later
+// syntax error, allowing callers to select the appropriate profile decoder.
+func (d *Decoder) ProbeSBR(packet []byte) (bool, error) {
+	random := d.random
+	err := d.parse(packet)
+	d.random = random
+	for _, extension := range d.extensions {
+		switch extension.Data[0] >> 4 {
+		case 13, 14:
+			return true, nil
+		}
+	}
+	return false, err
+}
+
+// Decode decodes one raw data block. The returned planes are read-only and
+// valid until the next call to Decode.
+func (d *Decoder) Decode(packet []byte) (audio.Buffer[float32], error) {
+	if err := d.parse(packet); err != nil {
 		return nil, err
 	}
-	for ch := range d.samples {
-		for _, sample := range d.samples[ch] {
-			if math.IsNaN(float64(sample)) || math.IsInf(float64(sample), 0) {
-				d.terminal = malformed("non-finite PCM")
-				return nil, d.terminal
-			}
-		}
-		d.planes[ch] = d.samples[ch][:]
+	for i := range d.planes {
+		c := &d.streams[i]
+		c.applyTNS()
+		d.planes[i] = d.pcm[i][:]
+		d.bank.synthesize(i, c, d.planes[i])
 	}
-	return audio.Buffer[float32](d.planes[:]), nil
+	return d.planes, nil
 }
 
-func (d *Decoder) decode(packet []byte) error {
-	if len(packet) == 0 || len(packet) > maxPacketBytes {
-		return malformed("invalid access unit length %d", len(packet))
+func (d *Decoder) parse(packet []byte) (err error) {
+	b := bitReader{data: packet}
+	clear(d.streams)
+	clear(d.extensions)
+	d.extensions = d.extensions[:0]
+	if len(packet) > (1<<13)-1 {
+		return fmt.Errorf("AAC-LC access unit exceeds the packet limit")
 	}
-	r := newBitReader(packet)
-	next := 0
-	for r.left() >= 3 {
-		tag := r.read(3)
-		switch tag {
-		case elSCE, elLFE:
-			if next >= channels || codedElements[next] != tag {
-				return malformed("unexpected element %d at channel position %d", tag, next)
+	count := 0
+	var seen uint8
+	var last audioElement
+	random := d.random
+	defer func() {
+		if err != nil {
+			d.random = random
+		}
+	}()
+	for b.err == nil {
+		id := b.read(3)
+		switch id {
+		case endBlock:
+			b.align()
+			if b.err != nil {
+				return b.err
 			}
-			r.read(4) // element_instance_tag
-			cd := &d.ch[0]
-			if err := d.decodeChannelData(r, cd, false); err != nil {
-				return err
+			if count != len(d.elements) {
+				return errInvalidElement
 			}
-			d.dequant(cd)
-			d.applyPNS(cd)
-			d.finishChannel(cd, codedSlots[next])
-			next++
-		case elCPE:
-			if next+1 >= channels || codedElements[next] != tag || codedElements[next+1] != tag {
-				return malformed("unexpected channel pair at position %d", next)
-			}
-			r.read(4) // element_instance_tag
-			if err := d.decodePair(r, codedSlots[next], codedSlots[next+1]); err != nil {
-				return err
-			}
-			next += 2
-		case elDSE:
-			skipDSE(r)
-		case elPCE:
-			skipPCE(r)
-		case elFIL:
-			skipFIL(r)
-		case elEND:
-			r.byteAlign()
-			if next != channels || r.overrun() {
-				return malformed("incomplete 5.1 access unit")
+			if b.pos != len(packet)*8 {
+				return errors.New("trailing data after AAC-LC raw data block")
 			}
 			return nil
-		case elCCE:
-			return fmt.Errorf("%w: AAC coupling channel element", errors.ErrUnsupported)
-		}
-		if r.overrun() {
-			return malformed("access unit overruns packet")
+		case singleChannel, channelPair, lfeChannel:
+			if b.err != nil {
+				break
+			}
+			tag := b.read(4)
+			if b.err != nil {
+				return b.err
+			}
+			index := count
+			if d.tagged {
+				index = slices.IndexFunc(d.elements, func(e audioElement) bool {
+					return e.id == id && e.tag == tag
+				})
+			}
+			if index < 0 || index >= len(d.elements) || d.elements[index].id != id || seen&(1<<index) != 0 {
+				return errInvalidElement
+			}
+			last = d.elements[index]
+			seen |= 1 << index
+			count++
+			d.readElement(&b, last)
+		case couplingChannel:
+			return unsupported("AAC-LC coupling channel element")
+		case dataStream:
+			skipDataStream(&b)
+		case programConfig:
+			skipProgramConfig(&b)
+		case fill:
+			d.readFill(&b, last)
 		}
 	}
-	return malformed("access unit is missing its end element")
+	return b.err
 }
 
-func malformed(format string, args ...any) error {
-	return fmt.Errorf("AAC-LC: "+format, args...)
-}
-
-// decodePair decodes a channel-pair element, applying the shared window and
-// M/S stereo before the per-channel filterbank. leftCh and rightCh are the
-// output channels the pair's two members land in, which need not be
-// adjacent.
-func (d *Decoder) decodePair(r *bitReader, leftCh, rightCh int) error {
-	common := r.bit() != 0
-	var shared icsInfo
-	msMask := 0
-	var msUsed [maxWindowGroups][maxSFBCount]bool
-	if common {
-		if !d.parseICSInfo(r, &shared) {
-			return malformed("bad shared ics_info")
+func (d *Decoder) readElement(b *bitReader, element audioElement) {
+	left := &d.streams[element.first]
+	if element.width == 1 {
+		left.read(b, d.rateIndex, nil, false)
+		if b.err == nil {
+			d.spatialize(left, nil, nil, 0)
 		}
-		msMask = int(r.read(2))
-		if msMask == 3 {
-			return malformed("reserved mid/side mode")
+		return
+	}
+	right := &d.streams[element.first+1]
+	var shared *windowInfo
+	var mask [8][64]bool
+	var mode int
+	if b.read(1) != 0 {
+		info := readWindowInfo(b, d.rateIndex)
+		shared = &info
+		mode = b.read(2)
+		if mode == 3 {
+			b.err = errInvalidElement
+			return
 		}
-		if msMask == 1 {
-			for g := 0; g < shared.numWindowGroups; g++ {
-				for sfb := 0; sfb < shared.maxSfb; sfb++ {
-					msUsed[g][sfb] = r.bit() != 0
+		if mode == 1 {
+			for group := range info.count {
+				for band := range info.maxSFB {
+					mask[group][band] = b.read(1) != 0
 				}
 			}
 		}
 	}
-	left, right := &d.ch[0], &d.ch[1]
-	if common {
-		left.info = shared
-		right.info = shared
+	left.read(b, d.rateIndex, shared, false)
+	right.read(b, d.rateIndex, shared, shared != nil)
+	if b.err != nil {
+		return
 	}
-	if err := d.decodeChannelData(r, left, common); err != nil {
-		return err
+	if shared == nil {
+		d.spatialize(left, nil, nil, 0)
+		d.spatialize(right, nil, nil, 0)
+		return
 	}
-	if err := d.decodeChannelData(r, right, common); err != nil {
-		return err
+	d.spatialize(left, right, &mask, mode)
+}
+
+func skipDataStream(b *bitReader) {
+	b.skip(4)
+	aligned := b.read(1) != 0
+	count := b.read(8)
+	if count == 255 {
+		count += b.read(8)
 	}
-	d.dequant(left)
-	d.dequant(right)
-	// PNS fills noise bands before the stereo tools so intensity, which
-	// copies the left channel, sees the filled spectrum (ISO 14496-3 order:
-	// dequant, PNS, M/S, intensity). M/S and intensity both skip PNS bands.
-	d.applyPNS(left)
-	d.applyPNS(right)
-	if common && msMask != 0 {
-		applyMS(left, right, msMask, &msUsed)
+	if aligned {
+		b.align()
 	}
-	applyIntensity(left, right, msMask, &msUsed)
-	d.finishChannel(left, leftCh)
-	d.finishChannel(right, rightCh)
-	return nil
+	b.skip(8 * count)
+}
+
+func skipProgramConfig(b *bitReader) {
+	b.skip(10) // instance tag, object type, sampling frequency index
+	front, side, back := b.read(4), b.read(4), b.read(4)
+	lfe, associated, coupling := b.read(2), b.read(3), b.read(4)
+	if b.read(1) != 0 {
+		b.skip(4)
+	}
+	if b.read(1) != 0 {
+		b.skip(4)
+	}
+	if b.read(1) != 0 {
+		b.skip(3)
+	}
+	b.skip(5*(front+side+back+coupling) + 4*(lfe+associated))
+	b.align()
+	b.skip(8 * b.read(8))
+}
+
+func (d *Decoder) readFill(b *bitReader, last audioElement) {
+	count := b.read(4)
+	if count == 15 {
+		count += b.read(8) - 1
+	}
+	if count == 0 || b.err != nil {
+		return
+	}
+	if b.pos+8*count > 8*len(b.data) {
+		b.skip(8 * count)
+		return
+	}
+	data := make([]byte, count)
+	for i := range data {
+		data[i] = byte(b.read(8))
+	}
+	d.extensions = append(d.extensions, Extension{
+		FirstChannel: last.first,
+		Channels:     last.width,
+		Data:         data,
+	})
+}
+
+func unsupported(format string, args ...any) error {
+	return fmt.Errorf("%w: %w: %s", audio.ErrUnsupportedFormat, errors.ErrUnsupported, fmt.Sprintf(format, args...))
 }

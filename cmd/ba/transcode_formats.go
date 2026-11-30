@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/BeatGlow/audio"
+	"github.com/BeatGlow/audio/codec/aac"
 	"github.com/BeatGlow/audio/codec/aiff"
 	"github.com/BeatGlow/audio/codec/alac"
 	"github.com/BeatGlow/audio/codec/dsd"
@@ -53,6 +54,8 @@ var (
 		{name: "aifc-mulaw", encoder: aiff.AIFC{Compression: aiff.MuLaw}, encoding: signed16PCM},
 		{name: "aifc-ima4", encoder: aiff.AIFC{Compression: aiff.IMA4}, encoding: signed16PCM},
 		{name: "alac", aliases: []string{"m4a"}, extensions: []string{".m4a", ".mp4"}, encoder: alac.MP4{}, pcmDepths: []int{16, 20, 24, 32}},
+		{name: "aac-adts", aliases: []string{"aac"}, extensions: []string{".aac", ".adts"}, encoder: aac.ADTS{}, encoding: float32PCM},
+		{name: "aac-mp4", encoder: aac.MP4{}, encoding: float32PCM},
 		{name: "flac", extensions: []string{".flac"}, encoder: flac.Native{}, minBits: 8},
 		{name: "ogg-flac", extensions: []string{".oga"}, encoder: flac.Ogg{}, minBits: 8},
 		{name: "mp3", extensions: []string{".mp3"}, encoder: mp3.CBR{}, encoding: float32PCM},

@@ -1,57 +1,38 @@
-// Adapted from arabian9ts/aac-go v0.1.0. See ../UPSTREAM.md.
-
-// Package adts builds and parses Audio Data Transport Stream headers.
+// Package adts reads and writes the fixed and variable ADTS headers.
 package adts
 
 import (
+	"encoding/binary"
 	"errors"
 	"fmt"
 )
 
 const (
-	// HeaderSize is the size of an ADTS header without a CRC.
-	HeaderSize = 7
-
-	// CRCSize is the size of the optional CRC that follows the header when
-	// protection_absent is zero (one raw data block per frame).
-	CRCSize = 2
-
-	// MaxFrameLength is the largest value representable by adts_frame_length.
-	MaxFrameLength = 1<<13 - 1
-
-	// VariableBitRateBufferFullness marks a variable-rate stream.
-	VariableBitRateBufferFullness = 0x7ff
+	HeaderSize                    = 7
+	CRCSize                       = 2
+	MaxFrameLength                = 1<<13 - 1
+	VariableBitRateBufferFullness = 1<<11 - 1
 )
 
 var (
-	// ErrShortHeader reports input shorter than one CRC-free ADTS header.
 	ErrShortHeader = errors.New("ADTS header is shorter than 7 bytes")
-
-	// ErrSyncWord reports a missing 12-bit ADTS syncword.
-	ErrSyncWord = errors.New("invalid ADTS syncword")
+	ErrSyncWord    = errors.New("invalid ADTS syncword")
 )
 
-// Header holds the fixed and variable fields of a seven-byte ADTS header.
-// Field widths and meanings follow ISO/IEC 13818-7 section 6.2.1.
+// Header contains the transport fields used by the AAC reader and writer.
+// Profile is the audio object type minus one for MPEG-4 AAC-LC.
 type Header struct {
-	// MPEGID is zero for MPEG-4 and one for MPEG-2.
-	MPEGID uint8
-
-	// Profile is the two-bit ADTS profile value; AAC-LC is 1 (AOT minus one).
+	MPEGID                 uint8
 	Profile                uint8
 	SamplingFrequencyIndex uint8
 	ChannelConfiguration   uint8
 	FrameLength            int
 	BufferFullness         uint16
 	NumRawDataBlocks       uint8
-
-	// CRCPresent mirrors protection_absent == 0: a 16-bit CRC follows the
-	// header. Build always emits CRC-free headers.
-	CRCPresent bool
+	CRCPresent             bool
 }
 
-// PayloadOffset returns the offset of the raw data blocks within the frame:
-// the header plus the optional CRC.
+// PayloadOffset locates the payload of a single-raw-data-block frame.
 func (h Header) PayloadOffset() int {
 	if h.CRCPresent {
 		return HeaderSize + CRCSize
@@ -59,78 +40,52 @@ func (h Header) PayloadOffset() int {
 	return HeaderSize
 }
 
-// Build serializes a CRC-free ADTS fixed_header() and variable_header() —
-// ISO/IEC 13818-7 section 6.2.1. protection_absent is always one.
-func Build(h Header) ([]byte, error) {
-	if err := validate(h); err != nil {
-		return nil, err
-	}
-
-	buf := make([]byte, HeaderSize)
-	buf[0] = 0xff
-	buf[1] = 0xf1 | h.MPEGID<<3 // syncword, ID, layer=0, protection_absent=1
-	buf[2] = h.Profile<<6 | h.SamplingFrequencyIndex<<2 | h.ChannelConfiguration>>2
-	buf[3] = (h.ChannelConfiguration&0x3)<<6 | byte(h.FrameLength>>11)
-	buf[4] = byte(h.FrameLength >> 3)
-	buf[5] = byte(h.FrameLength&0x7)<<5 | byte(h.BufferFullness>>6)
-	buf[6] = byte(h.BufferFullness&0x3f)<<2 | h.NumRawDataBlocks
-	return buf, nil
-}
-
-// Parse reads an ADTS fixed_header() and variable_header() —
-// ISO/IEC 13818-7 section 6.2.1.
-func Parse(buf []byte) (Header, error) {
-	if len(buf) < HeaderSize {
+// Parse reads the 56-bit ADTS fixed and variable headers specified by
+// ISO/IEC 14496-3, Annex 1.A. It leaves optional CRC data to the caller.
+func Parse(data []byte) (Header, error) {
+	if len(data) < HeaderSize {
 		return Header{}, ErrShortHeader
 	}
-	if buf[0] != 0xff || buf[1]&0xf6 != 0xf0 {
+	word := uint64(binary.BigEndian.Uint32(data))<<24 |
+		uint64(binary.BigEndian.Uint16(data[4:]))<<8 | uint64(data[6])
+	if word>>44 != 0xfff || word>>41&3 != 0 {
 		return Header{}, ErrSyncWord
 	}
-
 	h := Header{
-		CRCPresent:             buf[1]&1 == 0,
-		MPEGID:                 buf[1] >> 3 & 1,
-		Profile:                buf[2] >> 6,
-		SamplingFrequencyIndex: buf[2] >> 2 & 0xf,
-		ChannelConfiguration:   (buf[2]&1)<<2 | buf[3]>>6,
-		FrameLength:            int(buf[3]&0x3)<<11 | int(buf[4])<<3 | int(buf[5]>>5),
-		BufferFullness:         uint16(buf[5]&0x1f)<<6 | uint16(buf[6]>>2),
-		NumRawDataBlocks:       buf[6] & 0x3,
+		MPEGID:                 uint8(word >> 43 & 1),
+		Profile:                uint8(word >> 38 & 3),
+		SamplingFrequencyIndex: uint8(word >> 34 & 15),
+		ChannelConfiguration:   uint8(word >> 30 & 7),
+		FrameLength:            int(word >> 13 & MaxFrameLength),
+		BufferFullness:         uint16(word >> 2 & VariableBitRateBufferFullness),
+		NumRawDataBlocks:       uint8(word & 3),
+		CRCPresent:             word>>40&1 == 0,
 	}
-	if err := validate(h); err != nil {
-		return Header{}, err
+	if h.SamplingFrequencyIndex > 12 {
+		return Header{}, fmt.Errorf("unsupported ADTS sampling_frequency_index %d", h.SamplingFrequencyIndex)
 	}
 	if h.FrameLength < h.PayloadOffset() {
-		return Header{}, fmt.Errorf(
-			"ADTS frame length %d is shorter than its header (%d bytes)",
-			h.FrameLength,
-			h.PayloadOffset(),
-		)
+		return Header{}, fmt.Errorf("ADTS frame length %d is shorter than its header (%d bytes)",
+			h.FrameLength, h.PayloadOffset())
 	}
 	return h, nil
 }
 
-func validate(h Header) error {
-	if h.MPEGID > 1 {
-		return fmt.Errorf("ADTS MPEG ID %d does not fit in 1 bit", h.MPEGID)
+// Build writes the fixed and variable headers of a CRC-free ADTS frame.
+func Build(h Header) ([]byte, error) {
+	if h.MPEGID > 1 || h.Profile > 3 || h.SamplingFrequencyIndex > 12 ||
+		h.ChannelConfiguration > 7 || h.NumRawDataBlocks > 3 ||
+		h.BufferFullness > VariableBitRateBufferFullness ||
+		h.FrameLength < HeaderSize || h.FrameLength > MaxFrameLength {
+		return nil, errors.New("invalid ADTS header fields")
 	}
-	if h.Profile > 3 {
-		return fmt.Errorf("ADTS profile %d does not fit in 2 bits", h.Profile)
-	}
-	if h.SamplingFrequencyIndex > 12 {
-		return fmt.Errorf("unsupported ADTS sampling_frequency_index %d", h.SamplingFrequencyIndex)
-	}
-	if h.ChannelConfiguration > 7 {
-		return fmt.Errorf("ADTS channel_configuration %d does not fit in 3 bits", h.ChannelConfiguration)
-	}
-	if h.FrameLength < HeaderSize || h.FrameLength > MaxFrameLength {
-		return fmt.Errorf("ADTS frame length %d is outside [%d, %d]", h.FrameLength, HeaderSize, MaxFrameLength)
-	}
-	if h.BufferFullness > VariableBitRateBufferFullness {
-		return fmt.Errorf("ADTS buffer fullness %d does not fit in 11 bits", h.BufferFullness)
-	}
-	if h.NumRawDataBlocks > 3 {
-		return fmt.Errorf("ADTS raw data block count %d does not fit in 2 bits", h.NumRawDataBlocks)
-	}
-	return nil
+	word := uint64(0xfff)<<44 | uint64(h.MPEGID)<<43 | 1<<40 |
+		uint64(h.Profile)<<38 | uint64(h.SamplingFrequencyIndex)<<34 |
+		uint64(h.ChannelConfiguration)<<30 | uint64(h.FrameLength)<<13 |
+		uint64(h.BufferFullness)<<2 | uint64(h.NumRawDataBlocks)
+	data := make([]byte, HeaderSize)
+	binary.BigEndian.PutUint32(data, uint32(word>>24))
+	binary.BigEndian.PutUint16(data[4:], uint16(word>>8))
+	data[6] = byte(word)
+	return data, nil
 }

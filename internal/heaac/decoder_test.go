@@ -8,6 +8,33 @@ import (
 	"github.com/BeatGlow/audio/internal/heaac"
 )
 
+func TestHEAACDetectsCorruptExtensionCRC(t *testing.T) {
+	asc := &heaac.ASC{
+		ObjectType:                 2,
+		SamplingFrequency:          24000,
+		ChannelConfiguration:       1,
+		ExtensionSamplingFrequency: 48000,
+		SBR:                        1,
+	}
+	d, err := heaac.NewDecoder(asc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// A silent SCE and an EXT_SBR_DATA_CRC fill with a zero header flag.
+	// The covered bits are the flag and one padding bit, both zero.
+	valid := [...]byte{0x00, 0x00, 0x00, 0x06, 0x2e, 0x00, 0x0e}
+	pcm, err := d.Decode(valid[:])
+	if err != nil || len(pcm) != 1 || pcm.Frames() != 2048 {
+		t.Fatalf("protected access unit produced %d frames in %d planes: %v",
+			pcm.Frames(), len(pcm), err)
+	}
+	corrupt := valid
+	corrupt[6] ^= 0x40
+	if pcm, err := d.Decode(corrupt[:]); err == nil || pcm.Frames() != 0 {
+		t.Fatalf("bad SBR CRC produced %d frames: %v", pcm.Frames(), err)
+	}
+}
+
 func FuzzDecodeAACAccessUnitReturnsFinitePCMOrError(f *testing.F) {
 	// ASC and an access unit from the synthetic 44.1 kHz stereo PS fixture.
 	config, err := hex.DecodeString("138856e5a54880")
@@ -26,10 +53,10 @@ func FuzzDecodeAACAccessUnitReturnsFinitePCMOrError(f *testing.F) {
 	if err != nil {
 		f.Fatal(err)
 	}
-	if pcm, err := d.DecodeAU(packet); err != nil || len(pcm) != 4096 {
-		f.Fatalf("valid PS seed returned %d samples: %v", len(pcm), err)
+	if pcm, err := d.Decode(packet); err != nil || len(pcm) != 2 || pcm.Frames() != 2048 {
+		f.Fatalf("valid PS seed returned %d frames: %v", pcm.Frames(), err)
 	}
-	if _, err := d.DecodeAU(packet[:len(packet)/2]); err == nil {
+	if _, err := d.Decode(packet[:len(packet)/2]); err == nil {
 		f.Fatal("decoded a truncated PS access unit")
 	}
 	f.Add(config, packet)
@@ -45,17 +72,19 @@ func FuzzDecodeAACAccessUnitReturnsFinitePCMOrError(f *testing.F) {
 		}
 		// Decode consecutive packets to exercise saved decoder state.
 		for range 2 {
-			pcm, err := d.DecodeAU(packet)
+			pcm, err := d.Decode(packet)
 			if err != nil {
 				return
 			}
-			frames := len(pcm) / d.OutputChannels()
-			if len(pcm)%d.OutputChannels() != 0 || frames != 1024 && frames != 2048 {
-				t.Fatalf("decoded %d samples in %d-channel PCM", len(pcm), d.OutputChannels())
+			frames := pcm.Frames()
+			if len(pcm) != d.OutputChannels() || frames != 1024 && frames != 2048 {
+				t.Fatalf("decoded %d frames in %d-channel PCM", frames, len(pcm))
 			}
-			for _, sample := range pcm {
-				if math.IsNaN(float64(sample)) || math.IsInf(float64(sample), 0) {
-					t.Fatalf("non-finite PCM sample %v", sample)
+			for _, plane := range pcm {
+				for _, sample := range plane {
+					if math.IsNaN(float64(sample)) || math.IsInf(float64(sample), 0) {
+						t.Fatalf("non-finite PCM sample %v", sample)
+					}
 				}
 			}
 		}

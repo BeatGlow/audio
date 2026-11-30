@@ -36,7 +36,7 @@ func (MP4) OpenEncoder(ctx context.Context, out io.Writer, cfg audio.EncodeConfi
 	if !ok {
 		return nil, audio.ErrEncodeSeekRequired
 	}
-	metadata, err := encodeMetadata(ctx, cfg.Metadata(), cfg.StrictMetadata())
+	metadata, err := mp4.EncodeMetadata(ctx, cfg.Metadata(), cfg.StrictMetadata())
 	if err != nil {
 		return nil, err
 	}

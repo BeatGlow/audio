@@ -1,94 +1,110 @@
 package aaclc
 
-// finishChannel applies TNS and the filterbank, writing the channel's 1024
-// output samples with overlap-add against the previous frame.
-func (d *Decoder) finishChannel(cd *channelData, outCh int) {
-	if cd.hasTNS {
-		applyTNS(cd, d.rateIdx)
+import "math"
+
+const (
+	// SamplesPerFrame is the number of PCM samples per channel in a
+	// 1024-line AAC-LC raw data block.
+	SamplesPerFrame = 1024
+	shortFrame      = SamplesPerFrame / 8
+	shortOffset     = (SamplesPerFrame - shortFrame) / 2
+)
+
+const (
+	onlyLong = iota
+	longStart
+	eightShort
+	longStop
+)
+
+var (
+	longWindows  = [...][]float64{sineWindow(SamplesPerFrame), kbdWindow(SamplesPerFrame, 4)}
+	shortWindows = [...][]float64{sineWindow(shortFrame), kbdWindow(shortFrame, 6)}
+)
+
+func sineWindow(size int) []float64 {
+	window := make([]float64, size)
+	for i := range window {
+		window[i] = math.Sin(math.Pi * (float64(i) + 0.5) / float64(2*size))
 	}
-	info := &cd.info
-	curShape := info.windowShape
-	prevShape := d.prevWin[outCh]
-	var cur [2048]float64
-	if info.windowSequence == eightShort {
-		shortFilterbank(cd, prevShape, curShape, &cur)
-	} else {
-		var z [2048]float64
-		planLong.imdct(cd.spec[:1024], z[:])
-		longWindowApply(&z, &cur, info.windowSequence, prevShape, curShape)
-	}
-	out := &d.samples[outCh]
-	ov := &d.overlap[outCh]
-	// AAC dequantization yields integer-PCM-scale samples; normalize to the
-	// pipeline's [-1, 1] float convention.
-	const norm = 1.0 / 32768.0
-	for i := range 1024 {
-		out[i] = float32((cur[i] + ov[i]) * norm)
-		ov[i] = cur[1024+i]
-	}
-	d.prevWin[outCh] = curShape
+	return window
 }
 
-// longWindowApply windows a 2048-sample long IMDCT output. The left half
-// uses the previous frame's window shape, the right half the current's;
-// LONG_START and LONG_STOP taper into and out of the short-block region.
-func longWindowApply(z, cur *[2048]float64, seq, prevShape, curShape int) {
-	// Left half [0,1024).
-	if seq == longStop {
-		wl := &shortWindow[prevShape]
-		for n := range 448 {
-			cur[n] = 0
+func kbdWindow(size int, alpha float64) []float64 {
+	window := make([]float64, size)
+	var sum float64
+	for i := 0; i <= size; i++ {
+		position := 2*float64(i)/float64(size) - 1
+		x := math.Pi * alpha * math.Sqrt(1-position*position)
+		// Modified Bessel function I0 from its power series.
+		term, value := 1.0, 1.0
+		for k := 1.0; term > 1e-16*value; k++ {
+			term *= (x / (2 * k)) * (x / (2 * k))
+			value += term
 		}
-		for n := range 128 {
-			cur[448+n] = z[448+n] * wl[n]
-		}
-		for n := 576; n < 1024; n++ {
-			cur[n] = z[n]
-		}
-	} else {
-		wl := &longWindow[prevShape]
-		for n := range 1024 {
-			cur[n] = z[n] * wl[n]
+		sum += value
+		if i < size {
+			window[i] = sum
 		}
 	}
-	// Right half [1024,2048).
-	if seq == longStart {
-		for n := 1024; n < 1472; n++ {
-			cur[n] = z[n]
-		}
-		wr := &shortWindow[curShape]
-		for n := range 128 {
-			cur[1472+n] = z[1472+n] * wr[128+n]
-		}
-		for n := 1600; n < 2048; n++ {
-			cur[n] = 0
-		}
-	} else {
-		wr := &longWindow[curShape]
-		for n := 1024; n < 2048; n++ {
-			cur[n] = z[n] * wr[n]
-		}
+	for i := range window {
+		window[i] = math.Sqrt(window[i] / sum)
 	}
+	return window
 }
 
-// shortFilterbank runs the eight short IMDCTs, windows each with the short
-// window, and overlap-adds them into the 2048-sample frame at 128-sample
-// hops starting at offset 448.
-func shortFilterbank(cd *channelData, prevShape, curShape int, cur *[2048]float64) {
-	*cur = [2048]float64{}
-	for i := range 8 {
-		var z [256]float64
-		planShort.imdct(cd.spec[i*128:i*128+128], z[:])
-		lShape := curShape
-		if i == 0 {
-			lShape = prevShape
+type filterbank struct {
+	long, short *mdct
+	overlap     [8][SamplesPerFrame]float64
+	shape       [8]int
+}
+
+func (f *filterbank) synthesize(ch int, c *channelStream, dst []float32) {
+	var time [2 * SamplesPerFrame]float64
+	if c.info.sequence == eightShort {
+		var block [2 * shortFrame]float64
+		for w := range 8 {
+			offset := w * shortFrame
+			f.short.inverse(block[:], c.spectrum[offset:offset+shortFrame])
+			left := c.info.shape
+			if w == 0 {
+				left = f.shape[ch]
+			}
+			for i := range shortFrame {
+				at := shortOffset + offset + i
+				time[at] += block[i] * shortWindows[left][i]
+				time[at+shortFrame] += block[shortFrame+i] * shortWindows[c.info.shape][shortFrame-1-i]
+			}
 		}
-		wl := &shortWindow[lShape]
-		wr := &shortWindow[curShape]
-		off := 448 + i*128
-		for n := range 128 {
-			cur[off+n] += z[n] * wl[n]
-			cur[off+128+n] += z[128+n] * wr[128+n]
+	} else {
+		f.long.inverse(time[:], c.spectrum[:])
+		left, right := time[:SamplesPerFrame], time[SamplesPerFrame:]
+		switch c.info.sequence {
+		case longStop:
+			clear(left[:shortOffset])
+			for i, window := range shortWindows[f.shape[ch]] {
+				left[shortOffset+i] *= window
+			}
+		default:
+			for i, window := range longWindows[f.shape[ch]] {
+				left[i] *= window
+			}
 		}
+		switch c.info.sequence {
+		case longStart:
+			clear(right[shortOffset+shortFrame:])
+			for i, window := range shortWindows[c.info.shape] {
+				right[shortOffset+shortFrame-1-i] *= window
+			}
+		default:
+			for i, window := range longWindows[c.info.shape] {
+				right[SamplesPerFrame-1-i] *= window
+			}
+		}
+	}
+	f.shape[ch] = c.info.shape
+	for i := range dst {
+		dst[i] = float32((time[i] + f.overlap[ch][i]) / 32768)
+		f.overlap[ch][i] = time[i+SamplesPerFrame]
 	}
 }

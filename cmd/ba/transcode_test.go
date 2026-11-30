@@ -24,6 +24,8 @@ func TestTranscodeWritesAndDecodesNewTargets(t *testing.T) {
 		{name: "native FLAC", ext: ".FLAC", magic: "fLaC", codecName: codec.CodecFLAC, rate: 44100},
 		{name: "ALAC from M4A extension", ext: ".M4A", marker: "ftypM4A ", codecName: codec.CodecALAC, rate: 44100},
 		{name: "ALAC explicit", ext: ".audio", format: "alac", marker: "ftypM4A ", codecName: codec.CodecALAC, rate: 44100},
+		{name: "AAC-LC from ADTS extension", ext: ".AAC", magic: "ID3", codecName: codec.CodecAAC, rate: 44100},
+		{name: "AAC-LC in MP4 explicit", ext: ".m4a", format: "aac-mp4", marker: "ftypM4A ", codecName: codec.CodecAAC, rate: 44100},
 		{name: "MP3", ext: ".MP3", magic: "ID3", codecName: codec.CodecMP3, rate: 44100},
 		{name: "Ogg Vorbis default", ext: ".OGG", magic: "OggS", codecName: codec.CodecVorbis, rate: 44100},
 		{name: "Ogg Vorbis explicit", ext: ".audio", format: "ogg-vorbis", magic: "OggS", codecName: codec.CodecVorbis, rate: 44100},

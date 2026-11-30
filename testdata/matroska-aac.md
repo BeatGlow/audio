@@ -23,12 +23,12 @@ Decode the full presentation with `ffmpeg -c:a aac -i FIXTURE.mka -f f32le FULL.
 
 ## Full parametric stereo conformance
 
-The three ISO/IEC 14496-26:2024 PS files were fetched by byte range and verified against the SHA-256 and ISO MD5 values in the [pinned download manifest](https://github.com/cloudburrow/cloudburrow/blob/d3f43ea79c5d2c4585fbca629054e85dedfb11fa/internal/isoconformance/isoconformance.go#L76). Remux the three MP4s with `ffmpeg -i SOURCE.mp4 -c copy OUTPUT.mka`. Decode with `audio.NewDecoder` and compare against the corresponding unrestricted (`_ur`) 24-bit WAV. All three files had the exact reference presentation lengths and the largest sample error was 1.53e-6 at full scale.
+The three ISO/IEC 14496-26:2024 PS files were fetched by byte range and verified against the SHA-256 and ISO MD5 values in the [pinned download manifest](https://github.com/cloudburrow/cloudburrow/blob/d3f43ea79c5d2c4585fbca629054e85dedfb11fa/internal/isoconformance/isoconformance.go#L76). Remux the three MP4s with `ffmpeg -i SOURCE.mp4 -c copy OUTPUT.mka`. Decode with `audio.NewDecoder` and compare against the corresponding unrestricted (`_ur`) 24-bit WAV. Both MP4 and Matroska produced the exact reference presentation lengths for all three files. The largest sample error was 1.92e-6 at full scale.
 
 | ISO file | PS tool | Frames | SNR |
 | --- | --- | ---: | ---: |
-| `al_sbr_ps_03` | Mixing procedure B and fine IID | 217,088 | 121.56 dB |
-| `al_sbr_ps_04` | IPD and OPD | 217,088 | 122.98 dB |
-| `al_sbr_ps_06` | 34-band mode and 20/34-band transitions | 434,176 | 121.81 dB |
+| `al_sbr_ps_03` | Mixing procedure B and fine IID | 217,088 | 123.14 dB |
+| `al_sbr_ps_04` | IPD and OPD | 217,088 | 125.30 dB |
+| `al_sbr_ps_06` | 34-band mode and 20/34-band transitions | 434,176 | 122.50 dB |
 
 The [ISO source media](https://standards.iso.org/iso-iec/14496/-26/ed-2/en/) and its PCM references stay outside the repository.

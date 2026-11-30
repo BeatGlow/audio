@@ -1,25 +1,22 @@
-// Adapted for BeatGlow from CloudBurrow. See UPSTREAM.md.
-
 package heaac
 
-// sbrHuffman is one of SBR's and PS's Huffman tables as a binary tree: a
-// pair per node, the entry for a 0 bit then a 1 bit; a positive entry is
-// the next node, any other the symbol -(value+64).
+// sbrHuffman stores the binary prefix tree for an ISO codebook. Positive
+// entries give the next node. Leaves store the symbol biased by -64.
 type sbrHuffman struct {
 	tree [][2]int8
 }
 
 func (h *sbrHuffman) decode(b *bitr) (int, error) {
-	node := 0
-	for range 32 {
-		v := int(h.tree[node][b.u(1)])
+	for node := 0; node < len(h.tree); {
+		branch := b.u(1)
 		if b.err != nil {
 			return 0, b.err
 		}
-		if v <= 0 {
-			return v + 64, nil
+		child := int(h.tree[node][branch])
+		if child <= 0 {
+			return child + 64, nil
 		}
-		node = v
+		node = child
 	}
 	return 0, errSBR
 }
