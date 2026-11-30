@@ -23,6 +23,55 @@ go get github.com/BeatGlow/audio
 Import the format packages you use. The `codec/all` and `tracker/all`
 registration bundles enable the built-in formats.
 
+## Codec support
+
+A warning means partial support. Green field marks code written from scratch.
+
+| Format | Encode | Decode | Third-party attribution |
+| --- | :---: | :---: | --- |
+| PCM (WAVE, RF64, BW64)[^pcm] | ⚠️ | ✅ | Green field encoder, [go-wav](https://github.com/tphakala/go-wav) (MIT) reader |
+| PCM (AIFF, AIFC)[^pcm] | ⚠️ | ✅ | Green field |
+| PCM (Matroska) | ❌ | ✅ | [mkvgo](https://github.com/gravity-zero/mkvgo) (MIT) container reader |
+| PCM (CD-DA, BIN/CUE) | ❌ | ✅ | Green field |
+| G.711 (WAVE) | ❌ | ✅ | [go-wav](https://github.com/tphakala/go-wav) (MIT) reader |
+| FLAC | ❌ | ✅ | [go-flac](https://github.com/tphakala/go-flac) (MIT) |
+| ALAC[^mp4-aac] | ❌ | ⚠️ | [saprobe-alac](https://github.com/mycophonic/saprobe-alac) (Apache-2.0), [Apple ALAC](https://github.com/macosforge/alac) (Apache-2.0) |
+| MP3 | ❌ | ✅ | [go-mp3](https://github.com/tphakala/go-mp3) (MIT), [minimp3](https://github.com/lieff/minimp3) (CC0) |
+| AAC-LC[^mp4-aac] | ❌ | ⚠️ | [CloudBurrow](https://github.com/cloudburrow/cloudburrow) (MIT), [aac-go](https://github.com/arabian9ts/aac-go) (Apache-2.0), [WaxFlow](https://github.com/colespringer/waxflow) (MIT), [go-m4a](https://github.com/tphakala/go-m4a) (MIT) |
+| HE-AAC[^mp4-aac] | ❌ | ⚠️ | [CloudBurrow](https://github.com/cloudburrow/cloudburrow) (MIT), [aac-go](https://github.com/arabian9ts/aac-go) (Apache-2.0) |
+| AC-3 | ❌ | ✅ | [MixMusic](https://github.com/fzn0x/mixmusic) (MIT) |
+| E-AC-3[^dolby-dts] | ❌ | ⚠️ | [MixMusic](https://github.com/fzn0x/mixmusic) (MIT) |
+| Dolby TrueHD[^dolby-dts] | ❌ | ⚠️ | [truehdd](https://github.com/truehdd/truehdd) (Apache-2.0) |
+| DTS[^dolby-dts] | ❌ | ⚠️ | Green field |
+| Opus[^opus] | ❌ | ⚠️ | [Pion Opus](https://github.com/pion/opus) (MIT) |
+| Vorbis | ❌ | ✅ | [lys-lib](https://pkg.go.dev/github.com/stubbedev/lys-lib/media/vorbis) (MIT) |
+| WMA (ASF)[^wma] | ❌ | ⚠️ | Green field |
+| DSD (DSF)[^dsd] | ✅ | ✅ | Green field |
+| DSD (DSDIFF)[^dsd] | ❌ | ⚠️ | Green field |
+| DSD (WavPack)[^dsd] | ❌ | ⚠️ | [WavPack](https://github.com/dbry/WavPack) (BSD) |
+| DSD (SACD)[^dsd] | ❌ | ⚠️ | Green field |
+| DSD (headerless) | ❌ | ✅ | Green field |
+| MOD[^trackers] | ❌ | ⚠️ | Green field |
+| XM[^trackers] | ❌ | ⚠️ | Green field |
+| IT[^trackers] | ❌ | ⚠️ | Green field |
+| S3M[^trackers] | ❌ | ⚠️ | [st3play](https://github.com/8bitbubsy/st3play) (BSD) |
+| STM | ❌ | ✅ | [st2play](https://github.com/viiri/st2play) (Apache-2.0) |
+| MTM | ❌ | ✅ | Green field replay, [st3play](https://github.com/8bitbubsy/st3play) (BSD) GUS resampler |
+
+[^pcm]: WAVE and AIFF write mono or stereo integer PCM in classic RIFF/WAVE or AIFF.
+
+[^mp4-aac]: ALAC reads progressive MP4. AAC-LC supports mono or stereo in ADTS and adds 5.1 in MP4. Matroska supports AAC-LC up to 5.1 and HE-AAC v1 and v2.
+
+[^dolby-dts]: E-AC-3 supports selected layouts up to 7.1. TrueHD decodes channel-based presentations. Matroska supports DTS Core, single-band DTS-HD Master Audio, and the channel beds of supported DTS:X streams.
+
+[^opus]: Opus supports mapping families 0, 1, and 255 in Ogg, MP4, and Matroska/WebM.
+
+[^wma]: WMA supports versions 1 and 2, Pro, Lossless, and Voice within the documented profiles.
+
+[^dsd]: DSF writes DSD64 through DSD1024 from PCM. DSF and uncompressed DSDIFF read those rates, and DSDIFF supports DST at DSD64. WavPack requires a declared sample count. SACD needs decrypted sectors or a compatible network player.
+
+[^trackers]: MOD covers four-channel `M.K.` modules, XM covers FastTracker 2 XM 1.04 PCM, IT covers PCM sample and instrument modes, and S3M covers uncompressed PCM and melodic AdLib.
+
 ## Audio CDs and BIN/CUE images
 
 Import `github.com/BeatGlow/audio/codec/cdda` or use `codec/all` to
