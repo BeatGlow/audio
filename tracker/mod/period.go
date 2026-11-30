@@ -48,3 +48,78 @@ func periodIndex(table *[36]int, note int) int {
 	}
 	return len(table)
 }
+
+// The -1 fine-tune arpeggio can read past the period table. These values
+// reproduce the adjacent words documented in the ProTracker 2 replayer.
+var arpeggioOverflow = [...]int{774, 1800, 2314, 3087, 4113, 4627, 5400, 6426, 6940, 7713, 8739, 9253, 24625, 12851, 13365}
+
+func arpeggioPeriod(period int, fineTune int8, param uint8, tick int) int {
+	var semitones int
+	switch tick % 3 {
+	case 1:
+		semitones = int(param >> 4)
+	case 2:
+		semitones = int(param & 15)
+	default:
+		return period
+	}
+	tuning := int(fineTune & 15)
+	table := &periods[tuning]
+	note := periodIndex(table, period) + semitones
+	switch {
+	case note < len(table):
+		return table[note]
+	case note == len(table):
+		return 0 // The last word in each native fine-tune table.
+	case tuning+1 < len(periods):
+		return periods[tuning+1][note-len(table)-1]
+	default:
+		return arpeggioOverflow[note-len(table)-1]
+	}
+}
+
+// ProTracker 2's half-sine modulation table.
+var modulationSine = [...]int{
+	0, 24, 49, 74, 97, 120, 141, 161, 180, 197, 212, 224, 235, 244, 250, 253,
+	255, 253, 250, 244, 235, 224, 212, 197, 180, 161, 141, 120, 97, 74, 49, 24,
+}
+
+type modulation struct {
+	position, speed, depth, waveform uint8
+}
+
+func (m *modulation) reset() {
+	if m.waveform&4 == 0 {
+		m.position = 0
+	}
+}
+
+func (m *modulation) remember(param uint8) {
+	if speed := param >> 4; speed != 0 {
+		m.speed = speed * 4
+	}
+	if depth := param & 15; depth != 0 {
+		m.depth = depth
+	}
+}
+
+func (m *modulation) advance(shift uint, rampPosition uint8) int {
+	position := m.position
+	m.position += m.speed
+	index := int(position>>2) & 31
+	amplitude := 255
+	switch m.waveform & 3 {
+	case 0:
+		amplitude = modulationSine[index]
+	case 1:
+		amplitude = index * 8
+		if rampPosition >= 128 {
+			amplitude = 255 - amplitude
+		}
+	}
+	delta := amplitude * int(m.depth) >> shift
+	if position >= 128 {
+		return -delta
+	}
+	return delta
+}

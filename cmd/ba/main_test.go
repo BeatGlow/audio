@@ -17,6 +17,35 @@ import (
 
 const taggedMP3 = "../../testdata/mp3-gapless-mono-44100.mp3"
 
+func TestInfoReportsUntitledProTrackerMODCodec(t *testing.T) {
+	const fixture = "../../internal/test/tracker/module-replay/testdata/ode-to-joy.mod"
+	data, err := os.ReadFile(fixture)
+	if err != nil {
+		t.Fatal(err)
+	}
+	clear(data[:20])
+	copy(data[1080:1084], "M!K!")
+	path := filepath.Join(t.TempDir(), "untitled.mod")
+	if err := os.WriteFile(path, data, 0600); err != nil {
+		t.Fatal(err)
+	}
+	var output bytes.Buffer
+	if err := newCommand(&output, io.Discard).Run(t.Context(), []string{"ba", "info", "--json", path}); err != nil {
+		t.Fatal(err)
+	}
+	var got struct {
+		Codec        string   `json:"codec"`
+		SampleRateHz int      `json:"sample_rate_hz"`
+		Layout       []string `json:"channel_layout"`
+	}
+	if err := json.Unmarshal(output.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.Codec != "MOD" || got.SampleRateHz != 48000 || !slices.Equal(got.Layout, []string{"FL", "FR"}) {
+		t.Fatalf("incorrect MOD info:\n%s", output.Bytes())
+	}
+}
+
 func TestFilenameShorthandPrintsSameCodecAndMetadataAsInfo(t *testing.T) {
 	var explicit, shorthand strings.Builder
 	if err := newCommand(&explicit, io.Discard).Run(t.Context(), []string{"ba", "info", taggedMP3}); err != nil {

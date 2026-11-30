@@ -124,15 +124,16 @@ func TestNativeBaselineEffectSequence(t *testing.T) {
 				Tick: 3,
 			}, true).Gain
 			closeEnough(t, gain, 44.0/64)
-			memory := requireControl[synth.SetGain](t, trace, tracker.Position{
-				Row:  7,
-				Tick: 3,
-			}, true).Gain
-			wantGain := 38.0 / 64
+			memoryTick := tracker.Position{Row: 7, Tick: 3}
 			if profile == "mod" {
-				wantGain = 44.0 / 64
+				registers := trace.modRegisters[memoryTick]
+				if registers[0].Volume != 44 {
+					t.Errorf("A00 changed the ProTracker channel volume to %d, want 44", registers[0].Volume)
+				}
+			} else {
+				memory := requireControl[synth.SetGain](t, trace, memoryTick, true).Gain
+				closeEnough(t, memory, 38.0/64)
 			}
-			closeEnough(t, memory, wantGain)
 			level := requireControl[synth.SetGain](t, trace, tracker.Position{
 				Order: 2,
 				Row:   2,
@@ -443,12 +444,19 @@ func TestProTrackerOffsetLatchesFirstPassBeforeUpdatingSamplePointer(t *testing.
 		SongLength: 1,
 		Patterns:   make([]mod.Pattern, 1),
 	}
+	pcm := make([]float64, 2048)
+	for i := 512; i < 1024; i++ {
+		pcm[i] = -.25
+	}
+	for i := 1024; i < len(pcm); i++ {
+		pcm[i] = .25
+	}
 	song.Samples[0] = mod.Sample{
 		Length:     2048,
 		Volume:     50,
 		LoopStart:  512,
 		LoopLength: 1536,
-		PCM:        audio.Buffer[float64]{make([]float64, 2048)},
+		PCM:        audio.Buffer[float64]{pcm},
 	}
 	pattern := &song.Patterns[0]
 	pattern[0][0] = mod.Cell{
@@ -492,8 +500,30 @@ func TestProTrackerOffsetLatchesFirstPassBeforeUpdatingSamplePointer(t *testing.
 		}
 	}
 	requireControl[synth.Trigger](t, trace, tracker.Position{Row: 3}, false)
-	window := requireControl[synth.PCMFirstPass](t, trace, tracker.Position{Row: 2}, true)
-	if window.EndSourceFrame != 1026 {
-		t.Errorf("out-of-range ProTracker offset reads to frame %d, want 1026", window.EndSourceFrame)
+	const rate = 48000
+	replay, config, err := mod.NewReplay[float32](song)
+	if err != nil {
+		t.Fatal(err)
+	}
+	player, err := tracker.NewReplayPlayer(audio.Format{
+		RateHz:   rate,
+		Layout:   audio.Layout{audio.FrontLeft, audio.FrontRight},
+		Encoding: audio.Encoding{Kind: audio.FloatPCM, Bits: 32},
+	}, replay, config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := player.SeekFrame(trace.starts[tracker.Position{Row: 2}]); err != nil {
+		t.Fatal(err)
+	}
+	pcmOut := audio.Buffer[float32]{make([]float32, 32), make([]float32, 32)}
+	if n, err := player.ReadFrames(pcmOut); err != nil || n != 32 {
+		t.Fatalf("read %d frames of the out-of-range offset: %v", n, err)
+	}
+	// The initial pointer plays one positive PCM word, then Paula reloads
+	// into the negative portion of the loop. A full initial range would
+	// keep playing positive samples.
+	if initial, afterReload := pcmOut[0][0], pcmOut[0][20]; initial < .1 || afterReload > -.1 {
+		t.Errorf("out-of-range offset rendered %g before reload and %g after, want opposite polarities", initial, afterReload)
 	}
 }

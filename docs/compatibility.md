@@ -100,7 +100,7 @@ limits of each comparison.
 
 | Format | Profile and verification |
 | --- | --- |
-| MOD | Four-channel `M.K.` ProTracker 2 replay with PAL CIA timing. [MOD verification](../internal/test/tracker/mod-verification/README.md) |
+| MOD | Four-channel `M.K.` and `M!K!` ProTracker 2 replay with PAL CIA timing and a Paula mixer. [MOD verification](../internal/test/tracker/mod-verification/README.md) |
 | XM | FastTracker 2 XM 1.04 PCM with keymaps, native effects and envelopes. [XM verification](../internal/test/tracker/xm-verification/README.md) |
 | S3M | PCM and melodic AdLib. [S3M verification](../internal/test/tracker/s3m-verification/README.md) |
 | STM | Mono Scream Tracker 2 replay with selectable 2.2, 2.24 and 2.3 driver behavior. [STM verification](../internal/test/tracker/stm-verification/README.md) |

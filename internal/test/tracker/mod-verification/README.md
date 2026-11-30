@@ -1,12 +1,70 @@
 # MOD archive verification
 
-This report covers the four-channel, 31-sample M.K. ProTracker 2 PAL CIA
-baseline. It uses the ten highest-ranked MOD downloads from [The Mod
+This report covers four-channel, 31-sample ProTracker 2 PAL CIA playback
+with the `M.K.` and `M!K!` signatures. It uses the ten highest-ranked MOD
+downloads from [The Mod
 Archive's Most Downloaded chart][chart], captured on 2026-11-28. The
 [corpus manifest](corpus.json) pins the chart rank, archive ID, published
 license, file signature and SHA-256. Keep the original archive files and
 reference captures local. The original small verification fixtures are
 included under the repository license.
+
+## Compatibility plan
+
+Start with ProTracker. All ten MODs in the pinned download chart use `M.K.`.
+The November 30, 2026 [Modland file index][modland] lists 80,853 `.mod`
+files under Protracker, 2,043 under Fasttracker and 1,951 under Soundtracker.
+[.mod Sample Master][sample-master] identifies 21,404 entries as NoiseTracker.
+These are archive listings and tracker identifications. They give a rough
+order for the work, since signatures and tracker identifications can overlap.
+
+1. **Finish ProTracker 2 PAL CIA (`M.K.` and `M!K!`).** Start with `4xy`,
+   `E0x`, `5xy` and `EAx`/`EBx`, which cover the first failures in the pinned
+   chart. Finish arpeggio, combined effects, tremolo, fine pitch slides,
+   glissando, waveform and finetune controls, pattern loops and delay,
+   retrigger, note cut and delay, and `EFx` sample inversion. Treat `8xx` and
+   demo-sync `E8x` according to the ProTracker profile. Validate tick order,
+   effect memory, and competing row commands against the pinned replayer.
+   Read both signatures and verify sample offsets after stored patterns.
+   Finish DMA reloads and sample swaps at loop boundaries. Preserve the full
+   first pass for loops starting at zero. Compare Paula output and LED filter
+   changes at 44.1 and 48 kHz. Require full renders of the pinned corpus,
+   expected loop or EOF behavior, and PCM within the reference tolerances.
+2. **Add NoiseTracker and Amiga VBlank replay.** Distinguish `N.T.` and
+   related signatures from ambiguous `M.K.` files. Verify tracker-specific
+   `Dxx`, VBlank `Fxx`, restart behavior and initial clock selection. Give
+   callers a way to select the profile when the header is ambiguous. Use
+   PAL references first and include NTSC when a reference establishes its
+   timer and pitch behavior. Rerun the ProTracker corpus with detection on.
+3. **Add common PC multichannel MOD.** Generalize the decoder's pattern width
+   and voice count for `4CHN`, `6CHN`, `8CHN` and the common `xxCH`/`xxCN`
+   signatures while keeping the existing four-channel `Pattern` API.
+   Verify each supported width plus PC panning (`8xx` and `E8x` where used),
+   extended note ranges, effect memory, software mixing and restart behavior.
+   Compare full-song renders to a reference for the tracker that saved them.
+4. **Add 15-sample SoundTracker (`.mod`, `.stk`, `.m15`).** Probe the
+   signatureless 600-byte layout using bounded field and length checks.
+   Verify false positives against other supported files. Test the stored
+   timing byte, early effect mappings and sample loop units against
+   version-specific references.
+5. **Add StarTrekker and other documented Amiga and Atari variants.** Cover
+   `FLT4`/`FLT8` and `EXO4`/`EXO8`, including paired four-channel pattern blocks
+   and StarTrekker timing. Verify Oktalyzer and Octalyser on separate fixtures.
+   Treat StarTrekker AM instruments and their `.nt`/`.as` sidecars as a
+   separate deliverable with its own synthesis reference and a way for
+   callers to supply the companion file.
+6. **Expand compatibility where the archive justifies it.** Build fixtures
+   for eight-channel Mod's Grave files sharing the `M.K.` signature, uncommon
+   signatures, ADPCM and delta PCM, and modules that use the rare ProTracker
+   `E8x` sample effect. Add layout heuristics with both a specimen that needs
+   them and a regression fixture for an ambiguous input. Record the supported
+   profiles in the README and CLI checks before changing the broad MOD
+   support status.
+
+Each profile needs a pinned reference, complete-song playback through the
+registered decoder, a `ba info` codec check, and a representative transcode
+and playback check. Keep the existing ProTracker trace and PCM fixtures in
+the verifier as the later profiles are added.
 
 ## Run the corpus
 
@@ -14,6 +72,18 @@ Download each file from its archive entry and name it `<archive_id>.mod`.
 The verifier checks SHA-256 before parsing. It runs each file at 44.1 and
 48 kHz and compares the PCM bytes, tick trace and stop reason across
 113-frame and 1024-frame reads.
+
+Run the whole-song check against the [one-pass ProTracker captures](reference/README.md).
+The Paula mixer is the one used by the registered decoder.
+
+```sh
+CGO_ENABLED=0 go run ./internal/test/tracker/mod-verification \
+    -corpus "$corpus" -references "$protracker_captures" \
+    -whole-song -paula -seconds 900
+```
+
+This command requires reference agreement through EOF. The baseline
+diagnostic below prints a comparison of the available prefixes.
 
 ```sh
 CGO_ENABLED=0 go run ./internal/test/tracker/mod-verification \
@@ -23,12 +93,29 @@ CGO_ENABLED=0 go run ./internal/test/tracker/mod-verification \
     -openmpt-amiga "$openmpt_amiga_captures"
 ```
 
-The three reference directories are optional for a local reproducibility
-run. Use the [capture instructions](reference/README.md) to recreate the
-independent comparison. A successful command means the audit ran.
-Each title's timing, PCM and playback status are reported separately.
+The three reference directories are optional for the baseline diagnostic.
+It reports each title's timing, PCM and playback status separately.
 
-## Results
+## Full-song Paula results from November 30, 2026
+
+All ten pinned `M.K.` modules reach the expected EOF at 44.1 and 48 kHz.
+The results match 110,131 reference ticks at each rate, including exact
+output frame boundaries, the base replay registers, and the period and
+volume written to Paula. The two read sizes produce identical PCM and
+stop positions for each song.
+
+Every quarter-second PCM window meets the existing RMS, peak and
+correlation limits, with zero alignment shift. Across the 20 full renders,
+the highest whole-song RMS error is 0.00727, the highest peak error is
+0.16209, and the lowest whole-song correlation is 0.9993.
+
+The focused fixtures check `M!K!` loading with a pattern index above 63,
+classic effects, sample swaps at DMA reload boundaries, LED filter changes
+and loop inversion. The registered decoder reports `MOD` for untitled
+modules in `ba info`. The CLI also transcodes the effects fixture to
+48 kHz stereo WAV and plays it through the CoreAudio virtual output.
+
+## Baseline results from November 28, 2026
 
 Every file loads as M.K. All successful tick positions, rounded frame
 boundaries, speed, BPM, and channel registers match the pinned ProTracker 2
@@ -65,8 +152,7 @@ rate. All seven audible prefixes exceed the existing PCM bounds in at least
 one window in each of OpenMPT's two mixer modes, as they do against the
 ProTracker capture. The CLI reports the actual error for each mixer.
 Matching ProTracker registers localizes those measured discrepancies below
-the observed effect registers. It does not identify every source of sample
-difference or establish sample-exact output.
+the observed effect registers.
 
 ## Offline gates and playable fixture
 
@@ -77,6 +163,9 @@ offline at both rates. The Go checks also cover signed PCM and on-disk word
 units, malformed data, one-shot silence and EOF, and hard-panned loop PCM.
 `calibration.mod` compares an independent OpenMPT linear render at both
 rates, with stricter RMS and peak tolerances than the archive audio.
+`effects-check.mod` exercises the expanded command set through the end of
+the song against the pinned ProTracker reference. It checks the resulting
+Paula pitch and volume registers alongside the replayer state.
 The [Phase 6A effect matrix](../baseline-effects/EFFECTS.md) lists the
 commands in the baseline.
 
@@ -110,6 +199,8 @@ workload still misses the zero-allocation target.
 
 [chart]: https://modarchive.org/index.php?query=tophits&request=view_chart
 [cases]: https://wiki.openmpt.org/Development:_Test_Cases/MOD
+[modland]: https://modland.com/pub/documents/
+[sample-master]: https://modsamplemaster.org/stats.php
 [57925]: https://modarchive.org/index.php?request=view_by_moduleid&query=57925
 [99684]: https://modarchive.org/index.php?request=view_by_moduleid&query=99684
 [42560]: https://modarchive.org/index.php?request=view_by_moduleid&query=42560

@@ -141,28 +141,22 @@ func TestMalformedNativeModules(t *testing.T) {
 	}
 }
 
-func TestDeferredNativeCommandReportsItsLocation(t *testing.T) {
+func TestMODVibratoDecodesToAudiblePCM(t *testing.T) {
 	data := fixtureData(t, "mod")
 	data[1086] |= 4
 	data[1087] = 0x21
-	m, err := mod.Parse(data)
+	decoder, err := audio.NewDecoder[float32](t.Context(), bytes.NewReader(data))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if cell := m.Patterns[0][0][0]; cell.Effect != 4 || cell.Param != 0x21 {
-		t.Fatalf("parsed command is %+v, want 421", cell)
-	}
-	replay, config, err := mod.NewReplay[float32](m)
-	if err != nil {
-		t.Fatal(err)
-	}
-	player, err := tracker.NewReplayPlayer(stereoFloat(48000), replay, config)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if n, err := player.ReadFrames(audio.Buffer[float32]{{0}, {0}}); n != 0 || err == nil ||
-		!strings.Contains(err.Error(), "pattern 0 row 0 channel 0: unsupported command 421") {
+	t.Cleanup(func() { _ = decoder.Close() })
+	const frames = 4096 // Cross the row's first three tick boundaries at 48 kHz.
+	pcm := audio.Buffer[float32]{make([]float32, frames), make([]float32, frames)}
+	if n, err := decoder.ReadFrames(pcm); n != frames || err != nil {
 		t.Fatalf("ReadFrames = %d, %v", n, err)
+	}
+	if !slices.ContainsFunc(pcm[0][3000:], func(sample float32) bool { return sample != 0 }) {
+		t.Fatal("the vibrato note was silent on later ticks")
 	}
 }
 
