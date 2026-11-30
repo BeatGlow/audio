@@ -27,40 +27,40 @@ registration bundles enable the built-in formats.
 
 A warning means partial support. Green field marks code written from scratch.
 
-| Format | Encode | Decode | Third-party attribution |
+| Format | Encode | Decode | Implementation and references |
 | --- | :---: | :---: | --- |
-| PCM (WAVE, RF64)[^wave] | ✅ | ✅ | Green field |
-| PCM (BW64)[^bw64] | ✅ | ✅ | Green field |
-| PCM (AIFF, AIFF-C)[^aiff] | ✅ | ✅ | Green field |
+| PCM (WAVE, RF64)[^wave] | ✅ | ✅ | Green field, [RIFF/WAVE 1.0](codec/wave/FORMAT.md), [EBU Tech 3306](https://tech.ebu.ch/docs/tech/tech3306v1_1.pdf) |
+| PCM (BW64)[^bw64] | ✅ | ✅ | Green field, [ITU-R BS.2088](https://www.itu.int/rec/R-REC-BS.2088) |
+| PCM (AIFF, AIFF-C)[^aiff] | ✅ | ✅ | Green field, [Apple AIFF 1.3](https://www.mmsp.ece.mcgill.ca/Documents/AudioFormats/AIFF/Docs/AIFF-1.3.pdf), [AIFF-C](https://www.mmsp.ece.mcgill.ca/Documents/AudioFormats/AIFF/Docs/AIFF-C.9.26.91.pdf) |
 | PCM (Matroska) | ❌ | ✅ | [mkvgo](https://github.com/gravity-zero/mkvgo) (MIT) container reader |
-| PCM (CD-DA, BIN/CUE) | ❌ | ✅ | Green field |
+| PCM (CD-DA, BIN/CUE) | ❌ | ✅ | Green field, [IEC 60908](https://webstore.iec.ch/en/publication/3885) |
 | G.711 (WAVE)[^wave] | ✅ | ✅ | Green field, [ITU-T G.711](https://www.itu.int/rec/T-REC-G.711-198811-I/en) |
 | G.711 (AIFF-C)[^aiff] | ✅ | ✅ | Green field, [ITU-T G.711](https://www.itu.int/rec/T-REC-G.711-198811-I/en) |
 | IMA4 (AIFF-C)[^aiff] | ✅ | ✅ | Green field, [Apple TN1081](https://developer.apple.com/library/archive/technotes/tn/tn1081.html) |
 | FLAC (native and Ogg)[^flac] | ✅ | ✅ | [mewkiz/flac](https://github.com/mewkiz/flac) (Unlicense) encoder, [go-flac](https://github.com/tphakala/go-flac) (MIT) decoder |
 | ALAC[^mp4-aac] | ❌ | ⚠️ | [saprobe-alac](https://github.com/mycophonic/saprobe-alac) (Apache-2.0), [Apple ALAC](https://github.com/macosforge/alac) (Apache-2.0) |
-| MP3[^mp3] | ⚠️ | ✅ | Green field |
+| MP3[^mp3] | ⚠️ | ✅ | Green field, [ISO/IEC 11172-3](https://www.iso.org/standard/22412.html), [ISO/IEC 13818-3](https://www.iso.org/standard/26797.html) |
 | AAC-LC[^mp4-aac] | ❌ | ⚠️ | [CloudBurrow](https://github.com/cloudburrow/cloudburrow) (MIT), [aac-go](https://github.com/arabian9ts/aac-go) (Apache-2.0), [WaxFlow](https://github.com/colespringer/waxflow) (MIT), [go-m4a](https://github.com/tphakala/go-m4a) (MIT) |
 | HE-AAC[^mp4-aac] | ❌ | ⚠️ | [CloudBurrow](https://github.com/cloudburrow/cloudburrow) (MIT), [aac-go](https://github.com/arabian9ts/aac-go) (Apache-2.0) |
 | AC-3 | ❌ | ✅ | [MixMusic](https://github.com/fzn0x/mixmusic) (MIT) |
 | E-AC-3[^dolby-dts] | ❌ | ⚠️ | [MixMusic](https://github.com/fzn0x/mixmusic) (MIT) |
 | Dolby TrueHD[^dolby-dts] | ❌ | ⚠️ | [truehdd](https://github.com/truehdd/truehdd) (Apache-2.0) |
-| DTS[^dolby-dts] | ❌ | ⚠️ | Green field |
+| DTS[^dolby-dts] | ❌ | ⚠️ | Green field, [ETSI TS 102 114](internal/dts/README.md) |
 | Opus[^opus] | ⚠️ | ⚠️ | [gopus](https://github.com/thesyncim/gopus) (BSD) encoder, [Pion Opus](https://github.com/pion/opus) (MIT) decoder |
-| Vorbis (Ogg)[^vorbis] | ✅ | ✅ | Green field encoder, [lys-lib](https://pkg.go.dev/github.com/stubbedev/lys-lib/media/vorbis) (MIT) decoder |
+| Vorbis (Ogg)[^vorbis] | ✅ | ✅ | Green field encoder ([Vorbis I](https://xiph.org/vorbis/doc/Vorbis_I_spec.html), [RFC 3533](https://datatracker.ietf.org/doc/rfc3533/)), [lys-lib](https://pkg.go.dev/github.com/stubbedev/lys-lib/media/vorbis) (MIT) decoder |
 | Vorbis (Matroska/WebM) | ❌ | ✅ | [lys-lib](https://pkg.go.dev/github.com/stubbedev/lys-lib/media/vorbis) (MIT) decoder |
-| WMA (ASF)[^wma] | ❌ | ⚠️ | Green field |
-| DSD (DSF)[^dsd] | ✅ | ✅ | Green field |
-| DSD (DSDIFF)[^dsd] | ❌ | ⚠️ | Green field |
+| WMA (ASF)[^wma] | ❌ | ⚠️ | Green field, [ASF 01.20.05 and WMA bitstream notes](internal/wma/TABLES.md) |
+| DSD (DSF)[^dsd] | ✅ | ✅ | Green field, [Sony DSF 1.01](https://dsd-guide.com/sites/default/files/white-papers/DSFFileFormatSpec_E.pdf) |
+| DSD (DSDIFF)[^dsd] | ❌ | ⚠️ | Green field, [Philips DSDIFF 1.5](https://www.sonicstudio.com/pdf/dsd/DSDIFF_1.5_Spec.pdf) |
 | DSD (WavPack)[^dsd] | ❌ | ⚠️ | [WavPack](https://github.com/dbry/WavPack) (BSD) |
-| DSD (SACD)[^dsd] | ❌ | ⚠️ | Green field |
+| DSD (SACD)[^dsd] | ❌ | ⚠️ | Green field, [sacd-spec](internal/dsd/UPSTREAM.md#compressed-audio-and-sacd) |
 | DSD (headerless) | ❌ | ✅ | Green field |
-| MOD[^trackers] | ❌ | ⚠️ | Green field |
-| XM[^trackers] | ❌ | ⚠️ | Green field |
-| IT[^trackers] | ❌ | ⚠️ | Green field |
+| MOD[^trackers] | ❌ | ⚠️ | Green field, [ProTracker 2](internal/test/tracker/mod-verification/README.md) |
+| XM[^trackers] | ❌ | ⚠️ | Green field, [FastTracker 2 XM 1.04](internal/test/tracker/xm-verification/README.md) |
+| IT[^trackers] | ❌ | ⚠️ | Green field, [Impulse Tracker PCM](internal/test/tracker/it-verification/README.md) |
 | S3M[^trackers] | ❌ | ⚠️ | [st3play](https://github.com/8bitbubsy/st3play) (BSD) |
 | STM | ❌ | ✅ | [st2play](https://github.com/viiri/st2play) (Apache-2.0) |
-| MTM | ❌ | ✅ | Green field replay, [st3play](https://github.com/8bitbubsy/st3play) (BSD) GUS resampler |
+| MTM | ❌ | ✅ | Green field replay ([MultiTracker, OpenMPT](internal/test/tracker/mtm-verification/README.md)), [st3play](https://github.com/8bitbubsy/st3play) (BSD) GUS resampler |
 
 [^wave]: WAVE and RF64 support integer and float PCM, WAVEFORMATEXTENSIBLE speaker masks and valid bits, and G.711 A-law and mu-law. Writers use ID3v2.4 for tags and artwork. See [WAVE encoding options](docs/encoder-api.md#writing-wave-and-aiff).
 
