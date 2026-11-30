@@ -21,6 +21,7 @@ type header struct {
 	lfeon      bool
 	end        int // the bit after the bsi
 	rate       int // the sampling frequency, in Hz
+
 	// E-AC-3's, of Annex E: whether the frame is of its syntax (bsid 11
 	// to 16), its stream type and substream, and the number of blocks.
 	eac3                 bool

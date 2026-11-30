@@ -23,6 +23,7 @@ import (
 const (
 	// An ADTS frame's length is 13 bits, including the header.
 	maxADTSFrame = adts.MaxFrameLength
+
 	// Bound the work and the size of the compressed packet indexes.
 	maxPackets       = 1 << 20
 	maxMP4Metadata   = 8 << 20

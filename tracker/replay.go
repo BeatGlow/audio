@@ -55,9 +55,11 @@ type ReplayConfig[T audio.Sample] struct {
 	VoiceLimit    int
 	RepeatCount   int     // Additional passes after the first.
 	MixGain       float64 // Gain before clipping, or zero for unity gain.
+
 	// StopAtOrderLoop ends a pass when an order jump returns to an already
 	// visited row. Pattern loops requested through LoopRow still play out.
 	StopAtOrderLoop bool
+
 	// WrapWAVMixAccumulator reproduces the Impulse Tracker WAV mixer's
 	// signed 32-bit overflow before applying MixGain and clipping.
 	WrapWAVMixAccumulator bool

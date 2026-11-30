@@ -20,6 +20,7 @@ type heState struct {
 	sbrOn   bool // the AudioSpecificConfig declares SBR
 	psOn    bool // the AudioSpecificConfig declares stereo over the mono core
 	sbrRate int  // the SBR (output) rate
+
 	// downsampled: the ASC sets the SBR rate to the core's, so SBR runs
 	// at twice the core rate and a 32-band synthesis bank gives samples at
 	// the core rate (downsampled SBR).
@@ -43,14 +44,18 @@ type ASC struct {
 	SamplingFrequencyIndex int
 	SamplingFrequency      int
 	ChannelConfiguration   int
+
 	// SBR is 1 when signalled present, 0 when signalled absent, and -1
 	// when the AudioSpecificConfig does not signal it.
 	SBR int
+
 	// PS likewise.
 	PS int
+
 	// ExtensionSamplingFrequency is the SBR rate when SBR is signalled.
 	ExtensionSamplingFrequency int
 	FrameLengthFlag            bool
+
 	// program is channel configuration 0's program_config_element.
 	program *programConfig
 }

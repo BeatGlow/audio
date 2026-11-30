@@ -45,10 +45,13 @@ type stscEntry struct {
 type boxInfo struct {
 	// Offset of the box header start in the file.
 	offset int64
+
 	// Total box size including header.
 	size int64
+
 	// Header size (8 for normal, 16 for extended).
 	headerSize int64
+
 	// Four-character box type code.
 	fourCC       [4]byte
 	extendsToEnd bool

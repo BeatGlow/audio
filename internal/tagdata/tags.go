@@ -33,6 +33,7 @@ type SourceTag struct {
 type Text struct {
 	SourceTag
 	Key tag.Key
+
 	// Normalized is set by format readers that decode a native value.
 	Normalized []string
 }

@@ -12,10 +12,12 @@ import (
 type transformTables struct {
 	// window is w[n] of Table 7.33, the first half of the window.
 	window [256]float32
+
 	// The pre- and post-IFFT multipliers: xcos1, xsin1 of the long
 	// transform, xcos2, xsin2 of the short ones.
 	cos1, sin1 [128]float32
 	cos2, sin2 [64]float32
+
 	// The IFFT's: e^(j*2*pi*k/128), and the bit reversal of 128 and 64.
 	twr, twi [64]float32
 	rev128   [128]uint8

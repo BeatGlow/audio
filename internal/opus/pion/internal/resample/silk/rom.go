@@ -36,6 +36,7 @@ var (
 		27540, -15257,
 		17, 12, 8, 1, -10, -22, -30, -32, -22, 3, 44, 100, 168, 243, 317, 381, 429, 455,
 	}
+
 	// Ported from silk/resampler_rom.c.
 	resamplerFracFIR12 = [12][orderFIR12 / 2]int16{ //nolint:gochecknoglobals
 		{189, -600, 617, 30567},

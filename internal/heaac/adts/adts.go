@@ -11,11 +11,14 @@ import (
 const (
 	// HeaderSize is the size of an ADTS header without a CRC.
 	HeaderSize = 7
+
 	// CRCSize is the size of the optional CRC that follows the header when
 	// protection_absent is zero (one raw data block per frame).
 	CRCSize = 2
+
 	// MaxFrameLength is the largest value representable by adts_frame_length.
 	MaxFrameLength = 1<<13 - 1
+
 	// VariableBitRateBufferFullness marks a variable-rate stream.
 	VariableBitRateBufferFullness = 0x7ff
 )
@@ -23,6 +26,7 @@ const (
 var (
 	// ErrShortHeader reports input shorter than one CRC-free ADTS header.
 	ErrShortHeader = errors.New("ADTS header is shorter than 7 bytes")
+
 	// ErrSyncWord reports a missing 12-bit ADTS syncword.
 	ErrSyncWord = errors.New("invalid ADTS syncword")
 )
@@ -32,6 +36,7 @@ var (
 type Header struct {
 	// MPEGID is zero for MPEG-4 and one for MPEG-2.
 	MPEGID uint8
+
 	// Profile is the two-bit ADTS profile value; AAC-LC is 1 (AOT minus one).
 	Profile                uint8
 	SamplingFrequencyIndex uint8
@@ -39,6 +44,7 @@ type Header struct {
 	FrameLength            int
 	BufferFullness         uint16
 	NumRawDataBlocks       uint8
+
 	// CRCPresent mirrors protection_absent == 0: a 16-bit CRC follows the
 	// header. Build always emits CRC-free headers.
 	CRCPresent bool

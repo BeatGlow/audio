@@ -43,16 +43,20 @@ const (
 	// signBit is set for positive samples in A-law and for negative ones in
 	// mu-law, in each case after the law's inversion has been undone.
 	signBit byte = 0x80
+
 	// segMask and segShift select the three-bit segment, which acts as an
 	// exponent.
 	segMask  byte = 0x70
 	segShift byte = 4
+
 	// mantMask selects the four-bit mantissa within a segment.
 	mantMask byte = 0x0F
+
 	// alawInvert is the even-bit inversion A-law applies on the wire. It
 	// exists to keep the code for silence from being a long run of zero
 	// bits, which a transmission line cannot recover a clock from.
 	alawInvert byte = 0x55
+
 	// muLawBias is the offset of 33 half-steps, scaled by the factor of four
 	// that lifts mu-law into 16 bits, which makes the mu-law segments join
 	// continuously. It is added before the segment scaling and removed after.

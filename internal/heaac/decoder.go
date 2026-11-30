@@ -55,6 +55,7 @@ type Decoder struct {
 	mdctShort *transform.MDCT
 	longWin   [2][]float64 // indexed by window shape: 0 sine, 1 KBD
 	shortWin  [2][]float64
+
 	// Per-channel overlap state. saved holds the previous frame's tail with
 	// deferred windowing (see synthesize): raw for long frames, self-windowed
 	// except the final short block for EIGHT_SHORT frames.
@@ -85,6 +86,7 @@ type icsInfo struct {
 type channelState struct {
 	ics       *icsInfo
 	bandBooks []int // [g*maxSFB+sfb]
+
 	// bandVals meaning depends on the band's book: absolute scalefactor for
 	// spectrum books, the PNS energy accumulator for noiseHCB, and
 	// is_position for the intensity books.

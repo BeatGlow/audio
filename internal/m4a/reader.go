@@ -182,6 +182,7 @@ type readerConfig struct {
 	codec        box.FourCC
 	maxBoxBuffer int64
 	maxSamples   int64
+
 	// openWindow is the size of NewReader's open-time window: openWindowSize unless
 	// a test overrides it.
 	openWindow int

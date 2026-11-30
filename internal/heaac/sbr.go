@@ -73,14 +73,17 @@ type sbrChannel struct {
 	tQ         [sbrMaxNoise + 1]int
 	lA         int
 	ampRes     int
+
 	// sbr_dtdf, sbr_invf
 	dfEnv   [sbrMaxEnv]int
 	dfNoise [sbrMaxNoise]int
 	invf    [5]int
+
 	// envelope and noise floor, in the coded units (absolute after delta
 	// decoding)
 	env   [sbrMaxEnv][48]int
 	noise [sbrMaxNoise][5]int
+
 	// sinusoidal coding
 	addHarmonicFlag bool
 	addHarmonic     [48]int
@@ -122,6 +125,7 @@ type sbrElement struct {
 	stereo     bool
 	coupling   bool
 	ch         [2]sbrChannel
+
 	// frequency tables
 	k0, k2, kx, m      int
 	fMaster            []int
@@ -130,6 +134,7 @@ type sbrElement struct {
 	fLim               []int
 	patchNum, patchSrc []int
 	nHigh, nLow, nQ    int
+
 	// parametric stereo, carried in an SCE's extension
 	ps    *psDecoder
 	psHit bool // this frame carried PS data

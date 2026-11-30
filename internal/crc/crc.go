@@ -12,6 +12,7 @@ const (
 	// shifts the 16-bit register left by one byte and indexes on the byte that
 	// falls out of the top.
 	bitsPerByte = 8
+
 	// blockBytes is the carry-less-multiply fold stride and the width of the
 	// 128-bit accumulator in bytes.
 	blockBytes = 16
