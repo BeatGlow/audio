@@ -13,7 +13,27 @@ import (
 	"github.com/BeatGlow/audio/tag"
 )
 
-const metadataBudget = 8 << 20
+const (
+	metadataBudget = 8 << 20
+
+	metadataHandlerBox    = "hdlr"
+	metadataItemListBox   = "ilst"
+	metadataBox           = "meta"
+	metadataUserDataBox   = "udta"
+	metadataDataBox       = "data"
+	metadataCoverBox      = "covr"
+	iTunesMetadataHandler = "\x00\x00\x00\x00\x00\x00\x00\x00mdirappl"
+	iTunesTitle           = "\xa9nam"
+	iTunesArtist          = "\xa9ART"
+	iTunesAlbum           = "\xa9alb"
+	iTunesAlbumArtist     = "aART"
+	iTunesGenre           = "\xa9gen"
+	iTunesDate            = "\xa9day"
+	iTunesTrackNumber     = "trkn"
+	iTunesDiscNumber      = "disk"
+	mimeJPEG              = "image/jpeg"
+	mimePNG               = "image/png"
+)
 
 func encodeMetadata(ctx context.Context, metadata tag.Metadata, strict bool) ([]byte, error) {
 	var items []byte
@@ -57,30 +77,30 @@ func encodeMetadata(ctx context.Context, metadata tag.Metadata, strict bool) ([]
 	if len(items) == 0 {
 		return nil, nil
 	}
-	handler := mp4.AppendBox(nil, "hdlr", []byte("\x00\x00\x00\x00\x00\x00\x00\x00mdirappl"), make([]byte, 9))
-	list := mp4.AppendBox(nil, "ilst", items)
-	meta := mp4.AppendBox(nil, "meta", make([]byte, 4), handler, list)
-	return mp4.AppendBox(nil, "udta", meta), nil
+	handler := mp4.AppendBox(nil, metadataHandlerBox, []byte(iTunesMetadataHandler), make([]byte, 9))
+	list := mp4.AppendBox(nil, metadataItemListBox, items)
+	meta := mp4.AppendBox(nil, metadataBox, make([]byte, 4), handler, list)
+	return mp4.AppendBox(nil, metadataUserDataBox, meta), nil
 }
 
 func metadataAtom(key tag.Key) (string, bool) {
 	switch key {
 	case tag.Title:
-		return "\xa9nam", true
+		return iTunesTitle, true
 	case tag.Artists:
-		return "\xa9ART", true
+		return iTunesArtist, true
 	case tag.Album:
-		return "\xa9alb", true
+		return iTunesAlbum, true
 	case tag.AlbumArtists:
-		return "aART", true
+		return iTunesAlbumArtist, true
 	case tag.Genres:
-		return "\xa9gen", true
+		return iTunesGenre, true
 	case tag.Date:
-		return "\xa9day", true
+		return iTunesDate, true
 	case tag.TrackNumber, tag.TrackCount:
-		return "trkn", true
+		return iTunesTrackNumber, true
 	case tag.DiscNumber, tag.DiscCount:
-		return "disk", true
+		return iTunesDiscNumber, true
 	default:
 		return "", false
 	}
@@ -109,9 +129,9 @@ func addIndexMetadata(items *[]byte, budget *int, m tag.Metadata, key, total tag
 
 func coverType(mime string) uint32 {
 	switch mime {
-	case "image/jpeg":
+	case mimeJPEG:
 		return 13
-	case "image/png":
+	case mimePNG:
 		return 14
 	default:
 		return 0
@@ -134,7 +154,7 @@ func addCover(ctx context.Context, items *[]byte, budget *int, image tag.Artwork
 	if err := errors.Join(readErr, reader.Close()); err != nil {
 		return err
 	}
-	return addMetadata(items, budget, "covr", kind, data)
+	return addMetadata(items, budget, metadataCoverBox, kind, data)
 }
 
 func addMetadata(items *[]byte, budget *int, name string, kind uint32, data []byte) error {
@@ -145,7 +165,7 @@ func addMetadata(items *[]byte, budget *int, name string, kind uint32, data []by
 	*budget -= len(data) + overhead
 	var prefix [8]byte
 	binary.BigEndian.PutUint32(prefix[:], kind)
-	payload := mp4.AppendBox(nil, "data", prefix[:], data)
+	payload := mp4.AppendBox(nil, metadataDataBox, prefix[:], data)
 	*items = mp4.AppendBox(*items, name, payload)
 	return nil
 }

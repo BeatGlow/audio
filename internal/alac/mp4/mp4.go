@@ -29,7 +29,7 @@ type SampleInfo struct {
 func Sniff(prefix []byte) bool {
 	if len(prefix) >= 8 {
 		switch string(prefix[4:8]) {
-		case "ftyp", "moov", "mdat", "free", "skip", "wide", "pdin", "uuid":
+		case boxFileType, boxMovie, boxMediaData, boxFree, boxSkip, boxWide, boxProgressiveInfo, boxUserType:
 			return true
 		}
 	}
@@ -113,7 +113,7 @@ func FindALACTrack(ctx context.Context, r io.ReadSeeker) ([]byte, []SampleInfo, 
 	var resultCookie []byte
 	var resultSamples []SampleInfo
 	err = walkBoxes(movie, func(kind [4]byte, track []byte) error {
-		if string(kind[:]) != "trak" || resultCookie != nil {
+		if string(kind[:]) != boxTrack || resultCookie != nil {
 			return nil
 		}
 		table, err := sampleTable(track)
@@ -154,7 +154,7 @@ func locateMovie(ctx context.Context, r io.ReadSeeker) ([]byte, []extent, error)
 		}
 		body := extent{start: at + h.headerSize, end: at + h.size}
 		switch string(h.kind[:]) {
-		case "moov":
+		case boxMovie:
 			if movie.end != 0 {
 				return nil, nil, fmt.Errorf("mp4: multiple movie boxes")
 			}
@@ -162,7 +162,7 @@ func locateMovie(ctx context.Context, r io.ReadSeeker) ([]byte, []extent, error)
 				return nil, nil, fmt.Errorf("mp4: movie box exceeds %d bytes", MaxMovieSize)
 			}
 			movie = body
-		case "mdat":
+		case boxMediaData:
 			media = append(media, body)
 		}
 		at = body.end
@@ -198,7 +198,7 @@ type tables struct {
 
 func sampleTable(track []byte) (*tables, error) {
 	data := track
-	for _, name := range []string{"mdia", "minf", "stbl"} {
+	for _, name := range []string{boxMedia, boxMediaInfo, boxSampleTable} {
 		var err error
 		data, err = child(data, name)
 		if err != nil || data == nil {
@@ -209,15 +209,15 @@ func sampleTable(track []byte) (*tables, error) {
 	err := walkBoxes(data, func(kind [4]byte, body []byte) error {
 		var field *[]byte
 		switch string(kind[:]) {
-		case "stsd":
+		case boxSampleDescription:
 			field = &table.descriptions
-		case "stsz":
+		case boxSampleSize:
 			field = &table.sizes
-		case "stsc":
+		case boxSampleToChunk:
 			field = &table.runs
-		case "stco", "co64":
+		case boxChunkOffset, boxChunkOffset64:
 			field = &table.chunks
-			table.wideOffsets = string(kind[:]) == "co64"
+			table.wideOffsets = string(kind[:]) == boxChunkOffset64
 		default:
 			return nil
 		}
@@ -242,7 +242,7 @@ func (t *tables) alacDescription() ([]byte, uint32, error) {
 		}
 		entry := data[h.headerSize:h.size]
 		data = data[h.size:]
-		if string(h.kind[:]) != "alac" {
+		if string(h.kind[:]) != boxALAC {
 			continue
 		}
 		if len(entry) < 28 {
