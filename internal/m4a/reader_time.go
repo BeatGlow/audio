@@ -158,11 +158,34 @@ func locateTick(runs []box.SttsRun, target uint64) (sample int64, off uint64, ok
 // window in PCM frames. The caller decodes from the beginning to prime codec
 // state before dropping the leading frames.
 func (rd *Reader) PresentationFrames() (start, count int64, err error) {
+	return rd.presentationFrames(rd.info.SampleRate, false)
+}
+
+// PresentationFramesAt expresses the edit window at the decoder's PCM rate,
+// which can differ from the configured rate for implicitly signalled codecs.
+func (rd *Reader) PresentationFramesAt(sampleRate int) (start, count int64, err error) {
+	return rd.presentationFrames(sampleRate, true)
+}
+
+func (rd *Reader) presentationFrames(sampleRate int, exactEdit bool) (start, count int64, err error) {
 	if rd.window.seekErr != nil {
 		return 0, 0, rd.window.seekErr
 	}
-	rate := uint32(rd.info.SampleRate)
+	if sampleRate <= 0 || uint64(sampleRate) > math.MaxUint32 {
+		return 0, 0, ErrOutOfRange
+	}
+	rate := uint32(sampleRate)
 	first, okFirst := rescaleTicks(rd.window.start, rd.timescale, rate)
+	if exactEdit && rd.window.movieTimescale > 0 && okFirst && first <= math.MaxInt64 {
+		mediaEnd, okEnd := rescaleTicks(rd.window.mediaEnd, rd.timescale, rate)
+		length, okLength := rescaleTicks(rd.window.segmentDuration, rd.window.movieTimescale, rate)
+		if okEnd && okLength {
+			count := min(length, max(first, mediaEnd)-first)
+			if count <= math.MaxInt64 {
+				return int64(first), int64(count), nil
+			}
+		}
+	}
 	end, okEnd := rescaleTicks(rd.window.end, rd.timescale, rate)
 	if !okFirst || !okEnd || end > math.MaxInt64 || end < first {
 		return 0, 0, fmt.Errorf("go-m4a: presentation frame count out of range: %w", ErrCorrupt)

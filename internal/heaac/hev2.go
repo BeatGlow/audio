@@ -7,6 +7,7 @@ package heaac
 // CloudBurrow from ISO/IEC 14496-3 (#1739).
 
 import (
+	"errors"
 	"fmt"
 	"math"
 	"math/rand"
@@ -186,10 +187,23 @@ func NewDecoder(a *ASC) (*Decoder, error) {
 	return d, nil
 }
 
+var errInBandSBR = unsupportedf("HE-AAC/SBR extension (decode would drop the high band)")
+
+// ProbeSBR locates a signalled SBR fill element without advancing PCM
+// filterbank state. Use a separate decoder because core parsing can consume
+// pseudorandom noise values.
+func (d *Decoder) ProbeSBR(au []byte) (bool, error) {
+	_, err := d.decodeFrame(au, false, true)
+	if errors.Is(err, errInBandSBR) {
+		return true, nil
+	}
+	return false, err
+}
+
 // DecodeAU decodes one raw access unit to interleaved samples, a full-scale
 // 16-bit sample being 1.0.
 func (d *Decoder) DecodeAU(au []byte) ([]float32, error) {
-	chans, err := d.decodeFrame(au, false)
+	chans, err := d.decodeFrame(au, false, false)
 	if err != nil {
 		return nil, err
 	}
@@ -214,7 +228,7 @@ func (d *Decoder) DecodeLCAU(au []byte) ([]int16, error) {
 	if d.sbrOn {
 		return nil, unsupportedf("SBR in AAC-LC decode")
 	}
-	chans, err := d.decodeFrame(au, true)
+	chans, err := d.decodeFrame(au, true, false)
 	if err != nil {
 		return nil, err
 	}

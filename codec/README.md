@@ -2,7 +2,7 @@
 
 `audio.NewDecoder[T]` pulls typed planar PCM from FLAC, MP3, RIFF/RF64/BW64 WAVE,
 AIFF/AIFC, DSF, DSDIFF, DSD in WavPack, ADTS AAC-LC, progressive or fragmented
-AAC-LC and Opus MP4, progressive ALAC MP4, Ogg Vorbis, Ogg Opus, Ogg FLAC,
+AAC and Opus MP4, progressive ALAC MP4, Ogg Vorbis, Ogg Opus, Ogg FLAC,
 standalone AC-3, E-AC-3, TrueHD, ASF/WMA, and Matroska/WebM. AIFF, ASF, MP4, and
 Matroska use a seekable input. All decoding runs on the caller's goroutine.
 Import an individual format package, `codec/all`, or `tracker/all` to register
@@ -13,6 +13,12 @@ The 5.1 decoder returns float32 planes ordered front left, front right, center,
 LFE, back left, and back right. Its in-tree decoder uses BeatGlow PCM types.
 The [source notice](../internal/aaclc/UPSTREAM.md) records its MIT decoder
 source and Apache-2.0 codebooks.
+
+MP4 HE-AAC v1 and v2 return planar float32 at the decoded rate. The decoder
+handles explicit SBR, in-band SBR in the first 16 access units, and parametric
+stereo. It applies the track's presentation edit at the output rate.
+Header inspection reports the core rate for streams that signal SBR solely
+in-band. See the [AAC source and fixture notes](../internal/heaac/UPSTREAM.md).
 
 `PCMFormat()` returns an `audio.Format` with the sample rate, speaker order,
 and decoded encoding.

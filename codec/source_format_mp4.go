@@ -8,6 +8,7 @@ import (
 	"github.com/Eyevinn/mp4ff/aac"
 
 	"github.com/BeatGlow/audio/internal/alac"
+	"github.com/BeatGlow/audio/internal/heaac"
 	"github.com/BeatGlow/audio/internal/m4a/box"
 )
 
@@ -115,6 +116,12 @@ func decodeAACDescriptor(data []byte) int {
 	case 0x40, 0x66, 0x67, 0x68: // MPEG-4 Audio or one of the MPEG-2 AAC profiles.
 	default:
 		return 0
+	}
+	if config, err := heaac.ParseASC(config); err == nil {
+		if config.SBR == 1 {
+			return config.ExtensionSamplingFrequency
+		}
+		return config.SamplingFrequency
 	}
 	audio, err := aac.DecodeAudioSpecificConfig(bytes.NewReader(config))
 	if err != nil {
