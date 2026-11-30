@@ -35,7 +35,8 @@ ba info -y song.flac
 ba transcode song.flac song.wav
 ba transcode song.wav converted.flac
 ba transcode song.wav song.opus
-ba transcode --format ogg-flac song.wav song.ogg
+ba transcode song.wav song.ogg
+ba transcode --format ogg-flac song.wav lossless.ogg
 ba transcode --format aifc-ima4 song.flac song.aifc
 ba transcode --format dsd128 --sample-rate 48000 song.flac song.dsf
 ba play song.flac
@@ -47,10 +48,11 @@ ba play -o "$output_id" song.flac
 details and readable metadata labels. Use `ba info --json` (`-j`) or
 `ba info --yaml` (`-y`) for structured output.
 
-Transcoding infers WAVE, RF64, BW64, AIFF, AIFF-C, FLAC, Opus, or DSF
-from the output extension. DSF defaults to DSD64. The `.ogg` default is
-Vorbis, which currently has no encoder. Use `--format opus` or
-`--format ogg-flac` to write one of those codecs to `.ogg` or `.oga`.
+Transcoding infers WAVE, RF64, BW64, AIFF, AIFF-C, FLAC, Opus, Vorbis,
+or DSF from the output extension. DSF defaults to DSD64 and `.ogg`
+defaults to Vorbis. Use `--format opus` or `--format ogg-flac` to choose
+another Ogg codec. For `.oga`, specify `--format vorbis`, `--format opus`,
+or `--format ogg-flac`.
 
 Opus defaults to 48000 Hz PCM input. Other formats keep the source sample rate.
 Set `--sample-rate` to request a different rate. Run `ba transcode --help`

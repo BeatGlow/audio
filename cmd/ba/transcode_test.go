@@ -22,6 +22,8 @@ func TestTranscodeWritesAndDecodesNewTargets(t *testing.T) {
 		rate                                        int
 	}{
 		{name: "native FLAC", ext: ".FLAC", magic: "fLaC", codecName: codec.CodecFLAC, rate: 44100},
+		{name: "Ogg Vorbis default", ext: ".OGG", magic: "OggS", codecName: codec.CodecVorbis, rate: 44100},
+		{name: "Ogg Vorbis explicit", ext: ".audio", format: "ogg-vorbis", magic: "OggS", codecName: codec.CodecVorbis, rate: 44100},
 		{name: "Ogg FLAC", ext: ".ogg", format: "ogg-flac", magic: "OggS", codecName: codec.CodecFLAC, rate: 44100},
 		{name: "Ogg Opus", ext: ".opus", magic: "OggS", codecName: codec.CodecOpus, rate: 48000},
 		{name: "Opus with .ogg", ext: ".ogg", format: "opus", magic: "OggS", codecName: codec.CodecOpus, rate: 48000},
@@ -76,25 +78,14 @@ func TestTranscodeWritesAndDecodesNewTargets(t *testing.T) {
 	}
 }
 
-func TestOggInferenceRequiresAnAvailableDefaultOrAnExplicitEncoder(t *testing.T) {
-	tests := []struct {
-		ext  string
-		hint string
-	}{
-		{ext: ".ogg", hint: "Ogg Vorbis"},
-		{ext: ".oga", hint: "ogg-flac, opus"},
+func TestOgaInferenceRequiresAnExplicitEncoder(t *testing.T) {
+	output := filepath.Join(t.TempDir(), "output.oga")
+	err := newCommand(io.Discard, io.Discard).Run(t.Context(), []string{"ba", "transcode", taggedMP3, output})
+	var usage cli.ExitCoder
+	if !errors.As(err, &usage) || usage.ExitCode() != 2 || !strings.Contains(err.Error(), "ogg-flac, opus, vorbis") {
+		t.Fatalf("transcode without --format returned %v, want a usage error listing the Ogg codecs", err)
 	}
-	for _, test := range tests {
-		t.Run(test.ext, func(t *testing.T) {
-			output := filepath.Join(t.TempDir(), "output"+test.ext)
-			err := newCommand(io.Discard, io.Discard).Run(t.Context(), []string{"ba", "transcode", taggedMP3, output})
-			var usage cli.ExitCoder
-			if !errors.As(err, &usage) || usage.ExitCode() != 2 || !strings.Contains(err.Error(), test.hint) {
-				t.Fatalf("transcode without --format returned %v, want a usage error mentioning %q", err, test.hint)
-			}
-			if _, err := os.Stat(output); !errors.Is(err, fs.ErrNotExist) {
-				t.Fatalf("unexpected output after failed inference: %v", err)
-			}
-		})
+	if _, err := os.Stat(output); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("unexpected output after failed inference: %v", err)
 	}
 }

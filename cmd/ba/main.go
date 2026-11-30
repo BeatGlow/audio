@@ -76,8 +76,8 @@ func newCommand(stdout, stderr io.Writer) *cli.Command {
 				Usage:     "Convert an audio file",
 				ArgsUsage: "<in> <out>",
 				Description: "Output formats:\n   " + transcodeFormatNames() +
-					"\n\n.ogg defaults to Vorbis, which has no encoder.\n" +
-					"Use --format opus or --format ogg-flac for Ogg output.",
+					"\n\n.ogg defaults to Vorbis. Use --format to choose another Ogg codec.\n" +
+					".oga requires an explicit codec.",
 				Flags: []cli.Flag{
 					&cli.StringFlag{
 						Name: "format", Aliases: []string{"f"},

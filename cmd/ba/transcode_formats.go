@@ -12,6 +12,7 @@ import (
 	"github.com/BeatGlow/audio/codec/dsd"
 	"github.com/BeatGlow/audio/codec/flac"
 	"github.com/BeatGlow/audio/codec/opus"
+	"github.com/BeatGlow/audio/codec/vorbis"
 	"github.com/BeatGlow/audio/codec/wave"
 )
 
@@ -54,6 +55,10 @@ var (
 			name: "opus", aliases: []string{"ogg-opus"}, extensions: []string{".opus", ".oga"},
 			encoder: opus.Ogg{}, encoding: float32PCM, defaultRate: 48000,
 		},
+		{
+			name: "vorbis", aliases: []string{"ogg-vorbis"}, extensions: []string{".ogg", ".oga"},
+			encoder: vorbis.Ogg{}, encoding: float32PCM,
+		},
 		{name: "dsd64", aliases: []string{"dsf"}, extensions: []string{".dsf"}, encoder: dsd.DSD64{}},
 		{name: "dsd128", encoder: dsd.DSD128{}},
 		{name: "dsd256", encoder: dsd.DSD256{}},
@@ -82,20 +87,12 @@ func selectTranscodeFormat(name, output string, explicit bool) (transcodeFormat,
 				return format, nil
 			}
 		}
-		if name == "vorbis" || name == "ogg-vorbis" {
-			return transcodeFormat{}, errors.New("no Ogg Vorbis encoder is available")
-		}
 		return transcodeFormat{}, fmt.Errorf("unsupported output format %q", name)
 	}
 
 	ext := strings.ToLower(filepath.Ext(output))
-	switch ext {
-	case "":
+	if ext == "" {
 		return transcodeFormat{}, errors.New("specify an output extension or use --format")
-	case ".ogg":
-		return transcodeFormat{}, errors.New(
-			".ogg defaults to Ogg Vorbis, which has no encoder. Use --format opus or --format ogg-flac",
-		)
 	}
 
 	var selected transcodeFormat
