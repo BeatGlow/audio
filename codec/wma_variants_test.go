@@ -130,12 +130,17 @@ func TestWMASeekMatchesSequentialDecode(t *testing.T) {
 	}{
 		{name: "wma-standard-reservoir"},
 		{name: "wma-standard-v2", rate: 32000},
+		{name: "wma-standard-variable-asf"},
 		{name: "wma-pro-51-long"},
+		{name: "wma-pro-low-rate"},
 		{name: "wma-lossless-16-trim"},
 		{name: "wma-voice-8k"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			data := wmaFixture(t, tc.name+".wma")
+			if tc.name == "wma-pro-low-rate" {
+				clear(data[278 : 278+2]) // Exercise only the supported base layer.
+			}
 			var options []audio.DecodeOption
 			if tc.rate != 0 {
 				options = append(options, audio.WithSampleRate(tc.rate))
@@ -146,7 +151,9 @@ func TestWMASeekMatchesSequentialDecode(t *testing.T) {
 			if !ok {
 				t.Fatal("decoder does not expose frame seeking")
 			}
-			for _, from := range []int{reference.Frames()/2 + 17, 71, 0, reference.Frames() - 46} {
+			for _, from := range []int{
+				reference.Frames()*9/10 + 1, 71, reference.Frames()/2 + 17, 0, reference.Frames() - 46,
+			} {
 				if err := seek.SeekFrame(int64(from)); err != nil {
 					t.Fatalf("seek to %d: %v", from, err)
 				}
@@ -187,6 +194,55 @@ func TestWMASeekMatchesSequentialDecode(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestWMARepeatedSeekReusesPlaybackHistory(t *testing.T) {
+	for _, name := range []string{
+		"wma-standard-reservoir", "wma-standard-noise", "wma-standard-variable-asf",
+		"wma-pro-51-long", "wma-lossless-16-trim", "wma-voice-8k",
+	} {
+		t.Run(name, func(t *testing.T) {
+			input := &wmaSeekInput{Reader: bytes.NewReader(wmaFixture(t, name+".wma"))}
+			decoder, err := audio.NewDecoder[float32](t.Context(), input)
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = decoder.Close() })
+			reference := collectWMA(t, decoder)
+			seeker := decoder.(audio.FrameSeeker)
+			frame := reference.Frames()*9/10 + 1
+
+			if err := seeker.SeekFrame(int64(frame)); err != nil {
+				t.Fatal(err)
+			}
+			first := collectWMA(t, decoder)
+			input.bytesRead = 0
+			if err := seeker.SeekFrame(int64(frame - 19)); err != nil {
+				t.Fatal(err)
+			}
+			if name == "wma-pro-51-long" && input.bytesRead >= input.Size()*2/3 {
+				t.Errorf("near-end seek reread %d of %d file bytes", input.bytesRead, input.Size())
+			}
+			second := collectWMA(t, decoder)
+			for ch := range reference {
+				if !slices.Equal(first[ch], reference[ch][frame:]) ||
+					!slices.Equal(second[ch], reference[ch][frame-19:]) {
+					t.Fatalf("seeking back after playback changed PCM on channel %d", ch)
+				}
+			}
+		})
+	}
+}
+
+type wmaSeekInput struct {
+	*bytes.Reader
+	bytesRead int64
+}
+
+func (r *wmaSeekInput) ReadAt(p []byte, off int64) (int, error) {
+	n, err := r.Reader.ReadAt(p, off)
+	r.bytesRead += int64(n)
+	return n, err
 }
 
 func openWMAFixture[T audio.Sample](t *testing.T, data []byte, options ...audio.DecodeOption) audio.Decoder[T] {

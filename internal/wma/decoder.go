@@ -176,6 +176,19 @@ func Open(config []byte) (*Decoder, error) {
 // PCMFormat describes the native decoded stream.
 func (d *Decoder) PCMFormat() audio.Format { return d.format.Clone() }
 
+// SkipBlock is available for independent, fixed-length frames without noise
+// substitution. Decode a full block after skipping to seed transform overlap.
+func (d *Decoder) SkipBlock(data []byte) (int, bool) {
+	if len(data) != d.align || d.flags&(usesReservoir|variableBlock) != 0 || d.noiseTop != 0 {
+		return 0, false
+	}
+	if !d.seen {
+		d.seen = true
+		return 0, true
+	}
+	return 1 << d.frameBits, true
+}
+
 // Decode decodes one ASF media object and emits every complete PCM frame.
 // The planes are borrowed for the duration of the callback.
 func (d *Decoder) Decode(data []byte, emit func(audio.Buffer[float32]) error) error {

@@ -1,10 +1,12 @@
 package codec
 
 import (
+	"cmp"
 	"context"
 	"encoding/binary"
 	"fmt"
 	"io"
+	"slices"
 
 	"github.com/BeatGlow/audio"
 	"github.com/BeatGlow/audio/internal/tagdata"
@@ -13,23 +15,37 @@ import (
 
 const wmaASFFormat = "ASF/WMA"
 
-type wmaPacketDecoder[T audio.Sample] interface {
-	PCMFormat() audio.Format
-	Decode([]byte, func(audio.Buffer[T]) error) error
-	Drain(func(audio.Buffer[T]) error) error
-}
-
-type asfWMADecoder[T audio.Sample] struct {
-	decoder  wmaPacketDecoder[T]
-	ctx      context.Context
+type wmaPlayback[T audio.Sample] struct {
+	decoder  wma.PacketDecoder[T]
 	packets  *asfPackets
-	source   *io.SectionReader
-	info     asfInfo
-	open     func([]byte) (wmaPacketDecoder[T], error)
 	pcm      audio.Buffer[T]
 	pending  audio.Buffer[T]
 	coded    []byte
 	terminal error
+	frame    int64
+}
+
+func (s wmaPlayback[T]) clone() wmaPlayback[T] {
+	s.decoder = s.decoder.Clone()
+	s.packets = s.packets.clone()
+	s.pcm = make(audio.Buffer[T], len(s.pcm))
+	s.pending = slices.Clone(s.pending)
+	s.coded = slices.Clone(s.coded)
+	return s
+}
+
+type wmaSeekHistory[T audio.Sample] struct {
+	interval int64
+	points   []wmaPlayback[T]
+}
+
+type asfWMADecoder[T audio.Sample] struct {
+	wmaPlayback[T]
+	ctx     context.Context
+	source  *io.SectionReader
+	info    asfInfo
+	open    func([]byte) (wma.PacketDecoder[T], error)
+	history *wmaSeekHistory[T]
 }
 
 func openASFWMA(ctx context.Context, source *io.SectionReader) (nativeBlockDecoder, error) {
@@ -51,7 +67,7 @@ func openASFWMA(ctx context.Context, source *io.SectionReader) (nativeBlockDecod
 	return openTypedWMA[float32](ctx, source, info, wma.Open)
 }
 
-func openTypedWMA[T audio.Sample, D wmaPacketDecoder[T]](
+func openTypedWMA[T audio.Sample, D wma.PacketDecoder[T]](
 	ctx context.Context,
 	source *io.SectionReader,
 	info asfInfo,
@@ -61,7 +77,7 @@ func openTypedWMA[T audio.Sample, D wmaPacketDecoder[T]](
 		ctx:    ctx,
 		source: source,
 		info:   info,
-		open: func(config []byte) (wmaPacketDecoder[T], error) {
+		open: func(config []byte) (wma.PacketDecoder[T], error) {
 			decoder, err := open(config)
 			if err != nil {
 				return nil, err
@@ -69,23 +85,27 @@ func openTypedWMA[T audio.Sample, D wmaPacketDecoder[T]](
 			return decoder, nil
 		},
 	}
-	return d.restart()
-}
-
-func (d *asfWMADecoder[T]) restart() (*asfWMADecoder[T], error) {
-	packets, err := openASFPackets(d.source, d.source.Size(), d.info)
+	playback, err := d.start()
 	if err != nil {
 		return nil, err
+	}
+	d.wmaPlayback = playback
+	d.history = &wmaSeekHistory[T]{interval: int64(d.PCMFormat().RateHz) / 8}
+	return d, nil
+}
+
+func (d *asfWMADecoder[T]) start() (wmaPlayback[T], error) {
+	packets, err := openASFPackets(d.source, d.source.Size(), d.info)
+	if err != nil {
+		return wmaPlayback[T]{}, err
 	}
 	decoder, err := d.open(d.info.config)
 	if err != nil {
-		return nil, err
+		return wmaPlayback[T]{}, err
 	}
-	next := *d
-	next.decoder, next.packets = decoder, packets
-	next.pcm = make(audio.Buffer[T], len(decoder.PCMFormat().Layout))
-	next.pending, next.terminal, next.coded = nil, nil, nil
-	return &next, nil
+	return wmaPlayback[T]{
+		decoder: decoder, packets: packets, pcm: make(audio.Buffer[T], len(decoder.PCMFormat().Layout)),
+	}, nil
 }
 
 func (d *asfWMADecoder[T]) PCMFormat() audio.Format { return d.decoder.PCMFormat() }
@@ -93,13 +113,13 @@ func (d *asfWMADecoder[T]) PCMFormat() audio.Format { return d.decoder.PCMFormat
 func (d *asfWMADecoder[T]) MetadataTags() tagdata.Result { return d.info.tags }
 
 func (d *asfWMADecoder[T]) Close() error {
-	d.decoder, d.packets, d.source = nil, nil, nil
-	d.pcm, d.pending, d.coded = nil, nil, nil
+	d.wmaPlayback = wmaPlayback[T]{}
+	d.source, d.history = nil, nil
 	return nil
 }
 
-// SeekFrame reconstructs codec history by playing from the beginning. ASF's
-// millisecond offsets cannot determine an exact WMA frame after a restart.
+// SeekFrame uses exact sample positions and commits a new decoder cursor only
+// after it reaches the requested frame.
 func (d *asfWMADecoder[T]) SeekFrame(frame int64) error {
 	if d.decoder == nil {
 		return io.ErrClosedPipe
@@ -110,28 +130,127 @@ func (d *asfWMADecoder[T]) SeekFrame(frame int64) error {
 	if frame < 0 {
 		return fmt.Errorf("invalid WMA seek frame %d", frame)
 	}
-	next, err := d.restart()
+	if d.frame == frame && (d.terminal == nil || d.terminal == io.EOF) {
+		return nil
+	}
+	playback, err := d.seekStart(frame)
 	if err != nil {
 		return err
 	}
-	for skip := frame; skip != 0; {
-		block, err := next.NextBlock()
+	next := *d
+	next.wmaPlayback = playback
+	next.skipCompressed(frame)
+	if err := next.discardTo(frame); err != nil {
+		return err
+	}
+	d.wmaPlayback = next.wmaPlayback
+	return nil
+}
+
+func (d *asfWMADecoder[T]) seekStart(frame int64) (wmaPlayback[T], error) {
+	var base wmaPlayback[T]
+	for _, point := range d.history.points {
+		if point.frame > frame {
+			break
+		}
+		base = point
+	}
+	if d.terminal == nil && d.frame <= frame && d.frame > base.frame {
+		base = d.wmaPlayback
+	}
+	if base.decoder == nil {
+		return d.start()
+	}
+	return base.clone(), nil
+}
+
+func (d *asfWMADecoder[T]) discardTo(frame int64) error {
+	for d.frame < frame {
+		at := d.frame
+		block, err := d.NextBlock()
 		if err == io.EOF {
 			return fmt.Errorf("WMA seek frame %d is beyond the end", frame)
 		}
 		if err != nil {
 			return err
 		}
-		frames := int64(block.Frames())
-		if skip < frames {
-			trimPacketPlanes(block, skip, frames)
-			next.pending = block
+		if frame < d.frame {
+			trimPacketPlanes(block, frame-at, d.frame-at)
+			d.pending = block
+			d.frame = frame
 			break
 		}
-		skip -= frames
 	}
-	*d = *next
-	return nil
+	return d.ctx.Err()
+}
+
+// A block scanner advances frame counts and framing state without synthesizing
+// PCM. A seek still decodes at least one complete frame before its target to
+// rebuild the transform overlap. Codecs with other history use checkpoints.
+type wmaBlockScanner interface {
+	SkipBlock([]byte) (frames int, ok bool)
+}
+
+func (d *asfWMADecoder[T]) skipCompressed(target int64) {
+	const maxBlocksBetweenPositions = 16
+	if d.pending != nil && target-d.frame >= int64(d.pending.Frames()) {
+		d.frame += int64(d.pending.Frames())
+		d.pending = nil
+	}
+	if d.pending != nil || target-d.frame < int64(d.PCMFormat().RateHz)/4 {
+		return
+	}
+	if _, ok := d.decoder.(wmaBlockScanner); !ok {
+		return
+	}
+	scan := *d
+	scan.wmaPlayback = d.clone()
+	counter := scan.decoder.(wmaBlockScanner)
+	for blocks := 2; scan.frame < target; blocks = min(2*blocks, maxBlocksBetweenPositions) {
+		start := scan.clone()
+		for range blocks {
+			block, err := scan.nextCodecBlock()
+			if err != nil {
+				return
+			}
+			frames, ok := counter.SkipBlock(block)
+			if !ok || int64(frames) > target-scan.frame {
+				return
+			}
+			scan.frame += int64(frames)
+			if frames != 0 {
+				// This group contains a frame we can decode and discard in
+				// full before the target, so the overlap will be ready.
+				d.wmaPlayback = start
+			}
+		}
+	}
+}
+
+func (d *asfWMADecoder[T]) rememberPosition() {
+	const maxPoints = 16
+	h := d.history
+	i, _ := slices.BinarySearchFunc(h.points, d.frame, func(p wmaPlayback[T], f int64) int {
+		return cmp.Compare(p.frame, f)
+	})
+	var previous int64
+	if i > 0 {
+		previous = h.points[i-1].frame
+	}
+	if d.frame-previous < h.interval || i < len(h.points) && h.points[i].frame-d.frame < h.interval {
+		return
+	}
+	if len(h.points) == maxPoints {
+		// Keep even spacing over the traversed range as playback gets longer.
+		for i := range maxPoints / 2 {
+			h.points[i] = h.points[2*i+1]
+		}
+		clear(h.points[maxPoints/2:])
+		h.points = h.points[:maxPoints/2]
+		h.interval *= 2
+		return
+	}
+	h.points = slices.Insert(h.points, i, d.clone())
 }
 
 func (d *asfWMADecoder[T]) NextBlock() (audio.Buffer[T], error) {
@@ -141,6 +260,7 @@ func (d *asfWMADecoder[T]) NextBlock() (audio.Buffer[T], error) {
 	if d.pending != nil {
 		block := d.pending
 		d.pending = nil
+		d.frame += int64(block.Frames())
 		return block, nil
 	}
 	for i := range d.pcm {
@@ -163,6 +283,10 @@ func (d *asfWMADecoder[T]) NextBlock() (audio.Buffer[T], error) {
 			return nil, err
 		}
 		if d.pcm.Frames() > 0 {
+			d.frame += int64(d.pcm.Frames())
+			if d.terminal == nil {
+				d.rememberPosition()
+			}
 			return d.pcm, nil
 		}
 	}

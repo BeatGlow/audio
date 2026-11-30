@@ -11,6 +11,8 @@ import (
 	"github.com/BeatGlow/audio/dsp/fourier"
 )
 
+var errProUnboundedFrame = errors.New("WMA Pro frame has no exact length prefix")
+
 type Pro struct {
 	format                                   audio.Format
 	align, depth, frame, tileDepth, sizeBits int
@@ -111,6 +113,12 @@ func OpenPro(config []byte) (*Pro, error) {
 func (d *Pro) PCMFormat() audio.Format { return d.format.Clone() }
 
 func (d *Pro) Decode(packet []byte, emit func(audio.Buffer[float32]) error) error {
+	return d.walkPacket(packet, func(r *bitReader) (bool, bool, error) {
+		return d.takeFrame(r, emit)
+	})
+}
+
+func (d *Pro) walkPacket(packet []byte, takeFrame func(*bitReader) (bool, bool, error)) error {
 	if len(packet) != d.align {
 		return malformed("Pro packet length %d, expected %d", len(packet), d.align)
 	}
@@ -139,7 +147,7 @@ func (d *Pro) Decode(packet []byte, emit func(audio.Buffer[float32]) error) erro
 			return err
 		}
 		carry := bitReader{data: d.carry.data, end: d.carry.size}
-		_, complete, err := d.takeFrame(&carry, emit)
+		_, complete, err := takeFrame(&carry)
 		if err != nil {
 			return err
 		}
@@ -150,7 +158,7 @@ func (d *Pro) Decode(packet []byte, emit func(audio.Buffer[float32]) error) erro
 		}
 	}
 	for r.pos < r.end {
-		more, complete, err := d.takeFrame(&r, emit)
+		more, complete, err := takeFrame(&r)
 		if err != nil {
 			return err
 		}
@@ -164,23 +172,63 @@ func (d *Pro) Decode(packet []byte, emit func(audio.Buffer[float32]) error) erro
 // Pro frame overlap is held for the following frame. At EOF it is lead-out.
 func (d *Pro) Drain(func(audio.Buffer[float32]) error) error { return nil }
 
+func (d *Pro) frameReader(r *bitReader) (frame bitReader, declared int, ready bool, err error) {
+	frame = *r
+	if d.flags&0x40 == 0 {
+		return frame, 0, true, nil
+	}
+	if frame.end-frame.pos <= d.sizeBits {
+		return frame, 0, false, nil
+	}
+	declared = frame.read(d.sizeBits)
+	if declared == 0 || declared > r.end-r.pos {
+		return frame, declared, false, nil
+	}
+	if declared > d.align*8 || declared <= d.sizeBits+1 {
+		return frame, declared, false, malformed("invalid Pro frame length")
+	}
+	if declared < d.align*8 {
+		frame.end = r.pos + declared - 1
+	}
+	return frame, declared, true, nil
+}
+
+// SkipBlock counts frames using their length and trim fields, keeping the
+// packet reservoir. Unbounded frame lengths require a normal decode.
+func (d *Pro) SkipBlock(packet []byte) (int, bool) {
+	if d.flags&0x40 == 0 {
+		return 0, false
+	}
+	var frames int
+	err := d.walkPacket(packet, func(r *bitReader) (bool, bool, error) {
+		frame, length, ready, err := d.frameReader(r)
+		if err != nil || !ready {
+			return false, false, err
+		}
+		if length == d.align*8 {
+			return false, false, errProUnboundedFrame
+		}
+		_, start, end, err := d.frameHeader(&frame)
+		if err != nil {
+			return false, false, err
+		}
+		frame.pos, frame.end = frame.end, frame.end+1
+		more := frame.read(1) != 0
+		r.pos = frame.pos
+		if d.first {
+			d.first = false
+		} else {
+			frames += max(0, d.frame-start-end)
+		}
+		return more, true, nil
+	})
+	return frames, err == nil
+}
+
 func (d *Pro) takeFrame(r *bitReader, emit func(audio.Buffer[float32]) error) (more, complete bool, err error) {
-	frame := *r
-	declared := 0
-	if d.flags&0x40 != 0 {
-		if frame.end-frame.pos <= d.sizeBits {
-			return false, false, nil
-		}
-		declared = frame.read(d.sizeBits)
-		if declared == 0 || declared > r.end-r.pos {
-			return false, false, nil
-		}
-		if declared > d.align*8 || declared <= d.sizeBits+1 {
-			return false, false, malformed("invalid Pro frame length")
-		}
-		if declared < d.align*8 {
-			frame.end = r.pos + declared - 1
-		}
+	frame, declared, ready, err := d.frameReader(r)
+	if err != nil || !ready {
+		return false, false, err
 	}
 	previous := d.previous
 	for c := range d.past {
@@ -278,10 +326,10 @@ func (d *Pro) tiling(r *bitReader) (tiles [8][]int, err error) {
 	return tiles, r.err
 }
 
-func (d *Pro) readFrame(r *bitReader, previous *[8]int) (int, int, error) {
-	tiles, err := d.tiling(r)
+func (d *Pro) frameHeader(r *bitReader) (tiles [8][]int, start, end int, err error) {
+	tiles, err = d.tiling(r)
 	if err != nil {
-		return 0, 0, err
+		return tiles, 0, 0, err
 	}
 	channels := len(d.past)
 	if channels > 1 && r.read(1) != 0 && r.read(1) != 0 {
@@ -290,7 +338,6 @@ func (d *Pro) readFrame(r *bitReader, previous *[8]int) (int, int, error) {
 	if d.flags&0x80 != 0 {
 		r.read(8)
 	}
-	start, end := 0, 0
 	if r.read(1) != 0 {
 		width := bits.Len(uint(d.frame))
 		if r.read(1) != 0 {
@@ -300,6 +347,15 @@ func (d *Pro) readFrame(r *bitReader, previous *[8]int) (int, int, error) {
 			end = r.read(width)
 		}
 	}
+	return tiles, start, end, r.err
+}
+
+func (d *Pro) readFrame(r *bitReader, previous *[8]int) (int, int, error) {
+	tiles, start, end, err := d.frameHeader(r)
+	if err != nil {
+		return 0, 0, err
+	}
+	channels := len(d.past)
 	var offset [8]int
 	var scale [8]proScale
 	for r.err == nil {

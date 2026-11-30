@@ -6,6 +6,7 @@ import (
 	"encoding/binary"
 	"fmt"
 	"io"
+	"slices"
 
 	"github.com/BeatGlow/audio"
 )
@@ -61,11 +62,13 @@ func (c *asfBytes) variable(code byte) uint32 {
 }
 
 type asfPackets struct {
+	body       *io.SectionReader
 	data       *bufio.Reader
 	stream     byte
 	blockAlign uint32
 	packet     []byte
 	minSize    int
+	maxSize    int
 	fields     asfBytes
 	properties byte
 	lengthType byte
@@ -103,12 +106,34 @@ func openASFPackets(src io.ReaderAt, size int64, info asfInfo) (*asfPackets, err
 	}
 	body := io.NewSectionReader(src, info.dataOffset+asfDataHeader, int64(length)-asfDataHeader)
 	return &asfPackets{
+		body:       body,
 		data:       bufio.NewReader(body),
 		stream:     info.stream,
 		blockAlign: uint32(binary.LittleEndian.Uint16(info.config[12:])),
-		packet:     make([]byte, info.maxPacketSize),
 		minSize:    info.minPacketSize,
+		maxSize:    info.maxPacketSize,
 	}, nil
+}
+
+// clone preserves the packet cursor, including payloads and fragments already
+// read. Rewind over read-ahead so the new reader starts at the next packet.
+func (p *asfPackets) clone() *asfPackets {
+	next := *p
+	body := *p.body
+	_, _ = body.Seek(-int64(p.data.Buffered()), io.SeekCurrent)
+	next.body = &body
+	next.data = bufio.NewReader(next.body)
+	next.packet = nil
+	next.fields.remaining = nil
+	if p.left != 0 {
+		next.fields.remaining = slices.Clone(p.fields.remaining)
+	}
+	next.packed = slices.Clone(p.packed)
+	next.object = nil
+	if p.objectLen != 0 {
+		next.object = slices.Clone(p.object)
+	}
+	return &next
 }
 
 // next returns a selected media object, borrowed until the next call.
@@ -156,7 +181,7 @@ func packetHeaderOffset(first byte) (int, error) {
 // packetSize reads the variable-length prefix without consuming bytes from the
 // next packet. For fixed-size files the File Properties Object gives the stride.
 func (p *asfPackets) packetSize() (int, error) {
-	if p.minSize == len(p.packet) {
+	if p.minSize == p.maxSize {
 		return p.minSize, nil
 	}
 	first, err := p.data.Peek(1)
@@ -182,7 +207,7 @@ func (p *asfPackets) packetSize() (int, error) {
 	}
 	fields := asfBytes{remaining: header[offset+2:]}
 	length := fields.variable(lengthType)
-	if length < uint32(p.minSize) || length > uint32(len(p.packet)) ||
+	if length < uint32(p.minSize) || length > uint32(p.maxSize) ||
 		length < uint32(len(header)+6) {
 		return 0, fmt.Errorf("invalid variable ASF packet length %d", length)
 	}
@@ -194,9 +219,12 @@ func (p *asfPackets) readPacket() error {
 	if err != nil {
 		return err
 	}
+	if p.packet == nil {
+		p.packet = make([]byte, p.maxSize)
+	}
 	packet := p.packet[:size]
 	if _, err := io.ReadFull(p.data, packet); err != nil {
-		if err == io.EOF && p.minSize != len(p.packet) {
+		if err == io.EOF && p.minSize != p.maxSize {
 			return io.ErrUnexpectedEOF
 		}
 		return err
