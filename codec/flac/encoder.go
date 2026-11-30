@@ -27,7 +27,7 @@ const (
 	streamInfoSize   = 34
 )
 
-// Native encodes native FLAC with signed 8-, 12-, 16-, 20-, 24-, or 32-bit PCM.
+// Native encodes native FLAC with signed PCM at any integer depth from 8 through 32.
 // It accepts mono, WAVE speaker positions, and caller-defined discrete
 // channels. It supports Vorbis comments and pictures.
 // Seekable output gets the final frame sizes, sample count, and PCM checksum.
@@ -41,8 +41,8 @@ var _ audio.EncodeStream[int32] = (*encoder)(nil)
 func (Native) OpenEncoder(ctx context.Context, w io.Writer, config audio.EncodeConfig) (audio.EncodeBackend, error) {
 	pcm := config.PCMFormat()
 	bits := pcm.Encoding.Bits
-	if pcm.Encoding.Kind != audio.SignedPCM || !slices.Contains([]int{8, 12, 16, 20, 24, 32}, bits) {
-		return nil, fmt.Errorf("%w: FLAC encoder requires signed 8-, 12-, 16-, 20-, 24-, or 32-bit PCM", audio.ErrFormat)
+	if pcm.Encoding.Kind != audio.SignedPCM || bits < 8 || bits > 32 {
+		return nil, fmt.Errorf("%w: FLAC encoder requires signed PCM with 8 to 32 bits per sample", audio.ErrFormat)
 	}
 	channels := len(pcm.Layout)
 	fileLayout, mask, err := flacformat.FileChannelLayout(pcm.Layout)
@@ -138,8 +138,8 @@ type encoder struct {
 	frame              frame.Frame
 	pcm                audio.Buffer[int32]
 	inputPlane         [8]int
-	encoded32          []byte
-	number32           uint32
+	encodedFrame       []byte
+	frameNumber        uint32
 	pending            int
 	samples            uint64
 	minFrame, maxFrame uint32
@@ -187,15 +187,21 @@ func (e *encoder) Release() error {
 
 func (e *encoder) writeBlock() error {
 	e.output.size = 0
-	if e.frame.BitsPerSample == 32 {
-		if err := e.writeBlock32(); err != nil {
-			return err
-		}
-	} else if err := e.writeMewkizBlock(); err != nil {
+	var err error
+	switch e.frame.BitsPerSample {
+	case 8, 12, 16, 20, 24:
+		err = e.writeMewkizBlock()
+	default:
+		err = e.writeUncompressedBlock()
+	}
+	if err != nil {
 		return err
 	}
 	if err := e.output.buffer.Flush(); err != nil {
 		return err
+	}
+	if e.checksum != nil {
+		e.hashPCMBlock()
 	}
 	size := uint32(e.output.size)
 	if e.minFrame == 0 || size < e.minFrame {
@@ -215,31 +221,37 @@ func (e *encoder) writeMewkizBlock() error {
 			Samples:   e.pcm[ch][:e.pending],
 		}
 	}
-	if err := e.codec.WriteFrame(&e.frame); err != nil {
+	return e.codec.WriteFrame(&e.frame)
+}
+
+func (e *encoder) writeUncompressedBlock() error {
+	info := e.codec.Info
+	data, err := flacformat.AppendFrame(e.encodedFrame[:0], e.pcm, e.pending,
+		int(info.SampleRate), int(info.BitsPerSample), e.frameNumber)
+	if err != nil {
 		return err
 	}
-	if e.checksum != nil {
-		e.frame.Hash(e.checksum)
+	e.encodedFrame = data
+	if _, err := e.output.Write(data); err != nil {
+		return err
 	}
+	e.frameNumber++
 	return nil
 }
 
-func (e *encoder) writeBlock32() error {
-	e.encoded32 = flacformat.AppendFrame32(e.encoded32[:0], e.pcm, e.pending, int(e.codec.Info.SampleRate), e.number32)
-	if _, err := e.output.Write(e.encoded32); err != nil {
-		return err
-	}
-	e.number32++
-	if e.checksum != nil {
-		var sample [4 * 8]byte
-		for i := range e.pending {
-			for ch, plane := range e.pcm {
-				binary.LittleEndian.PutUint32(sample[4*ch:], uint32(plane[i]))
-			}
-			_, _ = e.checksum.Write(sample[:4*len(e.pcm)])
+func (e *encoder) hashPCMBlock() {
+	// The checksum interleaves signed little-endian samples, extended to
+	// the next whole byte even when the bitstream uses a narrower depth.
+	width := (int(e.frame.BitsPerSample) + 7) / 8
+	var samples [4 * 8]byte
+	var code [4]byte
+	for i := range e.pending {
+		for ch, plane := range e.pcm {
+			binary.LittleEndian.PutUint32(code[:], uint32(plane[i]))
+			copy(samples[ch*width:], code[:width])
 		}
+		_, _ = e.checksum.Write(samples[:width*len(e.pcm)])
 	}
-	return nil
 }
 
 func (e *encoder) patchStreamInfo() error {

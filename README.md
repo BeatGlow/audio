@@ -60,7 +60,7 @@ A warning means partial support. Green field marks code written from scratch.
 
 [^pcm]: WAVE and AIFF write mono or stereo integer PCM in classic RIFF/WAVE or AIFF.
 
-[^flac]: Native FLAC writes one to eight channels of signed 8-, 12-, 16-, 20-, 24-, or 32-bit PCM with Vorbis comments and embedded artwork. See [native FLAC encoding](codec/README.md#native-flac-encoding) for layout support.
+[^flac]: Native FLAC writes one to eight channels of signed PCM at every integer depth from 8 through 32 bits, with Vorbis comments and embedded artwork. See [native FLAC encoding](codec/README.md#native-flac-encoding) for layout support.
 
 [^mp4-aac]: ALAC reads progressive MP4. AAC-LC supports mono or stereo in ADTS and adds 5.1 in MP4. Matroska supports AAC-LC up to 5.1 and HE-AAC v1 and v2.
 

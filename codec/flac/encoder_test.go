@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"testing"
 
 	mewkiz "github.com/mewkiz/flac"
@@ -19,6 +20,84 @@ import (
 	"github.com/BeatGlow/audio/codec/flac"
 	flacformat "github.com/BeatGlow/audio/internal/flac"
 )
+
+func TestNativeRoundTripsEveryPCMDepthAndChecksum(t *testing.T) {
+	t.Parallel()
+	for bits := 8; bits <= 32; bits++ {
+		t.Run(strconv.Itoa(bits)+"-bit", func(t *testing.T) {
+			// The tail crosses byte boundaries at non-byte-aligned depths.
+			const channels, frames = 3, 4099
+			format := audio.Format{
+				RateHz:   48000,
+				Layout:   audio.LayoutFromMask(channels, 0),
+				Encoding: audio.Encoding{Kind: audio.SignedPCM, Bits: bits},
+			}
+			pcm := flacTestPCM(channels, frames, bits)
+			minimum := int32(-(int64(1) << (bits - 1)))
+			edges := []int32{minimum, ^minimum, -1}
+			copy(pcm[0], edges)
+			copy(pcm[0][frames-len(edges):], edges)
+			for i := range pcm[1] {
+				pcm[1][i] = -3
+			}
+
+			file, err := os.Create(filepath.Join(t.TempDir(), "audio.flac"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = file.Close() })
+			enc, err := audio.NewEncoder[int32](t.Context(), file, flac.Native{}, format)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if n, err := enc.WriteFrames(pcm); n != frames || err != nil {
+				t.Fatalf("WriteFrames = %d, %v, want %d frames", n, err, frames)
+			}
+			if err := enc.Close(); err != nil {
+				t.Fatal(err)
+			}
+			data, err := os.ReadFile(file.Name())
+			if err != nil {
+				t.Fatal(err)
+			}
+			metadata, err := mewkiz.New(bytes.NewReader(data))
+			if err != nil {
+				t.Fatal(err)
+			}
+			info := metadata.Info
+			if int(info.BitsPerSample) != bits || info.NSamples != frames {
+				t.Fatalf("STREAMINFO = %d bits, %d samples, want %d bits, %d samples",
+					info.BitsPerSample, info.NSamples, bits, frames)
+			}
+			checkPCMChecksum(t, info.MD5sum, pcm, bits)
+
+			dec, err := audio.NewDecoder[int32](t.Context(), bytes.NewBuffer(data))
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = dec.Close() })
+			if got := dec.PCMFormat(); !got.Equal(format) {
+				t.Fatalf("decoded PCM format = %+v, want %+v", got, format)
+			}
+			pos := 0
+			for _, blockSize := range []int{4096, 3} {
+				block, err := dec.NextBlock()
+				if err != nil || block.Frames() != blockSize {
+					t.Fatalf("decoded block at %d = %d frames, %v, want %d", pos, block.Frames(), err, blockSize)
+				}
+				for ch, want := range pcm {
+					if !slices.Equal(block[ch], want[pos:pos+blockSize]) {
+						t.Errorf("decoded samples differ in channel %d at frame %d", ch, pos)
+					}
+				}
+				pos += blockSize
+			}
+			if _, err := dec.NextBlock(); !errors.Is(err, io.EOF) {
+				t.Fatalf("NextBlock after the tail = %v, want EOF", err)
+			}
+		})
+	}
+}
 
 func TestNativePreservesPCMAndFinalizesStreamInfo(t *testing.T) {
 	t.Parallel()
@@ -228,6 +307,11 @@ func checkFinalStreamInfo(t *testing.T, data []byte, info *meta.StreamInfo, pcm 
 		t.Fatalf("STREAMINFO frame size range = %d to %d, want %d to %d",
 			info.FrameSizeMin, info.FrameSizeMax, minSize, maxSize)
 	}
+	checkPCMChecksum(t, info.MD5sum, pcm, bits)
+}
+
+func checkPCMChecksum(t *testing.T, checksum [md5.Size]byte, pcm audio.Buffer[int32], bits int) {
+	t.Helper()
 	packed := make([]byte, 0, pcm.Frames()*len(pcm)*((bits+7)/8))
 	for i := range pcm.Frames() {
 		for _, plane := range pcm {
@@ -236,8 +320,8 @@ func checkFinalStreamInfo(t *testing.T, data []byte, info *meta.StreamInfo, pcm 
 			}
 		}
 	}
-	if want := md5.Sum(packed); info.MD5sum != want {
-		t.Fatalf("STREAMINFO MD5 = %x, want %x", info.MD5sum, want)
+	if want := md5.Sum(packed); checksum != want {
+		t.Fatalf("STREAMINFO MD5 = %x, want %x", checksum, want)
 	}
 }
 
@@ -251,7 +335,7 @@ func TestNativeRejectsInvalidConfigBeforeWriting(t *testing.T) {
 	}{
 		{
 			name:   "unsupported bit depth",
-			format: audio.Format{RateHz: 44100, Layout: audio.MonoLayout, Encoding: audio.Encoding{Kind: audio.SignedPCM, Bits: 31}},
+			format: audio.Format{RateHz: 44100, Layout: audio.MonoLayout, Encoding: audio.Encoding{Kind: audio.SignedPCM, Bits: 7}},
 			err:    audio.ErrFormat,
 		},
 		{

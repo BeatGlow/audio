@@ -150,15 +150,17 @@ The [DSD source and fixture notes](dsd/UPSTREAM.md) record the licenses.
 ## Native FLAC encoding
 
 Pass `flac.Native{}` from `codec/flac` to `audio.NewEncoder[T]` and write
-planar signed PCM. The encoder accepts one to eight channels at 8, 12, 16,
-20, 24, or 32 bits per sample. It writes assigned speakers in WAVE mask order
+planar signed PCM. The encoder accepts one to eight channels at every integer
+depth from 8 through 32 bits. It writes assigned speakers in WAVE mask order
 followed by discrete channels in their input order. A zero mask signals fully
 discrete audio. For mixed or fully discrete layouts, the
 `BEATGLOW_CHANNEL_LAYOUT` Vorbis comment stores the original order and custom
 labels when needed. The native decoder restores that layout. For files with
 only a speaker mask, it labels discrete channels by their one-based plane index.
-32-bit streams use constant and verbatim subframes. Call `Close` to write
-any remaining samples and finalize the stream.
+
+32-bit streams and depths with no dedicated FLAC frame code use constant
+and verbatim subframes. Call `Close` to write any remaining samples and
+finalize the stream.
 
 `audio.WithEncodeMetadata` writes standard music tags and custom Vorbis
 comments, along with embedded artwork. Use a source tag with the `vorbis`
