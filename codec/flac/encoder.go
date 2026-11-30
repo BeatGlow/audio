@@ -28,8 +28,8 @@ const (
 )
 
 // Native encodes native FLAC with signed 8-, 12-, 16-, 20-, 24-, or 32-bit PCM.
-// It accepts mono and layouts using WAVE speaker positions, and writes planes
-// in FLAC channel order. It supports Vorbis comments and pictures.
+// It accepts mono, WAVE speaker positions, and caller-defined discrete
+// channels. It supports Vorbis comments and pictures.
 // Seekable output gets the final frame sizes, sample count, and PCM checksum.
 // Forward-only output includes the sample count when supplied at open.
 type Native struct{}
@@ -45,16 +45,13 @@ func (Native) OpenEncoder(ctx context.Context, w io.Writer, config audio.EncodeC
 		return nil, fmt.Errorf("%w: FLAC encoder requires signed 8-, 12-, 16-, 20-, 24-, or 32-bit PCM", audio.ErrFormat)
 	}
 	channels := len(pcm.Layout)
-	if channels < 1 || channels > 8 {
-		return nil, fmt.Errorf("%w: FLAC encoder requires 1 to 8 channels", audio.ErrFormat)
+	fileLayout, mask, err := flacformat.FileChannelLayout(pcm.Layout)
+	if err != nil {
+		return nil, err
 	}
-	fileLayout := audio.LayoutFromMask(channels, 0)
-	if !slices.Equal(pcm.Layout, fileLayout) {
-		mask, ok := audio.MaskFromLayout(pcm.Layout)
-		if !ok {
-			return nil, fmt.Errorf("%w: FLAC cannot represent PCM layout %v", audio.ErrFormat, pcm.Layout)
-		}
-		fileLayout = audio.LayoutFromMask(channels, mask)
+	layoutComments, err := newChannelComments(pcm.Layout, fileLayout, mask)
+	if err != nil {
+		return nil, err
 	}
 	rate := pcm.RateHz
 	if rate < 1 || rate >= 1<<20 {
@@ -78,7 +75,7 @@ func (Native) OpenEncoder(ctx context.Context, w io.Writer, config audio.EncodeC
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	blocks, err := encodeMetadata(ctx, config.Metadata(), config.StrictMetadata(), fileLayout)
+	blocks, err := encodeMetadata(ctx, config.Metadata(), config.StrictMetadata(), layoutComments)
 	if err != nil {
 		return nil, err
 	}

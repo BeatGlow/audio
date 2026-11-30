@@ -2,9 +2,11 @@ package flac
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"math/bits"
 	"slices"
 	"strings"
 	"unicode/utf8"
@@ -33,7 +35,30 @@ var commentNames = [...]string{
 	tag.DiscNumber: "DISCNUMBER", tag.DiscCount: "DISCTOTAL",
 }
 
-func encodeMetadata(ctx context.Context, metadata tag.Metadata, strict bool, layout audio.Layout) ([]*meta.Block, error) {
+type channelComments struct {
+	mask      uint32
+	writeMask bool
+	order     string
+}
+
+func newChannelComments(layout, fileLayout audio.Layout, mask uint32) (channelComments, error) {
+	channels := len(layout)
+	comments := channelComments{
+		mask:      mask,
+		writeMask: !slices.Equal(fileLayout, audio.LayoutFromMask(channels, 0)),
+	}
+	if comments.writeMask && bits.OnesCount32(mask) < channels &&
+		!slices.Equal(layout, flacformat.LayoutFromChannelMask(channels, mask)) {
+		order, err := json.Marshal(layout)
+		if err != nil {
+			return channelComments{}, err
+		}
+		comments.order = string(order)
+	}
+	return comments, nil
+}
+
+func encodeMetadata(ctx context.Context, metadata tag.Metadata, strict bool, layout channelComments) ([]*meta.Block, error) {
 	comment, err := encodeComments(metadata, strict, layout)
 	if err != nil {
 		return nil, err
@@ -93,14 +118,14 @@ func encodeMetadata(ctx context.Context, metadata tag.Metadata, strict bool, lay
 	return blocks, nil
 }
 
-func encodeComments(metadata tag.Metadata, strict bool, layout audio.Layout) (*meta.Block, error) {
+func encodeComments(metadata tag.Metadata, strict bool, layout channelComments) (*meta.Block, error) {
 	comment := &meta.VorbisComment{Vendor: commentVendor}
 	size := 8 + len(commentVendor)
-	appendComment := func(name, value string) error {
+	appendComment := func(name, value string, required bool) error {
 		room := maxCommentSize - size - 5 // Length prefix and the '=' delimiter.
 		fits := len(name) <= room && len(value) <= room-len(name) && len(comment.Tags) < maxComments
 		if !fits || !utf8.ValidString(value) {
-			if strict {
+			if strict || required {
 				return fmt.Errorf("%w: FLAC comment %q is too large or invalid UTF-8", audio.ErrUnsupportedEncodeOption, name)
 			}
 			return nil
@@ -109,9 +134,13 @@ func encodeComments(metadata tag.Metadata, strict bool, layout audio.Layout) (*m
 		size += 5 + len(name) + len(value)
 		return nil
 	}
-	mask, mapped := audio.MaskFromLayout(layout)
-	if !slices.Equal(layout, audio.LayoutFromMask(len(layout), 0)) {
-		if err := appendComment(flacformat.ChannelMaskTag, fmt.Sprintf("0x%X", mask)); err != nil {
+	if layout.writeMask {
+		if err := appendComment(flacformat.ChannelMaskTag, fmt.Sprintf("0x%X", layout.mask), true); err != nil {
+			return nil, err
+		}
+	}
+	if layout.order != "" {
+		if err := appendComment(flacformat.ChannelLayoutTag, layout.order, true); err != nil {
 			return nil, err
 		}
 	}
@@ -131,7 +160,7 @@ func encodeComments(metadata tag.Metadata, strict bool, layout audio.Layout) (*m
 			}
 		}
 		for _, value := range metadata.Values(key) {
-			if err := appendComment(name, value); err != nil {
+			if err := appendComment(name, value, false); err != nil {
 				return nil, err
 			}
 		}
@@ -148,7 +177,7 @@ func encodeComments(metadata tag.Metadata, strict bool, layout audio.Layout) (*m
 				values = field.Normalized
 			}
 			for _, value := range values {
-				if err := appendComment(name, value); err != nil {
+				if err := appendComment(name, value, false); err != nil {
 					return nil, err
 				}
 			}
@@ -158,18 +187,26 @@ func encodeComments(metadata tag.Metadata, strict bool, layout audio.Layout) (*m
 			continue // Already written from the canonical metadata.
 		}
 		validName := printableASCII(field.Name) && !strings.Contains(field.Name, "=")
-		layoutOverride := strings.EqualFold(field.Name, flacformat.ChannelMaskTag)
+		maskField := strings.EqualFold(field.Name, flacformat.ChannelMaskTag)
+		orderField := strings.EqualFold(field.Name, flacformat.ChannelLayoutTag)
 		for _, value := range field.Values {
-			if native && layoutOverride {
-				if supplied, ok := flacformat.ParseChannelMask(value); mapped && ok && supplied == mask {
+			switch {
+			case native && maskField:
+				if supplied, ok := flacformat.ParseChannelMask(value); ok && supplied == layout.mask &&
+					(layout.mask != 0 || layout.writeMask) {
 					continue // The PCM layout already describes this mask.
 				}
-			}
-			if field.Key == tag.Unknown && native && validName && !layoutOverride {
-				if err := appendComment(field.Name, value); err != nil {
+			case native && orderField:
+				if value == layout.order {
+					continue
+				}
+			case field.Key == tag.Unknown && native && validName:
+				if err := appendComment(field.Name, value, false); err != nil {
 					return nil, err
 				}
-			} else if strict && value != "" {
+				continue
+			}
+			if strict && value != "" {
 				return nil, fmt.Errorf("%w: FLAC metadata field %q in namespace %q", audio.ErrUnsupportedEncodeOption, field.Name, field.Namespace)
 			}
 		}

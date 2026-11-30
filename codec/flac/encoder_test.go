@@ -276,12 +276,13 @@ func TestNativeRejectsInvalidConfigBeforeWriting(t *testing.T) {
 	}
 }
 
-func TestNativeOrdersPCMPlanesAndDeclaresMappedSpeakers(t *testing.T) {
+func TestNativeRoundTripsChannelLayouts(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
 		name          string
 		input, output audio.Layout
 		wantMask      string
+		bits          int
 	}{
 		{
 			name:   "reordered standard stereo",
@@ -294,22 +295,61 @@ func TestNativeOrdersPCMPlanesAndDeclaresMappedSpeakers(t *testing.T) {
 			output:   audio.Layout{audio.FrontLeft, audio.FrontRight, audio.TopFrontLeft, audio.TopFrontRight},
 			wantMask: "0x5003",
 		},
+		{
+			name:     "partially assigned in FLAC order",
+			input:    audio.Layout{audio.FrontLeft, audio.FrontRight, "channel-3"},
+			output:   audio.Layout{audio.FrontLeft, audio.FrontRight, "channel-3"},
+			wantMask: "0x3",
+			bits:     24,
+		},
+		{
+			name:     "partially assigned with interleaved discrete channels",
+			input:    audio.Layout{"room", audio.FrontRight, "dialog", audio.FrontLeft},
+			output:   audio.Layout{"room", audio.FrontRight, "dialog", audio.FrontLeft},
+			wantMask: "0x3",
+		},
+		{
+			name:     "fully discrete in channel order",
+			input:    audio.Layout{"channel-1", "channel-2"},
+			output:   audio.Layout{"channel-1", "channel-2"},
+			wantMask: "0x0",
+		},
+		{
+			name:     "single discrete channel instead of mono",
+			input:    audio.Layout{"channel-1"},
+			output:   audio.Layout{"channel-1"},
+			wantMask: "0x0",
+		},
+		{
+			name:     "fully discrete with custom channel labels",
+			input:    audio.Layout{"room", "music", "dialog"},
+			output:   audio.Layout{"room", "music", "dialog"},
+			wantMask: "0x0",
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			depth := tc.bits
+			if depth == 0 {
+				depth = 32
+			}
 			format := audio.Format{
 				RateHz: 48000, Layout: tc.input,
-				Encoding: audio.Encoding{Kind: audio.SignedPCM, Bits: 32},
+				Encoding: audio.Encoding{Kind: audio.SignedPCM, Bits: depth},
 			}
 			src := make(audio.Buffer[int32], len(tc.input))
-			for i := range src {
-				src[i] = []int32{int32(i + 1)}
+			const frames = 4097
+			for ch := range src {
+				src[ch] = make([]int32, frames)
+				for i := range src[ch] {
+					src[ch][i] = int32(100*i + ch + 1)
+				}
 			}
 			var output bytes.Buffer
-			enc, err := audio.NewEncoder[int32](t.Context(), &output, flac.Native{}, format)
+			enc, err := audio.NewEncoder[int32](t.Context(), &output, flac.Native{}, format, audio.WithStrictEncodeMetadata())
 			if err != nil {
 				t.Fatal(err)
 			}
-			if n, err := enc.WriteFrames(src); err != nil || n != 1 {
+			if n, err := enc.WriteFrames(src); err != nil || n != frames {
 				t.Fatalf("WriteFrames = %d, %v", n, err)
 			}
 			if err := enc.Close(); err != nil {
@@ -333,13 +373,16 @@ func TestNativeOrdersPCMPlanesAndDeclaresMappedSpeakers(t *testing.T) {
 				if mask != tc.wantMask {
 					t.Fatalf("channel mask = %q, want %q", mask, tc.wantMask)
 				}
-				pcm, err := dec.NextBlock()
-				if err != nil {
-					t.Fatal(err)
+				pcm := make(audio.Buffer[int32], len(tc.output))
+				for ch := range pcm {
+					pcm[ch] = make([]int32, frames)
+				}
+				if n, err := dec.ReadFrames(pcm); n != frames || err != nil {
+					t.Fatalf("ReadFrames = %d, %v", n, err)
 				}
 				for ch, speaker := range tc.output {
-					if want := src[slices.Index(tc.input, speaker)][0]; pcm[ch][0] != want {
-						t.Errorf("%s contains %d, want %d", speaker, pcm[ch][0], want)
+					if want := src[slices.Index(tc.input, speaker)]; !slices.Equal(pcm[ch], want) {
+						t.Errorf("%s decoded into the wrong plane", speaker)
 					}
 				}
 			}

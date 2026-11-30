@@ -28,6 +28,8 @@ type Decoder struct {
 	reader  *Reader
 	info    StreamInfo
 	layout  audio.Layout
+	order   []int
+	planes  [8][]int32
 	samples uint64
 	decoded uint64
 	frame   Frame
@@ -96,11 +98,13 @@ func open(ctx context.Context, r io.Reader, tags *tagdata.Result) (*Decoder, err
 	}
 
 	source.remaining = frameLimit
+	layout, order := channelLayoutFromTags(header.Channels, *tags)
 	return &Decoder{
 		source:  source,
 		reader:  NewReaderSize(buffered, readSize+8), // Room for one read and a partial word.
 		info:    header.StreamInfo,
-		layout:  LayoutFromTags(header.Channels, *tags),
+		layout:  layout,
+		order:   order,
 		samples: header.TotalSamples,
 	}, nil
 }
@@ -155,7 +159,13 @@ func (d *Decoder) NextBlock() (audio.Buffer[int32], error) {
 		return nil, io.ErrUnexpectedEOF
 	}
 	d.source.remaining = frameLimit
-	return audio.Buffer[int32](frame.Channels), nil
+	if d.order == nil {
+		return audio.Buffer[int32](frame.Channels), nil
+	}
+	for ch, filePlane := range d.order {
+		d.planes[ch] = frame.Channels[filePlane]
+	}
+	return audio.Buffer[int32](d.planes[:len(d.order)]), nil
 }
 
 // Decode calls consume synchronously for each verified block. The signed
