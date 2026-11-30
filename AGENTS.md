@@ -25,6 +25,26 @@ asking for approval.
 
 Do not use `purego` library loaders for codec support.
 
+### Greenfield implementations
+
+Implement new encoders and decoders from scratch. Use standards body
+publications, shared specifications, research studies, or textbooks as
+implementation references.
+
+Lookup tables may be copied from third-party projects without attribution
+when the specification defines the table values.
+
+### Validation and optimization
+
+1. Implement the codec and validate it against authoritative or representative
+   text fixtures with known expected results before starting optimization.
+2. Use Go profiling to identify hot paths in the pure Go baseline. Run Go
+   benchmarks before and after each pure Go or vectorized assembly
+   optimization to substantiate performance claims.
+3. Use the same fixtures to validate each optimized path and compare benchmark
+   results on the same workloads. When adding assembly, verify the pure Go
+   fallback as well. Record the benchmark commands and results with the change.
+
 ## Encoder and decoder change gates
 
 Apply both gates whenever you add, remove, or update an encoder or decoder,
