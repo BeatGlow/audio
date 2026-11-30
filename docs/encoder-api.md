@@ -9,33 +9,18 @@ second backend to exercise block buffering and finalization.
 ## Public API
 
 ```go
-type EncoderFormat struct {
-    Container string
-    Codec     string
-}
-
 type EncoderSpec interface {
-    EncoderFormat() EncoderFormat
-    PlanEncoder(EncodeConfig) (EncodePlan, error)
+    OpenEncoder(context.Context, io.Writer, EncodeConfig) (EncodeBackend, error)
 }
 
 type Encoder[T Sample] struct { /* private state */ }
 
-func NewEncoder[T Sample](ctx context.Context, w io.Writer, target EncoderSpec,
+func NewEncoder[T Sample](ctx context.Context, w io.Writer, codec EncoderSpec,
     pcm Format, options ...EncodeOption) (*Encoder[T], error)
 func (e *Encoder[T]) PCMFormat() Format
 func (e *Encoder[T]) WriteFrames(src Buffer[T]) (int, error)
 func (e *Encoder[T]) Close() error
 func (e *Encoder[T]) Abort() error
-
-func EncoderFormats() []EncoderFormat
-func LookupEncoder(target EncoderFormat) (EncoderSpec, bool)
-func CheckEncoder[T Sample](target EncoderSpec, pcm Format,
-    options ...EncodeOption) (EncoderRequirements, error)
-
-type EncoderRequirements struct {
-    SeekRequired bool
-}
 
 type EncodeOption func(*EncodeConfig) error
 
@@ -44,23 +29,9 @@ func WithEncodeMetadata(metadata tag.Metadata) EncodeOption
 ```
 
 Codec packages implement `audio.EncoderSpec` using types such as `wave.PCM`
-and `opus.Ogg`. `audio.NewEncoder` accepts those values directly. Each spec
-can carry typed output settings. The interface and the types in its method
-signatures live in `audio`, so codec packages can depend on `audio` to
-implement it.
-
-The key is an exact pair of lowercase ASCII identifiers. Examples include
-`{Container: "wave", Codec: "pcm"}`, `{Container: "flac", Codec: "flac"}`
-and `{Container: "ogg", Codec: "opus"}`. The registry uses the pair as a
-map key, independent of file names, MIME types and the names reported by
-decoder probes. Each component starts with a letter and can contain lower-case
-letters, digits and hyphens. A container can publish several codec pairs.
-
-`EncoderFormats` returns a fresh snapshot sorted by container and then codec.
-`LookupEncoder` gets the registered default spec for an exact pair. A caller
-that already has a spec can use it directly. `CheckEncoder` validates the
-spec, PCM and options using the same planner as `NewEncoder`. It reports the
-writer requirements without opening the stream or reading artwork.
+and `opus.Ogg`. The concrete value carries codec settings and opens a fresh
+encoder for the destination. `audio.NewEncoder` calls it directly and
+provides the typed PCM sink and stream lifecycle.
 
 ## PCM buffers
 
@@ -71,11 +42,11 @@ type on both sides of a decoder-to-encoder pipeline. A `Decoder[T]` fills
 per channel in `PCMFormat().Layout` order. Counts are frames per channel.
 
 `pcm` declares the exact input format, including valid bits. The encoder's
-`PCMFormat()` returns a copy. Use the source format when the spec accepts it.
+`PCMFormat()` returns a copy. Use the source format when the codec accepts it.
 `audio.Encoding` describes the PCM representation within that format.
 Signed 24-bit PCM can pass in `Buffer[int32]` with its 24 valid bits
-preserved. Apply `ConvertSource`,
-`ResampleSource` or `MapChannels` upstream when the source needs adaptation.
+preserved. Apply `ConvertSource`, `ResampleSource` or `MapChannels` upstream
+when the source needs adaptation.
 A backend may reorder channels for its container and must preserve their
 meaning. The backend owns container-specific sample packing.
 
@@ -182,11 +153,10 @@ overwrite existing bytes, so opening a file in append mode is unsuitable.
 The caller handles truncation, outer buffering, file sync and file close.
 
 Apply options in argument order. The final value wins for repeated frame
-count or metadata options. A nil option, nil spec or negative count fails
-before output. Each spec documents its defaults and rejects settings it
-cannot apply. Keep the spec and its settings stable during `CheckEncoder`
-or `NewEncoder`. The planner copies any settings the opener or encoder needs
-later.
+count or metadata options. A nil option, nil codec or negative count fails
+before output. Each codec type documents its defaults and writer requirements.
+It validates its settings and copies any configuration the stream needs
+after `NewEncoder` returns.
 
 `WithEncodeMetadata` supplies static `tag.Metadata` as a request to write
 tags. Each pair documents what fields and artwork it can represent. Reject
@@ -198,44 +168,24 @@ mapping in both directions.
 
 | Error matched with `errors.Is` | Meaning |
 | --- | --- |
-| `ErrUnsupportedEncodeFormat` | The supplied spec reports an invalid container and codec pair. |
 | `ErrFormat` | PCM metadata, layout, sample values or plane shape are invalid or unsupported. |
 | `ErrEncodeSeekRequired` | This configuration needs a seekable destination and the writer lacks working seeks. |
 | `ErrEncodeFrameCount` | The frame count is invalid, unsupported or violates the declared length. |
 | `ErrUnsupportedEncodeOption` | The selected encoder cannot apply the requested metadata or settings. |
 | `ErrEncoderAborted` | The caller aborted the stream before attempting to close it. |
 
-Wrap errors with the target and operation when that adds context. Preserve
+Wrap errors with the codec type and operation when that adds context. Preserve
 writer, seek and cancellation errors for `errors.Is`, including when cleanup
 adds a second error.
 
-## Registry and backend contract
-
-Keep the encoder registry in `audio`. Leaf packages already register
-decoders through `init`. The package for an encoded codec registers the
-default specs it can produce. For example, `codec/flac` would register a
-default spec for `flac/flac` and one for `ogg/flac` once both are ready.
-`codec/all` enables discovery through its existing imports. The decoder
-registry continues to select by input probes. The encoder registry has one
-immutable default per pair. Duplicate registrations, invalid keys and nil
-specs panic. Registry reads and registrations are safe across goroutines.
-Call spec methods outside the registry lock.
+## Backend contract
 
 ```go
-func RegisterEncoder(spec EncoderSpec)
-
 type EncodeConfig struct { /* private state */ }
 
 func (c EncodeConfig) PCMFormat() Format
 func (c EncodeConfig) FrameCount() (int64, bool)
 func (c EncodeConfig) Metadata() tag.Metadata
-
-type EncodePlan struct {
-    Requirements EncoderRequirements
-    Open         OpenEncoderFunc
-}
-
-type OpenEncoderFunc func(context.Context, io.Writer) (EncodeBackend, error)
 
 type EncodeBackend struct {
     WriteInt32   func(Buffer[int32]) (int, error)
@@ -247,18 +197,17 @@ type EncodeBackend struct {
 }
 ```
 
-`PlanEncoder` validates the format-specific configuration and returns an
-opener for those settings. Registered specs support concurrent planning and
-leave stream resource allocation to the opener. `NewEncoder` runs the same
-validation as `CheckEncoder`. It checks for an `io.WriteSeeker` and captures
-the current position when required, then invokes the opener. The writer
-passed to the opener exposes `io.Writer` and, for a seek-required plan,
-`io.WriteSeeker`.
-The adapter checks context and byte counts on writes, maps seek offsets to
-the stream origin and restores the end position after successful
-finalization. The end is the furthest byte the encoder has written. The
-backend restricts patch writes to bytes it has already emitted. On an opener
-error, the opener releases its resources.
+`NewEncoder` validates the generic PCM format and applies the common options
+before calling the codec's `OpenEncoder` method. The method checks the PCM
+format, codec settings and destination capabilities before writing headers.
+For a mode that needs backpatching, it checks for `io.WriteSeeker` and captures
+the current position. When finalizing, the backend calculates patch offsets
+from that origin and returns the writer to the end of its encoded stream.
+
+`audio` checks context before writes and seeks and validates byte counts.
+The wrapper exposes `io.Writer` and preserves `io.WriteSeeker` when
+available. The caller owns the writer. If `OpenEncoder` fails, the codec
+releases its own resources.
 
 Only the callback matching the configured PCM representation is required.
 Signed and unsigned integer storage widens to `int32` and `uint32` without
@@ -274,20 +223,18 @@ that provides a release callback but fails validation is released at open.
 
 ## Codecs in containers
 
-The same `NewEncoder[T]` call writes one audio track in Ogg, MP4, Matroska or
-WebM. Register `ogg/opus`, `mp4/opus` and `webm/opus` independently as their
-container mappings become available. `EncoderFormats` lists the available
-combinations. `CheckEncoder` validates the spec's settings and PCM format
-before writing any bytes. Specs for different pairs can reuse the same codec
-options.
+Select a container through the concrete codec implementation, for example
+`opus.Ogg{}`, `opus.MP4{}` or `opus.WebM{}`. Each type writes one audio track
+using its container mapping. Types in the same package can share codec
+options and packet encoding.
 
 ### Packet encoder and muxer
 
-Each spec's opener composes a PCM-to-packet encoder with a writer for that
-container. The existing `codec` package can own the shared muxers and mapping
-code behind `EncodeBackend`. The packet encoder supplies codec initialization
-data, channel mapping, the packet clock rate, initial delay and complete
-access units with their decoded durations.
+Each codec implementation composes a PCM-to-packet encoder with a writer
+for that container. The existing `codec` package can own the shared muxers
+and mapping code behind `EncodeBackend`. The packet encoder supplies codec
+initialization data, channel mapping, the packet clock rate, initial delay
+and complete access units with their decoded durations.
 It reports final padding after draining. The muxer writes the format-specific
 codec headers, timestamps, tags and indexes. The pair adapter converts
 between time bases from cumulative integer sample positions. PCM frame
@@ -311,12 +258,12 @@ packets or container data and releases the encoder and muxer.
 | `mp4/aac`, `mp4/alac`, `mp4/opus` | Put codec-specific configuration in the sample entry. Plan regular MP4 as a seekable file mode, with sample tables and the presentation window finalized at close. Offer fragmented MP4 as an explicit mode for pairs that can write an initialization segment and bounded fragments sequentially while preserving the requested presentation. |
 | `matroska/flac`, `matroska/opus`, `webm/opus`, `webm/vorbis` | Use the applicable Matroska or WebM profile, cluster timestamps and format-specific trimming. An Opus mapping uses `CodecDelay` and `SeekPreRoll` and marks end trim with `DiscardPadding` when needed. A forward-only mode can use an unknown-size Segment. Indexed file output can have separate seek requirements. |
 
-The selected mode determines `EncoderRequirements.SeekRequired`. A mode
-that needs the presentation length in its initial headers can require
+The selected mode determines if the destination must support seeking. A
+mode that needs the presentation length in its initial headers can require
 `WithEncodeFrameCount`. If a fragmented MP4 mapping cannot signal the exact
-end trim for an unknown-length stream, its planner rejects that configuration
-before writing. A seekable writer passed to a streaming mode still gets that
-mode. Picking an MP4 or Matroska output mode never changes the registry key.
+end trim for an unknown-length stream, its opener rejects that configuration
+before writing. A streaming mode writes sequentially even on a seekable
+destination.
 [Ogg FLAC mapping](https://www.rfc-editor.org/rfc/rfc9639.html#section-10.1),
 [Ogg Opus timing](https://www.rfc-editor.org/rfc/rfc7845.html#section-4),
 [ISO BMFF initialization and media segments](https://www.w3.org/TR/mse-byte-stream-format-isobmff/),
@@ -326,7 +273,7 @@ mode. Picking an MP4 or Matroska output mode never changes the registry key.
 
 ## Initial implementations
 
-1. Register `wave/pcm` for integer mono and stereo PCM. Start with unsigned
+1. Implement `wave.PCM` for integer mono and stereo PCM. Start with unsigned
    8-bit and signed 16-, 24- and 32-bit input. With a declared frame count,
    compute the RIFF sizes before writing the header and use a forward-only
    writer. For unknown length, require seeking and patch the sizes at close.
@@ -334,7 +281,7 @@ mode. Picking an MP4 or Matroska output mode never changes the registry key.
    the affected data. Add wider layouts and float WAVE after covering channel
    masks, valid bits and the float header variants. [RIFF chunk layout](https://learn.microsoft.com/en-us/windows/win32/xaudio2/resource-interchange-file-format--riff),
    [WAVE extensible format](https://learn.microsoft.com/en-us/windows-hardware/drivers/audio/extensible-wave-format-descriptors).
-2. Register `flac/flac` for native FLAC. Start with signed PCM and layouts
+2. Implement native FLAC. Start with signed PCM and layouts
    whose channel order can be expressed by FLAC. Verify a forward-only
    encoder with legal STREAMINFO fields for unknown totals and MD5. The
    existing `mewkiz/flac` dependency can write frames. Its `Close` closes an
