@@ -100,8 +100,8 @@ func (m Metadata) First(key Key) string {
 			}
 		}
 	}
-	if first == "" && key == TrackCount {
-		return m.trackTotalFromNumber()
+	if first == "" {
+		return m.totalFromNumber(key)
 	}
 	return first
 }
@@ -133,8 +133,8 @@ func (m Metadata) Values(key Key) []string {
 			values = append(values, value)
 		}
 	}
-	if len(values) == 0 && key == TrackCount {
-		if total := m.trackTotalFromNumber(); total != "" {
+	if len(values) == 0 {
+		if total := m.totalFromNumber(key); total != "" {
 			return []string{total}
 		}
 	}
@@ -142,11 +142,13 @@ func (m Metadata) Values(key Key) []string {
 }
 
 func normalizedTagValue(key Key, value string) string {
-	if key != TrackNumber && key != DiscNumber && key != TrackCount {
+	switch key {
+	case TrackNumber, DiscNumber, TrackCount, DiscCount:
+		number, _, _ := strings.Cut(value, "/")
+		return positiveDecimal(number)
+	default:
 		return value
 	}
-	number, _, _ := strings.Cut(value, "/")
-	return positiveDecimal(number)
 }
 
 func positiveDecimal(number string) string {
@@ -157,14 +159,24 @@ func positiveDecimal(number string) string {
 	return strconv.FormatUint(index, 10)
 }
 
-// A Vorbis comment can hold the track position and total in the same value.
+// A Vorbis comment can hold a track or disc position and total in the same value.
 // Keep the original field intact and expose the total as a fallback lookup.
-func (m Metadata) trackTotalFromNumber() string {
+func (m Metadata) totalFromNumber(key Key) string {
+	var numberKey Key
+	switch key {
+	case TrackCount:
+		numberKey = TrackNumber
+	case DiscCount:
+		numberKey = DiscNumber
+	default:
+		return ""
+	}
+
 	var total string
 	best := -1
 	for _, field := range m.texts {
-		priority := tagPriority(TrackNumber, field.Scope)
-		if field.Key != TrackNumber || priority <= best {
+		priority := tagPriority(numberKey, field.Scope)
+		if field.Key != numberKey || priority <= best {
 			continue
 		}
 		for _, raw := range field.Values {
@@ -220,16 +232,21 @@ func (m Metadata) Date() string { return m.First(Date) }
 func (m Metadata) TrackNumber() string { return m.First(TrackNumber) }
 
 // TrackCount returns the reported audio track count, or zero when unknown.
-func (m Metadata) TrackCount() int {
-	count, err := strconv.Atoi(m.First(TrackCount))
+func (m Metadata) TrackCount() int { return m.count(TrackCount) }
+
+// DiscNumber returns the positive decimal disc number, or an empty string.
+func (m Metadata) DiscNumber() string { return m.First(DiscNumber) }
+
+// DiscCount returns the reported disc count, or zero when unknown.
+func (m Metadata) DiscCount() int { return m.count(DiscCount) }
+
+func (m Metadata) count(key Key) int {
+	count, err := strconv.Atoi(m.First(key))
 	if err != nil {
 		return 0
 	}
 	return count
 }
-
-// DiscNumber returns the positive decimal disc number, or an empty string.
-func (m Metadata) DiscNumber() string { return m.First(DiscNumber) }
 
 // SourceTags returns copies of all parsed text tags, including empty values.
 func (m Metadata) SourceTags() []SourceTag { return cloneTags(m.texts) }

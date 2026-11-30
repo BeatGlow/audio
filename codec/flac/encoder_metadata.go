@@ -29,7 +29,8 @@ const (
 var commentNames = [...]string{
 	tag.Title: "TITLE", tag.Artists: "ARTIST", tag.Album: "ALBUM",
 	tag.AlbumArtists: "ALBUMARTIST", tag.Genres: "GENRE", tag.Date: "DATE",
-	tag.TrackNumber: "TRACKNUMBER", tag.DiscNumber: "DISCNUMBER", tag.TrackCount: "TRACKTOTAL",
+	tag.TrackNumber: "TRACKNUMBER", tag.TrackCount: "TRACKTOTAL",
+	tag.DiscNumber: "DISCNUMBER", tag.DiscCount: "DISCTOTAL",
 }
 
 func encodeMetadata(ctx context.Context, metadata tag.Metadata, strict bool, layout audio.Layout) ([]*meta.Block, error) {
@@ -115,14 +116,21 @@ func encodeComments(metadata tag.Metadata, strict bool, layout audio.Layout) (*m
 		}
 	}
 	fields := metadata.SourceTags()
-	hasTrackTotal := slices.ContainsFunc(fields, func(field tag.SourceTag) bool {
-		return field.Key == tag.TrackCount
-	})
-	for key, name := range commentNames {
-		if name == "" || tag.Key(key) == tag.TrackNumber || tag.Key(key) == tag.TrackCount && !hasTrackTotal {
+	for index, name := range commentNames {
+		if name == "" {
 			continue
 		}
-		for _, value := range metadata.Values(tag.Key(key)) {
+		key := tag.Key(index)
+		switch key {
+		case tag.TrackNumber, tag.DiscNumber:
+			continue // Preserve the source value, including any combined total.
+		case tag.TrackCount, tag.DiscCount:
+			// A total already present in a number comment needs no separate field.
+			if !slices.ContainsFunc(fields, func(field tag.SourceTag) bool { return field.Key == key }) {
+				continue
+			}
+		}
+		for _, value := range metadata.Values(key) {
 			if err := appendComment(name, value); err != nil {
 				return nil, err
 			}
@@ -130,8 +138,8 @@ func encodeComments(metadata tag.Metadata, strict bool, layout audio.Layout) (*m
 	}
 	for _, field := range fields {
 		native := field.Namespace == "" || strings.EqualFold(field.Namespace, "vorbis")
-		if field.Key == tag.TrackNumber {
-			name := commentNames[tag.TrackNumber]
+		if field.Key == tag.TrackNumber || field.Key == tag.DiscNumber {
+			name := commentNames[field.Key]
 			if native && strings.EqualFold(field.Name, name) {
 				name = field.Name
 			}

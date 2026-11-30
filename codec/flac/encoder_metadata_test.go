@@ -113,21 +113,48 @@ func TestNativeStrictMetadataRejectsUnsupportedArtworkBeforeOpen(t *testing.T) {
 	}
 }
 
-func TestNativePreservesTrackNumberAndReadsItsTotal(t *testing.T) {
+func TestNativePreservesNumberCommentsAndReadsTotals(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
-		name          string
-		explicitTotal string
-		wantTotal     int
+		name, wantNumber      string
+		number, explicitTotal [2]string
+		readNumber            func(tag.Metadata) string
+		readTotal             func(tag.Metadata) int
+		wantTotal             int
 	}{
-		{name: "combined number and total", wantTotal: 12},
-		{name: "explicit total takes precedence", explicitTotal: "11", wantTotal: 11},
+		{
+			name: "combined track number and total", number: [2]string{"TrackNumber", "03/12"},
+			readNumber: tag.Metadata.TrackNumber, wantNumber: "3",
+			readTotal: tag.Metadata.TrackCount, wantTotal: 12,
+		},
+		{
+			name: "explicit track total takes precedence", number: [2]string{"TrackNumber", "03/12"},
+			explicitTotal: [2]string{"TRACKTOTAL", "11"},
+			readNumber:    tag.Metadata.TrackNumber, wantNumber: "3",
+			readTotal: tag.Metadata.TrackCount, wantTotal: 11,
+		},
+		{
+			name: "combined disc number and total", number: [2]string{"DISCNUMBER", "2/3"},
+			readNumber: tag.Metadata.DiscNumber, wantNumber: "2",
+			readTotal: tag.Metadata.DiscCount, wantTotal: 3,
+		},
+		{
+			name: "explicit disc total takes precedence", number: [2]string{"DISCNUMBER", "2/3"},
+			explicitTotal: [2]string{"DISCTOTAL", "4"},
+			readNumber:    tag.Metadata.DiscNumber, wantNumber: "2",
+			readTotal: tag.Metadata.DiscCount, wantTotal: 4,
+		},
+		{
+			name: "alternative disc total tag takes precedence", number: [2]string{"DISCNUMBER", "2/3"},
+			explicitTotal: [2]string{"TOTALDISCS", "5"},
+			readNumber:    tag.Metadata.DiscNumber, wantNumber: "2",
+			readTotal: tag.Metadata.DiscCount, wantTotal: 5,
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			const rawNumber = "03/12"
-			comment := &meta.VorbisComment{Vendor: "test", Tags: [][2]string{{"TrackNumber", rawNumber}}}
-			if tc.explicitTotal != "" {
-				comment.Tags = append(comment.Tags, [2]string{"TRACKTOTAL", tc.explicitTotal})
+			comment := &meta.VorbisComment{Vendor: "test", Tags: [][2]string{tc.number}}
+			if tc.explicitTotal[0] != "" {
+				comment.Tags = append(comment.Tags, tc.explicitTotal)
 			}
 			length := 8 + len(comment.Vendor)
 			for _, field := range comment.Tags {
@@ -149,15 +176,18 @@ func TestNativePreservesTrackNumberAndReadsItsTotal(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				if tags.TrackNumber() != "3" || tags.TrackCount() != tc.wantTotal {
-					t.Fatalf("track = %q of %d, want 3 of %d", tags.TrackNumber(), tags.TrackCount(), tc.wantTotal)
+				if number := tc.readNumber(tags); number != tc.wantNumber {
+					t.Fatalf("number = %q, want %q", number, tc.wantNumber)
+				}
+				if total := tc.readTotal(tags); total != tc.wantTotal {
+					t.Fatalf("total = %d, want %d", total, tc.wantTotal)
 				}
 				fields := tags.SourceTags()
-				hasRawTrack := slices.ContainsFunc(fields, func(field tag.SourceTag) bool {
-					return field.Name == "TrackNumber" && slices.Equal(field.Values, []string{rawNumber})
+				hasRawNumber := slices.ContainsFunc(fields, func(field tag.SourceTag) bool {
+					return field.Name == tc.number[0] && slices.Equal(field.Values, []string{tc.number[1]})
 				})
-				if len(fields) != len(comment.Tags) || !hasRawTrack {
-					t.Fatalf("source comments = %+v, want original TrackNumber %q", fields, rawNumber)
+				if len(fields) != len(comment.Tags) || !hasRawNumber {
+					t.Fatalf("source comments = %+v, want original %s=%q", fields, tc.number[0], tc.number[1])
 				}
 				return tags
 			}
@@ -175,7 +205,6 @@ func TestNativePreservesTrackNumberAndReadsItsTotal(t *testing.T) {
 			if err := enc.Close(); err != nil {
 				t.Fatal(err)
 			}
-			// Check the original name and value whether or not TRACKTOTAL was also present.
 			checkTags(output.Bytes())
 		})
 	}

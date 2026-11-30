@@ -161,9 +161,9 @@ any remaining samples and finalize the stream.
 comments, along with embedded artwork. Use a source tag with the `vorbis`
 namespace or an empty namespace for custom comments. Artwork must be
 readable during `NewEncoder`. Add `audio.WithStrictEncodeMetadata()` to
-reject unsupported metadata. A `TRACKNUMBER` value such as `03/12` keeps
-its original text. The parsed track count uses the total from that field
-when an explicit total is absent.
+reject unsupported metadata. Values such as `TRACKNUMBER=03/12` and
+`DISCNUMBER=2/3` keep their original text. The parser reads the combined
+total when the corresponding explicit track or disc total is absent.
 
 Seekable destinations receive the final sample count, frame size range,
 and PCM MD5 checksum in STREAMINFO. For forward-only output,
