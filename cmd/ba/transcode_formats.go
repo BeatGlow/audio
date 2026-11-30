@@ -11,6 +11,7 @@ import (
 	"github.com/BeatGlow/audio/codec/aiff"
 	"github.com/BeatGlow/audio/codec/dsd"
 	"github.com/BeatGlow/audio/codec/flac"
+	"github.com/BeatGlow/audio/codec/mp3"
 	"github.com/BeatGlow/audio/codec/opus"
 	"github.com/BeatGlow/audio/codec/vorbis"
 	"github.com/BeatGlow/audio/codec/wave"
@@ -51,6 +52,7 @@ var (
 		{name: "aifc-ima4", encoder: aiff.AIFC{Compression: aiff.IMA4}, encoding: signed16PCM},
 		{name: "flac", extensions: []string{".flac"}, encoder: flac.Native{}, minBits: 8},
 		{name: "ogg-flac", extensions: []string{".oga"}, encoder: flac.Ogg{}, minBits: 8},
+		{name: "mp3", extensions: []string{".mp3"}, encoder: mp3.CBR{}, encoding: float32PCM},
 		{
 			name: "opus", aliases: []string{"ogg-opus"}, extensions: []string{".opus", ".oga"},
 			encoder: opus.Ogg{}, encoding: float32PCM, defaultRate: 48000,
