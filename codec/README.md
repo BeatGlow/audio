@@ -77,7 +77,9 @@ preserves 16-bit and 24-bit signed PCM. WMA Voice supports mono speech
 streams. ASF content descriptions and
 extended descriptors supply text metadata. Exact frame seeking decodes
 from the beginning to rebuild codec history, so seek time grows with the
-target frame. See the [bitstream and table sources](../internal/wma/TABLES.md).
+target frame. Playback also accepts variable-size ASF packets, multiple
+codec blocks in an ASF media object, and finite broadcast captures with
+an unspecified Data Object size. See the [bitstream and table sources](../internal/wma/TABLES.md).
 
 MOD (four-channel M.K.), XM, IT, S3M, STM, and MTM use stereo signed 16-bit
 PCM at 48 kHz by default. Pass `audio.WithSampleRate(rate)` to render a

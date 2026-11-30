@@ -361,9 +361,7 @@ func (d *Lossless) readFilters(r *bitReader) error {
 			}
 		}
 	}
-	if r.read(1) != 0 {
-		return unsupported("transmitted Lossless CDLMS coefficients")
-	}
+	seeded := r.read(1) != 0
 	for ch := range d.channels {
 		channel := &d.channels[ch]
 		channel.mean, channel.acHistory = 0, [16]int32{}
@@ -379,10 +377,46 @@ func (d *Lossless) readFilters(r *bitReader) error {
 		for i, order := range orders[:n] {
 			channel.filters[i] = newLosslessPredictor(order, r.read(4), order)
 		}
+		if seeded {
+			for i := range channel.filters {
+				if err := channel.filters[i].readInitialTaps(r); err != nil {
+					return err
+				}
+			}
+		}
 	}
 	d.meanShift = r.read(3)
 	d.quant = int32(r.read(8) + 1)
 	d.filtered = true
+	return r.err
+}
+
+// The documented signed and unsigned interpretations of a transmitted
+// coefficient agree for nonnegative fields and when the sign lands at or
+// above the top bit of the stored 16-bit tap. Other negative taps need an
+// independent PCM reference before their interpretation can be selected.
+func (p *losslessPredictor) readInitialTaps(r *bitReader) error {
+	count := 1 + r.read(bits.Len(uint(len(p.taps)-1)))
+	width := 2 + r.read(bits.Len(uint(p.shift)))
+	if r.err != nil {
+		return r.err
+	}
+	if count > len(p.taps) || width > 32 {
+		return malformed("invalid Lossless initial CDLMS coefficients")
+	}
+	for i := range count {
+		value := readLosslessSigned(r, width)
+		if value < 0 && p.shift < 14 {
+			return unsupported("negative Lossless initial CDLMS coefficient at scaling %d", p.shift)
+		}
+		shift := p.shift + 2 - width
+		if shift >= 0 {
+			value <<= shift
+		} else {
+			value >>= -shift
+		}
+		p.taps[i] = int16(value)
+	}
 	return r.err
 }
 

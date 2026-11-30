@@ -31,3 +31,11 @@ ffmpeg -v error -i "$name.wma" -f f32le - | gzip -n > "$name.f32le.gz"
 FFmpeg drops one more leading frame than BeatGlow, so test comparisons
 begin at BeatGlow's second frame. The tests compare every remaining sample
 and require the full decoded frame count.
+
+`wma-standard-variable-asf.wma` repackages the seven 557-byte codec blocks
+from `wma-standard-v2.wma`. Its three audio media objects contain two, one,
+and four blocks, respectively. The last object spans two ASF packets and
+its fragment boundary falls inside a codec block. The four ASF packets
+have explicit lengths of 1143, 596, 1190, and 1100 bytes. The PCM reference
+is the FFmpeg decode of the original fixed-packet fixture, which contains
+the same codec blocks in the same order.

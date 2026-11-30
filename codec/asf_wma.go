@@ -28,6 +28,7 @@ type asfWMADecoder[T audio.Sample] struct {
 	open     func([]byte) (wmaPacketDecoder[T], error)
 	pcm      audio.Buffer[T]
 	pending  audio.Buffer[T]
+	coded    []byte
 	terminal error
 }
 
@@ -83,7 +84,7 @@ func (d *asfWMADecoder[T]) restart() (*asfWMADecoder[T], error) {
 	next := *d
 	next.decoder, next.packets = decoder, packets
 	next.pcm = make(audio.Buffer[T], len(decoder.PCMFormat().Layout))
-	next.pending, next.terminal = nil, nil
+	next.pending, next.terminal, next.coded = nil, nil, nil
 	return &next, nil
 }
 
@@ -93,7 +94,7 @@ func (d *asfWMADecoder[T]) MetadataTags() tagdata.Result { return d.info.tags }
 
 func (d *asfWMADecoder[T]) Close() error {
 	d.decoder, d.packets, d.source = nil, nil, nil
-	d.pcm, d.pending = nil, nil
+	d.pcm, d.pending, d.coded = nil, nil, nil
 	return nil
 }
 
@@ -146,7 +147,7 @@ func (d *asfWMADecoder[T]) NextBlock() (audio.Buffer[T], error) {
 		d.pcm[i] = d.pcm[i][:0]
 	}
 	for d.terminal == nil {
-		data, err := d.packets.next(d.ctx)
+		data, err := d.nextCodecBlock()
 		switch err {
 		case io.EOF:
 			d.terminal = io.EOF
@@ -166,6 +167,25 @@ func (d *asfWMADecoder[T]) NextBlock() (audio.Buffer[T], error) {
 		}
 	}
 	return nil, d.terminal
+}
+
+// ASF audio media objects can carry multiple WAVEFORMATEX blocks (ASF 9.1.2).
+// Consume them before advancing the packet reader, which owns their storage.
+func (d *asfWMADecoder[T]) nextCodecBlock() ([]byte, error) {
+	align := int(d.packets.blockAlign)
+	if len(d.coded) == 0 {
+		object, err := d.packets.next(d.ctx)
+		if err != nil {
+			return nil, err
+		}
+		if align == 0 || len(object) == 0 || len(object)%align != 0 {
+			return nil, fmt.Errorf("ASF audio object of %d bytes is not aligned to %d", len(object), align)
+		}
+		d.coded = object
+	}
+	block := d.coded[:align]
+	d.coded = d.coded[align:]
+	return block, nil
 }
 
 func (d *asfWMADecoder[T]) appendPCM(block audio.Buffer[T]) error {

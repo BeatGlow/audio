@@ -65,6 +65,7 @@ type asfPackets struct {
 	stream     byte
 	blockAlign uint32
 	packet     []byte
+	minSize    int
 	fields     asfBytes
 	properties byte
 	lengthType byte
@@ -79,8 +80,11 @@ func openASFPackets(src io.ReaderAt, size int64, info asfInfo) (*asfPackets, err
 	if info.stream == 0 {
 		return nil, audio.ErrUnsupportedFormat
 	}
-	if info.encrypted || info.spread > 1 || info.packetSize == 0 {
-		return nil, fmt.Errorf("%w: encrypted, interleaved or variable-packet ASF stream", audio.ErrUnsupportedFormat)
+	if info.encrypted || info.spread > 1 {
+		return nil, fmt.Errorf("%w: encrypted or interleaved ASF stream", audio.ErrUnsupportedFormat)
+	}
+	if info.maxPacketSize == 0 {
+		return nil, fmt.Errorf("missing ASF data packet size")
 	}
 	var data [asfDataHeader]byte
 	if err := asfReadAt(src, data[:], info.dataOffset); err != nil {
@@ -91,6 +95,9 @@ func openASFPackets(src io.ReaderAt, size int64, info asfInfo) (*asfPackets, err
 	}
 	available := size - info.dataOffset
 	length := binary.LittleEndian.Uint64(data[16:])
+	if length == 0 && info.broadcast {
+		length = uint64(available)
+	}
 	if length < asfDataHeader || length > uint64(available) {
 		return nil, fmt.Errorf("invalid ASF Data Object length %d", length)
 	}
@@ -99,7 +106,8 @@ func openASFPackets(src io.ReaderAt, size int64, info asfInfo) (*asfPackets, err
 		data:       bufio.NewReader(body),
 		stream:     info.stream,
 		blockAlign: uint32(binary.LittleEndian.Uint16(info.config[12:])),
-		packet:     make([]byte, info.packetSize),
+		packet:     make([]byte, info.maxPacketSize),
+		minSize:    info.minPacketSize,
 	}, nil
 }
 
@@ -133,17 +141,72 @@ func (p *asfPackets) next(ctx context.Context) ([]byte, error) {
 	}
 }
 
+// packetHeaderOffset locates Length Type Flags after the optional ASF
+// error-correction header (ASF 5.2.1).
+func packetHeaderOffset(first byte) (int, error) {
+	if first&0x80 == 0 {
+		return 0, nil
+	}
+	if first&0x70 != 0 {
+		return 0, fmt.Errorf("%w: ASF packet error correction", audio.ErrUnsupportedFormat)
+	}
+	return 1 + int(first&15), nil
+}
+
+// packetSize reads the variable-length prefix without consuming bytes from the
+// next packet. For fixed-size files the File Properties Object gives the stride.
+func (p *asfPackets) packetSize() (int, error) {
+	if p.minSize == len(p.packet) {
+		return p.minSize, nil
+	}
+	first, err := p.data.Peek(1)
+	if err != nil {
+		return 0, err
+	}
+	offset, err := packetHeaderOffset(first[0])
+	if err != nil {
+		return 0, err
+	}
+	flags, err := p.data.Peek(offset + 2)
+	if err != nil {
+		return 0, io.ErrUnexpectedEOF
+	}
+	lengthType := flags[offset] >> 5 & 3
+	if lengthType == 0 {
+		return 0, fmt.Errorf("missing length in variable-size ASF packet")
+	}
+	width := 1 << (lengthType - 1)
+	header, err := p.data.Peek(offset + 2 + width)
+	if err != nil {
+		return 0, io.ErrUnexpectedEOF
+	}
+	fields := asfBytes{remaining: header[offset+2:]}
+	length := fields.variable(lengthType)
+	if length < uint32(p.minSize) || length > uint32(len(p.packet)) ||
+		length < uint32(len(header)+6) {
+		return 0, fmt.Errorf("invalid variable ASF packet length %d", length)
+	}
+	return int(length), nil
+}
+
 func (p *asfPackets) readPacket() error {
-	if _, err := io.ReadFull(p.data, p.packet); err != nil {
+	size, err := p.packetSize()
+	if err != nil {
 		return err
 	}
-	c := asfBytes{remaining: p.packet}
-	if first := p.packet[0]; first&0x80 != 0 {
-		if first&0x70 != 0 {
-			return fmt.Errorf("%w: ASF packet error correction", audio.ErrUnsupportedFormat)
+	packet := p.packet[:size]
+	if _, err := io.ReadFull(p.data, packet); err != nil {
+		if err == io.EOF && p.minSize != len(p.packet) {
+			return io.ErrUnexpectedEOF
 		}
-		c.take(uint32(1 + first&15))
+		return err
 	}
+	offset, err := packetHeaderOffset(packet[0])
+	if err != nil {
+		return err
+	}
+	c := asfBytes{remaining: packet}
+	c.take(uint32(offset))
 	flags, properties := c.byte(), c.byte()
 	packetLength := c.variable(flags >> 5)
 	c.variable(flags >> 1) // Sequence.
@@ -158,10 +221,10 @@ func (p *asfPackets) readPacket() error {
 		}
 	}
 	if packetLength == 0 {
-		packetLength = uint32(len(p.packet))
+		packetLength = uint32(len(packet))
 	}
-	headerLength := uint32(len(p.packet) - len(c.remaining))
-	if c.short || properties>>6 != 1 || packetLength > uint32(len(p.packet)) ||
+	headerLength := uint32(len(packet) - len(c.remaining))
+	if c.short || properties>>6 != 1 || packetLength > uint32(len(packet)) ||
 		padding > packetLength || packetLength-padding < headerLength {
 		return fmt.Errorf("invalid ASF packet header")
 	}

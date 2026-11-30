@@ -46,7 +46,9 @@ type asfInfo struct {
 	encrypted      bool
 	spread         uint8
 	fileProperties bool
-	packetSize     int
+	broadcast      bool
+	minPacketSize  int
+	maxPacketSize  int
 	dataOffset     int64
 	tags           tagdata.Result
 	tagBytes       int64
@@ -100,11 +102,13 @@ func (info *asfInfo) walkObjects(src io.ReaderAt, off, end int64, count int, bud
 				return err
 			}
 			info.fileProperties = true
+			info.broadcast = binary.LittleEndian.Uint32(fields[64:])&1 != 0
 			minPacket := binary.LittleEndian.Uint32(fields[68:])
 			maxPacket := binary.LittleEndian.Uint32(fields[72:])
-			if minPacket == maxPacket && minPacket > 0 && minPacket <= asfMaxPacket {
-				info.packetSize = int(minPacket)
+			if minPacket == 0 || minPacket > maxPacket || maxPacket > asfMaxPacket {
+				return fmt.Errorf("invalid ASF data packet size range %d to %d", minPacket, maxPacket)
 			}
+			info.minPacketSize, info.maxPacketSize = int(minPacket), int(maxPacket)
 		case asfStreamGUID:
 			if info.stream == 0 {
 				if err := info.readStream(src, body, length); err != nil {

@@ -154,3 +154,18 @@ func compareWMA(t *testing.T, decoder audio.Decoder[float32], reference []byte, 
 		t.Fatalf("decoded %d frames, want %d", frame, frames)
 	}
 }
+
+func TestWMAVariableASFPacketsAndPackedBlocks(t *testing.T) {
+	decoder := openWMAFixture[float32](t, wmaFixture(t, "wma-standard-variable-asf.wma"))
+	compareWMA(t, decoder, wmaReference(t, "wma-standard-v2.f32le.gz"), 2048, 2)
+}
+
+func TestWMABroadcastCaptureWithoutDataObjectLength(t *testing.T) {
+	data := wmaFixture(t, "wma-standard-v2.wma")
+	dataOffset := binary.LittleEndian.Uint64(data[16:])
+	const filePropertiesFlags = 30 + 24 + 64
+	binary.LittleEndian.PutUint32(data[filePropertiesFlags:], 1)
+	binary.LittleEndian.PutUint64(data[dataOffset+16:], 0)
+	decoder := openWMAFixture[float32](t, data)
+	compareWMA(t, decoder, wmaReference(t, "wma-standard-v2.f32le.gz"), 2048, 2)
+}
