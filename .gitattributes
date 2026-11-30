@@ -3,12 +3,15 @@
 **/testdata/**/*.adts filter=lfs diff=lfs merge=lfs -text
 **/testdata/**/*.bin filter=lfs diff=lfs merge=lfs -text
 **/testdata/**/*.csv.gz filter=lfs diff=lfs merge=lfs -text
+**/testdata/**/*.dff filter=lfs diff=lfs merge=lfs -text
+**/testdata/**/*.dsf filter=lfs diff=lfs merge=lfs -text
 **/testdata/**/*.dts filter=lfs diff=lfs merge=lfs -text
 **/testdata/**/*.eac3 filter=lfs diff=lfs merge=lfs -text
 **/testdata/**/*.f32le filter=lfs diff=lfs merge=lfs -text
 **/testdata/**/*.f32le.gz filter=lfs diff=lfs merge=lfs -text
 **/testdata/**/*.flac filter=lfs diff=lfs merge=lfs -text
 **/testdata/**/*.it filter=lfs diff=lfs merge=lfs -text
+**/testdata/**/*.iso.gz filter=lfs diff=lfs merge=lfs -text
 **/testdata/**/*.m4a filter=lfs diff=lfs merge=lfs -text
 **/testdata/**/*.mka filter=lfs diff=lfs merge=lfs -text
 **/testdata/**/*.mod filter=lfs diff=lfs merge=lfs -text
@@ -27,6 +30,7 @@
 **/testdata/**/*.wav filter=lfs diff=lfs merge=lfs -text
 **/testdata/**/*.webm filter=lfs diff=lfs merge=lfs -text
 **/testdata/**/*.wma filter=lfs diff=lfs merge=lfs -text
+**/testdata/**/*.wv filter=lfs diff=lfs merge=lfs -text
 **/testdata/**/*.xm filter=lfs diff=lfs merge=lfs -text
 
 # Tracker modules share the .mod extension with Go module manifests.
