@@ -163,7 +163,7 @@ func openMetadataStream(ctx context.Context, source io.Reader, opts metadataOpti
 		return nil, "", err
 	}
 	initialOffset := input.offset
-	header, err := stream.Peek(12)
+	header, err := stream.Peek(len(asfHeaderGUID))
 	if err != nil && !errors.Is(err, io.EOF) {
 		return nil, "", err
 	}
@@ -230,6 +230,8 @@ func openMetadataStreamAudio(ctx context.Context, input *countedAudio, header []
 			return streamAudio{format: string(header[8:12])}, audio.ErrSeekRequired
 		}
 		return streamAudio{format: "FORM"}, audio.ErrSeekRequired
+	case string(header) == asfHeaderGUID:
+		return streamAudio{format: wmaASFFormat}, audio.ErrSeekRequired
 	case string(header[:4]) == matroskaEBMLSignature:
 		return streamAudio{format: "Matroska"}, audio.ErrSeekRequired
 	case mp4.Sniff(header):

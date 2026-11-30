@@ -14,6 +14,7 @@
 !/.gitea/workflows/checks.yaml
 !/scripts/check-goimports.sh
 !/scripts/check-go-race.sh
+!/scripts/generate-wma-tables.py
 !/.golangci.yaml
 !/.markdownlint.yaml
 !/.yamllint.yaml
@@ -36,6 +37,7 @@
 !/internal/aaclc/UPSTREAM.md
 !/internal/heaac/NOTICE.md
 !/internal/heaac/UPSTREAM.md
+!/internal/wma/TABLES.md
 !/testdata/aac-48000-fragmented.m4a
 !/testdata/aac-48000-progressive.m4a
 !/testdata/aac-48000.adts
@@ -50,6 +52,9 @@
 !/testdata/vorbis-stereo.s16le
 !/testdata/vorbis-stereo.webm
 !/testdata/vorbis.md
+!/testdata/wma-standard.md
+!/testdata/wma-standard-*.wma
+!/testdata/wma-standard-*.f32le.gz
 !/testdata/aac-lc-51.m4a
 !/testdata/aac-lc-stereo-44100.m4a
 !/testdata/aac-lc-51.md
