@@ -75,7 +75,7 @@ Its `Compression` field also accepts `aiff.Twos` and `aiff.Sowt` for
 [Apple channel descriptions](https://developer.apple.com/library/archive/documentation/MusicAudio/Reference/CAFSpec/CAF_spec/CAF_spec.html).
 
 WAVE and AIFF embed ID3v2.4 for title, artists, album, album artists,
-genres, date, track number and count, and disc number. They also write
+genres, date, and track and disc numbers and totals. They also write
 original encoded artwork with an `image/*` MIME type and front cover,
 back cover, or other role. The ID3 block can hold up to 16 MiB of text and
 images combined. Strict metadata rejects unsupported fields and artwork.

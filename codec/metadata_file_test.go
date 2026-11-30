@@ -80,6 +80,9 @@ func TestReadMetadataKeepsNativeFieldsAndLazyArtworkOnOpenMP3(t *testing.T) {
 		metadata.TrackNumber() != "3" || metadata.DiscNumber() != "2" || metadata.SourceTags()[5].Values[0] != "03/12" {
 		t.Fatalf("release metadata = %+v", metadata.SourceTags())
 	}
+	if metadata.TrackCount() != 12 || metadata.DiscCount() != 3 {
+		t.Fatalf("track count = %d, disc count = %d, want 12 and 3", metadata.TrackCount(), metadata.DiscCount())
+	}
 	artwork := metadata.Artwork()
 	if len(artwork) != 1 || artwork[0].Role != tag.ArtworkFront {
 		t.Fatalf("artwork = %+v", artwork)

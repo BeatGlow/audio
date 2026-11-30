@@ -245,9 +245,13 @@ func readID3TextFrame(result *tagdata.Result, source *id3TagReader, at, size int
 	if text.Key == tag.Genres {
 		text.Normalized = id3GenreNames(field.Values)
 	}
-	if text.Key == tag.Unknown && (name == id3UserText || name == id3V22UserText) &&
-		(strings.EqualFold(field.Qualifier, id3TrackTotal) || strings.EqualFold(field.Qualifier, "TOTALTRACKS")) {
-		text.Key = tag.TrackCount
+	if name == id3UserText || name == id3V22UserText {
+		switch strings.ToUpper(field.Qualifier) {
+		case id3TrackTotal, "TOTALTRACKS":
+			text.Key = tag.TrackCount
+		case id3DiscTotal, "TOTALDISCS":
+			text.Key = tag.DiscCount
+		}
 	}
 	result.Texts = append(result.Texts, text)
 	return nil

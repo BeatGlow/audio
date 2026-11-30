@@ -14,7 +14,10 @@ import (
 	"github.com/BeatGlow/audio/tag"
 )
 
-const id3TrackTotal = "TRACKTOTAL"
+const (
+	id3TrackTotal = "TRACKTOTAL"
+	id3DiscTotal  = "DISCTOTAL"
+)
 
 var id3EncodeText = [...]struct {
 	key tag.Key
@@ -26,8 +29,6 @@ var id3EncodeText = [...]struct {
 	{key: tag.AlbumArtists, id: id3AlbumArtist},
 	{key: tag.Genres, id: id3Genre},
 	{key: tag.Date, id: id3RecordingDate},
-	{key: tag.TrackNumber, id: id3TrackNumber},
-	{key: tag.DiscNumber, id: id3DiscNumber},
 }
 
 // EncodeID3 builds a bounded ID3v2.4 block, opening and closing selected
@@ -42,25 +43,8 @@ func EncodeID3(ctx context.Context, config audio.EncodeConfig) ([]byte, error) {
 	}
 
 	builder := id3Builder{data: []byte("ID3\x04\x00\x00\x00\x00\x00\x00")}
-	trackTotals := id3NumericValues(sourceTags, tag.TrackCount)
 	for _, field := range id3EncodeText {
-		var values []string
-		switch field.key {
-		case tag.TrackNumber:
-			values = id3NumericValues(sourceTags, field.key)
-			if len(values) != 0 {
-				position, total, _ := strings.Cut(values[0], "/")
-				if len(trackTotals) != 0 {
-					values[0] = position + "/" + trackTotals[0]
-				} else if total != "" {
-					trackTotals = []string{total}
-				}
-			}
-		case tag.DiscNumber:
-			values = id3NumericValues(sourceTags, field.key)
-		default:
-			values = metadata.Values(field.key)
-		}
+		values := metadata.Values(field.key)
 		if len(values) == 0 {
 			continue
 		}
@@ -68,10 +52,13 @@ func EncodeID3(ctx context.Context, config audio.EncodeConfig) ([]byte, error) {
 			return nil, err
 		}
 	}
-	if len(trackTotals) != 0 {
-		if err := builder.addText(id3UserText, append([]string{id3TrackTotal}, trackTotals...)); err != nil {
-			return nil, err
-		}
+	if err := builder.addPositions(id3TrackNumber, id3TrackTotal,
+		id3PositionValues(sourceTags, tag.TrackNumber), metadata.Values(tag.TrackCount)); err != nil {
+		return nil, err
+	}
+	if err := builder.addPositions(id3DiscNumber, id3DiscTotal,
+		id3PositionValues(sourceTags, tag.DiscNumber), metadata.Values(tag.DiscCount)); err != nil {
+		return nil, err
 	}
 
 	if err := builder.addPictures(ctx, metadata.Artwork(), config.StrictMetadata()); err != nil {
@@ -84,10 +71,9 @@ func EncodeID3(ctx context.Context, config audio.EncodeConfig) ([]byte, error) {
 	return builder.data, nil
 }
 
-// id3NumericValues follows the same source order and scope preference as
-// Metadata.Values. Positions retain their paired totals, while TrackCount
-// selects only explicitly supplied counts.
-func id3NumericValues(fields []tag.SourceTag, key tag.Key) []string {
+// id3PositionValues follows the same source order and scope preference as
+// Metadata.Values, keeping each position's paired total.
+func id3PositionValues(fields []tag.SourceTag, key tag.Key) []string {
 	var positions []string
 	best := -1
 	for _, field := range fields {
@@ -111,18 +97,16 @@ func id3NumericValues(fields []tag.SourceTag, key tag.Key) []string {
 			if priority > best {
 				positions, best = positions[:0], priority
 			}
-			if key != tag.TrackCount {
-				total = id3PositionNumber(total)
-				if total == "" && field.Normalized != nil && len(values) == len(field.Values) {
-					// A decoder may normalize just the position.
-					rawPosition, rawTotal, _ := strings.Cut(field.Values[i], "/")
-					if id3PositionNumber(rawPosition) == position {
-						total = id3PositionNumber(rawTotal)
-					}
+			total = id3PositionNumber(total)
+			if total == "" && field.Normalized != nil && len(values) == len(field.Values) {
+				// A decoder may normalize just the position.
+				rawPosition, rawTotal, _ := strings.Cut(field.Values[i], "/")
+				if id3PositionNumber(rawPosition) == position {
+					total = id3PositionNumber(rawTotal)
 				}
-				if total != "" {
-					position += "/" + total
-				}
+			}
+			if total != "" {
+				position += "/" + total
 			}
 			positions = append(positions, position)
 		}
@@ -153,7 +137,8 @@ func id3PositionNumber(value string) string {
 
 func validateID3Text(metadata tag.Metadata, fields []tag.SourceTag) error {
 	for _, field := range fields {
-		if field.Key == tag.TrackCount {
+		switch field.Key {
+		case tag.TrackNumber, tag.TrackCount, tag.DiscNumber, tag.DiscCount:
 			continue
 		}
 		supported := false
@@ -217,6 +202,24 @@ func newID3Picture(item tag.Artwork) (id3Picture, bool) {
 type id3Builder struct {
 	data   []byte
 	frames int
+}
+
+func (b *id3Builder) addPositions(id id3FrameID, qualifier string, positions, totals []string) error {
+	if len(positions) != 0 {
+		position, total, _ := strings.Cut(positions[0], "/")
+		if len(totals) != 0 {
+			positions[0] = position + "/" + totals[0]
+		} else if total != "" {
+			totals = []string{total}
+		}
+		if err := b.addText(id, positions); err != nil {
+			return err
+		}
+	}
+	if len(totals) != 0 {
+		return b.addText(id3UserText, append([]string{qualifier}, totals...))
+	}
+	return nil
 }
 
 func (b *id3Builder) addText(id id3FrameID, values []string) error {

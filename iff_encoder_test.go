@@ -361,6 +361,7 @@ func TestIFFEncodeID3PreservesTrackAndDiscTotals(t *testing.T) {
 		tracks     []string
 		discs      []string
 		trackCount int
+		discCount  int
 	}{
 		{
 			name: "standard paired values survive normalization",
@@ -368,7 +369,7 @@ func TestIFFEncodeID3PreservesTrackAndDiscTotals(t *testing.T) {
 				{Namespace: "id3", Name: "TRCK", Key: tag.TrackNumber, Values: []string{"03/12"}},
 				{Namespace: "id3", Name: "TPOS", Key: tag.DiscNumber, Values: []string{"1/2"}, Normalized: []string{"1"}},
 			},
-			tracks: []string{"3/12"}, discs: []string{"1/2"}, trackCount: 12,
+			tracks: []string{"3/12"}, discs: []string{"1/2"}, trackCount: 12, discCount: 2,
 		},
 		{
 			name: "totals stay paired with positions from the selected scope",
@@ -378,8 +379,27 @@ func TestIFFEncodeID3PreservesTrackAndDiscTotals(t *testing.T) {
 				{Key: tag.TrackNumber, Values: []string{"3/12", "7/15"}, Scope: tag.ScopeTrack},
 				{Key: tag.DiscNumber, Values: []string{"1/2", "2/4"}, Scope: tag.ScopeTrack},
 				{Key: tag.TrackCount, Values: []string{"13"}, Scope: tag.ScopeTrack},
+				{Key: tag.DiscCount, Values: []string{"5"}, Scope: tag.ScopeTrack},
 			},
-			tracks: []string{"3/13", "7/15"}, discs: []string{"1/2", "2/4"}, trackCount: 13,
+			tracks: []string{"3/13", "7/15"}, discs: []string{"1/5", "2/4"}, trackCount: 13, discCount: 5,
+		},
+		{
+			name: "standalone totals do not create positions",
+			fields: []tag.SourceTag{
+				{Key: tag.TrackCount, Values: []string{"12"}},
+				{Key: tag.DiscCount, Values: []string{"2"}},
+			},
+			trackCount: 12, discCount: 2,
+		},
+		{
+			name: "Vorbis totals follow the selected normalized position",
+			fields: []tag.SourceTag{
+				{Namespace: "vorbis", Name: "TRACKNUMBER", Key: tag.TrackNumber,
+					Values: []string{"3/12", "4/13"}, Normalized: []string{"", "4"}},
+				{Namespace: "vorbis", Name: "DISCNUMBER", Key: tag.DiscNumber,
+					Values: []string{"1/2"}, Normalized: []string{"1"}},
+			},
+			tracks: []string{"4/13"}, discs: []string{"1/2"}, trackCount: 13, discCount: 2,
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -394,9 +414,10 @@ func TestIFFEncodeID3PreservesTrackAndDiscTotals(t *testing.T) {
 					discs = append(discs, field.Values...)
 				}
 			}
-			if !slices.Equal(tracks, tc.tracks) || !slices.Equal(discs, tc.discs) || got.TrackCount() != tc.trackCount {
-				t.Errorf("TRCK = %q, TPOS = %q, track count = %d; want %q, %q, %d",
-					tracks, discs, got.TrackCount(), tc.tracks, tc.discs, tc.trackCount)
+			if !slices.Equal(tracks, tc.tracks) || !slices.Equal(discs, tc.discs) ||
+				got.TrackCount() != tc.trackCount || got.DiscCount() != tc.discCount {
+				t.Errorf("TRCK = %q, TPOS = %q, counts = (%d, %d), want %q, %q, (%d, %d)",
+					tracks, discs, got.TrackCount(), got.DiscCount(), tc.tracks, tc.discs, tc.trackCount, tc.discCount)
 			}
 			if got.TrackNumber() != metadata.TrackNumber() || got.DiscNumber() != metadata.DiscNumber() {
 				t.Errorf("normalized positions changed to %q, %q", got.TrackNumber(), got.DiscNumber())
