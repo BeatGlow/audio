@@ -190,13 +190,14 @@ adds a second error.
 ## Registry and backend contract
 
 Keep the encoder registry in `audio`. Leaf packages already register
-decoders through `init`. They can register their encoder pairs there too,
-and `codec/all` enables those pairs through its existing imports. The
-decoder registry continues to select by input probes. An encoder pair has
-one factory, so duplicate registrations panic instead of depending on
-import order. Invalid keys and nil planners also panic. Registry reads and
-registrations are safe across goroutines. Release the registry lock before
-calling a planner or factory.
+decoders through `init`. The package for an encoded codec registers the
+output pairs it can produce. For example, `codec/flac` would register both
+`flac/flac` and `ogg/flac` once both are ready. `codec/all` enables these
+pairs through its existing imports. The decoder registry continues to select
+by input probes. Each encoder pair has one factory. Duplicate registrations,
+invalid keys and nil planners panic. Registry reads and registrations are
+safe across goroutines. Release the registry lock before calling a planner
+or factory.
 
 ```go
 func RegisterEncoder(target EncoderFormat, plan PlanEncoderFunc)
@@ -233,12 +234,11 @@ allocation to the opener. `NewEncoder` runs the same validation as
 `CheckEncoder`. It checks for an `io.WriteSeeker` and captures the current
 position when required, then invokes the opener. The writer passed to the
 opener exposes `io.Writer` and, for a seek-required plan, `io.WriteSeeker`.
-The adapter checks context and
-byte counts on writes, maps seek offsets to the stream origin and restores the
-end position after successful finalization. For the adapter, the end is the
-furthest byte the encoder has written. The backend restricts patch writes to
-bytes it has already emitted. On an opener error, the opener releases its
-resources.
+The adapter checks context and byte counts on writes, maps seek offsets to
+the stream origin and restores the end position after successful
+finalization. The end is the furthest byte the encoder has written. The
+backend restricts patch writes to bytes it has already emitted. On an opener
+error, the opener releases its resources.
 
 Only the callback matching the configured PCM representation is required.
 Signed and unsigned integer storage widens to `int32` and `uint32` without
@@ -251,6 +251,58 @@ frees resources without writing and runs exactly once on every terminal
 path after a successful open, including after a failed `Finish`. Both
 callbacks are required, even if a backend uses a no-op release. A backend
 that provides a release callback but fails validation is released at open.
+
+## Codecs in containers
+
+The same `NewEncoder[T]` call writes one audio track in Ogg, MP4, Matroska or
+WebM. Register `ogg/opus`, `mp4/opus` and `webm/opus` independently as their
+container mappings become available. `EncoderFormats` lists the available
+combinations. `CheckEncoder` validates the selected pair, settings and PCM
+format before writing any bytes. Typed settings for different pairs can
+reuse the same codec options.
+
+### Packet encoder and muxer
+
+Each pair's factory composes a PCM-to-packet encoder with a writer for that
+container. The existing `codec` package can own the shared muxers and mapping
+code behind `EncodeBackend`. The packet encoder supplies codec initialization
+data, channel mapping, the packet clock rate, initial delay and complete
+access units with their decoded durations.
+It reports final padding after draining. The muxer writes the format-specific
+codec headers, timestamps, tags and indexes. The pair adapter converts
+between time bases from cumulative integer sample positions. PCM frame
+counts stay in the input sample rate. Coded packet durations include priming
+and padding. The container's presented timeline covers the accepted PCM.
+
+On `Close`, drain the packet encoder, write its final packets, record the
+presentation end and finish the container. The muxer can hold the final
+page, block or fragment until it knows the end trim. Packet and fragment
+buffering must stay bounded. A pipe receives a continuous byte stream and
+the muxer owns its page, cluster or fragment boundaries. Regular MP4 may
+accumulate sample-table entries for the whole file. `Abort` drops pending
+packets or container data and releases the encoder and muxer.
+
+### Output modes by pair
+
+| Pair | Proposed muxing behavior |
+| --- | --- |
+| `ogg/flac` | Write Ogg FLAC mapping headers with STREAMINFO and put the shared FLAC frames into Ogg packets. Derive granule positions from FLAC frame counts. Native `flac/flac` writes the same kind of frames with native FLAC headers. |
+| `ogg/opus` | Write the Opus identification and comment headers, page granules in the 48 kHz time base and an EOS page with the exact end position. Support forward-only output. |
+| `mp4/aac`, `mp4/alac`, `mp4/opus` | Put codec-specific configuration in the sample entry. Plan regular MP4 as a seekable file mode, with sample tables and the presentation window finalized at close. Offer fragmented MP4 as an explicit mode for pairs that can write an initialization segment and bounded fragments sequentially while preserving the requested presentation. |
+| `matroska/flac`, `matroska/opus`, `webm/opus`, `webm/vorbis` | Use the applicable Matroska or WebM profile, cluster timestamps and format-specific trimming. An Opus mapping uses `CodecDelay` and `SeekPreRoll` and marks end trim with `DiscardPadding` when needed. A forward-only mode can use an unknown-size Segment. Indexed file output can have separate seek requirements. |
+
+The selected mode determines `EncoderRequirements.SeekRequired`. A mode
+that needs the presentation length in its initial headers can require
+`WithEncodeFrameCount`. If a fragmented MP4 mapping cannot signal the exact
+end trim for an unknown-length stream, its planner rejects that configuration
+before writing. A seekable writer passed to a streaming mode still gets that
+mode. Picking an MP4 or Matroska output mode never changes the registry key.
+[Ogg FLAC mapping](https://www.rfc-editor.org/rfc/rfc9639.html#section-10.1),
+[Ogg Opus timing](https://www.rfc-editor.org/rfc/rfc7845.html#section-4),
+[ISO BMFF initialization and media segments](https://www.w3.org/TR/mse-byte-stream-format-isobmff/),
+[Matroska codec mappings](https://www.matroska.org/technical/codec_specs.html),
+[Matroska elements](https://www.matroska.org/technical/elements.html),
+[WebM container guidelines](https://www.webmproject.org/docs/container/).
 
 ## Initial implementations
 
@@ -269,16 +321,19 @@ that provides a release callback but fails validation is released at open.
    `io.Closer` and rewrites STREAMINFO on an `io.WriteSeeker`. Use a
    writer adapter and verify short final blocks before relying on it. A
    future seekable mode can publish finalized STREAMINFO. [RFC 9639, section 8.2](https://www.rfc-editor.org/rfc/rfc9639.html#section-8.2).
-3. Add a packetized target when a pure-Go encoder is ready. For Ogg Opus the
-   backend owns pre-skip, the final granule position and end trimming so
-   decoded presentation length matches the input duration. Keep codec packets
-   and the muxer boundary private until a caller needs packet-level access.
-   [RFC 7845, sections 4.2 through 4.5](https://www.rfc-editor.org/rfc/rfc7845.html#section-4.2).
+3. Add `ogg/flac` as the first shared encoder and muxer pairing. Verify that
+   native and Ogg FLAC decode to identical PCM for the same input, including
+   a partial final FLAC block. Add `ogg/opus` when a pure-Go Opus encoder is
+   available. Use it to verify that codec delay and end padding stay out of
+   the presented frame count. Add MP4 and Matroska/WebM pairs individually
+   after checking their configuration and timing with an independent reader.
 
 Exercise both destination modes for WAVE and verify FLAC output with an
 independent decoder. Check PCM round-trips and speaker labels. For packetized
-formats, compare presented frame counts at the decode rate after delay and
-padding are removed. Include empty streams where supported, odd-byte
+formats, also inspect container headers, packet timestamps and the last
+presented frame with an independent reader. Vary PCM write sizes and use
+inputs shorter than one packet or ending partway through a packet or fragment.
+Include empty streams where supported, odd-byte
 padding, partial final blocks, a nonzero writer origin, 24-bit input in
 `int32`, named sample types, wrong planes, declared-count violations, short
 and failing writes, seek errors and cancellation. Verify that repeated
