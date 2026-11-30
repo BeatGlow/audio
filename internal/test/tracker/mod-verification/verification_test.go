@@ -2,8 +2,10 @@ package main
 
 import (
 	"bytes"
+	"compress/gzip"
 	"encoding/binary"
 	"fmt"
+	"io"
 	"math"
 	"testing"
 
@@ -31,7 +33,7 @@ func TestFocusedMODMatchesProTrackerRegistersAndClock(t *testing.T) {
 				t.Fatalf("read sizes diverged or fixture stopped: %d frames, %s", a.Frames, a.Final)
 			}
 			trace := fixture(t, fmt.Sprintf("baseline-check-%d.csv", rate))
-			timing, state, err := compareProTrackerTrace(bytes.NewReader(trace), "focused", rate, a.Ticks)
+			timing, state, err := compareProTrackerTrace(bytes.NewReader(trace), "focused", rate, a.Ticks, timingOptions{endFrame: -1})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -52,6 +54,85 @@ func TestFocusedMODMatchesProTrackerRegistersAndClock(t *testing.T) {
 				Row:   2,
 			}]; !ok || at.Speed != 4 || at.BPM != 150 {
 				t.Fatalf("missing normal pattern break with changed timing: %+v", at)
+			}
+		})
+	}
+}
+
+func TestMODEffectsMatchProTrackerThroughSongEnd(t *testing.T) {
+	m, err := mod.Parse(fixture(t, "effects-check.mod"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, rate := range []int{44100, 48000} {
+		t.Run(fmt.Sprint(rate), func(t *testing.T) {
+			shortReads, err := render(m, rate, 3*rate, 113, false)
+			if err != nil {
+				t.Fatal(err)
+			}
+			longReads, err := render(m, rate, 3*rate, 1024, false)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if shortReads.Final != "EOF" || !equal(shortReads, longReads) {
+				t.Fatalf("reads diverged or song did not reach EOF: %s and %s", shortReads.Final, longReads.Final)
+			}
+			name := fmt.Sprintf("effects-check-%d.csv.gz", rate)
+			source, err := gzip.NewReader(bytes.NewReader(fixture(t, name)))
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = source.Close() })
+			timing, state, err := compareProTrackerTrace(source, name, rate, shortReads.Ticks, timingOptions{endFrame: shortReads.Frames})
+			if err != nil {
+				t.Fatal(err)
+			}
+			count := len(shortReads.Ticks)
+			if timing != matchingTiming(count) || state != matchingRegisters(count) {
+				t.Fatalf("independent reference comparison: %s; %s", timing, state)
+			}
+		})
+	}
+}
+
+func TestMODPaulaPCMMatchesDMAFilterAndLoopInversionReference(t *testing.T) {
+	m, err := mod.Parse(fixture(t, "mixer-check.mod"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, rate := range []int{44100, 48000} {
+		t.Run(fmt.Sprint(rate), func(t *testing.T) {
+			name := fmt.Sprintf("mixer-check-%d.s16le.gz", rate)
+			capture, err := gzip.NewReader(bytes.NewReader(fixture(t, name)))
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = capture.Close() })
+			pcm, err := io.ReadAll(capture)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			options := renderOptions{capture: true, stopAtOrderLoop: true, paula: true}
+			got, err := renderWithOptions(m, rate, 3*rate, 113, options)
+			if err != nil {
+				t.Fatal(err)
+			}
+			options.capture = false
+			largerReads, err := renderWithOptions(m, rate, 3*rate, 1024, options)
+			if err != nil {
+				t.Fatal(err)
+			}
+			const tailFrames = 32
+			if got.Final != io.EOF.Error() || got.Frames != len(pcm)/4-tailFrames || !equal(got, largerReads) {
+				t.Fatalf("read sizes diverged or the Paula render missed reference EOF: %d frames, %s", got.Frames, got.Final)
+			}
+			comparison, err := verify.CompareSamples(pcm, name, rate, 0, got.Samples)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if comparison.Failed != 0 {
+				t.Fatalf("Paula DMA, filter or loop inversion outside reference PCM bounds: %+v", comparison)
 			}
 		})
 	}

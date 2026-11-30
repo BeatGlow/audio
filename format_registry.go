@@ -3,6 +3,7 @@ package audio
 import (
 	"bufio"
 	"bytes"
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -302,5 +303,5 @@ func (d *registeredDecoder) NextBlock() (decodedBlock, error) {
 			return nil, err
 		}
 	}
-	return nil, fmt.Errorf("%w: %s returned an invalid PCM block", ErrFormat, d.name)
+	return nil, fmt.Errorf("%w: %s returned an invalid PCM block", ErrFormat, cmp.Or(d.name, "backend"))
 }

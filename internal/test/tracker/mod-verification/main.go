@@ -35,10 +35,10 @@ type manifest struct {
 }
 
 type tick struct {
-	Position   tracker.Position
-	Frame      int64
-	Channels   [4]mod.ChannelState
-	Speed, BPM uint8
+	Position                 tracker.Position
+	Frame                    int64
+	Channels, OutputChannels [4]mod.ChannelState
+	Speed, BPM               uint8
 }
 
 type observed struct {
@@ -52,11 +52,12 @@ func (r *observed) StepTick(ctx *tracker.TickContext) error {
 	}
 	speed, bpm := r.ClockState()
 	r.ticks = append(r.ticks, tick{
-		ctx.Position(),
-		ctx.Frame(),
-		r.ChannelStates(),
-		speed,
-		bpm,
+		Position:       ctx.Position(),
+		Frame:          ctx.Frame(),
+		Channels:       r.ChannelStates(),
+		OutputChannels: r.OutputChannelStates(),
+		Speed:          speed,
+		BPM:            bpm,
 	})
 	return nil
 }
@@ -74,7 +75,12 @@ type referencePaths struct {
 	proTracker, openMPTLinear, openMPTAmiga string
 }
 
-func run(dir string, references referencePaths, seconds int, out io.Writer) error {
+type verificationOptions struct {
+	seconds          int
+	wholeSong, paula bool
+}
+
+func run(dir string, references referencePaths, options verificationOptions, out io.Writer) error {
 	raw, err := documents.ReadFile("corpus.json")
 	if err != nil {
 		return err
@@ -83,37 +89,51 @@ func run(dir string, references referencePaths, seconds int, out io.Writer) erro
 	if err := json.Unmarshal(raw, &corpus); err != nil {
 		return err
 	}
-	if _, err := fmt.Fprintln(out, mod.Profile); err != nil {
+	mixer := "linear interpolation"
+	if options.paula {
+		mixer = "Paula"
+	}
+	if _, err := fmt.Fprintf(out, "%s, %s mixer\n", mod.Profile, mixer); err != nil {
 		return err
 	}
 	var failures error
 	for _, entry := range corpus.Modules {
-		if err := verifyEntry(entry, dir, references, seconds, out); err != nil {
+		if err := verifyEntry(entry, dir, references, options, out); err != nil {
 			failures = errors.Join(failures, fmt.Errorf("%s: %w", entry.Filename, err))
 		}
 	}
 	return failures
 }
 
-func verifyEntry(entry archiveModule, dir string, references referencePaths, seconds int, out io.Writer) error {
+func verifyEntry(entry archiveModule, dir string, references referencePaths, options verificationOptions, out io.Writer) error {
 	data, err := readArchiveFile(entry, dir)
 	if err != nil {
 		return err
 	}
 	m, err := mod.Parse(data)
 	if err != nil {
-		_, err := fmt.Fprintf(out, "%2d %s: parser rejected file: %v\n", entry.Rank, entry.Filename, err)
-		return err
+		if options.wholeSong {
+			return fmt.Errorf("parser rejected file: %w", err)
+		}
+		_, printErr := fmt.Fprintf(out, "%2d %s: parser rejected file: %v\n", entry.Rank, entry.Filename, err)
+		return printErr
 	}
 	if _, err := fmt.Fprintf(out, "%2d %s (%s)\n", entry.Rank, entry.Filename, m.Title); err != nil {
 		return err
 	}
+	var failures error
 	for _, rate := range []int{44100, 48000} {
-		first, err := render(m, rate, seconds*rate, 113, references != (referencePaths{}))
+		settings := renderOptions{
+			capture:         references != (referencePaths{}),
+			stopAtOrderLoop: options.wholeSong,
+			paula:           options.paula,
+		}
+		first, err := renderWithOptions(m, rate, options.seconds*rate, 113, settings)
 		if err != nil {
 			return err
 		}
-		second, err := render(m, rate, seconds*rate, 1024, false)
+		settings.capture = false
+		second, err := renderWithOptions(m, rate, options.seconds*rate, 1024, settings)
 		if err != nil {
 			return err
 		}
@@ -131,19 +151,40 @@ func verifyEntry(entry archiveModule, dir string, references referencePaths, sec
 			return err
 		}
 		if references.proTracker != "" {
-			status, registers, err := referenceTiming(references.proTracker, entry.ID, rate, first.Ticks)
+			endFrame := -1
+			if options.wholeSong {
+				endFrame = first.Frames
+			}
+			timing := timingOptions{endFrame: endFrame, paula: options.paula}
+			status, registers, err := referenceTiming(references.proTracker, entry.ID, rate, first.Ticks, timing)
 			if err != nil {
 				return err
 			}
 			if _, err := fmt.Fprintf(out, "    ProTracker 2: %s\n    Registers: %s\n", status, registers); err != nil {
 				return err
 			}
-			pcm, err := verify.ComparePCMFile(references.proTracker, entry.ID, rate, (17*rate+24000)/48000, first.Samples)
-			if err != nil {
-				return err
+			if options.wholeSong {
+				if first.Final != io.EOF.Error() {
+					failures = errors.Join(failures, fmt.Errorf("%d Hz: stops with %s", rate, first.Final))
+				}
+				if status != matchingTiming(len(first.Ticks)) || registers != matchingRegisters(len(first.Ticks)) {
+					failures = errors.Join(failures, fmt.Errorf("%d Hz: %s; %s", rate, status, registers))
+				}
 			}
-			if err := verify.PrintPCM(out, pcm, rate); err != nil {
-				return err
+			delay := (17*rate + 24000) / 48000
+			if options.paula {
+				delay = 0
+			}
+			pcm, err := verify.ComparePCMFile(references.proTracker, entry.ID, rate, delay, first.Samples)
+			if err != nil {
+				failures = errors.Join(failures, err)
+			} else {
+				if err := verify.PrintPCM(out, pcm, rate); err != nil {
+					return err
+				}
+				if options.wholeSong && pcm.Failed > 0 {
+					failures = errors.Join(failures, fmt.Errorf("%d Hz: %d PCM windows exceed bounds", rate, pcm.Failed))
+				}
 			}
 		}
 		for _, secondary := range []struct {
@@ -180,7 +221,7 @@ func verifyEntry(entry archiveModule, dir string, references referencePaths, sec
 			}
 		}
 	}
-	return nil
+	return failures
 }
 
 func readArchiveFile(entry archiveModule, dir string) ([]byte, error) {
@@ -202,12 +243,27 @@ func readArchiveFile(entry archiveModule, dir string) ([]byte, error) {
 	return data, nil
 }
 
+type renderOptions struct {
+	capture, stopAtOrderLoop, paula bool
+}
+
 func render(m *mod.Module, rate, limit, block int, capture bool) (result, error) {
-	native, config, err := mod.NewReplay[float32](m)
+	return renderWithOptions(m, rate, limit, block, renderOptions{capture: capture})
+}
+
+func renderWithOptions(m *mod.Module, rate, limit, block int, options renderOptions) (result, error) {
+	newReplay := mod.NewReplay[float32]
+	if options.paula {
+		newReplay = mod.NewPaulaReplay[float32]
+	}
+	native, config, err := newReplay(m)
 	if err != nil {
 		return result{}, err
 	}
-	config.MixGain = .5
+	if !options.paula {
+		config.MixGain = .5
+	}
+	config.StopAtOrderLoop = options.stopAtOrderLoop
 	replay := &observed{Replay: native}
 	player, err := tracker.NewReplayPlayer(audio.Format{
 		RateHz: rate,
@@ -228,7 +284,7 @@ func render(m *mod.Module, rate, limit, block int, capture bool) (result, error)
 	digest := sha256.New()
 	frames := 0
 	var samples []float32
-	if capture {
+	if options.capture {
 		samples = make([]float32, 0, 2*min(limit, rate))
 	}
 	final := "duration bound"
@@ -236,7 +292,7 @@ func render(m *mod.Module, rate, limit, block int, capture bool) (result, error)
 		size := min(block, limit-frames)
 		n, err := player.ReadFrames(audio.Buffer[float32]{left[:size], right[:size]})
 		for i := range n {
-			if capture {
+			if options.capture {
 				samples = append(samples, left[i], right[i])
 			}
 			binary.LittleEndian.PutUint32(encoded[8*i:], math.Float32bits(left[i]))
@@ -293,15 +349,21 @@ func main() {
 		"directory with OpenMPT Amiga-mixer CSV and PCM files",
 	)
 	seconds := flag.Int("seconds", 60, "stop each render after this many seconds")
+	wholeSong := flag.Bool("whole-song", false, "require verified EOF, tick, register and PCM matches through one song pass")
+	paula := flag.Bool("paula", false, "render with the Paula mixer")
 	demo := flag.String("demo-out", "", "write both WAV rates for the original MOD baseline fixture")
 	flag.Parse()
-	if (*dir == "" && *demo == "") || *seconds < 1 || *seconds > 180 {
-		fmt.Fprintln(os.Stderr, "provide -corpus or -demo-out and a -seconds value from 1 to 180")
+	if (*dir == "" && *demo == "") || *seconds < 1 || *seconds > 900 {
+		fmt.Fprintln(os.Stderr, "provide -corpus or -demo-out and a -seconds value from 1 to 900")
+		os.Exit(2)
+	}
+	if *wholeSong && (*dir == "" || references.proTracker == "") {
+		fmt.Fprintln(os.Stderr, "-whole-song requires -corpus and -references")
 		os.Exit(2)
 	}
 	var err error
 	if *dir != "" {
-		err = run(*dir, references, *seconds, os.Stdout)
+		err = run(*dir, references, verificationOptions{seconds: *seconds, wholeSong: *wholeSong, paula: *paula}, os.Stdout)
 	}
 	if *demo != "" {
 		err = errors.Join(err, renderDemo(*demo))

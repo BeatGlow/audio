@@ -1,7 +1,6 @@
 package main
 
 import (
-	"fmt"
 	"math"
 	"testing"
 
@@ -22,6 +21,7 @@ type observedControl struct {
 }
 
 type observedReplay struct {
+	modRegisters map[tracker.Position][4]mod.ChannelState
 	tracker.Replay
 	position tracker.Position
 	timeline []tickStart
@@ -36,7 +36,16 @@ func (r *observedReplay) StepTick(ctx *tracker.TickContext) error {
 		r.position,
 		ctx.Frame(),
 	})
-	return r.Replay.StepTick(ctx)
+	if err := r.Replay.StepTick(ctx); err != nil {
+		return err
+	}
+	if replay, ok := r.Replay.(*mod.Replay[float32]); ok {
+		if r.modRegisters == nil {
+			r.modRegisters = make(map[tracker.Position][4]mod.ChannelState)
+		}
+		r.modRegisters[r.position] = replay.OutputChannelStates()
+	}
+	return nil
 }
 
 type observedInstrument struct {
@@ -50,23 +59,26 @@ func (i observedInstrument) NewVoice(format audio.Format) (synth.Voice[float32],
 	if err != nil {
 		return nil, err
 	}
-	ticked, ok := voice.(synth.TickVoice[float32])
-	if !ok {
-		return nil, fmt.Errorf("module instrument %d did not create a tick voice", i.id)
-	}
 	return observedVoice{
-		TickVoice:  ticked,
+		Voice:      voice,
 		instrument: i,
 	}, nil
 }
 
 type observedVoice struct {
-	synth.TickVoice[float32]
+	synth.Voice[float32]
 	instrument observedInstrument
 }
 
+func (v observedVoice) ScheduleTick(first, end int64) error {
+	if voice, ok := v.Voice.(synth.TickVoice[float32]); ok {
+		return voice.ScheduleTick(first, end)
+	}
+	return nil
+}
+
 func (v observedVoice) Schedule(event synth.VoiceEvent) error {
-	if err := v.TickVoice.Schedule(event); err != nil {
+	if err := v.Voice.Schedule(event); err != nil {
 		return err
 	}
 	i := v.instrument
@@ -145,7 +157,7 @@ func TestIndependentArchiveEffectLandmarks(t *testing.T) {
 		requirePeriods(t, probe, tracker.Position{
 			Order: 1,
 			Row:   63,
-		}, 7, 3546895,
+		}, 4, 3546895,
 			[]int{214 * 4096, 218 * 4096, 222 * 4096, 226 * 4096, 230 * 4096})
 	})
 	t.Run("XM sample offset", func(t *testing.T) {

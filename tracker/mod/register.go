@@ -6,9 +6,7 @@ import (
 )
 
 func init() {
-	tracker.RegisterFormat("MOD", 1084, func(p []byte) bool {
-		return len(p) >= 1084 && string(p[1080:]) == "M.K."
-	}, Load, NewReplay[int32], (*Module).Metadata)
+	tracker.RegisterFormat("MOD", headerSize, matchesSignature, Load, NewPaulaReplay[int32], (*Module).Metadata)
 }
 
 // Metadata returns the tags parsed from the MOD module.

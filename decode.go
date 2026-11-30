@@ -95,10 +95,16 @@ type FrameSeeker interface {
 	SeekFrame(int64) error
 }
 
+// RegisteredFormatSource reports the format name used to open a decoder.
+// Decoders adapted with [NewDecoderFromBackend] report an empty name.
+type RegisteredFormatSource interface {
+	RegisteredFormat() string
+}
+
 // Decoder reads typed, planar PCM and metadata from one cursor. Serialize calls.
 // The caller owns the input and must keep it open while decoding or reading
-// file-backed artwork. Some decoders also implement [FrameSeeker], [FrameCounter] and
-// [DurationSource].
+// file-backed artwork. Decoders from [NewDecoder] implement [RegisteredFormatSource].
+// Some decoders also implement [FrameSeeker], [FrameCounter] and [DurationSource].
 type Decoder[T Sample] interface {
 	Source[T]
 
@@ -167,7 +173,7 @@ func NewDecoderFromBackend[T Sample](ctx context.Context, backend DecodeBackend)
 		return nil, fmt.Errorf("%w: decoder backend needs read and close operations", ErrFormat)
 	}
 	backend.Format = backend.Format.Clone()
-	return makeDecoder[T](ctx, &registeredDecoder{name: "backend", backend: backend}, DecodeConfig{})
+	return makeDecoder[T](ctx, &registeredDecoder{backend: backend}, DecodeConfig{})
 }
 
 type decodeCursor[T Sample] struct {
@@ -221,18 +227,18 @@ func makeDecoder[T Sample](ctx context.Context, native *registeredDecoder, confi
 	switch {
 	case d.seek != nil && native.backend.FrameCount != nil:
 		return struct {
-			Decoder[T]
+			*decodeCursor[T]
 			decoderCounter[T]
 			FrameSeeker
 		}{d, counter, seeker}, nil
 	case native.backend.FrameCount != nil:
 		return struct {
-			Decoder[T]
+			*decodeCursor[T]
 			decoderCounter[T]
 		}{d, counter}, nil
 	case d.seek != nil:
 		return struct {
-			Decoder[T]
+			*decodeCursor[T]
 			FrameSeeker
 		}{d, seeker}, nil
 	default:
@@ -338,8 +344,9 @@ func bufferedBlockReader[T Sample](source Source[T]) func() (Buffer[T], error) {
 	}
 }
 
-func (d *decodeCursor[T]) PCMFormat() Format      { return d.format.Clone() }
-func (d *decodeCursor[T]) Metadata() tag.Metadata { return d.metadata }
+func (d *decodeCursor[T]) PCMFormat() Format        { return d.format.Clone() }
+func (d *decodeCursor[T]) Metadata() tag.Metadata   { return d.metadata }
+func (d *decodeCursor[T]) RegisteredFormat() string { return d.native.name }
 func (d *decodeCursor[T]) TakeMetadataUpdates() []tag.Update {
 	updates := d.updates
 	d.updates = nil

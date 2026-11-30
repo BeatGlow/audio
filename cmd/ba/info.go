@@ -48,6 +48,9 @@ func inspectFile(ctx context.Context, out io.Writer, filename string, asJSON, as
 	}
 	report.addMetadata(metadata)
 	if decoder != nil {
+		if source, ok := decoder.(audio.RegisteredFormatSource); ok && report.Codec == "" {
+			report.Codec = source.RegisteredFormat()
+		}
 		report.addPCMInfo(decoder)
 	}
 
