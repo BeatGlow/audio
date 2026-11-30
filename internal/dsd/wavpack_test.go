@@ -49,6 +49,34 @@ func TestOpenWavPackDSDPreservesCompressedStereoBits(t *testing.T) {
 	}
 }
 
+func TestOpenWavPackDSDPreservesDenseStereoBits(t *testing.T) {
+	// WavPack 5.9.0 -f encoded this synthetic DSD64 stereo block with
+	// more than 64 nonzero symbols in each history bin.
+	input, err := os.Open("../../codec/testdata/wavpack-dsd-dense-stereo.wv")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = input.Close() })
+
+	source, err := OpenWavPackDSD(t.Context(), input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = source.Close() })
+
+	packed, err := io.ReadAll(source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(packed) != 2048*2 {
+		t.Fatalf("decoded %d bytes, want %d", len(packed), 2048*2)
+	}
+	const want = "ea47af19509ce4ed9d8569f374e2e277a3722f5b4080f33b0ccfa9ce2ea627da"
+	if got := fmt.Sprintf("%x", sha256.Sum256(packed)); got != want {
+		t.Fatalf("decoded stereo hash = %s, want %s", got, want)
+	}
+}
+
 func TestOpenWavPackDSDDecodesMultichannelBlockGroups(t *testing.T) {
 	input, err := os.Open("../../codec/testdata/wavpack-dsd-6ch.wv")
 	if err != nil {
