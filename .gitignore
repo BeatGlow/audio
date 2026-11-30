@@ -63,6 +63,7 @@
 !LICENSE
 !LICENSE.*
 !/codec/alac/NOTICE.md
+!/codec/dsd/LICENSE-WAVPACK.md
 !/codec/*/UPSTREAM.md
 !/internal/m4a/UPSTREAM.md
 !/internal/aaclc/LICENSE-VisualOn.md
