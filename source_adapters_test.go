@@ -98,6 +98,7 @@ func assertEncoding[T, U audio.Sample](t *testing.T, from, to audio.Encoding, in
 
 func TestConvertSourceUsesValidBitsAndPCMAmplitude(t *testing.T) {
 	type sample24 int32
+	pcmS32 := audio.Encoding{Kind: audio.SignedPCM, Bits: 32}
 	for _, tc := range []struct {
 		name  string
 		check func(*testing.T)
@@ -112,6 +113,17 @@ func TestConvertSourceUsesValidBitsAndPCMAmplitude(t *testing.T) {
 					[]sample24{-8388608, -4194304, 0, 4194304, 8388607},
 					[]float32{-1, -.5, 0, .5, 1 - 1.0/8388608},
 				)
+			},
+		},
+		{
+			"24-bit and 32-bit samples share storage but scale by valid depth",
+			func(t *testing.T) {
+				assertEncoding(t, pcmS24, pcmS32,
+					[]int32{-8388608, -1, 0, 1, 8388607},
+					[]int32{math.MinInt32, -256, 0, 256, math.MaxInt32 - 255})
+				assertEncoding(t, pcmS32, pcmS24,
+					[]int32{math.MinInt32, -128, -127, 127, 128, math.MaxInt32},
+					[]int32{-8388608, -1, 0, 0, 1, 8388607})
 			},
 		},
 		{

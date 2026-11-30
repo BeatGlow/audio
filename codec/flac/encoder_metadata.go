@@ -5,12 +5,14 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
 	"github.com/mewkiz/flac/meta"
 
 	"github.com/BeatGlow/audio"
+	flacformat "github.com/BeatGlow/audio/internal/flac"
 	"github.com/BeatGlow/audio/tag"
 )
 
@@ -30,8 +32,8 @@ var commentNames = [...]string{
 	tag.TrackNumber: "TRACKNUMBER", tag.DiscNumber: "DISCNUMBER", tag.TrackCount: "TRACKTOTAL",
 }
 
-func encodeMetadata(ctx context.Context, metadata tag.Metadata, strict bool) ([]*meta.Block, error) {
-	comment, err := encodeComments(metadata, strict)
+func encodeMetadata(ctx context.Context, metadata tag.Metadata, strict bool, layout audio.Layout) ([]*meta.Block, error) {
+	comment, err := encodeComments(metadata, strict, layout)
 	if err != nil {
 		return nil, err
 	}
@@ -90,7 +92,7 @@ func encodeMetadata(ctx context.Context, metadata tag.Metadata, strict bool) ([]
 	return blocks, nil
 }
 
-func encodeComments(metadata tag.Metadata, strict bool) (*meta.Block, error) {
+func encodeComments(metadata tag.Metadata, strict bool, layout audio.Layout) (*meta.Block, error) {
 	comment := &meta.VorbisComment{Vendor: commentVendor}
 	size := 8 + len(commentVendor)
 	appendComment := func(name, value string) error {
@@ -106,8 +108,18 @@ func encodeComments(metadata tag.Metadata, strict bool) (*meta.Block, error) {
 		size += 5 + len(name) + len(value)
 		return nil
 	}
+	mask, mapped := audio.MaskFromLayout(layout)
+	if !slices.Equal(layout, audio.LayoutFromMask(len(layout), 0)) {
+		if err := appendComment(flacformat.ChannelMaskTag, fmt.Sprintf("0x%X", mask)); err != nil {
+			return nil, err
+		}
+	}
+	fields := metadata.SourceTags()
+	hasTrackTotal := slices.ContainsFunc(fields, func(field tag.SourceTag) bool {
+		return field.Key == tag.TrackCount
+	})
 	for key, name := range commentNames {
-		if name == "" {
+		if name == "" || tag.Key(key) == tag.TrackNumber || tag.Key(key) == tag.TrackCount && !hasTrackTotal {
 			continue
 		}
 		for _, value := range metadata.Values(tag.Key(key)) {
@@ -116,15 +128,35 @@ func encodeComments(metadata tag.Metadata, strict bool) (*meta.Block, error) {
 			}
 		}
 	}
-	for _, field := range metadata.SourceTags() {
+	for _, field := range fields {
+		native := field.Namespace == "" || strings.EqualFold(field.Namespace, "vorbis")
+		if field.Key == tag.TrackNumber {
+			name := commentNames[tag.TrackNumber]
+			if native && strings.EqualFold(field.Name, name) {
+				name = field.Name
+			}
+			values := field.Values
+			if values == nil {
+				values = field.Normalized
+			}
+			for _, value := range values {
+				if err := appendComment(name, value); err != nil {
+					return nil, err
+				}
+			}
+			continue
+		}
 		if field.Key > tag.Unknown && int(field.Key) < len(commentNames) && commentNames[field.Key] != "" {
 			continue // Already written from the canonical metadata.
 		}
-		native := field.Namespace == "" || strings.EqualFold(field.Namespace, "vorbis")
 		validName := printableASCII(field.Name) && !strings.Contains(field.Name, "=")
-		// This comment would override the PCM layout declared by the encoder.
-		layoutOverride := strings.EqualFold(field.Name, "WAVEFORMATEXTENSIBLE_CHANNEL_MASK")
+		layoutOverride := strings.EqualFold(field.Name, flacformat.ChannelMaskTag)
 		for _, value := range field.Values {
+			if native && layoutOverride {
+				if supplied, ok := flacformat.ParseChannelMask(value); mapped && ok && supplied == mask {
+					continue // The PCM layout already describes this mask.
+				}
+			}
 			if field.Key == tag.Unknown && native && validName && !layoutOverride {
 				if err := appendComment(field.Name, value); err != nil {
 					return nil, err

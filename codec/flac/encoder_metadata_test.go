@@ -10,7 +10,11 @@ import (
 	"slices"
 	"testing"
 
+	mewkiz "github.com/mewkiz/flac"
+	"github.com/mewkiz/flac/meta"
+
 	"github.com/BeatGlow/audio"
+	"github.com/BeatGlow/audio/codec"
 	"github.com/BeatGlow/audio/codec/flac"
 	"github.com/BeatGlow/audio/tag"
 )
@@ -106,5 +110,73 @@ func TestNativeStrictMetadataRejectsUnsupportedArtworkBeforeOpen(t *testing.T) {
 		audio.WithEncodeMetadata(metadata), audio.WithStrictEncodeMetadata())
 	if !errors.Is(err, audio.ErrUnsupportedEncodeOption) || output.Len() != 0 {
 		t.Fatalf("NewEncoder wrote %d bytes and returned %v", output.Len(), err)
+	}
+}
+
+func TestNativePreservesTrackNumberAndReadsItsTotal(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name          string
+		explicitTotal string
+		wantTotal     int
+	}{
+		{name: "combined number and total", wantTotal: 12},
+		{name: "explicit total takes precedence", explicitTotal: "11", wantTotal: 11},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			const rawNumber = "03/12"
+			comment := &meta.VorbisComment{Vendor: "test", Tags: [][2]string{{"TrackNumber", rawNumber}}}
+			if tc.explicitTotal != "" {
+				comment.Tags = append(comment.Tags, [2]string{"TRACKTOTAL", tc.explicitTotal})
+			}
+			length := 8 + len(comment.Vendor)
+			for _, field := range comment.Tags {
+				length += 5 + len(field[0]) + len(field[1])
+			}
+			var input bytes.Buffer
+			info := &meta.StreamInfo{BlockSizeMin: 4096, BlockSizeMax: 4096, SampleRate: 44100, NChannels: 1, BitsPerSample: 16}
+			_, err := mewkiz.NewEncoder(&input, info, &meta.Block{
+				Header: meta.Header{Type: meta.TypeVorbisComment, Length: int64(length)},
+				Body:   comment,
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			checkTags := func(data []byte) tag.Metadata {
+				t.Helper()
+				reader := bytes.NewReader(data)
+				tags, err := codec.ReadMetadata(t.Context(), reader, reader.Size())
+				if err != nil {
+					t.Fatal(err)
+				}
+				if tags.TrackNumber() != "3" || tags.TrackCount() != tc.wantTotal {
+					t.Fatalf("track = %q of %d, want 3 of %d", tags.TrackNumber(), tags.TrackCount(), tc.wantTotal)
+				}
+				fields := tags.SourceTags()
+				hasRawTrack := slices.ContainsFunc(fields, func(field tag.SourceTag) bool {
+					return field.Name == "TrackNumber" && slices.Equal(field.Values, []string{rawNumber})
+				})
+				if len(fields) != len(comment.Tags) || !hasRawTrack {
+					t.Fatalf("source comments = %+v, want original TrackNumber %q", fields, rawNumber)
+				}
+				return tags
+			}
+			parsed := checkTags(input.Bytes())
+			format := audio.Format{
+				RateHz: 44100, Layout: audio.MonoLayout,
+				Encoding: audio.Encoding{Kind: audio.SignedPCM, Bits: 16},
+			}
+			var output bytes.Buffer
+			enc, err := audio.NewEncoder[int16](t.Context(), &output, flac.Native{}, format,
+				audio.WithEncodeMetadata(parsed), audio.WithStrictEncodeMetadata())
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := enc.Close(); err != nil {
+				t.Fatal(err)
+			}
+			// Check the original name and value whether or not TRACKTOTAL was also present.
+			checkTags(output.Bytes())
+		})
 	}
 }

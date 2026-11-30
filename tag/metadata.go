@@ -100,6 +100,9 @@ func (m Metadata) First(key Key) string {
 			}
 		}
 	}
+	if first == "" && key == TrackCount {
+		return m.trackTotalFromNumber()
+	}
 	return first
 }
 
@@ -130,6 +133,11 @@ func (m Metadata) Values(key Key) []string {
 			values = append(values, value)
 		}
 	}
+	if len(values) == 0 && key == TrackCount {
+		if total := m.trackTotalFromNumber(); total != "" {
+			return []string{total}
+		}
+	}
 	return values
 }
 
@@ -138,11 +146,40 @@ func normalizedTagValue(key Key, value string) string {
 		return value
 	}
 	number, _, _ := strings.Cut(value, "/")
+	return positiveDecimal(number)
+}
+
+func positiveDecimal(number string) string {
 	index, err := strconv.ParseUint(strings.TrimSpace(number), 10, 32)
 	if err != nil || index == 0 {
 		return ""
 	}
 	return strconv.FormatUint(index, 10)
+}
+
+// A Vorbis comment can hold the track position and total in the same value.
+// Keep the original field intact and expose the total as a fallback lookup.
+func (m Metadata) trackTotalFromNumber() string {
+	var total string
+	best := -1
+	for _, field := range m.texts {
+		priority := tagPriority(TrackNumber, field.Scope)
+		if field.Key != TrackNumber || priority <= best {
+			continue
+		}
+		for _, raw := range field.Values {
+			number, count, found := strings.Cut(raw, "/")
+			if positiveDecimal(number) == "" {
+				continue
+			}
+			total, best = "", priority
+			if found && strings.EqualFold(field.Namespace, "vorbis") {
+				total = positiveDecimal(count)
+			}
+			break
+		}
+	}
+	return total
 }
 
 func tagPriority(key Key, scope Scope) int {

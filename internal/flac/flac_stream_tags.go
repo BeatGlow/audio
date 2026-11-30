@@ -4,7 +4,11 @@ import (
 	"encoding/binary"
 	"fmt"
 	"io"
+	"math/bits"
+	"strconv"
 	"strings"
+
+	"github.com/BeatGlow/audio"
 
 	"github.com/BeatGlow/audio/internal/tagdata"
 )
@@ -16,6 +20,34 @@ const (
 	vorbisCommentType = 4
 	pictureBlockType  = 6
 )
+
+// ChannelMaskTag names the Vorbis comment that describes WAVE speaker positions.
+const ChannelMaskTag = "WAVEFORMATEXTENSIBLE_CHANNEL_MASK"
+
+// ParseChannelMask parses a hexadecimal FLAC channel mask comment.
+func ParseChannelMask(value string) (uint32, bool) {
+	if len(value) < 3 || !strings.EqualFold(value[:2], "0x") {
+		return 0, false
+	}
+	mask, err := strconv.ParseUint(value[2:], 16, 32)
+	return uint32(mask), err == nil
+}
+
+// LayoutFromTags reads a channel mask that describes every channel, falling
+// back to the standard layout when no such mask is present.
+func LayoutFromTags(channels int, tags tagdata.Result) audio.Layout {
+	for _, field := range tags.Texts {
+		if !strings.EqualFold(field.Name, ChannelMaskTag) {
+			continue
+		}
+		for _, value := range field.Values {
+			if mask, ok := ParseChannelMask(value); ok && bits.OnesCount32(mask) == channels {
+				return audio.LayoutFromMask(channels, mask)
+			}
+		}
+	}
+	return audio.LayoutFromMask(channels, 0)
+}
 
 // ReadTags reads the leading FLAC metadata blocks through a bounded view.
 // The returned pictures refer to the encoded bytes in source.

@@ -8,6 +8,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"io"
+	"slices"
 
 	"github.com/BeatGlow/audio"
 
@@ -26,13 +27,14 @@ type Decoder struct {
 	source  *input
 	reader  *Reader
 	info    StreamInfo
+	layout  audio.Layout
 	samples uint64
 	decoded uint64
 	frame   Frame
 }
 
-// Open reads STREAMINFO and skips optional metadata. The caller owns r and
-// must keep it open until decoding finishes.
+// Open reads STREAMINFO and the channel layout. The caller owns r and must
+// keep it open until decoding finishes.
 func Open(ctx context.Context, r io.Reader) (*Decoder, error) {
 	return open(ctx, r, nil)
 }
@@ -61,6 +63,10 @@ func open(ctx context.Context, r io.Reader, tags *tagdata.Result) (*Decoder, err
 		return nil, ErrUnsupported
 	}
 
+	wantPictures := tags != nil
+	if tags == nil {
+		tags = new(tagdata.Result)
+	}
 	var block [4]byte
 	for last := header.LastMetadata; !last; last = block[0]&0x80 != 0 {
 		if _, err := io.ReadFull(buffered, block[:]); err != nil {
@@ -70,14 +76,15 @@ func open(ctx context.Context, r io.Reader, tags *tagdata.Result) (*Decoder, err
 		if length > source.remaining+buffered.Buffered() {
 			return nil, errors.New("FLAC metadata limit exceeded")
 		}
-		if tags != nil && length <= streamTagLimit(block[0]&0x7f) {
+		kind := block[0] & 0x7f
+		if (kind == vorbisCommentType || wantPictures) && length <= streamTagLimit(kind) {
 			data := make([]byte, length)
 			if _, err := io.ReadFull(buffered, data); err != nil {
 				return nil, err
 			}
 			source := bytes.NewReader(data)
 			// Optional tag errors cannot invalidate the following FLAC frames.
-			_ = readTagBlock(tags, source, 0, int64(length), block[0]&0x7f)
+			_ = readTagBlock(tags, source, 0, int64(length), kind)
 			continue
 		}
 		if _, err := buffered.Discard(length); err != nil {
@@ -93,6 +100,7 @@ func open(ctx context.Context, r io.Reader, tags *tagdata.Result) (*Decoder, err
 		source:  source,
 		reader:  NewReaderSize(buffered, readSize+8), // Room for one read and a partial word.
 		info:    header.StreamInfo,
+		layout:  LayoutFromTags(header.Channels, *tags),
 		samples: header.TotalSamples,
 	}, nil
 }
@@ -106,7 +114,7 @@ func (d *Decoder) Format() (channels, bitsPerSample int) {
 func (d *Decoder) PCMFormat() audio.Format {
 	return audio.Format{
 		RateHz: d.info.SampleRate,
-		Layout: audio.LayoutFromMask(d.info.Channels, 0),
+		Layout: slices.Clone(d.layout),
 		Encoding: audio.Encoding{
 			Kind: audio.SignedPCM,
 			Bits: d.info.BitDepth,

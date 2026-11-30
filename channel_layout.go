@@ -3,6 +3,7 @@ package audio
 import (
 	"fmt"
 	"math/bits"
+	"slices"
 )
 
 // Channel identifies a plane's speaker position or a caller-defined discrete channel.
@@ -82,6 +83,27 @@ var (
 	}
 )
 
+var waveSpeakerPositions = [...]Channel{
+	FrontLeft,
+	FrontRight,
+	FrontCenter,
+	Subwoofer,
+	BackLeft,
+	BackRight,
+	FrontLeftOfCenter,
+	FrontRightOfCenter,
+	BackCenter,
+	SideLeft,
+	SideRight,
+	TopCenter,
+	TopFrontLeft,
+	TopFrontCenter,
+	TopFrontRight,
+	TopBackLeft,
+	TopBackCenter,
+	TopBackRight,
+}
+
 // LayoutFromMask reports the ordered speaker positions for a WAVE speaker mask,
 // falling back to the conventional layout shared by FLAC and unmasked WAVE.
 func LayoutFromMask(channels int, mask uint32) Layout {
@@ -94,26 +116,6 @@ func LayoutFromMask(channels int, mask uint32) Layout {
 			mask = masks[channels]
 		}
 	}
-	positions := [...]Channel{
-		FrontLeft,
-		FrontRight,
-		FrontCenter,
-		Subwoofer,
-		BackLeft,
-		BackRight,
-		FrontLeftOfCenter,
-		FrontRightOfCenter,
-		BackCenter,
-		SideLeft,
-		SideRight,
-		TopCenter,
-		TopFrontLeft,
-		TopFrontCenter,
-		TopFrontRight,
-		TopBackLeft,
-		TopBackCenter,
-		TopBackRight,
-	}
 	layout := make(Layout, channels)
 	if bits.OnesCount32(mask) != channels {
 		for i := range layout {
@@ -124,11 +126,29 @@ func LayoutFromMask(channels int, mask uint32) Layout {
 	for i := range layout {
 		position := bits.TrailingZeros32(mask)
 		mask &^= 1 << position
-		if position < len(positions) {
-			layout[i] = positions[position]
+		if position < len(waveSpeakerPositions) {
+			layout[i] = waveSpeakerPositions[position]
 		} else {
 			layout[i] = Channel(fmt.Sprintf("speaker-bit-%d", position))
 		}
 	}
 	return layout
+}
+
+// MaskFromLayout reports the WAVE speaker mask for distinct, named speaker
+// positions. The mask identifies the speakers. LayoutFromMask gives their
+// order in the file.
+func MaskFromLayout(layout Layout) (uint32, bool) {
+	var mask uint32
+	for _, channel := range layout {
+		position := slices.Index(waveSpeakerPositions[:], channel)
+		if position < 0 {
+			return 0, false
+		}
+		mask |= 1 << position
+	}
+	if mask == 0 || bits.OnesCount32(mask) != len(layout) {
+		return 0, false
+	}
+	return mask, true
 }

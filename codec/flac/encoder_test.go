@@ -17,6 +17,7 @@ import (
 
 	"github.com/BeatGlow/audio"
 	"github.com/BeatGlow/audio/codec/flac"
+	flacformat "github.com/BeatGlow/audio/internal/flac"
 )
 
 func TestNativePreservesPCMAndFinalizesStreamInfo(t *testing.T) {
@@ -27,10 +28,12 @@ func TestNativePreservesPCMAndFinalizesStreamInfo(t *testing.T) {
 		seekable, declared, pipe     bool
 	}{
 		{name: "seekable stereo with a one-sample tail", frames: 8193, channels: 2, bits: 24, rate: 48000, seekable: true},
+		{name: "seekable 32-bit PCM with a one-sample tail", frames: 8193, channels: 2, bits: 32, rate: 123450, seekable: true},
 		{name: "seekable empty stream", channels: 1, bits: 16, rate: 44100, seekable: true, declared: true},
 		{name: "pipe with a single short block", frames: 3, channels: 1, bits: 8, rate: 8000, declared: true, pipe: true},
 		{name: "forward-only full surround block", frames: 4096, channels: 8, bits: 12, rate: 44100},
 		{name: "forward-only uncommon sample rate", frames: 17, channels: 1, bits: 20, rate: 65537},
+		{name: "forward-only 32-bit PCM uses STREAMINFO rate", frames: 257, channels: 1, bits: 32, rate: 65537},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			format := audio.Format{
@@ -165,11 +168,14 @@ func TestNativePreservesPCMAndFinalizesStreamInfo(t *testing.T) {
 
 func flacTestPCM(channels, frames, bits int) audio.Buffer[int32] {
 	planes := make(audio.Buffer[int32], channels)
-	half := 1 << (bits - 1)
+	half := int64(1) << (bits - 1)
 	for ch := range planes {
 		planes[ch] = make([]int32, frames)
 		for i := range planes[ch] {
-			planes[ch][i] = int32(((i*(643+ch*6) + ch*107) & (2*half - 1)) - half)
+			planes[ch][i] = int32((int64(i*(643+ch*6)+ch*107) & (2*half - 1)) - half)
+		}
+		if bits == 32 {
+			copy(planes[ch], []int32{math.MinInt32, math.MaxInt32, -1, 0, 1})
 		}
 	}
 	return planes
@@ -178,20 +184,42 @@ func flacTestPCM(channels, frames, bits int) audio.Buffer[int32] {
 func checkFinalStreamInfo(t *testing.T, data []byte, info *meta.StreamInfo, pcm audio.Buffer[int32], bits int) {
 	t.Helper()
 	reader := bytes.NewReader(data[42:]) // These streams have a single 34-byte metadata block.
+	var readBlockSize func(int) int
+	bytesLeft := reader.Len
+	if bits == 32 {
+		wire := flacformat.NewReaderSize(reader, 4096)
+		si := flacformat.StreamInfo{Channels: len(pcm), SampleRate: int(info.SampleRate), BitDepth: bits}
+		var decoded flacformat.Frame
+		bytesLeft = func() int { return reader.Len() + wire.BufferedInput() }
+		readBlockSize = func(_ int) int {
+			if err := flacformat.Decode(wire, si, &decoded); err != nil {
+				t.Fatal(err)
+			}
+			return decoded.BlockSize
+		}
+	} else {
+		readBlockSize = func(index int) int {
+			f, err := frame.Parse(reader)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !f.HasFixedBlockSize || f.Num != uint64(index) {
+				t.Fatalf("frame %d has wrong number: %+v", index, f.Header)
+			}
+			return int(f.BlockSize)
+		}
+	}
 	var minSize uint32 = math.MaxUint32
 	var maxSize uint32
-	for index := 0; reader.Len() != 0; index++ {
-		before := reader.Len()
-		f, err := frame.Parse(reader)
-		if err != nil {
-			t.Fatal(err)
-		}
+	for index := 0; bytesLeft() != 0; index++ {
+		before := bytesLeft()
+		size := readBlockSize(index)
 		wantSize := min(4096, pcm.Frames()-index*4096)
-		if !f.HasFixedBlockSize || f.Num != uint64(index) || int(f.BlockSize) != wantSize {
-			t.Fatalf("frame %d has wrong number or block size: %+v", index, f.Header)
+		if size != wantSize {
+			t.Fatalf("frame %d contains %d samples, want %d", index, size, wantSize)
 		}
-		size := uint32(before - reader.Len())
-		minSize, maxSize = min(minSize, size), max(maxSize, size)
+		wireSize := uint32(before - bytesLeft())
+		minSize, maxSize = min(minSize, wireSize), max(maxSize, wireSize)
 	}
 	if maxSize == 0 {
 		minSize = 0
@@ -223,12 +251,12 @@ func TestNativeRejectsInvalidConfigBeforeWriting(t *testing.T) {
 	}{
 		{
 			name:   "unsupported bit depth",
-			format: audio.Format{RateHz: 44100, Layout: audio.MonoLayout, Encoding: audio.Encoding{Kind: audio.SignedPCM, Bits: 32}},
+			format: audio.Format{RateHz: 44100, Layout: audio.MonoLayout, Encoding: audio.Encoding{Kind: audio.SignedPCM, Bits: 31}},
 			err:    audio.ErrFormat,
 		},
 		{
-			name:   "reversed stereo planes",
-			format: audio.Format{RateHz: 44100, Layout: audio.Layout{audio.FrontRight, audio.FrontLeft}, Encoding: audio.Encoding{Kind: audio.SignedPCM, Bits: 16}},
+			name:   "layout without a WAVE speaker mapping",
+			format: audio.Format{RateHz: 44100, Layout: audio.Layout{audio.FrontLeft, audio.SecondSubwoofer}, Encoding: audio.Encoding{Kind: audio.SignedPCM, Bits: 16}},
 			err:    audio.ErrFormat,
 		},
 		{
@@ -243,6 +271,77 @@ func TestNativeRejectsInvalidConfigBeforeWriting(t *testing.T) {
 			_, err := audio.NewEncoder[int32](t.Context(), &output, flac.Native{}, tc.format, tc.opts...)
 			if !errors.Is(err, tc.err) || output.Len() != 0 {
 				t.Fatalf("NewEncoder wrote %d bytes and returned %v, want %v", output.Len(), err, tc.err)
+			}
+		})
+	}
+}
+
+func TestNativeOrdersPCMPlanesAndDeclaresMappedSpeakers(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name          string
+		input, output audio.Layout
+		wantMask      string
+	}{
+		{
+			name:   "reordered standard stereo",
+			input:  audio.Layout{audio.FrontRight, audio.FrontLeft},
+			output: audio.StereoLayout,
+		},
+		{
+			name:     "reordered quad with height speakers",
+			input:    audio.Layout{audio.TopFrontRight, audio.FrontRight, audio.TopFrontLeft, audio.FrontLeft},
+			output:   audio.Layout{audio.FrontLeft, audio.FrontRight, audio.TopFrontLeft, audio.TopFrontRight},
+			wantMask: "0x5003",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			format := audio.Format{
+				RateHz: 48000, Layout: tc.input,
+				Encoding: audio.Encoding{Kind: audio.SignedPCM, Bits: 32},
+			}
+			src := make(audio.Buffer[int32], len(tc.input))
+			for i := range src {
+				src[i] = []int32{int32(i + 1)}
+			}
+			var output bytes.Buffer
+			enc, err := audio.NewEncoder[int32](t.Context(), &output, flac.Native{}, format)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if n, err := enc.WriteFrames(src); err != nil || n != 1 {
+				t.Fatalf("WriteFrames = %d, %v", n, err)
+			}
+			if err := enc.Close(); err != nil {
+				t.Fatal(err)
+			}
+			for _, in := range []io.Reader{bytes.NewBuffer(output.Bytes()), bytes.NewReader(output.Bytes())} {
+				dec, err := audio.NewDecoder[int32](t.Context(), in)
+				if err != nil {
+					t.Fatal(err)
+				}
+				t.Cleanup(func() { _ = dec.Close() })
+				if got := dec.PCMFormat().Layout; !slices.Equal(got, tc.output) {
+					t.Fatalf("decoded layout = %v, want %v", got, tc.output)
+				}
+				var mask string
+				for _, field := range dec.Metadata().SourceTags() {
+					if field.Name == flacformat.ChannelMaskTag {
+						mask = field.Values[0]
+					}
+				}
+				if mask != tc.wantMask {
+					t.Fatalf("channel mask = %q, want %q", mask, tc.wantMask)
+				}
+				pcm, err := dec.NextBlock()
+				if err != nil {
+					t.Fatal(err)
+				}
+				for ch, speaker := range tc.output {
+					if want := src[slices.Index(tc.input, speaker)][0]; pcm[ch][0] != want {
+						t.Errorf("%s contains %d, want %d", speaker, pcm[ch][0], want)
+					}
+				}
 			}
 		})
 	}

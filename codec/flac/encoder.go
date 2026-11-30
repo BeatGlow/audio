@@ -17,6 +17,7 @@ import (
 	"github.com/mewkiz/flac/meta"
 
 	"github.com/BeatGlow/audio"
+	flacformat "github.com/BeatGlow/audio/internal/flac"
 )
 
 const (
@@ -26,8 +27,9 @@ const (
 	streamInfoSize   = 34
 )
 
-// Native encodes native FLAC with signed 8-, 12-, 16-, 20-, or 24-bit PCM
-// in the standard FLAC channel order. It supports Vorbis comments and pictures.
+// Native encodes native FLAC with signed 8-, 12-, 16-, 20-, 24-, or 32-bit PCM.
+// It accepts mono and layouts using WAVE speaker positions, and writes planes
+// in FLAC channel order. It supports Vorbis comments and pictures.
 // Seekable output gets the final frame sizes, sample count, and PCM checksum.
 // Forward-only output includes the sample count when supplied at open.
 type Native struct{}
@@ -39,12 +41,20 @@ var _ audio.EncodeStream[int32] = (*encoder)(nil)
 func (Native) OpenEncoder(ctx context.Context, w io.Writer, config audio.EncodeConfig) (audio.EncodeBackend, error) {
 	pcm := config.PCMFormat()
 	bits := pcm.Encoding.Bits
-	if pcm.Encoding.Kind != audio.SignedPCM || !slices.Contains([]int{8, 12, 16, 20, 24}, bits) {
-		return nil, fmt.Errorf("%w: FLAC encoder requires signed 8-, 12-, 16-, 20-, or 24-bit PCM", audio.ErrFormat)
+	if pcm.Encoding.Kind != audio.SignedPCM || !slices.Contains([]int{8, 12, 16, 20, 24, 32}, bits) {
+		return nil, fmt.Errorf("%w: FLAC encoder requires signed 8-, 12-, 16-, 20-, 24-, or 32-bit PCM", audio.ErrFormat)
 	}
 	channels := len(pcm.Layout)
-	if channels < 1 || channels > 8 || !slices.Equal(pcm.Layout, audio.LayoutFromMask(channels, 0)) {
-		return nil, fmt.Errorf("%w: FLAC encoder requires 1 to 8 channels in standard FLAC order", audio.ErrFormat)
+	if channels < 1 || channels > 8 {
+		return nil, fmt.Errorf("%w: FLAC encoder requires 1 to 8 channels", audio.ErrFormat)
+	}
+	fileLayout := audio.LayoutFromMask(channels, 0)
+	if !slices.Equal(pcm.Layout, fileLayout) {
+		mask, ok := audio.MaskFromLayout(pcm.Layout)
+		if !ok {
+			return nil, fmt.Errorf("%w: FLAC cannot represent PCM layout %v", audio.ErrFormat, pcm.Layout)
+		}
+		fileLayout = audio.LayoutFromMask(channels, mask)
 	}
 	rate := pcm.RateHz
 	if rate < 1 || rate >= 1<<20 {
@@ -68,7 +78,7 @@ func (Native) OpenEncoder(ctx context.Context, w io.Writer, config audio.EncodeC
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	blocks, err := encodeMetadata(ctx, config.Metadata(), config.StrictMetadata())
+	blocks, err := encodeMetadata(ctx, config.Metadata(), config.StrictMetadata(), fileLayout)
 	if err != nil {
 		return nil, err
 	}
@@ -104,7 +114,8 @@ func (Native) OpenEncoder(ctx context.Context, w io.Writer, config audio.EncodeC
 	}
 	planes := make(audio.Buffer[int32], channels)
 	e.pcm = audio.BufferPlanes(planes, make([]int32, channels*blockSize), blockSize, blockSize)
-	for ch := range e.frame.Subframes {
+	for ch, label := range fileLayout {
+		e.inputPlane[ch] = slices.Index(pcm.Layout, label)
 		e.frame.Subframes[ch] = new(frame.Subframe)
 	}
 	return e, nil
@@ -129,6 +140,9 @@ type encoder struct {
 	checksum           hash.Hash
 	frame              frame.Frame
 	pcm                audio.Buffer[int32]
+	inputPlane         [8]int
+	encoded32          []byte
+	number32           uint32
 	pending            int
 	samples            uint64
 	minFrame, maxFrame uint32
@@ -141,8 +155,9 @@ func (e *encoder) WriteFrames(src audio.Buffer[int32]) (int, error) {
 	written := 0
 	for written < src.Frames() {
 		count := min(src.Frames()-written, blockSize-e.pending)
-		for ch, plane := range src {
-			copy(e.pcm[ch][e.pending:], plane[written:written+count])
+		for ch, plane := range e.pcm {
+			input := src[e.inputPlane[ch]]
+			copy(plane[e.pending:], input[written:written+count])
 		}
 		e.pending += count
 		if e.pending == blockSize {
@@ -174,6 +189,27 @@ func (e *encoder) Release() error {
 }
 
 func (e *encoder) writeBlock() error {
+	e.output.size = 0
+	if e.frame.BitsPerSample == 32 {
+		if err := e.writeBlock32(); err != nil {
+			return err
+		}
+	} else if err := e.writeMewkizBlock(); err != nil {
+		return err
+	}
+	if err := e.output.buffer.Flush(); err != nil {
+		return err
+	}
+	size := uint32(e.output.size)
+	if e.minFrame == 0 || size < e.minFrame {
+		e.minFrame = size
+	}
+	e.maxFrame = max(e.maxFrame, size)
+	e.pending = 0
+	return nil
+}
+
+func (e *encoder) writeMewkizBlock() error {
 	e.frame.BlockSize = uint16(e.pending)
 	for ch, sub := range e.frame.Subframes {
 		*sub = frame.Subframe{
@@ -182,22 +218,30 @@ func (e *encoder) writeBlock() error {
 			Samples:   e.pcm[ch][:e.pending],
 		}
 	}
-	e.output.size = 0
 	if err := e.codec.WriteFrame(&e.frame); err != nil {
-		return err
-	}
-	if err := e.output.buffer.Flush(); err != nil {
 		return err
 	}
 	if e.checksum != nil {
 		e.frame.Hash(e.checksum)
 	}
-	size := uint32(e.output.size)
-	if e.minFrame == 0 || size < e.minFrame {
-		e.minFrame = size
+	return nil
+}
+
+func (e *encoder) writeBlock32() error {
+	e.encoded32 = flacformat.AppendFrame32(e.encoded32[:0], e.pcm, e.pending, int(e.codec.Info.SampleRate), e.number32)
+	if _, err := e.output.Write(e.encoded32); err != nil {
+		return err
 	}
-	e.maxFrame = max(e.maxFrame, size)
-	e.pending = 0
+	e.number32++
+	if e.checksum != nil {
+		var sample [4 * 8]byte
+		for i := range e.pending {
+			for ch, plane := range e.pcm {
+				binary.LittleEndian.PutUint32(sample[4*ch:], uint32(plane[i]))
+			}
+			_, _ = e.checksum.Write(sample[:4*len(e.pcm)])
+		}
+	}
 	return nil
 }
 
