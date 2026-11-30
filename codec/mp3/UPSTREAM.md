@@ -27,6 +27,26 @@ and then reports a corrupt frame or missing bit-reservoir dependency with
 frames. Silently omitting damaged frames would shorten the timeline and
 make gapless sample counts unreliable.
 
+## ISO fixtures and benchmarks
+
+Fetch the seven benchmark bitstreams and reference WAVs from the
+[ISO audio conformance archive](https://standards.iso.org/iso-iec/14496/-26/ed-2/en/).
+The script requests just the selected entries from the reference WAV ZIP.
+The Go tests verify SHA-256 for every fixture they open.
+
+```sh
+python3 scripts/mp3-iso-fixtures.py "$MP3_FIXTURES_DIR"
+BEATGLOW_MP3_ISO_DIR="$MP3_FIXTURES_DIR" go test ./codec/mp3 -run '^TestMP3ISOReference$'
+GOMAXPROCS=1 BEATGLOW_MP3_ISO_DIR="$MP3_FIXTURES_DIR" \
+  go test ./codec/mp3 -run '^$' -bench '^BenchmarkMP3ISO' -benchmem -count=10
+```
+
+The benchmark set covers MPEG-1 mono and stereo, mixed windows, and
+MPEG-2 and MPEG-2.5 intensity stereo. Encoding benchmarks use the
+44.1 kHz stereo and 48 kHz mono reference WAVs at 192 kb/s. Each result
+reports audio seconds processed per elapsed second. Compare same-host
+before and after runs with `benchstat`.
+
 ## Former decoder
 
 The former decoder in `internal/mp3` came from go-mp3 v0.4.0 at
