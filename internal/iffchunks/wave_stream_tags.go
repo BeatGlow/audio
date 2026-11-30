@@ -77,7 +77,7 @@ func ReadTags(source io.ReaderAt, size int64) (tagdata.Result, error) {
 		block := io.NewSectionReader(source, start, length)
 		switch id {
 		case riffDS64:
-			if err := sizes.read(block); err != nil {
+			if err := sizes.read(block, length); err != nil {
 				return result, err
 			}
 			end = min(end, sizes.end)
@@ -182,9 +182,9 @@ type riffExtendedSizes struct {
 	other     map[string][]int64
 }
 
-func (s *riffExtendedSizes) read(source *io.SectionReader) error {
+func (s *riffExtendedSizes) read(source io.Reader, length int64) error {
 	var header [ds64Size]byte
-	if s.end != 0 {
+	if s.end != 0 || length < ds64Size {
 		return ErrInvalidHeader
 	}
 	if _, err := io.ReadFull(source, header[:]); err != nil {
@@ -194,7 +194,7 @@ func (s *riffExtendedSizes) read(source *io.SectionReader) error {
 	dataSize := binary.LittleEndian.Uint64(header[8:16])
 	count := binary.LittleEndian.Uint32(header[24:28])
 	if riffSize > math.MaxInt64-8 || dataSize > maxDataSize ||
-		count > MaxChunks || int64(count)*12 > source.Size()-ds64Size {
+		count > MaxChunks || int64(count)*12 > length-ds64Size {
 		return ErrInvalidHeader
 	}
 	s.end, s.data = 8+int64(riffSize), int64(dataSize)

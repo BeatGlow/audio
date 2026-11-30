@@ -241,11 +241,13 @@ It excludes playback, disk and network I/O, and waveform rendering.
 | [ALAC v1.0.0-rc3](alac/NOTICE.md), stereo 16-bit at 48 kHz | 8.587 to 7.199 ms (16% lower) | 14.602 to 12.628 ms (14% lower) | 173,992 to 98,088 |
 | [MP3 v0.4.0](mp3/UPSTREAM.md), stereo at 44.1 kHz, 128 kb/s | 8.845 to 8.527 ms (4% lower) | 14.285 to 13.730 ms (4% lower) | 126,505 to 65,712 |
 | MP3, mono at 22.05 kHz, 48 kb/s | 3.926 to 3.795 ms (3% lower) | 6.597 to 6.309 ms (4% lower) | 119,145 to 65,712 |
-| [WAVE v1.1.2](wave/UPSTREAM.md), stereo 16-bit at 48 kHz | 234 to 190 us (19% lower) | 445 to 344 us (23% lower) | 165,120 to 103,640 |
+| [WAVE v1.1.2](https://github.com/tphakala/go-wav/tree/beb60def69fe22f168e330df4d29d6cb3d855292), stereo 16-bit at 48 kHz | 234 to 190 us (19% lower) | 445 to 344 us (23% lower) | 165,120 to 103,640 |
 | WAVE, 5.1 24-bit at 96 kHz | 3.307 to 2.530 ms (23% lower) | 6.674 to 4.850 ms (27% lower) | 148,760 to 87,256 |
 | WAVE, stereo float32 at 48 kHz | 496 to 429 us (14% lower) | 1,011 to 756 us (25% lower) | 132,360 to 70,872 |
 | [M4A v0.8.0](../internal/m4a/UPSTREAM.md), progressive AAC-LC | 11.90 to 11.77 us (1% lower) | 23.06 to 23.32 us (1% higher) | 81,504 to 81,464 |
 | M4A, fragmented AAC-LC | 15.71 to 16.09 us (2% higher) | 30.26 to 31.16 us (3% higher) | 82,688 to 82,656 |
+
+The WAVE results predate the [current reader](wave/FORMAT.md).
 
 The FLAC, ALAC and AAC fixtures use seeded pink noise on one channel and an
 881 Hz tone on the other. FLAC and ALAC baselines read upstream's packed PCM

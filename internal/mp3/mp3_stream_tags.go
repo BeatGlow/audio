@@ -25,6 +25,7 @@ type id3FrameID string
 const (
 	id3Title          id3FrameID = "TIT2"
 	id3Artist         id3FrameID = "TPE1"
+	id3AlbumArtist    id3FrameID = "TPE2"
 	id3Album          id3FrameID = "TALB"
 	id3UserText       id3FrameID = "TXXX"
 	id3PictureID      id3FrameID = "APIC"
@@ -40,6 +41,7 @@ const (
 	id3V22DiscNumber  id3FrameID = "TPA"
 	id3V22Title       id3FrameID = "TT2"
 	id3V22Artist      id3FrameID = "TP1"
+	id3V22AlbumArtist id3FrameID = "TP2"
 	id3V22Album       id3FrameID = "TAL"
 	id3V22UserText    id3FrameID = "TXX"
 	id3V22Picture     id3FrameID = "PIC"
@@ -243,6 +245,14 @@ func readID3TextFrame(result *tagdata.Result, source *id3TagReader, at, size int
 	if text.Key == tag.Genres {
 		text.Normalized = id3GenreNames(field.Values)
 	}
+	if name == id3UserText || name == id3V22UserText {
+		switch strings.ToUpper(field.Qualifier) {
+		case id3TrackTotal, "TOTALTRACKS":
+			text.Key = tag.TrackCount
+		case id3DiscTotal, "TOTALDISCS":
+			text.Key = tag.DiscCount
+		}
+	}
 	result.Texts = append(result.Texts, text)
 	return nil
 }
@@ -301,6 +311,8 @@ func id3Key(name id3FrameID) tag.Key {
 		return tag.Title
 	case id3Artist, id3V22Artist:
 		return tag.Artists
+	case id3AlbumArtist, id3V22AlbumArtist:
+		return tag.AlbumArtists
 	case id3Album, id3V22Album:
 		return tag.Album
 	default:

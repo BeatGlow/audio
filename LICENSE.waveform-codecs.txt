@@ -254,7 +254,7 @@ ALAC license and upstream notice
 
 See codec/alac/LICENSE.md and codec/alac/NOTICE.md in the source tree.
 
-MP3, WAVE and MP4 reader licenses
+MP3 and MP4 reader licenses
 
-See codec/mp3/LICENSE.md, codec/wave/LICENSE.md and internal/m4a/LICENSE.md
+See codec/mp3/LICENSE.md and internal/m4a/LICENSE.md
 in the source tree.

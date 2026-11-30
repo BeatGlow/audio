@@ -159,7 +159,7 @@ func positiveDecimal(number string) string {
 	return strconv.FormatUint(index, 10)
 }
 
-// A Vorbis comment can hold a track or disc position and total in the same value.
+// Vorbis comments and ID3 frames can pair a position with a total in one value.
 // Keep the original field intact and expose the total as a fallback lookup.
 func (m Metadata) totalFromNumber(key Key) string {
 	var numberKey Key
@@ -179,14 +179,22 @@ func (m Metadata) totalFromNumber(key Key) string {
 		if field.Key != numberKey || priority <= best {
 			continue
 		}
-		for _, raw := range field.Values {
-			number, count, found := strings.Cut(raw, "/")
-			if positiveDecimal(number) == "" {
+		values := lookupValues(field)
+		for i, value := range values {
+			position, count, _ := strings.Cut(value, "/")
+			position = positiveDecimal(position)
+			if position == "" {
 				continue
 			}
 			total, best = "", priority
-			if found && strings.EqualFold(field.Namespace, "vorbis") {
+			if strings.EqualFold(field.Namespace, "vorbis") || strings.EqualFold(field.Namespace, "id3") {
 				total = positiveDecimal(count)
+				if total == "" && field.Normalized != nil && len(values) == len(field.Values) {
+					rawPosition, rawCount, _ := strings.Cut(field.Values[i], "/")
+					if positiveDecimal(rawPosition) == position {
+						total = positiveDecimal(rawCount)
+					}
+				}
 			}
 			break
 		}

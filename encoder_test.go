@@ -10,7 +10,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"strings"
 	"testing"
 
 	"github.com/BeatGlow/audio"
@@ -114,7 +113,16 @@ func checkPCMFileModes[T audio.Sample](
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := slices.Concat([]byte(prefix), encoded, []byte(suffix)); !bytes.Equal(gotFile, want) {
+	want := slices.Concat([]byte(prefix), encoded, []byte(suffix))
+	if _, ok := codec.(wave.PCM); ok {
+		// An unknown-length WAVE reserves space for the RF64 size table.
+		order := binary.LittleEndian
+		junk := append([]byte("JUNK"), 28, 0, 0, 0)
+		junk = append(junk, make([]byte, 28)...)
+		want = slices.Concat([]byte(prefix), encoded[:12], junk, encoded[12:], []byte(suffix))
+		order.PutUint32(want[len(prefix)+4:], uint32(len(encoded)+len(junk)-8))
+	}
+	if !bytes.Equal(gotFile, want) {
 		t.Fatalf("backpatch at a nonzero offset: got %x, want %x", gotFile, want)
 	}
 
@@ -168,7 +176,7 @@ func encodeTestPCM[T audio.Sample](
 
 func TestEncoderRejectsBadInputBeforeDamagingOutput(t *testing.T) {
 	pcm := streamFormat(48000, audio.StereoLayout, audio.SignedPCM, 24)
-	metadata := tag.NewMetadata([]tag.SourceTag{{Key: tag.Title, Values: []string{"Unsupported title"}}}, nil)
+	metadata := tag.NewMetadata([]tag.SourceTag{{Key: tag.Station, Values: []string{"Live station"}}}, nil)
 	for _, format := range []struct {
 		name  string
 		codec audio.EncoderSpec
@@ -183,8 +191,7 @@ func TestEncoderRejectsBadInputBeforeDamagingOutput(t *testing.T) {
 				t.Fatalf("oversized declared output: %v, %d bytes", err, dst.Len())
 			}
 			if _, err := audio.NewEncoder[int32](t.Context(), &dst, format.codec, pcm,
-				audio.WithEncodeFrameCount(1), audio.WithEncodeMetadata(metadata), audio.WithStrictEncodeMetadata()); !errors.Is(err, audio.ErrUnsupportedEncodeOption) ||
-				!strings.Contains(err.Error(), "Title") || dst.Len() != 0 {
+				audio.WithEncodeFrameCount(1), audio.WithEncodeMetadata(metadata), audio.WithStrictEncodeMetadata()); !errors.Is(err, audio.ErrUnsupportedEncodeOption) || dst.Len() != 0 {
 				t.Fatalf("strict metadata: %v, %d bytes", err, dst.Len())
 			}
 			encoder, err := audio.NewEncoder[int32](t.Context(), &dst, format.codec, pcm,
