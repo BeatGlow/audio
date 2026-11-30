@@ -65,10 +65,7 @@ loop64:
 	PSUBL X4, X2; \
 	PADDL X2, X0
 
-#define LOAD_INT_SCALE \
-	MOVDDUP gain+24(FP), X7; \
-	MOVDDUP lower+32(FP), X10; \
-	MOVDDUP upper+40(FP), X11; \
+#define LOAD_ROUNDING_THRESHOLDS \
 	MOVQ $0x3fe0000000000000, DX; \
 	MOVQ DX, X8; \
 	MOVDDUP X8, X8; \
@@ -84,7 +81,10 @@ loop64:
 TEXT ·scaleInt32SSE3(SB), NOSPLIT, $0-48
 	MOVQ samples_base+0(FP), AX
 	MOVQ samples_len+8(FP), CX
-	LOAD_INT_SCALE
+	MOVDDUP gain+24(FP), X7
+	MOVDDUP lower+32(FP), X10
+	MOVDDUP upper+40(FP), X11
+	LOAD_ROUNDING_THRESHOLDS
 loop_int32:
 	SCALE_INT32_PAIR(0)
 	SCALE_INT32_PAIR(8)
@@ -110,7 +110,10 @@ loop_int32:
 TEXT ·scaleInt16SSE3(SB), NOSPLIT, $0-48
 	MOVQ samples_base+0(FP), AX
 	MOVQ samples_len+8(FP), CX
-	LOAD_INT_SCALE
+	MOVDDUP gain+24(FP), X7
+	MOVDDUP lower+32(FP), X10
+	MOVDDUP upper+40(FP), X11
+	LOAD_ROUNDING_THRESHOLDS
 loop_int16:
 	MOVOU (AX), X6
 	PXOR X1, X1
