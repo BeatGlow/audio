@@ -18,13 +18,18 @@ type Measurement struct {
 	HasIntegrated  bool    // Whether at least one complete block passes both gates.
 }
 
-const gateOffset = -0.691
+const (
+	gateOffset      = -0.691
+	maxSampleRateHz = 384000
+)
 
 var absoluteGatePower = math.Pow(10, (-70-gateOffset)/10)
 
 // Measure reads src from its current position through EOF. The caller owns src.
-// It accepts sample rates from 8000 to 384000 Hz. Cancellation interrupts a
-// blocked read when src implements [audio.ContextSource].
+// It accepts sample rates from 8000 to 384000 Hz. Use [audio.ResampleSource]
+// to downsample higher-rate PCM before measuring. The result describes the
+// resampled signal. Cancellation interrupts a blocked read when src implements
+// [audio.ContextSource].
 func Measure[T audio.Sample](ctx context.Context, src audio.Source[T]) (Measurement, error) {
 	if ctx == nil {
 		return Measurement{}, audio.ErrNilContext
@@ -39,7 +44,11 @@ func Measure[T audio.Sample](ctx context.Context, src audio.Source[T]) (Measurem
 	if err := audio.ValidateFormat[T](format); err != nil {
 		return Measurement{}, err
 	}
-	if format.RateHz < 8000 || format.RateHz > 384000 {
+	if format.RateHz > maxSampleRateHz {
+		return Measurement{}, fmt.Errorf("%w: loudness sample rate %d Hz exceeds %d Hz (use audio.ResampleSource before measuring)",
+			audio.ErrFormat, format.RateHz, maxSampleRateHz)
+	}
+	if format.RateHz < 8000 {
 		return Measurement{}, fmt.Errorf("%w: unsupported loudness sample rate %d",
 			audio.ErrFormat, format.RateHz)
 	}

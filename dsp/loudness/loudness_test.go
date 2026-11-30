@@ -7,6 +7,7 @@ import (
 	"io"
 	"math"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/BeatGlow/audio"
@@ -69,6 +70,27 @@ func TestMeasureToneWithQuietPassageAndPartialEOF(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestMeasureHintsToResampleHighRatePCM(t *testing.T) {
+	const rate = 768000
+	src := &pcmSource[float32]{
+		format: floatFormat(rate, 32, audio.MonoLayout),
+		planes: audio.Buffer[float32]{sine(rate, rate/2, 997, 0.25, 0)},
+		chunk:  1024,
+	}
+	if _, err := loudness.Measure(t.Context(), src); !errors.Is(err, audio.ErrFormat) ||
+		!strings.Contains(err.Error(), "384000 Hz") || !strings.Contains(err.Error(), "audio.ResampleSource") {
+		t.Fatalf("Measure error = %v; want the rate limit and a resampling hint", err)
+	}
+	resampled, err := audio.ResampleSource[float32](src, 96000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := loudness.Measure(t.Context(), resampled)
+	if err != nil || !got.HasIntegrated || math.Abs(got.IntegratedLUFS+15.05) > 0.1 {
+		t.Fatalf("Measure after resampling = %+v, %v; want approximately -15.05 LUFS", got, err)
 	}
 }
 
