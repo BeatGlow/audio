@@ -1,738 +1,382 @@
-/*
-   Copyright Mycophonic.
-
-   Modified for BeatGlow.
-
-   Licensed under the Apache License, Version 2.0 (the "License");
-   you may not use this file except in compliance with the License.
-   You may obtain a copy of the License at
-
-       http://www.apache.org/licenses/LICENSE-2.0
-
-   Unless required by applicable law or agreed to in writing, software
-   distributed under the License is distributed on an "AS IS" BASIS,
-   WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-   See the License for the specific language governing permissions and
-   limitations under the License.
-*/
-
 package mp4
 
 import (
-	"bytes"
 	"context"
 	"encoding/binary"
 	"errors"
 	"fmt"
 	"io"
-	"math"
+	"sort"
 )
 
-// SampleInfo holds the byte offset and size of a single encoded ALAC packet
-// within the MP4 container.
+const (
+	MaxMovieSize     = 16 << 20
+	MaxPacketSize    = 4 << 20
+	MaxPackets       = 1 << 20
+	maxTopLevelBoxes = 65536
+)
+
+var ErrNoALACTrack = errors.New("mp4: no ALAC track found")
+var errLayout = errors.New("mp4: invalid ALAC sample table")
+
+// SampleInfo identifies one packet in the source file.
 type SampleInfo struct {
 	Offset uint64
 	Size   uint32
 }
 
-// stscEntry mirrors the ISO 14496-12 sample-to-chunk table entry.
-type stscEntry struct {
-	FirstChunk      uint32
-	SamplesPerChunk uint32
-}
-
-// boxInfo holds the position and size of a parsed box.
-type boxInfo struct {
-	// Offset of the box header start in the file.
-	offset int64
-
-	// Total box size including header.
-	size int64
-
-	// Header size (8 for normal, 16 for extended).
-	headerSize int64
-
-	// Four-character box type code.
-	fourCC       [4]byte
-	extendsToEnd bool
-}
-
-const (
-	// Bound the allocations made while reading a progressive track.
-	MaxMovieSize  = 16 << 20
-	MaxPacketSize = 4 << 20
-	MaxPackets    = 1 << 20
-	maxChildBoxes = 65_536
-
-	smallHeaderSize = 8
-	largeHeaderSize = 16
-	fullBoxSize     = 4 // version(1) + flags(3)
-)
-
 // Sniff reports whether the prefix starts with a recognized top-level MP4 box.
 func Sniff(prefix []byte) bool {
-	if len(prefix) < smallHeaderSize {
-		return false
-	}
-	switch string(prefix[4:8]) {
-	case "ftyp", "moov", "mdat", "free", "skip", "wide", "pdin", "uuid":
-		return true
+	if len(prefix) >= 8 {
+		switch string(prefix[4:8]) {
+		case "ftyp", "moov", "mdat", "free", "skip", "wide", "pdin", "uuid":
+			return true
+		}
 	}
 	return false
 }
 
-// readBoxInfo reads a single box header from the current position.
-// Returns io.EOF if there are no more bytes to read.
-func readBoxInfo(reader io.ReadSeeker) (boxInfo, error) {
-	offset, err := reader.Seek(0, io.SeekCurrent)
-	if err != nil {
-		return boxInfo{}, fmt.Errorf("seeking current position: %w", err)
+type extent struct{ start, end int64 }
+
+type boxHeader struct {
+	kind       string
+	size       int64
+	headerSize int64
+}
+
+// parseHeader checks a box against the remaining size of its parent.
+func parseHeader(data []byte, remaining int64) (boxHeader, error) {
+	if len(data) < 8 {
+		return boxHeader{}, io.ErrUnexpectedEOF
 	}
-
-	var header [largeHeaderSize]byte
-
-	if _, err := io.ReadFull(reader, header[:smallHeaderSize]); err != nil {
-		return boxInfo{}, fmt.Errorf("reading box header: %w", err)
-	}
-
-	info := boxInfo{
-		offset:     offset,
-		headerSize: smallHeaderSize,
-		fourCC:     [4]byte{header[4], header[5], header[6], header[7]},
-	}
-
-	rawSize := binary.BigEndian.Uint32(header[:4])
-
-	switch rawSize {
+	h := boxHeader{kind: string(data[4:8]), headerSize: 8}
+	size := uint64(binary.BigEndian.Uint32(data))
+	switch size {
 	case 0:
-		// Box extends to end of file.
-		info.extendsToEnd = true
-		end, seekErr := reader.Seek(0, io.SeekEnd)
-		if seekErr != nil {
-			return boxInfo{}, fmt.Errorf("seeking to end of file: %w", seekErr)
-		}
-
-		info.size = end - offset
-
-		if _, seekErr := reader.Seek(offset+info.headerSize, io.SeekStart); seekErr != nil {
-			return boxInfo{}, fmt.Errorf("seeking past box header: %w", seekErr)
-		}
-
+		size = uint64(remaining)
 	case 1:
-		// Extended 64-bit size.
-		if _, err := io.ReadFull(reader, header[smallHeaderSize:largeHeaderSize]); err != nil {
-			return boxInfo{}, fmt.Errorf("reading extended box header: %w", err)
+		if len(data) < 16 {
+			return boxHeader{}, io.ErrUnexpectedEOF
 		}
-
-		largeSize := binary.BigEndian.Uint64(header[smallHeaderSize:largeHeaderSize])
-		if largeSize > math.MaxInt64 {
-			return boxInfo{}, fmt.Errorf("%w: size %d at offset %d", ErrInvalidBoxSize, largeSize, offset)
-		}
-
-		info.headerSize = largeHeaderSize
-		info.size = int64(largeSize)
-
-	default:
-		info.size = int64(rawSize)
+		size, h.headerSize = binary.BigEndian.Uint64(data[8:]), 16
 	}
-
-	if info.size < info.headerSize {
-		return boxInfo{}, fmt.Errorf("%w: size %d at offset %d", ErrInvalidBoxSize, info.size, offset)
+	if size < uint64(h.headerSize) || size > uint64(remaining) {
+		return boxHeader{}, fmt.Errorf("mp4: box %q size %d exceeds its bounds", h.kind, size)
 	}
-
-	return info, nil
+	h.size = int64(size)
+	return h, nil
 }
 
-// payloadOffset returns the file offset where this box's payload begins.
-func (info *boxInfo) payloadOffset() int64 {
-	return info.offset + info.headerSize
+func fileHeader(r io.ReadSeeker, at, end int64) (boxHeader, error) {
+	if end-at < 8 {
+		return boxHeader{}, io.ErrUnexpectedEOF
+	}
+	if _, err := r.Seek(at, io.SeekStart); err != nil {
+		return boxHeader{}, err
+	}
+	var data [16]byte
+	n := 8
+	if _, err := io.ReadFull(r, data[:n]); err != nil {
+		return boxHeader{}, err
+	}
+	if binary.BigEndian.Uint32(data[:]) == 1 {
+		n = 16
+		if end-at < int64(n) {
+			return boxHeader{}, io.ErrUnexpectedEOF
+		}
+		if _, err := io.ReadFull(r, data[8:n]); err != nil {
+			return boxHeader{}, err
+		}
+	}
+	return parseHeader(data[:n], end-at)
 }
 
-// seekToPayload seeks to the start of this box's payload.
-func (info *boxInfo) seekToPayload(reader io.ReadSeeker) error {
-	_, err := reader.Seek(info.payloadOffset(), io.SeekStart)
-	if err != nil {
-		return fmt.Errorf("seeking to box payload: %w", err)
+func walkBoxes(data []byte, visit func(kind string, body []byte) error) error {
+	for len(data) != 0 {
+		h, err := parseHeader(data, int64(len(data)))
+		if err != nil {
+			return err
+		}
+		if err := visit(h.kind, data[h.headerSize:h.size]); err != nil {
+			return err
+		}
+		data = data[h.size:]
 	}
-
 	return nil
 }
 
-// seekToEnd seeks past this box (to the start of the next sibling).
-func (info *boxInfo) seekToEnd(reader io.ReadSeeker) error {
-	_, err := reader.Seek(info.offset+info.size, io.SeekStart)
+// FindALACTrack returns the cookie and sample locations of the first ALAC track.
+func FindALACTrack(ctx context.Context, r io.ReadSeeker) ([]byte, []SampleInfo, error) {
+	movie, media, err := locateMovie(ctx, r)
 	if err != nil {
-		return fmt.Errorf("seeking past box: %w", err)
+		return nil, nil, err
 	}
-
-	return nil
-}
-
-// payloadSize returns the number of payload bytes (total size minus header).
-func (info *boxInfo) payloadSize() int64 {
-	return info.size - info.headerSize
-}
-
-// iterChildren calls callback for each direct child box within parent's payload.
-// callback returns true to stop iteration early.
-//
-//nolint:gocognit // the box walk: position, header, callback, skip, with EOF ending it; one loop, no state to name
-func iterChildren(
-	reader io.ReadSeeker,
-	parent *boxInfo,
-	callback func(child boxInfo) (stop bool, err error),
-) error {
-	if err := parent.seekToPayload(reader); err != nil {
+	var resultCookie []byte
+	var resultSamples []SampleInfo
+	err = walkBoxes(movie, func(kind string, track []byte) error {
+		if kind != "trak" || resultCookie != nil {
+			return nil
+		}
+		table, err := sampleTable(track)
+		if err != nil || table == nil {
+			return err
+		}
+		resultCookie, resultSamples, err = table.read(ctx, media)
 		return err
+	})
+	if err != nil {
+		return nil, nil, err
 	}
+	if resultCookie == nil {
+		return nil, nil, ErrNoALACTrack
+	}
+	return resultCookie, resultSamples, nil
+}
 
-	end := parent.offset + parent.size
-
-	for count := 0; ; count++ {
-		pos, err := reader.Seek(0, io.SeekCurrent)
+func locateMovie(ctx context.Context, r io.ReadSeeker) ([]byte, []extent, error) {
+	end, err := r.Seek(0, io.SeekEnd)
+	if err != nil {
+		return nil, nil, err
+	}
+	var movie extent
+	var media []extent
+	for at, count := int64(0), 0; at < end; count++ {
+		if err := ctx.Err(); err != nil {
+			return nil, nil, err
+		}
+		if count == maxTopLevelBoxes {
+			return nil, nil, fmt.Errorf("mp4: too many top-level boxes")
+		}
+		h, err := fileHeader(r, at, end)
 		if err != nil {
-			return fmt.Errorf("seeking current position: %w", err)
+			return nil, nil, err
 		}
-
-		if end-pos < smallHeaderSize {
-			return nil
-		}
-		if count == maxChildBoxes {
-			return fmt.Errorf("%w: too many child boxes", ErrInvalidBoxSize)
-		}
-
-		child, err := readBoxInfo(reader)
-		if err != nil {
-			if errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) {
-				return nil
+		body := extent{start: at + h.headerSize, end: at + h.size}
+		switch h.kind {
+		case "moov":
+			if movie.end != 0 {
+				return nil, nil, fmt.Errorf("mp4: multiple movie boxes")
 			}
-
-			return err
+			if body.end-body.start > MaxMovieSize {
+				return nil, nil, fmt.Errorf("mp4: movie box exceeds %d bytes", MaxMovieSize)
+			}
+			movie = body
+		case "mdat":
+			media = append(media, body)
 		}
+		at = body.end
+	}
+	if movie.end == 0 {
+		return nil, nil, ErrNoALACTrack
+	}
+	if _, err := r.Seek(movie.start, io.SeekStart); err != nil {
+		return nil, nil, err
+	}
+	body := make([]byte, movie.end-movie.start)
+	if _, err := io.ReadFull(r, body); err != nil {
+		return nil, nil, err
+	}
+	return body, media, nil
+}
 
-		// A child box must end within its parent.
-		available := end - child.offset
-		if child.extendsToEnd {
-			child.size = available
-		} else if child.size > available {
-			return ErrInvalidBoxSize
+func child(data []byte, name string) ([]byte, error) {
+	var found []byte
+	err := walkBoxes(data, func(kind string, body []byte) error {
+		if kind == name && found == nil {
+			found = body
 		}
+		return nil
+	})
+	return found, err
+}
 
-		stop, err := callback(child)
-		if err != nil {
-			return err
+type tables struct {
+	descriptions, sizes, chunks, runs []byte
+	wideOffsets                       bool
+}
+
+func sampleTable(track []byte) (*tables, error) {
+	data := track
+	for _, name := range []string{"mdia", "minf", "stbl"} {
+		var err error
+		data, err = child(data, name)
+		if err != nil || data == nil {
+			return nil, err
 		}
-
-		if stop {
+	}
+	var table tables
+	err := walkBoxes(data, func(kind string, body []byte) error {
+		var field *[]byte
+		switch kind {
+		case "stsd":
+			field = &table.descriptions
+		case "stsz":
+			field = &table.sizes
+		case "stsc":
+			field = &table.runs
+		case "stco", "co64":
+			field = &table.chunks
+			table.wideOffsets = kind == "co64"
+		default:
 			return nil
 		}
-
-		if err := child.seekToEnd(reader); err != nil {
-			return err
+		if *field != nil {
+			return fmt.Errorf("%w: duplicate %s", errLayout, kind)
 		}
-	}
-}
-
-// findChild finds the first child box with the given fourCC inside parent.
-func findChild(reader io.ReadSeeker, parent *boxInfo, target [4]byte) (boxInfo, bool, error) {
-	var found boxInfo
-
-	var matched bool
-
-	err := iterChildren(reader, parent, func(child boxInfo) (bool, error) {
-		if child.fourCC == target {
-			found = child
-			matched = true
-
-			return true, nil
-		}
-
-		return false, nil
+		*field = body
+		return nil
 	})
-
-	return found, matched, err
+	return &table, err
 }
 
-// findDescendant walks a path of fourCCs from parent, descending one level per element.
-func findDescendant(reader io.ReadSeeker, parent *boxInfo, path [][4]byte) (boxInfo, bool, error) {
-	current := *parent
-
-	for _, target := range path {
-		child, found, err := findChild(reader, &current, target)
+func (t *tables) alacDescription() ([]byte, uint32, error) {
+	if len(t.descriptions) < 8 {
+		return nil, 0, nil
+	}
+	count, data := binary.BigEndian.Uint32(t.descriptions[4:]), t.descriptions[8:]
+	for i := range count {
+		h, err := parseHeader(data, int64(len(data)))
 		if err != nil {
-			return boxInfo{}, false, err
+			return nil, 0, err
 		}
-
-		if !found {
-			return boxInfo{}, false, nil
+		entry := data[h.headerSize:h.size]
+		data = data[h.size:]
+		if h.kind != "alac" {
+			continue
 		}
-
-		current = child
+		if len(entry) < 28 {
+			return nil, 0, errLayout
+		}
+		offset := 28
+		switch binary.BigEndian.Uint16(entry[8:]) {
+		case 1:
+			offset += 16
+		case 2:
+			offset += 36
+		}
+		if offset >= len(entry) {
+			return nil, 0, errLayout
+		}
+		return entry[offset:], i + 1, nil
 	}
-
-	return current, true, nil
+	return nil, 0, nil
 }
 
-// FindALACTrack walks the MP4 box tree to locate the first track containing
-// an ALAC sample entry. It returns the magic cookie and a flat sample table.
-func FindALACTrack(ctx context.Context, reader io.ReadSeeker) ([]byte, []SampleInfo, error) {
-	if _, err := reader.Seek(0, io.SeekStart); err != nil {
-		return nil, nil, fmt.Errorf("seeking to start: %w", err)
+func tableRows(body []byte, rowSize int) ([]byte, error) {
+	if len(body) < 8 {
+		return nil, errLayout
+	}
+	count := binary.BigEndian.Uint32(body[4:])
+	if count > MaxPackets || int(count) > (len(body)-8)/rowSize {
+		return nil, errLayout
+	}
+	return body[8 : 8+int(count)*rowSize], nil
+}
+
+func (t *tables) read(ctx context.Context, media []extent) ([]byte, []SampleInfo, error) {
+	cookie, description, err := t.alacDescription()
+	if err != nil || cookie == nil {
+		return nil, nil, err
+	}
+	if len(t.sizes) < 12 {
+		return nil, nil, errLayout
+	}
+	uniform := binary.BigEndian.Uint32(t.sizes[4:])
+	count := binary.BigEndian.Uint32(t.sizes[8:])
+	if count > MaxPackets || uniform > MaxPacketSize || (uniform == 0 && int(count) > (len(t.sizes)-12)/4) {
+		return nil, nil, errLayout
 	}
 
-	// Find the moov box.
-	fileEnd, err := reader.Seek(0, io.SeekEnd)
-	if err != nil {
-		return nil, nil, fmt.Errorf("seeking to end: %w", err)
-	}
-
-	root := boxInfo{
-		offset:     0,
-		size:       fileEnd,
-		headerSize: 0,
-	}
-	fccMoov := [4]byte{'m', 'o', 'o', 'v'}
-
-	moov, found, err := findChild(reader, &root, fccMoov)
-	if err != nil {
-		return nil, nil, fmt.Errorf("reading container structure: %w", err)
-	}
-
-	if !found {
-		return nil, nil, ErrNoALACTrack
-	}
-	snapshot, movieRoot, err := readMovie(ctx, reader, moov)
+	geometry, err := t.geometry(description)
 	if err != nil {
 		return nil, nil, err
 	}
-
-	// Iterate trak boxes within moov, descend to stbl in each.
-	var cookie []byte
-
-	var samples []SampleInfo
-
-	fccTrak := [4]byte{'t', 'r', 'a', 'k'}
-	fccMdia := [4]byte{'m', 'd', 'i', 'a'}
-	fccMinf := [4]byte{'m', 'i', 'n', 'f'}
-	fccStbl := [4]byte{'s', 't', 'b', 'l'}
-
-	err = iterChildren(snapshot, &movieRoot, func(trak boxInfo) (bool, error) {
-		if trak.fourCC != fccTrak {
-			return false, nil
-		}
-
-		stbl, stblFound, findErr := findDescendant(snapshot, &trak, [][4]byte{fccMdia, fccMinf, fccStbl})
-		if findErr != nil || !stblFound {
-			return false, findErr
-		}
-
-		trackCookie, cookieErr := extractCookie(snapshot, &stbl)
-		if cookieErr != nil {
-			return false, nil //nolint:nilerr // cookieErr means "not an ALAC track"; continue to next trak
-		}
-
-		trackSamples, tableErr := buildSampleTable(snapshot, &stbl, fileEnd)
-		if tableErr != nil {
-			return false, fmt.Errorf("building sample table: %w", tableErr)
-		}
-
-		cookie = trackCookie
-		samples = trackSamples
-
-		return true, nil // found it, stop
-	})
+	samples, err := geometry.index(ctx, t.sizes[12:], count, uniform, media)
 	if err != nil {
 		return nil, nil, err
 	}
-
-	if cookie == nil {
-		return nil, nil, ErrNoALACTrack
-	}
-
 	return cookie, samples, nil
 }
 
-// readMovie snapshots the complete bounded box and verifies its header against
-// the initial scan. Sample offsets still address the original file.
-func readMovie(ctx context.Context, reader io.ReadSeeker, moov boxInfo) (movieReader, boxInfo, error) {
-	if moov.size > MaxMovieSize {
-		return movieReader{}, boxInfo{}, fmt.Errorf("%w: movie box exceeds %d bytes", ErrInvalidBoxSize, MaxMovieSize)
-	}
-	if _, err := reader.Seek(moov.offset, io.SeekStart); err != nil {
-		return movieReader{}, boxInfo{}, fmt.Errorf("seeking to movie box: %w", err)
-	}
-	movie := make([]byte, moov.size)
-	if _, err := io.ReadFull(reader, movie); err != nil {
-		return movieReader{}, boxInfo{}, fmt.Errorf("reading movie box: %w", err)
-	}
-	snapshot := movieReader{
-		ctx:    ctx,
-		Reader: bytes.NewReader(movie),
-	}
-	header, err := readBoxInfo(snapshot)
-	if err != nil {
-		return movieReader{}, boxInfo{}, err
-	}
-	if header.fourCC != moov.fourCC || header.size != moov.size || header.headerSize != moov.headerSize {
-		return movieReader{}, boxInfo{}, fmt.Errorf("%w: movie header changed while reading", ErrInvalidBoxSize)
-	}
-	return snapshot, header, nil
+type chunkGeometry struct {
+	offsets, runs []byte
+	offsetWidth   int
 }
 
-type movieReader struct {
-	ctx context.Context
-	*bytes.Reader
+func (t *tables) geometry(description uint32) (chunkGeometry, error) {
+	g := chunkGeometry{offsetWidth: 4}
+	if t.wideOffsets {
+		g.offsetWidth = 8
+	}
+	var err error
+	g.offsets, err = tableRows(t.chunks, g.offsetWidth)
+	if err != nil {
+		return chunkGeometry{}, err
+	}
+	g.runs, err = tableRows(t.runs, 12)
+	if err != nil {
+		return chunkGeometry{}, err
+	}
+	chunks := uint32(len(g.offsets) / g.offsetWidth)
+	var last uint32
+	for run := g.runs; len(run) != 0; run = run[12:] {
+		first := binary.BigEndian.Uint32(run)
+		count := binary.BigEndian.Uint32(run[4:])
+		index := binary.BigEndian.Uint32(run[8:])
+		if first <= last || (last == 0 && first != 1) || first > chunks || count == 0 || index != description {
+			return chunkGeometry{}, errLayout
+		}
+		last = first
+	}
+	if chunks != 0 && last == 0 {
+		return chunkGeometry{}, errLayout
+	}
+	return g, nil
 }
 
-func (r movieReader) Read(p []byte) (int, error) {
-	if err := r.ctx.Err(); err != nil {
-		return 0, err
+func (g chunkGeometry) index(ctx context.Context, sizes []byte, total, uniform uint32, media []extent) ([]SampleInfo, error) {
+	// Bound allocation even for a constant-size sample table.
+	var mediaBytes uint64
+	for _, m := range media {
+		mediaBytes += uint64(m.end - m.start)
 	}
-	return r.Reader.Read(p)
-}
-
-const (
-	alacFourCC            = "alac"
-	sampleEntryHeaderSize = 8  // box header: size(4) + type(4)
-	sampleEntryBaseSize   = 28 // standard AudioSampleEntry fields
-	sampleEntryV1Extra    = 16 // QuickTime version 1 extra fields
-	stsdPayloadHeader     = 8  // version(1) + flags(3) + entryCount(4)
-)
-
-// extractCookie reads the stsd box from stbl, finds an 'alac' sample entry,
-// and extracts the raw magic cookie (ALACSpecificConfig, possibly wrapped in
-// 'frma'+'alac' atoms which ParseMagicCookie handles).
-//
-//nolint:gocognit // one walk over the stsd entries with the size, type and version checks the format defines
-func extractCookie(reader io.ReadSeeker, stbl *boxInfo) ([]byte, error) {
-	fccStsd := [4]byte{'s', 't', 's', 'd'}
-
-	stsd, found, err := findChild(reader, stbl, fccStsd)
-	if err != nil || !found {
-		return nil, ErrNoALACTrack
+	if uint64(total)*uint64(max(1, uniform)) > mediaBytes {
+		return nil, errLayout
 	}
-
-	payloadLen := stsd.payloadSize()
-	if payloadLen < stsdPayloadHeader || payloadLen > MaxMovieSize {
-		return nil, ErrInvalidBoxSize
-	}
-	data := make([]byte, int(payloadLen))
-
-	if err := stsd.seekToPayload(reader); err != nil {
-		return nil, fmt.Errorf("seeking to stsd payload: %w", err)
-	}
-
-	if _, err := io.ReadFull(reader, data); err != nil {
-		return nil, fmt.Errorf("reading stsd payload: %w", err)
-	}
-
-	entryCount := binary.BigEndian.Uint32(data[4:8])
-	pos := stsdPayloadHeader
-
-	for range entryCount {
-		if pos+sampleEntryHeaderSize > len(data) {
-			break
+	samples := make([]SampleInfo, 0, total)
+	var perChunk uint32
+	for chunk, offsets := uint32(1), g.offsets; len(offsets) != 0; chunk++ {
+		if err := ctx.Err(); err != nil {
+			return nil, err
 		}
-
-		entrySize := int(binary.BigEndian.Uint32(data[pos : pos+4]))
-
-		// An entry smaller than its header, or past the box, ends the table:
-		// a zero size would otherwise hold the walk in place for entryCount.
-		if entrySize < sampleEntryHeaderSize || entrySize > len(data)-pos {
-			break
+		if len(g.runs) != 0 && binary.BigEndian.Uint32(g.runs) == chunk {
+			perChunk = binary.BigEndian.Uint32(g.runs[4:])
+			g.runs = g.runs[12:]
 		}
-
-		if entrySize < sampleEntryHeaderSize+sampleEntryBaseSize {
-			pos += entrySize
-
-			continue
+		at := uint64(binary.BigEndian.Uint32(offsets))
+		if g.offsetWidth == 8 {
+			at = binary.BigEndian.Uint64(offsets)
 		}
-
-		if string(data[pos+4:pos+8]) != alacFourCC {
-			pos += entrySize
-
-			continue
+		offsets = offsets[g.offsetWidth:]
+		i := sort.Search(len(media), func(i int) bool { return uint64(media[i].end) > at })
+		if i == len(media) || at < uint64(media[i].start) || perChunk > total-uint32(len(samples)) {
+			return nil, errLayout
 		}
-
-		// Found ALAC sample entry. Determine cookie start from QT version field.
-		// Layout after 8-byte box header: reserved(6) + dataRefIdx(2) + version(2) + ...
-		// Version is at offset 8 within the payload (i.e., pos + headerSize + 8).
-		version := binary.BigEndian.Uint16(data[pos+sampleEntryHeaderSize+8 : pos+sampleEntryHeaderSize+10])
-
-		skip := sampleEntryHeaderSize + sampleEntryBaseSize
-		if version == 1 {
-			skip += sampleEntryV1Extra
-		}
-
-		cookieStart := pos + skip
-		cookieEnd := pos + entrySize
-
-		if cookieStart >= cookieEnd {
-			return nil, ErrInvalidEntry
-		}
-
-		return data[cookieStart:cookieEnd], nil
-	}
-
-	return nil, ErrNoALACTrack
-}
-
-// buildSampleTable constructs a flat list of sample offsets and sizes from
-// the stco/co64, stsc, and stsz boxes within the given stbl box.
-func buildSampleTable(reader io.ReadSeeker, stbl *boxInfo, fileEnd int64) ([]SampleInfo, error) {
-	chunkOffsets, err := readChunkOffsets(reader, stbl)
-	if err != nil {
-		return nil, err
-	}
-
-	stscEntries, err := readStsc(reader, stbl)
-	if err != nil {
-		return nil, err
-	}
-
-	entrySizes, constantSize, sampleCount, err := readStsz(reader, stbl, fileEnd)
-	if err != nil {
-		return nil, err
-	}
-
-	samples := make([]SampleInfo, 0, sampleCount)
-	sampleIdx := 0
-	var samplesInChunk uint32
-
-	for chunkIdx := range chunkOffsets {
-		// stsc runs and chunk numbers advance together. Each run is visited once.
-		chunkNumber := uint32(chunkIdx + 1)
-		for len(stscEntries) > 0 && stscEntries[0].FirstChunk <= chunkNumber {
-			samplesInChunk = stscEntries[0].SamplesPerChunk
-			stscEntries = stscEntries[1:]
-		}
-		chunkOffset := chunkOffsets[chunkIdx]
-
-		for iter := uint32(0); iter < samplesInChunk && sampleIdx < int(sampleCount); iter++ {
-			// readStsz returns the per-sample sizes, or none and the constant size.
-			size := constantSize
-			if entrySizes != nil {
-				size = entrySizes[sampleIdx]
+		for range perChunk {
+			size := uniform
+			if size == 0 {
+				size = binary.BigEndian.Uint32(sizes)
+				sizes = sizes[4:]
 			}
-			if size > MaxPacketSize {
-				return nil, fmt.Errorf("%w: sample %d exceeds %d bytes", ErrInvalidStsz, sampleIdx, MaxPacketSize)
+			if size == 0 || size > MaxPacketSize || uint64(size) > uint64(media[i].end)-at {
+				return nil, errLayout
 			}
-
-			// The offset is seeked to as an int64 (co64 is 64-bit, and the sizes accumulate).
-			if chunkOffset > math.MaxInt64 || chunkOffset+uint64(size) > uint64(fileEnd) {
-				return nil, fmt.Errorf("%w: sample %d at %d", ErrInvalidChunkOffset, sampleIdx, chunkOffset)
-			}
-
-			samples = append(samples, SampleInfo{
-				Offset: chunkOffset,
-				Size:   size,
-			})
-			chunkOffset += uint64(size)
-			sampleIdx++
+			samples = append(samples, SampleInfo{Offset: at, Size: size})
+			at += uint64(size)
 		}
 	}
-
-	if sampleIdx != int(sampleCount) {
-		return nil, fmt.Errorf("%w: got %d of %d samples", ErrInvalidStsz, sampleIdx, sampleCount)
+	if len(samples) != int(total) {
+		return nil, errLayout
 	}
 	return samples, nil
-}
-
-func readChunkOffsets(reader io.ReadSeeker, stbl *boxInfo) ([]uint64, error) {
-	fccStco := [4]byte{'s', 't', 'c', 'o'}
-	fccCo64 := [4]byte{'c', 'o', '6', '4'}
-
-	// Try 32-bit stco first.
-	if stco, stcoFound, err := findChild(reader, stbl, fccStco); err == nil && stcoFound {
-		return readStco(reader, &stco)
-	}
-
-	// Fall back to 64-bit co64.
-	co64, found, err := findChild(reader, stbl, fccCo64)
-	if err != nil || !found {
-		return nil, ErrNoChunkOffset
-	}
-
-	return readCo64(reader, &co64)
-}
-
-// readStco reads a 32-bit chunk offset box.
-// Layout: FullBox(4) + entryCount(4) + entryCount × uint32.
-func readStco(reader io.ReadSeeker, box *boxInfo) ([]uint64, error) {
-	if err := box.seekToPayload(reader); err != nil {
-		return nil, err
-	}
-
-	var header [fullBoxSize + 4]byte
-	if _, err := io.ReadFull(reader, header[:]); err != nil {
-		return nil, fmt.Errorf("%w: %w", ErrNoChunkOffset, err)
-	}
-
-	count := binary.BigEndian.Uint32(header[fullBoxSize:])
-	if err := tableFits(box, len(header), count, 4); err != nil {
-		return nil, fmt.Errorf("%w: %w", ErrNoChunkOffset, err)
-	}
-
-	buf := make([]byte, int(count)*4)
-	if _, err := io.ReadFull(reader, buf); err != nil {
-		return nil, fmt.Errorf("%w: %w", ErrNoChunkOffset, err)
-	}
-
-	offsets := make([]uint64, count)
-	for idx := range count {
-		offsets[idx] = uint64(binary.BigEndian.Uint32(buf[idx*4:]))
-	}
-
-	return offsets, nil
-}
-
-// readCo64 reads a 64-bit chunk offset box.
-// Layout: FullBox(4) + entryCount(4) + entryCount × uint64.
-func readCo64(reader io.ReadSeeker, box *boxInfo) ([]uint64, error) {
-	if err := box.seekToPayload(reader); err != nil {
-		return nil, err
-	}
-
-	var header [fullBoxSize + 4]byte
-	if _, err := io.ReadFull(reader, header[:]); err != nil {
-		return nil, fmt.Errorf("%w: %w", ErrInvalidCo64, err)
-	}
-
-	count := binary.BigEndian.Uint32(header[fullBoxSize:])
-	if err := tableFits(box, len(header), count, 8); err != nil {
-		return nil, fmt.Errorf("%w: %w", ErrNoChunkOffset, err)
-	}
-
-	buf := make([]byte, int(count)*8)
-	if _, err := io.ReadFull(reader, buf); err != nil {
-		return nil, fmt.Errorf("%w: %w", ErrInvalidCo64, err)
-	}
-
-	offsets := make([]uint64, count)
-	for idx := range count {
-		offsets[idx] = binary.BigEndian.Uint64(buf[idx*8:])
-	}
-
-	return offsets, nil
-}
-
-// readStsc reads the sample-to-chunk box.
-// Layout: FullBox(4) + entryCount(4) + entryCount × (firstChunk(4) + samplesPerChunk(4) + sampleDescIdx(4)).
-func readStsc(reader io.ReadSeeker, stbl *boxInfo) ([]stscEntry, error) {
-	fccStsc := [4]byte{'s', 't', 's', 'c'}
-
-	box, found, err := findChild(reader, stbl, fccStsc)
-	if err != nil || !found {
-		return nil, ErrNoStsc
-	}
-
-	if err := box.seekToPayload(reader); err != nil {
-		return nil, err
-	}
-
-	var header [fullBoxSize + 4]byte
-	if _, err := io.ReadFull(reader, header[:]); err != nil {
-		return nil, fmt.Errorf("%w: %w", ErrInvalidStsc, err)
-	}
-
-	count := binary.BigEndian.Uint32(header[fullBoxSize:])
-
-	const entryBytes = 12 // 3 × uint32
-
-	if err := tableFits(&box, len(header), count, entryBytes); err != nil {
-		return nil, fmt.Errorf("%w: %w", ErrInvalidStsc, err)
-	}
-
-	buf := make([]byte, int(count)*entryBytes)
-	if _, err := io.ReadFull(reader, buf); err != nil {
-		return nil, fmt.Errorf("%w: %w", ErrInvalidStsc, err)
-	}
-
-	entries := make([]stscEntry, count)
-	for idx := range count {
-		off := int(idx) * entryBytes
-		entries[idx] = stscEntry{
-			FirstChunk:      binary.BigEndian.Uint32(buf[off:]),
-			SamplesPerChunk: binary.BigEndian.Uint32(buf[off+4:]),
-			// sampleDescriptionIndex at buf[off+8:] is unused.
-		}
-	}
-
-	return entries, nil
-}
-
-// readStsz reads the sample size box.
-// Layout: FullBox(4) + sampleSize(4) + sampleCount(4) + [sampleCount × uint32 if sampleSize == 0].
-//
-//revive:disable:function-result-limit,confusing-results
-func readStsz(reader io.ReadSeeker, stbl *boxInfo, fileEnd int64) ([]uint32, uint32, uint32, error) {
-	fccStsz := [4]byte{'s', 't', 's', 'z'}
-
-	box, found, err := findChild(reader, stbl, fccStsz)
-	if err != nil || !found {
-		return nil, 0, 0, ErrNoStsz
-	}
-
-	if err := box.seekToPayload(reader); err != nil {
-		return nil, 0, 0, fmt.Errorf("seeking to stsz payload: %w", err)
-	}
-
-	var header [fullBoxSize + 8]byte // version+flags + sampleSize + sampleCount
-	if box.payloadSize() < int64(len(header)) {
-		return nil, 0, 0, ErrInvalidStsz
-	}
-	if _, err := io.ReadFull(reader, header[:]); err != nil {
-		return nil, 0, 0, fmt.Errorf("%w: %w", ErrInvalidStsz, err)
-	}
-
-	sampleSize := binary.BigEndian.Uint32(header[fullBoxSize:])
-	sampleCount := binary.BigEndian.Uint32(header[fullBoxSize+4:])
-	if sampleCount > MaxPackets || sampleSize > MaxPacketSize {
-		return nil, 0, 0, ErrInvalidStsz
-	}
-
-	if sampleSize != 0 {
-		// Constant size: no per-sample entries, so the count is bounded by
-		// the file the samples lie in, not by the box.
-		fileBytes := uint64(fileEnd) // #nosec G115 -- a Seek result, 0 or more
-		if uint64(sampleCount)*uint64(sampleSize) > fileBytes {
-			return nil, 0, 0, fmt.Errorf("%w: %d samples of %d bytes in a %d-byte file",
-				ErrInvalidStsz, sampleCount, sampleSize, fileEnd)
-		}
-
-		return nil, sampleSize, sampleCount, nil
-	}
-
-	if err := tableFits(&box, len(header), sampleCount, 4); err != nil {
-		return nil, 0, 0, fmt.Errorf("%w: %w", ErrInvalidStsz, err)
-	}
-
-	buf := make([]byte, int(sampleCount)*4)
-	if _, err := io.ReadFull(reader, buf); err != nil {
-		return nil, 0, 0, fmt.Errorf("%w: %w", ErrInvalidStsz, err)
-	}
-
-	sizes := make([]uint32, sampleCount)
-	for idx := range sampleCount {
-		sizes[idx] = binary.BigEndian.Uint32(buf[idx*4:])
-	}
-
-	return sizes, 0, sampleCount, nil
-}
-
-// tableFits checks that a table of count entries of entryBytes each lies
-// within its box after the header read, before the table is allocated: the
-// count is the file's word, the box's size (cut to its parent and the file)
-// what the file holds.
-func tableFits(box *boxInfo, headerLen int, count uint32, entryBytes int) error {
-	if count > MaxPackets {
-		return fmt.Errorf("sample table exceeds %d entries", MaxPackets)
-	}
-	room := box.payloadSize() - int64(headerLen)
-	if need := int64(count) * int64(entryBytes); need > room {
-		return fmt.Errorf("%w: %d entries need %d bytes, the box holds %d",
-			ErrTableTooLarge, count, need, room)
-	}
-
-	return nil
 }

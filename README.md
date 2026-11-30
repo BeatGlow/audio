@@ -38,7 +38,7 @@ A warning means partial support. Green field marks code written from scratch.
 | G.711 (AIFF-C)[^aiff] | ✅ | ✅ | Green field, [ITU-T G.711](https://www.itu.int/rec/T-REC-G.711-198811-I/en) |
 | IMA4 (AIFF-C)[^aiff] | ✅ | ✅ | Green field, [Apple TN1081](https://developer.apple.com/library/archive/technotes/tn/tn1081.html) |
 | FLAC (native and Ogg)[^flac] | ✅ | ✅ | [mewkiz/flac](https://github.com/mewkiz/flac) (Unlicense) encoder, [go-flac](https://github.com/tphakala/go-flac) (MIT) decoder |
-| ALAC (M4A/MP4)[^alac] | ✅ | ✅ | Green field codec, [saprobe-alac](https://github.com/mycophonic/saprobe-alac) (Apache-2.0) MP4 reader, [mp4ff](https://github.com/Eyevinn/mp4ff) (MIT) MP4 writer |
+| ALAC (M4A/MP4)[^alac] | ✅ | ✅ | Green field, [Apple ALAC format](https://github.com/macosforge/alac/blob/master/ALACMagicCookieDescription.txt) |
 | MP3[^mp3] | ⚠️ | ✅ | Green field |
 | AAC-LC[^mp4-aac] | ❌ | ⚠️ | [CloudBurrow](https://github.com/cloudburrow/cloudburrow) (MIT), [aac-go](https://github.com/arabian9ts/aac-go) (Apache-2.0), [WaxFlow](https://github.com/colespringer/waxflow) (MIT), [go-m4a](https://github.com/tphakala/go-m4a) (MIT) |
 | HE-AAC[^mp4-aac] | ❌ | ⚠️ | [CloudBurrow](https://github.com/cloudburrow/cloudburrow) (MIT), [aac-go](https://github.com/arabian9ts/aac-go) (Apache-2.0) |
