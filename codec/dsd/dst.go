@@ -1,11 +1,10 @@
-package codec
+package dsd
 
 // This decoder follows the clean-room DST syntax in aclater/sacd-spec,
 // licensed CC BY 4.0. The conformance vectors are CC0 1.0.
 
 import (
 	"errors"
-	"fmt"
 	"math/bits"
 )
 
@@ -381,7 +380,7 @@ func (a *dstArithmetic) symbol(probability int) int {
 	return symbol
 }
 
-func decodeDSTFrame(frame []byte, channels int) ([]byte, error) {
+func DecodeDSTFrame(frame []byte, channels int) ([]byte, error) {
 	if len(frame) <= 1 || channels < 1 || channels > 6 {
 		return nil, errInvalidDST
 	}
@@ -566,12 +565,4 @@ func absInt(n int) int {
 		return -n
 	}
 	return n
-}
-
-func decodeDSTFrameChecked(frame []byte, channels int) ([]byte, error) {
-	decoded, err := decodeDSTFrame(frame, channels)
-	if err != nil {
-		return nil, fmt.Errorf("%w: %w", errInvalidDST, err)
-	}
-	return decoded, nil
 }

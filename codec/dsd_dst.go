@@ -6,6 +6,7 @@ import (
 	"io"
 
 	"github.com/BeatGlow/audio"
+	"github.com/BeatGlow/audio/codec/dsd"
 )
 
 const (
@@ -72,7 +73,7 @@ func (r *dstDSDReader) Read(p []byte) (int, error) {
 			if _, err := r.input.ReadAt(r.compressed[:size], chunk.start); err != nil {
 				return 0, err
 			}
-			decoded, err := decodeDSTFrameChecked(r.compressed[:size], r.channels)
+			decoded, err := dsd.DecodeDSTFrame(r.compressed[:size], r.channels)
 			if err != nil {
 				return 0, fmt.Errorf("decode DST frame: %w", err)
 			}

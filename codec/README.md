@@ -109,7 +109,7 @@ and [MTM generator](../internal/test/tracker/mtm-verification/reference/generate
 
 ## DSD decoding and playback
 
-Import `codec/dsd` or `codec/all` to decode SACD images, DSF, DSDIFF, and WavPack DSD
+Import `codec/dsd/register` or `codec/all` to decode SACD images, DSF, DSDIFF, and WavPack DSD
 through `audio.NewDecoder`. DSF, uncompressed DSDIFF, WavPack DSD, and
 headerless DSD cover DSD64 through DSD1024 in the 44.1 and 48 kHz families.
 DST-compressed DSDIFF and SACD use DSD64 with one to six channels.
@@ -123,7 +123,7 @@ can also read embedded ID3v2 tags.
 | Input | Entry point for packed DSD | Optional runtime library |
 | --- | --- | --- |
 | DSF or uncompressed DSDIFF | `codec.OpenDSD` | |
-| DST-compressed DSDIFF | `codec.OpenDSD` | Scarletbook |
+| DST-compressed DSDIFF | `codec.OpenDSD` | |
 | WavPack DSD with a declared sample count | `codec.OpenDSD` | WavPack |
 | Headerless, byte-interleaved DSD | `codec.OpenRawDSD` with the bit rate, speaker order, sample count, and bit order | |
 | SACD ISO or a disc transport exposing decrypted sectors | `codec.OpenSACD` with a sized `io.ReaderAt` | Scarletbook |
@@ -147,7 +147,7 @@ the carrier rate. The DAC has to accept the selected mode and rate.
 
 Install WavPack 5.x (`libwavpack.so.1` or `libwavpack.1.dylib`) for WavPack
 DSD. Use Scarletbook FFI ABI 2 (`libscarletbook_ffi.so.2` or
-`libscarletbook_ffi.2.dylib`) for SACD and DST. These optional libraries
+`libscarletbook_ffi.2.dylib`) for SACD. These optional libraries
 load on Linux and macOS AMD64 and ARM64. Use `BEATGLOW_WAVPACK_LIBRARY` or
 `BEATGLOW_SCARLETBOOK_LIBRARY` to give an explicit library path.
 The [DSD source and fixture notes](dsd/UPSTREAM.md) record the licenses.

@@ -30,7 +30,7 @@ BeatGlow calls [WavPack 5.9.0](https://github.com/dbry/WavPack/tree/5.9.0)
 through its BSD-3-Clause library ABI. The SACD reader calls
 [Scarletbook 0.6.1](https://github.com/aclater/scarletbook-rs/tree/v0.6.1)
 for SACD parsing and frame decoding, available under the MIT or Apache-2.0
-license. Compressed DSDIFF frames use the Go decoder in `codec/dst_decode.go`,
+license. Compressed DSDIFF frames use the Go decoder in `codec/dsd/dst.go`,
 written from the clean-room [DST specification](https://github.com/aclater/sacd-spec/blob/main/spec/05-dst.md)
 (CC BY 4.0). Its public-domain conformance vectors are CC0 1.0. WavPack and
 Scarletbook remain optional shared libraries. DoP packing follows the
