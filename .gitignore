@@ -24,6 +24,34 @@
 !go.sum
 !go.mod
 
+# Binary test fixtures
+!**/testdata/**/*.ac3
+!**/testdata/**/*.adts
+!**/testdata/**/*.bin
+!**/testdata/**/*.csv.gz
+!**/testdata/**/*.dts
+!**/testdata/**/*.eac3
+!**/testdata/**/*.f32le
+!**/testdata/**/*.flac
+!**/testdata/**/*.it
+!**/testdata/**/*.m4a
+!**/testdata/**/*.mka
+!**/testdata/**/*.mod
+!**/testdata/**/*.mp3
+!**/testdata/**/*.mp4
+!**/testdata/**/*.mtm
+!**/testdata/**/*.oga
+!**/testdata/**/*.ogg
+!**/testdata/**/*.opus
+!**/testdata/**/*.opuspack
+!**/testdata/**/*.s16le
+!**/testdata/**/*.s3m
+!**/testdata/**/*.stm
+!**/testdata/**/*.thd
+!**/testdata/**/*.wav
+!**/testdata/**/*.webm
+!**/testdata/**/*.xm
+
 !README.md
 !/docs/compatibility.md
 !/docs/releasing.md
@@ -37,75 +65,22 @@
 !/internal/aaclc/UPSTREAM.md
 !/internal/heaac/NOTICE.md
 !/internal/heaac/UPSTREAM.md
-!/testdata/aac-48000-fragmented.m4a
-!/testdata/aac-48000-progressive.m4a
-!/testdata/aac-48000.adts
-!/testdata/alac-left-44100.m4a
-!/testdata/alac-multi-packet.m4a
-!/testdata/matroska-pcm-back-right.mka
-!/testdata/mono-levels-16000.flac
-!/testdata/wave-float64-stereo.wav
-!/testdata/vorbis-51.ogg
-!/testdata/vorbis-51.s16le
-!/testdata/vorbis-stereo.ogg
-!/testdata/vorbis-stereo.s16le
-!/testdata/vorbis-stereo.webm
 !/testdata/vorbis.md
-!/testdata/aac-lc-51.m4a
-!/testdata/aac-lc-stereo-44100.m4a
 !/testdata/aac-lc-51.md
-!/testdata/alac-compressed-16-4609.bin
-!/testdata/alac-compressed-24-4609.bin
-!/testdata/alac-compressed-16-131072.bin
-!/testdata/alac-compressed-24-131072.bin
-!/testdata/mp3-left-44100.mp3
-!/testdata/mp3-gapless-mono-44100.mp3
 !/testdata/mp3-alac.md
-
-!/testdata/matroska-ac3.mka
-!/testdata/matroska-aac-*.mka
-!/testdata/matroska-aac-*.f32le
 !/testdata/matroska-aac.md
-!/testdata/matroska-eac3.mka
-!/testdata/matroska-eac3-71.mka
-!/testdata/matroska-truehd-51.mka
-!/testdata/matroska-dts-xll-51.mka
-!/testdata/matroska-dts-xll-residual-71.mka
-!/testdata/matroska-dts-core-51.mka
-!/testdata/matroska-dts-core-vq-adpcm-51.mka
 !/testdata/matroska-dolby.md
 !/internal/dolby/PROVENANCE.md
-!/internal/dolby/testdata/tone-mono.eac3
-!/internal/dolby/testdata/tones-4.0.ac3
-!/internal/dolby/testdata/tones-5.1.ac3
 !/internal/dolby/testdata/README.md
-!/internal/dolby/testdata/tones-7.1-additive.eac3
-!/internal/dolby/testdata/tones-7.1-replacement.eac3
-!/internal/dolby/testdata/tones-7.1-replacement.s16le
 
 !/internal/opus/UPSTREAM.md
-!/internal/opus/testdata/*.opuspack
-!/testdata/opus-5-1.webm
-!/testdata/opus-5-1.f32le
-!/testdata/opus-7-1.webm
-!/testdata/opus-7-1.f32le
 !/testdata/opus-webm.md
-!/testdata/opus-stereo.opus
-!/testdata/opus-stereo.f32le
-!/testdata/opus-progressive.mp4
-!/testdata/opus-fragmented.mp4
-!/testdata/flac-stereo-24.oga
 !/testdata/opus-flac-containers.md
 
 !/internal/truehd/UPSTREAM.md
-!/internal/truehd/testdata/*.thd
 !/internal/truehd/testdata/generate_71.py
 
-!/internal/dts/testdata/*.dts
-!/internal/dts/testdata/*.wav
 !/internal/dts/CORE.md
-!/internal/dts/testdata/core-*-nfe.f32le
-!/internal/dts/testdata/core-51.f32le
 !/internal/dts/tables/adpcm-q13.bin
 !/internal/dts/tables/hf-vq-q4.bin
 !/internal/dts/tables/lfe-fixed-q23.bin
@@ -116,10 +91,6 @@
 !*/
 
 !/internal/test/tracker/module-replay/testdata/generate.py
-!/internal/test/tracker/module-replay/testdata/ode-to-joy.mod
-!/internal/test/tracker/module-replay/testdata/ode-to-joy.xm
-!/internal/test/tracker/module-replay/testdata/ode-to-joy.s3m
-!/internal/test/tracker/module-replay/testdata/ode-to-joy.it
 
 !/internal/test/tracker/stm-verification/corpus.json
 !/internal/test/tracker/stm-verification/suite.json
@@ -128,28 +99,16 @@
 !/internal/test/tracker/stm-verification/reference/generate-fixtures.py
 !/internal/test/tracker/stm-verification/reference/capture.py
 
-!/internal/test/tracker/baseline-effects/testdata/k0w-rsnd.mod
-!/internal/test/tracker/baseline-effects/testdata/tgm-tiny_fm.xm
-!/internal/test/tracker/baseline-effects/testdata/rm-hip_-_ohne_titel.s3m
-!/internal/test/tracker/baseline-effects/testdata/dmcjingl.it
-
 !/internal/test/tracker/baseline-effects/reference/render-xmp.c
 !/internal/test/tracker/baseline-effects/reference/render-pt2.c
-!/internal/test/tracker/baseline-effects/reference/testdata/*.csv.gz
-!/internal/test/tracker/baseline-effects/reference/testdata/*.s16le
 !/internal/test/tracker/baseline-effects/EFFECTS.md
 !/internal/test/tracker/baseline-effects/reference/freeze.py
 
 !/internal/test/tracker/mod-verification/corpus.json
 !/internal/test/tracker/mod-verification/reference/render-openmpt.c
 !/internal/test/tracker/mod-verification/reference/generate-fixtures.py
-!/internal/test/tracker/mod-verification/reference/testdata/baseline-check.mod
 !/internal/test/tracker/mod-verification/reference/testdata/baseline-check-44100.csv
 !/internal/test/tracker/mod-verification/reference/testdata/baseline-check-48000.csv
-!/internal/test/tracker/mod-verification/reference/testdata/calibration.mod
-!/internal/test/tracker/mod-verification/reference/testdata/calibration-44100.s16le
-!/internal/test/tracker/mod-verification/reference/testdata/calibration-48000.s16le
-!/internal/test/tracker/mod-verification/reference/testdata/ode-to-joy-effects.mod
 
 !/internal/test/tracker/s3m-verification/corpus.json
 !/internal/test/tracker/s3m-verification/suite.json
@@ -169,11 +128,6 @@
 !/internal/test/tracker/xm-verification/suite.json
 !/internal/test/tracker/xm-verification/reference/generate-fixtures.py
 !/internal/test/tracker/xm-verification/reference/ft2-audit.patch
-!/internal/test/tracker/xm-verification/reference/testdata/calibration.xm
-!/internal/test/tracker/xm-verification/reference/testdata/korobeiniki.xm
-!/internal/test/tracker/xm-verification/reference/testdata/baseline-check.xm
-!/internal/test/tracker/xm-verification/reference/testdata/calibration-44100.s16le
-!/internal/test/tracker/xm-verification/reference/testdata/calibration-48000.s16le
 !/internal/test/tracker/xm-verification/reference/testdata/baseline-check-44100.csv
 !/internal/test/tracker/xm-verification/reference/testdata/baseline-check-48000.csv
 
