@@ -1,4 +1,4 @@
-// Package opus registers Ogg and MP4 Opus audio decoding with audio.
+// Package opus provides Ogg Opus encoding and registers Opus decoding.
 package opus
 
 import "github.com/BeatGlow/audio/codec"

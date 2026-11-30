@@ -15,25 +15,16 @@ import (
 
 	"github.com/BeatGlow/audio"
 	flacformat "github.com/BeatGlow/audio/internal/flac"
+	"github.com/BeatGlow/audio/internal/tagdata"
 	"github.com/BeatGlow/audio/tag"
 )
 
 const (
-	commentVendor   = "BeatGlow Audio"
-	maxCommentSize  = 1 << 20
-	maxComments     = 4096
 	maxPictureSize  = 1<<24 - 1
 	maxPictureText  = 64 << 10
 	maxMetadataSize = 64 << 20
 	maxBlocks       = 4096
 )
-
-var commentNames = [...]string{
-	tag.Title: "TITLE", tag.Artists: "ARTIST", tag.Album: "ALBUM",
-	tag.AlbumArtists: "ALBUMARTIST", tag.Genres: "GENRE", tag.Date: "DATE",
-	tag.TrackNumber: "TRACKNUMBER", tag.TrackCount: "TRACKTOTAL",
-	tag.DiscNumber: "DISCNUMBER", tag.DiscCount: "DISCTOTAL",
-}
 
 type channelComments struct {
 	mask      uint32
@@ -58,17 +49,42 @@ func newChannelComments(layout, fileLayout audio.Layout, mask uint32) (channelCo
 	return comments, nil
 }
 
-func encodeMetadata(ctx context.Context, metadata tag.Metadata, strict bool, layout channelComments) ([]*meta.Block, error) {
-	comment, err := encodeComments(metadata, strict, layout)
+func encodeMetadata(ctx context.Context, metadata tag.Metadata, strict bool, layout channelComments, ogg bool) ([]*meta.Block, error) {
+	mask := tagdata.ReservedVorbisField{
+		Name: flacformat.ChannelMaskTag,
+		Accept: func(value string) bool {
+			supplied, ok := flacformat.ParseChannelMask(value)
+			return ok && supplied == layout.mask && (layout.mask != 0 || layout.writeMask)
+		},
+	}
+	if layout.writeMask {
+		mask.Value = fmt.Sprintf("0x%X", layout.mask)
+	}
+	order := tagdata.ReservedVorbisField{
+		Name: flacformat.ChannelLayoutTag, Value: layout.order,
+		Accept: func(value string) bool { return value == layout.order },
+	}
+	comment, err := tagdata.BuildVorbisComments(metadata, tagdata.VorbisCommentOptions{
+		Strict: strict, Reserved: []tagdata.ReservedVorbisField{mask, order},
+	})
 	if err != nil {
 		return nil, err
 	}
 	var blocks []*meta.Block
 	const headerSize = 4
 	used := streamInfoOffset + streamInfoSize
-	if comment != nil {
-		blocks = append(blocks, comment)
-		used += headerSize + int(comment.Length)
+	if ogg || len(comment.Fields) != 0 {
+		blocks = append(blocks, &meta.Block{
+			Header: meta.Header{Type: meta.TypeVorbisComment, Length: int64(comment.Size)},
+			Body:   &meta.VorbisComment{Vendor: comment.Vendor, Tags: comment.Fields},
+		})
+		used += headerSize + comment.Size
+	}
+	pictureLimit, metadataLimit := maxPictureSize, maxMetadataSize
+	if ogg {
+		// Keep packet bodies within the Ogg reader limits, with room for
+		// the metadata block header, Ogg page headers, and lacing.
+		pictureLimit, metadataLimit = 4<<20-headerSize, 7<<20
 	}
 
 	// Validate all picture descriptors first so an unsupported item in strict
@@ -78,7 +94,7 @@ func encodeMetadata(ctx context.Context, metadata tag.Metadata, strict bool, lay
 	for _, artwork := range metadata.Artwork() {
 		overhead := pictureOverhead(artwork)
 		size := max(int64(1), artwork.Size)
-		room := min(maxPictureSize-overhead, maxMetadataSize-minSize-headerSize-overhead)
+		room := min(pictureLimit-overhead, metadataLimit-minSize-headerSize-overhead)
 		if !validPicture(artwork) || size > int64(room) || len(blocks)+len(pictures)+1 >= maxBlocks {
 			if strict {
 				return nil, fmt.Errorf("%w: FLAC artwork with MIME type %q", audio.ErrUnsupportedEncodeOption, artwork.MIMEType)
@@ -91,7 +107,7 @@ func encodeMetadata(ctx context.Context, metadata tag.Metadata, strict bool, lay
 
 	for _, artwork := range pictures {
 		overhead := pictureOverhead(artwork)
-		limit := min(maxPictureSize-overhead, maxMetadataSize-used-headerSize-overhead)
+		limit := min(pictureLimit-overhead, metadataLimit-used-headerSize-overhead)
 		if limit < 1 || artwork.Size > int64(limit) {
 			if strict {
 				return nil, fmt.Errorf("%w: FLAC artwork exceeds the metadata limit", audio.ErrUnsupportedEncodeOption)
@@ -116,108 +132,6 @@ func encodeMetadata(ctx context.Context, metadata tag.Metadata, strict bool, lay
 		})
 	}
 	return blocks, nil
-}
-
-func encodeComments(metadata tag.Metadata, strict bool, layout channelComments) (*meta.Block, error) {
-	comment := &meta.VorbisComment{Vendor: commentVendor}
-	size := 8 + len(commentVendor)
-	appendComment := func(name, value string, required bool) error {
-		room := maxCommentSize - size - 5 // Length prefix and the '=' delimiter.
-		fits := len(name) <= room && len(value) <= room-len(name) && len(comment.Tags) < maxComments
-		if !fits || !utf8.ValidString(value) {
-			if strict || required {
-				return fmt.Errorf("%w: FLAC comment %q is too large or invalid UTF-8", audio.ErrUnsupportedEncodeOption, name)
-			}
-			return nil
-		}
-		comment.Tags = append(comment.Tags, [2]string{name, value})
-		size += 5 + len(name) + len(value)
-		return nil
-	}
-	if layout.writeMask {
-		if err := appendComment(flacformat.ChannelMaskTag, fmt.Sprintf("0x%X", layout.mask), true); err != nil {
-			return nil, err
-		}
-	}
-	if layout.order != "" {
-		if err := appendComment(flacformat.ChannelLayoutTag, layout.order, true); err != nil {
-			return nil, err
-		}
-	}
-	fields := metadata.SourceTags()
-	for index, name := range commentNames {
-		if name == "" {
-			continue
-		}
-		key := tag.Key(index)
-		switch key {
-		case tag.TrackNumber, tag.DiscNumber:
-			continue // Preserve the source value, including any combined total.
-		case tag.TrackCount, tag.DiscCount:
-			// A total already present in a number comment needs no separate field.
-			if !slices.ContainsFunc(fields, func(field tag.SourceTag) bool { return field.Key == key }) {
-				continue
-			}
-		}
-		for _, value := range metadata.Values(key) {
-			if err := appendComment(name, value, false); err != nil {
-				return nil, err
-			}
-		}
-	}
-	for _, field := range fields {
-		native := field.Namespace == "" || strings.EqualFold(field.Namespace, "vorbis")
-		if field.Key == tag.TrackNumber || field.Key == tag.DiscNumber {
-			name := commentNames[field.Key]
-			if native && strings.EqualFold(field.Name, name) {
-				name = field.Name
-			}
-			values := field.Values
-			if values == nil {
-				values = field.Normalized
-			}
-			for _, value := range values {
-				if err := appendComment(name, value, false); err != nil {
-					return nil, err
-				}
-			}
-			continue
-		}
-		if field.Key > tag.Unknown && int(field.Key) < len(commentNames) && commentNames[field.Key] != "" {
-			continue // Already written from the canonical metadata.
-		}
-		validName := printableASCII(field.Name) && !strings.Contains(field.Name, "=")
-		maskField := strings.EqualFold(field.Name, flacformat.ChannelMaskTag)
-		orderField := strings.EqualFold(field.Name, flacformat.ChannelLayoutTag)
-		for _, value := range field.Values {
-			switch {
-			case native && maskField:
-				if supplied, ok := flacformat.ParseChannelMask(value); ok && supplied == layout.mask &&
-					(layout.mask != 0 || layout.writeMask) {
-					continue // The PCM layout already describes this mask.
-				}
-			case native && orderField:
-				if value == layout.order {
-					continue
-				}
-			case field.Key == tag.Unknown && native && validName:
-				if err := appendComment(field.Name, value, false); err != nil {
-					return nil, err
-				}
-				continue
-			}
-			if strict && value != "" {
-				return nil, fmt.Errorf("%w: FLAC metadata field %q in namespace %q", audio.ErrUnsupportedEncodeOption, field.Name, field.Namespace)
-			}
-		}
-	}
-	if len(comment.Tags) == 0 {
-		return nil, nil
-	}
-	return &meta.Block{
-		Header: meta.Header{Type: meta.TypeVorbisComment, Length: int64(size)},
-		Body:   comment,
-	}, nil
 }
 
 func pictureOverhead(artwork tag.Artwork) int {

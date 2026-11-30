@@ -18,5 +18,7 @@ github.com/mewpkg/term v0.0.0-20241026122259-37a80af23985 h1:h8O1byDZ1uk6RUXMhj1
 github.com/mewpkg/term v0.0.0-20241026122259-37a80af23985/go.mod h1:uiPmbdUbdt1NkGApKl7htQjZ8S7XaGUAVulJUJ9v6q4=
 github.com/stubbedev/lys-lib v0.3.21 h1:TviBL/TbN7HIPknc4hBv0bXd9wiSiH6weup55jnjY1Q=
 github.com/stubbedev/lys-lib v0.3.21/go.mod h1:uMuMAmarcuddaEYxIM6QNtMM/fDbM0DVS31U/iSq7/o=
+github.com/thesyncim/gopus v0.2.4 h1:4CDAUXSianoNX2t8ZVnQ92bGOpI4ni0vgms3Lv18weE=
+github.com/thesyncim/gopus v0.2.4/go.mod h1:rkEZdLUnzw90ZeGzxbmadSF69u6cM+COANn6KX+ceQs=
 golang.org/x/sys v0.50.0 h1:dkKZEFTEKaLr1sjhs0WiKqoi8Jj5nHbS3Njmx1UoMJs=
 golang.org/x/sys v0.50.0/go.mod h1:hNLxWAXmnKAxqDtdwIYC4bM9oQPEecfsnNMuSxOs3og=

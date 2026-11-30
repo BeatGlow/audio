@@ -73,7 +73,9 @@ func ParseChannelMask(value string) (uint32, bool) {
 	return uint32(mask), err == nil
 }
 
-func channelLayoutFromTags(channels int, tags tagdata.Result) (audio.Layout, []int) {
+// ChannelLayoutFromTags reports the presented layout and, when needed, an
+// index from each presented plane to its plane in the FLAC frames.
+func ChannelLayoutFromTags(channels int, tags tagdata.Result) (audio.Layout, []int) {
 	for _, field := range tags.Texts {
 		if !strings.EqualFold(field.Name, ChannelMaskTag) {
 			continue

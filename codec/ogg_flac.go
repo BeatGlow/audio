@@ -6,6 +6,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"io"
+	"slices"
 
 	"github.com/BeatGlow/audio"
 	"github.com/BeatGlow/audio/internal/flac"
@@ -17,8 +18,11 @@ const oggFLACPrefix = "\x7fFLAC\x01\x00"
 type oggFLACDecoder struct {
 	oggAudioState
 	*flacPacketDecoder
-	total uint64
-	read  uint64
+	total  uint64
+	read   uint64
+	layout audio.Layout
+	order  []int
+	planes [8][]int32
 }
 
 func readOggFLACStreamInfo(packet []byte) (flac.StreamHeader, error) {
@@ -80,10 +84,18 @@ func openOggFLAC(ctx context.Context, packets *oggPackets) (*oggFLACDecoder, err
 		return nil, err
 	}
 	tags, _ := flac.ReadTags(bytes.NewReader(metadata), int64(len(metadata)))
+	layout, order := flac.ChannelLayoutFromTags(header.Channels, tags)
 	return &oggFLACDecoder{
 		oggAudioState:     oggAudioState{ctx: ctx, packets: packets, tags: tags},
 		flacPacketDecoder: decoder, total: header.TotalSamples,
+		layout: layout, order: order,
 	}, nil
+}
+
+func (d *oggFLACDecoder) PCMFormat() audio.Format {
+	format := d.flacPacketDecoder.PCMFormat()
+	format.Layout = slices.Clone(d.layout)
+	return format
 }
 
 func (d *oggFLACDecoder) FrameCount() (int64, bool) { return int64(d.total), d.total != 0 }
@@ -125,5 +137,11 @@ func (d *oggFLACDecoder) readBlock() (audio.Buffer[int32], error) {
 	if d.total != 0 && (d.read > d.total || packet.streamEnd && d.read != d.total) {
 		return nil, io.ErrUnexpectedEOF
 	}
-	return block, nil
+	if d.order == nil {
+		return block, nil
+	}
+	for ch, filePlane := range d.order {
+		d.planes[ch] = block[filePlane]
+	}
+	return audio.Buffer[int32](d.planes[:len(d.order)]), nil
 }

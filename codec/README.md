@@ -147,16 +147,17 @@ the carrier rate. The DAC has to accept the selected mode and rate.
 
 The [DSD source and fixture notes](dsd/UPSTREAM.md) record the licenses.
 
-## Native FLAC encoding
+## FLAC encoding
 
-Pass `flac.Native{}` from `codec/flac` to `audio.NewEncoder[T]` and write
-planar signed PCM. The encoder accepts one to eight channels at every integer
-depth from 8 through 32 bits. It writes assigned speakers in WAVE mask order
-followed by discrete channels in their input order. A zero mask signals fully
-discrete audio. For mixed or fully discrete layouts, the
-`BEATGLOW_CHANNEL_LAYOUT` Vorbis comment stores the original order and custom
-labels when needed. The native decoder restores that layout. For files with
-only a speaker mask, it labels discrete channels by their one-based plane index.
+Pass `flac.Native{}` or `flac.Ogg{}` from `codec/flac` to
+`audio.NewEncoder[T]` and write planar signed PCM. Both accept one to eight
+channels at every integer depth from 8 through 32 bits. They write assigned
+speakers in WAVE mask order followed by discrete channels in their input
+order. A zero mask signals fully discrete audio. For mixed or fully discrete
+layouts, the `BEATGLOW_CHANNEL_LAYOUT` Vorbis comment stores the original
+order and custom labels when needed. Both decoders restore that layout. With
+only a speaker mask, they label discrete channels by their one-based plane
+index.
 
 For 32-bit streams and depths with no dedicated FLAC frame code, the
 encoder chooses among constant, fixed predictor with Rice coding, and
@@ -171,10 +172,24 @@ reject unsupported metadata. Values such as `TRACKNUMBER=03/12` and
 `DISCNUMBER=2/3` keep their original text. The parser reads the combined
 total when the corresponding explicit track or disc total is absent.
 
-Seekable destinations receive the final sample count, frame size range,
-and PCM MD5 checksum in STREAMINFO. For forward-only output,
-`audio.WithEncodeFrameCount` supplies the sample count when known. The
-frame sizes and checksum are recorded as unknown.
+Seekable native FLAC destinations receive the final sample count, frame
+size range, and PCM MD5 checksum in STREAMINFO. For Ogg FLAC and forward-only
+native FLAC, `audio.WithEncodeFrameCount` supplies the sample count when
+known. These streams record the frame sizes and checksum as unknown.
+Both FLAC encoders use the [mewkiz/flac frame encoder](https://github.com/mewkiz/flac)
+(Unlicense).
+
+## Ogg Opus encoding
+
+Pass `opus.Ogg{}` from `codec/opus` to `audio.NewEncoder[float32]`.
+The encoder accepts planar PCM at 8, 12, 16, 24, or 48 kHz. It supports
+the standard Opus speaker layouts from mono through 7.1 and maps the
+input planes by speaker position. Call `Close` to flush encoder delay
+and trim the end to the input duration on the 48 kHz Opus clock.
+
+Encoding uses [gopus](https://github.com/thesyncim/gopus) (BSD)
+and works with cgo disabled. `audio.WithEncodeMetadata` writes Vorbis
+comments. Strict metadata mode rejects artwork.
 
 ## Encoded format and metadata
 

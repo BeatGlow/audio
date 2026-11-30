@@ -121,6 +121,11 @@ func opusLayout(channels int, family byte) audio.Layout {
 		}
 		return layout
 	}
+	return SurroundLayout(channels)
+}
+
+// SurroundLayout returns the Opus speaker order for mapping families 0 and 1.
+func SurroundLayout(channels int) audio.Layout {
 	// RFC 7845 Section 5.1.1.2 defines family 1 in Vorbis speaker order.
 	switch channels {
 	case 3:

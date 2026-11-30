@@ -9,6 +9,8 @@ import (
 	"github.com/BeatGlow/audio/tag"
 )
 
+const maxComments = 4096
+
 // ReadVorbisComments reads the little-endian comment payload shared by Vorbis
 // and FLAC. It preserves fields parsed before any malformed comment.
 func ReadVorbisComments(block *io.SectionReader, result *Result) error {
@@ -26,7 +28,6 @@ func ReadVorbisComments(block *io.SectionReader, result *Result) error {
 	if err != nil {
 		return err
 	}
-	const maxComments = 4096
 	if count > maxComments {
 		return errors.New("too many Vorbis comments")
 	}

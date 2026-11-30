@@ -38,7 +38,7 @@ var oggCRCTable = func() [256]uint32 {
 }()
 
 type oggPage struct {
-	data    [oggHeaderSize + 255 + 255*255]byte
+	data    [oggPageBodyStart + oggMaxSegments*oggSegmentBytes]byte
 	laces   []byte
 	body    []byte
 	lastEnd int
@@ -90,14 +90,18 @@ func (p *oggPage) read(r io.Reader) error {
 	if _, err := io.ReadFull(r, p.body); err != nil {
 		return oggRequired(err)
 	}
-	var crc uint32
-	for _, value := range p.data[:oggHeaderSize+len(p.laces)+len(p.body)] {
-		crc = crc<<8 ^ oggCRCTable[byte(crc>>24)^value]
-	}
-	if crc != wantCRC {
+	if oggCRC(p.data[:oggHeaderSize+len(p.laces)+len(p.body)]) != wantCRC {
 		return errors.New("invalid Ogg page checksum")
 	}
 	return nil
+}
+
+func oggCRC(page []byte) uint32 {
+	var crc uint32
+	for _, value := range page {
+		crc = crc<<8 ^ oggCRCTable[byte(crc>>24)^value]
+	}
+	return crc
 }
 
 // Each supported Ogg mapping places its identification packet alone on its BOS page.

@@ -9,6 +9,7 @@ require (
 	github.com/icza/bitio v1.1.0
 	github.com/mewkiz/flac v1.0.14
 	github.com/stubbedev/lys-lib v0.3.21
+	github.com/thesyncim/gopus v0.2.4
 	golang.org/x/sys v0.50.0
 )
 

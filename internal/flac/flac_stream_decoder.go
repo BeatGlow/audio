@@ -98,7 +98,7 @@ func open(ctx context.Context, r io.Reader, tags *tagdata.Result) (*Decoder, err
 	}
 
 	source.remaining = frameLimit
-	layout, order := channelLayoutFromTags(header.Channels, *tags)
+	layout, order := ChannelLayoutFromTags(header.Channels, *tags)
 	return &Decoder{
 		source:  source,
 		reader:  NewReaderSize(buffered, readSize+8), // Room for one read and a partial word.

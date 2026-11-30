@@ -20,3 +20,7 @@ check whether an existing public API can serve the caller or whether a
 shared primitive belongs in a public package. For an import cycle, explain
 the viable dependency directions and their public API tradeoffs before
 asking for approval.
+
+## Codec support
+
+Do not use `purego` library loaders for codec support.

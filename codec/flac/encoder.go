@@ -39,6 +39,10 @@ var _ audio.EncodeStream[int32] = (*encoder)(nil)
 
 // OpenEncoder implements audio.EncoderSpec.
 func (Native) OpenEncoder(ctx context.Context, w io.Writer, config audio.EncodeConfig) (audio.EncodeBackend, error) {
+	return openEncoder(ctx, w, config, false)
+}
+
+func openEncoder(ctx context.Context, w io.Writer, config audio.EncodeConfig, ogg bool) (audio.EncodeBackend, error) {
 	pcm := config.PCMFormat()
 	bits := pcm.Encoding.Bits
 	if pcm.Encoding.Kind != audio.SignedPCM || bits < 8 || bits > 32 {
@@ -62,8 +66,14 @@ func (Native) OpenEncoder(ctx context.Context, w io.Writer, config audio.EncodeC
 		return nil, fmt.Errorf("%w: FLAC sample count exceeds 36 bits", audio.ErrEncodeFrameCount)
 	}
 
-	e := &encoder{output: streamWriter{buffer: bufio.NewWriterSize(w, 32<<10)}}
-	if seeker, ok := w.(io.WriteSeeker); ok {
+	e := &encoder{}
+	output := w
+	if ogg {
+		e.ogg = newOggOutput(w)
+		output = &e.ogg.packet
+	}
+	e.output.buffer = bufio.NewWriterSize(output, 32<<10)
+	if seeker, ok := w.(io.WriteSeeker); ok && !ogg {
 		// Pipes expose Seek through os.File but require forward-only output.
 		if origin, err := seeker.Seek(0, io.SeekCurrent); err == nil {
 			if origin < 0 || origin > math.MaxInt64-streamInfoOffset-streamInfoSize {
@@ -75,7 +85,7 @@ func (Native) OpenEncoder(ctx context.Context, w io.Writer, config audio.EncodeC
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	blocks, err := encodeMetadata(ctx, config.Metadata(), config.StrictMetadata(), layoutComments)
+	blocks, err := encodeMetadata(ctx, config.Metadata(), config.StrictMetadata(), layoutComments, ogg)
 	if err != nil {
 		return nil, err
 	}
@@ -94,6 +104,11 @@ func (Native) OpenEncoder(ctx context.Context, w io.Writer, config audio.EncodeC
 	}
 	if err := e.output.buffer.Flush(); err != nil {
 		return nil, err
+	}
+	if e.ogg != nil {
+		if err := e.ogg.writeHeaders(blocks); err != nil {
+			return nil, err
+		}
 	}
 	e.codec.Blocks = nil // The tag and picture data have been written.
 	frameRate := uint32(rate)
@@ -131,6 +146,7 @@ func (w *streamWriter) Write(p []byte) (int, error) {
 
 type encoder struct {
 	output             streamWriter
+	ogg                *oggOutput
 	seeker             io.WriteSeeker
 	origin             int64
 	codec              *mewkiz.Encoder
@@ -158,13 +174,13 @@ func (e *encoder) WriteFrames(src audio.Buffer[int32]) (int, error) {
 			copy(plane[e.pending:], input[written:written+count])
 		}
 		e.pending += count
+		e.samples += uint64(count)
 		if e.pending == blockSize {
 			if err := e.writeBlock(); err != nil {
 				return written, err
 			}
 		}
 		written += count
-		e.samples += uint64(count)
 	}
 	return written, nil
 }
@@ -174,6 +190,9 @@ func (e *encoder) Finish() error {
 		if err := e.writeBlock(); err != nil {
 			return err
 		}
+	}
+	if e.ogg != nil {
+		return e.ogg.finish(e.samples)
 	}
 	if e.seeker == nil {
 		return nil
@@ -200,6 +219,11 @@ func (e *encoder) writeBlock() error {
 	}
 	if err := e.output.buffer.Flush(); err != nil {
 		return err
+	}
+	if e.ogg != nil {
+		if err := e.ogg.writeFrame(e.samples); err != nil {
+			return err
+		}
 	}
 	if e.checksum != nil {
 		e.hashPCMBlock()
