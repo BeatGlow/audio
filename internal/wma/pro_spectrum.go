@@ -164,8 +164,19 @@ func (d *Pro) applyGroup(group *proGroup, edges []int) {
 
 func (d *Pro) subframe(r *bitReader, channels []int, offset, length int,
 	scale *[8]proScale, previous *[8]int) error {
+	// A Pro stream with no enhancement-layer selector can still carry
+	// length-delimited supplemental data. The base decoder resumes at
+	// the end of that data.
 	if r.read(1) != 0 {
-		return unsupported("Pro extended subframe payload")
+		length := r.read(2)
+		if length == 0 {
+			width := r.read(4)
+			length = r.read(width) + 1
+		}
+		r.skip(length)
+		if r.err != nil {
+			return r.err
+		}
 	}
 	if r.read(1) != 0 {
 		return malformed("reserved Pro subframe bit")

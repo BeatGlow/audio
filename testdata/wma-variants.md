@@ -35,6 +35,41 @@ for rate in 8 16; do
 done
 ```
 
+## WMA Pro supplemental tile payloads
+
+`wma-pro-base-with-payload.s16le.gz` is signed interleaved PCM from
+Microsoft's WMA decoder in Windows Media Format Runtime 11, run as a
+DirectX Media Object in Wine 11.0. The decoder received the original
+`wma-pro-low-rate.wma` audio blocks in order, with only the 16-bit
+enhancement selector in its `WAVEFORMATEX` extension cleared. The base
+decoder returned 49,152 stereo frames at 32 kHz. BeatGlow compares every
+sample within one signed 16-bit PCM step.
+
+The archived Microsoft Update Catalog package has SHA-1
+`0581874009280c186f856f079594d1ccc7a851f4`. Its `wmfdist11.exe` contains
+the native `wmadmod.dll`. The reference uses the first enumerated output
+type, signed 16-bit PCM, through `IMediaObject`.
+
+Using the same encoded audio blocks, the native decoder produced these
+SHA-256 values over raw PCM. All four cases returned 49,152 frames.
+
+| Enhancement selector | Raw PCM SHA-256 |
+| --- | --- |
+| `0x0000`, `0x00c6`, `0x60c6` | `522fcf4bfb8dde70e63c9f997c48462b564e6611f5441e87cdc05c511d4e2670` |
+| `0x20c6` (original fixture) | `7ebe40e9539efc8a5ef7fc83f406a942a586800bf2b803e497474815b3b2926e` |
+
+These results verify the base-layer behavior for a cleared selector. They
+also show that the original file requires its enhancement data to match
+Microsoft's output.
+
+In the original fixture, the first supplemental payload begins at bit 89
+of the first 1,536-byte codec block, counting from zero. Its 87-bit prefix
+appears again in a later tile. Clearing bit 89 of the first block had the
+same PCM effect as clearing the entire first payload. Flipping any one of
+the next four payload bits shortened the native output to 37,888 frames.
+Those tests locate a control field in the payload, but its individual
+subfields still need identification.
+
 ## WaxFlow fixture license
 
 ```text

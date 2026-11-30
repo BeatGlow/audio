@@ -58,6 +58,7 @@
 !/testdata/wma-variants.md
 !/testdata/wma-pro-*.wma
 !/testdata/wma-pro-*.f32le.gz
+!/testdata/wma-pro-*.s16le.gz
 !/testdata/wma-lossless-*.wma
 !/testdata/wma-voice-*.wma
 !/testdata/wma-voice-*.f32le.gz

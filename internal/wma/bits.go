@@ -34,6 +34,17 @@ func (r *bitReader) read(width int) int {
 	return value
 }
 
+func (r *bitReader) skip(width int) {
+	if r.err != nil {
+		return
+	}
+	if width > r.end-r.pos {
+		r.err = io.ErrUnexpectedEOF
+		return
+	}
+	r.pos += width
+}
+
 func (r *bitReader) align() {
 	r.read(-r.pos & 7)
 }

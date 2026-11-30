@@ -215,3 +215,47 @@ func collectWMA[T audio.Sample](t *testing.T, decoder audio.Decoder[T]) audio.Bu
 		}
 	}
 }
+func TestWMAProSupplementalPayloadMatchesMicrosoftBaseDecoder(t *testing.T) {
+	const name = "wma-pro-base-with-payload"
+	data := wmaFixture(t, "wma-pro-low-rate.wma")
+	// Clear only the enhancement selector. All coded audio and its
+	// supplemental tile payloads remain in the original ASF objects.
+	const selectorOffset = 278
+	if selector := binary.LittleEndian.Uint16(data[selectorOffset:]); selector != 0x20c6 {
+		t.Fatalf("WMA Pro fixture selector = %#04x", selector)
+	}
+	binary.LittleEndian.PutUint16(data[selectorOffset:], 0)
+	decoder := openWMAFixture[int16](t, data)
+	pcm := collectWMA(t, decoder)
+	if pcm.Frames() != 49152 || len(pcm) != 2 {
+		t.Fatalf("decoded %d frames with %d channels, want 49152 stereo frames", pcm.Frames(), len(pcm))
+	}
+	reference := wmaReference(t, name+".s16le.gz")
+	if len(reference) != 4*pcm.Frames() {
+		t.Fatal("Microsoft PCM reference has an unexpected size")
+	}
+	for frame := range pcm.Frames() {
+		for ch := range pcm {
+			want := int16(binary.LittleEndian.Uint16(reference[4*frame+2*ch:]))
+			if diff := int(pcm[ch][frame]) - int(want); diff < -1 || diff > 1 {
+				t.Fatalf("frame %d channel %d = %d, Microsoft decoder = %d", frame, ch, pcm[ch][frame], want)
+			}
+		}
+	}
+}
+
+func TestWMAProSupplementalPayloadCannotCrossFrame(t *testing.T) {
+	data := wmaFixture(t, "wma-pro-low-rate.wma")
+	clear(data[278 : 278+2]) // Base decoder with supplemental payloads still present.
+	const firstBlock = 1727
+	// The escaped length uses a four-bit width followed by its value.
+	// Set both fields to their maximum without touching the next tile.
+	for bit := 78; bit < 97; bit++ {
+		data[firstBlock+bit/8] |= 1 << (7 - bit%8)
+	}
+	decoder := openWMAFixture[float32](t, data)
+	block, err := decoder.NextBlock()
+	if !errors.Is(err, io.ErrUnexpectedEOF) || block.Frames() != 0 {
+		t.Fatalf("oversized tile payload returned %d frames and %v", block.Frames(), err)
+	}
+}

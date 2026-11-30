@@ -10,9 +10,11 @@ sections 3 to 5 and 9 to 11.
 
 Microsoft's [Bitstream Syntax for Multi-Process Audio Decoding publication](https://patents.google.com/patent/US7885819B2/en)
 describes separate baseband, spectrum, frequency extension, and channel
-extension layers in WMA Pro. The low-bit-rate WMA Pro fixtures still need
-a verified mapping from their extension bytes to those layers and a
-native decoder PCM reference. Lossless accepts seeded CDLMS taps where
+extension layers in WMA Pro. The [native decoder measurements](../../testdata/wma-variants.md#wma-pro-supplemental-tile-payloads)
+verify base-layer playback with supplemental payloads present. The exact
+syntax and reconstruction of the active low-bit-rate layers remain open.
+
+Lossless accepts seeded CDLMS taps where
 the published signed and zero-extended interpretations agree after
 storage in a signed 16-bit tap. Ambiguous negative taps remain unsupported.
 
