@@ -270,7 +270,7 @@ func openMetadataStreamAudio(ctx context.Context, input *countedAudio, header []
 	}
 	if dolby.kind != audioFileUnknown {
 		format := dolby.formatName()
-		if !registeredFile(registered, dolby) {
+		if !registeredFile(opts.registered, dolby) {
 			return streamAudio{format: format}, audio.ErrUnsupportedFormat
 		}
 		decoder, err := openDolbyStream(ctx, input, dolby)
