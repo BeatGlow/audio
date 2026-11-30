@@ -9,7 +9,7 @@ import (
 
 // readSubframe implements RFC 9639 section 9.2. The caller supplies the
 // channel depth, including the extra bit for a stereo side channel.
-func readSubframe(br *Reader, samples []int64, depth int) error {
+func readSubframe[T frameSample](br *Reader, samples []T, depth int) error {
 	header, err := br.ReadBits(8)
 	if err != nil {
 		return err
@@ -33,7 +33,7 @@ func readSubframe(br *Reader, samples []int64, depth int) error {
 			return err
 		}
 		for i := range samples {
-			samples[i] = sample << wasted
+			samples[i] = T(sample << wasted)
 		}
 		return nil
 	case kind == 1:
@@ -80,8 +80,8 @@ func readSubframeSigned(br *Reader, width uint) (int64, error) {
 	return int64(bits<<shift) >> shift, nil
 }
 
-func readSubframeSamples(br *Reader, samples []int64, width uint) error {
-	if handled, err := br.readAlignedPCM(samples, width); handled {
+func readSubframeSamples[T frameSample](br *Reader, samples []T, width uint) error {
+	if handled, err := readAlignedPCM(br, samples, width); handled {
 		return err
 	}
 	for i := range samples {
@@ -89,12 +89,12 @@ func readSubframeSamples(br *Reader, samples []int64, width uint) error {
 		if err != nil {
 			return err
 		}
-		samples[i] = sample
+		samples[i] = T(sample)
 	}
 	return nil
 }
 
-func readPredictedSubframe(br *Reader, samples []int64, width uint, order int, linear bool) error {
+func readPredictedSubframe[T frameSample](br *Reader, samples []T, width uint, order int, linear bool) error {
 	if order >= len(samples) {
 		return fmt.Errorf("%w: predictor order %d in a block of %d samples", ErrUnsupported, order, len(samples))
 	}
@@ -135,7 +135,7 @@ func readPredictedSubframe(br *Reader, samples []int64, width uint, order int, l
 
 // readSubframeResidual reads the complete residual before reporting a value
 // outside the int32 range. The frame reader can still verify the frame CRC.
-func readSubframeResidual(br *Reader, samples []int64, warmup int) error {
+func readSubframeResidual[T frameSample](br *Reader, samples []T, warmup int) error {
 	header, err := br.ReadBits(6)
 	if err != nil {
 		return err
@@ -186,10 +186,13 @@ func readSubframeResidual(br *Reader, samples []int64, warmup int) error {
 	return nil
 }
 
-func readSubframeRice(br *Reader, samples []int64, parameter uint) (bool, error) {
+func readSubframeRiceScalar[T frameSample](br *Reader, samples []T, parameter uint) (bool, error) {
 	// Accept the full signed int32 range for compatibility with existing
 	// streams. A symbol that crosses the current word uses the same
 	// checked refill path as any other bit read.
+	// All Rice parameters fit in the five-bit field, excluding escape.
+	parameter &= 31
+	symbolBase := 1 + parameter
 	limit := uint64(math.MaxUint32) >> parameter
 	mask := uint64(1<<parameter) - 1
 	word, available := br.word, br.bits
@@ -197,23 +200,25 @@ func readSubframeRice(br *Reader, samples []int64, parameter uint) (bool, error)
 	valid := true
 	for i := range samples {
 		zeros := uint(bits.LeadingZeros64(word))
-		width := zeros + 1 + parameter
+		width := zeros + symbolBase
 		if width > available && available <= 56 && len(input)-next >= 8 {
 			// Fill the whole-byte space below the current bit window
 			// without advancing into the next input refill.
 			add := (64 - available) &^ 7
 			incoming := binary.BigEndian.Uint64(input[next:])
-			word |= (incoming >> available) & (^uint64(0) << (64 - available - add))
+			word |= (incoming >> available) & (^uint64(0) << ((64 - available) & 7))
 			available += add
 			next += int(add / 8)
 			zeros = uint(bits.LeadingZeros64(word))
-			width = zeros + 1 + parameter
+			width = zeros + symbolBase
 		}
 		quotient := uint64(zeros)
 		var remainder uint64
 		if width <= available {
-			remainder = (word >> (64 - width)) & mask
-			word <<= width
+			// The complete symbol is 1 to 64 bits wide. Two shifts
+			// discard the whole word for the 64-bit case.
+			remainder = (word >> ((64 - width) & 63)) & mask
+			word = word << ((width - 1) & 63) << 1
 			available -= width
 		} else {
 			br.word, br.bits, br.next = word, available, next
@@ -234,13 +239,16 @@ func readSubframeRice(br *Reader, samples []int64, parameter uint) (bool, error)
 			continue
 		}
 		folded := quotient<<parameter | remainder
-		samples[i] = int64(folded>>1) ^ -int64(folded&1)
+		samples[i] = T(int64(folded>>1) ^ -int64(folded&1))
 	}
 	br.word, br.bits, br.next = word, available, next
 	return valid, nil
 }
 
-func restoreSubframe(samples []int64, coefficients []int64, shift, width uint) error {
+func restoreSubframe[T frameSample](samples []T, coefficients []int64, shift, width uint) error {
+	if handled, err := restoreLPCTranspose(samples, coefficients, shift, width); handled {
+		return err
+	}
 	order := len(coefficients)
 	// A chronological window keeps the samples in forward memory order.
 	var reversed [32]int64
@@ -253,15 +261,15 @@ func restoreSubframe(samples []int64, coefficients []int64, shift, width uint) e
 		past := samples[i : i+order]
 		var prediction int64
 		for j, coefficient := range taps {
-			prediction += coefficient * past[j]
+			prediction += coefficient * int64(past[j])
 		}
-		sample := residual + (prediction >> shift)
+		sample := int64(residual) + (prediction >> shift)
 		// Check before the sample enters the next prediction. The sum fits
 		// int64 with 33-bit samples, 15-bit coefficients, and at most 32 taps.
 		if uint64(sample+limit) >= uint64(2*limit) {
 			return ErrSampleOutOfRange
 		}
-		samples[i+order] = sample
+		samples[i+order] = T(sample)
 	}
 	return nil
 }
@@ -269,65 +277,65 @@ func restoreSubframe(samples []int64, coefficients []int64, shift, width uint) e
 // restoreFixedSubframe integrates the order-th backward differences from
 // RFC 9639 Table 20. Every lower difference belongs to the previous sample
 // until updated, so one pass reconstructs the original sequence.
-func restoreFixedSubframe(samples []int64, order int, width uint) error {
+func restoreFixedSubframe[T frameSample](samples []T, order int, width uint) error {
 	limit := int64(1) << (width - 1)
 	span := uint64(2 * limit)
 	residuals := samples[order:]
 	switch order {
 	case 0:
 		for _, sample := range residuals {
-			if uint64(sample+limit) >= span {
+			if uint64(int64(sample)+limit) >= span {
 				return ErrSampleOutOfRange
 			}
 		}
 	case 1:
-		sample := samples[0]
+		sample := int64(samples[0])
 		for i, residual := range residuals {
-			sample += residual
+			sample += int64(residual)
 			if uint64(sample+limit) >= span {
 				return ErrSampleOutOfRange
 			}
-			residuals[i] = sample
+			residuals[i] = T(sample)
 		}
 	case 2:
-		sample := samples[1]
-		first := sample - samples[0]
+		sample := int64(samples[1])
+		first := sample - int64(samples[0])
 		for i, residual := range residuals {
-			first += residual
+			first += int64(residual)
 			sample += first
 			if uint64(sample+limit) >= span {
 				return ErrSampleOutOfRange
 			}
-			residuals[i] = sample
+			residuals[i] = T(sample)
 		}
 	case 3:
-		sample := samples[2]
-		first := sample - samples[1]
-		second := first - (samples[1] - samples[0])
+		sample := int64(samples[2])
+		first := sample - int64(samples[1])
+		second := first - (int64(samples[1]) - int64(samples[0]))
 		for i, residual := range residuals {
-			second += residual
+			second += int64(residual)
 			first += second
 			sample += first
 			if uint64(sample+limit) >= span {
 				return ErrSampleOutOfRange
 			}
-			residuals[i] = sample
+			residuals[i] = T(sample)
 		}
 	case 4:
-		sample := samples[3]
-		first := sample - samples[2]
-		previousFirst := samples[2] - samples[1]
+		sample := int64(samples[3])
+		first := sample - int64(samples[2])
+		previousFirst := int64(samples[2]) - int64(samples[1])
 		second := first - previousFirst
-		third := second - (previousFirst - (samples[1] - samples[0]))
+		third := second - (previousFirst - (int64(samples[1]) - int64(samples[0])))
 		for i, residual := range residuals {
-			third += residual
+			third += int64(residual)
 			second += third
 			first += second
 			sample += first
 			if uint64(sample+limit) >= span {
 				return ErrSampleOutOfRange
 			}
-			residuals[i] = sample
+			residuals[i] = T(sample)
 		}
 	}
 	return nil

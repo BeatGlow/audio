@@ -6,6 +6,11 @@ import (
 	"slices"
 )
 
+// Only a 32-bit stereo frame can need a 33-bit side plane.
+type frameSample interface {
+	int32 | int64
+}
+
 // Frame contains decoded PCM. Its channel planes are borrowed until the next decode.
 type Frame struct {
 	BlockSize     int
@@ -13,7 +18,7 @@ type Frame struct {
 	BitsPerSample int
 	Channels      [][]int32
 
-	wide  [2][]int64
+	side  []int64
 	pcm   []int32
 	views [8][]int32
 }
@@ -30,12 +35,17 @@ func Decode(r *Reader, info StreamInfo, output *Frame) error {
 	}
 
 	count := header.blockSize * header.channels
-	output.wide[0] = slices.Grow(output.wide[0][:0], header.blockSize)[:header.blockSize]
-	if header.assignment >= 8 {
-		output.wide[1] = slices.Grow(output.wide[1][:0], header.blockSize)[:header.blockSize]
-	}
 	output.pcm = slices.Grow(output.pcm[:0], count)[:count]
-	invalidSample, err := decodeFrameSubframes(r, header, &output.wide, output.pcm)
+	sideChannel := -1
+	if header.assignment == 9 {
+		sideChannel = 0
+	} else if header.assignment >= 8 {
+		sideChannel = 1
+	}
+	if sideChannel >= 0 && header.depth == 32 {
+		output.side = slices.Grow(output.side[:0], header.blockSize)[:header.blockSize]
+	}
+	invalidSample, err := output.decodeSubframes(r, header, sideChannel)
 	if err != nil {
 		return frameDataError(err)
 	}
@@ -61,8 +71,17 @@ func Decode(r *Reader, info StreamInfo, output *Frame) error {
 		return ErrSampleOutOfRange
 	}
 
-	if header.assignment >= 8 {
-		if err := writeStereoPCM(output.pcm, output.wide[0], output.wide[1], header); err != nil {
+	if sideChannel >= 0 {
+		left, right := output.pcm[:header.blockSize], output.pcm[header.blockSize:]
+		switch {
+		case header.depth < 32:
+			err = writeStereoPCM(output.pcm, left, right, header)
+		case sideChannel == 0:
+			err = writeStereoPCM(output.pcm, output.side, right, header)
+		default:
+			err = writeStereoPCM(output.pcm, left, output.side, header)
+		}
+		if err != nil {
 			return err
 		}
 	}
@@ -86,52 +105,41 @@ func frameDataError(err error) error {
 	return err
 }
 
-func decodeFrameSubframes(r *Reader, header frameHeader, wide *[2][]int64, pcm []int32) (bool, error) {
+func (output *Frame) decodeSubframes(r *Reader, header frameHeader, sideChannel int) (bool, error) {
 	invalidSample := false
 	for channel := range header.channels {
 		depth := header.depth
-		switch {
-		case header.assignment == 9 && channel == 0:
-			depth++
-		case (header.assignment == 8 || header.assignment == 10) && channel == 1:
+		if channel == sideChannel {
 			depth++
 		}
 
-		samples := wide[0]
-		if header.assignment >= 8 && channel == 1 {
-			samples = wide[1]
+		var err error
+		if depth == 33 {
+			err = readSubframe(r, output.side, depth)
+		} else {
+			start := channel * header.blockSize
+			err = readSubframe(r, output.pcm[start:start+header.blockSize], depth)
 		}
-		if err := readSubframe(r, samples, depth); err != nil {
+		if err != nil {
 			if !errors.Is(err, ErrSampleOutOfRange) {
 				return false, err
 			}
 			// The entire subframe has been consumed. Finish the frame so a
 			// checksum failure takes precedence over invalid sample values.
 			invalidSample = true
-			continue
-		}
-
-		if header.assignment < 8 {
-			// The subframe already checked its sample width. Reuse the wide
-			// scratch for the next channel after narrowing the valid samples.
-			start := channel * header.blockSize
-			plane := pcm[start : start+header.blockSize]
-			for i, sample := range samples {
-				plane[i] = int32(sample)
-			}
 		}
 	}
 	return invalidSample, nil
 }
 
 // RFC 9639 section 4.2 stores the difference left - right in the side plane.
-func writeStereoPCM(pcm []int32, first, second []int64, header frameHeader) error {
+func writeStereoPCM[L, R frameSample](pcm []int32, first []L, second []R, header frameHeader) error {
 	left, right := pcm[:header.blockSize], pcm[header.blockSize:]
 	bound := int64(1) << (header.depth - 1)
 	switch header.assignment {
 	case 8:
 		for i, sample := range first {
-			derived := sample - second[i]
+			derived := int64(sample) - int64(second[i])
 			if derived < -bound || derived >= bound {
 				return ErrSampleOutOfRange
 			}
@@ -139,7 +147,7 @@ func writeStereoPCM(pcm []int32, first, second []int64, header frameHeader) erro
 		}
 	case 9:
 		for i, sample := range second {
-			derived := first[i] + sample
+			derived := int64(first[i]) + int64(sample)
 			if derived < -bound || derived >= bound {
 				return ErrSampleOutOfRange
 			}
@@ -147,8 +155,8 @@ func writeStereoPCM(pcm []int32, first, second []int64, header frameHeader) erro
 		}
 	case 10:
 		for i, mid := range first {
-			side := second[i]
-			sum := (mid << 1) | (side & 1)
+			side := int64(second[i])
+			sum := (int64(mid) << 1) | (side & 1)
 			l, r := (sum+side)>>1, (sum-side)>>1
 			if l < -bound || l >= bound || r < -bound || r >= bound {
 				return ErrSampleOutOfRange

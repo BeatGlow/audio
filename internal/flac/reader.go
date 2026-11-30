@@ -176,7 +176,7 @@ func (r *Reader) ReadUnary() (uint64, error) {
 
 // readAlignedPCM reads byte-aligned 8-, 16-, 24-, or 32-bit sample batches.
 // It returns false when the samples require the general bit reader.
-func (r *Reader) readAlignedPCM(samples []int64, width uint) (bool, error) {
+func readAlignedPCM[T frameSample](r *Reader, samples []T, width uint) (bool, error) {
 	if len(samples) < 16 || r.bits&7 != 0 || width&7 != 0 || width < 8 || width > 32 {
 		return false, nil
 	}
@@ -194,7 +194,7 @@ func (r *Reader) readAlignedPCM(samples []int64, width uint) (bool, error) {
 			if err != nil {
 				return true, err
 			}
-			samples[0] = value
+			samples[0] = T(value)
 			samples = samples[1:]
 			continue
 		}
@@ -204,21 +204,21 @@ func (r *Reader) readAlignedPCM(samples []int64, width uint) (bool, error) {
 		switch width {
 		case 8:
 			for i, value := range input {
-				samples[i] = int64(int8(value))
+				samples[i] = T(int8(value))
 			}
 		case 16:
 			for i := range count {
-				samples[i] = int64(int16(binary.BigEndian.Uint16(input)))
+				samples[i] = T(int16(binary.BigEndian.Uint16(input)))
 				input = input[2:]
 			}
 		case 24:
 			for i := range count {
-				samples[i] = int64((int32(input[0])<<24 | int32(input[1])<<16 | int32(input[2])<<8) >> 8)
+				samples[i] = T((int32(input[0])<<24 | int32(input[1])<<16 | int32(input[2])<<8) >> 8)
 				input = input[3:]
 			}
 		case 32:
 			for i := range count {
-				samples[i] = int64(int32(binary.BigEndian.Uint32(input)))
+				samples[i] = T(int32(binary.BigEndian.Uint32(input)))
 				input = input[4:]
 			}
 		}
