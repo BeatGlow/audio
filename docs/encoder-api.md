@@ -91,6 +91,20 @@ close. When using `ReadFrames` with a reusable buffer, write only the prefix
 returned in each plane. A read can return valid frames with `io.EOF`. Write
 that prefix before closing. Abort after a non-EOF source error.
 
+### DSD input and output
+
+`NewEncoder[T]` describes the encoder's input. It can accept PCM from a DSD
+decoder, or feed a backend that converts PCM to one-bit DSD internally.
+The backend owns that conversion and the output container.
+
+The DSD draft represents native input as a `DSDSource` with `DSDFormat`.
+The bytes are channel-interleaved and each byte starts with its most
+significant bit. The format counts one-bit samples per channel, so its exact
+sample count identifies the valid bits in a partial final byte. A native DSD
+writer can consume `DSDSource` directly and use that count and channel order
+when writing DSF or DSDIFF. `Buffer[uint8]` in the PCM path carries one
+numeric PCM sample per byte. [DSD draft](https://git.maze.io/beatglow/audio/pulls/48).
+
 ## PCM writes and the stream lifecycle
 
 - `WriteFrames` requires exactly the configured number of planes, all the
