@@ -63,6 +63,10 @@ func readMetadata(ctx context.Context, src io.ReaderAt, size int64, selectedTrac
 				result, err = box.ReadTags(source, size, header.trackOffset)
 			case audioFileOgg:
 				result, format, err = readOggAudioTags(io.NewSectionReader(source, 0, size))
+			case audioFileASF:
+				var info asfInfo
+				info, err = readASFHeader(source, size, true)
+				result = info.tags
 			case audioFileMatroska:
 				result, err = readMatroskaTags(ctx, source, size, selectedTrack)
 			case audioFileUnknown:

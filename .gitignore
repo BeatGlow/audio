@@ -15,6 +15,7 @@
 !/.gitea/workflows/checks.yaml
 !/scripts/check-goimports.sh
 !/scripts/check-go-race.sh
+!/scripts/generate-wma-tables.py
 !/.golangci.yaml
 !/.markdownlint.yaml
 !/.yamllint.yaml
@@ -32,6 +33,7 @@
 !**/testdata/**/*.dts
 !**/testdata/**/*.eac3
 !**/testdata/**/*.f32le
+!**/testdata/**/*.f32le.gz
 !**/testdata/**/*.flac
 !**/testdata/**/*.it
 !**/testdata/**/*.m4a
@@ -45,11 +47,13 @@
 !**/testdata/**/*.opus
 !**/testdata/**/*.opuspack
 !**/testdata/**/*.s16le
+!**/testdata/**/*.s16le.gz
 !**/testdata/**/*.s3m
 !**/testdata/**/*.stm
 !**/testdata/**/*.thd
 !**/testdata/**/*.wav
 !**/testdata/**/*.webm
+!**/testdata/**/*.wma
 !**/testdata/**/*.xm
 
 !README.md
@@ -65,7 +69,10 @@
 !/internal/aaclc/UPSTREAM.md
 !/internal/heaac/NOTICE.md
 !/internal/heaac/UPSTREAM.md
+!/internal/wma/TABLES.md
 !/testdata/vorbis.md
+!/testdata/wma-standard.md
+!/testdata/wma-variants.md
 !/testdata/aac-lc-51.md
 !/testdata/mp3-alac.md
 !/testdata/matroska-aac.md

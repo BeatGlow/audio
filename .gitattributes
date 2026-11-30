@@ -6,6 +6,7 @@
 **/testdata/**/*.dts filter=lfs diff=lfs merge=lfs -text
 **/testdata/**/*.eac3 filter=lfs diff=lfs merge=lfs -text
 **/testdata/**/*.f32le filter=lfs diff=lfs merge=lfs -text
+**/testdata/**/*.f32le.gz filter=lfs diff=lfs merge=lfs -text
 **/testdata/**/*.flac filter=lfs diff=lfs merge=lfs -text
 **/testdata/**/*.it filter=lfs diff=lfs merge=lfs -text
 **/testdata/**/*.m4a filter=lfs diff=lfs merge=lfs -text
@@ -19,11 +20,13 @@
 **/testdata/**/*.opus filter=lfs diff=lfs merge=lfs -text
 **/testdata/**/*.opuspack filter=lfs diff=lfs merge=lfs -text
 **/testdata/**/*.s16le filter=lfs diff=lfs merge=lfs -text
+**/testdata/**/*.s16le.gz filter=lfs diff=lfs merge=lfs -text
 **/testdata/**/*.s3m filter=lfs diff=lfs merge=lfs -text
 **/testdata/**/*.stm filter=lfs diff=lfs merge=lfs -text
 **/testdata/**/*.thd filter=lfs diff=lfs merge=lfs -text
 **/testdata/**/*.wav filter=lfs diff=lfs merge=lfs -text
 **/testdata/**/*.webm filter=lfs diff=lfs merge=lfs -text
+**/testdata/**/*.wma filter=lfs diff=lfs merge=lfs -text
 **/testdata/**/*.xm filter=lfs diff=lfs merge=lfs -text
 
 # Tracker modules share the .mod extension with Go module manifests.
