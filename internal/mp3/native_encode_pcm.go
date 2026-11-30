@@ -157,16 +157,19 @@ func (a *mpeg1PCMAnalysis) transform(input []float32, spectrum *MPEG1LongSpectru
 		a.filter(input[slot*mpeg1EncodeSubbands:], slot, &subband)
 	}
 
-	for band, current := range subband {
+	for band := range subband {
+		current := &subband[band]
 		previous := &a.previous[band]
-		for line, row := range mpeg1LongMDCT {
+		// Index the matrix to keep its rows in place across subbands.
+		for line := range mpeg1LongMDCT {
+			row := &mpeg1LongMDCT[line]
 			var sum float64
 			for i := range previous {
 				sum += previous[i]*row[i] + current[i]*row[i+len(previous)]
 			}
 			spectrum[band*mpeg1EncodeGranuleSlots+line] = float32(sum)
 		}
-		*previous = current
+		*previous = *current
 	}
 	mpeg1EncodeAlias(spectrum)
 }
@@ -180,14 +183,12 @@ func (a *mpeg1PCMAnalysis) filter(input []float32, slot int, subband *[mpeg1Enco
 	}
 
 	var folded [mpeg1AnalysisPhases]float64
-	for i, coefficient := range mpeg1AnalysisWindow {
+	for i, coefficient := range &mpeg1AnalysisWindow {
 		folded[i%mpeg1AnalysisPhases] += coefficient * a.pcm[i]
 	}
-	for band, row := range mpeg1AnalysisMatrix {
-		var sum float64
-		for i, value := range folded {
-			sum += row[i] * value
-		}
+	var bands [mpeg1EncodeSubbands]float64
+	mpeg1AnalysisBands(&bands, &folded)
+	for band, sum := range bands {
 		// Compensate for the reversed frequency axis in odd subbands.
 		if band&slot&1 != 0 {
 			sum = -sum
@@ -196,15 +197,9 @@ func (a *mpeg1PCMAnalysis) filter(input []float32, slot int, subband *[mpeg1Enco
 	}
 }
 
-var mpeg1AnalysisMatrix = func() [mpeg1EncodeSubbands][mpeg1AnalysisPhases]float64 {
-	var matrix [mpeg1EncodeSubbands][mpeg1AnalysisPhases]float64
-	for band := range matrix {
-		for phase := range matrix[band] {
-			matrix[band][phase] = math.Cos(math.Pi * float64((2*band+1)*(phase-16)) / 64)
-		}
-	}
-	return matrix
-}()
+func mpeg1AnalysisWeight(band, phase int) float64 {
+	return math.Cos(math.Pi * float64((2*band+1)*(phase-16)) / 64)
+}
 
 // ISO/IEC 11172-3:1993 Annex C.1.5.3.3, normal block. Precompute the
 // sine window and MDCT matrix. The decoder's IMDCT omits the scale factor.

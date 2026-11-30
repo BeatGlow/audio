@@ -157,7 +157,8 @@ func (f *mpeg1SynthesisFilter) synthesize(
 
 func synthesizeLongIMDCT(input []float64, block uint8, output *[36]float64) {
 	window := &mpeg1LongWindows[block]
-	for i, row := range &mpeg1LongIMDCT {
+	for i := range &mpeg1LongIMDCT {
+		row := &mpeg1LongIMDCT[i]
 		var sample float64
 		for k, value := range input {
 			sample += value * row[k]
@@ -197,17 +198,8 @@ func (f *mpeg1SynthesisFilter) polyphase(bands *[32]float64, dst []float32, stri
 	for i := 48; i < 64; i++ {
 		current[i] = -dct[i-48]
 	}
-	// Visit a contiguous half-vector and window segment for each age.
-	// Each output still accumulates the contributions in age order.
 	var samples [32]float64
-	for age := range 16 {
-		vector := &f.history[(f.head+age)&15]
-		half := (*[32]float64)(vector[(age&1)*32:])
-		window := (*[32]float64)(mpeg1SynthesisWindow[age*32:])
-		for j := range samples {
-			samples[j] += half[j] * window[j]
-		}
-	}
+	mpeg1SynthesisWindowSum(&samples, &f.history, f.head)
 	for j, sample := range samples {
 		dst[j*stride] = float32(sample)
 	}

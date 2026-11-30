@@ -2,12 +2,22 @@
 
 #include "textflag.h"
 
-#define DCT_TAP(sample, weight) \
-	MOVSD sample(SI), X1; \
-	UNPCKLPD X1, X1; \
-	MOVUPD weight(DX), X2; \
-	MULPD X1, X2; \
-	ADDPD X2, X0
+#define DCT_TAP(sample) \
+	MOVSD sample(SI), X4; \
+	UNPCKLPD X4, X4; \
+	MOVUPD 0(DX), X5; \
+	MOVUPD 16(DX), X6; \
+	MOVUPD 32(DX), X7; \
+	MOVUPD 48(DX), X8; \
+	MULPD X4, X5; \
+	MULPD X4, X6; \
+	MULPD X4, X7; \
+	MULPD X4, X8; \
+	ADDPD X5, X0; \
+	ADDPD X6, X1; \
+	ADDPD X7, X2; \
+	ADDPD X8, X3; \
+	ADDQ $64, DX
 
 TEXT ·mpeg1PolyphaseSIMD(SB), NOSPLIT, $0-24
 	MOVQ dct+0(FP), AX
@@ -16,28 +26,96 @@ TEXT ·mpeg1PolyphaseSIMD(SB), NOSPLIT, $0-24
 	MOVQ $2, R8
 parity:
 	MOVQ AX, DI
-	MOVQ $8, R9
-pair:
+	MOVQ $2, R9
+group:
 	MOVQ CX, SI
 	PXOR X0, X0
+	PXOR X1, X1
+	PXOR X2, X2
+	PXOR X3, X3
 	MOVQ $4, R10
 tap:
-	DCT_TAP(0, 0)
-	DCT_TAP(8, 16)
-	DCT_TAP(16, 32)
-	DCT_TAP(24, 48)
+	DCT_TAP(0)
+	DCT_TAP(8)
+	DCT_TAP(16)
+	DCT_TAP(24)
 	ADDQ $32, SI
-	ADDQ $64, DX
 	DECQ R10
 	JNZ tap
-	MOVSD X0, (DI)
-	UNPCKHPD X0, X0
-	MOVSD X0, 16(DI)
-	ADDQ $32, DI
+	MOVSD X0, 0(DI)
+	MOVSD X1, 32(DI)
+	MOVSD X2, 64(DI)
+	MOVSD X3, 96(DI)
+	MOVHPD X0, 16(DI)
+	MOVHPD X1, 48(DI)
+	MOVHPD X2, 80(DI)
+	MOVHPD X3, 112(DI)
+	ADDQ $128, DI
 	DECQ R9
-	JNZ pair
+	JNZ group
 	ADDQ $8, AX
 	ADDQ $128, CX
 	DECQ R8
 	JNZ parity
+	RET
+
+#define WINDOW_PAIR(offset, sum) \
+	MOVUPD offset(SI), X8; \
+	MOVUPD offset(DI), X9; \
+	MULPD X9, X8; \
+	ADDPD X8, sum
+
+// Process 16 outputs per pass, keeping each sum in a register.
+TEXT ·mpeg1SynthesisWindowSum(SB), NOSPLIT, $0-24
+	MOVQ samples+0(FP), AX
+	MOVQ history+8(FP), R8
+	LEAQ 8192(R8), R9
+	MOVQ head+16(FP), R10
+	SHLQ $9, R10
+	ADDQ R8, R10
+	LEAQ ·mpeg1SynthesisWindow(SB), R12
+	XORQ BX, BX
+windowpass:
+	MOVQ R10, R11
+	LEAQ (R12)(BX*1), DI
+	MOVQ $16, CX
+	XORQ DX, DX
+	PXOR X0, X0
+	PXOR X1, X1
+	PXOR X2, X2
+	PXOR X3, X3
+	PXOR X4, X4
+	PXOR X5, X5
+	PXOR X6, X6
+	PXOR X7, X7
+age:
+	LEAQ (R11)(DX*1), SI
+	ADDQ BX, SI
+	WINDOW_PAIR(0, X0)
+	WINDOW_PAIR(16, X1)
+	WINDOW_PAIR(32, X2)
+	WINDOW_PAIR(48, X3)
+	WINDOW_PAIR(64, X4)
+	WINDOW_PAIR(80, X5)
+	WINDOW_PAIR(96, X6)
+	WINDOW_PAIR(112, X7)
+	XORQ $256, DX
+	ADDQ $512, R11
+	CMPQ R11, R9
+	CMOVQEQ R8, R11
+	ADDQ $256, DI
+	DECQ CX
+	JNZ age
+	LEAQ (AX)(BX*1), DX
+	MOVUPD X0, 0(DX)
+	MOVUPD X1, 16(DX)
+	MOVUPD X2, 32(DX)
+	MOVUPD X3, 48(DX)
+	MOVUPD X4, 64(DX)
+	MOVUPD X5, 80(DX)
+	MOVUPD X6, 96(DX)
+	MOVUPD X7, 112(DX)
+	ADDQ $128, BX
+	CMPQ BX, $256
+	JNE windowpass
 	RET

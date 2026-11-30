@@ -234,6 +234,8 @@ var mpeg1Count1Books = [2]mpeg1HuffmanBook{
 }
 
 // Synthesis window D from ISO/IEC 11172-3 Table B.3.
+//
+//nolint:unused // The native synthesis assembly references this table directly.
 var mpeg1SynthesisWindow = [512]float64{
 	0.000000000, -0.000015259, -0.000015259, -0.000015259, -0.000015259, -0.000015259,
 	-0.000015259, -0.000030518, -0.000030518, -0.000030518, -0.000030518, -0.000045776,

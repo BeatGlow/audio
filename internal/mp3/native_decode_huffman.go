@@ -32,9 +32,10 @@ type mpeg1HuffmanNode struct {
 }
 
 type mpeg1HuffmanBook struct {
-	nodes []mpeg1HuffmanNode
-	words []mpeg1HuffmanWord
-	width int
+	nodes  []mpeg1HuffmanNode
+	words  []mpeg1HuffmanWord
+	prefix *[256]uint16
+	width  int
 }
 
 func newMPEG1HuffmanBook(width int, words []mpeg1HuffmanWord) mpeg1HuffmanBook {
@@ -64,11 +65,41 @@ func newMPEG1HuffmanBook(width int, words []mpeg1HuffmanWord) mpeg1HuffmanBook {
 	if len(nodes) != 2*len(words)-1 {
 		panic("incomplete MPEG-1 Huffman book")
 	}
-	return mpeg1HuffmanBook{nodes: nodes, words: words, width: width}
+	// Each prefix holds the symbol and its length, or the tree node to
+	// continue from when a code needs more than eight bits.
+	prefix := new([256]uint16)
+	for bits := range prefix {
+		var node uint16
+		var length uint16
+		for length < 8 && nodes[node].symbol < 0 {
+			node = nodes[node].child[(bits>>(7-length))&1]
+			length++
+		}
+		if symbol := nodes[node].symbol; symbol >= 0 {
+			prefix[bits] = uint16(symbol)<<4 | length
+		} else {
+			prefix[bits] = node << 4
+		}
+	}
+	return mpeg1HuffmanBook{nodes: nodes, words: words, prefix: prefix, width: width}
 }
 
 func (h mpeg1HuffmanBook) decode(b *mpeg1AudioBits) (int, bool) {
 	var node uint16
+	if b.end-b.pos >= 8 {
+		offset, shift := b.pos/8, b.pos%8
+		bits := b.data[offset] << shift
+		if shift != 0 {
+			bits |= b.data[offset+1] >> (8 - shift)
+		}
+		entry := h.prefix[bits]
+		if length := entry & 15; length != 0 {
+			b.pos += int(length)
+			return int(entry >> 4), true
+		}
+		b.pos += 8
+		node = entry >> 4
+	}
 	for h.nodes[node].symbol < 0 {
 		bit, ok := b.read(1)
 		if !ok {

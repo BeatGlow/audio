@@ -8,9 +8,11 @@ import (
 )
 
 const (
-	mpeg1Region0Count = 7
-	mpeg1Region1Count = 7
-	mpeg1MaxLevel     = len(mpeg1Power43) - 1
+	mpeg1Region0Count     = 7
+	mpeg1Region1Count     = 7
+	mpeg1FirstEscapeBook  = 16
+	mpeg1SecondEscapeBook = 24
+	mpeg1MaxLevel         = len(mpeg1Power43) - 1
 )
 
 type mpeg1EncodeGranule struct {
@@ -120,7 +122,7 @@ func mpeg1QuantizeSpectrum(
 	highest = min(255, max(lowest, highest))
 	budget = min(budget, 4095) // part2_3_length has 12 bits.
 	for gain := lowest; gain <= highest; gain++ {
-		candidate, distortion := mpeg1QuantizeGain(active, gain)
+		candidate, distortion := mpeg1QuantizeGain(active, gain, bestError)
 		if distortion >= bestError {
 			continue
 		}
@@ -137,7 +139,15 @@ type mpeg1QuantizeLine struct {
 	negative         bool
 }
 
-func mpeg1QuantizeGain(lines []mpeg1QuantizeLine, gain int) (mpeg1EncodeGranule, float64) {
+var mpeg1QuantizeMidpoints = func() [mpeg1MaxLevel]float64 {
+	var midpoints [mpeg1MaxLevel]float64
+	for level := range midpoints {
+		midpoints[level] = mpeg1Power43[level] + mpeg1Power43[level+1]
+	}
+	return midpoints
+}()
+
+func mpeg1QuantizeGain(lines []mpeg1QuantizeLine, gain int, bestError float64) (mpeg1EncodeGranule, float64) {
 	// ISO/IEC 11172-3:1993 section 2.4.3.4.7.1 dequantizes a magnitude
 	// as level^(4/3) times the global gain step. Invert that expression
 	// using the cached magnitude^(3/4). Round in the dequantized domain
@@ -149,19 +159,27 @@ func mpeg1QuantizeGain(lines []mpeg1QuantizeLine, gain int) (mpeg1EncodeGranule,
 	var distortion float64
 	for _, line := range lines {
 		scaled := line.magnitude * inverse
-		level := mpeg1MaxLevel
-		if scaled < mpeg1Power43[mpeg1MaxLevel] {
+		var level int
+		switch {
+		case scaled <= 0.5: // Below or at the midpoint between levels zero and one.
+		case scaled >= mpeg1Power43[mpeg1MaxLevel]:
+			level = mpeg1MaxLevel
+		default:
 			level = min(int(line.power*inversePower), mpeg1MaxLevel)
 			// Roundoff in the split power can put the estimate above a level boundary.
 			if scaled < mpeg1Power43[level] {
 				level--
 			}
-			if level < mpeg1MaxLevel && 2*scaled > mpeg1Power43[level]+mpeg1Power43[level+1] {
+			if 2*scaled > mpeg1QuantizeMidpoints[level] {
 				level++
 			}
 		}
 		errorValue := line.magnitude - step*mpeg1Power43[level]
 		distortion += errorValue * errorValue
+		// Any remaining lines can only increase the distortion.
+		if distortion >= bestError {
+			return candidate, distortion
+		}
 		if level == 0 {
 			continue
 		}
@@ -252,10 +270,10 @@ var mpeg1PairEncodingBooks = func() [32]mpeg1PairEncodingBook {
 	for i := 1; i < len(books); i++ {
 		base := i
 		switch {
-		case i >= 24:
-			base = 24
-		case i >= 16:
-			base = 16
+		case i >= mpeg1SecondEscapeBook:
+			base = mpeg1SecondEscapeBook
+		case i >= mpeg1FirstEscapeBook:
+			base = mpeg1FirstEscapeBook
 		}
 		huffman := mpeg1HuffmanBooks[base]
 		linbits := mpeg1HuffmanLinbits[i]
@@ -286,7 +304,8 @@ func mpeg1ChoosePairBook(values []int16, budget int) (number, length int) {
 		return 0, 0
 	}
 	number, length = -1, budget+1
-	for i, book := range mpeg1PairEncodingBooks {
+	for i := 1; i < len(mpeg1PairEncodingBooks); i++ {
+		book := &mpeg1PairEncodingBooks[i]
 		if peak > book.maxLevel {
 			continue
 		}
@@ -297,6 +316,15 @@ func mpeg1ChoosePairBook(values []int16, budget int) (number, length int) {
 		}
 		if bits < length {
 			number, length = i, bits
+		}
+		// Books in each escape family share the same words and their
+		// linbits increase with the book number. The first fitting book
+		// has the lowest cost in its family and wins ties.
+		if i >= mpeg1SecondEscapeBook {
+			break
+		}
+		if i >= mpeg1FirstEscapeBook {
+			i = mpeg1SecondEscapeBook - 1
 		}
 	}
 	return number, length
