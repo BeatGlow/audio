@@ -132,7 +132,10 @@ func TestDSDSupportsBothRateFamiliesThroughDSD1024AndPCM768(t *testing.T) {
 				input := dsfRecording(sourceRate, samples, dsdTones(sourceRate, samples), true)
 				rates := []int{0}
 				if multiple == 1024 {
-					rates = append(rates, 32000, 44100, 48000, 88200, 96000, 176400, 192000, 352800, 384000, 705600, 768000)
+					rates = append(rates,
+						32000, 44100, 48000, 64000, 88200, 96000, 128000,
+						176400, 192000, 256000, 352800, 384000, 512000, 705600, 768000,
+					)
 				}
 				for _, rate := range rates {
 					d := openTestDSD(t, bytes.NewReader(input), rate)

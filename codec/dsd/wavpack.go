@@ -113,7 +113,8 @@ func (s *wavPackDSDSource) Read(p []byte) (int, error) {
 		if err != nil {
 			return 0, err
 		}
-		if block.flags&wavPackDSDFlag == 0 || block.blockSamples == 0 ||
+		if block.flags&wavPackDSDFlag == 0 || block.totalSamples != uint64(s.format.SampleCount/8) ||
+			block.rate != s.format.RateHz || block.channels != s.channels || block.blockSamples == 0 ||
 			block.blockIndex != s.position/uint64(s.channels) {
 			return 0, errWavPackDSD
 		}
