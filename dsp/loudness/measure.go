@@ -19,11 +19,11 @@ type Measurement struct {
 }
 
 const (
-	gateOffset      = -0.691
-	maxSampleRateHz = 384000
+	maxSampleRateHz   = 384000
+	gateOffset        = -0.691                // ITU-R BS.1770-5 Annex 1, equation (2).
+	absoluteGatePower = 1.1724653045822981e-7 // Annex 1 absolute gate: 10^((-70 - gateOffset) / 10).
+	surroundWeight    = 1.41                  // Annex 1 Table 3 and Annex 3 Table 4.
 )
-
-var absoluteGatePower = math.Pow(10, (-70-gateOffset)/10)
 
 // Measure reads src from its current position through EOF. The caller owns src.
 // It accepts sample rates from 8000 to 384000 Hz. Use [audio.ResampleSource]
@@ -56,6 +56,7 @@ func Measure[T audio.Sample](ctx context.Context, src audio.Source[T]) (Measurem
 	if err != nil {
 		return Measurement{}, err
 	}
+	peakCoefficients := referencePeakCoefficients()
 	center, fullScale := pcmLevels(format.Encoding)
 	inverseFullScale := 1 / fullScale
 	const readFrames = 1024
@@ -90,7 +91,7 @@ func Measure[T audio.Sample](ctx context.Context, src audio.Source[T]) (Measurem
 				if !finite(sample) {
 					return Measurement{}, errors.New("loudness: nonfinite PCM sample")
 				}
-				power += channels[ch].add(sample)
+				power += channels[ch].add(sample, &peakCoefficients)
 			}
 			window[write] = power
 			write++
@@ -126,7 +127,7 @@ func Measure[T audio.Sample](ctx context.Context, src audio.Source[T]) (Measurem
 
 	var peak float64
 	for ch := range channels {
-		peak = max(peak, channels[ch].peak.finish())
+		peak = max(peak, channels[ch].peak.finish(&peakCoefficients))
 	}
 	if !finite(peak) {
 		return Measurement{}, errors.New("loudness: PCM true peak overflow")
@@ -162,8 +163,8 @@ type measurementChannel struct {
 	peak            truePeak
 }
 
-func (ch *measurementChannel) add(sample float64) float64 {
-	ch.peak.add(sample)
+func (ch *measurementChannel) add(sample float64, coefficients *peakFIR) float64 {
+	ch.peak.add(sample, coefficients)
 	if ch.weight == 0 {
 		return 0
 	}
@@ -192,12 +193,12 @@ func measurementChannels(format audio.Format) ([]measurementChannel, error) {
 			weight = 1
 			main++
 		case audio.SideLeft, audio.SideRight, audio.WideFrontLeft, audio.WideFrontRight:
-			weight = 1.41
+			weight = surroundWeight
 			main++
 		case audio.BackLeft, audio.BackRight:
 			weight = 1
 			if !hasSide {
-				weight = 1.41
+				weight = surroundWeight
 			}
 			main++
 		case audio.Subwoofer, audio.SecondSubwoofer:
@@ -227,23 +228,49 @@ func (b *biquad) apply(sample float64) float64 {
 	return value
 }
 
-// Bilinear transform parameters reproduce the Annex 1 coefficients at 48 kHz.
 func kWeighting(rate int) (shelf, highpass biquad) {
-	k := math.Tan(math.Pi * 1681.974450955533 / float64(rate))
-	const shelfQ = 0.7071752369554196
-	hi := math.Pow(10, 3.999843853973347/20)
-	mid := math.Pow(hi, 0.4996667741545416)
+	if rate == 48000 {
+		const (
+			// ITU-R BS.1770-5 Annex 1, Table 1 (head filter at 48 kHz).
+			shelfB0 = 1.53512485958697
+			shelfB1 = -2.69169618940638
+			shelfB2 = 1.19839281085285
+			shelfA1 = -1.69065929318241
+			shelfA2 = 0.73248077421585
+
+			// ITU-R BS.1770-5 Annex 1, Table 2 (RLB filter at 48 kHz).
+			highpassB0 = 1.0
+			highpassB1 = -2.0
+			highpassB2 = 1.0
+			highpassA1 = -1.99004745483398
+			highpassA2 = 0.99007225036621
+		)
+		return biquad{b0: shelfB0, b1: shelfB1, b2: shelfB2, a1: shelfA1, a2: shelfA2},
+			biquad{b0: highpassB0, b1: highpassB1, b2: highpassB2, a1: highpassA1, a2: highpassA2}
+	}
+
+	// Other rates use the bilinear-transform parameters in libebur128's
+	// ebur128_init_filter to match the Annex 1 response.
+	// https://github.com/jiixyj/libebur128/blob/v1.2.6/ebur128/ebur128.c
+	const (
+		shelfFrequencyHz    = 1681.974450955533
+		shelfQ              = 0.7071752369554196
+		shelfHighGain       = 1.5848647011308556 // 10^(3.999843853973347 / 20).
+		shelfMidGain        = 1.2587209302325617 // shelfHighGain^0.4996667741545416.
+		highpassFrequencyHz = 38.13547087602444
+		highpassQ           = 0.5003270373238773
+	)
+	k := math.Tan(math.Pi * shelfFrequencyHz / float64(rate))
 	d := 1 + k/shelfQ + k*k
 	shelf = biquad{
-		b0: (hi + mid*k/shelfQ + k*k) / d,
-		b1: 2 * (k*k - hi) / d,
-		b2: (hi - mid*k/shelfQ + k*k) / d,
+		b0: (shelfHighGain + shelfMidGain*k/shelfQ + k*k) / d,
+		b1: 2 * (k*k - shelfHighGain) / d,
+		b2: (shelfHighGain - shelfMidGain*k/shelfQ + k*k) / d,
 		a1: 2 * (k*k - 1) / d,
 		a2: (1 - k/shelfQ + k*k) / d,
 	}
 
-	k = math.Tan(math.Pi * 38.13547087602444 / float64(rate))
-	const highpassQ = 0.5003270373238773
+	k = math.Tan(math.Pi * highpassFrequencyHz / float64(rate))
 	d = 1 + k/highpassQ + k*k
 	highpass = biquad{
 		b0: 1, b1: -2, b2: 1,
