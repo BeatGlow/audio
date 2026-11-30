@@ -25,8 +25,10 @@ const (
 var (
 	// ErrCorruptStream means a complete MP3 frame could not be decoded.
 	ErrCorruptStream = errors.New("corrupt MP3 stream")
+
 	// ErrUnsupportedLayer means the stream uses MPEG Audio Layer I or II.
 	ErrUnsupportedLayer = errors.New("MPEG audio layer is unsupported")
+
 	// ErrFrameLimit means decoding reached the compressed frame limit.
 	ErrFrameLimit = errors.New("MP3 stream exceeds the compressed frame limit")
 )

@@ -48,6 +48,7 @@ type spectralExtension struct {
 	bndstrc [maxSpxBands + 1]bool
 	nbands  int
 	size    [maxSpxBands]int // of each band, in bins
+
 	// Of each channel: whether it uses spectral extension, whether its
 	// coordinates come next (the first of a frame always do), and its
 	// coordinates and blending factors of each band.

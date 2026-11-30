@@ -14,10 +14,13 @@ import (
 var (
 	// ErrEncodeSeekRequired reports that the encoder needs working output seeks.
 	ErrEncodeSeekRequired = errors.New("audio: encoder requires a seekable writer")
+
 	// ErrEncodeFrameCount reports an invalid or unsatisfied encoder frame count.
 	ErrEncodeFrameCount = errors.New("audio: invalid encoder frame count")
+
 	// ErrUnsupportedEncodeOption reports a setting the encoder cannot apply.
 	ErrUnsupportedEncodeOption = errors.New("audio: unsupported encoder option")
+
 	// ErrEncoderAborted reports that the stream was aborted before finalization.
 	ErrEncoderAborted = errors.New("audio: encoder aborted")
 )

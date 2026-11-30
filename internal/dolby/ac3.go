@@ -8,6 +8,7 @@ var (
 	// ErrFormat is wrapped by the errors of data that is not AC-3, or is
 	// corrupt.
 	ErrFormat = errors.New("ac3: invalid data")
+
 	// ErrBufferTooSmall is returned by Decode for room for less than the
 	// frames of the data.
 	ErrBufferTooSmall = errors.New("ac3: buffer too small")
@@ -16,9 +17,11 @@ var (
 const (
 	// BlockLength is the samples per channel of an audio block.
 	BlockLength = 256
+
 	// FrameLength is the samples per channel of an AC-3 syncframe, its six
 	// audio blocks, and so of an MP4 sample of AC-3.
 	FrameLength = 6 * BlockLength
+
 	// MaxChannels is the stride of the core PCM scratch buffer.
 	MaxChannels = 6
 )

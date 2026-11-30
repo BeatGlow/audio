@@ -32,6 +32,7 @@ type metadataOptions struct {
 	// ICYInterval is the number of audio bytes between ICY records. Zero
 	// means the input carries ordinary audio bytes.
 	ICYInterval int
+
 	// ICYStationName is the optional station name supplied by the transport.
 	ICYStationName      string
 	sampleRate          int

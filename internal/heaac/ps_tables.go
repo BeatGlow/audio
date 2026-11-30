@@ -53,6 +53,7 @@ var (
 	// and ICC average.
 	psMap20To34 = [34]int{0, 0, 1, 2, 2, 3, 4, 4, 5, 5, 6, 7, 8, 8, 9, 9, 10, 11, 12, 13, 14, 14,
 		15, 15, 16, 16, 17, 17, 18, 18, 18, 18, 19, 19}
+
 	// psMap34To20 picks one of the 34 bands for each of the 20, for the
 	// last mixing coefficients when a stream changes configuration.
 	psMap34To20 = [20]int{0, 2, 3, 5, 6, 8, 10, 11, 12, 14, 16, 17, 18, 19, 20, 22, 24, 26, 28, 32}

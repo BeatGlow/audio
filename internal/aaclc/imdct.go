@@ -44,6 +44,7 @@ type imdctPlan struct {
 	n  int // the time-domain length
 	m  int // N/4, the FFT length
 	n2 int // N/2, the DCT-IV length and the coefficient count
+
 	// rotRe/rotIm is exp(-2πi(j + 1/8)/N), the rotation the DCT-IV applies
 	// before and after its FFT. One table serves both passes: they index it by
 	// the FFT's input and output position, which run over the same N/4 values.

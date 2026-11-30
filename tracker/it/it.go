@@ -387,6 +387,7 @@ type Replay[T audio.Sample] struct {
 // ReplayOptions selects the output clock for an IT replay.
 type ReplayOptions struct {
 	ImpulseTrackerWAV bool // Use the original WAV driver's clock and PCM mixer.
+
 	// StopAfterLoop ends playback when a position jump attempts to re-enter
 	// a row already visited in this pass. Pattern-loop commands still run.
 	StopAfterLoop bool

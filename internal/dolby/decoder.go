@@ -24,23 +24,29 @@ type channel struct {
 	// The exponents, and the bins they are of: start to end.
 	exp        [maxBins]uint8
 	start, end int
+
 	// The bit allocation's parameters of the channel.
 	fsnroffst, fgaincod int
+
 	// The delta bit allocation: deltbae, as the block read it, whether
 	// delta applies, and its segments.
 	deltbae                    int
 	delta                      bool
 	deltnseg                   int
 	deltoffst, deltlen, deltba [8]int
+
 	// bap is the bit allocation of each bin.
 	bap [maxBins]uint8
+
 	// coef is the transform coefficients of the block.
 	coef [maxBins]float32
+
 	// overlap is the second half of the last block's window, which the
 	// first half of this block's overlaps.
 	overlap [maxBins]float32
 
 	blksw, dithflag bool
+
 	// aht is whether the channel is of AHT in the frame, and aht6 the
 	// mantissas of its six blocks, which block 0 holds.
 	aht  bool
@@ -64,12 +70,15 @@ type coreDecoder struct {
 	phsflginu bool
 	cplbegf   int
 	cplendf   int
+
 	// cplbndstrc tells, of each sub-band, whether it continues the band
 	// of the one before it.
 	cplbndstrc [18]bool
+
 	// cplco is the coupling coordinate of each channel in each sub-band.
 	cplco  [maxFull][18]float32
 	phsflg [18]bool // of each sub-band
+
 	// Rematrixing, of a 2/0 stream.
 	rematflg [4]bool
 
