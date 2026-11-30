@@ -4,6 +4,10 @@ package driver
 
 import "context"
 
-func openPlayback(context.Context, int, int) (Playback, error) {
+func listPlaybackOutputs(context.Context) ([]PlaybackOutput, error) {
+	return nil, ErrPlaybackUnsupported
+}
+
+func openPlayback(context.Context, string, int, int) (Playback, error) {
 	return nil, ErrPlaybackUnsupported
 }

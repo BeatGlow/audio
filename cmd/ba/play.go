@@ -9,6 +9,7 @@ import (
 	"os"
 	"slices"
 	"strings"
+	"text/tabwriter"
 	"time"
 
 	"github.com/urfave/cli/v3"
@@ -18,6 +19,16 @@ import (
 )
 
 func play(ctx context.Context, cmd *cli.Command) (err error) {
+	outputID := cmd.String("output")
+	if outputID == "list" || outputID == "?" {
+		if cmd.Args().Len() > 1 {
+			return fileArgs(cmd, 1)
+		}
+		return listPlayOutputs(ctx, cmd.Root().Writer)
+	}
+	if outputID == "" {
+		outputID = "default"
+	}
 	if err := fileArgs(cmd, 1); err != nil {
 		return err
 	}
@@ -33,9 +44,9 @@ func play(ctx context.Context, cmd *cli.Command) (err error) {
 	defer func() { _ = decoder.Close() }()
 
 	input := decoder.PCMFormat()
-	device, err := driver.OpenPlayback(ctx, input.RateHz, min(len(input.Layout), 2))
+	device, err := driver.OpenPlaybackOutput(ctx, outputID, input.RateHz, min(len(input.Layout), 2))
 	if err != nil {
-		return fmt.Errorf("open default output: %w", err)
+		return fmt.Errorf("open playback output %q: %w", outputID, err)
 	}
 	defer func() {
 		err = errors.Join(err, device.Close())
@@ -75,12 +86,38 @@ func play(ctx context.Context, cmd *cli.Command) (err error) {
 		return fmt.Errorf("play %q: %w", file.Name(), err)
 	}
 	if err := device.Drain(); err != nil {
-		return fmt.Errorf("drain default output: %w", err)
+		return fmt.Errorf("drain playback output %q: %w", outputID, err)
 	}
 	if position, ok := audio.TimeAtFrame(progress.frames, progress.rate); ok && position != progress.last {
 		progress.report(position)
 	}
 	return nil
+}
+
+func listPlayOutputs(ctx context.Context, out io.Writer) error {
+	outputs, err := driver.ListPlaybackOutputs(ctx)
+	if err != nil {
+		return fmt.Errorf("list playback outputs: %w", err)
+	}
+	if len(outputs) == 0 {
+		_, err := fmt.Fprintln(out, "No playback outputs found.")
+		return err
+	}
+
+	table := tabwriter.NewWriter(out, 0, 0, 2, ' ', tabwriter.DiscardEmptyColumns)
+	for _, output := range outputs {
+		name := output.Name
+		if output.Default {
+			name = strings.TrimSpace(name + " (default)")
+		}
+		if name != "" {
+			name = printableInfoText(name)
+		}
+		if _, err := fmt.Fprintf(table, "%s\t%s\n", printableInfoText(output.ID), name); err != nil {
+			return err
+		}
+	}
+	return table.Flush()
 }
 
 func playbackSource(source audio.Source[float32], output audio.Format) (audio.Source[float32], error) {

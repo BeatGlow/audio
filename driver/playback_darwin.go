@@ -10,7 +10,19 @@ import (
 	"github.com/BeatGlow/audio/driver/coreaudio"
 )
 
-func openPlayback(ctx context.Context, rateHz, channels int) (Playback, error) {
+func listPlaybackOutputs(ctx context.Context) ([]PlaybackOutput, error) {
+	devices, err := coreaudio.PlaybackDevices(ctx)
+	if err != nil {
+		return nil, err
+	}
+	outputs := make([]PlaybackOutput, 0, len(devices))
+	for _, device := range devices {
+		outputs = append(outputs, PlaybackOutput{ID: device.UID, Name: device.Name, Default: device.Default})
+	}
+	return outputs, nil
+}
+
+func openPlayback(ctx context.Context, id string, rateHz, channels int) (Playback, error) {
 	layout := audio.Layout{audio.Mono}
 	if channels == 2 {
 		layout = audio.Layout{
@@ -18,14 +30,14 @@ func openPlayback(ctx context.Context, rateHz, channels int) (Playback, error) {
 			audio.FrontRight,
 		}
 	}
-	device, err := coreaudio.OpenPlayback(ctx, audio.Format{
+	device, err := coreaudio.OpenPlaybackDevice(ctx, audio.Format{
 		RateHz: rateHz,
 		Layout: layout,
 		Encoding: audio.Encoding{
 			Kind: audio.FloatPCM,
 			Bits: 32,
 		},
-	}, coreaudio.PlaybackOptions{})
+	}, coreaudio.PlaybackOptions{}, id)
 	if err != nil {
 		return nil, err
 	}

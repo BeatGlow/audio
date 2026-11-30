@@ -31,16 +31,18 @@ From this repository, install `ba` with `go install ./cmd/ba`.
 ba song.flac
 ba info song.flac
 ba info --json song.flac
-ba --yaml song.flac
+ba info -y song.flac
 ba transcode song.flac song.wav
 ba transcode --format aiff song.flac output.audio
 ba transcode --format dsd128 --sample-rate 48000 song.flac song.dsf
 ba play song.flac
+ba play --output list
+ba play -o "$output_id" song.flac
 ```
 
 `ba <filename>` is shorthand for `ba info <filename>`. Both show codec
-details and readable metadata labels. Pass `--json` or `--yaml` for structured
-output.
+details and readable metadata labels. Use `ba info --json` (`-j`) or
+`ba info --yaml` (`-y`) for structured output.
 
 Transcoding infers WAVE, AIFF, or DSF from the output extension unless
 you pass `--format`.
@@ -48,8 +50,9 @@ DSF defaults to DSD64. Use `ba transcode --help` for the other DSF rates.
 Transcoding creates a new file and keeps any existing output intact.
 
 `ba play` streams to the default device using CoreAudio on macOS or ALSA
-on Linux AMD64 and ARM64. It prints metadata and playback progress to
-standard error. Press Ctrl+C to stop.
+on Linux AMD64 and ARM64. To select another output, run `ba play --output list`
+or `ba play -o '?'` and pass an ID from the first column to `--output` (`-o`).
+Playback prints metadata and progress to standard error. Press Ctrl+C to stop.
 
 ## Codec support
 

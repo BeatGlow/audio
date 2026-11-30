@@ -38,6 +38,26 @@ func TestFilenameShorthandPrintsSameCodecAndMetadataAsInfo(t *testing.T) {
 	}
 }
 
+func TestHelpShowsStructuredOutputFlagsOnlyOnInfo(t *testing.T) {
+	var root, info strings.Builder
+	if err := newCommand(&root, io.Discard).Run(t.Context(), []string{"ba"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := newCommand(&info, io.Discard).Run(t.Context(), []string{"ba", "info", "--help"}); err != nil {
+		t.Fatal(err)
+	}
+	for _, flag := range []string{"--json", "--yaml"} {
+		if strings.Contains(root.String(), flag) {
+			t.Errorf("top-level help lists %s", flag)
+		}
+	}
+	for _, flags := range []string{"--json, -j", "--yaml, -y"} {
+		if !strings.Contains(info.String(), flags) {
+			t.Errorf("info help is missing %s", flags)
+		}
+	}
+}
+
 func TestInfoMachineOutputPreservesRepeatedAndCustomTags(t *testing.T) {
 	file := mp3WithCustomTags(t)
 	tests := []struct {
@@ -45,8 +65,8 @@ func TestInfoMachineOutputPreservesRepeatedAndCustomTags(t *testing.T) {
 		args      []string
 		unmarshal func([]byte, any) error
 	}{
-		{name: "JSON via info", args: []string{"ba", "info", "--json", file}, unmarshal: json.Unmarshal},
-		{name: "YAML via shorthand", args: []string{"ba", "--yaml", file}, unmarshal: yaml.Unmarshal},
+		{name: "JSON via info", args: []string{"ba", "info", "-j", file}, unmarshal: json.Unmarshal},
+		{name: "YAML via info", args: []string{"ba", "info", "-y", file}, unmarshal: yaml.Unmarshal},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {

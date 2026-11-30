@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 
 	"github.com/urfave/cli/v3"
@@ -13,22 +14,19 @@ import (
 	"github.com/BeatGlow/audio/tag"
 )
 
-func infoFlags() []cli.Flag {
-	return []cli.Flag{
-		&cli.BoolFlag{Name: "json", Usage: "Print inspection results as JSON", Local: true},
-		&cli.BoolFlag{Name: "yaml", Usage: "Print inspection results as YAML", Local: true},
-	}
-}
-
 func inspect(ctx context.Context, cmd *cli.Command) error {
-	if cmd.Args().Len() != 1 {
-		return cli.Exit("usage: ba [info] [--json|--yaml] <filename>", 2)
+	if err := fileArgs(cmd, 1); err != nil {
+		return err
 	}
 	asJSON, asYAML := cmd.Bool("json"), cmd.Bool("yaml")
 	if asJSON && asYAML {
 		return cli.Exit("choose one of --json or --yaml", 2)
 	}
-	file, err := os.Open(cmd.Args().First())
+	return inspectFile(ctx, cmd.Root().Writer, cmd.Args().First(), asJSON, asYAML)
+}
+
+func inspectFile(ctx context.Context, out io.Writer, filename string, asJSON, asYAML bool) error {
+	file, err := os.Open(filename)
 	if err != nil {
 		return err
 	}
@@ -53,7 +51,7 @@ func inspect(ctx context.Context, cmd *cli.Command) error {
 		report.addPCMInfo(decoder)
 	}
 
-	if writeErr := report.write(cmd.Root().Writer, asJSON, asYAML); writeErr != nil {
+	if writeErr := report.write(out, asJSON, asYAML); writeErr != nil {
 		return fmt.Errorf("write info for %q: %w", file.Name(), writeErr)
 	}
 	if err != nil {
