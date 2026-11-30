@@ -33,7 +33,7 @@ A warning means partial support. Green field marks code written from scratch.
 | PCM (BW64)[^bw64] | ✅ | ✅ | Green field, [ITU-R BS.2088](https://www.itu.int/rec/R-REC-BS.2088) |
 | PCM (AIFF, AIFF-C)[^aiff] | ✅ | ✅ | Green field, [Apple AIFF 1.3](https://www.mmsp.ece.mcgill.ca/Documents/AudioFormats/AIFF/Docs/AIFF-1.3.pdf), [AIFF-C](https://www.mmsp.ece.mcgill.ca/Documents/AudioFormats/AIFF/Docs/AIFF-C.9.26.91.pdf) |
 | PCM (Matroska) | ❌ | ✅ | [mkvgo](https://github.com/gravity-zero/mkvgo) (MIT) container reader |
-| PCM (CD-DA, BIN/CUE) | ❌ | ✅ | Green field, [IEC 60908](https://webstore.iec.ch/en/publication/3885) (CD-DA) |
+| PCM (CD-DA, BIN/CUE) | ❌ | ✅ | Green field, [IEC 60908](https://webstore.iec.ch/en/publication/3885) |
 | G.711 (WAVE)[^wave] | ✅ | ✅ | Green field, [ITU-T G.711](https://www.itu.int/rec/T-REC-G.711-198811-I/en) |
 | G.711 (AIFF-C)[^aiff] | ✅ | ✅ | Green field, [ITU-T G.711](https://www.itu.int/rec/T-REC-G.711-198811-I/en) |
 | IMA4 (AIFF-C)[^aiff] | ✅ | ✅ | Green field, [Apple TN1081](https://developer.apple.com/library/archive/technotes/tn/tn1081.html) |
