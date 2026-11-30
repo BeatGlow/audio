@@ -29,6 +29,9 @@ func (r *Replay[T]) Reset() error {
 	clear(r.channels[:])
 	r.pendingTempo = 0
 	r.speed, r.tempo = 6, 125
+	if r.timing == NTSCVBlank {
+		r.tempo = 150
+	}
 	r.next = rowPosition{}
 	r.mixer.reset()
 	return nil
@@ -52,9 +55,14 @@ func (r *Replay[T]) StepTick(ctx *tracker.TickContext) error {
 	var flow rowCommands
 	for index, cell := range r.module.Patterns[pattern][pos.Row] {
 		var err error
-		if newRow {
+		switch {
+		case r.dialect == NoiseTracker && newRow:
+			err = r.playNoiseRow(ctx, index, cell, &flow)
+		case r.dialect == NoiseTracker:
+			err = r.playNoiseEffects(ctx, index)
+		case newRow:
 			err = r.playRow(ctx, index, cell, &flow)
-		} else {
+		default:
 			err = r.playEffects(ctx, index, &flow)
 		}
 		if err != nil {
@@ -89,6 +97,15 @@ func (r *Replay[T]) playRow(ctx *tracker.TickContext, index int, cell Cell, flow
 	}
 	if cell.Effect == 0xe && cell.Param>>4 == 5 {
 		state.fineTune = int8(cell.Param<<4) >> 4
+	}
+	retrigger := cell.Effect == 0xe && cell.Param>>4 == 9
+	if cell.Sample != 0 && cell.Period == 0 && !retrigger &&
+		r.mixer.canRestartEmpty(tracker.ChannelID(index), cell.Sample) {
+		// Once an empty DMA range has taken over, a lone looped instrument
+		// starts from its initial range without waiting for another reload.
+		if err := r.trigger(ctx, index, false); err != nil {
+			return err
+		}
 	}
 	if cell.Period != 0 {
 		switch {
@@ -153,7 +170,7 @@ func (r *Replay[T]) rowEffect(ctx *tracker.TickContext, index int, cell Cell, fl
 		switch {
 		case cell.Param == 0:
 			flow.stop = true
-		case cell.Param < 32:
+		case cell.Param < 32 || r.timing != PALCIA:
 			if err := ctx.SetSpeed(int(cell.Param)); err != nil {
 				return err
 			}
@@ -377,7 +394,7 @@ func (r *Replay[T]) setPeriod(ctx *tracker.TickContext, index, period int) error
 		return nil
 	}
 	state.outputPeriod = period
-	return module.SetSourceRate(ctx, tracker.ChannelID(index), paulaClock/float64(dmaPeriod(period)))
+	return module.SetSourceRate(ctx, tracker.ChannelID(index), r.timing.paulaClock()/float64(dmaPeriod(period)))
 }
 
 func dmaPeriod(period int) int {

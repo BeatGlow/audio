@@ -22,6 +22,7 @@ type modMixer[T audio.Sample] struct {
 	reload  [channels]dmaRange
 	initial [channels]dmaRange
 	voices  [channels]*modVoice[T]
+	clockHz float64
 	amiga   bool
 	led     bool
 }
@@ -40,7 +41,7 @@ type dmaRange struct {
 var silentDMA = dmaRange{end: 2}
 
 func newMODMixer[T audio.Sample](m *Module, amiga bool) (*modMixer[T], error) {
-	mixer := &modMixer[T]{amiga: amiga}
+	mixer := &modMixer[T]{amiga: amiga, clockHz: paulaClock}
 	mixer.clips[0].data = []int8{0, 0}
 	for i, sample := range m.Samples {
 		n := sample.PCM.Frames()
@@ -104,6 +105,12 @@ func (m *modMixer[T]) selectSample(ch tracker.ChannelID, slot uint8) {
 	m.reload[ch] = m.clips[slot].repeat
 }
 
+func (m *modMixer[T]) canRestartEmpty(ch tracker.ChannelID, slot uint8) bool {
+	voice := m.voices[ch]
+	loop := m.clips[slot].repeat
+	return voice != nil && voice.active && voice.window == silentDMA && loop.end-loop.start > 2
+}
+
 func (m *modMixer[T]) trigger(ctx *tracker.TickContext, ch tracker.ChannelID, slot uint8,
 	period, volume int, start, end int64,
 ) error {
@@ -115,7 +122,7 @@ func (m *modMixer[T]) trigger(ctx *tracker.TickContext, ch tracker.ChannelID, sl
 	trigger := synth.Trigger{
 		Pitch: synth.Pitch{
 			Kind:  synth.PitchSampleStep,
-			Value: paulaClock / (float64(period) * float64(ctx.RateHz())),
+			Value: m.clockHz / (float64(period) * float64(ctx.RateHz())),
 		},
 		Gain:              float64(volume) / 64,
 		OffsetSourceFrame: window.start,
@@ -407,7 +414,7 @@ func (v *modVoice[T]) filterSample(level float64) float64 {
 
 func (v *modVoice[T]) sampleInterval() float64 {
 	// Match the ProTracker profile's minimum playback period.
-	maxStep := paulaClock / (113 * float64(v.format.RateHz))
+	maxStep := v.mixer.clockHz / (113 * float64(v.format.RateHz))
 	return 2 / min(v.step, maxStep)
 }
 

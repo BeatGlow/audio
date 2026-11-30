@@ -7,7 +7,7 @@ import "github.com/BeatGlow/audio/tracker"
 // row that the player is still rendering.
 type rowPosition struct {
 	order, row, delay int
-	jump              bool
+	orderJump         bool
 	end               bool
 }
 
@@ -33,6 +33,14 @@ func (r *Replay[T]) patternLoop(state *channelState, count int, flow *rowCommand
 
 func (r *Replay[T]) advanceRow(ctx *tracker.TickContext, flow rowCommands) error {
 	next := &r.next
+	var loopKey uint64
+	for i, channel := range r.channels {
+		// Each channel contributes six bits of loop row and four of count.
+		loopKey |= uint64(channel.loopRow<<4|channel.loopCount) << (10 * i)
+	}
+	if err := ctx.SetOrderLoopKey(loopKey); err != nil {
+		return err
+	}
 	if flow.stop {
 		// ProTracker renders the F00 tick before stopping.
 		if err := ctx.SetSpeed(1); err != nil {
@@ -62,11 +70,20 @@ func (r *Replay[T]) advanceRow(ctx *tracker.TickContext, flow rowCommands) error
 	if flow.breakPattern || next.row >= rows {
 		next.order++
 		next.row = flow.row
+		// A pattern break is an explicit order transition, even when it
+		// goes to the adjacent order. Keep it across delayed row cycles.
+		next.orderJump = next.orderJump || flow.breakPattern
 		if flow.jump {
 			next.order = flow.order
-			next.jump = true
 		}
 		next.end = next.order >= int(r.module.SongLength)
+		if r.dialect == NoiseTracker && next.order == int(r.module.SongLength) {
+			next.order, next.row = 0, 0
+			if r.module.Restart < r.module.SongLength {
+				next.order = int(r.module.Restart)
+			}
+			next.orderJump, next.end = true, false
+		}
 	}
 	if ctx.RowRepeat() < next.delay {
 		return nil
@@ -75,7 +92,7 @@ func (r *Replay[T]) advanceRow(ctx *tracker.TickContext, flow rowCommands) error
 	switch {
 	case next.end:
 		ctx.EndSong()
-	case next.jump || next.order != pos.Order && next.order != pos.Order+1:
+	case next.orderJump || next.order != pos.Order && next.order != pos.Order+1:
 		if err := ctx.JumpOrder(next.order); err != nil {
 			return err
 		}

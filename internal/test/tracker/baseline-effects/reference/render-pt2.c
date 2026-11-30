@@ -109,7 +109,8 @@ int main(int argc, char **argv)
 		fprintf(stderr, "invalid reference render settings\n");
 		return 1;
 	}
-	config.maxSampleLength = 65534;
+	// MOD sample lengths are stored as unsigned 16-bit word counts.
+	config.maxSampleLength = UINT16_MAX * 2;
 	song = modLoad(argv[3]);
 	if (song == NULL) {
 		fprintf(stderr, "could not open module %s\n", argv[3]);
@@ -120,13 +121,14 @@ int main(int argc, char **argv)
 	audio.oversamplingFlag = true;
 	fMixBufferL = referenceMixLeft;
 	fMixBufferR = referenceMixRight;
-	editor.timingMode = TEMPO_MODE_CIA;
+	const bool vblank = getenv("PT2_CAPTURE_PAL_VBLANK") != NULL;
+	editor.timingMode = vblank ? TEMPO_MODE_VBLANK : TEMPO_MODE_CIA;
 	editor.playMode = PLAY_MODE_NORMAL;
 	paulaSetup(2 * rate, MODEL_A1200);
 	paulaDisableFilters();
 	setLEDFilter(false);
 	audioSetStereoSeparation(100);
-	generateBpmTable(rate, false);
+	generateBpmTable(rate, vblank);
 	modSetTempo(125, false);
 	modSetSpeed(6);
 	modPlay(DONT_SET_PATTERN, 0, DONT_SET_ROW);

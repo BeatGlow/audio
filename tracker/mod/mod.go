@@ -1,4 +1,4 @@
-// Package mod loads four-channel ProTracker modules and replays their PCM samples.
+// Package mod loads four-channel ProTracker and NoiseTracker modules and replays their PCM samples.
 package mod
 
 import (
@@ -73,13 +73,13 @@ func matchesSignature(data []byte) bool {
 		return false
 	}
 	switch string(data[headerSize-4 : headerSize]) {
-	case "M.K.", "M!K!":
+	case "M.K.", "M!K!", "N.T.":
 		return true
 	}
 	return false
 }
 
-// Parse validates and decodes an M.K. or M!K! module.
+// Parse validates and decodes an M.K., M!K!, or N.T. module.
 func Parse(data []byte) (*Module, error) {
 	if len(data) > module.MaxFileSize {
 		return nil, errors.New("MOD file exceeds 256 MiB")
@@ -89,7 +89,7 @@ func Parse(data []byte) (*Module, error) {
 		return nil, err
 	}
 	if !matchesSignature(header) {
-		return nil, errors.New("MOD requires the four-channel M.K. or M!K! signature")
+		return nil, errors.New("MOD requires a four-channel M.K., M!K!, or N.T. signature")
 	}
 	m := &Module{
 		Title:      module.Name(header[:20]),
@@ -188,9 +188,11 @@ func storedPatternCount(unusedOrders []uint8, activeCount int, header []byte, fi
 
 func words(data []byte) int64 { return 2 * int64(binary.BigEndian.Uint16(data)) }
 
-// Replay implements the four-channel ProTracker 2 PAL CIA profile.
+// Replay implements a four-channel ProTracker or NoiseTracker profile.
 type Replay[T audio.Sample] struct {
 	module       *Module
+	dialect      Dialect
+	timing       Timing
 	channels     [channels]channelState
 	pendingTempo uint8
 	speed, tempo uint8
@@ -201,24 +203,34 @@ type Replay[T audio.Sample] struct {
 // NewReplay builds a ProTracker replay using linear PCM interpolation.
 // Use the returned config with its replay. Its instrument IDs identify DMA channels.
 func NewReplay[T audio.Sample](m *Module) (*Replay[T], tracker.ReplayConfig[T], error) {
-	return newReplay[T](m, false)
+	return newReplay[T](m, false, ReplayOptions{})
 }
 
 // NewPaulaReplay builds a ProTracker replay with Paula-style word DMA and
 // band-limited sample stepping under the same PAL CIA timing.
 // Use the returned config with its replay.
 func NewPaulaReplay[T audio.Sample](m *Module) (*Replay[T], tracker.ReplayConfig[T], error) {
-	return newReplay[T](m, true)
+	return NewPaulaReplayWithOptions[T](m, ReplayOptions{})
 }
 
-func newReplay[T audio.Sample](m *Module, amiga bool) (*Replay[T], tracker.ReplayConfig[T], error) {
+// NewPaulaReplayWithOptions builds a Paula replay with an explicit dialect and clock.
+// Use it to select VBlank timing for a module with an ambiguous signature.
+func NewPaulaReplayWithOptions[T audio.Sample](m *Module, options ReplayOptions) (*Replay[T], tracker.ReplayConfig[T], error) {
+	return newReplay[T](m, true, options)
+}
+
+func newReplay[T audio.Sample](m *Module, amiga bool, options ReplayOptions) (*Replay[T], tracker.ReplayConfig[T], error) {
 	var config tracker.ReplayConfig[T]
 	if m == nil || m.SongLength == 0 || int(m.SongLength) > len(m.Orders) {
 		return nil, config, errors.New("MOD replay requires a parsed song with playable orders")
 	}
+	timing, err := options.timing()
+	if err != nil {
+		return nil, config, err
+	}
 	config.Channels, config.VoiceLimit = channels, channels
 	config.InitialTiming = tracker.TickTiming{
-		SecondsPerTick: tickSeconds(125),
+		SecondsPerTick: timing.initialTickSeconds(),
 		TicksPerRow:    6,
 		TruncateFrames: amiga,
 	}
@@ -233,7 +245,16 @@ func newReplay[T audio.Sample](m *Module, amiga bool) (*Replay[T], tracker.Repla
 		return nil, config, err
 	}
 	config.Instruments = mixer.instruments()
-	return &Replay[T]{module: m, mixer: mixer}, config, nil
+	mixer.clockHz = timing.paulaClock()
+	if options.Dialect == NoiseTracker {
+		for i := 1; i < len(mixer.clips); i++ {
+			clip := &mixer.clips[i]
+			clear(clip.source[:min(4, len(clip.source))])
+			clear(clip.data[:min(4, len(clip.data))])
+		}
+	}
+	config.StopAtOrderLoop = options.Dialect == NoiseTracker
+	return &Replay[T]{module: m, dialect: options.Dialect, timing: timing, mixer: mixer}, config, nil
 }
 
 func tickSeconds(bpm uint8) float64 {

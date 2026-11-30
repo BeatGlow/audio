@@ -119,9 +119,11 @@
 !/internal/test/tracker/baseline-effects/reference/freeze.py
 
 !/internal/test/tracker/mod-verification/corpus.json
+!/internal/test/tracker/mod-verification/openmpt-fixtures.json
 !/internal/test/tracker/mod-verification/reference/render-openmpt.c
 !/internal/test/tracker/mod-verification/reference/generate-fixtures.py
 !/internal/test/tracker/mod-verification/reference/prepare-pt2.py
+!/internal/test/tracker/mod-verification/reference/noisetracker/*
 !/internal/test/tracker/mod-verification/reference/testdata/baseline-check-44100.csv
 !/internal/test/tracker/mod-verification/reference/testdata/baseline-check-48000.csv
 

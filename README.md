@@ -88,7 +88,7 @@ A warning means partial support. Green field marks code written from scratch.
 
 [^dsd]: DSF writes DSD64 through DSD1024 from PCM. DSF and uncompressed DSDIFF read those rates, and DSDIFF supports DST at DSD64. WavPack requires a declared sample count. SACD needs decrypted sectors or a compatible network player.
 
-[^trackers]: MOD covers four-channel ProTracker 2 PAL CIA `M.K.` and `M!K!` modules, XM covers FastTracker 2 XM 1.04 PCM, IT covers PCM sample and instrument modes, and S3M covers uncompressed PCM and melodic AdLib.
+[^trackers]: MOD covers four-channel ProTracker 2 `M.K.` and `M!K!` and NoiseTracker 2 `N.T.` modules. XM covers FastTracker 2 XM 1.04 PCM, IT covers PCM sample and instrument modes, and S3M covers uncompressed PCM and melodic AdLib.
 
 ## Audio CDs and BIN/CUE images
 
