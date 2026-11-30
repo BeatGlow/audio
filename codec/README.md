@@ -127,8 +127,8 @@ can also read embedded ID3v2 tags.
 | Mono/stereo WavPack DSD with a declared sample count | `codec.OpenDSD` | |
 | Multichannel WavPack DSD | `codec.OpenDSD` | WavPack |
 | Headerless, byte-interleaved DSD | `codec.OpenRawDSD` with the bit rate, speaker order, sample count, and bit order | |
-| SACD ISO or a disc transport exposing decrypted sectors | `codec.OpenSACD` with a sized `io.ReaderAt` | Scarletbook |
-| A physical disc in a compatible networked SACD player | `codec.OpenSACDRemote` with the SACD Ripper server's address | Scarletbook |
+| SACD ISO or a disc transport exposing decrypted sectors | `codec.OpenSACD` with a sized `io.ReaderAt` | |
+| A physical disc in a compatible networked SACD player | `codec.OpenSACDRemote` with the SACD Ripper server's address | |
 
 SACD uses the same `audio.WithTrack` option as audio CD. Pass
 `audio.WithTrack(2)` to select track 2 or `audio.WithTrack(0)` for the first
@@ -147,10 +147,8 @@ transport, `audio.NewDoPReader` produces packed 24-bit DoP words and reports
 the carrier rate. The DAC has to accept the selected mode and rate.
 
 Install WavPack 5.x (`libwavpack.so.1` or `libwavpack.1.dylib`) for
-multichannel WavPack DSD. Use Scarletbook FFI ABI 2 (`libscarletbook_ffi.so.2` or
-`libscarletbook_ffi.2.dylib`) for SACD. These optional libraries
-load on Linux and macOS AMD64 and ARM64. Use `BEATGLOW_WAVPACK_LIBRARY` or
-`BEATGLOW_SCARLETBOOK_LIBRARY` to give an explicit library path.
+multichannel WavPack DSD. This optional library loads on Linux and macOS AMD64
+and ARM64. Use `BEATGLOW_WAVPACK_LIBRARY` to give an explicit library path.
 The [DSD source and fixture notes](dsd/UPSTREAM.md) record the licenses.
 
 ## Encoded format and metadata

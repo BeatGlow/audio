@@ -1,4 +1,4 @@
-package codec
+package dsd
 
 import (
 	"bufio"
@@ -38,9 +38,6 @@ func OpenSACDRemote(ctx context.Context, address string, options SACDOptions, de
 	}
 	selection, err := sacdTrackFromOptions(options, decodeOptions)
 	if err != nil {
-		return nil, err
-	}
-	if _, err := loadScarletBook(); err != nil {
 		return nil, err
 	}
 	dialer := net.Dialer{Timeout: sacdNetworkTimeout}
