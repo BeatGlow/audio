@@ -25,9 +25,7 @@ registration bundles enable the built-in formats.
 
 ## Codec support
 
-A warning means partial support. Green field means BeatGlow wrote the
-implementation. See the [codec and tracker profiles](codec/README.md) and
-[encoder documentation](docs/encoder-api.md) for format limits.
+A warning means partial support. Green field marks code written from scratch.
 
 | Format | Encode | Decode | Third-party attribution |
 | --- | :---: | :---: | --- |
