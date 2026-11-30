@@ -26,6 +26,7 @@ type EncodeOption func(*EncodeConfig) error
 
 func WithEncodeFrameCount(frames int64) EncodeOption
 func WithEncodeMetadata(metadata tag.Metadata) EncodeOption
+func WithStrictEncodeMetadata() EncodeOption
 ```
 
 Codec packages implement `audio.EncoderSpec` using types such as `wave.PCM`
@@ -177,7 +178,7 @@ after `NewEncoder` returns.
 | `ErrFormat` | PCM metadata, layout, sample values or plane shape are invalid or unsupported. |
 | `ErrEncodeSeekRequired` | This configuration needs a seekable destination and the writer lacks working seeks. |
 | `ErrEncodeFrameCount` | The frame count is invalid, unsupported or violates the declared length. |
-| `ErrUnsupportedEncodeOption` | The selected encoder cannot apply the requested metadata or settings. |
+| `ErrUnsupportedEncodeOption` | The encoder cannot apply a codec setting or a metadata item required by strict mode. |
 | `ErrEncoderAborted` | The caller aborted the stream before attempting to close it. |
 
 Wrap errors with the codec type and operation when that adds context. Preserve
@@ -229,17 +230,32 @@ the size is unknown. The encoder opens, reads and closes each supported
 image during `NewEncoder`, within its documented size limits. Keep the
 bytes or file readable until that call returns.
 
-For a transcode, use `audio.WithEncodeMetadata(decoder.Metadata())` when
-the target can represent the requested fields and images. Keep the decoder's
-input open through `NewEncoder` for file-backed images. To copy a subset,
-build a new snapshot from selected canonical values and entries from
-`Metadata.Artwork()`.
+For a transcode, pass `audio.WithEncodeMetadata(decoder.Metadata())`. The
+encoder copies the tags and artwork its output format can represent. Keep
+the decoder's input open through `NewEncoder` for file-backed images.
 
-Each codec documents its writable keys, supported artwork roles and MIME
-types. When the same key occurs at different scopes, use the canonical values
-selected by `Metadata.Values`. Native-only fields require an explicit mapping
-from their namespace and name. Unsupported requested metadata returns
-`ErrUnsupportedEncodeOption` before output. An empty snapshot has no effect.
+### Unsupported metadata
+
+Each codec documents its writable keys, artwork roles and MIME types.
+By default, the encoder skips unsupported keys and artwork with an
+unsupported role or MIME type. For example, if the codec supports
+`tag.Title` and lacks a mapping for `tag.Station`, the title is written and
+the station is omitted. Artwork selected for writing must fit the codec's
+size limits. An oversized image, invalid image data, or a failure to open
+or read a selected image fails the encode.
+
+For canonical keys, `Metadata.Values` selects the values to write when the
+same key occurs at multiple scopes. Keys with no selected values are omitted.
+A native-only `tag.Unknown` field with a value requires a mapping for its
+namespace and name. The default behavior skips native fields that have no
+mapping.
+
+Add `audio.WithStrictEncodeMetadata()` to require support for every nonempty
+tag and artwork item. A missing mapping or unsupported artwork role or
+MIME type then fails `NewEncoder` before it writes output or opens artwork.
+The error matches `audio.ErrUnsupportedEncodeOption` through `errors.Is`
+and names the canonical key, the native namespace and name, or the artwork
+role or MIME type that the codec cannot write.
 
 ## Backend contract
 
@@ -249,6 +265,7 @@ type EncodeConfig struct { /* private state */ }
 func (c EncodeConfig) PCMFormat() Format
 func (c EncodeConfig) FrameCount() (int64, bool)
 func (c EncodeConfig) Metadata() tag.Metadata
+func (c EncodeConfig) StrictMetadata() bool
 
 type EncodeBackend struct {
     WriteInt32   func(Buffer[int32]) (int, error)
@@ -263,6 +280,8 @@ type EncodeBackend struct {
 `NewEncoder` validates the generic PCM format and applies the common options
 before calling the codec's `OpenEncoder` method. The method checks the PCM
 format, codec settings and destination capabilities before writing headers.
+It applies the metadata policy from `EncodeConfig` before opening images or
+writing headers.
 For a mode that needs backpatching, it checks for `io.WriteSeeker` and captures
 the current position. When finalizing, the backend calculates patch offsets
 from that origin and returns the writer to the end of its encoded stream.
