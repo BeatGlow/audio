@@ -393,6 +393,7 @@ packets or container data and releases the encoder and muxer.
 | --- | --- |
 | `ogg/flac` | Write Ogg FLAC mapping headers with STREAMINFO and put the shared FLAC frames into Ogg packets. Derive granule positions from FLAC frame counts. Native `flac/flac` writes the same kind of frames with native FLAC headers. |
 | `ogg/opus` | Write the Opus identification and comment headers, page granules in the 48 kHz time base and an EOS page with the exact end position. Support forward-only output. |
+| `ogg/vorbis` | Write the identification, comment and setup packets before the audio. Derive page granules from packet overlap at the input sample rate and trim the EOS granule to the accepted frame count. Support forward-only output. |
 | `mp4/aac`, `mp4/alac`, `mp4/opus` | Put codec-specific configuration in the sample entry. Plan regular MP4 as a seekable file mode, with sample tables and the presentation window finalized at close. Offer fragmented MP4 as an explicit mode for pairs that can write an initialization segment and bounded fragments sequentially while preserving the requested presentation. |
 | `matroska/flac`, `matroska/opus`, `webm/opus`, `webm/vorbis` | Use the applicable Matroska or WebM profile, cluster timestamps and format-specific trimming. An Opus mapping uses `CodecDelay` and `SeekPreRoll` and marks end trim with `DiscardPadding` when needed. A forward-only mode can use an unknown-size Segment. Indexed file output can have separate seek requirements. |
 
@@ -404,6 +405,7 @@ before writing. A streaming mode writes sequentially even on a seekable
 destination.
 [Ogg FLAC mapping](https://www.rfc-editor.org/rfc/rfc9639.html#section-10.1),
 [Ogg Opus timing](https://www.rfc-editor.org/rfc/rfc7845.html#section-4),
+[Ogg Vorbis mapping](https://xiph.org/vorbis/doc/Vorbis_I_spec.html),
 [ISO BMFF initialization and media segments](https://www.w3.org/TR/mse-byte-stream-format-isobmff/),
 [Matroska codec mappings](https://www.matroska.org/technical/codec_specs.html),
 [Matroska elements](https://www.matroska.org/technical/elements.html),

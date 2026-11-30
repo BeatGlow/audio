@@ -47,7 +47,8 @@ A warning means partial support. Green field marks code written from scratch.
 | Dolby TrueHD[^dolby-dts] | ❌ | ⚠️ | [truehdd](https://github.com/truehdd/truehdd) (Apache-2.0) |
 | DTS[^dolby-dts] | ❌ | ⚠️ | Green field |
 | Opus[^opus] | ⚠️ | ⚠️ | [gopus](https://github.com/thesyncim/gopus) (BSD) encoder, [Pion Opus](https://github.com/pion/opus) (MIT) decoder |
-| Vorbis | ❌ | ✅ | [lys-lib](https://pkg.go.dev/github.com/stubbedev/lys-lib/media/vorbis) (MIT) |
+| Vorbis (Ogg)[^vorbis] | ✅ | ✅ | Green field encoder, [lys-lib](https://pkg.go.dev/github.com/stubbedev/lys-lib/media/vorbis) (MIT) decoder |
+| Vorbis (Matroska/WebM) | ❌ | ✅ | [lys-lib](https://pkg.go.dev/github.com/stubbedev/lys-lib/media/vorbis) (MIT) decoder |
 | WMA (ASF)[^wma] | ❌ | ⚠️ | Green field |
 | DSD (DSF)[^dsd] | ✅ | ✅ | Green field |
 | DSD (DSDIFF)[^dsd] | ❌ | ⚠️ | Green field |
@@ -74,6 +75,8 @@ A warning means partial support. Green field marks code written from scratch.
 [^flac]: Native and Ogg FLAC write one to eight channels of signed PCM at every integer depth from 8 through 32 bits, with Vorbis comments and embedded artwork. See [FLAC encoding](codec/README.md#flac-encoding) for layout support.
 
 [^opus]: Ogg Opus encoding uses pure Go and supports mapping families 0 and 1. Opus decoding supports mapping families 0, 1, and 255 in Ogg, MP4, and Matroska/WebM.
+
+[^vorbis]: [Ogg Vorbis encoding](codec/README.md#ogg-vorbis-encoding) uses pure Go and supports mono through 7.1.
 
 [^wma]: WMA supports versions 1 and 2, Pro, Lossless, and Voice within the documented profiles.
 

@@ -191,6 +191,24 @@ Encoding uses [gopus](https://github.com/thesyncim/gopus) (BSD)
 and works with cgo disabled. `audio.WithEncodeMetadata` writes Vorbis
 comments. Strict metadata mode rejects artwork.
 
+## Ogg Vorbis encoding
+
+Pass `vorbis.Ogg{}` from `codec/vorbis` to `audio.NewEncoder[float32]`.
+The encoder accepts planar PCM at the input sample rate and maps standard
+Vorbis speaker layouts from mono through 7.1 by speaker position. It clamps
+samples to [-1, 1] and treats NaN as silence. Set `Ogg.Quality` from -1 to 10
+for VBR encoding. The zero value selects quality 3.
+
+The encoder writes to a forward-only destination with or without a declared
+frame count. Call `Close` to drain packets and trim the stream to the exact
+input duration. `audio.WithEncodeMetadata` writes standard music tags and
+custom Vorbis comments. The encoder skips artwork by default and rejects it
+in strict metadata mode.
+
+The pure-Go packet encoder follows the [Vorbis I specification](https://xiph.org/vorbis/doc/Vorbis_I_spec.html).
+It uses fixed 1024-sample windows, independent channel coding, and spectral
+quantization controlled by the quality setting.
+
 ## Encoded format and metadata
 
 `codec.ReadSourceFormat` inspects the encoded codec and native sample rate

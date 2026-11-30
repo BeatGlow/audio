@@ -1,4 +1,4 @@
-// Package vorbis registers Ogg Vorbis audio decoding with audio.
+// Package vorbis encodes Ogg Vorbis and registers Vorbis decoding with audio.
 package vorbis
 
 import "github.com/BeatGlow/audio/codec"

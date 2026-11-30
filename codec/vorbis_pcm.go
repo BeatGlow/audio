@@ -28,7 +28,7 @@ func newVorbisPCM(headers [3][]byte) (*vorbisPCM, error) {
 		decoder: decoder,
 		format: audio.Format{
 			RateHz:   decoder.SampleRate(),
-			Layout:   vorbisLayout(decoder.Channels()),
+			Layout:   VorbisLayout(decoder.Channels()),
 			Encoding: audio.Encoding{Kind: audio.SignedPCM, Bits: 16},
 		},
 	}, nil
@@ -104,8 +104,9 @@ func (d *vorbisPCM) planar(samples []int16) audio.Buffer[int32] {
 	return d.planes
 }
 
-// Vorbis I defines speaker order for one through eight channels.
-func vorbisLayout(channels int) audio.Layout {
+// VorbisLayout returns the Vorbis I speaker order for one through eight
+// channels, or discrete channel labels for larger layouts.
+func VorbisLayout(channels int) audio.Layout {
 	switch channels {
 	case 3:
 		return audio.Layout{audio.FrontLeft, audio.FrontCenter, audio.FrontRight}

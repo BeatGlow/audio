@@ -43,6 +43,16 @@ func NewOggWriter(w io.Writer) *OggWriter {
 // WritePacket copies a packet into the stream. Its granule marks the end of
 // the packet on the codec timeline. The first packet goes on its own BOS page.
 func (w *OggWriter) WritePacket(packet []byte, granule int64) error {
+	return w.writePacket(packet, granule, -1)
+}
+
+// WriteHeaderPacket writes a header packet for a mapping that requires a zero
+// granule on every header page, including pages on which no packet ends.
+func (w *OggWriter) WriteHeaderPacket(packet []byte) error {
+	return w.writePacket(packet, 0, 0)
+}
+
+func (w *OggWriter) writePacket(packet []byte, granule, continuationGranule int64) error {
 	if w.err != nil {
 		return w.err
 	}
@@ -63,6 +73,7 @@ func (w *OggWriter) WritePacket(packet []byte, granule int64) error {
 	}
 	for {
 		if w.segments == oggMaxSegments {
+			w.granule = max(w.granule, continuationGranule)
 			if err := w.flushPage(0); err != nil {
 				return err
 			}
