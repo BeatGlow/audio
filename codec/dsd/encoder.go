@@ -12,9 +12,9 @@ import (
 
 const dsfBlockSize = 4096
 
-// DSD64 encodes PCM as DSD64 in a DSF container. The bit rate uses the input
-// clock's 44.1 or 48 kHz family. Float samples are clipped to [-1, 1], and NaN
-// samples are treated as silence.
+// DSD64 encodes PCM as DSD64 in a DSF container, selecting the standard 44.1
+// or 48 kHz DSD family from the input rate. Float samples are clipped to [-1,
+// 1], and NaN samples are treated as silence.
 type DSD64 struct{}
 
 // DSD128 encodes PCM as DSD128 in a DSF container.
@@ -98,7 +98,7 @@ func openPCMEncoder(ctx context.Context, w io.Writer, config audio.EncodeConfig,
 	format := config.PCMFormat()
 	base, ok := dsdBaseRate(format.RateHz)
 	if !ok || len(format.Layout) == 0 || len(format.Layout) > 6 || dsfChannelType(format.Layout) == 0 {
-		return nil, fmt.Errorf("%w: DSD requires a 44.1 or 48 kHz family rate and one to six channels", audio.ErrFormat)
+		return nil, fmt.Errorf("%w: DSD requires a supported PCM clock and one to six DSF channels", audio.ErrFormat)
 	}
 	bitRate := base * multiplier
 	ratio := bitRate / format.RateHz
@@ -170,14 +170,14 @@ func openTypedEncoder[T audio.Sample](ctx context.Context, w io.Writer, config a
 }
 
 func dsdBaseRate(rate int) (int, bool) {
+	if rate < 32000 || rate > 768000 {
+		return 0, false
+	}
 	for _, base := range [...]int{44100, 48000} {
-		if rate < base || rate%base != 0 {
+		if base*64%rate != 0 {
 			continue
 		}
-		multiple := rate / base
-		if multiple <= 16 && multiple&(multiple-1) == 0 {
-			return base, true
-		}
+		return base, true
 	}
 	return 0, false
 }

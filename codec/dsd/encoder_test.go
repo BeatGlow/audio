@@ -61,7 +61,10 @@ func TestDSFEncoderRatesAndExactBitCounts(t *testing.T) {
 }
 
 func TestDSFEncoderAcceptsStandardPCMClockFamilies(t *testing.T) {
-	for _, rate := range []int{44100, 48000, 88200, 96000, 176400, 192000, 352800, 384000, 705600, 768000} {
+	for _, rate := range []int{
+		32000, 44100, 48000, 64000, 88200, 96000, 128000, 176400,
+		192000, 256000, 352800, 384000, 512000, 705600, 768000,
+	} {
 		t.Run(fmt.Sprint(rate), func(t *testing.T) {
 			var output bytes.Buffer
 			format := audio.Format{
@@ -79,10 +82,11 @@ func TestDSFEncoderAcceptsStandardPCMClockFamilies(t *testing.T) {
 			if err := enc.Close(); err != nil {
 				t.Fatal(err)
 			}
-			want := uint64(1024 * 44100 / rate)
-			if rate%48000 == 0 {
-				want = uint64(1024 * 48000 / rate)
+			clock := 2_822_400
+			if clock%rate != 0 {
+				clock = 3_072_000
 			}
+			want := uint64(clock * 16 / rate)
 			if got := binary.LittleEndian.Uint64(output.Bytes()[64:]); got != want {
 				t.Fatalf("DSF bit count = %d, want %d", got, want)
 			}
