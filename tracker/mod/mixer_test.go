@@ -49,6 +49,38 @@ func TestInstrumentOnlyRowSwapsPCMAtTheEndOfTheCurrentDMAPass(t *testing.T) {
 	}
 }
 
+func TestLoopedInstrumentRestartsFromTheAttackAfterEmptyDMA(t *testing.T) {
+	m := &mod.Module{SongLength: 1, Patterns: make([]mod.Pattern, 1)}
+	attack := make([]float64, 96)
+	for i := 2; i < len(attack); i++ {
+		attack[i] = -0.5
+		if i < 16 {
+			attack[i] = 0.5
+		}
+	}
+	m.Samples[1] = mod.Sample{
+		Length: 96, Volume: 64, LoopStart: 16, LoopLength: 80, PCM: audio.Buffer[float64]{attack},
+	}
+	m.Patterns[0][0][0] = mod.Cell{Sample: 1, Period: 428}
+	m.Patterns[0][0][3] = mod.Cell{Effect: 0xf, Param: 1}
+	m.Patterns[0][1][0] = mod.Cell{Sample: 2}
+	m.Patterns[0][1][1] = mod.Cell{Sample: 2, Period: 428}
+	replay, config, err := mod.NewPaulaReplay[float64](m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	player := makeMODTestPlayer(t, replay, config)
+	pcm := readMODTestFrames(t, player, 1800)
+	if pcm[0][1010] < 0.2 || pcm[1][1010] < 0.2 {
+		t.Fatalf("expected both channels to play the positive attack, got %.3f and %.3f", pcm[0][1010], pcm[1][1010])
+	}
+	for frame := 960; frame < 1800; frame++ {
+		if difference := math.Abs(pcm[0][frame] - pcm[1][frame]); difference > 0.002 {
+			t.Fatalf("empty DMA swap is out of sync with a fresh note at frame %d: error %.4f", frame, difference)
+		}
+	}
+}
+
 func TestLEDFilterAffectsBothStereoOutputsAndRestartsDeterministically(t *testing.T) {
 	m := &mod.Module{SongLength: 1, Patterns: make([]mod.Pattern, 1)}
 	wave := make([]float64, 64)

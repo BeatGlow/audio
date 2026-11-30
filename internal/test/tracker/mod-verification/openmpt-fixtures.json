@@ -1,0 +1,212 @@
+{
+  "source": "https://wiki.openmpt.org/index.php?title=Development:_Test_Cases/MOD&oldid=4987",
+  "modules": [
+    {
+      "mod_rank": 1,
+      "archive_id": 1,
+      "filename": "AmigaLimitsFinetune.mod",
+      "sha256": "5284ae79e3afd34c4d1eddb6596d0e10cef2b80bfae32c8a920997fbf77f291c",
+      "signature": "M.K.",
+      "bytes": 2236,
+      "url": "https://resources.openmpt.org/player_tests/mod/AmigaLimitsFinetune.mod"
+    },
+    {
+      "mod_rank": 2,
+      "archive_id": 2,
+      "filename": "ArpWraparound.mod",
+      "sha256": "0f0ea8d9386c32aefcb2abbcf7a590cef6e5146017ac578bcd196274ef4d4525",
+      "signature": "M.K.",
+      "bytes": 73428,
+      "url": "https://resources.openmpt.org/player_tests/mod/ArpWraparound.mod"
+    },
+    {
+      "mod_rank": 3,
+      "archive_id": 3,
+      "filename": "DelayBreak.mod",
+      "sha256": "90910269483b1fae58ffbfd25e3a4ddf9f5c9677b5eccce915278e1e3e5262a5",
+      "signature": "M.K.",
+      "bytes": 64840,
+      "url": "https://resources.openmpt.org/player_tests/mod/DelayBreak.mod"
+    },
+    {
+      "mod_rank": 4,
+      "archive_id": 4,
+      "filename": "finetune.mod",
+      "sha256": "f84eb8100c19d2f2d0c5e7496603bdef0ac05cf4486fa6e2ab34c4f9878b1256",
+      "signature": "M.K.",
+      "bytes": 133292,
+      "url": "https://resources.openmpt.org/player_tests/mod/finetune.mod"
+    },
+    {
+      "mod_rank": 5,
+      "archive_id": 5,
+      "filename": "InstrDelay.mod",
+      "sha256": "652f4a38c37e0be23e942b582fbbfde13c1c61f00d0bb84ce47783a2b0834d37",
+      "signature": "M.K.",
+      "bytes": 61712,
+      "url": "https://resources.openmpt.org/player_tests/mod/InstrDelay.mod"
+    },
+    {
+      "mod_rank": 6,
+      "archive_id": 6,
+      "filename": "InstrSwapRetrigger.mod",
+      "sha256": "7e095e7892ace53be9a4314effadd4b8491639a7be37011a43b6a11f039ba372",
+      "signature": "M.K.",
+      "bytes": 15858,
+      "url": "https://resources.openmpt.org/player_tests/mod/InstrSwapRetrigger.mod"
+    },
+    {
+      "mod_rank": 7,
+      "archive_id": 7,
+      "filename": "NoteDelay-NextRow.mod",
+      "sha256": "bf1dacf914912656a6b205cdbde462366e8f308f853b0d922ddefac263cd0f27",
+      "signature": "M.K.",
+      "bytes": 135922,
+      "url": "https://resources.openmpt.org/player_tests/mod/NoteDelay-NextRow.mod"
+    },
+    {
+      "mod_rank": 8,
+      "archive_id": 8,
+      "filename": "PatLoop-Break.mod",
+      "sha256": "3bce843b7888877508e0e5e4db02cb45cf4a2e334d82132893cc40cae2ed3777",
+      "signature": "M.K.",
+      "bytes": 8608,
+      "url": "https://resources.openmpt.org/player_tests/mod/PatLoop-Break.mod"
+    },
+    {
+      "mod_rank": 9,
+      "archive_id": 9,
+      "filename": "PatternDelaysRetrig.mod",
+      "sha256": "5a90c0d30474da43f40e7f5e83a0b0839b52eb2a34e33720c36f5c568fcc4d10",
+      "signature": "M.K.",
+      "bytes": 72686,
+      "url": "https://resources.openmpt.org/player_tests/mod/PatternDelaysRetrig.mod"
+    },
+    {
+      "mod_rank": 10,
+      "archive_id": 10,
+      "filename": "PatternJump.mod",
+      "sha256": "a86295e1fc52d1f3b48536a8f2b58dba3deee3cf8e1d8b76021a52a273d28d48",
+      "signature": "M.K.",
+      "bytes": 16340,
+      "url": "https://resources.openmpt.org/player_tests/mod/PatternJump.mod"
+    },
+    {
+      "mod_rank": 11,
+      "archive_id": 11,
+      "filename": "PortaSmpChange.mod",
+      "sha256": "a25ba213216a1ebb438b5adfb193e26cb568a6e047cf939ad988862d63e1af6e",
+      "signature": "M.K.",
+      "bytes": 2236,
+      "url": "https://resources.openmpt.org/player_tests/mod/PortaSmpChange.mod"
+    },
+    {
+      "mod_rank": 12,
+      "archive_id": 12,
+      "filename": "PortaSwapPT.mod",
+      "sha256": "1af089967bfb9ae263abb911d45a71fe4983f5a173bd44785e7a945168d5fbb3",
+      "signature": "M.K.",
+      "bytes": 13692,
+      "url": "https://resources.openmpt.org/player_tests/mod/PortaSwapPT.mod"
+    },
+    {
+      "mod_rank": 13,
+      "archive_id": 13,
+      "filename": "PortaTarget.mod",
+      "sha256": "a5e99266e68da79127e6e43c0281b0e76dc91964637205d918e6a7c2031bdc92",
+      "signature": "M.K.",
+      "bytes": 2172,
+      "url": "https://resources.openmpt.org/player_tests/mod/PortaTarget.mod"
+    },
+    {
+      "mod_rank": 14,
+      "archive_id": 14,
+      "filename": "PTInstrSwap.mod",
+      "sha256": "091241ad0553c7cfd657834741d218fcd7c5c4ca313cb77ae904a6dbf8129b7b",
+      "signature": "M.K.",
+      "bytes": 21040,
+      "url": "https://resources.openmpt.org/player_tests/mod/PTInstrSwap.mod"
+    },
+    {
+      "mod_rank": 15,
+      "archive_id": 15,
+      "filename": "PTInstrVolume.mod",
+      "sha256": "05a63a412f387317ba0a71f7e0578aec481a5dd6718b75b02a7f3aaa6a9d1988",
+      "signature": "M.K.",
+      "bytes": 2272,
+      "url": "https://resources.openmpt.org/player_tests/mod/PTInstrVolume.mod"
+    },
+    {
+      "mod_rank": 16,
+      "archive_id": 16,
+      "filename": "ptoffset.mod",
+      "sha256": "ba532dfa3bed31a27aa75911a06aa334a4de430fa42ca49d57a9cfb5b7a0d9f4",
+      "signature": "M.K.",
+      "bytes": 12528,
+      "url": "https://resources.openmpt.org/player_tests/mod/ptoffset.mod"
+    },
+    {
+      "mod_rank": 17,
+      "archive_id": 17,
+      "filename": "PTOffsetRetrigger.mod",
+      "sha256": "c6fd4b5c0a68f66e70207b4074d830c8e75aad8440b79670cd719319c116b984",
+      "signature": "M.K.",
+      "bytes": 7606,
+      "url": "https://resources.openmpt.org/player_tests/mod/PTOffsetRetrigger.mod"
+    },
+    {
+      "mod_rank": 18,
+      "archive_id": 18,
+      "filename": "PTRetrigger.mod",
+      "sha256": "09ec4673e22868e8bb3e6e8d5d0881dd2f0ea1544358f34ddf7c27a330669550",
+      "signature": "M.K.",
+      "bytes": 184386,
+      "url": "https://resources.openmpt.org/player_tests/mod/PTRetrigger.mod"
+    },
+    {
+      "mod_rank": 19,
+      "archive_id": 19,
+      "filename": "PTStoppedSwap.mod",
+      "sha256": "d63efb879014554f2cd9ca9c27bae416519759f393e400e3abe7c3b33953e3c9",
+      "signature": "M.K.",
+      "bytes": 2472,
+      "url": "https://resources.openmpt.org/player_tests/mod/PTStoppedSwap.mod"
+    },
+    {
+      "mod_rank": 20,
+      "archive_id": 20,
+      "filename": "PTSwapEmpty.mod",
+      "sha256": "6487d2b80af32da212c8fa9987f948776079421f33a3ce880e5eb5b8ce42fb8b",
+      "signature": "M.K.",
+      "bytes": 5820,
+      "url": "https://resources.openmpt.org/player_tests/mod/PTSwapEmpty.mod"
+    },
+    {
+      "mod_rank": 21,
+      "archive_id": 21,
+      "filename": "PTSwapNoLoop.mod",
+      "sha256": "2764e9f598e61cfc8897dd3b550d01fba775f3b8fdc5037c9a4bf0beb1f895b5",
+      "signature": "M.K.",
+      "bytes": 66688,
+      "url": "https://resources.openmpt.org/player_tests/mod/PTSwapNoLoop.mod"
+    },
+    {
+      "mod_rank": 22,
+      "archive_id": 22,
+      "filename": "TempoChange.mod",
+      "sha256": "8f6ed7665ae80fbb264548adae4d4d8171b792d11ead34189a488311234c6bfa",
+      "signature": "M.K.",
+      "bytes": 42278,
+      "url": "https://resources.openmpt.org/player_tests/mod/TempoChange.mod"
+    },
+    {
+      "mod_rank": 23,
+      "archive_id": 23,
+      "filename": "VibratoReset.mod",
+      "sha256": "d86691e3c64b63c53afb8717d79e97bde77eec8451a11264ac7859546b967d4f",
+      "signature": "M.K.",
+      "bytes": 261308,
+      "url": "https://resources.openmpt.org/player_tests/mod/VibratoReset.mod"
+    }
+  ]
+}

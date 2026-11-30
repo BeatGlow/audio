@@ -1,4 +1,4 @@
-// Command mod-verification verifies an unmodified Mod Archive download corpus.
+// Command mod-verification compares MOD corpora against pinned references.
 package main
 
 import (
@@ -20,7 +20,7 @@ import (
 	"github.com/BeatGlow/audio/tracker/mod"
 )
 
-//go:embed corpus.json reference/testdata/*
+//go:embed corpus.json openmpt-fixtures.json vblank-fixtures.json reference/testdata/*
 var documents embed.FS
 
 type archiveModule struct {
@@ -76,12 +76,21 @@ type referencePaths struct {
 }
 
 type verificationOptions struct {
-	seconds          int
-	wholeSong, paula bool
+	seconds                                   int
+	wholeSong, paula, openMPTCases, palVBlank bool
 }
 
 func run(dir string, references referencePaths, options verificationOptions, out io.Writer) error {
-	raw, err := documents.ReadFile("corpus.json")
+	name := "corpus.json"
+	profile := mod.Profile
+	switch {
+	case options.openMPTCases:
+		name = "openmpt-fixtures.json"
+	case options.palVBlank:
+		name = "vblank-fixtures.json"
+		profile = "four-channel ProTracker MOD (PAL VBlank)"
+	}
+	raw, err := documents.ReadFile(name)
 	if err != nil {
 		return err
 	}
@@ -93,7 +102,7 @@ func run(dir string, references referencePaths, options verificationOptions, out
 	if options.paula {
 		mixer = "Paula"
 	}
-	if _, err := fmt.Fprintf(out, "%s, %s mixer\n", mod.Profile, mixer); err != nil {
+	if _, err := fmt.Fprintf(out, "%s, %s mixer\n", profile, mixer); err != nil {
 		return err
 	}
 	var failures error
@@ -122,11 +131,16 @@ func verifyEntry(entry archiveModule, dir string, references referencePaths, opt
 		return err
 	}
 	var failures error
+	fixtureOracle := options.openMPTCases && options.wholeSong &&
+		references.openMPTAmiga != "" && usesOpenMPTOracle(entry.Filename)
 	for _, rate := range []int{44100, 48000} {
 		settings := renderOptions{
 			capture:         references != (referencePaths{}),
 			stopAtOrderLoop: options.wholeSong,
 			paula:           options.paula,
+		}
+		if options.palVBlank {
+			settings.profile.Timing = mod.PALVBlank
 		}
 		first, err := renderWithOptions(m, rate, options.seconds*rate, 113, settings)
 		if err != nil {
@@ -163,7 +177,7 @@ func verifyEntry(entry archiveModule, dir string, references referencePaths, opt
 			if _, err := fmt.Fprintf(out, "    ProTracker 2: %s\n    Registers: %s\n", status, registers); err != nil {
 				return err
 			}
-			if options.wholeSong {
+			if options.wholeSong && !fixtureOracle {
 				if first.Final != io.EOF.Error() {
 					failures = errors.Join(failures, fmt.Errorf("%d Hz: stops with %s", rate, first.Final))
 				}
@@ -175,14 +189,18 @@ func verifyEntry(entry archiveModule, dir string, references referencePaths, opt
 			if options.paula {
 				delay = 0
 			}
-			pcm, err := verify.ComparePCMFile(references.proTracker, entry.ID, rate, delay, first.Samples)
+			compare := verify.ComparePCMFile
+			if fixtureOracle {
+				compare = compareCapturedPrefix
+			}
+			pcm, err := compare(references.proTracker, entry.ID, rate, delay, first.Samples)
 			if err != nil {
 				failures = errors.Join(failures, err)
 			} else {
 				if err := verify.PrintPCM(out, pcm, rate); err != nil {
 					return err
 				}
-				if options.wholeSong && pcm.Failed > 0 {
+				if options.wholeSong && !fixtureOracle && pcm.Failed > 0 {
 					failures = errors.Join(failures, fmt.Errorf("%d Hz: %d PCM windows exceed bounds", rate, pcm.Failed))
 				}
 			}
@@ -212,13 +230,20 @@ func verifyEntry(entry archiveModule, dir string, references referencePaths, opt
 			if _, err := fmt.Fprintf(out, "    OpenMPT %s: %s\n", secondary.mode, rows); err != nil {
 				return err
 			}
-			pcm, err := verify.ComparePCMFile(secondary.path, entry.ID, rate, secondary.delay, first.Samples)
+			compare := verify.ComparePCMFile
+			if options.openMPTCases {
+				compare = compareCapturedPrefix
+			}
+			pcm, err := compare(secondary.path, entry.ID, rate, secondary.delay, first.Samples)
 			if err != nil {
 				return err
 			}
 			if err := verify.PrintPCM(out, pcm, rate); err != nil {
 				return err
 			}
+		}
+		if fixtureOracle {
+			failures = errors.Join(failures, verifyOpenMPTFixture(out, references.openMPTAmiga, entry, rate, first))
 		}
 	}
 	return failures
@@ -245,6 +270,7 @@ func readArchiveFile(entry archiveModule, dir string) ([]byte, error) {
 
 type renderOptions struct {
 	capture, stopAtOrderLoop, paula bool
+	profile                         mod.ReplayOptions
 }
 
 func render(m *mod.Module, rate, limit, block int, capture bool) (result, error) {
@@ -254,7 +280,9 @@ func render(m *mod.Module, rate, limit, block int, capture bool) (result, error)
 func renderWithOptions(m *mod.Module, rate, limit, block int, options renderOptions) (result, error) {
 	newReplay := mod.NewReplay[float32]
 	if options.paula {
-		newReplay = mod.NewPaulaReplay[float32]
+		newReplay = func(m *mod.Module) (*mod.Replay[float32], tracker.ReplayConfig[float32], error) {
+			return mod.NewPaulaReplayWithOptions[float32](m, options.profile)
+		}
 	}
 	native, config, err := newReplay(m)
 	if err != nil {
@@ -328,7 +356,7 @@ func equal(a, b result) bool {
 }
 
 func main() {
-	dir := flag.String("corpus", "", "directory with the archive downloads, named <archive_id>.mod")
+	dir := flag.String("corpus", "", "directory with the module downloads, named <id>.mod")
 	var references referencePaths
 	flag.StringVar(
 		&references.proTracker,
@@ -351,6 +379,8 @@ func main() {
 	seconds := flag.Int("seconds", 60, "stop each render after this many seconds")
 	wholeSong := flag.Bool("whole-song", false, "require verified EOF, tick, register and PCM matches through one song pass")
 	paula := flag.Bool("paula", false, "render with the Paula mixer")
+	openMPTCases := flag.Bool("openmpt-fixtures", false, "use the pinned OpenMPT fixture corpus")
+	palVBlank := flag.Bool("pal-vblank-fixtures", false, "use the archival PAL VBlank fixture corpus")
 	demo := flag.String("demo-out", "", "write both WAV rates for the original MOD baseline fixture")
 	flag.Parse()
 	if (*dir == "" && *demo == "") || *seconds < 1 || *seconds > 900 {
@@ -361,9 +391,15 @@ func main() {
 		fmt.Fprintln(os.Stderr, "-whole-song requires -corpus and -references")
 		os.Exit(2)
 	}
+	if *palVBlank && (!*paula || *openMPTCases || *dir == "") {
+		fmt.Fprintln(os.Stderr, "-pal-vblank-fixtures requires -corpus and -paula and selects a separate corpus from -openmpt-fixtures")
+		os.Exit(2)
+	}
 	var err error
 	if *dir != "" {
-		err = run(*dir, references, verificationOptions{seconds: *seconds, wholeSong: *wholeSong, paula: *paula}, os.Stdout)
+		err = run(*dir, references, verificationOptions{
+			seconds: *seconds, wholeSong: *wholeSong, paula: *paula, openMPTCases: *openMPTCases, palVBlank: *palVBlank,
+		}, os.Stdout)
 	}
 	if *demo != "" {
 		err = errors.Join(err, renderDemo(*demo))
@@ -377,9 +413,16 @@ func main() {
 func rowAnchors(ticks []tick) []verify.RowAnchor {
 	var anchors []verify.RowAnchor
 	for _, tick := range ticks {
-		if tick.Position.Tick == 0 {
-			anchors = append(anchors, verify.RowAnchor{Frame: tick.Frame, Order: tick.Position.Order, Row: tick.Position.Row})
+		if tick.Position.Tick != 0 {
+			continue
 		}
+		if len(anchors) > 0 {
+			last := anchors[len(anchors)-1]
+			if last.Order == tick.Position.Order && last.Row == tick.Position.Row {
+				continue
+			}
+		}
+		anchors = append(anchors, verify.RowAnchor{Frame: tick.Frame, Order: tick.Position.Order, Row: tick.Position.Row})
 	}
 	return anchors
 }

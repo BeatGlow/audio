@@ -32,7 +32,7 @@ type Player[T audio.Sample] struct {
 	repeats        int
 	finished       bool
 	failure        error
-	visitedRows    map[Position]struct{}
+	visitedRows    map[orderLoopVisit]struct{}
 
 	slots       []voiceSlot[T]
 	foreground  map[ChannelID]VoiceID
@@ -41,6 +41,11 @@ type Player[T audio.Sample] struct {
 
 	mix                        dsp.MixBuffer[T]
 	input, readView, writeView audio.Buffer[T]
+}
+
+type orderLoopVisit struct {
+	position Position
+	key      uint64
 }
 
 // NewReplayPlayer validates and snapshots the replay configuration and resets
@@ -186,14 +191,15 @@ func (p *Player[T]) resetPassTiming() {
 	p.position = Position{}
 	if p.config.StopAtOrderLoop {
 		if p.visitedRows == nil {
-			p.visitedRows = make(map[Position]struct{})
+			p.visitedRows = make(map[orderLoopVisit]struct{})
 		}
 		clear(p.visitedRows)
-		p.visitedRows[p.position] = struct{}{}
+		p.visitedRows[orderLoopVisit{position: p.position}] = struct{}{}
 	}
 	p.tick.length = p.initialTick
 	p.tick.speed = p.config.InitialTiming.TicksPerRow
 	p.tick.flow = noFlow()
+	p.tick.orderLoopKey = 0
 	p.tick.rowRepeat, p.tick.rowRepeats = 0, 0
 }
 
@@ -292,9 +298,10 @@ func (p *Player[T]) finishTick() error {
 		return fmt.Errorf("tracker: flow at %+v: %w", p.position, err)
 	}
 	if !end && p.visitedRows != nil {
-		_, visited := p.visitedRows[next]
+		visit := orderLoopVisit{position: next, key: p.tick.orderLoopKey}
+		_, visited := p.visitedRows[visit]
 		end = visited && p.tick.flow.jump >= 0
-		p.visitedRows[next] = struct{}{}
+		p.visitedRows[visit] = struct{}{}
 	}
 	if !end {
 		p.position, p.tick.flow = next, noFlow()

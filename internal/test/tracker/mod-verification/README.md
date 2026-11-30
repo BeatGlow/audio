@@ -96,6 +96,102 @@ CGO_ENABLED=0 go run ./internal/test/tracker/mod-verification \
 The three reference directories are optional for the baseline diagnostic.
 It reports each title's timing, PCM and playback status separately.
 
+## NoiseTracker and VBlank verification
+
+`N.T.` selects NoiseTracker 2 with PAL VBlank timing. `M.K.` and `M!K!`
+select ProTracker 2 PAL CIA by default. Call `mod.NewPaulaReplayWithOptions`
+to choose NoiseTracker for an ambiguous `M.K.` or to select a VBlank clock.
+His Master's Noise (`M&K!` and `FEST`) has its own effect and instrument
+format. It belongs with the specialized variants in the compatibility plan.
+
+The [NoiseTracker 2 reference](reference/noisetracker/README.md) runs the
+original 68000 replayer and captures its raw periods, vibrato memory, speed
+limits, pattern breaks, restart and LED filter commands. The generated
+`N.T.` fixture also passed `ba info`, stereo WAV transcode and playback.
+
+The pinned ProTracker 2 clone's PAL VBlank capture of `F20` followed by
+`F00` gives 29,152 frames at 44.1 kHz and 31,730 at 48 kHz. The Go test
+checks both counts. In a prepared reference build, set
+`PT2_CAPTURE_PAL_VBLANK=1` to choose that clock. The explicit NTSC profile
+uses the nominal 60 Hz display frequency and the NTSC Paula clock. Tests
+check its output frame count and rendered pitch.
+
+The [NoiseTracker archive audit](reference/noisetracker/ARCHIVE.md) verifies
+seven modules from the tracker author's original release and demo collection.
+The [PAL VBlank archive audit](reference/VBLANK-ARCHIVE.md) verifies two
+independently identified VBlank songs through EOF, including full-song PCM
+against the pinned ProTracker reference at 44.1 and 48 kHz.
+
+## OpenMPT regression fixtures
+
+The [OpenMPT MOD regression suite][cases] supplies 23 four-channel
+`M.K.` fixtures. The [fixture manifest](openmpt-fixtures.json) records the
+download URLs and SHA-256 digests. Save each download as `<archive_id>.mod`.
+The IDs are local to this fixture set.
+
+```sh
+python3 - "$fixtures" <<'PY'
+import hashlib
+import json
+from pathlib import Path
+import sys
+from urllib.request import urlopen
+
+root = Path(sys.argv[1])
+root.mkdir(parents=True, exist_ok=True)
+manifest = Path("internal/test/tracker/mod-verification/openmpt-fixtures.json")
+for entry in json.loads(manifest.read_text())["modules"]:
+    with urlopen(entry["url"], timeout=30) as source:
+        data = source.read()
+    if hashlib.sha256(data).hexdigest() != entry["sha256"]:
+        raise SystemExit(f"unexpected SHA-256 for {entry['filename']}")
+    (root / f"{entry['archive_id']}.mod").write_bytes(data)
+PY
+```
+
+Build the [one-pass ProTracker and libopenmpt references](reference/README.md).
+Capture each fixture at both rates.
+
+```sh
+mkdir -p "$protracker_captures" "$openmpt_amiga_captures"
+for module in "$fixtures"/*.mod; do
+    id=${module##*/}
+    id=${id%.mod}
+    for rate in 44100 48000; do
+        out="$protracker_captures/$id-$rate"
+        "$pt2_bin_dir/pt2-clone" "$rate" 120 "$module" "$out.csv" "$out.raw" --one-pass
+        out="$openmpt_amiga_captures/$id-$rate"
+        "$openmpt_bin" "$rate" 120 amiga 0 "$module" "$out.csv" "$out.raw"
+    done
+done
+CGO_ENABLED=0 go run ./internal/test/tracker/mod-verification \
+    -openmpt-fixtures -corpus "$fixtures" -references "$protracker_captures" \
+    -openmpt-amiga "$openmpt_amiga_captures" \
+    -whole-song -paula -seconds 120
+```
+
+At Phase 1 commit `050d249`, 21 fixtures matched through EOF at both rates.
+Five fixtures contain samples longer than 65,534 bytes, so this audit sets
+the reference limit to the maximum encoded MOD sample length of 131,070
+bytes. Two fixtures exposed differences.
+
+| Fixture | Strict Phase 1 comparison |
+| --- | --- |
+| `PatLoop-Break.mod` | The ProTracker clone's offline exporter stops after 66 ticks. Phase 1 played six more ticks before EOF, still before the fixture's third audible hit. |
+| `PTSwapEmpty.mod` | Tick boundaries and registers agree. The clone has a silent left channel on the clap rows and Phase 1 played both channels with a repeatable phase offset. |
+
+With `-openmpt-amiga`, those two fixtures use their published behavior as
+the acceptance criterion. `PatLoop-Break.mod` matches the complete OpenMPT
+row sequence and plays two bursts followed by the success sample. For
+`PTSwapEmpty.mod`, both channels are audible and aligned through all 16
+claps, with at most 0.025 RMS difference and at least 0.94 correlation on
+each clap. The two fixtures pass at both rates after the replay fixes.
+The other 21 fixtures still require the full ProTracker clock, register,
+EOF and PCM match. All compared OpenMPT row transitions agree across the
+46 fixture and rate combinations. Direct OpenMPT PCM exceeds the
+ProTracker tolerance in 44 of those combinations. That comparison is
+diagnostic because the players use different clocks and mixers.
+
 ## Full-song Paula results from November 30, 2026
 
 All ten pinned `M.K.` modules reach the expected EOF at 44.1 and 48 kHz.
