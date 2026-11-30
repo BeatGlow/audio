@@ -1,11 +1,8 @@
-// Package flac decodes native FLAC streams for file analysis.
 package flac
 
 import (
 	"bufio"
-	"bytes"
 	"context"
-	"encoding/binary"
 	"errors"
 	"io"
 	"slices"
@@ -16,9 +13,8 @@ import (
 )
 
 const (
-	readSize      = 4 << 10
-	metadataLimit = 64 << 20
-	frameLimit    = 8 << 20
+	readSize   = 4 << 10
+	frameLimit = 8 << 20
 )
 
 // Decoder decodes native FLAC into signed PCM samples at the stream's bit depth.
@@ -53,7 +49,7 @@ func open(ctx context.Context, r io.Reader, tags *tagdata.Result) (*Decoder, err
 	source := &input{
 		ctx:       ctx,
 		reader:    r,
-		remaining: metadataLimit,
+		remaining: MetadataByteLimit,
 	}
 	buffered := bufio.NewReaderSize(source, readSize)
 
@@ -69,32 +65,8 @@ func open(ctx context.Context, r io.Reader, tags *tagdata.Result) (*Decoder, err
 	if tags == nil {
 		tags = new(tagdata.Result)
 	}
-	var block [4]byte
-	for last := header.LastMetadata; !last; last = block[0]&0x80 != 0 {
-		if _, err := io.ReadFull(buffered, block[:]); err != nil {
-			return nil, err
-		}
-		length := int(binary.BigEndian.Uint32(block[:]) & 0xffffff)
-		if length > source.remaining+buffered.Buffered() {
-			return nil, errors.New("FLAC metadata limit exceeded")
-		}
-		kind := block[0] & 0x7f
-		if (kind == vorbisCommentType || wantPictures) && length <= streamTagLimit(kind) {
-			data := make([]byte, length)
-			if _, err := io.ReadFull(buffered, data); err != nil {
-				return nil, err
-			}
-			source := bytes.NewReader(data)
-			// Optional tag errors cannot invalidate the following FLAC frames.
-			_ = readTagBlock(tags, source, 0, int64(length), kind)
-			continue
-		}
-		if _, err := buffered.Discard(length); err != nil {
-			if errors.Is(err, io.EOF) {
-				return nil, io.ErrUnexpectedEOF
-			}
-			return nil, err
-		}
+	if err := readStreamTags(buffered, source, header.LastMetadata, wantPictures, tags); err != nil {
+		return nil, err
 	}
 
 	source.remaining = frameLimit
@@ -107,6 +79,44 @@ func open(ctx context.Context, r io.Reader, tags *tagdata.Result) (*Decoder, err
 		order:   order,
 		samples: header.TotalSamples,
 	}, nil
+}
+
+func readStreamTags(r *bufio.Reader, source *input, last, pictures bool, tags *tagdata.Result) error {
+	var raw [metadataHeaderSize]byte
+	for count := 1; !last; count++ {
+		if count == maxMetadataBlocks {
+			return errMetadataLimit
+		}
+		if _, err := io.ReadFull(r, raw[:]); err != nil {
+			return metadataEOF(err)
+		}
+		block, err := parseMetadataHeader(raw[:])
+		if err != nil {
+			return err
+		}
+		if block.kind == streamInfoBlock {
+			return errors.New("duplicate FLAC STREAMINFO block")
+		}
+		if block.size > source.remaining+r.Buffered() {
+			return errMetadataLimit
+		}
+		last = block.last
+		keep := block.kind == vorbisCommentBlock && block.size <= maxCommentBytes ||
+			block.kind == pictureBlock && pictures
+		if !keep {
+			if _, err := r.Discard(block.size); err != nil {
+				return metadataEOF(err)
+			}
+			continue
+		}
+		body := make([]byte, block.size)
+		if _, err := io.ReadFull(r, body); err != nil {
+			return metadataEOF(err)
+		}
+		// Metadata content errors do not prevent sequential audio decoding.
+		_ = readMemoryTags(body, block.kind, false, tags)
+	}
+	return nil
 }
 
 // Format reports the number of channels and the native sample depth.

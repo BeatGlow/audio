@@ -1,214 +1,184 @@
 package flac
 
-import (
-	"errors"
-	"fmt"
-	"io"
-)
+import "math/bits"
 
-const syncCode = 0x3FFE // 14 bits
+// Frame-header fields and lookup tables are defined in RFC 9639 section 9.1.
+var sampleRateTable = [...]int{0, 88200, 176400, 192000, 8000, 16000, 22050, 24000, 32000, 44100, 48000, 96000}
 
-// readHeaderBody reads the frame header fields and verifies the header CRC-8 using
-// the running value pointed to by c8. The caller installs the tap that maintains c8
-// and the CRC-16 accumulator before calling.
-func readHeaderBody(br *Reader, si StreamInfo, hdr *header, c8 *uint8) (err error) {
-	sync, err := br.ReadBits(14)
+var frameDepthTable = [...]int{0, 8, 12, 0, 16, 20, 24, 32}
+
+type frameHeader struct {
+	sampleRate int
+	blockSize  int
+	depth      int
+	channels   int
+	assignment byte
+}
+
+func readFrameHeader(r *Reader, info StreamInfo) (frameHeader, error) {
+	first, err := r.ReadBits(8)
 	if err != nil {
+		return frameHeader{}, err
+	}
+	if first != 0xff {
+		return frameHeader{}, ErrUnsupported
+	}
+
+	header := headerReader{bits: r, crc: frameCRC8Table[byte(first)]}
+	second, err := header.read(8)
+	if err != nil {
+		return frameHeader{}, err
+	}
+	if byte(second)&0xfe != 0xf8 {
+		return frameHeader{}, ErrUnsupported
+	}
+
+	codes, err := header.read(16)
+	if err != nil {
+		return frameHeader{}, err
+	}
+	blockCode := byte(codes >> 12)
+	rateCode := byte(codes>>8) & 15
+	assignment := byte(codes>>4) & 15
+	depthCode := byte(codes>>1) & 7
+	if codes&1 != 0 || blockCode == 0 || rateCode == 15 || assignment > 10 || depthCode == 3 {
+		return frameHeader{}, ErrUnsupported
+	}
+
+	if err := header.readNumber(second&1 != 0); err != nil {
+		return frameHeader{}, err
+	}
+	blockSize, err := header.blockSize(blockCode)
+	if err != nil {
+		return frameHeader{}, err
+	}
+	rate, err := header.sampleRate(rateCode, info.SampleRate)
+	if err != nil {
+		return frameHeader{}, err
+	}
+	depth := frameDepthTable[depthCode]
+	if depthCode == 0 {
+		depth = info.BitDepth
+	}
+	if rate == 0 || depth < 4 || depth > 32 {
+		return frameHeader{}, ErrUnsupported
+	}
+
+	checksum, err := r.ReadBits(8)
+	if err != nil {
+		return frameHeader{}, frameDataError(err)
+	}
+	if byte(checksum) != header.crc {
+		return frameHeader{}, ErrCRCMismatch
+	}
+
+	channels := int(assignment) + 1
+	if assignment >= 8 {
+		channels = 2
+	}
+	return frameHeader{
+		blockSize: blockSize, sampleRate: rate, depth: depth,
+		channels: channels, assignment: assignment,
+	}, nil
+}
+
+type headerReader struct {
+	bits *Reader
+	crc  byte
+}
+
+func (h *headerReader) read(width uint) (uint64, error) {
+	value, err := h.bits.ReadBits(width)
+	if err != nil {
+		return 0, frameDataError(err)
+	}
+	for width != 0 {
+		width -= 8
+		h.crc = frameCRC8Table[h.crc^byte(value>>width)]
+	}
+	return value, nil
+}
+
+func (h *headerReader) readNumber(variable bool) error {
+	first, err := h.read(8)
+	if err != nil || first < 0x80 {
 		return err
 	}
-	if sync != syncCode {
-		return fmt.Errorf("frame: bad sync %#x: %w", sync, ErrUnsupported)
+	octets := bits.LeadingZeros8(^byte(first))
+	if octets < 2 || octets > 7 || octets == 7 && !variable {
+		return ErrUnsupported
 	}
-	// Past the sync code we are committed to a frame, so any EOF now is a
-	// truncated header, not a clean end of stream.
-	defer func() {
-		if errors.Is(err, io.EOF) {
-			err = io.ErrUnexpectedEOF
+
+	number := first & ((1 << (7 - octets)) - 1)
+	for range octets - 1 {
+		next, err := h.read(8)
+		if err != nil {
+			return err
 		}
-	}()
-	if r, err := br.ReadBits(1); err != nil {
-		return err
-	} else if r != 0 {
-		return fmt.Errorf("frame: reserved sync bit set: %w", ErrUnsupported)
+		if next&0xc0 != 0x80 {
+			return ErrUnsupported
+		}
+		number = number<<6 | next&0x3f
 	}
-	if _, err := br.ReadBits(1); err != nil {
-		return err
-	}
-
-	bsCode, err := br.ReadBits(4)
-	if err != nil {
-		return err
-	}
-	srCode, err := br.ReadBits(4)
-	if err != nil {
-		return err
-	}
-	chCode, err := br.ReadBits(4)
-	if err != nil {
-		return err
-	}
-	bpsCode, err := br.ReadBits(3)
-	if err != nil {
-		return err
-	}
-	if r, err := br.ReadBits(1); err != nil {
-		return err
-	} else if r != 0 {
-		return fmt.Errorf("frame: reserved bit set: %w", ErrUnsupported)
-	}
-	hdr.channelAssignment = int(chCode)
-	if chCode >= 11 {
-		return fmt.Errorf("frame: reserved channel assignment %d: %w", chCode, ErrUnsupported)
-	}
-
-	if _, err := readCodedNumber(br); err != nil {
-		return err
-	}
-
-	if err := decodeBlockSize(br, bsCode, hdr); err != nil {
-		return err
-	}
-	if err := decodeSampleRate(br, srCode, si, hdr); err != nil {
-		return err
-	}
-	if err := decodeBitsPerSample(bpsCode, si, hdr); err != nil {
-		return err
-	}
-
-	computed := *c8
-	stored, err := br.ReadBits(8)
-	if err != nil {
-		return err
-	}
-	if stored != uint64(computed) {
-		return fmt.Errorf("frame: header CRC-8 %#x != %#x: %w", stored, computed, ErrCRCMismatch)
+	minimum := [...]uint64{0, 0, 1 << 7, 1 << 11, 1 << 16, 1 << 21, 1 << 26, 1 << 31}
+	if number < minimum[octets] {
+		return ErrUnsupported
 	}
 	return nil
 }
 
-func decodeBlockSize(br *Reader, code uint64, hdr *header) error {
+func (h *headerReader) blockSize(code byte) (int, error) {
 	switch {
-	case code == 0:
-		return fmt.Errorf("frame: reserved blocksize code 0: %w", ErrUnsupported)
 	case code == 1:
-		hdr.blockSize = 192
-	case code >= 2 && code <= 5:
-		hdr.blockSize = 576 << (code - 2)
-	case code == 6:
-		v, err := br.ReadBits(8)
-		if err != nil {
-			return err
-		}
-		hdr.blockSize = int(v) + 1
-	case code == 7:
-		v, err := br.ReadBits(16)
-		if err != nil {
-			return err
-		}
-		hdr.blockSize = int(v) + 1
-	default: // 8..15
-		hdr.blockSize = 256 << (code - 8)
-	}
-	return nil
-}
-
-// sampleRateTable maps sample-rate codes 1..11 to Hz. Codes 0 and 12..15 are
-// handled separately, so index 0 is unused. An array avoids per-frame map lookups.
-var sampleRateTable = [...]int{
-	1: 88200, 2: 176400, 3: 192000, 4: 8000, 5: 16000, 6: 22050,
-	7: 24000, 8: 32000, 9: 44100, 10: 48000, 11: 96000,
-}
-
-func decodeSampleRate(br *Reader, code uint64, si StreamInfo, hdr *header) error {
-	switch {
-	case code == 0:
-		hdr.sampleRate = si.SampleRate
-	case code >= 1 && code <= 11:
-		hdr.sampleRate = sampleRateTable[code]
-	case code == 12:
-		v, err := br.ReadBits(8)
-		if err != nil {
-			return err
-		}
-		hdr.sampleRate = int(v) * 1000
-	case code == 13:
-		v, err := br.ReadBits(16)
-		if err != nil {
-			return err
-		}
-		hdr.sampleRate = int(v)
-	case code == 14:
-		v, err := br.ReadBits(16)
-		if err != nil {
-			return err
-		}
-		hdr.sampleRate = int(v) * 10
-	default: // 15
-		return fmt.Errorf("frame: invalid sample rate code 15: %w", ErrUnsupported)
-	}
-	return nil
-}
-
-func decodeBitsPerSample(code uint64, si StreamInfo, hdr *header) error {
-	switch code {
-	case 0:
-		hdr.bitsPerSample = si.BitDepth
-	case 1:
-		hdr.bitsPerSample = 8
-	case 2:
-		hdr.bitsPerSample = 12
-	case 4:
-		hdr.bitsPerSample = 16
-	case 5:
-		hdr.bitsPerSample = 20
-	case 6:
-		hdr.bitsPerSample = 24
-	case 7:
-		hdr.bitsPerSample = 32
-	default: // 3 reserved
-		return fmt.Errorf("frame: reserved bps code %d: %w", code, ErrUnsupported)
-	}
-	return nil
-}
-
-// readCodedNumber decodes FLAC's extended UTF-8 coded number (up to 36 bits in
-// up to 7 bytes). It is not standard UTF-8, so it is decoded by hand.
-func readCodedNumber(br *Reader) (uint64, error) {
-	b0, err := br.ReadBits(8)
-	if err != nil {
-		return 0, err
-	}
-	if b0 < 0x80 {
-		return b0, nil
-	}
-	// Count leading ones in b0 to get the total byte length.
-	var n int
-	switch {
-	case b0&0xE0 == 0xC0:
-		n = 2
-	case b0&0xF0 == 0xE0:
-		n = 3
-	case b0&0xF8 == 0xF0:
-		n = 4
-	case b0&0xFC == 0xF8:
-		n = 5
-	case b0&0xFE == 0xFC:
-		n = 6
-	case b0 == 0xFE:
-		n = 7
-	default:
-		return 0, fmt.Errorf("frame: invalid coded number lead byte %#x: %w", b0, ErrUnsupported)
-	}
-	val := b0 & uint64(0x7F>>uint(n))
-	for range n - 1 {
-		c, err := br.ReadBits(8)
+		return 192, nil
+	case code < 6:
+		return 144 << code, nil
+	case code < 8:
+		width := 8 * uint(code-5)
+		value, err := h.read(width)
 		if err != nil {
 			return 0, err
 		}
-		if c&0xC0 != 0x80 {
-			return 0, fmt.Errorf("frame: invalid coded number continuation %#x: %w", c, ErrUnsupported)
+		if value == 65535 {
+			return 0, ErrUnsupported
 		}
-		val = (val << 6) | (c & 0x3F)
+		return int(value) + 1, nil
+	default:
+		return 1 << code, nil
 	}
-	return val, nil
 }
+
+func (h *headerReader) sampleRate(code byte, streamRate int) (int, error) {
+	switch {
+	case code == 0:
+		return streamRate, nil
+	case code < 12:
+		return sampleRateTable[code], nil
+	case code == 12:
+		value, err := h.read(8)
+		return int(value) * 1000, err
+	default:
+		value, err := h.read(16)
+		if code == 14 {
+			value *= 10
+		}
+		return int(value), err
+	}
+}
+
+// RFC 9639 section 9.1.8: x^8 + x^2 + x + 1.
+var frameCRC8Table = func() [256]byte {
+	var table [256]byte
+	for index := range table {
+		value := byte(index)
+		for range 8 {
+			if value&0x80 != 0 {
+				value = value<<1 ^ 0x07
+			} else {
+				value <<= 1
+			}
+		}
+		table[index] = value
+	}
+	return table
+}()

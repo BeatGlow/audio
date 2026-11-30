@@ -47,20 +47,51 @@ func ReadVorbisComments(block *io.SectionReader, result *Result) error {
 		if _, err := io.ReadFull(block, field); err != nil {
 			return err
 		}
-		name, value, found := strings.Cut(string(field), "=")
-		if !found || name == "" {
-			continue
-		}
-		result.Texts = append(result.Texts, Text{
-			SourceTag: SourceTag{
-				Namespace: "vorbis",
-				Name:      name,
-				Values:    []string{value},
-			},
-			Key: vorbisKey(name),
-		})
+		appendVorbisField(result, string(field))
 	}
 	return nil
+}
+
+// ReadVorbisCommentBytes parses a complete comment payload already in memory.
+// It copies field text because a container can reuse the input buffer.
+func ReadVorbisCommentBytes(data []byte, result *Result) error {
+	if len(data) < 8 {
+		return io.ErrUnexpectedEOF
+	}
+	vendor := binary.LittleEndian.Uint32(data)
+	if uint64(vendor) > uint64(len(data)-8) {
+		return io.ErrUnexpectedEOF
+	}
+	data = data[4+int(vendor):]
+	count := binary.LittleEndian.Uint32(data)
+	if count > maxComments {
+		return errors.New("too many Vorbis comments")
+	}
+	data = data[4:]
+	for range count {
+		if len(data) < 4 {
+			return io.ErrUnexpectedEOF
+		}
+		length := binary.LittleEndian.Uint32(data)
+		data = data[4:]
+		if uint64(length) > uint64(len(data)) {
+			return io.ErrUnexpectedEOF
+		}
+		appendVorbisField(result, string(data[:length]))
+		data = data[length:]
+	}
+	return nil
+}
+
+func appendVorbisField(result *Result, field string) {
+	name, value, ok := strings.Cut(field, "=")
+	if !ok || name == "" {
+		return
+	}
+	result.Texts = append(result.Texts, Text{
+		SourceTag: SourceTag{Namespace: "vorbis", Name: name, Values: []string{value}},
+		Key:       vorbisKey(name),
+	})
 }
 
 func readCommentSize(r io.Reader) (uint32, error) {

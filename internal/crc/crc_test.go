@@ -46,6 +46,28 @@ func referenceFrameChecksum(p []byte) uint16 {
 	return checksum
 }
 
+// FLAC frames may span reader refills. Each trailing range must extend the
+// checksum from its preceding bytes.
+func TestFrameChecksumAcrossRefills(t *testing.T) {
+	random := rand.New(rand.NewPCG(73, 42))
+	var data [12301]byte
+	for index := range data {
+		data[index] = byte(random.Uint32())
+	}
+	want := referenceFrameChecksum(data[:])
+	for _, chunkSize := range []int{15, 16, 63, 64, 65, 4095, 4096, 4097} {
+		t.Run(strconv.Itoa(chunkSize), func(t *testing.T) {
+			var got uint16
+			for offset := 0; offset < len(data); offset += chunkSize {
+				got = crc.Update16(got, data[offset:min(offset+chunkSize, len(data))])
+			}
+			if got != want {
+				t.Fatalf("incremental CRC = %#04x, want %#04x", got, want)
+			}
+		})
+	}
+}
+
 // An Ogg reader rejects pages when the checksum disagrees with the wire polynomial.
 func TestPageChecksumMatchesOggPolynomial(t *testing.T) {
 	random := rand.New(rand.NewPCG(11, 37))

@@ -2,6 +2,6 @@
 
 package crc
 
-func checksum16(p []byte) uint16 { return checksum16Go(p) }
+func update16Block(seed uint16, p []byte) uint16 { return update16Go(seed, p) }
 
 func checksumOgg(p []byte) uint32 { return checksumOggGo(p) }

@@ -1,7 +1,6 @@
 package codec
 
 import (
-	"bytes"
 	"context"
 	"encoding/binary"
 	"errors"
@@ -29,65 +28,77 @@ func readOggFLACStreamInfo(packet []byte) (flac.StreamHeader, error) {
 	if len(packet) != 9+8+flac.StreamInfoSize || string(packet[:7]) != oggFLACPrefix {
 		return flac.StreamHeader{}, audio.ErrUnsupportedFormat
 	}
-	return flac.ReadStreamHeader(bytes.NewReader(packet[9:]))
+	return flac.ParseStreamHeader(packet[9:])
 }
 
-func readOggFLACHeaders(packets *oggPackets) (flac.StreamHeader, []byte, error) {
+type oggFLACHeaders struct {
+	stream flac.StreamHeader
+	tags   tagdata.Result
+	tagErr error
+}
+
+func readOggFLACHeaders(packets *oggPackets) (oggFLACHeaders, error) {
+	var headers oggFLACHeaders
 	first, err := readOggHeaderPacket(packets)
 	if err != nil {
-		return flac.StreamHeader{}, nil, err
+		return headers, err
 	}
-	header, err := readOggFLACStreamInfo(first)
+	headers.stream, err = readOggFLACStreamInfo(first)
 	if err != nil {
-		return flac.StreamHeader{}, nil, err
+		return headers, err
 	}
 	count := int(binary.BigEndian.Uint16(first[7:9]))
-	metadata := bytes.Clone(first[9:])
-	last := header.LastMetadata
+	totalBytes := len(first) - 9
+	last := headers.stream.LastMetadata
 	actual := 0
 	for ; !last && actual < 4096; actual++ {
 		packet, err := packets.next()
 		if err != nil {
-			return flac.StreamHeader{}, nil, oggRequired(err)
+			return headers, oggRequired(err)
 		}
 		data := packet.data
 		if len(data) < 4 || int(binary.BigEndian.Uint32(data[:4])&0xffffff) != len(data)-4 {
-			return flac.StreamHeader{}, nil, errors.New("invalid Ogg FLAC metadata block length")
+			return headers, errors.New("invalid Ogg FLAC metadata block length")
 		}
+		if len(data) > flac.MetadataByteLimit-totalBytes {
+			return headers, errors.New("metadata limit exceeded in Ogg FLAC headers")
+		}
+		totalBytes += len(data)
 		last = data[0]&0x80 != 0
 		if last && (!packet.pageEnd || packet.granule != 0 || packets.segment != len(packets.page.laces)) {
-			return flac.StreamHeader{}, nil, errors.New("invalid last Ogg FLAC metadata page")
+			return headers, errors.New("invalid last Ogg FLAC metadata page")
 		}
-		metadata = append(metadata, data...)
+		if headers.tagErr == nil {
+			headers.tagErr = flac.ReadPacketTags(data, &headers.tags)
+		}
 	}
 	if !last || count != 0 && count != actual {
-		return flac.StreamHeader{}, nil, errors.New("invalid Ogg FLAC header packet count")
+		return headers, errors.New("invalid Ogg FLAC header packet count")
 	}
-	return header, metadata, nil
+	return headers, nil
 }
 
 func readOggFLACTags(packets *oggPackets) (tagdata.Result, error) {
-	_, metadata, err := readOggFLACHeaders(packets)
+	headers, err := readOggFLACHeaders(packets)
 	if err != nil {
 		return tagdata.Result{}, err
 	}
-	return flac.ReadTags(bytes.NewReader(metadata), int64(len(metadata)))
+	return headers.tags, headers.tagErr
 }
 
 func openOggFLAC(ctx context.Context, packets *oggPackets) (*oggFLACDecoder, error) {
-	header, metadata, err := readOggFLACHeaders(packets)
+	headers, err := readOggFLACHeaders(packets)
 	if err != nil {
 		return nil, err
 	}
-	decoder, err := newFLACPacketDecoder(header.StreamInfo)
+	decoder, err := newFLACPacketDecoder(headers.stream.StreamInfo)
 	if err != nil {
 		return nil, err
 	}
-	tags, _ := flac.ReadTags(bytes.NewReader(metadata), int64(len(metadata)))
-	layout, order := flac.ChannelLayoutFromTags(header.Channels, tags)
+	layout, order := flac.ChannelLayoutFromTags(headers.stream.Channels, headers.tags)
 	return &oggFLACDecoder{
-		oggAudioState:     oggAudioState{ctx: ctx, packets: packets, tags: tags},
-		flacPacketDecoder: decoder, total: header.TotalSamples,
+		oggAudioState:     oggAudioState{ctx: ctx, packets: packets, tags: headers.tags},
+		flacPacketDecoder: decoder, total: headers.stream.TotalSamples,
 		layout: layout, order: order,
 	}, nil
 }

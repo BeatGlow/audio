@@ -1,8 +1,9 @@
 package flac
 
 import (
+	"bytes"
 	"encoding/binary"
-	"fmt"
+	"errors"
 	"io"
 	"strings"
 
@@ -13,130 +14,193 @@ const (
 	maxCommentBytes   = 1 << 20
 	maxPictureText    = 64 << 10
 	maxMetadataBlocks = 4096
-	vorbisCommentType = 4
-	pictureBlockType  = 6
 )
 
-// ReadTags reads the leading FLAC metadata blocks through a bounded view.
-// The returned pictures refer to the encoded bytes in source.
+var errMetadataLimit = errors.New("FLAC metadata limit exceeded")
+
+// ReadTags reads the leading native FLAC metadata. Pictures retain a bounded
+// reference to their encoded bytes in source.
 func ReadTags(source io.ReaderAt, size int64) (tagdata.Result, error) {
 	var result tagdata.Result
-	var header [4]byte
-	for offset, count := int64(4), 0; count < maxMetadataBlocks; count++ {
-		if offset > size-4 {
+	if size < int64(streamHeaderSize) {
+		return result, io.ErrUnexpectedEOF
+	}
+	var raw [streamHeaderSize]byte
+	if err := readMetadataAt(source, raw[:], 0); err != nil {
+		return result, err
+	}
+	info, err := ParseStreamHeader(raw[:])
+	if err != nil {
+		return result, err
+	}
+	nextHeader := raw[:metadataHeaderSize]
+	offset := int64(streamHeaderSize)
+	for count, last := 1, info.LastMetadata; !last; count++ {
+		if count == maxMetadataBlocks || offset > MetadataByteLimit-metadataHeaderSize {
+			return result, errMetadataLimit
+		}
+		if offset > size-metadataHeaderSize {
 			return result, io.ErrUnexpectedEOF
 		}
-		if _, err := source.ReadAt(header[:], offset); err != nil {
+		if err := readMetadataAt(source, nextHeader, offset); err != nil {
 			return result, err
 		}
-		length := int64(binary.BigEndian.Uint32(header[:]) & 0xffffff)
-		offset += 4
-		if length > size-offset || offset+length > metadataLimit {
-			return result, fmt.Errorf("FLAC metadata extent exceeds input or metadata limit")
-		}
-		if err := readTagBlock(&result, source, offset, length, header[0]&0x7f); err != nil {
-			return result, err
-		}
-		offset += length
-		if header[0]&0x80 != 0 {
-			return result, nil
-		}
-	}
-	return result, fmt.Errorf("FLAC metadata block limit exceeded")
-}
-
-func streamTagLimit(kind byte) int {
-	switch kind {
-	case vorbisCommentType:
-		return maxCommentBytes
-	case pictureBlockType:
-		return metadataLimit
-	default:
-		return -1
-	}
-}
-
-func readTagBlock(result *tagdata.Result, source io.ReaderAt, offset, length int64, kind byte) error {
-	block := io.NewSectionReader(source, offset, length)
-	switch kind {
-	case vorbisCommentType:
-		if length > maxCommentBytes {
-			return fmt.Errorf("FLAC comments exceed metadata limit")
-		}
-		return tagdata.ReadVorbisComments(block, result)
-	case pictureBlockType:
-		picture, ok, err := readPicture(block, source, offset)
+		block, err := parseMetadataHeader(nextHeader)
 		if err != nil {
+			return result, err
+		}
+		offset += metadataHeaderSize
+		if int64(block.size) > size-offset {
+			return result, io.ErrUnexpectedEOF
+		}
+		if int64(block.size) > MetadataByteLimit-offset {
+			return result, errMetadataLimit
+		}
+		if err := readMetadataBody(source, offset, block, &result); err != nil {
+			return result, err
+		}
+		offset += int64(block.size)
+		last = block.last
+	}
+	return result, nil
+}
+
+func readMetadataAt(source io.ReaderAt, data []byte, offset int64) error {
+	n, err := source.ReadAt(data, offset)
+	if n == len(data) && (err == nil || errors.Is(err, io.EOF)) {
+		return nil
+	}
+	if err == nil {
+		return io.ErrUnexpectedEOF
+	}
+	return metadataEOF(err)
+}
+
+func metadataEOF(err error) error {
+	if errors.Is(err, io.EOF) {
+		return io.ErrUnexpectedEOF
+	}
+	return err
+}
+
+func readMetadataBody(source io.ReaderAt, offset int64, block metadataHeader, result *tagdata.Result) error {
+	switch block.kind {
+	case streamInfoBlock:
+		return errors.New("duplicate FLAC STREAMINFO block")
+	case vorbisCommentBlock:
+		if block.size > maxCommentBytes {
+			return errMetadataLimit
+		}
+		data := make([]byte, block.size)
+		if err := readMetadataAt(source, data, offset); err != nil {
 			return err
 		}
-		if ok {
-			result.Pictures = append(result.Pictures, picture)
-		}
+		return tagdata.ReadVorbisCommentBytes(data, result)
+	case pictureBlock:
+		return readPicture(source, offset, int64(block.size), nil, result)
 	}
 	return nil
 }
 
-func readPicture(block *io.SectionReader, source io.ReaderAt, offset int64) (tagdata.Artwork, bool, error) {
-	pictureType, err := readUint32(block, binary.BigEndian)
+// ReadPacketTags reads a complete non-STREAMINFO metadata block from an Ogg
+// packet. Packet storage can be reused once this call returns.
+func ReadPacketTags(packet []byte, result *tagdata.Result) error {
+	block, err := parseMetadataHeader(packet)
 	if err != nil {
-		return tagdata.Artwork{}, false, err
+		return err
 	}
-	mime, err := readTagString(block, binary.BigEndian, maxPictureText)
+	if block.size != len(packet)-metadataHeaderSize {
+		return io.ErrUnexpectedEOF
+	}
+	return readMemoryTags(packet[metadataHeaderSize:], block.kind, true, result)
+}
+
+func readMemoryTags(body []byte, kind byte, borrowed bool, result *tagdata.Result) error {
+	switch kind {
+	case streamInfoBlock:
+		return errors.New("duplicate FLAC STREAMINFO block")
+	case vorbisCommentBlock:
+		if len(body) > maxCommentBytes {
+			return errMetadataLimit
+		}
+		return tagdata.ReadVorbisCommentBytes(body, result)
+	case pictureBlock:
+		source := bytes.NewReader(body)
+		var packet []byte
+		if borrowed {
+			packet = body
+		}
+		return readPicture(source, 0, int64(len(body)), packet, result)
+	}
+	return nil
+}
+
+// readPicture reads the FLAC picture fields in order. Dimensions describe the
+// image but do not determine the encoded extent.
+func readPicture(source io.ReaderAt, offset, length int64, packet []byte, result *tagdata.Result) error {
+	r := io.NewSectionReader(source, offset, length)
+	var pictureType [4]byte
+	if _, err := io.ReadFull(r, pictureType[:]); err != nil {
+		return metadataEOF(err)
+	}
+	mime, err := readPictureText(r)
 	if err != nil {
-		return tagdata.Artwork{}, false, err
+		return err
 	}
-	description, err := readTagString(block, binary.BigEndian, maxPictureText)
+	desc, err := readPictureText(r)
 	if err != nil {
-		return tagdata.Artwork{}, false, err
+		return err
 	}
-	if _, err := block.Seek(16, io.SeekCurrent); err != nil {
-		return tagdata.Artwork{}, false, err
+	var fields [20]byte
+	if _, err := io.ReadFull(r, fields[:]); err != nil {
+		return metadataEOF(err)
 	}
-	size, err := readUint32(block, binary.BigEndian)
+	extent := int64(binary.BigEndian.Uint32(fields[16:]))
+	start, err := r.Seek(0, io.SeekCurrent)
 	if err != nil {
-		return tagdata.Artwork{}, false, err
+		return err
 	}
-	position, err := block.Seek(0, io.SeekCurrent)
-	if err != nil {
-		return tagdata.Artwork{}, false, err
-	}
-	if size == 0 || int64(size) > block.Size()-position {
-		return tagdata.Artwork{}, false, io.ErrUnexpectedEOF
+	if extent == 0 || extent > length-start {
+		return io.ErrUnexpectedEOF
 	}
 	if !strings.HasPrefix(mime, "image/") {
-		return tagdata.Artwork{}, false, nil
+		return nil
 	}
 	role := tagdata.Other
-	switch pictureType {
+	switch binary.BigEndian.Uint32(pictureType[:]) {
 	case 3:
 		role = tagdata.FrontCover
 	case 4:
 		role = tagdata.BackCover
 	}
-	return tagdata.NewArtwork(source, offset+position, int64(size), mime, role, description), true, nil
+	if packet != nil {
+		// Ogg pages and continued packet buffers are reused after each packet.
+		source = bytes.NewReader(bytes.Clone(packet[start : start+extent]))
+		offset, start = 0, 0
+	}
+	result.Pictures = append(result.Pictures, tagdata.NewArtwork(source, offset+start, extent, mime, role, desc))
+	return nil
 }
 
-func readTagString(block *io.SectionReader, order binary.ByteOrder, limit uint32) (string, error) {
-	length, err := readUint32(block, order)
+func readPictureText(r *io.SectionReader) (string, error) {
+	var size [4]byte
+	if _, err := io.ReadFull(r, size[:]); err != nil {
+		return "", metadataEOF(err)
+	}
+	length := int64(binary.BigEndian.Uint32(size[:]))
+	if length > maxPictureText {
+		return "", errMetadataLimit
+	}
+	start, err := r.Seek(0, io.SeekCurrent)
 	if err != nil {
 		return "", err
 	}
-	position, err := block.Seek(0, io.SeekCurrent)
-	if err != nil {
-		return "", err
+	if length > r.Size()-start {
+		return "", io.ErrUnexpectedEOF
 	}
-	if length > limit || int64(length) > block.Size()-position {
-		return "", fmt.Errorf("invalid FLAC metadata string length")
+	buf := make([]byte, int(length))
+	if _, err := io.ReadFull(r, buf); err != nil {
+		return "", metadataEOF(err)
 	}
-	value := make([]byte, int(length))
-	if _, err := io.ReadFull(block, value); err != nil {
-		return "", err
-	}
-	return string(value), nil
-}
-
-func readUint32(r io.Reader, order binary.ByteOrder) (uint32, error) {
-	var value [4]byte
-	_, err := io.ReadFull(r, value[:])
-	return order.Uint32(value[:]), err
+	return string(buf), nil
 }

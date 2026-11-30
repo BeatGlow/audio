@@ -160,23 +160,24 @@ The [DSD source and fixture notes](dsd/UPSTREAM.md) record the licenses.
 
 ## FLAC encoding
 
-Pass `flac.Native{}` or `flac.Ogg{}` from `codec/flac` to
-`audio.NewEncoder[T]` and write planar signed PCM. Both accept one to eight
-channels at every integer depth from 8 through 32 bits. They write assigned
-speakers in WAVE mask order followed by discrete channels in their input
-order. A zero mask signals fully discrete audio. For mixed or fully discrete
-layouts, the `BEATGLOW_CHANNEL_LAYOUT` Vorbis comment stores the original
-order and custom labels when needed. Both decoders restore that layout. With
-only a speaker mask, they label discrete channels by their one-based plane
-index.
+Pass `flac.Native{}`, `flac.Ogg{}`, or `flac.Matroska{}` from `codec/flac`
+to `audio.NewEncoder[T]` and write planar signed PCM. All three accept one to
+eight channels at every integer depth from 8 through 32 bits. They write
+assigned speakers in WAVE mask order followed by discrete channels in their
+input order. A zero mask signals fully discrete audio. For mixed or fully
+discrete layouts, the `BEATGLOW_CHANNEL_LAYOUT` Vorbis comment stores the
+original order and custom labels when needed. FLAC decoders restore that
+layout. With only a speaker mask, they label discrete channels by their
+one-based plane index.
 
-Both encoders choose among constant, fixed predictor with Rice coding, and
-verbatim subframes by encoded size. Call `Close` to write any remaining
+The frame encoder chooses among constant, fixed predictor with Rice coding,
+and verbatim subframes by encoded size. Call `Close` to write any remaining
 samples and finalize the stream.
 
-`audio.WithEncodeMetadata` writes standard music tags and custom Vorbis
-comments, along with embedded artwork. Use a source tag with the `vorbis`
-namespace or an empty namespace for custom comments. Artwork must be
+In native and Ogg FLAC, `audio.WithEncodeMetadata` writes standard music
+tags and custom Vorbis comments, along with embedded artwork. Use a source
+tag with the `vorbis` namespace or an empty namespace for custom comments.
+Matroska writes music tags and artwork in the container. Artwork must be
 readable during `NewEncoder`. Add `audio.WithStrictEncodeMetadata()` to
 reject unsupported metadata. Values such as `TRACKNUMBER=03/12` and
 `DISCNUMBER=2/3` keep their original text. The parser reads the combined
@@ -186,8 +187,9 @@ Seekable native FLAC destinations receive the final sample count, frame
 size range, and PCM MD5 checksum in STREAMINFO. For Ogg FLAC and forward-only
 native FLAC, `audio.WithEncodeFrameCount` supplies the sample count when
 known. These streams record the frame sizes and checksum as unknown.
-BeatGlow writes [RFC 9639](https://www.rfc-editor.org/rfc/rfc9639.html) frames
-and uses [mewkiz/flac](https://github.com/mewkiz/flac) (Unlicense) for metadata.
+BeatGlow reads and writes frames and metadata from
+[RFC 9639](https://www.rfc-editor.org/rfc/rfc9639.html). Ogg FLAC uses
+[mapping 1.0](https://xiph.org/flac/ogg_mapping.html).
 
 ## Ogg Opus encoding
 

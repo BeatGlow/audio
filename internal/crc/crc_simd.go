@@ -18,12 +18,19 @@ var (
 	oggFoldConstants  = [2]uint64{0xe8a45605, 0xc5b9cd4c}
 )
 
-func checksum16(p []byte) uint16 {
+func update16Block(seed uint16, p []byte) uint16 {
 	if !cpu.HasCRC16Fold() || len(p) < minFoldBytes {
-		return checksum16Go(p)
+		return update16Go(seed, p)
+	}
+	// The scalar reduction appends 16 zero bits. Undo that shift on the
+	// seed before injecting it into the pre-reduction accumulator.
+	if seed != 0 {
+		for range 16 {
+			seed = seed>>1 ^ (uint16(0)-(seed&1))&0xc002
+		}
 	}
 	var folded [2*blockBytes - 1]byte
-	return checksum16Go(foldedTail(&folded, p, &flacFoldConstants))
+	return update16Go(0, foldedTail(&folded, p, &flacFoldConstants, uint64(seed)))
 }
 
 func checksumOgg(p []byte) uint32 {
@@ -31,7 +38,7 @@ func checksumOgg(p []byte) uint32 {
 		return checksumOggGo(p)
 	}
 	var folded [2*blockBytes - 1]byte
-	return checksumOggGo(foldedTail(&folded, p, &oggFoldConstants))
+	return checksumOggGo(foldedTail(&folded, p, &oggFoldConstants, 0))
 }
 
 //go:noescape
@@ -39,9 +46,9 @@ func crcFoldBlocks(acc *[2]uint64, p []byte, constants *[2]uint64)
 
 // foldedTail replaces the full input blocks with a congruent 128-bit
 // accumulator and copies the remaining bytes unchanged for scalar reduction.
-func foldedTail(dst *[2*blockBytes - 1]byte, p []byte, constants *[2]uint64) []byte {
+func foldedTail(dst *[2*blockBytes - 1]byte, p []byte, constants *[2]uint64, initial uint64) []byte {
 	full := len(p) &^ (blockBytes - 1)
-	var acc [2]uint64
+	acc := [2]uint64{0, initial}
 	crcFoldBlocks(&acc, p[:full], constants)
 	binary.BigEndian.PutUint64(dst[:8], acc[0])
 	binary.BigEndian.PutUint64(dst[8:blockBytes], acc[1])

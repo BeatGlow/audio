@@ -1,12 +1,9 @@
 package flac
 
 import (
-	"bytes"
 	"context"
 	"encoding/binary"
 	"io"
-
-	"github.com/mewkiz/flac/meta"
 
 	"github.com/BeatGlow/audio"
 	"github.com/BeatGlow/audio/codec"
@@ -25,29 +22,27 @@ func (Ogg) OpenEncoder(ctx context.Context, w io.Writer, config audio.EncodeConf
 
 type oggOutput struct {
 	writer *codec.OggWriter
-	packet bytes.Buffer
 }
 
 func newOggOutput(w io.Writer) *oggOutput {
 	return &oggOutput{writer: codec.NewOggWriter(w)}
 }
 
-func (o *oggOutput) writeHeaders(blocks []*meta.Block) error {
-	const streamHeaderSize = streamInfoOffset + streamInfoSize
-	head := []byte("\x7fFLAC\x01\x00")
-	head = binary.BigEndian.AppendUint16(head, uint16(len(blocks)))
-	head = append(head, o.packet.Next(streamHeaderSize)...)
-	if err := o.writer.WritePacket(head, 0); err != nil {
+func (o *oggOutput) writeHeaders(stream []byte, blocks []metadataBlock) error {
+	// The mapping 1.0 identification packet embeds the FLAC signature and
+	// STREAMINFO. Every subsequent metadata block is its own header packet.
+	var head [9 + streamInfoOffset + streamInfoSize]byte
+	copy(head[:7], "\x7fFLAC\x01\x00")
+	binary.BigEndian.PutUint16(head[7:9], uint16(len(blocks)))
+	copy(head[9:], stream)
+	if err := o.writer.WriteHeaderPacket(head[:]); err != nil {
 		return err
 	}
-	const blockHeaderSize = 4
 	for _, block := range blocks {
-		packet := o.packet.Next(blockHeaderSize + int(block.Length))
-		if err := o.writer.WritePacket(packet, 0); err != nil {
+		if err := o.writer.WriteHeaderPacket(block); err != nil {
 			return err
 		}
 	}
-	o.packet = bytes.Buffer{} // Release artwork and header staging.
 	return o.writer.Flush()
 }
 

@@ -37,7 +37,7 @@ A warning means partial support. Green field marks code written from scratch.
 | G.711 (WAVE)[^wave] | ✅ | ✅ | Green field, [ITU-T G.711](https://www.itu.int/rec/T-REC-G.711-198811-I/en) |
 | G.711 (AIFF-C)[^aiff] | ✅ | ✅ | Green field, [ITU-T G.711](https://www.itu.int/rec/T-REC-G.711-198811-I/en) |
 | IMA4 (AIFF-C)[^aiff] | ✅ | ✅ | Green field, [Apple TN1081](https://developer.apple.com/library/archive/technotes/tn/tn1081.html) |
-| FLAC (native, Ogg, Matroska)[^flac] | ✅ | ✅ | Built-in [RFC 9639](https://www.rfc-editor.org/rfc/rfc9639.html) frame encoder with [mewkiz/flac](https://github.com/mewkiz/flac) (Unlicense) metadata, [go-flac](https://github.com/tphakala/go-flac) (MIT) decoder |
+| FLAC (native, Ogg, Matroska)[^flac] | ✅ | ✅ | Green field, [RFC 9639](https://www.rfc-editor.org/rfc/rfc9639.html) and [Ogg mapping 1.0](https://xiph.org/flac/ogg_mapping.html) |
 | ALAC (M4A/MP4)[^alac] | ✅ | ✅ | Green field, [Apple ALAC format](https://github.com/macosforge/alac/blob/master/ALACMagicCookieDescription.txt) |
 | MP3[^mp3] | ⚠️ | ✅ | Green field, [ISO/IEC 11172-3](https://www.iso.org/standard/22412.html), [ISO/IEC 13818-3](https://www.iso.org/standard/26797.html) |
 | AAC-LC (ADTS, MP4, Matroska)[^aac-lc] | ⚠️ | ⚠️ | Green field codec, [ISO/IEC 14496-3](https://www.iso.org/standard/76383.html), [ISO/IEC 13818-7](https://www.iso.org/standard/43345.html) |
