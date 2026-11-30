@@ -14,13 +14,22 @@ func BenchmarkEncoder(b *testing.B) {
 		name     string
 		channels int
 		wideband bool
+		silence  bool
 	}{
 		{name: "mono_tone", channels: 1},
 		{name: "stereo_tone", channels: 2},
 		{name: "stereo_wideband", channels: 2, wideband: true},
+		{name: "stereo_silence", channels: 2, silence: true},
 	} {
 		b.Run(test.name, func(b *testing.B) {
 			pcm := encoderBenchmarkPCM(rate, test.channels, test.wideband)
+			if test.silence {
+				for _, block := range pcm {
+					for _, plane := range block {
+						clear(plane)
+					}
+				}
+			}
 			encoder, err := aaclc.NewEncoder(rate, test.channels, 0)
 			if err != nil {
 				b.Fatal(err)

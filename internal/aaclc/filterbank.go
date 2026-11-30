@@ -18,9 +18,19 @@ const (
 )
 
 var (
-	longWindows  = [...][]float64{sineWindow(SamplesPerFrame), kbdWindow(SamplesPerFrame, 4)}
-	shortWindows = [...][]float64{sineWindow(shortFrame), kbdWindow(shortFrame, 6)}
+	longWindows       = [...][]float64{sineWindow(SamplesPerFrame), kbdWindow(SamplesPerFrame, 4)}
+	shortWindows      = [...][]float64{sineWindow(shortFrame), kbdWindow(shortFrame, 6)}
+	transitionWindows = [...][]float64{transitionWindow(shortWindows[0]), transitionWindow(shortWindows[1])}
 )
+
+func transitionWindow(short []float64) []float64 {
+	window := make([]float64, SamplesPerFrame)
+	copy(window[shortOffset:], short)
+	for i := shortOffset + shortFrame; i < len(window); i++ {
+		window[i] = 1
+	}
+	return window
+}
 
 func sineWindow(size int) []float64 {
 	window := make([]float64, size)
@@ -55,56 +65,68 @@ func kbdWindow(size int, alpha float64) []float64 {
 
 type filterbank struct {
 	long, short *mdct
-	overlap     [8][SamplesPerFrame]float64
+	overlap     [][SamplesPerFrame]float64
 	shape       [8]int
 }
 
 func (f *filterbank) synthesize(ch int, c *channelStream, dst []float32) {
-	var time [2 * SamplesPerFrame]float64
+	previousShape := f.shape[ch]
+	f.shape[ch] = c.info.shape
+	overlap := &f.overlap[ch]
+	if c.info.maxSFB == 0 {
+		// With no coded bands the inverse transform is zero. Drain the
+		// preceding window's tail and retain this window's shape.
+		for i, tail := range overlap {
+			dst[i] = float32(tail / 32768)
+		}
+		clear(overlap[:])
+		return
+	}
 	if c.info.sequence == eightShort {
-		var block [2 * shortFrame]float64
-		for w := range 8 {
-			offset := w * shortFrame
-			f.short.inverse(block[:], c.spectrum[offset:offset+shortFrame])
-			left := c.info.shape
-			if w == 0 {
-				left = f.shape[ch]
-			}
-			for i := range shortFrame {
-				at := shortOffset + offset + i
-				time[at] += block[i] * shortWindows[left][i]
-				time[at+shortFrame] += block[shortFrame+i] * shortWindows[c.info.shape][shortFrame-1-i]
-			}
+		f.synthesizeShort(c, previousShape, overlap, dst)
+		return
+	}
+	left, right := longWindows[previousShape], longWindows[c.info.shape]
+	if c.info.sequence == longStop {
+		left = transitionWindows[previousShape]
+	}
+	if c.info.sequence == longStart {
+		right = transitionWindows[c.info.shape]
+	}
+	folded := f.long.inverseFolded(c.spectrum[:])
+	const half = SamplesPerFrame / 2
+	const scale = 1 / float64(SamplesPerFrame)
+	// Apply the windows and overlap directly to the symmetric inverse
+	// samples, without writing or rereading a full time-domain block.
+	for i := range half {
+		other := SamplesPerFrame - 1 - i
+		head := folded[half+i] * scale
+		tail := -folded[half-1-i] * scale
+		dst[i] = float32((head*left[i] + overlap[i]) / 32768)
+		dst[other] = float32((-head*left[other] + overlap[other]) / 32768)
+		overlap[i] = tail * right[other]
+		overlap[other] = tail * right[i]
+	}
+}
+
+func (f *filterbank) synthesizeShort(c *channelStream, previousShape int, overlap *[SamplesPerFrame]float64, dst []float32) {
+	var time [2 * SamplesPerFrame]float64
+	var block [2 * shortFrame]float64
+	for w := range 8 {
+		offset := w * shortFrame
+		f.short.inverse(block[:], c.spectrum[offset:offset+shortFrame])
+		left := c.info.shape
+		if w == 0 {
+			left = previousShape
 		}
-	} else {
-		f.long.inverse(time[:], c.spectrum[:])
-		left, right := time[:SamplesPerFrame], time[SamplesPerFrame:]
-		switch c.info.sequence {
-		case longStop:
-			clear(left[:shortOffset])
-			for i, window := range shortWindows[f.shape[ch]] {
-				left[shortOffset+i] *= window
-			}
-		default:
-			for i, window := range longWindows[f.shape[ch]] {
-				left[i] *= window
-			}
-		}
-		switch c.info.sequence {
-		case longStart:
-			clear(right[shortOffset+shortFrame:])
-			for i, window := range shortWindows[c.info.shape] {
-				right[shortOffset+shortFrame-1-i] *= window
-			}
-		default:
-			for i, window := range longWindows[c.info.shape] {
-				right[SamplesPerFrame-1-i] *= window
-			}
+		for i := range shortFrame {
+			at := shortOffset + offset + i
+			time[at] += block[i] * shortWindows[left][i]
+			time[at+shortFrame] += block[shortFrame+i] * shortWindows[c.info.shape][shortFrame-1-i]
 		}
 	}
-	f.shape[ch] = c.info.shape
 	for i := range dst {
-		dst[i] = float32((time[i] + f.overlap[ch][i]) / 32768)
-		f.overlap[ch][i] = time[i+SamplesPerFrame]
+		dst[i] = float32((time[i] + overlap[i]) / 32768)
+		overlap[i] = time[i+SamplesPerFrame]
 	}
 }

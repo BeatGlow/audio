@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	"github.com/BeatGlow/audio"
+	"github.com/BeatGlow/audio/internal/aaclc"
 	"github.com/BeatGlow/audio/internal/heaac"
 )
 
@@ -13,8 +14,14 @@ type aacPacketDecoder struct {
 	err     error
 }
 
-func newAACPacketDecoder(config *heaac.ASC) (*aacPacketDecoder, error) {
-	decoder, err := heaac.NewDecoder(config)
+func newAACPacketDecoder(config *heaac.ASC, core *aaclc.Decoder) (*aacPacketDecoder, error) {
+	var decoder *heaac.Decoder
+	var err error
+	if core == nil {
+		decoder, err = heaac.NewDecoder(config)
+	} else {
+		decoder, err = heaac.NewDecoderWithCore(config, core)
+	}
 	if err != nil {
 		return nil, aacFormatError(err)
 	}

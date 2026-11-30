@@ -31,7 +31,7 @@ func (b *bitReader) read(n int) int {
 // peekByte borrows the next eight bits without changing the reader state.
 func (b *bitReader) peekByte() (byte, bool) {
 	index, shift := b.pos/8, b.pos%8
-	if index >= len(b.data) {
+	if b.err != nil || index >= len(b.data) {
 		return 0, false
 	}
 	head := b.data[index] << shift

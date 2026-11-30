@@ -269,7 +269,7 @@ func TestStandaloneADTSRefusesAnEmbeddedSBRExtension(t *testing.T) {
 	}
 }
 
-func fixtureADTS(t *testing.T, dataM4A []byte) []byte {
+func fixtureADTS(t testing.TB, dataM4A []byte) []byte {
 	t.Helper()
 	media, err := m4a.NewReader(bytes.NewReader(dataM4A))
 	if err != nil {

@@ -54,8 +54,8 @@ func readWindowInfo(b *bitReader, rateIndex int) windowInfo {
 }
 
 type scaleBand struct {
-	book  int
-	value int
+	book  uint8
+	value int16
 }
 
 type channelStream struct {
@@ -63,9 +63,10 @@ type channelStream struct {
 	bands    [8][64]scaleBand
 	spectrum [SamplesPerFrame]float64
 	tns      [8][3]tnsFilter
+	hasTNS   bool
 }
 
-func (c *channelStream) read(b *bitReader, rateIndex int, shared *windowInfo, right bool) {
+func (c *channelStream) read(b *bitReader, rateIndex int, shared *windowInfo, right, reconstruct bool) {
 	gain := b.read(8)
 	if shared != nil {
 		c.info = *shared
@@ -78,8 +79,12 @@ func (c *channelStream) read(b *bitReader, rateIndex int, shared *windowInfo, ri
 	c.readSections(b, right)
 	c.readScales(b, gain)
 	pulses, count := c.readPulses(b)
-	if b.read(1) != 0 {
-		c.readTNS(b, rateIndex)
+	c.hasTNS = b.read(1) != 0
+	if c.hasTNS {
+		if reconstruct {
+			clear(c.tns[:])
+		}
+		c.readTNS(b, rateIndex, reconstruct)
 	}
 	if b.read(1) != 0 {
 		b.err = unsupported("gain control in AAC-LC")
@@ -87,6 +92,16 @@ func (c *channelStream) read(b *bitReader, rateIndex int, shared *windowInfo, ri
 	if b.err != nil {
 		return
 	}
+	if !reconstruct {
+		c.readSpectrum(b, nil)
+		return
+	}
+	if c.info.maxSFB == 0 {
+		return
+	}
+	// The parser overwrites active band metadata. Clear the spectrum
+	// separately so uncoded bands cannot retain coefficients.
+	clear(c.spectrum[:])
 	var spectrum [SamplesPerFrame]int
 	c.readSpectrum(b, &spectrum)
 	for _, pulse := range pulses[:count] {
@@ -131,7 +146,7 @@ func (c *channelStream) readSections(b *bitReader, right bool) {
 				return
 			}
 			for i := start; i < band; i++ {
-				c.bands[group][i].book = book
+				c.bands[group][i].book = uint8(book)
 			}
 		}
 	}
@@ -155,17 +170,17 @@ func (c *channelStream) readScales(b *bitReader, gain int) {
 				} else {
 					noise += scaleFactorBook.read(b) - 60
 				}
-				band.value = min(max(noise, -100), 155)
+				band.value = int16(min(max(noise, -100), 155))
 			case intensityBack, intensityBook:
 				intensity += scaleFactorBook.read(b) - 60
-				band.value = min(max(intensity, -155), 100)
+				band.value = int16(min(max(intensity, -155), 100))
 			default:
 				scale += scaleFactorBook.read(b) - 60
 				if b.err == nil && (scale < 0 || scale > 255) {
 					b.err = errInvalidScale
 					return
 				}
-				band.value = scale
+				band.value = int16(scale)
 			}
 		}
 	}
@@ -210,10 +225,17 @@ func (c *channelStream) readSpectrum(b *bitReader, dst *[SamplesPerFrame]int) {
 				continue
 			}
 			low, high := c.info.offsets[band], c.info.offsets[band+1]
+			if dst == nil {
+				width := spectralBookShapes[coded.book].width
+				for coefficients := (high - low) * windows; coefficients > 0 && b.err == nil; coefficients -= width {
+					skipTuple(b, int(coded.book))
+				}
+				continue
+			}
 			for w := window; w < window+windows; w++ {
 				start := w * c.info.size
 				for at := start + low; at < start+high && b.err == nil; {
-					values, width := readTuple(b, coded.book)
+					values, width := readTuple(b, int(coded.book))
 					copy(dst[at:at+width], values[:width])
 					at += width
 				}

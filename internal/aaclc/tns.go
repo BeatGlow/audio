@@ -9,7 +9,7 @@ type tnsFilter struct {
 	order     int
 }
 
-func (c *channelStream) readTNS(b *bitReader, rateIndex int) {
+func (c *channelStream) readTNS(b *bitReader, rateIndex int, reconstruct bool) {
 	filterBits, lengthBits, orderBits := 2, 6, 5
 	maxOrder, maxBands := 12, longTNSBands[rateIndex]
 	if c.info.sequence == eightShort {
@@ -36,11 +36,16 @@ func (c *channelStream) readTNS(b *bitReader, rateIndex int) {
 				b.err = errInvalidWindow
 				return
 			}
+			direction := 1 - 2*b.read(1)
+			width := resolution - b.read(1)
+			if !reconstruct {
+				b.skip(order * width)
+				continue
+			}
 			filter := &c.tns[window][i]
 			filter.low, filter.high = c.info.offsets[min(bottom, limit)], c.info.offsets[min(top, limit)]
-			filter.direction = 1 - 2*b.read(1)
+			filter.direction = direction
 			filter.order = order
-			width := resolution - b.read(1)
 			var next [12]float64
 			for j := range order {
 				value := b.read(width)

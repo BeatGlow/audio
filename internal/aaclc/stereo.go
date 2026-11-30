@@ -12,7 +12,7 @@ func (d *Decoder) spatialize(left, right *channelStream, mask *[8][64]bool, mode
 				l := left.spectrum[low:high]
 				leftNoise := coded.book == noiseBook
 				if leftNoise {
-					d.noise(l, coded.value)
+					d.noise(l, int(coded.value))
 				}
 				if right == nil {
 					continue
@@ -28,7 +28,7 @@ func (d *Decoder) spatialize(left, right *channelStream, mask *[8][64]bool, mode
 							r[i] = sample * scale
 						}
 					} else {
-						d.noise(r, other.value)
+						d.noise(r, int(other.value))
 					}
 				case intensityBack, intensityBook:
 					scale := math.Exp2(-float64(other.value) / 4)

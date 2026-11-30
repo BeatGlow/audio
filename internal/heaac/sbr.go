@@ -6,8 +6,9 @@ const (
 	sbrTimeSlots = 16 // numTimeSlots for a 1024-sample frame
 	sbrRate      = 2  // QMF slots per SBR time slot
 	sbrSlots     = sbrTimeSlots * sbrRate
-	sbrHFGen     = 8 // t_HFGen
-	sbrHFAdj     = 2 // t_HFAdj
+	sbrHFGen     = 8           // t_HFGen
+	sbrHFAdj     = 2           // t_HFAdj
+	sbrTailSlots = 3 * sbrRate // maximum shift of the two-bit trailing border
 	sbrMaxEnv    = 5
 	sbrMaxNoise  = 2
 )
@@ -36,6 +37,8 @@ type sbrGrid struct {
 	lA       int
 	ampRes   int
 }
+
+type sbrHighBand [sbrSlots + sbrHFAdj + sbrTailSlots][64]complex128
 
 // sbrChannel holds the frame controls and persistent filter state.
 type sbrChannel struct {
@@ -74,12 +77,10 @@ type sbrChannel struct {
 	qOrig [sbrMaxNoise][5]float64
 
 	// QMF state.
-	anaX   [320]float64
-	synV   [1280]float64
-	synV32 [640]float64                        // downsampled synthesis
-	xLow   [sbrSlots + sbrHFGen][32]complex128 // X_Low; index 8 is this frame's first slot
-	yBuf   [sbrSlots + sbrHFGen + 2][64]complex128
-	yPrev  [sbrSlots + sbrHFGen + 2][64]complex128
+	anaX  [320]float64
+	xLow  [sbrSlots + sbrHFGen][32]complex128 // X_Low; index 8 is this frame's first slot
+	yBuf  *sbrHighBand                        // shared scratch consumed before the next channel
+	yTail [sbrTailSlots][64]complex128
 }
 
 // sbrElement holds a channel element's SBR state.
@@ -88,9 +89,8 @@ type sbrElement struct {
 	haveHeader bool
 	hdr        sbrHeader
 	tablesOK   bool
-	stereo     bool
 	coupling   bool
-	ch         [2]sbrChannel
+	ch         []sbrChannel
 
 	// frequency tables
 	k0, k2, kx, m      int
@@ -106,13 +106,14 @@ type sbrElement struct {
 	psHit bool // this frame carried PS data
 }
 
-func newSBRElement(rate int, stereo bool) *sbrElement {
+func newSBRElement(rate, channels int, scratch *sbrHighBand) *sbrElement {
 	e := &sbrElement{
-		rate:   rate,
-		stereo: stereo,
+		rate: rate,
+		ch:   make([]sbrChannel, channels),
 	}
 	for i := range e.ch {
 		e.ch[i].smoothReset = true
+		e.ch[i].yBuf = scratch
 	}
 	return e
 }

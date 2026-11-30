@@ -140,11 +140,15 @@ func newDecoder(rate int, layout audio.Layout, elements []audioElement) (*Decode
 		},
 		rateIndex: index,
 		elements:  elements,
-		bank:      filterbank{long: newMDCT(SamplesPerFrame), short: newMDCT(shortFrame)},
-		random:    1,
-		streams:   make([]channelStream, len(layout)),
-		pcm:       make([][SamplesPerFrame]float32, len(layout)),
-		planes:    make(audio.Buffer[float32], len(layout)),
+		bank: filterbank{
+			long:    newMDCT(SamplesPerFrame),
+			short:   newMDCT(shortFrame),
+			overlap: make([][SamplesPerFrame]float64, len(layout)),
+		},
+		random:  1,
+		streams: make([]channelStream, len(layout)),
+		pcm:     make([][SamplesPerFrame]float32, len(layout)),
+		planes:  make(audio.Buffer[float32], len(layout)),
 	}, nil
 }
 
@@ -179,9 +183,7 @@ func (d *Decoder) Extensions() []Extension { return d.extensions }
 // the synthesis history. A detected extension takes precedence over a later
 // syntax error, allowing callers to select the appropriate profile decoder.
 func (d *Decoder) ProbeSBR(packet []byte) (bool, error) {
-	random := d.random
-	err := d.parse(packet)
-	d.random = random
+	err := d.parse(packet, false)
 	for _, extension := range d.extensions {
 		switch extension.Data[0] >> 4 {
 		case 13, 14:
@@ -194,21 +196,22 @@ func (d *Decoder) ProbeSBR(packet []byte) (bool, error) {
 // Decode decodes one raw data block. The returned planes are read-only and
 // valid until the next call to Decode.
 func (d *Decoder) Decode(packet []byte) (audio.Buffer[float32], error) {
-	if err := d.parse(packet); err != nil {
+	if err := d.parse(packet, true); err != nil {
 		return nil, err
 	}
 	for i := range d.planes {
 		c := &d.streams[i]
-		c.applyTNS()
+		if c.hasTNS {
+			c.applyTNS()
+		}
 		d.planes[i] = d.pcm[i][:]
 		d.bank.synthesize(i, c, d.planes[i])
 	}
 	return d.planes, nil
 }
 
-func (d *Decoder) parse(packet []byte) (err error) {
+func (d *Decoder) parse(packet []byte, reconstruct bool) (err error) {
 	b := bitReader{data: packet}
-	clear(d.streams)
 	clear(d.extensions)
 	d.extensions = d.extensions[:0]
 	if len(packet) > (1<<13)-1 {
@@ -258,7 +261,7 @@ func (d *Decoder) parse(packet []byte) (err error) {
 			last = d.elements[index]
 			seen |= 1 << index
 			count++
-			d.readElement(&b, last)
+			d.readElement(&b, last, reconstruct)
 		case couplingChannel:
 			return unsupported("AAC-LC coupling channel element")
 		case dataStream:
@@ -272,11 +275,11 @@ func (d *Decoder) parse(packet []byte) (err error) {
 	return b.err
 }
 
-func (d *Decoder) readElement(b *bitReader, element audioElement) {
+func (d *Decoder) readElement(b *bitReader, element audioElement, reconstruct bool) {
 	left := &d.streams[element.first]
 	if element.width == 1 {
-		left.read(b, d.rateIndex, nil, false)
-		if b.err == nil {
+		left.read(b, d.rateIndex, nil, false, reconstruct)
+		if b.err == nil && reconstruct {
 			d.spatialize(left, nil, nil, 0)
 		}
 		return
@@ -301,9 +304,9 @@ func (d *Decoder) readElement(b *bitReader, element audioElement) {
 			}
 		}
 	}
-	left.read(b, d.rateIndex, shared, false)
-	right.read(b, d.rateIndex, shared, shared != nil)
-	if b.err != nil {
+	left.read(b, d.rateIndex, shared, false, reconstruct)
+	right.read(b, d.rateIndex, shared, shared != nil, reconstruct)
+	if b.err != nil || !reconstruct {
 		return
 	}
 	if shared == nil {

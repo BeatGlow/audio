@@ -60,7 +60,7 @@ func openProgressiveAAC(ctx context.Context, stream *io.SectionReader) (*aacDeco
 	var d *aacDecoder
 	framesPerPacket := aaclc.SamplesPerFrame
 	if config.SBR == 1 {
-		d, err = newMP4HEAAC(ctx, config)
+		d, err = newMP4HEAAC(ctx, config, core)
 		if err != nil {
 			return nil, err
 		}

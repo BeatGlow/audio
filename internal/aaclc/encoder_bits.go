@@ -20,68 +20,114 @@ func (w *encoderBits) put(value uint32, count int) {
 	}
 }
 
-// A tuple's symbol determines both its codeword length and how many sign bits
-// an unsigned book needs. Book 11's escape magnitude bits are counted separately.
-var encoderBookCosts = func() (costs [len(spectralBooks)][]uint8) {
-	for book, shape := range spectralBookShapes {
-		words := spectralBooks[book].words
-		costs[book] = make([]uint8, len(words))
-		for symbol, word := range words {
-			cost := word.bits
-			if shape.bias == 0 {
-				for digits := symbol; digits != 0; digits /= shape.radix {
-					if digits%shape.radix != 0 {
-						cost++
-					}
-				}
-			}
-			costs[book][symbol] = uint8(cost)
+const (
+	encoderEscapeBook = 11
+	pairCostLimit     = 12 // Maximum magnitude of the non-escape pair books.
+	pairCostRadix     = 2*pairCostLimit + 1
+	quadCostLimit     = 2
+	quadCostRadix     = 2*quadCostLimit + 1
+	booksPerCostWord  = 4
+	bitsPerBookCost   = 16
+)
+
+// Each 16-bit lane stores one book's cost. Even a frame of maximum-length
+// codewords fits in these lanes, so addition accumulates all costs directly.
+var encoderPairCosts = func() (table [pairCostRadix * pairCostRadix][2]uint64) {
+	for index := range table {
+		values := [2]int{index/pairCostRadix - pairCostLimit, index%pairCostRadix - pairCostLimit}
+		table[index][0] = packBookCosts(5, 9, values[:])
+		table[index][1] = packBookCosts(9, encoderEscapeBook+1, values[:])
+	}
+	return table
+}()
+
+var encoderQuadCosts = func() (table [quadCostRadix * quadCostRadix * quadCostRadix * quadCostRadix]uint64) {
+	for index := range table {
+		var values [4]int
+		for i, digits := len(values)-1, index; i >= 0; i-- {
+			values[i] = digits%quadCostRadix - quadCostLimit
+			digits /= quadCostRadix
 		}
+		table[index] = packBookCosts(1, 5, values[:])
+	}
+	return table
+}()
+
+func packBookCosts(first, end int, values []int) (costs uint64) {
+	for book := first; book < end; book++ {
+		costs |= uint64(encoderWordCost(book, values)) << ((book - first) * bitsPerBookCost)
 	}
 	return costs
+}
+
+func encoderWordCost(book int, values []int) int {
+	shape := spectralBookShapes[book]
+	symbol, signs := 0, 0
+	for _, q := range values {
+		if quantizedMagnitude(q) > shape.largestMagnitude() {
+			return 0
+		}
+		if shape.bias == 0 {
+			if q != 0 {
+				signs++
+			}
+			q = quantizedMagnitude(q)
+		}
+		symbol = symbol*shape.radix + q + shape.bias
+	}
+	_, length := spectralCode(book, symbol)
+	return length + signs
+}
+
+var encoderEscapeCosts = func() (table [17 * 17]uint8) {
+	const radix = 17
+	for index := range table {
+		values := [2]int{index / radix, index % radix}
+		table[index] = uint8(encoderWordCost(encoderEscapeBook, values[:]))
+	}
+	return table
 }()
 
 func bestEncoderBook(values []int, peak int) (best, cost int) {
-	const escapeBook = 11
-	best, cost = escapeBook, escapeTupleCost(values)
-	// Adjacent books 1 and 2, 3 and 4, and so on share the same tuple
-	// indexing. Evaluate each pair in one pass and preserve tie order.
-	for book := 1; book < escapeBook; book += 2 {
-		shape := spectralBookShapes[book]
-		if shape.largestMagnitude() < peak {
-			continue
+	if peak > pairCostLimit {
+		return encoderEscapeBook, escapeTupleCost(values)
+	}
+	var costs [3]uint64
+	const pairBias = pairCostLimit * (pairCostRadix + 1)
+	for i := 0; i < len(values); i += 2 {
+		entry := encoderPairCosts[values[i]*pairCostRadix+values[i+1]+pairBias]
+		costs[1] += entry[0]
+		costs[2] += entry[1]
+	}
+	if peak <= quadCostLimit {
+		const quadBias = quadCostLimit * (125 + 25 + 5 + 1)
+		for i := 0; i < len(values); i += 4 {
+			index := 125*values[i] + 25*values[i+1] + 5*values[i+2] + values[i+3] + quadBias
+			costs[0] += encoderQuadCosts[index]
 		}
-		low, high := pairedTupleCosts(shape, values, encoderBookCosts[book], encoderBookCosts[book+1])
-		if low < cost {
-			best, cost = book, low
-		}
-		if high < cost {
-			best, cost = book+1, high
+	}
+	best, cost = encoderEscapeBook, packedBookCost(costs, encoderEscapeBook)
+	// Preserve the original tie order, starting with the escape book and
+	// considering every eligible alternative in book-number order.
+	for book := 1; book < encoderEscapeBook; book++ {
+		if spectralBookShapes[book].largestMagnitude() >= peak {
+			if candidate := packedBookCost(costs, book); candidate < cost {
+				best, cost = book, candidate
+			}
 		}
 	}
 	return best, cost
 }
 
-func pairedTupleCosts(shape spectralBookShape, values []int, low, high []uint8) (first, second int) {
-	for i := 0; i < len(values); i += shape.width {
-		symbol := 0
-		for _, q := range values[i : i+shape.width] {
-			if shape.bias == 0 {
-				q = quantizedMagnitude(q)
-			}
-			symbol = symbol*shape.radix + q + shape.bias
-		}
-		first += int(low[symbol])
-		second += int(high[symbol])
-	}
-	return first, second
+func packedBookCost(costs [3]uint64, book int) int {
+	slot := book - 1
+	return int(uint16(costs[slot/booksPerCostWord] >> (slot % booksPerCostWord * bitsPerBookCost)))
 }
 
 func escapeTupleCost(values []int) (cost int) {
-	const escapeBook = 11
-	shape := spectralBookShapes[escapeBook]
+	shape := spectralBookShapes[encoderEscapeBook]
 	limit := shape.largestMagnitude()
-	lengths := encoderBookCosts[escapeBook]
+	lengths := &encoderEscapeCosts
 	for i := 0; i < len(values); i += 2 {
 		a, b := quantizedMagnitude(values[i]), quantizedMagnitude(values[i+1])
 		cost += int(lengths[min(a, limit)*shape.radix+min(b, limit)])

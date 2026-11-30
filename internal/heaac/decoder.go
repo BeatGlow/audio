@@ -18,13 +18,16 @@ const (
 
 // Decoder reconstructs HE-AAC from the AAC-LC core and its fill elements.
 type Decoder struct {
-	core     *aaclc.Decoder
-	format   audio.Format
-	frames   int
-	stereoPS bool
-	elements []heElement
-	pcm      [][2 * SamplesPerFrame]float32
-	out      audio.Buffer[float32]
+	core               *aaclc.Decoder
+	format             audio.Format
+	frames             int
+	stereoPS           bool
+	stereoHistorySplit bool
+	elements           []heElement
+	synthesisDelay     []float64
+	synthesisHead      []int
+	pcm                [][2 * SamplesPerFrame]float32
+	out                audio.Buffer[float32]
 }
 
 type heElement struct {
@@ -43,6 +46,12 @@ func NewDecoder(a *ASC) (*Decoder, error) {
 	if err != nil {
 		return nil, err
 	}
+	return NewDecoderWithCore(a, core)
+}
+
+// NewDecoderWithCore uses the AAC-LC decoder built from a.NewCoreDecoder.
+// The core can have probed extension data before its first decode.
+func NewDecoderWithCore(a *ASC, core *aaclc.Decoder) (*Decoder, error) {
 	d := &Decoder{core: core, format: core.PCMFormat(), frames: SamplesPerFrame}
 	if a.SBR != 1 {
 		return d, nil
@@ -66,14 +75,17 @@ func NewDecoder(a *ASC) (*Decoder, error) {
 	if d.stereoPS {
 		d.format.Layout = audio.Layout{audio.FrontLeft, audio.FrontRight}
 	}
+	sbrScratch := new(sbrHighBand)
 	for _, group := range core.ChannelElements() {
 		d.elements = append(d.elements, heElement{
 			group:          group,
-			reconstruction: newSBRElement(tableRate, group.Channels == 2),
+			reconstruction: newSBRElement(tableRate, group.Channels, sbrScratch),
 		})
 	}
 	d.pcm = make([][2 * SamplesPerFrame]float32, len(d.format.Layout))
 	d.out = make(audio.Buffer[float32], len(d.format.Layout))
+	d.synthesisDelay = make([]float64, len(d.out)*2*qmfHistoryBlocks*d.frames/sbrSlots)
+	d.synthesisHead = make([]int, len(d.out))
 	return d, nil
 }
 
@@ -134,10 +146,9 @@ func (d *Decoder) Decode(au []byte) (audio.Buffer[float32], error) {
 						&stereo, &subbands, e.ch[0].ahead(), hits[i] && e.psHit, e.ch[0].previousEnd,
 					)
 				}
-				d.synthesize(0, &e.ch[0], left)
-				d.synthesize(1, &e.ch[1], right)
+				d.synthesizePS(left, right)
 			} else {
-				d.synthesize(plane, &e.ch[ch], &subbands)
+				d.synthesize(plane, &subbands)
 			}
 		}
 	}
@@ -151,15 +162,34 @@ func (d *Decoder) Decode(au []byte) (audio.Buffer[float32], error) {
 	return d.out, nil
 }
 
-func (d *Decoder) synthesize(plane int, state *sbrChannel, x *[sbrSlots][64]complex128) {
-	var scaled [2 * SamplesPerFrame]float64
-	if d.frames == SamplesPerFrame {
-		state.synthesis32(x, scaled[:d.frames])
+func (d *Decoder) synthesizePS(left, right *[sbrSlots][64]complex128) {
+	distinct := left != right
+	if distinct && !d.stereoHistorySplit {
+		// During dual-mono output only the left history was advanced.
+		copy(d.synthesisHistory(1), d.synthesisHistory(0))
+		d.synthesisHead[1] = d.synthesisHead[0]
+	}
+	d.synthesize(0, left)
+	if distinct || d.stereoHistorySplit {
+		d.synthesize(1, right)
 	} else {
-		state.synthesis(x, scaled[:])
+		d.out[1] = d.pcm[1][:d.frames]
+		copy(d.out[1], d.out[0])
 	}
+	// A frame has more slots than the QMF delay retains, so a complete
+	// dual-mono frame makes the histories equal again.
+	d.stereoHistorySplit = distinct
+}
+
+func (d *Decoder) synthesisHistory(plane int) []float64 {
+	size := 2 * qmfHistoryBlocks * d.frames / sbrSlots
+	return d.synthesisDelay[plane*size : (plane+1)*size]
+}
+
+func (d *Decoder) synthesize(plane int, x *[sbrSlots][64]complex128) {
+	bands := d.frames / sbrSlots
 	d.out[plane] = d.pcm[plane][:d.frames]
-	for i := range d.out[plane] {
-		d.out[plane][i] = float32(scaled[i] / 32768)
-	}
+	d.synthesisHead[plane] = synthesizeQMF(
+		x, d.out[plane], d.synthesisHistory(plane), bands, d.synthesisHead[plane],
+	)
 }

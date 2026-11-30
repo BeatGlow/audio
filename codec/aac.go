@@ -43,6 +43,7 @@ type aacDecoder struct {
 	floating   aacFloatDecoder
 	format     audio.Format
 	planes     [][]int32
+	block      any // Holds the decoder-owned plane headers across fixed-format packets.
 	readPacket func([]byte) ([]byte, error)
 	adtsBuffer *bufio.Reader
 	packet     [maxADTSFrame]byte
@@ -173,7 +174,7 @@ func (d *aacDecoder) NextBlock() (any, error) {
 	}
 }
 
-func (d *aacDecoder) decodeLC(packet []byte) (audio.Buffer[int32], error) {
+func (d *aacDecoder) decodeLC(packet []byte) (any, error) {
 	pcm, err := d.integer.Decode(packet)
 	if err != nil {
 		return nil, err
@@ -192,10 +193,13 @@ func (d *aacDecoder) decodeLC(packet []byte) (audio.Buffer[int32], error) {
 			dst[i] = int32(max(-32768, min(32767, value)))
 		}
 	}
-	return audio.Buffer[int32](d.planes), nil
+	if d.block == nil {
+		d.block = audio.Buffer[int32](d.planes)
+	}
+	return d.block, nil
 }
 
-func (d *aacDecoder) decodeFloat(packet []byte) (audio.Buffer[float32], error) {
+func (d *aacDecoder) decodeFloat(packet []byte) (any, error) {
 	block, err := d.floating.Decode(packet)
 	if err != nil {
 		return nil, err
@@ -207,11 +211,15 @@ func (d *aacDecoder) decodeFloat(packet []byte) (audio.Buffer[float32], error) {
 	if frames == 0 {
 		return nil, nil
 	}
+	if d.block == nil {
+		d.block = make(audio.Buffer[float32], len(block))
+	}
+	out := d.block.(audio.Buffer[float32])
 	end := first + frames
 	for ch, plane := range block {
-		block[ch] = plane[first:end:end]
+		out[ch] = plane[first:end:end]
 	}
-	return block, nil
+	return d.block, nil
 }
 
 func (d *aacDecoder) presentationRange(samples int) (first, frames int) {
@@ -273,20 +281,30 @@ func openMP4AAC(ctx context.Context, stream *io.SectionReader) (*aacDecoder, err
 		}
 		return packet[:n], nil
 	}
+	var core *aaclc.Decoder
+	if config.SBR != 1 {
+		core, err = config.NewCoreDecoder()
+		if err != nil {
+			return nil, aacFormatError(err)
+		}
+	}
 	if config.SBR < 0 && info.FrameCount > 0 {
-		if err := probeMP4SBR(media, readPacket, config, info.FrameCount); err != nil {
+		if err := probeAACExtension(readPacket, config, core, info.FrameCount); err != nil {
+			return nil, err
+		}
+		if err := media.SeekSample(0); err != nil {
 			return nil, err
 		}
 	}
 	if config.SBR == 1 {
-		d, err := openMP4HEAAC(ctx, media, config, info)
+		d, err := openMP4HEAAC(ctx, media, config, info, core)
 		if err != nil {
 			return nil, err
 		}
 		d.readPacket = readPacket
 		return d, nil
 	}
-	d, err := openMP4AACLC(ctx, media, info, config)
+	d, err := openMP4AACLC(ctx, media, info, core)
 	if err != nil {
 		return nil, err
 	}
@@ -300,11 +318,7 @@ func openMP4AAC(ctx context.Context, stream *io.SectionReader) (*aacDecoder, err
 	return d, nil
 }
 
-func openMP4AACLC(ctx context.Context, media *m4a.Reader, info m4a.Info, config *heaac.ASC) (*aacDecoder, error) {
-	core, err := config.NewCoreDecoder()
-	if err != nil {
-		return nil, aacFormatError(err)
-	}
+func openMP4AACLC(ctx context.Context, media *m4a.Reader, info m4a.Info, core *aaclc.Decoder) (*aacDecoder, error) {
 	d := newAACLCStream(ctx, core)
 	if info.Duration > 0 {
 		d.remaining = durationSamples(info.Duration, info.SampleRate)
@@ -325,8 +339,14 @@ func openMP4AACLC(ctx context.Context, media *m4a.Reader, info m4a.Info, config 
 	return d, nil
 }
 
-func openMP4HEAAC(ctx context.Context, media *m4a.Reader, config *heaac.ASC, info m4a.Info) (*aacDecoder, error) {
-	d, err := newMP4HEAAC(ctx, config)
+func openMP4HEAAC(
+	ctx context.Context,
+	media *m4a.Reader,
+	config *heaac.ASC,
+	info m4a.Info,
+	core *aaclc.Decoder,
+) (*aacDecoder, error) {
+	d, err := newMP4HEAAC(ctx, config, core)
 	if err != nil {
 		return nil, err
 	}
@@ -346,28 +366,17 @@ func openMP4HEAAC(ctx context.Context, media *m4a.Reader, config *heaac.ASC, inf
 	return d, nil
 }
 
-func newMP4HEAAC(ctx context.Context, config *heaac.ASC) (*aacDecoder, error) {
+func newMP4HEAAC(ctx context.Context, config *heaac.ASC, core *aaclc.Decoder) (*aacDecoder, error) {
 	// ISO/IEC 14496-3 section 1.6.6 reserves two output channels for a
 	// mono SBR core with unspecified PS.
 	if config.AllowsImplicitPS() {
 		config.PS = 1
 	}
-	decoder, err := newAACPacketDecoder(config)
+	decoder, err := newAACPacketDecoder(config, core)
 	if err != nil {
 		return nil, err
 	}
 	return &aacDecoder{ctx: ctx, floating: decoder, format: decoder.PCMFormat()}, nil
-}
-
-func probeMP4SBR(media *m4a.Reader, readPacket func([]byte) ([]byte, error), config *heaac.ASC, packets int) error {
-	probe, err := config.NewCoreDecoder()
-	if err != nil {
-		return nil // Decoder selection reports unsupported configurations.
-	}
-	if err := probeAACExtension(readPacket, config, probe, packets); err != nil {
-		return err
-	}
-	return media.SeekSample(0)
 }
 
 func probeAACExtension(

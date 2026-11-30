@@ -11,7 +11,15 @@ import (
 const (
 	encoderBands  = 64 // Width of max_sfb in a long window.
 	spectralScale = 1 << 16
+	maxAACGain    = 255
 )
+
+var quantizerSteps = func() (steps [maxAACGain + 1]float64) {
+	for gain := range steps {
+		steps[gain] = math.Exp2(float64(100-gain) * (3.0 / 16))
+	}
+	return steps
+}()
 
 // Encoder produces AAC-LC raw data blocks with 1024-sample long sine windows.
 // Its packet buffer and overlap are owned by the encoder.
@@ -29,10 +37,12 @@ type Encoder struct {
 
 type encodeChannel struct {
 	previous  [SamplesPerFrame]float32
+	active    bool
 	signed    [SamplesPerFrame]bool
 	magnitude [SamplesPerFrame]float64
 	quantized [SamplesPerFrame]int
 	adjust    [encoderBands]int
+	peaks     [encoderBands]float64
 	gains     [encoderBands]int
 	books     [encoderBands]int
 	global    int
@@ -103,6 +113,14 @@ func (e *Encoder) Encode(pcm audio.Buffer[float32]) []byte {
 	}
 	for i, samples := range pcm {
 		ch := &e.channels[i]
+		active := slices.ContainsFunc(samples, func(sample float32) bool { return sample != 0 })
+		if !ch.active && !active {
+			// A zero input and zero overlap produce an empty spectrum.
+			ch.global, ch.maxSFB = 0, 0
+			ch.write(&out, e.bands)
+			continue
+		}
+		ch.active = active
 		for n, weight := range e.window {
 			e.time[n] = float64(ch.previous[n]) * weight
 			e.time[SamplesPerFrame+n] = float64(samples[n]) * e.window[SamplesPerFrame-1-n]
@@ -112,16 +130,22 @@ func (e *Encoder) Encode(pcm audio.Buffer[float32]) []byte {
 		minimumGain := ch.prepare(e.bands, e.spectrum[:])
 
 		// Choose a quantization offset that fits this channel's packet budget.
-		low, high := minimumGain, 255
+		low, high := minimumGain, maxAACGain
+		lastFit := -1
 		for low < high {
 			gain := (low + high) / 2
-			if ch.quantize(e.bands, gain) > e.bitBudget {
+			if ch.quantize(e.bands, gain, e.bitBudget) > e.bitBudget {
 				low = gain + 1
+				lastFit = -1
 			} else {
 				high = gain
+				lastFit = gain
 			}
 		}
-		ch.quantize(e.bands, low)
+		if lastFit != low {
+			// A rejected trial may have left only part of the spectrum ready.
+			ch.quantize(e.bands, low, math.MaxInt)
+		}
 		ch.write(&out, e.bands)
 	}
 	out.put(7, 3) // ID_END. The trailing bits in the last byte are zero.
@@ -159,6 +183,7 @@ func (ch *encodeChannel) prepare(bands []int, spectrum []float64) int {
 			adjust = int(math.Round(math.Log2(power / average)))
 		}
 		ch.adjust[i] = min(15, max(-15, adjust)) + i*6/(len(bands)-1)
+		ch.peaks[i] = peak
 		if peak > 0 {
 			floor := 100 + int(math.Ceil(math.Log2(peak/8191)*(16.0/3)))
 			minimumGain = max(minimumGain, floor-ch.adjust[i])
@@ -167,30 +192,29 @@ func (ch *encodeChannel) prepare(bands []int, spectrum []float64) int {
 	return minimumGain
 }
 
-func (ch *encodeChannel) quantize(bands []int, baseGain int) int {
+func (ch *encodeChannel) quantize(bands []int, baseGain, budget int) int {
 	ch.maxSFB = 0
 	ch.global = 0
 	bitCount := 0
 	previousGain := -1
 	for i, end := range bands[1:] {
 		start := bands[i]
-		gain := min(255, max(0, baseGain+ch.adjust[i]))
+		gain := min(maxAACGain, max(0, baseGain+ch.adjust[i]))
 		ch.gains[i] = gain
-		step := math.Exp2(float64(100-gain) * (3.0 / 16))
-		peak := 0
+		step := quantizerSteps[gain]
+		// Magnitude quantization is monotone. The prepared band peak
+		// determines the largest quantized value without visiting every line.
+		peak := quantizeMagnitude(ch.peaks[i], step)
+		if peak == 0 {
+			ch.books[i] = 0
+			continue
+		}
 		for j := start; j < end; j++ {
-			// Inverse of the 4/3-power dequantizer in ISO/IEC 14496-3,
-			// 4.6.1. Bound escaped magnitudes to their specified range.
-			q := int(min(8191, ch.magnitude[j]*step+0.5))
-			peak = max(peak, q)
+			q := quantizeMagnitude(ch.magnitude[j], step)
 			if ch.signed[j] {
 				q = -q
 			}
 			ch.quantized[j] = q
-		}
-		if peak == 0 {
-			ch.books[i] = 0
-			continue
 		}
 		ch.maxSFB = i + 1
 		book, cost := bestEncoderBook(ch.quantized[start:end], peak)
@@ -202,6 +226,10 @@ func (ch *encodeChannel) quantize(bands []int, baseGain int) int {
 		_, scaleBits := scaleFactorCode(gain - previousGain)
 		previousGain = gain
 		bitCount += cost + scaleBits
+		// Any remaining spectrum and section headers only increase the cost.
+		if bitCount > budget {
+			return bitCount
+		}
 	}
 	for start := 0; start < ch.maxSFB; {
 		end := ch.sectionEnd(start)
@@ -209,6 +237,12 @@ func (ch *encodeChannel) quantize(bands []int, baseGain int) int {
 		start = end
 	}
 	return bitCount
+}
+
+// This inverts the 4/3-power dequantizer of ISO/IEC 14496-3, 4.6.1.
+// Escaped magnitudes must fit the specified range.
+func quantizeMagnitude(magnitude, step float64) int {
+	return int(min(8191, magnitude*step+0.5))
 }
 
 func (ch *encodeChannel) sectionEnd(start int) int {

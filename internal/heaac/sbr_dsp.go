@@ -33,13 +33,14 @@ func (e *sbrElement) process(
 		hf := &c.yBuf[slot+sbrHFAdj]
 		if slot < leading {
 			lo, hi = c.previousStart, c.previousEnd
-			hf = &c.yPrev[slot+sbrSlots+sbrHFAdj]
+			hf = &c.yTail[slot]
 		}
 		copy(out[slot][:lo], c.xLow[slot+sbrHFAdj][:lo])
 		copy(out[slot][lo:hi], hf[lo:hi])
 		clear(out[slot][hi:])
 	}
-	c.yPrev = c.yBuf
+	// Only the slots beyond the frame can overlap the next one.
+	copy(c.yTail[:trailing], c.yBuf[sbrSlots+sbrHFAdj:])
 	c.previousStart, c.previousEnd, c.previousTail = currentStart, currentEnd, trailing
 }
 

@@ -95,14 +95,11 @@ func readSBRHeader(b *bitr) sbrHeader {
 }
 
 func (e *sbrElement) parseSBRFrame(b *bitr) error {
-	channels := 1
-	if e.stereo {
-		channels = 2
-	}
+	channels := len(e.ch)
 	if b.u(1) != 0 {
 		b.u(4 * channels) // Reserved.
 	}
-	e.coupling = e.stereo && b.u(1) != 0
+	e.coupling = channels == 2 && b.u(1) != 0
 
 	for i := range channels {
 		c := &e.ch[i]
@@ -379,7 +376,7 @@ func (e *sbrElement) parseSBRExtensions(b *bitr) error {
 	}
 	extension := &bitr{r: payload}
 	const parametricStereo = 2
-	if extension.u(2) != parametricStereo || e.stereo {
+	if extension.u(2) != parametricStereo || len(e.ch) == 2 {
 		return extension.err
 	}
 	if e.ps == nil {

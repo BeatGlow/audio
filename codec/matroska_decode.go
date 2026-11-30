@@ -269,7 +269,7 @@ func newMatroskaAACDecoder(track matroskaPacketTrack) (packetPCMDecoder, error) 
 	if config.AllowsImplicitPS() && track.channels == 2 {
 		config.PS = 1
 	}
-	return newAACPacketDecoder(config)
+	return newAACPacketDecoder(config, nil)
 }
 
 const (
