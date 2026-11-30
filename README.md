@@ -23,6 +23,28 @@ go get github.com/BeatGlow/audio
 Import the format packages you use. The `codec/all` and `tracker/all`
 registration bundles enable the built-in formats.
 
+## Command-line tool
+
+From this repository, install `ba` with `go install ./cmd/ba`.
+
+```sh
+ba song.flac
+ba info song.flac
+ba transcode song.flac song.wav
+ba transcode --format aiff song.flac output.audio
+ba transcode --format dsd128 --sample-rate 48000 song.flac song.dsf
+ba play song.flac
+```
+
+`ba <filename>` is shorthand for `ba info <filename>`. Transcoding infers
+WAVE, AIFF, or DSF from the output extension unless you pass `--format`.
+DSF defaults to DSD64. Use `ba transcode --help` for the other DSF rates.
+Transcoding creates a new file and keeps any existing output intact.
+
+`ba play` streams to the default device using CoreAudio on macOS or ALSA
+on Linux AMD64 and ARM64. It prints metadata and playback progress to
+standard error. Press Ctrl+C to stop.
+
 ## Codec support
 
 A warning means partial support. Green field marks code written from scratch.
