@@ -81,6 +81,7 @@ const (
 
 type matroskaTagReader struct {
 	source              io.ReaderAt
+	header              [12]byte
 	trackUID            uint64
 	elements, textBytes int
 	result              tagdata.Result
@@ -188,7 +189,7 @@ func (r *matroskaTagReader) readTrackUID(table matroskaElement, selected uint64)
 func (r *matroskaTagReader) skipCluster(cluster matroskaElement) (int64, error) {
 	pos := cluster.body
 	for pos < cluster.end {
-		el, err := r.element(pos, cluster.end)
+		el, err := r.clusterElement(pos, cluster.end)
 		if err != nil {
 			return 0, err
 		}
@@ -496,6 +497,25 @@ func (r *matroskaTagReader) text(el matroskaElement) (string, error) {
 	return strings.ToValidUTF8(strings.TrimRight(string(value), "\x00"), "�"), nil
 }
 
+// Five bytes cover common Block headers. When the cluster ends, the
+// segment-level element uses a four-byte ID, so the read ends at its size.
+func (r *matroskaTagReader) clusterElement(offset, limit int64) (matroskaElement, error) {
+	header := r.header[:5]
+	if limit-offset < int64(len(header)) || r.elements == maxMatroskaTagElements {
+		return r.element(offset, limit)
+	}
+	if _, err := r.source.ReadAt(header, offset); err != nil {
+		return matroskaElement{}, err
+	}
+	el, err := parseMatroskaElement(header, offset, limit)
+	if err != nil {
+		// Larger headers cross the prefix and need exact reads.
+		return r.element(offset, limit)
+	}
+	r.elements++
+	return el, nil
+}
+
 // element reads only the EBML header so an attachment's payload stays lazy.
 func (r *matroskaTagReader) element(offset, limit int64) (matroskaElement, error) {
 	if r.elements == maxMatroskaTagElements {
@@ -505,7 +525,7 @@ func (r *matroskaTagReader) element(offset, limit int64) (matroskaElement, error
 	if offset < 0 || limit-offset < 2 {
 		return matroskaElement{}, io.ErrUnexpectedEOF
 	}
-	var header [12]byte
+	header := r.header[:]
 	if _, err := r.source.ReadAt(header[:2], offset); err != nil {
 		return matroskaElement{}, err
 	}

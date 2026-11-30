@@ -16,12 +16,20 @@ type matroskaBlockFrames struct {
 	next, count int
 	pos         int64
 	padding     int64
+	variable    *matroskaLaceReader
+}
+
+// Keep one bounded buffer for variable lace headers. Most blocks are unlaced,
+// so allocate it only when the stream needs it.
+type matroskaLaceReader struct {
+	input  io.SectionReader
+	buffer *bufio.Reader
 }
 
 func (c *matroskaPacketCursor) nextBlock() error {
 	for c.pos < c.segment.end {
 		if c.cluster.end == 0 || c.pos == c.cluster.end {
-			el, err := readMatroskaElement(c.input, c.pos, c.segment.end)
+			el, err := c.readElement(c.pos, c.segment.end)
 			if err != nil {
 				return err
 			}
@@ -38,7 +46,7 @@ func (c *matroskaPacketCursor) nextBlock() error {
 			c.cluster, c.pos = matroskaElement{}, el.end
 			continue
 		}
-		el, err := readMatroskaElement(c.input, c.pos, c.cluster.end)
+		el, err := c.readElement(c.pos, c.cluster.end)
 		if err != nil {
 			return err
 		}
@@ -68,10 +76,14 @@ func (c *matroskaPacketCursor) nextBlock() error {
 	return io.EOF
 }
 
+func (c *matroskaPacketCursor) readElement(offset, limit int64) (matroskaElement, error) {
+	return readMatroskaElementWithHeader(c.input, c.header[:], offset, limit)
+}
+
 func (c *matroskaPacketCursor) readBlockGroup(group matroskaElement) error {
 	var block, padding matroskaElement
 	for pos := group.body; pos < group.end; {
-		el, err := readMatroskaElement(c.input, pos, group.end)
+		el, err := c.readElement(pos, group.end)
 		if err != nil {
 			return err
 		}
@@ -99,7 +111,7 @@ func (c *matroskaPacketCursor) readBlockGroup(group matroskaElement) error {
 }
 
 func (c *matroskaPacketCursor) readBlock(block matroskaElement, padding matroskaElement) error {
-	var header [11]byte // TrackNumber VINT, signed relative timestamp, flags.
+	header := c.header[:] // TrackNumber VINT, signed relative timestamp, flags.
 	length := block.end - block.body
 	if length < 4 {
 		return io.ErrUnexpectedEOF
@@ -143,16 +155,36 @@ func (c *matroskaPacketCursor) readBlock(block matroskaElement, padding matroska
 		frames.sizes[0] = block.end - frames.pos
 		return matroskaFrameSize(frames.sizes[0])
 	}
-	return frames.readLace(c.input, block.end, mode)
+	return frames.readLace(c.input, block.end, mode, header[:1])
 }
 
 // RFC 9559 section 10.3 defines Xiph, fixed-size, and EBML lacing.
-func (f *matroskaBlockFrames) readLace(source io.ReaderAt, end int64, mode byte) error {
-	input := io.NewSectionReader(source, f.pos, end-f.pos)
-	r := bufio.NewReaderSize(input, 256)
-	count, err := r.ReadByte()
-	if err != nil {
-		return matroskaShortRead(err)
+func (f *matroskaBlockFrames) readLace(source io.ReaderAt, end int64, mode byte, scratch []byte) error {
+	if f.pos == end {
+		return io.ErrUnexpectedEOF
+	}
+	var count byte
+	var r *bufio.Reader
+	if mode == 4 {
+		// Fixed lacing needs only the frame count. Leave the payload unread.
+		if _, err := source.ReadAt(scratch, f.pos); err != nil {
+			return matroskaShortRead(err)
+		}
+		count = scratch[0]
+	} else {
+		if f.variable == nil {
+			f.variable = &matroskaLaceReader{}
+			f.variable.buffer = bufio.NewReaderSize(&f.variable.input, 256)
+		}
+		input := &f.variable.input
+		*input = *io.NewSectionReader(source, f.pos, end-f.pos)
+		r = f.variable.buffer
+		r.Reset(input)
+		value, err := r.ReadByte()
+		if err != nil {
+			return matroskaShortRead(err)
+		}
+		count = value
 	}
 	if count == 0 {
 		return errors.New("matroska lace must contain at least two frames")
@@ -209,7 +241,7 @@ func (f *matroskaBlockFrames) readLace(source io.ReaderAt, end int64, mode byte)
 		f.sizes[i], previous = size, size
 		total += size
 	}
-	read, err := input.Seek(0, io.SeekCurrent)
+	read, err := f.variable.input.Seek(0, io.SeekCurrent)
 	if err != nil {
 		return err
 	}
@@ -218,7 +250,7 @@ func (f *matroskaBlockFrames) readLace(source io.ReaderAt, end int64, mode byte)
 	return matroskaFrameSize(f.sizes[f.count-1])
 }
 
-func readMatroskaLaceVINT(r io.ByteReader) (int64, int, error) {
+func readMatroskaLaceVINT(r *bufio.Reader) (int64, int, error) {
 	first, err := r.ReadByte()
 	if err != nil {
 		return 0, 0, matroskaShortRead(err)

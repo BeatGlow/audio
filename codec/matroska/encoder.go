@@ -2,6 +2,7 @@ package matroska
 
 import (
 	"context"
+	"encoding/binary"
 	"fmt"
 	"io"
 	"math"
@@ -75,17 +76,26 @@ func (p PCM) OpenEncoder(ctx context.Context, w io.Writer, cfg audio.EncodeConfi
 	if err != nil {
 		return nil, err
 	}
-	pcm := pcmOutput{out: out, order: order, width: bits / 8, rate: format.RateHz, bigEndian: p.BigEndian}
+	pcm := pcmOutput{out: out, order: order, width: bits / 8, rate: format.RateHz}
 	switch format.Encoding.Kind {
 	case audio.SignedPCM:
-		return &pcmEncoder[int32]{pcmOutput: pcm, word: func(v int32) uint64 { return uint64(uint32(v)) }}, nil
+		enc := &pcmEncoder[int32]{pcmOutput: pcm, pack: packMatroskaInteger[int32](bits/8, p.BigEndian)}
+		if channels == 2 && !p.BigEndian {
+			switch bits {
+			case 16:
+				enc.packStereo = packStereo16PCM
+			case 24:
+				enc.packStereo = packStereo24PCM
+			}
+		}
+		return enc, nil
 	case audio.UnsignedPCM:
-		return &pcmEncoder[uint32]{pcmOutput: pcm, word: func(v uint32) uint64 { return uint64(v) }}, nil
+		return &pcmEncoder[uint32]{pcmOutput: pcm, pack: packMatroskaInteger[uint32](1, p.BigEndian)}, nil
 	default:
 		if bits == 32 {
-			return &pcmEncoder[float32]{pcmOutput: pcm, word: func(v float32) uint64 { return uint64(math.Float32bits(v)) }}, nil
+			return &pcmEncoder[float32]{pcmOutput: pcm, pack: packMatroskaFloat32}, nil
 		}
-		return &pcmEncoder[float64]{pcmOutput: pcm, word: math.Float64bits}, nil
+		return &pcmEncoder[float64]{pcmOutput: pcm, pack: packMatroskaFloat64}, nil
 	}
 }
 
@@ -95,12 +105,12 @@ type pcmOutput struct {
 	data        []byte
 	frames      int64
 	width, rate int
-	bigEndian   bool
 }
 
 type pcmEncoder[T audio.Sample] struct {
 	pcmOutput
-	word func(T) uint64
+	pack       func([]byte, []T, int)
+	packStereo func([]byte, []T, []T)
 }
 
 func (e *pcmEncoder[T]) WriteFrames(src audio.Buffer[T]) (int, error) {
@@ -115,18 +125,14 @@ func (e *pcmEncoder[T]) WriteFrames(src audio.Buffer[T]) (int, error) {
 	}
 	size := frames * len(e.order) * e.width
 	e.data = slices.Grow(e.data[:0], size)[:size]
-	startByte, step := 0, 1
-	if e.bigEndian {
-		startByte, step = e.width-1, -1
-	}
-	offset := 0
-	for i := range frames {
-		for _, ch := range e.order {
-			word := e.word(src[ch][i])
-			for j := range e.width {
-				e.data[offset+startByte+j*step] = byte(word >> (j * 8))
-			}
-			offset += e.width
+	// Choose a sample packer at open, and write whole planes with a
+	// constant word width instead of calling back for every sample.
+	if e.packStereo != nil {
+		e.packStereo(e.data, src[e.order[0]][:frames], src[e.order[1]][:frames])
+	} else {
+		stride := len(e.order) * e.width
+		for ch, source := range e.order {
+			e.pack(e.data[ch*e.width:], src[source][:frames], stride)
 		}
 	}
 	if err := e.out.WritePacket(codec.MatroskaAudioPacket{
@@ -143,4 +149,90 @@ func (e *pcmEncoder[T]) Finish() error { return e.out.Finish() }
 func (e *pcmEncoder[T]) Release() error {
 	*e = pcmEncoder[T]{}
 	return nil
+}
+
+// packMatroskaInteger selects a plane packer so width and byte order stay
+// out of the per-sample loop.
+func packMatroskaInteger[T int32 | uint32](width int, bigEndian bool) func([]byte, []T, int) {
+	switch {
+	case width == 1:
+		return func(dst []byte, src []T, stride int) {
+			for i, sample := range src {
+				dst[i*stride] = byte(sample)
+			}
+		}
+	case width == 2 && bigEndian:
+		return func(dst []byte, src []T, stride int) {
+			for i, sample := range src {
+				binary.BigEndian.PutUint16(dst[i*stride:], uint16(sample))
+			}
+		}
+	case width == 2:
+		return func(dst []byte, src []T, stride int) {
+			for i, sample := range src {
+				binary.LittleEndian.PutUint16(dst[i*stride:], uint16(sample))
+			}
+		}
+	case width == 3 && bigEndian:
+		return func(dst []byte, src []T, stride int) {
+			for i, sample := range src {
+				word := dst[i*stride:][:3]
+				binary.BigEndian.PutUint16(word, uint16(sample>>8))
+				word[2] = byte(sample)
+			}
+		}
+	case width == 3:
+		return func(dst []byte, src []T, stride int) {
+			for i, sample := range src {
+				word := dst[i*stride:][:3]
+				binary.LittleEndian.PutUint16(word, uint16(sample))
+				word[2] = byte(sample >> 16)
+			}
+		}
+	case bigEndian:
+		return func(dst []byte, src []T, stride int) {
+			for i, sample := range src {
+				binary.BigEndian.PutUint32(dst[i*stride:], uint32(sample))
+			}
+		}
+	default:
+		return func(dst []byte, src []T, stride int) {
+			for i, sample := range src {
+				binary.LittleEndian.PutUint32(dst[i*stride:], uint32(sample))
+			}
+		}
+	}
+}
+
+func packMatroskaFloat32(dst []byte, src []float32, stride int) {
+	for i, sample := range src {
+		binary.LittleEndian.PutUint32(dst[i*stride:], math.Float32bits(sample))
+	}
+}
+
+func packMatroskaFloat64(dst []byte, src []float64, stride int) {
+	for i, sample := range src {
+		binary.LittleEndian.PutUint64(dst[i*stride:], math.Float64bits(sample))
+	}
+}
+
+func packStereo16PCM(dst []byte, left, right []int32) {
+	right = right[:len(left)]
+	for i, l := range left {
+		pair := uint32(uint16(l)) | uint32(right[i])<<16
+		binary.LittleEndian.PutUint32(dst, pair)
+		dst = dst[4:]
+	}
+}
+
+func packStereo24PCM(dst []byte, left, right []int32) {
+	right = right[:len(left)]
+	for i, l := range left {
+		r := uint32(right[i])
+		pair := uint32(l)&0xffffff | r<<24
+		_ = dst[5]
+		binary.LittleEndian.PutUint32(dst, pair)
+		binary.LittleEndian.PutUint16(dst[4:], uint16(r>>8))
+		dst = dst[6:]
+	}
 }

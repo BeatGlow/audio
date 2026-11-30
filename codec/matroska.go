@@ -115,10 +115,14 @@ func matroskaSegmentChild(id uint64) bool {
 }
 
 func readMatroskaElement(source io.ReaderAt, offset, limit int64) (matroskaElement, error) {
+	var header [12]byte
+	return readMatroskaElementWithHeader(source, header[:], offset, limit)
+}
+
+func readMatroskaElementWithHeader(source io.ReaderAt, header []byte, offset, limit int64) (matroskaElement, error) {
 	if offset < 0 || offset > limit || limit-offset < 2 {
 		return matroskaElement{}, io.ErrUnexpectedEOF
 	}
-	var header [12]byte
 	n, err := source.ReadAt(header[:min(int64(len(header)), limit-offset)], offset)
 	if err != nil && !errors.Is(err, io.EOF) {
 		return matroskaElement{}, err
@@ -178,9 +182,10 @@ func matroskaVINT(data []byte, size bool) (uint64, int) {
 }
 
 const (
-	maxMatroskaRead       = 16 << 20
-	maxMatroskaPacket     = 1 << 20
-	minMatroskaReadWindow = 256
+	maxMatroskaRead   = 16 << 20
+	maxMatroskaPacket = 1 << 20
+	// Cover a small audio packet and the next element header after a sparse seek.
+	minMatroskaReadWindow = 512
 	maxMatroskaReadWindow = 16 << 10
 )
 

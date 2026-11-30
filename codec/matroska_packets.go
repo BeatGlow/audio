@@ -33,6 +33,7 @@ type matroskaPacketCursor struct {
 	pos         int64
 	cluster     matroskaElement
 	lace        matroskaBlockFrames
+	header      [12]byte // Shared by successive element and block prefix reads.
 	track       matroskaPacketTrack
 	packet      []byte
 	blockOffset int64
@@ -43,7 +44,7 @@ type matroskaPacketCursor struct {
 // order. The caller shares the packet scan budget across opening attempts.
 func openMatroskaPacketTracks(ctx context.Context, stream *io.SectionReader, codecs ...string) (*matroskaPacketInput, []matroskaPacketTrack, error) {
 	input := &matroskaPacketInput{
-		SectionReader: io.NewSectionReader(stream, 0, stream.Size()),
+		SectionReader: stream,
 		ctx:           ctx,
 	}
 	input.resetBudget()
@@ -306,11 +307,11 @@ func (c *matroskaPacketCursor) nextPacket() (packet matroskaPacket, err error) {
 			return matroskaPacket{}, err
 		}
 	}
-	if err := c.input.ctx.Err(); err != nil {
-		return matroskaPacket{}, err
-	}
 	if c.input.packetLimit > 0 {
 		if c.input.packetsRead == c.input.packetLimit {
+			if err := c.input.ctx.Err(); err != nil {
+				return matroskaPacket{}, err
+			}
 			return matroskaPacket{}, audio.ErrMatroskaPacketLimit
 		}
 		c.input.packetsRead++
@@ -358,21 +359,14 @@ func (r *matroskaPacketInput) resetBudget() {
 	r.remaining, r.calls = maxMatroskaRead, maxMatroskaElements*4
 }
 
-func (r *matroskaPacketInput) charge(size int) error {
-	if err := r.ctx.Err(); err != nil {
-		return err
-	}
-	if int64(size) > r.remaining || r.calls == 0 {
-		return errPacketLimit
-	}
-	r.remaining -= int64(size)
-	r.calls--
-	return nil
-}
-
 func (r *matroskaPacketInput) ReadAt(p []byte, off int64) (int, error) {
-	if err := r.charge(len(p)); err != nil {
+	if err := r.ctx.Err(); err != nil {
 		return 0, err
 	}
+	if int64(len(p)) > r.remaining || r.calls == 0 {
+		return 0, errPacketLimit
+	}
+	r.remaining -= int64(len(p))
+	r.calls--
 	return r.SectionReader.ReadAt(p, off)
 }

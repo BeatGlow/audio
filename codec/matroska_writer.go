@@ -75,6 +75,14 @@ const (
 	matroskaClusterBytes   = 256 << 10
 	matroskaTrackUIDValue  = 1
 
+	// A block header and track/time/flags use up to 8 bytes. A padded
+	// BlockGroup adds up to 18 bytes for its header, padding and reference.
+	matroskaBlockOverhead         = 26
+	matroskaClusterTimestampBytes = 10
+	// A cluster has a four-byte ID and size up to 3 bytes, including
+	// a cluster containing a single maximum-size packet.
+	matroskaClusterHeaderBytes = 7
+
 	matroskaTimestamp       = 0xe7
 	matroskaScale           = 0x2ad7b1
 	matroskaDuration        = 0x4489
@@ -124,20 +132,22 @@ func NewMatroskaWriter(
 			w.seeker, w.origin = seeker, pos
 		}
 	}
-	header := matroskaWriteMaster(matroskaEBML,
-		matroskaWriteUint(matroskaEBMLVersion, 1),
-		matroskaWriteUint(matroskaEBMLReadVersion, 1),
-		matroskaWriteUint(matroskaEBMLMaxID, 4),
-		matroskaWriteUint(matroskaEBMLMaxSize, 8),
-		matroskaWriteElement(nil, matroskaDocType, []byte(docType)),
-		matroskaWriteUint(matroskaDocVersion, 4),
-		matroskaWriteUint(matroskaDocReadVersion, 2),
-	)
+	// Assemble adjacent elements into the same buffers to avoid allocating
+	// each scalar separately. Only the complete header is passed to Write.
+	var fields [64]byte
+	ebml := matroskaWriteUint(fields[:0], matroskaEBMLVersion, 1)
+	ebml = matroskaWriteUint(ebml, matroskaEBMLReadVersion, 1)
+	ebml = matroskaWriteUint(ebml, matroskaEBMLMaxID, 4)
+	ebml = matroskaWriteUint(ebml, matroskaEBMLMaxSize, 8)
+	ebml = matroskaWriteElement(ebml, matroskaDocType, []byte(docType))
+	ebml = matroskaWriteUint(ebml, matroskaDocVersion, 4)
+	ebml = matroskaWriteUint(ebml, matroskaDocReadVersion, 2)
+	header := matroskaWriteElement(make([]byte, 0, 256+len(track.CodecPrivate)+len(metadata)), matroskaEBML, ebml)
 	header = binary.BigEndian.AppendUint32(header, matroskaSegment)
 	w.segmentSize = int64(len(header))
 	header = binary.BigEndian.AppendUint64(header, (1<<57)-1) // Eight-byte unknown size.
 
-	info := matroskaWriteUint(matroskaScale, uint64(matroskaTimestampScale))
+	info := matroskaWriteUint(fields[:0], matroskaScale, uint64(matroskaTimestampScale))
 	info = matroskaWriteElement(info, matroskaMuxingApp, []byte("BeatGlow Audio"))
 	info = matroskaWriteElement(info, matroskaWritingApp, []byte("BeatGlow Audio"))
 	if w.seeker != nil {
@@ -148,7 +158,7 @@ func NewMatroskaWriter(
 	if w.seeker != nil {
 		w.durationOffset = int64(len(header) - 8)
 	}
-	header = append(header, matroskaWriteTrack(track)...)
+	header = matroskaWriteTrack(header, track)
 	header = append(header, metadata...)
 	if len(header) > maxMatroskaHeader-12 {
 		return nil, errPacketLimit
@@ -210,31 +220,35 @@ func validateMatroskaWriteTrack(t MatroskaTrack, webm bool) error {
 	return nil
 }
 
-func matroskaWriteTrack(t MatroskaTrack) []byte {
-	track := matroskaWriteUint(matroskaTrackNumber, matroskaTrackUIDValue)
-	track = append(track, matroskaWriteUint(matroskaTrackUID, matroskaTrackUIDValue)...)
-	track = append(track, matroskaWriteUint(matroskaTrackType, 2)...)
-	track = append(track, matroskaWriteUint(matroskaFlagLacing, 0)...)
+func matroskaWriteTrack(dst []byte, t MatroskaTrack) []byte {
+	var entryFields [128]byte
+	track := matroskaWriteUint(entryFields[:0], matroskaTrackNumber, matroskaTrackUIDValue)
+	track = matroskaWriteUint(track, matroskaTrackUID, matroskaTrackUIDValue)
+	track = matroskaWriteUint(track, matroskaTrackType, 2)
+	track = matroskaWriteUint(track, matroskaFlagLacing, 0)
 	track = matroskaWriteElement(track, matroskaCodecID, []byte(t.CodecID))
 	if len(t.CodecPrivate) != 0 {
 		track = matroskaWriteElement(track, matroskaCodecPrivate, t.CodecPrivate)
 	}
 	if t.CodecDelay != 0 || t.CodecID == matroskaOpus {
-		track = append(track, matroskaWriteUint(matroskaCodecDelay, uint64(t.CodecDelay))...)
+		track = matroskaWriteUint(track, matroskaCodecDelay, uint64(t.CodecDelay))
 	}
 	if t.SeekPreRoll != 0 {
-		track = append(track, matroskaWriteUint(matroskaSeekPreRoll, uint64(t.SeekPreRoll))...)
+		track = matroskaWriteUint(track, matroskaSeekPreRoll, uint64(t.SeekPreRoll))
 	}
-	params := matroskaWriteFloat(nil, matroskaSamplingFrequency, float64(t.SampleRate))
-	params = append(params, matroskaWriteUint(matroskaChannels, uint64(t.Channels))...)
+	var audioFields [32]byte
+	params := matroskaWriteFloat(audioFields[:0], matroskaSamplingFrequency, float64(t.SampleRate))
+	params = matroskaWriteUint(params, matroskaChannels, uint64(t.Channels))
 	if t.OutputSampleRate != 0 {
 		params = matroskaWriteFloat(params, matroskaOutputSamplingFrequency, float64(t.OutputSampleRate))
 	}
 	if t.BitDepth != 0 {
-		params = append(params, matroskaWriteUint(matroskaBitDepth, uint64(t.BitDepth))...)
+		params = matroskaWriteUint(params, matroskaBitDepth, uint64(t.BitDepth))
 	}
 	track = matroskaWriteElement(track, matroskaAudio, params)
-	return matroskaWriteMaster(matroskaTracks, matroskaWriteElement(nil, matroskaTrack, track))
+	entrySize := 1 + matroskaSizeWidth(uint64(len(track))) + len(track)
+	dst = matroskaWriteHeader(dst, matroskaTracks, entrySize)
+	return matroskaWriteElement(dst, matroskaTrack, track)
 }
 
 // WritePacket appends one complete audio packet. Timestamps must be
@@ -261,14 +275,14 @@ func (w *MatroskaWriter) WritePacket(packet MatroskaAudioPacket) error {
 	if packet.Timestamp%matroskaTimestampScale >= matroskaTimestampScale/2 {
 		tick++
 	}
-	if tick-w.clusterTick > matroskaClusterTicks || len(w.cluster)+len(packet.Data) > matroskaClusterBytes {
+	if tick-w.clusterTick > matroskaClusterTicks || len(w.cluster)+len(packet.Data) > matroskaClusterBytes+matroskaClusterHeaderBytes {
 		if err := w.flushCluster(); err != nil {
 			return err
 		}
 	}
+	w.reserveCluster(len(packet.Data))
 	if len(w.cluster) == 0 {
-		w.clusterTick = tick
-		w.cluster = append(w.cluster, matroskaWriteUint(matroskaTimestamp, uint64(tick))...)
+		w.startCluster(tick)
 	}
 	relative := uint16(tick - w.clusterTick)
 	header := [4]byte{0x81, byte(relative >> 8), byte(relative), 0}
@@ -304,7 +318,7 @@ func (w *MatroskaWriter) Finish() error {
 	}
 	w.finished = true
 	if w.cluster == nil {
-		w.cluster = append(w.cluster, matroskaWriteUint(matroskaTimestamp, 0)...)
+		w.startCluster(0)
 	}
 	if err := w.flushCluster(); err != nil || w.seeker == nil {
 		return err
@@ -326,14 +340,38 @@ func (w *MatroskaWriter) Finish() error {
 	return w.err
 }
 
+// Reserve an entire packet at once. Large appends otherwise copy the cluster
+// in the slice growth path several times before the first flush.
+func (w *MatroskaWriter) reserveCluster(payload int) {
+	needed := len(w.cluster) + payload + matroskaBlockOverhead
+	if len(w.cluster) == 0 {
+		needed += matroskaClusterHeaderBytes + matroskaClusterTimestampBytes
+	}
+	if needed <= cap(w.cluster) {
+		return
+	}
+	capacity := min(max(1024, 2*cap(w.cluster)), matroskaClusterHeaderBytes+matroskaClusterBytes+matroskaBlockOverhead)
+	w.cluster = append(make([]byte, 0, max(needed, capacity)), w.cluster...)
+}
+
+func (w *MatroskaWriter) startCluster(tick int64) {
+	if w.cluster == nil {
+		w.cluster = make([]byte, 0, matroskaClusterHeaderBytes+matroskaClusterTimestampBytes)
+	}
+	w.clusterTick = tick
+	w.cluster = matroskaWriteUint(w.cluster[:matroskaClusterHeaderBytes], matroskaTimestamp, uint64(tick))
+}
+
 func (w *MatroskaWriter) flushCluster() error {
 	if len(w.cluster) == 0 {
 		return nil
 	}
-	if err := w.write(matroskaWriteHeader(nil, matroskaCluster, len(w.cluster))); err != nil {
-		return err
-	}
-	err := w.write(w.cluster)
+	// Fill the reserved header immediately before the body, so one Write
+	// emits the entire cluster with the same minimal EBML size width.
+	bodyLen := len(w.cluster) - matroskaClusterHeaderBytes
+	start := matroskaClusterHeaderBytes - (4 + matroskaSizeWidth(uint64(bodyLen)))
+	matroskaWriteHeader(w.cluster[start:start], matroskaCluster, bodyLen)
+	err := w.write(w.cluster[start:])
 	w.cluster = w.cluster[:0]
 	return err
 }
@@ -373,8 +411,17 @@ func matroskaWriteAll(w io.Writer, data []byte) error {
 	return err
 }
 
-func matroskaAppendBlock(dst []byte, id uint32, header, packet []byte) []byte {
-	dst = matroskaWriteHeader(dst, id, len(header)+len(packet))
+// Block IDs occupy one byte and packet size limits cap the size VINT at three.
+func matroskaAppendBlock(dst []byte, id byte, header, packet []byte) []byte {
+	size := len(header) + len(packet)
+	switch {
+	case size < 0x7f:
+		dst = append(dst, id, byte(0x80|size))
+	case size < 0x3fff:
+		dst = append(dst, id, byte(0x40|size>>8), byte(size))
+	default:
+		dst = append(dst, id, byte(0x20|size>>16), byte(size>>8), byte(size))
+	}
 	dst = append(dst, header...)
 	return append(dst, packet...)
 }
@@ -391,11 +438,11 @@ func matroskaWriteMaster(id uint32, children ...[]byte) []byte {
 	return dst
 }
 
-func matroskaWriteUint(id uint32, value uint64) []byte {
+func matroskaWriteUint(dst []byte, id uint32, value uint64) []byte {
 	var raw [8]byte
 	binary.BigEndian.PutUint64(raw[:], value)
 	width := max(1, (bits.Len64(value)+7)/8)
-	return matroskaWriteElement(nil, id, raw[len(raw)-width:])
+	return matroskaWriteElement(dst, id, raw[len(raw)-width:])
 }
 
 func matroskaWriteFloat(dst []byte, id uint32, value float64) []byte {
@@ -467,8 +514,8 @@ func matroskaWriteTags(options MatroskaWriteOptions) ([]byte, error) {
 	if len(data) == 0 {
 		return nil, nil
 	}
-	target := matroskaWriteUint(matroskaTargetType, matroskaTrackTarget)
-	target = append(target, matroskaWriteUint(matroskaTagTrackUID, matroskaTrackUIDValue)...)
+	target := matroskaWriteUint(nil, matroskaTargetType, matroskaTrackTarget)
+	target = matroskaWriteUint(target, matroskaTagTrackUID, matroskaTrackUIDValue)
 	entry := matroskaWriteMaster(matroskaTag, matroskaWriteElement(nil, matroskaTargets, target), data)
 	return matroskaWriteElement(nil, matroskaTags, entry), nil
 }
