@@ -66,7 +66,11 @@ func Checksum16(p []byte) uint16 {
 // architectures without a carry-less-multiply instruction and the final
 // reduction step shared by the SIMD kernels.
 func checksum16Go(p []byte) uint16 {
-	var c uint16
+	return Update16(0, p)
+}
+
+// Update16 extends a running FLAC CRC-16 with p using portable slicing-by-16.
+func Update16(c uint16, p []byte) uint16 {
 	for len(p) >= blockBytes {
 		c = table16x[15][byte(c>>bitsPerByte)^p[0]] ^
 			table16x[14][byte(c)^p[1]] ^

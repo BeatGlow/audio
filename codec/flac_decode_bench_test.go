@@ -15,7 +15,6 @@ func BenchmarkFLACDecode(b *testing.B) {
 	type fixture struct {
 		file   string
 		frames int
-		seek   bool
 	}
 	dir := os.Getenv("BEATGLOW_FLAC_BENCH_DIR")
 	fixtures := []fixture{
@@ -31,7 +30,7 @@ func BenchmarkFLACDecode(b *testing.B) {
 			{file: "native32.flac", frames: 136832},
 			{file: "native51.flac", frames: 135360},
 			{file: "ogg24.oga", frames: 136832},
-			{file: "matroska24.mka", frames: 136832, seek: true},
+			{file: "fixed32.flac", frames: 136832},
 			{file: "verbatim32.flac", frames: 96000},
 		}
 	}
@@ -44,11 +43,7 @@ func BenchmarkFLACDecode(b *testing.B) {
 			b.SetBytes(int64(len(raw)))
 			b.ReportAllocs()
 			for b.Loop() {
-				var input io.Reader = bytes.NewBuffer(raw)
-				if f.seek {
-					input = bytes.NewReader(raw)
-				}
-				decoder, err := audio.NewDecoder[int32](b.Context(), input)
+				decoder, err := audio.NewDecoder[int32](b.Context(), bytes.NewBuffer(raw))
 				if err != nil {
 					b.Fatal(err)
 				}

@@ -219,7 +219,7 @@ func decodeLPC[T Sample](br *Reader, dst []T, order, bps int) error {
 	if err := decodeResidual(br, dst, order); err != nil {
 		return err
 	}
-	restoreLPC(dst, coeffs, int(shiftSigned), order, bps)
+	restoreLPC(dst, coeffs, int(shiftSigned), bps)
 	return nil
 }
 
@@ -254,13 +254,13 @@ func restoreFixed[T Sample](dst []T, order int) error {
 // (int32 accumulation) when the subframe's coefficients and effective sample
 // width bps make that exact, and to the int64 i32.LPCRestore otherwise
 // (specialized scalar kernels for small orders, the SIMD kernel above a
-// per-architecture cutover where one exists); the int64 wide path keeps the
-// scalar RestoreLPC and ignores bps. The type assertion never escapes, so it
-// does not allocate.
-func restoreLPC[T Sample](dst []T, coeffs []int32, shift, order, bps int) {
+// per-architecture cutover where one exists). The wide path shares the scalar
+// kernels and keeps each restored sample in int64. The type assertion does
+// not allocate.
+func restoreLPC[T Sample](dst []T, coeffs []int32, shift, bps int) {
 	if d, ok := any(dst).([]int32); ok {
 		restoreLPC32(d, coeffs, shift, bps)
 		return
 	}
-	restoreLPCWide(dst, coeffs, shift, order)
+	i32.LPCRestoreScalarInPlace(dst, coeffs, uint(shift))
 }

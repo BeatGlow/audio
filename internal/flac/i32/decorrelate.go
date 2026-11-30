@@ -2,7 +2,7 @@ package i32
 
 // Add writes dst[i] = a[i] + b[i] for i in [0, n), n = min(len(dst), len(a),
 // len(b)). It reconstructs the left channel in FLAC RIGHT_SIDE decode:
-// Add(left, right, side).
+// Add(left, right, side). dst may be exactly a or b.
 func Add(dst, a, b []int32) {
 	n := min(len(dst), len(a), len(b))
 	if n == 0 {
@@ -14,6 +14,7 @@ func Add(dst, a, b []int32) {
 // Sub writes dst[i] = a[i] - b[i] for i in [0, n), n = min(len(dst), len(a),
 // len(b)). It computes the FLAC side channel (Sub(side, left, right)) and
 // reconstructs the right channel in LEFT_SIDE decode (Sub(right, left, side)).
+// dst may be exactly a or b.
 func Sub(dst, a, b []int32) {
 	n := min(len(dst), len(a), len(b))
 	if n == 0 {
@@ -29,7 +30,8 @@ func Sub(dst, a, b []int32) {
 //	right[i] = (sum - side[i]) >> 1
 //
 // The parity bit (side[i] & 1) restores the low bit of left+right that the
-// encoder's >>1 discarded; left+right and left-right always share parity.
+// encoder's >>1 discarded. The sum and difference share parity.
+// For in-place decoding, left may be mid and right may be side.
 func MidSideDecode(left, right, mid, side []int32) {
 	n := min(len(left), len(right), len(mid), len(side))
 	if n == 0 {

@@ -2,9 +2,8 @@
 
 package flac
 
+import "github.com/BeatGlow/audio/internal/crc"
+
 func updateBlock(prefix uint16, p []byte) uint16 {
-	for _, b := range p {
-		prefix = Update16(prefix, b)
-	}
-	return prefix
+	return crc.Update16(prefix, p)
 }
