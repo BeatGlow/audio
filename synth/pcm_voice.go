@@ -24,6 +24,8 @@ type pcmVoice[T audio.Sample] struct {
 	trackerCutEnd  int64
 	trackerWrap    bool
 	trackerWrapEnd int64
+	declickEnd     bool
+	endTail        [2]float64
 
 	timeline             voiceTimeline
 	envelopes            [envelopeCount]EnvelopeState
@@ -55,7 +57,9 @@ func (trackerClipSwap) voiceControl() {}
 
 func (v *pcmVoice[T]) PCMFormat() audio.Format { return v.format.Clone() }
 
-func (v *pcmVoice[T]) Active() bool { return v.active || v.trackerTailEnd > v.timeline.frame }
+func (v *pcmVoice[T]) Active() bool {
+	return v.active || v.trackerTailEnd > v.timeline.frame || v.endTail != [2]float64{}
+}
 
 func (v *pcmVoice[T]) RunningBackward() bool { return v.reverse }
 
@@ -264,6 +268,7 @@ func (v *pcmVoice[T]) apply(control Control) {
 		}
 	case Cut:
 		v.active, v.trackerTailEnd = false, 0
+		v.endTail = [2]float64{}
 	case PCMTrackerResetMix:
 		v.trackerGain = [2]int32{}
 		v.filter = pcmFilterState{}
@@ -300,6 +305,7 @@ func (v *pcmVoice[T]) apply(control Control) {
 
 func (v *pcmVoice[T]) noteOn() {
 	v.active, v.held, v.reverse = true, true, false
+	v.endTail = [2]float64{}
 	v.trackerCut, v.trackerCutEnd, v.trackerTailEnd = false, 0, 0
 	v.trackerWrap, v.trackerWrapEnd = false, 0
 	for _, state := range v.envelopes {
@@ -343,20 +349,26 @@ func (v *pcmVoice[T]) render(dst audio.Buffer[T], start, end int) {
 				right = -right
 			}
 			v.trackerTail = [2]float64{left, right}
-			v.writeTrackerMix(dst, i, left, right)
+			v.writeMix(dst, i, left, right)
 		} else if len(dst) == 1 {
-			dst[0][i] = v.encode(gain * (0.5*left + 0.5*right))
+			left = gain * (0.5*left + 0.5*right)
+			right = left
+			dst[0][i] = v.encode(left)
 		} else {
 			if v.surround {
 				right = -right
 			}
 			leftPan, rightPan := v.panLaw.gains(pan)
-			dst[v.left][i] = v.encode(gain * left * leftPan)
-			dst[1-v.left][i] = v.encode(gain * right * rightPan)
+			left, right = gain*left*leftPan, gain*right*rightPan
+			v.writeMix(dst, i, left, right)
 		}
 		v.advance(step, loop)
-		if v.mixer == PCMImpulseTracker && !v.active {
-			v.trackerTailEnd = v.trackerTickEnd
+		if !v.active {
+			if v.mixer == PCMImpulseTracker {
+				v.trackerTailEnd = v.trackerTickEnd
+			} else if v.declickEnd {
+				v.endTail = [2]float64{decayPCMEndTail(left), decayPCMEndTail(right)}
+			}
 		}
 		if v.fade.remain > 0 {
 			v.fade.remain--
@@ -367,9 +379,15 @@ func (v *pcmVoice[T]) render(dst audio.Buffer[T], start, end int) {
 		}
 	}
 	for i < end && v.timeline.frame+int64(i-start) < v.trackerTailEnd {
-		v.writeTrackerMix(dst, i, v.trackerTail[0], v.trackerTail[1])
+		v.writeMix(dst, i, v.trackerTail[0], v.trackerTail[1])
 		v.trackerTail[0] *= dsp.TrackerClickDecay
 		v.trackerTail[1] *= dsp.TrackerClickDecay
+		i++
+	}
+	for i < end && v.endTail != [2]float64{} {
+		v.writeMix(dst, i, v.endTail[0], v.endTail[1])
+		v.endTail[0] = decayPCMEndTail(v.endTail[0])
+		v.endTail[1] = decayPCMEndTail(v.endTail[1])
 		i++
 	}
 	for _, plane := range dst {
@@ -379,6 +397,13 @@ func (v *pcmVoice[T]) render(dst audio.Buffer[T], start, end int) {
 	}
 }
 
+func decayPCMEndTail(level float64) float64 {
+	if math.Abs(level) < 1.0/(1<<24) {
+		return 0
+	}
+	return level * (255.0 / 256)
+}
+
 func (law PCMPanLaw) gains(pan float64) (left, right float64) {
 	if law == PCMSquareRootPan {
 		return math.Sqrt((1 - pan) / 2), math.Sqrt((1 + pan) / 2)
@@ -386,7 +411,7 @@ func (law PCMPanLaw) gains(pan float64) (left, right float64) {
 	return 1 - max(0, pan), 1 + min(0, pan)
 }
 
-func (v *pcmVoice[T]) writeTrackerMix(dst audio.Buffer[T], frame int, left, right float64) {
+func (v *pcmVoice[T]) writeMix(dst audio.Buffer[T], frame int, left, right float64) {
 	if len(dst) == 1 {
 		dst[0][frame] = v.encode(.5*left + .5*right)
 	} else {

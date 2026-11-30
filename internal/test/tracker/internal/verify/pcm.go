@@ -22,6 +22,7 @@ type PCM struct {
 	windowFrames, windowStart   int
 	window, overall             measurements
 	failedWindows, firstFailure int
+	worstWindow                 PCMWindow
 }
 
 type measurements struct {
@@ -92,7 +93,11 @@ func (p *PCM) finishWindow() {
 	}
 	// Same fixed bounds as the Phase 6A MOD comparisons.
 	audible := math.Sqrt(w.referenceEnergy/float64(w.samples)) >= .01
-	if w.rms() > .025 || w.peak > .30 || audible && w.correlation() < .94 {
+	rms, correlation := w.rms(), w.correlation()
+	if p.windowStart == 0 || rms > p.worstWindow.RMS {
+		p.worstWindow = PCMWindow{Frame: p.windowStart, RMS: rms, Peak: w.peak, Correlation: correlation}
+	}
+	if rms > .025 || w.peak > .30 || audible && correlation < .94 {
 		p.failedWindows++
 		if p.firstFailure < 0 {
 			p.firstFailure = p.windowStart
@@ -135,10 +140,17 @@ func (m measurements) correlation() float64 {
 	return 0
 }
 
+// PCMWindow describes one quarter-second comparison window.
+type PCMWindow struct {
+	Frame                  int
+	RMS, Peak, Correlation float64
+}
+
 type PCMComparison struct {
 	Frames, Windows, Failed int
 	FirstFailed             int
 	RMS, Peak, Correlation  float64
+	WorstRMSWindow          PCMWindow
 }
 
 // ComparePCMFile compares the complete supported prefix in quarter-second windows.
@@ -181,6 +193,7 @@ func CompareSamples(raw []byte, name string, rate, delay int, got []float32) (PC
 	result.Frames, result.RMS, result.Peak, result.Correlation = compare.Statistics()
 	result.Windows = (frames + compare.windowFrames - 1) / compare.windowFrames
 	result.Failed, result.FirstFailed = compare.Deviations()
+	result.WorstRMSWindow = compare.worstWindow
 	return result, nil
 }
 

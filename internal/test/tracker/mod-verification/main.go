@@ -251,6 +251,10 @@ func verifyEntry(entry archiveModule, dir string, references referencePaths, opt
 
 func readArchiveFile(entry archiveModule, dir string) ([]byte, error) {
 	name := filepath.Join(dir, fmt.Sprintf("%d.mod", entry.ID))
+	return readPinnedModule(name, entry.SHA256)
+}
+
+func readPinnedModule(name, wantSHA256 string) ([]byte, error) {
 	file, err := os.Open(name)
 	if err != nil {
 		return nil, err
@@ -262,14 +266,15 @@ func readArchiveFile(entry archiveModule, dir string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	if got := fmt.Sprintf("%x", sha256.Sum256(data)); got != entry.SHA256 {
-		return nil, fmt.Errorf("archive file hash is %s, expected %s", got, entry.SHA256)
+	if got := fmt.Sprintf("%x", sha256.Sum256(data)); got != wantSHA256 {
+		return nil, fmt.Errorf("archive file hash is %s, expected %s", got, wantSHA256)
 	}
 	return data, nil
 }
 
 type renderOptions struct {
 	capture, stopAtOrderLoop, paula bool
+	useReplayDefaults               bool
 	profile                         mod.ReplayOptions
 }
 
@@ -288,10 +293,12 @@ func renderWithOptions(m *mod.Module, rate, limit, block int, options renderOpti
 	if err != nil {
 		return result{}, err
 	}
-	if !options.paula {
-		config.MixGain = .5
+	if !options.useReplayDefaults {
+		if !options.paula {
+			config.MixGain = .5
+		}
+		config.StopAtOrderLoop = options.stopAtOrderLoop
 	}
-	config.StopAtOrderLoop = options.stopAtOrderLoop
 	replay := &observed{Replay: native}
 	player, err := tracker.NewReplayPlayer(audio.Format{
 		RateHz: rate,
@@ -381,10 +388,15 @@ func main() {
 	paula := flag.Bool("paula", false, "render with the Paula mixer")
 	openMPTCases := flag.Bool("openmpt-fixtures", false, "use the pinned OpenMPT fixture corpus")
 	palVBlank := flag.Bool("pal-vblank-fixtures", false, "use the archival PAL VBlank fixture corpus")
+	pcArchive := flag.Bool("pc-archive", false, "compare the pinned PC MOD archive corpus through EOF against -openmpt-linear")
 	demo := flag.String("demo-out", "", "write both WAV rates for the original MOD baseline fixture")
 	flag.Parse()
 	if (*dir == "" && *demo == "") || *seconds < 1 || *seconds > 900 {
 		fmt.Fprintln(os.Stderr, "provide -corpus or -demo-out and a -seconds value from 1 to 900")
+		os.Exit(2)
+	}
+	if *pcArchive && (*dir == "" || references.openMPTLinear == "" || *openMPTCases || *palVBlank || *paula || *wholeSong) {
+		fmt.Fprintln(os.Stderr, "-pc-archive requires -corpus and -openmpt-linear and selects a separate whole-song corpus")
 		os.Exit(2)
 	}
 	if *wholeSong && (*dir == "" || references.proTracker == "") {
@@ -396,7 +408,9 @@ func main() {
 		os.Exit(2)
 	}
 	var err error
-	if *dir != "" {
+	if *pcArchive {
+		err = verifyPCArchive(os.Stdout, *dir, references.openMPTLinear, *seconds)
+	} else if *dir != "" {
 		err = run(*dir, references, verificationOptions{
 			seconds: *seconds, wholeSong: *wholeSong, paula: *paula, openMPTCases: *openMPTCases, palVBlank: *palVBlank,
 		}, os.Stdout)

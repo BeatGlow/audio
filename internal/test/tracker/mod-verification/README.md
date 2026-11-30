@@ -42,6 +42,8 @@ order for the work, since signatures and tracker identifications can overlap.
    Verify each supported width plus PC panning (`8xx` and `E8x` where used),
    extended note ranges, effect memory, software mixing and restart behavior.
    Compare full-song renders to a reference for the tracker that saved them.
+   See the [PC multichannel archive check](reference/PC-ARCHIVE.md) for
+   the software profile, the corpus, and original tracker differences.
 4. **Add 15-sample SoundTracker (`.mod`, `.stk`, `.m15`).** Probe the
    signatureless 600-byte layout using bounded field and length checks.
    Verify false positives against other supported files. Test the stored

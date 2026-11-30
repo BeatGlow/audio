@@ -1,4 +1,4 @@
-// Package mod loads four-channel ProTracker and NoiseTracker modules and replays their PCM samples.
+// Package mod loads traditional Amiga and PC multichannel MOD files.
 package mod
 
 import (
@@ -17,13 +17,12 @@ import (
 const Profile = "four-channel M.K. and M!K! MOD (PAL CIA)"
 
 const (
-	channels    = 4
-	rows        = 64
-	slots       = 31
-	headerSize  = 1084
-	patternSize = rows * channels * 4
-	paulaClock  = 3546895.0
-	ciaClock    = paulaClock / 5
+	channels   = 4
+	rows       = 64
+	slots      = 31
+	headerSize = 1084
+	paulaClock = 3546895.0
+	ciaClock   = paulaClock / 5
 )
 
 // Cell preserves the native sample number, period, and effect bytes.
@@ -34,7 +33,7 @@ type Cell struct {
 	Param  uint8
 }
 
-// Pattern stores rows in native channel order.
+// Pattern stores the first four channels of each row in native channel order.
 type Pattern [rows][channels]Cell
 
 // Sample describes a signed 8-bit PCM slot. Lengths and loop positions are
@@ -57,6 +56,37 @@ type Module struct {
 	Orders     [128]uint8
 	Patterns   []Pattern
 	Samples    [slots]Sample
+
+	pcChannels int
+	extraCells []Cell
+}
+
+// ChannelCount reports how many channels the module stores in each pattern row.
+func (m *Module) ChannelCount() int {
+	if m.pcChannels == 0 {
+		return channels
+	}
+	return m.pcChannels
+}
+
+// PatternCell returns a cell in native pattern, row, and channel order.
+func (m *Module) PatternCell(pattern, row, channel int) (Cell, bool) {
+	if pattern < 0 || pattern >= len(m.Patterns) || row < 0 || row >= rows ||
+		channel < 0 || channel >= m.ChannelCount() {
+		return Cell{}, false
+	}
+	if channel < channels {
+		return m.Patterns[pattern][row][channel], true
+	}
+	index := m.extraCellIndex(pattern, row, channel)
+	if index >= len(m.extraCells) {
+		return Cell{}, false
+	}
+	return m.extraCells[index], true
+}
+
+func (m *Module) extraCellIndex(pattern, row, channel int) int {
+	return (pattern*rows+row)*(m.ChannelCount()-channels) + channel - channels
 }
 
 // Load reads a module of at most 256 MiB.
@@ -79,7 +109,7 @@ func matchesSignature(data []byte) bool {
 	return false
 }
 
-// Parse validates and decodes an M.K., M!K!, or N.T. module.
+// Parse validates and decodes a tagged Amiga or PC multichannel module.
 func Parse(data []byte) (*Module, error) {
 	if len(data) > module.MaxFileSize {
 		return nil, errors.New("MOD file exceeds 256 MiB")
@@ -88,13 +118,19 @@ func Parse(data []byte) (*Module, error) {
 	if err != nil {
 		return nil, err
 	}
+	signature := header[headerSize-4:]
+	var pcChannels int
 	if !matchesSignature(header) {
-		return nil, errors.New("MOD requires a four-channel M.K., M!K!, or N.T. signature")
+		pcChannels = pcChannelCount(signature)
+		if pcChannels == 0 {
+			return nil, fmt.Errorf("MOD has unsupported signature %q", signature)
+		}
 	}
 	m := &Module{
 		Title:      module.Name(header[:20]),
 		SongLength: header[950],
 		Restart:    header[951],
+		pcChannels: pcChannels,
 	}
 	copy(m.Orders[:], header[952:1080])
 	if m.SongLength == 0 || m.SongLength > uint8(len(m.Orders)) {
@@ -107,15 +143,20 @@ func Parse(data []byte) (*Module, error) {
 		}
 		patternCount = max(patternCount, int(pattern)+1)
 	}
-	patternCount = storedPatternCount(m.Orders[m.SongLength:], patternCount, header, len(data))
+	channelCount := m.ChannelCount()
+	patternSize := rows * channelCount * 4
+	patternCount = storedPatternCount(m.Orders[m.SongLength:], patternCount, header, len(data), patternSize)
 	patternBytes, err := module.Span(data, headerSize, int64(patternCount*patternSize))
 	if err != nil {
 		return nil, err
 	}
 	m.Patterns = make([]Pattern, patternCount)
+	if channelCount > channels {
+		m.extraCells = make([]Cell, patternCount*rows*(channelCount-channels))
+	}
 	for p := range m.Patterns {
 		for row := range m.Patterns[p] {
-			for ch := range m.Patterns[p][row] {
+			for ch := range channelCount {
 				b := patternBytes[:4]
 				patternBytes = patternBytes[4:]
 				cell := Cell{
@@ -127,7 +168,11 @@ func Parse(data []byte) (*Module, error) {
 				if cell.Sample > slots {
 					return nil, fmt.Errorf("MOD pattern %d row %d channel %d has invalid sample %d", p, row, ch, cell.Sample)
 				}
-				m.Patterns[p][row][ch] = cell
+				if ch < channels {
+					m.Patterns[p][row][ch] = cell
+				} else {
+					m.extraCells[m.extraCellIndex(p, row, ch)] = cell
+				}
 			}
 		}
 	}
@@ -164,7 +209,27 @@ func Parse(data []byte) (*Module, error) {
 	return m, nil
 }
 
-func storedPatternCount(unusedOrders []uint8, activeCount int, header []byte, fileSize int) int {
+func pcChannelCount(signature []byte) int {
+	first := signature[0]
+	if first < '1' || first > '9' {
+		return 0
+	}
+	if string(signature[1:]) == "CHN" {
+		return int(first - '0')
+	}
+	second := signature[1]
+	if second < '0' || second > '9' {
+		return 0
+	}
+	suffix := string(signature[2:])
+	count := 10*int(first-'0') + int(second-'0')
+	if count > 32 || (suffix != "CH" && suffix != "CN") {
+		return 0
+	}
+	return count
+}
+
+func storedPatternCount(unusedOrders []uint8, activeCount int, header []byte, fileSize, patternSize int) int {
 	storedCount := activeCount
 	for _, pattern := range unusedOrders {
 		if pattern < 128 {
@@ -188,7 +253,7 @@ func storedPatternCount(unusedOrders []uint8, activeCount int, header []byte, fi
 
 func words(data []byte) int64 { return 2 * int64(binary.BigEndian.Uint16(data)) }
 
-// Replay implements a four-channel ProTracker or NoiseTracker profile.
+// Replay implements an Amiga or PC MOD playback profile.
 type Replay[T audio.Sample] struct {
 	module       *Module
 	dialect      Dialect
@@ -198,10 +263,11 @@ type Replay[T audio.Sample] struct {
 	speed, tempo uint8
 	next         rowPosition
 	mixer        *modMixer[T]
+	pc           *pcReplay
 }
 
-// NewReplay builds a ProTracker replay using linear PCM interpolation.
-// Use the returned config with its replay. Its instrument IDs identify DMA channels.
+// NewReplay builds a software replay with linear PCM interpolation. The
+// module's signature selects the PC or ProTracker playback rules.
 func NewReplay[T audio.Sample](m *Module) (*Replay[T], tracker.ReplayConfig[T], error) {
 	return newReplay[T](m, false, ReplayOptions{})
 }
@@ -223,6 +289,12 @@ func newReplay[T audio.Sample](m *Module, amiga bool, options ReplayOptions) (*R
 	var config tracker.ReplayConfig[T]
 	if m == nil || m.SongLength == 0 || int(m.SongLength) > len(m.Orders) {
 		return nil, config, errors.New("MOD replay requires a parsed song with playable orders")
+	}
+	if m.pcChannels != 0 {
+		if amiga {
+			return nil, config, errors.New("MOD: PC signatures require software replay")
+		}
+		return newPCReplay[T](m)
 	}
 	timing, err := options.timing()
 	if err != nil {
