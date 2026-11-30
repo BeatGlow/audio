@@ -1,8 +1,8 @@
 # Monkey's Audio fixtures
 
-The Base64 files contain APE 3.99 streams made with the Monkey's Audio
-13.50 console. The decoder tests compare the recovered little-endian PCM
-with SHA-256 digests of the source WAVE data.
+The Base64 files contain APE streams. The decoder tests compare the
+recovered little-endian PCM with known samples or SHA-256 digests.
+The APE 3.99 fixtures were made with the Monkey's Audio 13.50 console.
 
 | Fixture | Compression | PCM | Sample frames |
 | --- | --- | --- | --- |
@@ -12,7 +12,7 @@ with SHA-256 digests of the source WAVE data.
 | extra-high24 | Extra high (4000) | 24-bit stereo | 143 |
 | insane32 | Insane (5000) | 32-bit stereo | 1320 |
 
-All input files use 44100 Hz. To regenerate the signal, start with a
+The five inputs above use 44100 Hz. To regenerate them, start with a
 32-bit unsigned state of `0x5D024BA2`. For each channel sample in
 interleaved order, update the state to `1664525 * state + 1013904223`
 with 32-bit wraparound and write its high 8, 16, 24, or 32 bits to the
@@ -20,3 +20,24 @@ WAVE data chunk in little-endian order. For `normal16-seek`, write the
 silent samples first without advancing the state. Pass `-c<level>`
 to `mac input.wav output.ape`. Pass
 `-t "Title=APE fixture|Artist=BeatGlow"` for `normal16-seek`.
+
+`surround7-24` is extra-high 24-bit PCM with seven distinct channels
+and WAVE speaker mask `0x70f`. `float-stereo` includes signed zero,
+subnormals, infinities, and NaN payloads. `rail32` starts with 5000
+samples at the positive 32-bit rail, then switches to the negative
+rail for 100 samples. That transition exercises the wide residual escape.
+
+`synthetic3930` through `synthetic3980` contain 37 samples of mono
+16-bit PCM at 44100 Hz. Their sample at index `i` is
+`((i * 73 XOR i * i * 11) mod 853) - 430`. The synthetic fixtures
+exercise the legacy entropy model and both header layouts. Monkey's
+Audio SDK 13.50 decoded them to the expected PCM.
+
+The seek regression assembles two existing compressed frames across
+a 4 GiB seek-table rollover in a sparse file. The vendor SDK verified
+the expected seek result. Separate verification used a complete
+7.1 GiB vendor-encoded APE file and compared seeks on both sides of
+its rollover. The 3.94 normal and extra-high first-frame results and
+the complete 3.97 result were also compared against the SDK using the
+external [FFmpeg FATE corpus](https://fate-suite.ffmpeg.org/lossless-audio/)
+and [Monkey's Audio sample archive](https://samples.ffmpeg.org/monkeyaudio/).

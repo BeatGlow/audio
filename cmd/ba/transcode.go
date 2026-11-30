@@ -41,7 +41,7 @@ func transcode(ctx context.Context, cmd *cli.Command) error {
 		return err
 	}
 
-	file, err := os.Open(input)
+	file, err := openAudioInput(ctx, cmd.Root().Reader, input)
 	if err != nil {
 		return err
 	}
@@ -57,7 +57,7 @@ func transcode(ctx context.Context, cmd *cli.Command) error {
 }
 
 func transcodeFile[T audio.Sample](
-	ctx context.Context, input *os.File, output string, target transcodeFormat, options []audio.DecodeOption,
+	ctx context.Context, input *audioInputFile, output string, target transcodeFormat, options []audio.DecodeOption,
 ) error {
 	decoder, err := audio.NewDecoder[T](ctx, input, options...)
 	if err != nil {

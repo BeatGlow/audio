@@ -48,6 +48,7 @@ func newCommand(stdout, stderr io.Writer) *cli.Command {
 		Name:      "ba",
 		Usage:     "Inspect, transcode, and play audio files",
 		UsageText: "ba <filename>\n   ba <command> [options] [arguments]",
+		Reader:    os.Stdin,
 		Writer:    stdout,
 		ErrWriter: stderr,
 		Action: func(ctx context.Context, cmd *cli.Command) error {
@@ -55,16 +56,17 @@ func newCommand(stdout, stderr io.Writer) *cli.Command {
 			case 0:
 				return cli.ShowRootCommandHelp(cmd)
 			case 1:
-				return inspectFile(ctx, cmd.Writer, cmd.Args().First(), false, false)
+				return inspectFile(ctx, cmd.Reader, cmd.Writer, cmd.Args().First(), false, false)
 			default:
 				return cli.Exit("usage: ba <filename>", 2)
 			}
 		},
 		Commands: []*cli.Command{
 			{
-				Name:      "info",
-				Usage:     "Print codec information and metadata",
-				ArgsUsage: "<filename>",
+				Name:        "info",
+				Usage:       "Print codec information and metadata",
+				Description: "Use - to read the input from standard input.",
+				ArgsUsage:   "<filename>",
 				Flags: []cli.Flag{
 					&cli.BoolFlag{Name: "json", Aliases: []string{"j"}, Usage: "Print inspection results as JSON"},
 					&cli.BoolFlag{Name: "yaml", Aliases: []string{"y"}, Usage: "Print inspection results as YAML"},
@@ -75,7 +77,7 @@ func newCommand(stdout, stderr io.Writer) *cli.Command {
 				Name:      "transcode",
 				Usage:     "Convert an audio file",
 				ArgsUsage: "<in> <out>",
-				Description: "Output formats:\n   " + transcodeFormatNames() +
+				Description: "Use - to read the input from standard input.\n\nOutput formats:\n   " + transcodeFormatNames() +
 					"\n\n.ogg defaults to Vorbis. Use --format to choose another Ogg codec.\n" +
 					".oga requires an explicit codec.\n" +
 					".m4a and .mp4 default to ALAC. Use --format aac-mp4 for AAC-LC.\n" +
@@ -93,8 +95,9 @@ func newCommand(stdout, stderr io.Writer) *cli.Command {
 				Action: transcode,
 			},
 			{
-				Name:  "play",
-				Usage: "Play an audio file",
+				Name:        "play",
+				Usage:       "Play an audio file",
+				Description: "Use - to read the input from standard input.",
 				UsageText: "ba play [--output <id>] <filename>\n" +
 					"   ba play --output list",
 				Flags: []cli.Flag{

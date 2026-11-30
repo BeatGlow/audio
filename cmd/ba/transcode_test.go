@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"encoding/base64"
 	"errors"
 	"io"
 	"io/fs"
@@ -100,5 +101,38 @@ func TestOgaInferenceRequiresAnExplicitEncoder(t *testing.T) {
 	}
 	if _, err := os.Stat(output); !errors.Is(err, fs.ErrNotExist) {
 		t.Fatalf("unexpected output after failed inference: %v", err)
+	}
+}
+
+func TestTranscodeReadsAPEFromStandardInput(t *testing.T) {
+	data, err := os.ReadFile("../../testdata/ape/normal16-seek.b64")
+	if err != nil {
+		t.Fatal(err)
+	}
+	stream, err := base64.StdEncoding.DecodeString(string(data))
+	if err != nil {
+		t.Fatal(err)
+	}
+	output := filepath.Join(t.TempDir(), "converted.flac")
+	cmd := newCommand(io.Discard, io.Discard)
+	cmd.Reader = bytes.NewReader(stream)
+	if err := cmd.Run(t.Context(), []string{"ba", "transcode", "-", output}); err != nil {
+		t.Fatal(err)
+	}
+	file, err := os.Open(output)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = file.Close() })
+	if got := codec.ReadSourceFormat(file); got.Codec != codec.CodecFLAC {
+		t.Fatalf("output format = %+v, want FLAC", got)
+	}
+	decoder, err := audio.NewDecoder[int32](t.Context(), file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = decoder.Close() })
+	if title := decoder.Metadata().Title(); title != "APE fixture" {
+		t.Fatalf("title = %q, want APE fixture", title)
 	}
 }

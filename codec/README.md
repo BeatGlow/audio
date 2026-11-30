@@ -120,18 +120,32 @@ and [MTM generator](../internal/test/tracker/mtm-verification/reference/generate
 
 ## Monkey's Audio decoding
 
-Import \`codec/ape\` or \`codec/all\` to decode seekable APE 3.99 files.
-The decoder supports mono and stereo integer PCM at 8, 16, 24, and 32 bits
-at all five compression levels. It checks each frame's PCM CRC before
-returning samples, supports sample-exact seeking, and reads trailing APEv2
-text tags. The decoder uses the [Monkey's Audio theory notes](https://www.monkeysaudio.com/theory.html)
-and the [documented APE 3.99 bitstream behavior](https://github.com/OxideAV/oxideav-ape#building-blocks).
+Import `codec/ape` or `codec/all` to decode seekable APE files. APE 3.99
+supports up to 32 channels at all five compression levels, with 8-, 16-,
+24-, and 32-bit integer PCM or 32-bit IEEE float. The decoder also reads
+3.93 through 3.98 mono and stereo files and the 4.11 version marker that
+the vendor accepts. The current vendor SDK can also decode earlier
+bitstreams, which are outside this decoder's supported versions.
 
-\`\`\`sh
+The decoder checks each frame's PCM CRC before returning samples and
+supports sample-exact seeking, including across 4 GiB seek-table
+rollovers. It recognizes leading ID3v2 tags and reads APEv1 and APEv2
+text tags, APEv2 cover art, and trailing ID3v1 tags. Channel positions
+come from stored WAVE masks and AIFF channel descriptions when present.
+See the [Monkey's Audio theory notes](https://www.monkeysaudio.com/theory.html)
+and the [documented APE bitstream behavior](https://github.com/OxideAV/oxideav-ape#building-blocks).
+
+```sh
 ba info album.ape
 ba transcode album.ape album.flac
-ba transcode album.ape album.m4a
-\`\`\`
+ba transcode - album.m4a < album.ape
+ba transcode --format wav-float32 float.ape float.wav
+ba transcode wide.ape wide.rf64
+```
+
+With `-`, the CLI stages standard input in a temporary file for seeking.
+Use float WAVE for bit-preserving float conversion and WAVE or RF64 for
+integer files with more than eight channels.
 
 ## DSD decoding and playback
 

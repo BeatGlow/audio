@@ -83,7 +83,15 @@ var apeOverflowCDF = [...]uint32{
 	65351, 65416, 65447, 65466, 65476, 65482, 65485, 65488, 65490, 65491,
 }
 
-func (r *apeRange) overflow() uint32 {
+// Cumulative frequencies for the pre-3.99 overflow model. All remaining
+// symbols after the final boundary are spaced one count apart.
+var apeLegacyOverflowCDF = [...]uint32{
+	0, 14824, 28224, 39348, 47855, 53994, 58171, 60926, 62682, 63786,
+	64463, 64878, 65126, 65276, 65365, 65419, 65450, 65469, 65480,
+	65487, 65491, 65493, 65494,
+}
+
+func (r *apeRange) overflow(cdf []uint32) uint32 {
 	value, unit := r.scale(1 << 16)
 	if value >= 1<<16 {
 		if r.input.err == nil {
@@ -91,29 +99,37 @@ func (r *apeRange) overflow() uint32 {
 		}
 		return 0
 	}
-	var start, frequency, symbol uint32
-	if value >= apeOverflowCDF[len(apeOverflowCDF)-1] {
-		start, frequency = value, 1
-		symbol = value - (1<<16 - 64)
-	} else {
-		index := sort.Search(len(apeOverflowCDF), func(i int) bool {
-			return apeOverflowCDF[i] > value
-		})
-		start = apeOverflowCDF[index-1]
-		frequency = apeOverflowCDF[index] - start
+	start, frequency := value, uint32(1)
+	symbol := value - (1<<16 - 64)
+	if value < cdf[len(cdf)-1] {
+		index := sort.Search(len(cdf), func(i int) bool { return cdf[i] > value })
+		start = cdf[index-1]
+		frequency = cdf[index] - start
 		symbol = uint32(index - 1)
 	}
 	r.code -= start * unit
 	r.width = frequency * unit
-	if symbol == 63 {
-		return r.digits(1<<16)<<16 | r.digits(1<<16)
-	}
 	return symbol
 }
 
-func (r *apeRange) residual(average *uint32, wide bool) int64 {
-	pivot := max(*average>>5, 1)
-	overflow := r.overflow()
+type apeEntropy struct {
+	average uint32
+	bits    uint
+}
+
+func (r *apeRange) residual(state *apeEntropy, version int, wide bool) int64 {
+	if version < apeModernVersion {
+		return r.legacyResidual(state)
+	}
+	pivot := max(state.average>>5, 1)
+	overflow, escaped := r.modernOverflow()
+	if wide && escaped && overflow == 1 {
+		// A wide residual can overflow the 32-bit quotient at the
+		// running pivot. An escaped 1 switches this value to a fixed
+		// pivot and introduces its real quotient.
+		pivot = 1 << 15
+		overflow, _ = r.modernOverflow()
+	}
 	var base uint32
 	if pivot < 1<<16 {
 		base = r.digits(pivot)
@@ -129,7 +145,50 @@ func (r *apeRange) residual(average *uint32, wide bool) int64 {
 		r.input.err = errAPEFrame
 		return 0
 	}
-	*average += uint32((folded+1)>>1) - ((*average + 16) >> 5)
+	return state.unfold(folded)
+}
+
+func (r *apeRange) modernOverflow() (uint32, bool) {
+	symbol := r.overflow(apeOverflowCDF[:])
+	if symbol == 63 {
+		return r.digits(1<<16)<<16 | r.digits(1<<16), true
+	}
+	return symbol, false
+}
+
+func (r *apeRange) legacyResidual(state *apeEntropy) int64 {
+	overflow := r.overflow(apeLegacyOverflowCDF[:])
+	width := uint(0)
+	if state.bits != 0 {
+		width = state.bits - 1
+	}
+	if overflow == 63 {
+		width = uint(r.digits(1 << 5))
+		overflow = 0
+	}
+	base := r.digits(1 << min(width, 16))
+	if width > 16 {
+		base |= r.digits(1<<(width-16)) << 16
+	}
+	folded := uint64(overflow)<<width | uint64(base)
+	if r.input.err != nil {
+		return 0
+	}
+	if folded > math.MaxUint32 {
+		r.input.err = errAPEFrame
+		return 0
+	}
+	residual := state.unfold(folded)
+	if state.bits != 0 && state.average < 1<<(state.bits+4) {
+		state.bits--
+	} else if state.bits < 27 && state.average >= 1<<(state.bits+5) {
+		state.bits++
+	}
+	return residual
+}
+
+func (s *apeEntropy) unfold(folded uint64) int64 {
+	s.average += uint32((folded+1)>>1) - ((s.average + 16) >> 5)
 	if folded&1 != 0 {
 		return int64((folded >> 1) + 1)
 	}

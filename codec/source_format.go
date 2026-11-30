@@ -253,12 +253,8 @@ func detectAudioFile(file io.ReaderAt, size int64) (audioFileHeader, error) {
 		return result, nil
 	}
 	switch {
-	case string(header[:4]) == apeMagic:
-		result := audioFileHeader{kind: audioFileAPE, format: SourceFormat{Codec: CodecAPE}}
-		if info, err := readAPEHeader(file, math.MaxInt64); err == nil {
-			result.format.SampleRateHz = info.rate
-		}
-		return result, nil
+	case apeSignature(header[:]):
+		return inspectAPE(file, size, 0), nil
 	case string(header[:4]) == flac.Signature:
 		result := audioFileHeader{kind: audioFileFLAC}
 		info, err := flac.ReadStreamHeader(io.NewSectionReader(file, 0, size))
@@ -318,6 +314,9 @@ func detectAudioFile(file io.ReaderAt, size int64) (audioFileHeader, error) {
 	offset := int64(0)
 	if string(header[:3]) == "ID3" {
 		var ok bool
+		if apeOffset, found := apeAfterID3(file, size); found {
+			return inspectAPE(file, size, apeOffset), nil
+		}
 		offset, ok = mp3.LeadingID3v2Size(header[:])
 		if !ok {
 			return audioFileHeader{}, nil
