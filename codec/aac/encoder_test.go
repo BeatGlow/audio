@@ -11,6 +11,7 @@ import (
 
 	"github.com/BeatGlow/audio"
 	"github.com/BeatGlow/audio/codec/aac"
+	_ "github.com/BeatGlow/audio/codec/matroska"
 )
 
 func TestAACLCEncoderPreservesStereoAndPresentation(t *testing.T) {
@@ -43,6 +44,7 @@ func TestAACLCEncoderPreservesStereoAndPresentation(t *testing.T) {
 	}{
 		{name: "forward-only ADTS", spec: aac.ADTS{}, skip: priming, frames: rawCount},
 		{name: "MP4 with sample trim", spec: aac.MP4{}, frames: frames, frameInfo: true},
+		{name: "forward-only Matroska with sample trim", spec: aac.Matroska{}, frames: frames},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			var dst bytes.Buffer

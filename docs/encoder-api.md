@@ -371,7 +371,7 @@ the error.
 ## Codecs in containers
 
 Select a container through the concrete codec implementation, for example
-`opus.Ogg{}`, `opus.MP4{}` or `opus.WebM{}`. Each type writes one audio track
+`opus.Ogg{}`, `opus.Matroska{}` or `opus.Matroska{WebM: true}`. Each type writes one audio track
 using its container mapping. Types in the same package can share codec
 options and packet encoding.
 
@@ -404,7 +404,7 @@ packets or container data and releases the encoder and muxer.
 | `ogg/opus` | Write the Opus identification and comment headers, page granules in the 48 kHz time base and an EOS page with the exact end position. Support forward-only output. |
 | `ogg/vorbis` | Write the identification, comment and setup packets before the audio. Derive page granules from packet overlap at the input sample rate and trim the EOS granule to the accepted frame count. Support forward-only output. |
 | `mp4/aac`, `mp4/alac`, `mp4/opus` | Put codec-specific configuration in the sample entry. Plan regular MP4 as a seekable file mode, with sample tables and the presentation window finalized at close. Offer fragmented MP4 as an explicit mode for pairs that can write an initialization segment and bounded fragments sequentially while preserving the requested presentation. |
-| `matroska/flac`, `matroska/opus`, `webm/opus`, `webm/vorbis` | Use the applicable Matroska or WebM profile, cluster timestamps and format-specific trimming. An Opus mapping uses `CodecDelay` and `SeekPreRoll` and marks end trim with `DiscardPadding` when needed. A forward-only mode can use an unknown-size Segment. Indexed file output can have separate seek requirements. |
+| Matroska audio, WebM Opus and Vorbis | The writer uses bounded clusters. Opus records `CodecDelay` and `SeekPreRoll`. Packets can carry `DiscardPadding`. Seekable output gets the final Segment size and duration. Forward-only output uses an unknown-size Segment. See [Matroska and WebM encoding](../codec/README.md#matroska-and-webm-encoding). |
 
 The selected mode determines if the destination must support seeking. A
 mode that needs the presentation length in its initial headers can require

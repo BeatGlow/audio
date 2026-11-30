@@ -59,6 +59,16 @@ func openMatroskaAudio(ctx context.Context, input *io.SectionReader, packetLimit
 			return nil, format, err
 		}
 		packet, err := packets.nextPacket()
+		if err == io.EOF && len(tracks) == 1 && matroskaEmptyLossless(track.codecID) {
+			d, err := newMatroskaLosslessDecoder(packets.track)
+			if err != nil {
+				return nil, format, err
+			}
+			if flacDecoder, ok := d.(*flacPacketDecoder); ok && flacDecoder.totalSamples != 0 {
+				return nil, format, io.ErrUnexpectedEOF
+			}
+			return &matroskaPacketPCM{ctx: ctx, packets: packets, decoder: d, format: d.PCMFormat()}, format, nil
+		}
 		if err == io.EOF {
 			return nil, format, io.ErrUnexpectedEOF
 		}
@@ -279,6 +289,15 @@ const (
 	matroskaPCMFloat  = "A_PCM/FLOAT/IEEE"
 )
 
+func matroskaEmptyLossless(codecID string) bool {
+	switch codecID {
+	case matroskaFLAC, matroskaPCMLittle, matroskaPCMBig, matroskaPCMFloat:
+		return true
+	default:
+		return false
+	}
+}
+
 func newMatroskaLosslessDecoder(track matroskaPacketTrack) (packetPCMDecoder, error) {
 	if track.codecID == matroskaFLAC {
 		d, err := newMatroskaFLACDecoder(track.codecPrivate)
@@ -294,7 +313,6 @@ func newMatroskaLosslessDecoder(track matroskaPacketTrack) (packetPCMDecoder, er
 		Kind: audio.SignedPCM,
 		Bits: track.bits,
 	}
-	var order binary.ByteOrder = binary.LittleEndian
 	switch track.codecID {
 	case matroskaPCMFloat:
 		if track.bits != 32 && track.bits != 64 {
@@ -310,38 +328,148 @@ func newMatroskaLosslessDecoder(track matroskaPacketTrack) (packetPCMDecoder, er
 		default:
 			return nil, fmt.Errorf("%w: Matroska integer PCM bit depth %d", audio.ErrUnsupportedFormat, track.bits)
 		}
-		if track.codecID == matroskaPCMBig {
-			order = binary.BigEndian
-		}
 	default:
 		return nil, audio.ErrUnsupportedFormat
 	}
-	return &matroskaRawPCM{
-		format: audio.Format{
-			RateHz:   track.rate,
-			Layout:   audio.LayoutFromMask(track.channels, 0),
-			Encoding: encoding,
-		},
-		pcm: planarPCM{
-			channels: track.channels,
-			encoding: encoding,
-			order:    order,
-		},
-	}, nil
+	format := audio.Format{
+		RateHz:   track.rate,
+		Layout:   audio.LayoutFromMask(track.channels, 0),
+		Encoding: encoding,
+	}
+	if encoding.Kind == audio.FloatPCM {
+		if track.bits == 32 {
+			return &matroskaRawPCM[float32]{format: format, unpack: unpackMatroskaFloat32}, nil
+		}
+		return &matroskaRawPCM[float64]{format: format, unpack: unpackMatroskaFloat64}, nil
+	}
+	d := &matroskaRawPCM[int32]{
+		format: format,
+		unpack: unpackMatroskaInteger(track.bits/8, track.codecID == matroskaPCMBig),
+	}
+	if track.channels == 2 && track.codecID == matroskaPCMLittle {
+		switch track.bits {
+		case 16:
+			d.unpackStereo = unpackMatroskaStereo16
+		case 24:
+			d.unpackStereo = unpackMatroskaStereo24
+		}
+	}
+	return d, nil
 }
 
-type matroskaRawPCM struct {
-	format audio.Format
-	pcm    planarPCM
+type matroskaRawPCM[T int32 | float32 | float64] struct {
+	format       audio.Format
+	planes       audio.Buffer[T]
+	block        any
+	unpack       func([]T, []byte, int)
+	unpackStereo func([]T, []T, []byte)
 }
 
-func (d *matroskaRawPCM) PCMFormat() audio.Format { return d.format.Clone() }
+func (d *matroskaRawPCM[T]) PCMFormat() audio.Format { return d.format.Clone() }
 
-func (d *matroskaRawPCM) Decode(packet []byte) (any, error) {
-	if len(packet) == 0 || len(packet)%d.pcm.frameBytes() != 0 {
+func (d *matroskaRawPCM[T]) Decode(packet []byte) (any, error) {
+	width := d.format.Encoding.Bits / 8
+	channels := len(d.format.Layout)
+	stride := channels * width
+	if len(packet) == 0 || len(packet)%stride != 0 {
 		return nil, fmt.Errorf("matroska PCM packet contains a partial sample frame: %w", io.ErrUnexpectedEOF)
 	}
-	return d.pcm.unpack(packet), nil
+	d.planes = resizePlanes(d.planes, channels, len(packet)/stride)
+	if d.block == nil {
+		// resizePlanes retains the slice of channel headers across packets.
+		d.block = d.planes
+	}
+	if d.unpackStereo != nil {
+		d.unpackStereo(d.planes[0], d.planes[1], packet)
+	} else {
+		for ch, dst := range d.planes {
+			d.unpack(dst, packet[ch*width:], stride)
+		}
+	}
+	return d.block, nil
+}
+
+func unpackMatroskaFloat32(dst []float32, src []byte, stride int) {
+	for i := range dst {
+		dst[i] = math.Float32frombits(binary.LittleEndian.Uint32(src[i*stride:]))
+	}
+}
+
+func unpackMatroskaFloat64(dst []float64, src []byte, stride int) {
+	for i := range dst {
+		dst[i] = math.Float64frombits(binary.LittleEndian.Uint64(src[i*stride:]))
+	}
+}
+
+// Matroska integer PCM uses whole-byte samples. Select a plane unpacker once
+// to skip AIFF's per-sample width checks and shifts for valid bits.
+func unpackMatroskaInteger(width int, bigEndian bool) func([]int32, []byte, int) {
+	switch {
+	case width == 1:
+		return func(dst []int32, src []byte, stride int) {
+			for i := range dst {
+				dst[i] = int32(src[i*stride])
+			}
+		}
+	case width == 2 && bigEndian:
+		return func(dst []int32, src []byte, stride int) {
+			for i := range dst {
+				dst[i] = int32(int16(binary.BigEndian.Uint16(src[i*stride:])))
+			}
+		}
+	case width == 2:
+		return func(dst []int32, src []byte, stride int) {
+			for i := range dst {
+				dst[i] = int32(int16(binary.LittleEndian.Uint16(src[i*stride:])))
+			}
+		}
+	case width == 3 && bigEndian:
+		return func(dst []int32, src []byte, stride int) {
+			for i := range dst {
+				word := src[i*stride:][:3]
+				dst[i] = (int32(binary.BigEndian.Uint16(word))<<16 | int32(word[2])<<8) >> 8
+			}
+		}
+	case width == 3:
+		return func(dst []int32, src []byte, stride int) {
+			for i := range dst {
+				word := src[i*stride:][:3]
+				dst[i] = (int32(binary.LittleEndian.Uint16(word))<<8 | int32(word[2])<<24) >> 8
+			}
+		}
+	case bigEndian:
+		return func(dst []int32, src []byte, stride int) {
+			for i := range dst {
+				dst[i] = int32(binary.BigEndian.Uint32(src[i*stride:]))
+			}
+		}
+	default:
+		return func(dst []int32, src []byte, stride int) {
+			for i := range dst {
+				dst[i] = int32(binary.LittleEndian.Uint32(src[i*stride:]))
+			}
+		}
+	}
+}
+
+func unpackMatroskaStereo16(left, right []int32, src []byte) {
+	right = right[:len(left)]
+	for i := range left {
+		pair := binary.LittleEndian.Uint32(src)
+		left[i] = int32(int16(pair))
+		right[i] = int32(pair) >> 16
+		src = src[4:]
+	}
+}
+
+func unpackMatroskaStereo24(left, right []int32, src []byte) {
+	right = right[:len(left)]
+	for i := range left {
+		_ = src[5]
+		left[i] = int32(binary.LittleEndian.Uint32(src)<<8) >> 8
+		right[i] = int32(binary.LittleEndian.Uint32(src[2:])) >> 8
+		src = src[6:]
+	}
 }
 
 func newMatroskaFLACDecoder(private []byte) (*flacPacketDecoder, error) {
@@ -361,5 +489,16 @@ func newMatroskaFLACDecoder(private []byte) (*flacPacketDecoder, error) {
 	if err != nil {
 		return nil, err
 	}
-	return newFLACPacketDecoder(header.StreamInfo)
+	d, err := newFLACPacketDecoder(header.StreamInfo)
+	if err != nil {
+		return nil, err
+	}
+	d.totalSamples = header.TotalSamples
+	if bytes.HasPrefix(private, []byte(flac.Signature)) && len(private) > 8+flac.StreamInfoSize {
+		tags, err := flac.ReadTags(bytes.NewReader(private), int64(len(private)))
+		if err == nil {
+			d.layout, d.order = flac.ChannelLayoutFromTags(header.Channels, tags)
+		}
+	}
+	return d, nil
 }

@@ -20,7 +20,7 @@ var _ audio.EncoderSpec = Ogg{}
 
 // OpenEncoder implements audio.EncoderSpec.
 func (Ogg) OpenEncoder(ctx context.Context, w io.Writer, config audio.EncodeConfig) (audio.EncodeBackend, error) {
-	return openEncoder(ctx, w, config, true)
+	return openEncoder(ctx, w, config, containerOgg)
 }
 
 type oggOutput struct {

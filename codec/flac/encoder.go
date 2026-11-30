@@ -18,6 +18,7 @@ import (
 
 	"github.com/BeatGlow/audio"
 	flacformat "github.com/BeatGlow/audio/internal/flac"
+	"github.com/BeatGlow/audio/tag"
 )
 
 const (
@@ -39,10 +40,18 @@ var _ audio.EncodeStream[int32] = (*encoder)(nil)
 
 // OpenEncoder implements audio.EncoderSpec.
 func (Native) OpenEncoder(ctx context.Context, w io.Writer, config audio.EncodeConfig) (audio.EncodeBackend, error) {
-	return openEncoder(ctx, w, config, false)
+	return openEncoder(ctx, w, config, containerNative)
 }
 
-func openEncoder(ctx context.Context, w io.Writer, config audio.EncodeConfig, ogg bool) (audio.EncodeBackend, error) {
+type encodingContainer uint8
+
+const (
+	containerNative encodingContainer = iota
+	containerOgg
+	containerMatroska
+)
+
+func openEncoder(ctx context.Context, w io.Writer, config audio.EncodeConfig, container encodingContainer) (audio.EncodeBackend, error) {
 	pcm := config.PCMFormat()
 	bits := pcm.Encoding.Bits
 	if pcm.Encoding.Kind != audio.SignedPCM || bits < 8 || bits > 32 {
@@ -65,15 +74,27 @@ func openEncoder(ctx context.Context, w io.Writer, config audio.EncodeConfig, og
 	if samples > maxSamples {
 		return nil, fmt.Errorf("%w: FLAC sample count exceeds 36 bits", audio.ErrEncodeFrameCount)
 	}
+	if container == containerMatroska {
+		if _, ok := audio.TimeAtFrame(samples, rate); !ok {
+			return nil, fmt.Errorf("%w: Matroska FLAC duration exceeds the timestamp range", audio.ErrEncodeFrameCount)
+		}
+	}
 
 	e := &encoder{}
 	output := w
-	if ogg {
+	switch container {
+	case containerOgg:
 		e.ogg = newOggOutput(w)
 		output = &e.ogg.packet
+	case containerMatroska:
+		if _, ok := audio.TimeAtFrame(samples, rate); !ok {
+			return nil, audio.ErrEncodeFrameCount
+		}
+		e.matroska = &matroskaOutput{rate: rate}
+		output = &e.matroska.packet
 	}
 	e.output.buffer = bufio.NewWriterSize(output, 32<<10)
-	if seeker, ok := w.(io.WriteSeeker); ok && !ogg {
+	if seeker, ok := w.(io.WriteSeeker); ok && container == containerNative {
 		// Pipes expose Seek through os.File but require forward-only output.
 		if origin, err := seeker.Seek(0, io.SeekCurrent); err == nil {
 			if origin < 0 || origin > math.MaxInt64-streamInfoOffset-streamInfoSize {
@@ -85,7 +106,13 @@ func openEncoder(ctx context.Context, w io.Writer, config audio.EncodeConfig, og
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	blocks, err := encodeMetadata(ctx, config.Metadata(), config.StrictMetadata(), layoutComments, ogg)
+	metadata, strict := config.Metadata(), config.StrictMetadata()
+	if container == containerMatroska {
+		// Keep the FLAC channel mapping comments in CodecPrivate. Other
+		// metadata belongs to the Matroska track.
+		metadata, strict = tag.Metadata{}, false
+	}
+	blocks, err := encodeMetadata(ctx, metadata, strict, layoutComments, container == containerOgg)
 	if err != nil {
 		return nil, err
 	}
@@ -107,6 +134,11 @@ func openEncoder(ctx context.Context, w io.Writer, config audio.EncodeConfig, og
 	}
 	if e.ogg != nil {
 		if err := e.ogg.writeHeaders(blocks); err != nil {
+			return nil, err
+		}
+	}
+	if e.matroska != nil {
+		if err := e.matroska.writeHeaders(w, config, channels, bits); err != nil {
 			return nil, err
 		}
 	}
@@ -147,6 +179,7 @@ func (w *streamWriter) Write(p []byte) (int, error) {
 type encoder struct {
 	output             streamWriter
 	ogg                *oggOutput
+	matroska           *matroskaOutput
 	seeker             io.WriteSeeker
 	origin             int64
 	codec              *mewkiz.Encoder
@@ -165,6 +198,11 @@ type encoder struct {
 func (e *encoder) WriteFrames(src audio.Buffer[int32]) (int, error) {
 	if uint64(src.Frames()) > maxSamples-e.samples {
 		return 0, fmt.Errorf("%w: FLAC sample count exceeds 36 bits", audio.ErrEncodeFrameCount)
+	}
+	if e.matroska != nil {
+		if _, ok := audio.TimeAtFrame(int64(e.samples)+int64(src.Frames()), e.matroska.rate); !ok {
+			return 0, audio.ErrEncodeFrameCount
+		}
 	}
 	written := 0
 	for written < src.Frames() {
@@ -194,6 +232,9 @@ func (e *encoder) Finish() error {
 	if e.ogg != nil {
 		return e.ogg.finish(e.samples)
 	}
+	if e.matroska != nil {
+		return e.matroska.writer.Finish()
+	}
 	if e.seeker == nil {
 		return nil
 	}
@@ -222,6 +263,11 @@ func (e *encoder) writeBlock() error {
 	}
 	if e.ogg != nil {
 		if err := e.ogg.writeFrame(e.samples); err != nil {
+			return err
+		}
+	}
+	if e.matroska != nil {
+		if err := e.matroska.writeFrame(e.samples-uint64(e.pending), e.samples); err != nil {
 			return err
 		}
 	}

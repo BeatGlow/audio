@@ -8,6 +8,7 @@ import (
 	"slices"
 
 	"github.com/BeatGlow/audio"
+	"github.com/BeatGlow/audio/codec"
 	"github.com/BeatGlow/audio/internal/aaclc"
 	"github.com/BeatGlow/audio/internal/alac/mp4"
 	"github.com/BeatGlow/audio/internal/heaac/adts"
@@ -87,15 +88,17 @@ func (m MP4) OpenEncoder(ctx context.Context, w io.Writer, cfg audio.EncodeConfi
 }
 
 type encoder struct {
-	packet   *aaclc.Encoder
-	adts     io.Writer
-	mp4      *mp4.Writer
-	metadata []byte
-	rate     int
-	order    []int
-	pending  audio.Buffer[float32]
-	buffered int
-	frames   int64
+	packet        *aaclc.Encoder
+	adts          io.Writer
+	mp4           *mp4.Writer
+	matroska      *codec.MatroskaWriter
+	metadata      []byte
+	rate          int
+	order         []int
+	pending       audio.Buffer[float32]
+	buffered      int
+	frames        int64
+	matroskaFrame int64
 }
 
 func newEncoder(cfg audio.EncodeConfig, bitrate int) (*encoder, error) {
@@ -156,7 +159,7 @@ func (e *encoder) WriteFrames(pcm audio.Buffer[float32]) (int, error) {
 		written += count
 		e.frames += int64(count)
 		if e.buffered == packetFrames {
-			if err := e.writePacket(); err != nil {
+			if err := e.writePacket(0); err != nil {
 				return written, err
 			}
 		}
@@ -166,18 +169,23 @@ func (e *encoder) WriteFrames(pcm audio.Buffer[float32]) (int, error) {
 
 func (e *encoder) Finish() error {
 	priming := uint32(0)
-	if e.frames > 0 {
+	if e.frames > 0 || e.matroska != nil {
 		priming = packetFrames
+		discard := 0
 		if e.buffered > 0 {
+			discard = packetFrames - e.buffered
 			e.pad()
-			if err := e.writePacket(); err != nil {
+			if err := e.writePacket(0); err != nil {
 				return err
 			}
 		}
 		e.pad()
-		if err := e.writePacket(); err != nil {
+		if err := e.writePacket(discard); err != nil {
 			return err
 		}
+	}
+	if e.matroska != nil {
+		return e.matroska.Finish()
 	}
 	if e.mp4 == nil {
 		return nil
@@ -203,11 +211,14 @@ func (e *encoder) pad() {
 	}
 }
 
-func (e *encoder) writePacket() error {
+func (e *encoder) writePacket(discardFrames int) error {
 	packet := e.packet.Encode(e.pending)
 	e.buffered = 0
 	if e.mp4 != nil {
 		return e.mp4.WritePacket(packet)
+	}
+	if e.matroska != nil {
+		return e.writeMatroskaPacket(packet, discardFrames)
 	}
 	header, err := adts.Build(adts.Header{
 		Profile:                1,

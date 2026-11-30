@@ -7,6 +7,7 @@ import (
 	"io"
 	"math"
 	"slices"
+	"time"
 
 	"github.com/thesyncim/gopus"
 	"github.com/thesyncim/gopus/multistream"
@@ -28,30 +29,56 @@ const (
 // Input planes may be in any order. Metadata supports Vorbis comments.
 type Ogg struct{}
 
-var _ audio.EncoderSpec = Ogg{}
-var _ audio.EncodeStream[float32] = (*encoder)(nil)
+// Matroska encodes Float32 PCM as Opus in a single audio track. It accepts
+// the same PCM rates and layouts as [Ogg].
+type Matroska struct {
+	// WebM selects the WebM document profile.
+	WebM bool
+}
+
+var (
+	_ audio.EncoderSpec           = Ogg{}
+	_ audio.EncoderSpec           = Matroska{}
+	_ audio.EncodeStream[float32] = (*encoder)(nil)
+)
+
+// OpenEncoder implements audio.EncoderSpec.
+func (m Matroska) OpenEncoder(ctx context.Context, w io.Writer, config audio.EncodeConfig) (audio.EncodeBackend, error) {
+	e, head, err := openEncoder(ctx, config)
+	if err != nil {
+		return nil, err
+	}
+	delay, _ := audio.TimeAtFrame(int64(e.delay)*e.scale, granuleRate)
+	frames, known := config.FrameCount()
+	if known {
+		coded := frames*e.scale + int64(e.delay)*e.scale
+		packetSamples := int64(e.frameSize) * e.scale
+		maxSamples, _ := audio.FrameAt(time.Duration(math.MaxInt64), granuleRate)
+		if (coded-1)/packetSamples >= maxSamples/packetSamples {
+			return nil, audio.ErrEncodeFrameCount
+		}
+	}
+	e.matroska, err = codec.NewMatroskaWriter(w, codec.MatroskaTrack{
+		CodecID:      "A_OPUS",
+		CodecPrivate: head,
+		SampleRate:   granuleRate / int(e.scale),
+		Channels:     e.channels,
+		CodecDelay:   delay,
+		SeekPreRoll:  80 * time.Millisecond,
+	}, codec.MatroskaWriteOptions{
+		WebM: m.WebM, Metadata: config.Metadata(), StrictMetadata: config.StrictMetadata(),
+	})
+	if err != nil {
+		return nil, err
+	}
+	return e, nil
+}
 
 // OpenEncoder implements audio.EncoderSpec.
 func (Ogg) OpenEncoder(ctx context.Context, w io.Writer, config audio.EncodeConfig) (audio.EncodeBackend, error) {
-	pcm := config.PCMFormat()
-	if pcm.Encoding.Kind != audio.FloatPCM || pcm.Encoding.Bits != 32 {
-		return nil, fmt.Errorf("%w: Opus encoder requires Float32 PCM", audio.ErrFormat)
-	}
-	switch pcm.RateHz {
-	case 8000, 12000, 16000, 24000, 48000:
-	default:
-		return nil, fmt.Errorf("%w: unsupported Opus input sample rate %d", audio.ErrFormat, pcm.RateHz)
-	}
-	channels := len(pcm.Layout)
-	if channels < 1 || channels > maxChannels {
-		return nil, fmt.Errorf("%w: Opus encoder requires 1 to 8 channels", audio.ErrFormat)
-	}
-	order := make([]int, channels)
-	for i, speaker := range opus.SurroundLayout(channels) {
-		order[i] = slices.Index(pcm.Layout, speaker)
-		if order[i] < 0 {
-			return nil, fmt.Errorf("%w: unsupported Opus speaker layout %v", audio.ErrFormat, pcm.Layout)
-		}
+	e, head, err := openEncoder(ctx, config)
+	if err != nil {
+		return nil, err
 	}
 	if config.StrictMetadata() && len(config.Metadata().Artwork()) != 0 {
 		return nil, fmt.Errorf("%w: Opus artwork", audio.ErrUnsupportedEncodeOption)
@@ -66,11 +93,6 @@ func (Ogg) OpenEncoder(ctx context.Context, w io.Writer, config audio.EncodeConf
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	frames, _ := config.FrameCount()
-	e, head, err := newEncoder(pcm.RateHz, order, frames)
-	if err != nil {
-		return nil, err
-	}
 	e.out = codec.NewOggWriter(w)
 	tags := make([]byte, 0, len("OpusTags")+comments.Size)
 	tags = comments.AppendTo(append(tags, "OpusTags"...))
@@ -81,9 +103,38 @@ func (Ogg) OpenEncoder(ctx context.Context, w io.Writer, config audio.EncodeConf
 	return e, nil
 }
 
+func openEncoder(ctx context.Context, config audio.EncodeConfig) (*encoder, []byte, error) {
+	pcm := config.PCMFormat()
+	if pcm.Encoding.Kind != audio.FloatPCM || pcm.Encoding.Bits != 32 {
+		return nil, nil, fmt.Errorf("%w: Opus encoder requires Float32 PCM", audio.ErrFormat)
+	}
+	switch pcm.RateHz {
+	case 8000, 12000, 16000, 24000, 48000:
+	default:
+		return nil, nil, fmt.Errorf("%w: unsupported Opus input sample rate %d", audio.ErrFormat, pcm.RateHz)
+	}
+	channels := len(pcm.Layout)
+	if channels < 1 || channels > maxChannels {
+		return nil, nil, fmt.Errorf("%w: Opus encoder requires 1 to 8 channels", audio.ErrFormat)
+	}
+	order := make([]int, channels)
+	for i, speaker := range opus.SurroundLayout(channels) {
+		order[i] = slices.Index(pcm.Layout, speaker)
+		if order[i] < 0 {
+			return nil, nil, fmt.Errorf("%w: unsupported Opus speaker layout %v", audio.ErrFormat, pcm.Layout)
+		}
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, nil, err
+	}
+	frames, _ := config.FrameCount()
+	return newEncoder(pcm.RateHz, order, frames)
+}
+
 type encoder struct {
 	codec     *gopus.MultistreamEncoder
 	out       *codec.OggWriter
+	matroska  *codec.MatroskaWriter
 	pcm       []float32
 	order     []int
 	packet    [maxPacketBytes]byte
@@ -155,8 +206,7 @@ func (e *encoder) WriteFrames(src audio.Buffer[float32]) (int, error) {
 		}
 		e.pending += count
 		if e.pending == e.frameSize {
-			e.coded += int64(e.frameSize) * e.scale
-			if err := e.writePacket(e.coded); err != nil {
+			if err := e.writeFullPacket(); err != nil {
 				return written, err
 			}
 		}
@@ -172,8 +222,7 @@ func (e *encoder) Finish() error {
 	final := e.coded + int64(remaining)*e.scale
 	clear(e.pcm[e.pending*e.channels:])
 	for remaining > e.frameSize {
-		e.coded += int64(e.frameSize) * e.scale
-		if err := e.writePacket(e.coded); err != nil {
+		if err := e.writeFullPacket(); err != nil {
 			return err
 		}
 		remaining -= e.frameSize
@@ -181,6 +230,9 @@ func (e *encoder) Finish() error {
 	}
 	if err := e.writePacket(final); err != nil {
 		return err
+	}
+	if e.matroska != nil {
+		return e.matroska.Finish()
 	}
 	return e.out.Finish()
 }
@@ -200,6 +252,15 @@ func (e *encoder) writeHeaders(head, tags []byte) error {
 	return e.out.Flush()
 }
 
+func (e *encoder) writeFullPacket() error {
+	end := e.coded + int64(e.frameSize)*e.scale
+	if err := e.writePacket(end); err != nil {
+		return err
+	}
+	e.coded = end
+	return nil
+}
+
 func (e *encoder) writePacket(granule int64) error {
 	n, err := e.codec.Encode(e.pcm, e.packet[:])
 	if err != nil {
@@ -209,5 +270,18 @@ func (e *encoder) writePacket(granule int64) error {
 		return fmt.Errorf("opus: encoder returned invalid packet size %d", n)
 	}
 	e.pending = 0
-	return e.out.WritePacket(e.packet[:n], granule)
+	if e.matroska == nil {
+		return e.out.WritePacket(e.packet[:n], granule)
+	}
+	endSample := e.coded + int64(e.frameSize)*e.scale
+	start, _ := audio.TimeAtFrame(e.coded, granuleRate)
+	end, ok := audio.TimeAtFrame(endSample, granuleRate)
+	if !ok {
+		return audio.ErrEncodeFrameCount
+	}
+	presentedEnd, _ := audio.TimeAtFrame(granule, granuleRate)
+	return e.matroska.WritePacket(codec.MatroskaAudioPacket{
+		Data: e.packet[:n], Timestamp: start, Duration: end - start,
+		DiscardPadding: end - presentedEnd,
+	})
 }

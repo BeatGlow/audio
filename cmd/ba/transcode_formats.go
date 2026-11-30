@@ -13,6 +13,7 @@ import (
 	"github.com/BeatGlow/audio/codec/alac"
 	"github.com/BeatGlow/audio/codec/dsd"
 	"github.com/BeatGlow/audio/codec/flac"
+	"github.com/BeatGlow/audio/codec/matroska"
 	"github.com/BeatGlow/audio/codec/mp3"
 	"github.com/BeatGlow/audio/codec/opus"
 	"github.com/BeatGlow/audio/codec/vorbis"
@@ -67,6 +68,22 @@ var (
 			name: "vorbis", aliases: []string{"ogg-vorbis"}, extensions: []string{".ogg", ".oga"},
 			encoder: vorbis.Ogg{}, encoding: float32PCM,
 		},
+		{
+			name: "matroska-pcm", aliases: []string{"matroska", "mka", "mkv"}, extensions: []string{".mka", ".mkv"},
+			encoder: matroska.PCM{}, pcmDepths: []int{16, 24, 32},
+		},
+		{name: "matroska-pcm-be", encoder: matroska.PCM{BigEndian: true}, pcmDepths: []int{16, 24, 32}},
+		{name: "matroska-float32", encoder: matroska.PCM{}, encoding: float32PCM},
+		{name: "matroska-float64", encoder: matroska.PCM{}, encoding: float64PCM},
+		{name: "matroska-flac", encoder: flac.Matroska{}, minBits: 8},
+		{name: "matroska-aac", encoder: aac.Matroska{}, encoding: float32PCM},
+		{name: "matroska-opus", encoder: opus.Matroska{}, encoding: float32PCM, defaultRate: 48000},
+		{name: "matroska-vorbis", encoder: vorbis.Matroska{}, encoding: float32PCM},
+		{
+			name: "webm-opus", aliases: []string{"webm"}, extensions: []string{".webm"},
+			encoder: opus.Matroska{WebM: true}, encoding: float32PCM, defaultRate: 48000,
+		},
+		{name: "webm-vorbis", encoder: vorbis.Matroska{WebM: true}, encoding: float32PCM},
 		{name: "dsd64", aliases: []string{"dsf"}, extensions: []string{".dsf"}, encoder: dsd.DSD64{}},
 		{name: "dsd128", encoder: dsd.DSD128{}},
 		{name: "dsd256", encoder: dsd.DSD256{}},

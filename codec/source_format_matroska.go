@@ -4,8 +4,6 @@ import (
 	"io"
 	"math"
 	"strings"
-
-	"github.com/gravity-zero/mkvgo/ebml"
 )
 
 // inspectMatroskaAudio stops at the first track table or the first cluster.
@@ -50,15 +48,19 @@ func isMatroskaDocType(file io.ReaderAt, header matroskaElement, budget *int) bo
 			return false
 		}
 		pos = field.end
-		if field.id != ebml.IDDocType {
+		if field.id != matroskaDocType {
 			continue
 		}
 		size := field.end - field.body
 		if docType != "" || size == 0 || size > 32 {
 			return false
 		}
-		docType, err = ebml.ReadString(io.NewSectionReader(file, field.body, size), size)
-		if err != nil {
+		var data [32]byte
+		if _, err := file.ReadAt(data[:size], field.body); err != nil {
+			return false
+		}
+		docType = strings.TrimRight(string(data[:size]), "\x00")
+		if docType == "" {
 			return false
 		}
 	}

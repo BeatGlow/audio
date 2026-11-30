@@ -7,9 +7,6 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/gravity-zero/mkvgo/mkv"
-	"github.com/gravity-zero/mkvgo/mkv/writer"
-
 	"github.com/BeatGlow/audio"
 	"github.com/BeatGlow/audio/waveform"
 )
@@ -17,45 +14,24 @@ import (
 func TestWaveFormWithMatroskaPacketLimit(t *testing.T) {
 	first := bytes.Repeat([]byte{0, 64}, 64)
 	second := bytes.Repeat([]byte{0, 32}, 64)
-	rate, channels, depth := float64(48000), uint8(1), uint8(16)
-	var buffer bytes.Buffer
-	mux, err := writer.NewStreamWriter(&buffer, mkv.SegmentInfo{}, []mkv.Track{
-		{
-			ID:         1,
-			Type:       mkv.AudioTrack,
-			Codec:      "A_PCM/INT/LIT",
-			IsDefault:  true,
-			SampleRate: &rate,
-			Channels:   &channels,
-			BitDepth:   &depth,
-		},
-		{
-			ID:    2,
-			Type:  mkv.VideoTrack,
-			Codec: "V_VP8",
-		},
-	})
-	if err != nil {
-		t.Fatal(err)
+	// One unknown-sized Segment, two tracks, and two clusters. The first
+	// cluster is unknown-sized and carries the interleaved video block.
+	data := []byte{
+		0x1a, 0x45, 0xdf, 0xa3, 0x8b, 0x42, 0x82, 0x88, 'm', 'a', 't', 'r', 'o', 's', 'k', 'a',
+		0x18, 0x53, 0x80, 0x67, 0xff,
+		0x16, 0x54, 0xae, 0x6b, 0xb5,
+		0xae, 0xa4, 0xd7, 0x81, 1, 0x83, 0x81, 2, 0x86, 0x8d,
+		'A', '_', 'P', 'C', 'M', '/', 'I', 'N', 'T', '/', 'L', 'I', 'T',
+		0xe1, 0x8d, 0xb5, 0x84, 0x47, 0x3b, 0x80, 0, 0x9f, 0x81, 1, 0x62, 0x64, 0x81, 16,
+		0xae, 0x8d, 0xd7, 0x81, 2, 0x83, 0x81, 1, 0x86, 0x85, 'V', '_', 'V', 'P', '8',
+		0x1f, 0x43, 0xb6, 0x75, 0xff, 0xe7, 0x81, 0,
+		0xa3, 0x40, 0x84, 0x81, 0, 0, 0x80,
 	}
-	for i, packet := range [][]byte{first, {1, 2, 3}, second} {
-		track := uint64(1)
-		if i == 1 {
-			track = 2
-		}
-		if err := mux.WriteBlock(mkv.Block{
-			TrackNumber: track,
-			Timecode:    int64(i),
-			Keyframe:    true,
-			Data:        packet,
-		}); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if err := mux.Close(); err != nil {
-		t.Fatal(err)
-	}
-	data := buffer.Bytes()
+	data = append(data, first...)
+	data = append(data, 0xa3, 0x87, 0x82, 0, 1, 0x80, 1, 2, 3)
+	data = append(data, 0x1f, 0x43, 0xb6, 0x75, 0x40, 0x8a, 0xe7, 0x81, 2)
+	data = append(data, 0xa3, 0x40, 0x84, 0x81, 0, 0, 0x80)
+	data = append(data, second...)
 	src := bytes.NewReader(data)
 	opts := waveform.Options{Points: 2}
 	want, err := waveform.WaveForm(t.Context(), src, src.Size(), opts)
