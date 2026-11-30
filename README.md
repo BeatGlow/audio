@@ -259,14 +259,3 @@ func main() {
     }
 }
 ```
-
-## Running tests
-
-Install Git LFS, then run these commands from the repository checkout to
-download the binary fixtures and run the tests.
-
-```sh
-git lfs install
-git lfs pull
-go test ./...
-```
