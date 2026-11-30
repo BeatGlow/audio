@@ -38,8 +38,9 @@ when the specification defines the table values.
 
 1. Implement the codec and validate it against authoritative or representative
    text fixtures with known expected results before starting optimization.
-2. Establish a pure Go baseline with Go benchmarks. Use the measurements to
-   identify hot paths and assess pure Go and vectorized assembly optimizations.
+2. Use Go profiling to identify hot paths in the pure Go baseline. Run Go
+   benchmarks before and after each pure Go or vectorized assembly
+   optimization to substantiate performance claims.
 3. Use the same fixtures to validate each optimized path and compare benchmark
    results on the same workloads. When adding assembly, verify the pure Go
    fallback as well. Record the benchmark commands and results with the change.
