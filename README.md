@@ -25,14 +25,13 @@ registration bundles enable the built-in formats.
 
 ## Codec support
 
-The Encode column covers writers available through [`audio.NewEncoder`](https://pkg.go.dev/github.com/BeatGlow/audio#NewEncoder).
 A warning means partial support. Green field marks code written from scratch.
 
 | Format | Encode | Decode | Third-party attribution |
 | --- | :---: | :---: | --- |
 | PCM (WAVE, RF64)[^wave] | ✅ | ✅ | Green field |
-| PCM (BW64)[^bw64] | ⚠️ | ⚠️ | Green field |
-| PCM (AIFF, AIFF-C)[^aiff] | ⚠️ | ⚠️ | Green field |
+| PCM (BW64)[^bw64] | ✅ | ✅ | Green field |
+| PCM (AIFF, AIFF-C)[^aiff] | ✅ | ✅ | Green field |
 | PCM (Matroska) | ❌ | ✅ | [mkvgo](https://github.com/gravity-zero/mkvgo) (MIT) container reader |
 | PCM (CD-DA, BIN/CUE) | ❌ | ✅ | Green field |
 | G.711 (WAVE)[^wave] | ✅ | ✅ | Green field, [ITU-T G.711](https://www.itu.int/rec/T-REC-G.711-198811-I/en) |
