@@ -35,7 +35,8 @@ A warning means partial support. Green field marks code written from scratch.
 | PCM (Matroska) | ❌ | ✅ | [mkvgo](https://github.com/gravity-zero/mkvgo) (MIT) container reader |
 | PCM (CD-DA, BIN/CUE) | ❌ | ✅ | Green field |
 | G.711 (WAVE)[^wave] | ✅ | ✅ | Green field, [ITU-T G.711](https://www.itu.int/rec/T-REC-G.711-198811-I/en) |
-| G.711 (AIFF-C) | ❌ | ❌ | - |
+| G.711 (AIFF-C)[^aiff] | ✅ | ✅ | Green field, [ITU-T G.711](https://www.itu.int/rec/T-REC-G.711-198811-I/en) |
+| IMA4 (AIFF-C)[^aiff] | ✅ | ✅ | Green field, [Apple TN1081](https://developer.apple.com/library/archive/technotes/tn/tn1081.html) |
 | Native FLAC[^flac] | ✅ | ✅ | [mewkiz/flac](https://github.com/mewkiz/flac) (Unlicense) encoder, [go-flac](https://github.com/tphakala/go-flac) (MIT) decoder |
 | ALAC[^mp4-aac] | ❌ | ⚠️ | [saprobe-alac](https://github.com/mycophonic/saprobe-alac) (Apache-2.0), [Apple ALAC](https://github.com/macosforge/alac) (Apache-2.0) |
 | MP3 | ❌ | ✅ | [go-mp3](https://github.com/tphakala/go-mp3) (MIT), [minimp3](https://github.com/lieff/minimp3) (CC0) |
@@ -64,7 +65,7 @@ A warning means partial support. Green field marks code written from scratch.
 
 [^bw64]: BW64 supports WAVE audio with 64-bit chunk sizes. Broadcast Wave `bext` and ADM metadata are outside this profile.
 
-[^aiff]: AIFF writes 8-, 16-, 24- and 32-bit signed PCM. AIFF-C writes `NONE`, 16-bit `twos` and `sowt`, and `fl32` and `fl64`. Writers support channel descriptions and ID3v2.4 tags and artwork. See [AIFF encoding options](docs/encoder-api.md#writing-wave-and-aiff).
+[^aiff]: AIFF and AIFF-C `NONE` support signed PCM from 1 to 32 bits. AIFF-C also writes 16-bit `twos` and `sowt`, `fl32` and `fl64`, G.711 A-law and mu-law, and IMA4. IMA4 pads the final packet group to 64 frames. Legacy ACE and MACE compression are outside this profile. Writers support channel descriptions and ID3v2.4 tags and artwork. See [AIFF encoding options](docs/encoder-api.md#writing-wave-and-aiff).
 
 [^flac]: Native FLAC writes one to eight channels of signed PCM at every integer depth from 8 through 32 bits, with Vorbis comments and embedded artwork. See [native FLAC encoding](codec/README.md#native-flac-encoding) for layout support.
 

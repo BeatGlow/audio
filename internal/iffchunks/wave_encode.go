@@ -99,10 +99,10 @@ func waveStorage(encoding audio.Encoding, options WAVEOptions) (PCMStorage, uint
 		}
 		storage.Bits = 8
 		if options.ALaw {
-			storage.Compand = encodeALaw
+			storage.Compand = EncodeALaw
 			return storage, aLawTag, nil
 		}
-		storage.Compand = encodeMuLaw
+		storage.Compand = EncodeMuLaw
 		return storage, muLawTag, nil
 	}
 	if encoding.Kind == audio.FloatPCM {

@@ -66,13 +66,22 @@ sizes. With an unknown count it reserves a `JUNK` chunk for that switch.
 Set `Container` to `wave.RF64` or `wave.BW64` to start in a 64-bit
 container, or to `wave.RIFF` to enforce the classic size limit.
 
-Pass `aiff.PCM{}` for signed 8-, 16-, 24-, or 32-bit big-endian AIFF.
+Pass `aiff.PCM{}` for signed big-endian AIFF from 1 to 32 bits. Samples
+occupy whole bytes with their valid bits left-justified.
 `aiff.AIFC{}` selects `NONE`, `fl32`, or `fl64` based on the input.
 Its `Compression` field also accepts `aiff.Twos` and `aiff.Sowt` for
 16-bit big- and little-endian PCM respectively. AIFF and AIFF-C use
 `CHAN` to describe wider layouts in input plane order.
 [Apple AIFF-C specification](https://www.mmsp.ece.mcgill.ca/Documents/AudioFormats/AIFF/Docs/AIFF-C.9.26.91.pdf),
 [Apple channel descriptions](https://developer.apple.com/library/archive/documentation/MusicAudio/Reference/CAFSpec/CAF_spec/CAF_spec.html).
+
+Set `Compression` to `aiff.ALaw`, `aiff.MuLaw`, or `aiff.IMA4` to compress
+signed 16-bit PCM. IMA4 writes one packet per channel for every 64 input
+frames. The encoder fills the final group with zero PCM samples if needed. Decoders
+report the full packet duration, including the padding.
+[ITU-T G.711](https://www.itu.int/rec/T-REC-G.711-198811-I/en),
+[Apple IMA4 packet layout](https://developer.apple.com/library/archive/technotes/tn/tn1081.html),
+[IMA ADPCM recommended practices](https://www.cs.columbia.edu/~hgs/audio/dvi/IMA_ADPCM.pdf).
 
 WAVE and AIFF embed ID3v2.4 for title, artists, album, album artists,
 genres, date, and track and disc numbers and totals. They also write
@@ -402,8 +411,8 @@ destination.
 
 ## Initial implementations
 
-1. Use WAVE and AIFF for interleaved integer or float PCM, G.711 WAVE,
-   and ID3 text and artwork. The [encoding options](#writing-wave-and-aiff)
+1. Use WAVE and AIFF for interleaved integer or float PCM, G.711, and ID3
+   text and artwork. AIFF-C also supports IMA4. The [encoding options](#writing-wave-and-aiff)
    describe each format and how it finalizes chunk sizes and counts.
 2. Implement `flac.Native`. Start with signed PCM and layouts
    whose channel order can be expressed by FLAC. Verify a forward-only

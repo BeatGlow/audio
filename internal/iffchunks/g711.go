@@ -3,7 +3,7 @@ package iffchunks
 import "math/bits"
 
 // G.711 Tables 1 and 2 express A-law and mu-law in 13- and 14-bit
-// units respectively. WAVE exposes the linear samples scaled to 16 bits.
+// units respectively. Audio containers expose the linear samples scaled to 16 bits.
 var (
 	aLawTable  = g711Expansion(false)
 	muLawTable = g711Expansion(true)
@@ -37,7 +37,14 @@ func g711Expansion(muLaw bool) [256]int16 {
 	return table
 }
 
-func encodeALaw(sample int32) byte {
+// DecodeALaw expands one A-law code to signed 16-bit PCM.
+func DecodeALaw(code byte) int32 { return int32(aLawTable[code]) }
+
+// DecodeMuLaw expands one mu-law code to signed 16-bit PCM.
+func DecodeMuLaw(code byte) int32 { return int32(muLawTable[code]) }
+
+// EncodeALaw converts a signed 16-bit PCM value to A-law.
+func EncodeALaw(sample int32) byte {
 	// Use 13-bit signed input and the lower edge of each interval.
 	level := sample >> 3
 	sign := byte(0x80)
@@ -50,7 +57,8 @@ func encodeALaw(sample int32) byte {
 	return (sign | byte(segment<<4) | interval) ^ 0x55
 }
 
-func encodeMuLaw(sample int32) byte {
+// EncodeMuLaw converts a signed 16-bit PCM value to mu-law.
+func EncodeMuLaw(sample int32) byte {
 	// Bias the 14-bit magnitude by 33 to find the segment and interval.
 	level := sample >> 2
 	sign := byte(0)

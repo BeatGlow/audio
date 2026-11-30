@@ -27,6 +27,9 @@ const (
 	CodecDSD    = "DSD"    // Direct Stream Digital.
 	CodecFLAC   = "FLAC"   // Free Lossless Audio Codec.
 	CodecPCM    = "PCM"    // Uncompressed pulse-code modulation.
+	CodecALaw   = "A-law"  // G.711 A-law.
+	CodecMuLaw  = "mu-law" // G.711 mu-law.
+	CodecIMA4   = "IMA4"   // Apple IMA 4:1 ADPCM.
 	CodecMP3    = "MP3"    // MPEG Audio Layer III.
 	CodecAAC    = "AAC"    // Advanced Audio Coding.
 	CodecALAC   = "ALAC"   // Apple Lossless Audio Codec.
@@ -374,33 +377,18 @@ func inspectWAV(file io.ReaderAt, size int64) SourceFormat {
 func inspectAIFF(file io.ReaderAt, size int64, compressed bool) SourceFormat {
 	var common [22]byte
 	n := mediaChunk(file, size, "COMM", binary.BigEndian, common[:])
-	if n < 18 {
+	if n < 18 || compressed && n < len(common) {
 		return SourceFormat{}
 	}
+	var compression string
 	if compressed {
-		if n < len(common) {
-			return SourceFormat{}
-		}
-		if _, _, ok := aifcPCMEncoding(string(common[18:])); !ok {
-			return SourceFormat{}
-		}
+		compression = string(common[18:])
 	}
-	return sourceFormat(CodecPCM, aiffSampleRate(common[:]))
-}
-
-func aifcPCMEncoding(compression string) (order binary.ByteOrder, floatBits int, ok bool) {
-	switch compression {
-	case "NONE", "twos":
-		return binary.BigEndian, 0, true
-	case "sowt":
-		return binary.LittleEndian, 0, true
-	case "fl32", "FL32":
-		return binary.BigEndian, 32, true
-	case "fl64", "FL64":
-		return binary.BigEndian, 64, true
-	default:
-		return nil, 0, false
+	pcm, ok := aiffSampleEncoding(compression, int(binary.BigEndian.Uint16(common[6:])))
+	if !ok {
+		return SourceFormat{}
 	}
+	return sourceFormat(pcm.codec, aiffSampleRate(common[:]))
 }
 
 func inspectADTS(file io.ReaderAt, size, offset int64) SourceFormat {

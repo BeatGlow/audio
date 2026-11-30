@@ -15,7 +15,7 @@ import (
 
 const maxSampleRate = 1_048_575
 
-// OpenPCMEncoder opens an AIFF or AIFF-C PCM stream.
+// OpenPCMEncoder opens an AIFF or AIFF-C stream from PCM input.
 func OpenPCMEncoder(ctx context.Context, w io.Writer, config audio.EncodeConfig, aifc bool, compression string) (audio.EncodeBackend, error) {
 	pcm := config.PCMFormat()
 	if len(pcm.Layout) == 0 || len(pcm.Layout) > MaxChannels ||
@@ -76,15 +76,25 @@ func OpenPCMEncoder(ctx context.Context, w io.Writer, config audio.EncodeConfig,
 	}
 	dataSizeAt := len(header) + 4
 	header = append(header, "SSND\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00"...)
-	return iffchunks.OpenPCMEncoder(w, config, storage, iffchunks.PCMHeader{
+	packets := compression == "ima4"
+	container := iffchunks.PCMHeader{
 		Bytes:       header,
 		MaxFileSize: math.MaxInt32 + 8,
 		SetSizes: func(b []byte, fileSize, dataSize, frames int64) {
+			if packets {
+				// IMA4 COMM counts groups of channel packets.
+				frames = dataSize / int64(len(pcm.Layout)*IMA4Bytes)
+			}
 			order.PutUint32(b[4:], uint32(fileSize-8))
 			order.PutUint32(b[frameCountAt:], uint32(frames))
 			order.PutUint32(b[dataSizeAt:], uint32(dataSize+8))
 		},
-	})
+	}
+	if packets {
+		return iffchunks.OpenPCMPacketEncoder(w, config, container,
+			len(pcm.Layout)*IMA4Bytes, IMA4Frames, EncodeIMA4Packets)
+	}
+	return iffchunks.OpenPCMEncoder(w, config, storage, container)
 }
 
 func pcmStorage(encoding audio.Encoding, compression string) (iffchunks.PCMStorage, string, error) {
@@ -108,15 +118,29 @@ func pcmStorage(encoding audio.Encoding, compression string) (iffchunks.PCMStora
 	case "sowt":
 		storage.Order = binary.LittleEndian
 		name = "little-endian PCM"
+	case "alaw", "ulaw", "ima4":
+		if encoding.Kind != audio.SignedPCM || encoding.Bits != 16 {
+			return storage, "", fmt.Errorf("%w: AIFF-C %s requires signed 16-bit PCM input", audio.ErrFormat, compression)
+		}
+		switch compression {
+		case "alaw":
+			storage.Bits, storage.Compand = 8, iffchunks.EncodeALaw
+			return storage, "A-law 2:1", nil
+		case "ulaw":
+			storage.Bits, storage.Compand = 8, iffchunks.EncodeMuLaw
+			return storage, "mu-law 2:1", nil
+		default:
+			return storage, "IMA 4:1", nil
+		}
 	default:
 		return storage, "", fmt.Errorf("%w: AIFF-C compression %q", audio.ErrUnsupportedEncodeOption, compression)
 	}
 	if (compression == "twos" || compression == "sowt") && encoding.Bits != 16 {
 		return storage, "", fmt.Errorf("%w: AIFF-C %s requires 16-bit PCM input", audio.ErrFormat, compression)
 	}
-	if encoding.Kind != audio.SignedPCM ||
-		(encoding.Bits != 8 && encoding.Bits != 16 && encoding.Bits != 24 && encoding.Bits != 32) {
-		return storage, "", fmt.Errorf("%w: AIFF integer PCM needs signed 8-, 16-, 24-, or 32-bit input", audio.ErrFormat)
+	if encoding.Kind != audio.SignedPCM || encoding.Bits < 1 || encoding.Bits > 32 {
+		return storage, "", fmt.Errorf("%w: AIFF integer PCM needs signed 1- to 32-bit input", audio.ErrFormat)
 	}
+	storage.Bits = (encoding.Bits + 7) &^ 7
 	return storage, name, nil
 }

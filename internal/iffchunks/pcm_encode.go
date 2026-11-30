@@ -42,10 +42,52 @@ func AppendChunk(dst []byte, order binary.ByteOrder, id string, data []byte) []b
 // relative to the writer's opening position.
 func OpenPCMEncoder(w io.Writer, config audio.EncodeConfig, storage PCMStorage, header PCMHeader) (audio.EncodeBackend, error) {
 	pcm := config.PCMFormat()
-	enc := pcmEncoder{
-		writer:     w,
-		header:     header,
-		frameBytes: int64(len(pcm.Layout) * (storage.Bits / 8)),
+	frameBytes := len(pcm.Layout) * (storage.Bits / 8)
+	enc, err := openPCMContainer(w, config, header, frameBytes, 1)
+	if err != nil {
+		return nil, err
+	}
+	shift := storage.Bits - pcm.Encoding.Bits
+	pcm.Encoding.Bits = storage.Bits
+	if storage.Compand != nil {
+		pcm.Encoding.Kind = audio.UnsignedPCM
+		sink, err := audio.NewRawSink[uint32](w, pcm, storage.Order)
+		if err != nil {
+			return nil, err
+		}
+		convert := func(v int32) uint32 { return uint32(storage.Compand(v)) }
+		return openPCMStream(enc, storage.ChannelOrder, convertPCMFrames(sink, convert, frameBytes))
+	}
+	switch pcm.Encoding.Kind {
+	case audio.UnsignedPCM:
+		return openIntPCMSink[uint32](enc, pcm, storage, shift)
+	case audio.SignedPCM:
+		return openIntPCMSink[int32](enc, pcm, storage, shift)
+	default:
+		if storage.Bits == 32 {
+			return openPCMSink[float32](enc, pcm, storage, nil)
+		}
+		return openPCMSink[float64](enc, pcm, storage, nil)
+	}
+}
+
+type pcmEncoder struct {
+	writer       io.Writer
+	seeker       io.WriteSeeker
+	origin       int64
+	header       PCMHeader
+	packetBytes  int64
+	packetFrames int64
+	maxFrames    int64
+	frames       int64
+}
+
+func openPCMContainer(w io.Writer, config audio.EncodeConfig, header PCMHeader, packetBytes, packetFrames int) (*pcmEncoder, error) {
+	enc := &pcmEncoder{
+		writer:       w,
+		header:       header,
+		packetBytes:  int64(packetBytes),
+		packetFrames: int64(packetFrames),
 	}
 	frames, known := config.FrameCount()
 	if !known {
@@ -68,44 +110,13 @@ func OpenPCMEncoder(w io.Writer, config audio.EncodeConfig, storage PCMStorage, 
 	if headLength > maxLength {
 		return nil, fmt.Errorf("%w: PCM file header exceeds size limit", audio.ErrEncodeFrameCount)
 	}
-	enc.maxFrames = (maxLength - headLength) / enc.frameBytes
+	packets := (maxLength - headLength) / enc.packetBytes
+	enc.maxFrames = min(packets, math.MaxInt64/enc.packetFrames) * enc.packetFrames
 	if frames > enc.maxFrames {
 		return nil, fmt.Errorf("%w: %d frames exceed PCM file size limit", audio.ErrEncodeFrameCount, frames)
 	}
-
 	enc.setSizes(frames)
-	shift := storage.Bits - pcm.Encoding.Bits
-	pcm.Encoding.Bits = storage.Bits
-	if storage.Compand != nil {
-		pcm.Encoding.Kind = audio.UnsignedPCM
-		sink, err := audio.NewRawSink[uint32](w, pcm, storage.Order)
-		if err != nil {
-			return nil, err
-		}
-		convert := func(v int32) uint32 { return uint32(storage.Compand(v)) }
-		return openPCMStream(&enc, storage.ChannelOrder, convertPCMFrames(sink, convert, int(enc.frameBytes)))
-	}
-	switch pcm.Encoding.Kind {
-	case audio.UnsignedPCM:
-		return openIntPCMSink[uint32](&enc, pcm, storage, shift)
-	case audio.SignedPCM:
-		return openIntPCMSink[int32](&enc, pcm, storage, shift)
-	default:
-		if storage.Bits == 32 {
-			return openPCMSink[float32](&enc, pcm, storage, nil)
-		}
-		return openPCMSink[float64](&enc, pcm, storage, nil)
-	}
-}
-
-type pcmEncoder struct {
-	writer     io.Writer
-	seeker     io.WriteSeeker
-	origin     int64
-	header     PCMHeader
-	frameBytes int64
-	maxFrames  int64
-	frames     int64
+	return enc, nil
 }
 
 type pcmStream[T audio.Sample] struct {
@@ -132,7 +143,7 @@ func openPCMSink[T audio.Sample](
 	}
 	write := sink.WriteFrames
 	if convert != nil {
-		write = convertPCMFrames(sink, convert, int(enc.frameBytes))
+		write = convertPCMFrames(sink, convert, int(enc.packetBytes))
 	}
 	return openPCMStream(enc, storage.ChannelOrder, write)
 }
@@ -203,13 +214,21 @@ func (s *pcmStream[T]) Release() error {
 }
 
 func (e *pcmEncoder) setSizes(frames int64) {
-	dataSize := frames * e.frameBytes
+	dataSize := e.dataSize(frames)
 	fileSize := int64(len(e.header.Bytes)) + dataSize + dataSize%2
 	e.header.SetSizes(e.header.Bytes, fileSize, dataSize, frames)
 }
 
+func (e *pcmEncoder) dataSize(frames int64) int64 {
+	packets := frames / e.packetFrames
+	if frames%e.packetFrames != 0 {
+		packets++
+	}
+	return packets * e.packetBytes
+}
+
 func (e *pcmEncoder) finish() error {
-	dataSize := e.frames * e.frameBytes
+	dataSize := e.dataSize(e.frames)
 	if dataSize%2 != 0 {
 		if err := writePCMBytes(e.writer, []byte{0}); err != nil {
 			return err
