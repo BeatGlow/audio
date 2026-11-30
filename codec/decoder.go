@@ -89,7 +89,7 @@ func openMP3(ctx context.Context, input io.Reader, stream *bufio.Reader, tagged 
 			return nil, probeError(ctx, err)
 		}
 		var ok bool
-		offset, ok = mp3.ID3v2Size(header)
+		offset, ok = mp3.LeadingID3v2Size(header)
 		if !ok {
 			return nil, audio.ErrUnsupportedFormat
 		}
@@ -100,9 +100,18 @@ func openMP3(ctx context.Context, input io.Reader, stream *bufio.Reader, tagged 
 		}
 	}
 	stream = bufio.NewReaderSize(stream, maxMP3Probe)
-	rate, err := mp3.Probe(mp3Probe{stream}, maxMP3Probe, offset)
+	var rate int
+	var err error
+	if tagged {
+		offset, rate, err = mp3.ProbeAfterID3(mp3Probe{stream}, maxMP3Probe, offset)
+	} else {
+		rate, err = mp3.Probe(mp3Probe{stream}, maxMP3Probe, 0)
+	}
 	if err != nil || rate == 0 {
 		return nil, probeError(ctx, err)
+	}
+	if _, err := stream.Discard(int(offset)); err != nil {
+		return nil, err
 	}
 	return mp3.Open(ctx, stream)
 }
@@ -116,10 +125,8 @@ func openTaggedMP3(ctx context.Context, source readSeekerAt, start, offset int64
 	if start < 0 || start > math.MaxInt64-offset {
 		return nil, audio.ErrUnsupportedFormat
 	}
-	frameStart := start + offset
-	// Probe reads at most two headers. ReadAt detects EOF without a size
-	// lookup and avoids reading the bytes occupied by the tag.
-	rate, err := mp3.Probe(source, math.MaxInt64, frameStart)
+	// ReadAt detects EOF without a size lookup or reading the tag payload.
+	frameStart, rate, err := mp3.ProbeAfterID3(source, math.MaxInt64, start+offset)
 	if err != nil || rate == 0 {
 		return nil, probeError(ctx, err)
 	}
@@ -137,10 +144,10 @@ type mp3Probe struct{ *bufio.Reader }
 func (p mp3Probe) ReadAt(dst []byte, offset int64) (int, error) {
 	// mp3.Probe bounds the offset and read size to the lookahead buffer.
 	prefix, err := p.Peek(int(offset) + len(dst))
-	if err != nil {
+	if offset >= int64(len(prefix)) {
 		return 0, err
 	}
-	return copy(dst, prefix[offset:]), nil
+	return copy(dst, prefix[offset:]), err
 }
 
 func probeError(ctx context.Context, err error) error {

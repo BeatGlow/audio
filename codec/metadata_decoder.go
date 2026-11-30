@@ -172,7 +172,7 @@ func openMetadataStream(ctx context.Context, source io.Reader, opts metadataOpti
 	if len(header) < 4 {
 		return nil, "", io.ErrUnexpectedEOF
 	}
-	opened, err := openMetadataStreamAudio(ctx, input, header, fallback, opts)
+	opened, err := openMetadataStreamAudio(ctx, input, header, initialOffset != 0, fallback, opts)
 	if err != nil {
 		return nil, opened.format, err
 	}
@@ -211,7 +211,7 @@ type streamAudio struct {
 	format   string
 }
 
-func openMetadataStreamAudio(ctx context.Context, input *countedAudio, header []byte, fallback fallback, opts metadataOptions) (streamAudio, error) {
+func openMetadataStreamAudio(ctx context.Context, input *countedAudio, header []byte, tagged bool, fallback fallback, opts metadataOptions) (streamAudio, error) {
 	switch {
 	case string(header[:4]) == "wvpk":
 		const format = "WavPack DSD"
@@ -294,7 +294,13 @@ func openMetadataStreamAudio(ctx context.Context, input *countedAudio, header []
 	if opts.registered != nil && !opts.registered("MP3") {
 		return streamAudio{}, audio.ErrUnsupportedFormat
 	}
-	rate, err := mp3.Probe(mp3Probe{input.source}, maxMP3Probe, 0)
+	var frameStart int64
+	var rate int
+	if tagged {
+		frameStart, rate, err = mp3.ProbeAfterID3(mp3Probe{input.source}, maxMP3Probe, 0)
+	} else {
+		rate, err = mp3.Probe(mp3Probe{input.source}, maxMP3Probe, 0)
+	}
 	if err != nil || rate == 0 {
 		if fallback != nil && errors.Is(probeError(ctx, err), audio.ErrUnsupportedFormat) {
 			decoder, err := fallback(ctx, input)
@@ -305,6 +311,11 @@ func openMetadataStreamAudio(ctx context.Context, input *countedAudio, header []
 			return streamAudio{decoder: decoder, buffered: func() int { return 0 }, tags: tags}, err
 		}
 		return streamAudio{}, probeError(ctx, err)
+	}
+	if frameStart != 0 {
+		if _, err := io.CopyN(io.Discard, input, frameStart); err != nil {
+			return streamAudio{format: CodecMP3}, err
+		}
 	}
 	decoder, err := mp3.Open(ctx, input)
 	if err != nil {
@@ -332,7 +343,7 @@ func readLeadingID3(stream *bufio.Reader, input *countedAudio) (tagdata.Result, 
 		if err != nil {
 			return result, err
 		}
-		size, ok := mp3.ID3v2Size(header)
+		size, ok := mp3.LeadingID3v2Size(header)
 		if !ok || size > maxStreamID3Scan-input.offset {
 			return result, audio.ErrUnsupportedFormat
 		}

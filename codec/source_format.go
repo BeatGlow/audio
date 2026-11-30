@@ -308,22 +308,28 @@ func detectAudioFile(file io.ReaderAt, size int64) (audioFileHeader, error) {
 	offset := int64(0)
 	if string(header[:3]) == "ID3" {
 		var ok bool
-		offset, ok = mp3.ID3v2Size(header[:])
+		offset, ok = mp3.LeadingID3v2Size(header[:])
 		if !ok {
 			return audioFileHeader{}, nil
 		}
 	}
-	if rate, _ := mp3.Probe(file, size, offset); rate != 0 {
+	rate, _ := mp3.Probe(file, size, offset)
+	if rate == 0 {
+		if format := inspectADTS(file, size, offset); format.Codec != "" {
+			return audioFileHeader{
+				kind:   audioFileADTS,
+				format: format,
+				offset: offset,
+			}, nil
+		}
+		if offset != 0 {
+			_, rate, _ = mp3.ProbeAfterID3(file, size, offset)
+		}
+	}
+	if rate != 0 {
 		return audioFileHeader{
 			kind:   audioFileMP3,
 			format: sourceFormat(CodecMP3, rate),
-		}, nil
-	}
-	if format := inspectADTS(file, size, offset); format.Codec != "" {
-		return audioFileHeader{
-			kind:   audioFileADTS,
-			format: format,
-			offset: offset,
 		}, nil
 	}
 	return audioFileHeader{kind: kind}, nil
