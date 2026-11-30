@@ -94,6 +94,10 @@ func newPCMConversion(input, output Encoding) pcmConversion {
 	}
 }
 
+func (c pcmConversion) scaleSample(value float64) float64 {
+	return (value - c.inputCenter) * c.scale
+}
+
 // Stored is normally From. Native decoder blocks store unsigned codes in
 // int32 planes, so their converter uses From=uint32 and Stored=int32.
 func copyPCM[To, From, Stored Sample](dst []To, src []Stored, c pcmConversion) {
@@ -116,7 +120,7 @@ func copyPCM[To, From, Stored Sample](dst []To, src []Stored, c pcmConversion) {
 		}
 	case c.output.Kind == FloatPCM:
 		for i, sample := range src {
-			dst[i] = To((float64(From(sample)) - c.inputCenter) * c.scale)
+			dst[i] = To(c.scaleSample(float64(From(sample))))
 		}
 	case c.input.Kind == FloatPCM:
 		for i, sample := range src {
@@ -124,7 +128,7 @@ func copyPCM[To, From, Stored Sample](dst []To, src []Stored, c pcmConversion) {
 		}
 	default:
 		for i, sample := range src {
-			value := (float64(From(sample)) - c.inputCenter) * c.scale
+			value := c.scaleSample(float64(From(sample)))
 			dst[i] = To(roundPCM(value, c.outputScale, c.outputCenter))
 		}
 	}

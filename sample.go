@@ -6,9 +6,10 @@ import (
 	"reflect"
 )
 
-// Sample permits the numeric types used by raw sample-word I/O. PCM
-// streams support 8-, 16-, and 32-bit signed and unsigned integers, and
-// 32- and 64-bit floats, including named forms. See [ValidateFormat].
+// Sample permits the numeric types used by raw sample-word I/O. PCM streams
+// use int8, int16, int32, uint8, uint16, uint32, float32, or float64, including
+// named forms. Integer samples are right-justified at the valid bit depth
+// declared by [Encoding]. See [ValidateFormat].
 type Sample interface {
 	~int | ~int8 | ~int16 | ~int32 | ~int64 |
 		~uint | ~uint8 | ~uint16 | ~uint32 | ~uint64 | ~uintptr |
