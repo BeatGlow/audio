@@ -12,13 +12,14 @@ import (
 )
 
 type flacPacketDecoder struct {
-	info   flac.StreamInfo
-	input  bytes.Reader
-	reader *flac.Reader
-	frame  flac.Frame
-	planes [8][]int32
-	layout audio.Layout
-	order  []int
+	info         flac.StreamInfo
+	input        bytes.Reader
+	reader       *flac.Reader
+	frame        flac.Frame
+	planes       [8][]int32
+	layout       audio.Layout
+	order        []int
+	totalSamples uint64 // STREAMINFO sample count when known.
 }
 
 func newFLACPacketDecoder(info flac.StreamInfo) (*flacPacketDecoder, error) {

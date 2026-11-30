@@ -2,12 +2,15 @@ package flac_test
 
 import (
 	"bytes"
+	"encoding/binary"
 	"errors"
 	"io"
+	"os"
 	"slices"
 	"testing"
 
 	"github.com/BeatGlow/audio"
+	"github.com/BeatGlow/audio/codec"
 	"github.com/BeatGlow/audio/codec/flac"
 	_ "github.com/BeatGlow/audio/codec/matroska"
 )
@@ -51,5 +54,64 @@ func TestMatroskaFLACPreservesChannelLabelsAndShortTail(t *testing.T) {
 		if !slices.Equal(plane[:n], want[ch]) {
 			t.Errorf("lossless samples differ in channel %q", format.Layout[ch])
 		}
+	}
+}
+
+func TestMatroskaFLACWithoutPacketsHonorsDeclaredSampleCount(t *testing.T) {
+	fixture, err := os.ReadFile("../../testdata/mono-levels-16000.flac")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// CodecPrivate retains the FLAC marker and STREAMINFO from the fixture.
+	// STREAMINFO is the only metadata block in these packetless files.
+	const streamInfoEnd = 42
+	private := bytes.Clone(fixture[:streamInfoEnd])
+	private[4] |= 0x80
+	const sampleCountMask = 1<<36 - 1
+	formatWord := binary.BigEndian.Uint64(private[18:26])
+	if formatWord&sampleCountMask == 0 {
+		t.Fatal("fixture STREAMINFO must declare a positive sample count")
+	}
+
+	for _, test := range []struct {
+		name      string
+		clearSize bool
+		wantErr   error
+	}{
+		{name: "declared samples are missing", wantErr: io.ErrUnexpectedEOF},
+		{name: "empty stream without a declared sample count", clearSize: true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			codecPrivate := bytes.Clone(private)
+			if test.clearSize {
+				binary.BigEndian.PutUint64(codecPrivate[18:26], formatWord&^sampleCountMask)
+				clear(codecPrivate[26:])
+			}
+			var file bytes.Buffer
+			writer, err := codec.NewMatroskaWriter(&file, codec.MatroskaTrack{
+				CodecID: "A_FLAC", CodecPrivate: codecPrivate,
+				SampleRate: 16000, Channels: 1, BitDepth: 16,
+			}, codec.MatroskaWriteOptions{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := writer.Finish(); err != nil {
+				t.Fatal(err)
+			}
+
+			decoder, err := audio.NewDecoder[int32](t.Context(), bytes.NewReader(file.Bytes()))
+			if decoder != nil {
+				t.Cleanup(func() { _ = decoder.Close() })
+			}
+			if !errors.Is(err, test.wantErr) {
+				t.Fatalf("opening packetless FLAC: error = %v, want %v", err, test.wantErr)
+			}
+			if test.wantErr == nil {
+				block, err := decoder.NextBlock()
+				if block.Frames() != 0 || !errors.Is(err, io.EOF) {
+					t.Fatalf("reading empty FLAC: got %d frames, error %v, want EOF", block.Frames(), err)
+				}
+			}
+		})
 	}
 }

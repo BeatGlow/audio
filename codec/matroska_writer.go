@@ -484,13 +484,30 @@ func matroskaWriteTags(options MatroskaWriteOptions) ([]byte, error) {
 		if len(metadata.Artwork()) != 0 {
 			return nil, fmt.Errorf("%w: Matroska artwork", audio.ErrUnsupportedEncodeOption)
 		}
+		// Totals can come from position tags without a separate source field.
+		if metadata.First(tag.TrackCount) != "" {
+			return nil, fmt.Errorf("%w: Matroska metadata key TrackCount", audio.ErrUnsupportedEncodeOption)
+		}
+		if metadata.First(tag.DiscCount) != "" {
+			return nil, fmt.Errorf("%w: Matroska metadata key DiscCount", audio.ErrUnsupportedEncodeOption)
+		}
 		for _, field := range metadata.SourceTags() {
 			supported := false
 			for _, name := range matroskaWriteTagNames {
 				supported = supported || field.Key == name.key
 			}
-			if !supported {
-				return nil, fmt.Errorf("%w: Matroska metadata field %q", audio.ErrUnsupportedEncodeOption, field.Name)
+			if supported {
+				continue
+			}
+			values := field.Values
+			if field.Key != tag.Unknown {
+				values = metadata.Values(field.Key)
+			}
+			for _, value := range values {
+				if value != "" {
+					return nil, fmt.Errorf("%w: Matroska metadata field %q in namespace %q",
+						audio.ErrUnsupportedEncodeOption, field.Name, field.Namespace)
+				}
 			}
 		}
 	}

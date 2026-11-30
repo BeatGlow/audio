@@ -64,6 +64,9 @@ func openMatroskaAudio(ctx context.Context, input *io.SectionReader, packetLimit
 			if err != nil {
 				return nil, format, err
 			}
+			if flacDecoder, ok := d.(*flacPacketDecoder); ok && flacDecoder.totalSamples != 0 {
+				return nil, format, io.ErrUnexpectedEOF
+			}
 			return &matroskaPacketPCM{ctx: ctx, packets: packets, decoder: d, format: d.PCMFormat()}, format, nil
 		}
 		if err == io.EOF {
@@ -490,6 +493,7 @@ func newMatroskaFLACDecoder(private []byte) (*flacPacketDecoder, error) {
 	if err != nil {
 		return nil, err
 	}
+	d.totalSamples = header.TotalSamples
 	if bytes.HasPrefix(private, []byte(flac.Signature)) && len(private) > 8+flac.StreamInfoSize {
 		tags, err := flac.ReadTags(bytes.NewReader(private), int64(len(private)))
 		if err == nil {
