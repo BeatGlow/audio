@@ -424,6 +424,7 @@ func wavPackCRC(data []byte) uint32 {
 const (
 	wavPackMaxHistoryBits = 5
 	wavPackMaxBytesPerBin = 1280
+	wavPackSparseSymbols  = 64
 	wavPackPTableBins     = 256
 	wavPackPrecision      = 20
 	wavPackValueOne       = 1 << wavPackPrecision
@@ -458,6 +459,14 @@ func (r *wavPackRange) normalize() {
 	}
 }
 
+func (r *wavPackRange) reset() {
+	if len(r.data)-r.offset >= 4 {
+		r.value = binary.BigEndian.Uint32(r.data[r.offset:])
+		r.offset += 4
+	}
+	r.low, r.high = 0, math.MaxUint32
+}
+
 func (r *wavPackRange) decodeByte(probabilities []byte, cumulative []uint16) (byte, error) {
 	total := uint32(cumulative[255])
 	if total == 0 {
@@ -465,17 +474,8 @@ func (r *wavPackRange) decodeByte(probabilities []byte, cumulative []uint16) (by
 	}
 	mult := (r.high - r.low) / total
 	if mult == 0 {
-		if len(r.data)-r.offset >= 4 {
-			for _, b := range r.data[r.offset : r.offset+4] {
-				r.value = r.value<<8 | uint32(b)
-			}
-			r.offset += 4
-		}
-		r.low, r.high = 0, math.MaxUint32
+		r.reset()
 		mult = r.high / total
-		if mult == 0 {
-			return 0, errWavPackDSD
-		}
 	}
 	index := (r.value - r.low) / mult
 	if index >= total {
@@ -492,6 +492,61 @@ func (r *wavPackRange) decodeByte(probabilities []byte, cumulative []uint16) (by
 	r.crc += (r.crc << 1) + uint32(code)
 	r.normalize()
 	return byte(code), nil
+}
+
+type wavPackDSDSymbol struct {
+	end   uint16
+	value byte
+}
+
+type wavPackDSDSparseBin struct {
+	symbols [wavPackSparseSymbols]wavPackDSDSymbol
+	count   int
+}
+
+func (r *wavPackRange) decodeSparseByte(symbols []wavPackDSDSymbol) (byte, error) {
+	if len(symbols) == 0 {
+		return 0, errWavPackDSD
+	}
+	total := uint32(symbols[len(symbols)-1].end)
+	mult := (r.high - r.low) / total
+	if mult == 0 {
+		r.reset()
+		mult = r.high / total
+	}
+	distance := r.value - r.low
+	if distance >= total*mult {
+		return 0, errWavPackDSD
+	}
+
+	// Search the scaled interval ends to avoid dividing the distance by mult.
+	var symbol int
+	switch len(symbols) {
+	case 1:
+	case 2:
+		if distance >= uint32(symbols[0].end)*mult {
+			symbol = 1
+		}
+	default:
+		lo, hi := 0, len(symbols)-1
+		for lo < hi {
+			mid := int(uint(lo+hi) >> 1)
+			if uint32(symbols[mid].end)*mult <= distance {
+				lo = mid + 1
+			} else {
+				hi = mid
+			}
+		}
+		symbol = lo
+	}
+	entry := symbols[symbol]
+	r.high = r.low + uint32(entry.end)*mult - 1
+	if symbol > 0 {
+		r.low += uint32(symbols[symbol-1].end) * mult
+	}
+	r.crc += (r.crc << 1) + uint32(entry.value)
+	r.normalize()
+	return entry.value, nil
 }
 
 func decodeWavPackDSDFast(block wavPackDSDHeader) ([]byte, error) {
@@ -534,14 +589,27 @@ func decodeWavPackDSDFast(block wavPackDSDHeader) ([]byte, error) {
 		offset += len(probabilities)
 	}
 	cumulative := make([]uint16, bins*256)
+	var sparseBins [1 << wavPackMaxHistoryBits]wavPackDSDSparseBin
+	hasSparseBin := false
 	total := 0
 	for bin := 0; bin < bins; bin++ {
+		sparse := &sparseBins[bin]
 		sum := 0
 		for code := 0; code < 256; code++ {
-			sum += int(probabilities[bin*256+code])
+			probability := probabilities[bin*256+code]
+			sum += int(probability)
 			cumulative[bin*256+code] = uint16(sum)
+			if probability != 0 {
+				if sparse.count < len(sparse.symbols) {
+					sparse.symbols[sparse.count] = wavPackDSDSymbol{
+						end: uint16(sum), value: byte(code),
+					}
+				}
+				sparse.count++
+			}
 		}
 		if sum > 0 {
+			hasSparseBin = hasSparseBin || sparse.count <= len(sparse.symbols)
 			if total+sum > bins*wavPackMaxBytesPerBin {
 				return nil, errWavPackDSD
 			}
@@ -561,20 +629,47 @@ func decodeWavPackDSDFast(block wavPackDSDHeader) ([]byte, error) {
 		return nil, errWavPackDSD
 	}
 	out := make([]byte, int(frames)*codedChannels)
-	p0, p1 := 0, 0
-	for i := range out {
-		bin := p0
-		cum := cumulative[bin*256 : (bin+1)*256]
-		probs := probabilities[bin*256 : (bin+1)*256]
-		code, err := r.decodeByte(probs, cum)
-		if err != nil {
-			return nil, err
+	if hasSparseBin {
+		p0, p1 := 0, 0
+		for i := range out {
+			bin := p0
+			sparse := &sparseBins[bin]
+			var code byte
+			var err error
+			if sparse.count <= len(sparse.symbols) {
+				code, err = r.decodeSparseByte(sparse.symbols[:sparse.count])
+			} else {
+				cum := cumulative[bin*256 : (bin+1)*256]
+				probs := probabilities[bin*256 : (bin+1)*256]
+				code, err = r.decodeByte(probs, cum)
+			}
+			if err != nil {
+				return nil, err
+			}
+			out[i] = code
+			if block.monoData {
+				p0 = int(code) & (bins - 1)
+			} else {
+				p0, p1 = p1, int(code)&(bins-1)
+			}
 		}
-		out[i] = code
-		if block.monoData {
-			p0 = int(code) & (bins - 1)
-		} else {
-			p0, p1 = p1, int(code)&(bins-1)
+	} else {
+		// Dense blocks avoid checking the table size for every byte.
+		p0, p1 := 0, 0
+		for i := range out {
+			bin := p0
+			cum := cumulative[bin*256 : (bin+1)*256]
+			probs := probabilities[bin*256 : (bin+1)*256]
+			code, err := r.decodeByte(probs, cum)
+			if err != nil {
+				return nil, err
+			}
+			out[i] = code
+			if block.monoData {
+				p0 = int(code) & (bins - 1)
+			} else {
+				p0, p1 = p1, int(code)&(bins-1)
+			}
 		}
 	}
 	if r.crc != block.crc {
