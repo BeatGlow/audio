@@ -47,9 +47,10 @@ func newCommand(stdout, stderr io.Writer) *cli.Command {
 	app := &cli.Command{
 		Name:      "ba",
 		Usage:     "Inspect, transcode, and play audio files",
-		UsageText: "ba <filename>\n   ba <command> [options] [arguments]",
+		UsageText: "ba [--json|--yaml] <filename>\n   ba <command> [options] [arguments]",
 		Writer:    stdout,
 		ErrWriter: stderr,
+		Flags:     infoFlags(),
 		Action: func(ctx context.Context, cmd *cli.Command) error {
 			if cmd.Args().Len() == 0 {
 				return cli.ShowRootCommandHelp(cmd)
@@ -61,6 +62,7 @@ func newCommand(stdout, stderr io.Writer) *cli.Command {
 				Name:      "info",
 				Usage:     "Print codec information and metadata",
 				ArgsUsage: "<filename>",
+				Flags:     infoFlags(),
 				Action:    inspect,
 			},
 			{

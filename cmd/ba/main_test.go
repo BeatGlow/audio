@@ -2,13 +2,17 @@ package main
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
 	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
+
+	"go.yaml.in/yaml/v3"
 )
 
 const taggedMP3 = "../../testdata/mp3-gapless-mono-44100.mp3"
@@ -24,11 +28,81 @@ func TestFilenameShorthandPrintsSameCodecAndMetadataAsInfo(t *testing.T) {
 	if explicit.String() != shorthand.String() {
 		t.Fatalf("shorthand output = %q, info output = %q", shorthand.String(), explicit.String())
 	}
-	for _, text := range []string{"Codec: MP3", "44100 Hz", "Waveform test"} {
-		if !strings.Contains(explicit.String(), text) {
-			t.Errorf("info output = %q, missing %q", explicit.String(), text)
-		}
+	want := "Codec:        MP3\n" +
+		"Sample rate:  44100 Hz\n" +
+		"Channels:     1 (mono)\n" +
+		"Duration:     185ms\n\n" +
+		"Title:        Waveform test\n"
+	if explicit.String() != want {
+		t.Errorf("info output:\n%s\nwant:\n%s", explicit.String(), want)
 	}
+}
+
+func TestInfoMachineOutputPreservesRepeatedAndCustomTags(t *testing.T) {
+	file := mp3WithCustomTags(t)
+	tests := []struct {
+		name      string
+		args      []string
+		unmarshal func([]byte, any) error
+	}{
+		{name: "JSON via info", args: []string{"ba", "info", "--json", file}, unmarshal: json.Unmarshal},
+		{name: "YAML via shorthand", args: []string{"ba", "--yaml", file}, unmarshal: yaml.Unmarshal},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			var output bytes.Buffer
+			if err := newCommand(&output, io.Discard).Run(t.Context(), test.args); err != nil {
+				t.Fatal(err)
+			}
+			var got struct {
+				Codec        string   `json:"codec" yaml:"codec"`
+				SampleRateHz int      `json:"sample_rate_hz" yaml:"sample_rate_hz"`
+				Layout       []string `json:"channel_layout" yaml:"channel_layout"`
+				Metadata     []struct {
+					Key       string   `json:"key" yaml:"key"`
+					Namespace string   `json:"namespace" yaml:"namespace"`
+					Name      string   `json:"name" yaml:"name"`
+					Qualifier string   `json:"qualifier" yaml:"qualifier"`
+					Values    []string `json:"values" yaml:"values"`
+				} `json:"metadata" yaml:"metadata"`
+			}
+			if err := test.unmarshal(output.Bytes(), &got); err != nil {
+				t.Fatalf("parse machine output: %v\n%s", err, output.String())
+			}
+			if got.Codec != "MP3" || got.SampleRateHz != 44100 || !slices.Equal(got.Layout, []string{"FL", "FR"}) {
+				t.Errorf("unexpected codec information:\n%s", output.String())
+			}
+			if len(got.Metadata) != 2 {
+				t.Fatalf("expected two metadata fields:\n%s", output.String())
+			}
+			artists, custom := got.Metadata[0], got.Metadata[1]
+			if artists.Key != "artist" || !slices.Equal(artists.Values, []string{"Ada", "Mila"}) {
+				t.Errorf("artists = %+v", artists)
+			}
+			if custom.Key != "" || custom.Namespace != "id3" || custom.Name != "TXXX" ||
+				custom.Qualifier != "Catalog" || !slices.Equal(custom.Values, []string{"BX-42"}) {
+				t.Errorf("custom tag = %+v", custom)
+			}
+		})
+	}
+}
+
+func mp3WithCustomTags(t *testing.T) string {
+	t.Helper()
+	song, err := os.ReadFile("../../testdata/mp3-left-44100.mp3")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// ID3v2.4 with two artist values and a user-defined text frame.
+	frames := []byte("TPE1\x00\x00\x00\x09\x00\x00\x03Ada\x00Mila" +
+		"TXXX\x00\x00\x00\x0e\x00\x00\x03Catalog\x00BX-42")
+	header := []byte{'I', 'D', '3', 4, 0, 0, 0, 0, 0, byte(len(frames))}
+	path := filepath.Join(t.TempDir(), "tags.mp3")
+	if err := os.WriteFile(path, slices.Concat(header, frames, song), 0600); err != nil {
+		t.Fatal(err)
+	}
+	return path
 }
 
 func TestTranscodeUsesExtensionOrExplicitFormatWithoutOverwriting(t *testing.T) {

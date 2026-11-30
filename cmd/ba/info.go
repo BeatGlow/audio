@@ -4,10 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"os"
-	"strings"
-	"time"
 
 	"github.com/urfave/cli/v3"
 
@@ -16,9 +13,20 @@ import (
 	"github.com/BeatGlow/audio/tag"
 )
 
+func infoFlags() []cli.Flag {
+	return []cli.Flag{
+		&cli.BoolFlag{Name: "json", Usage: "Print inspection results as JSON", Local: true},
+		&cli.BoolFlag{Name: "yaml", Usage: "Print inspection results as YAML", Local: true},
+	}
+}
+
 func inspect(ctx context.Context, cmd *cli.Command) error {
 	if cmd.Args().Len() != 1 {
-		return cli.Exit("usage: ba [info] <filename>", 2)
+		return cli.Exit("usage: ba [info] [--json|--yaml] <filename>", 2)
+	}
+	asJSON, asYAML := cmd.Bool("json"), cmd.Bool("yaml")
+	if asJSON && asYAML {
+		return cli.Exit("choose one of --json or --yaml", 2)
 	}
 	file, err := os.Open(cmd.Args().First())
 	if err != nil {
@@ -35,26 +43,19 @@ func inspect(ctx context.Context, cmd *cli.Command) error {
 		defer func() { _ = decoder.Close() }()
 	}
 
-	out := cmd.Root().Writer
 	metadata, err := inspectMetadata(ctx, file, decoder)
-	if header.Codec == "" {
-		for _, field := range metadata.SourceTags() {
-			switch field.Namespace {
-			case "CDDA", "IT", "MOD", "MTM", "S3M", "STM", "XM":
-				header.Codec = field.Namespace
-			}
-		}
+	report := infoReport{
+		Codec:        header.Codec,
+		SampleRateHz: header.SampleRateHz,
 	}
-	if header.Codec != "" {
-		_, _ = fmt.Fprintln(out, "Codec:", header.Codec)
-	}
-	if header.SampleRateHz > 0 {
-		_, _ = fmt.Fprintf(out, "Sample rate: %d Hz\n", header.SampleRateHz)
-	}
+	report.addMetadata(metadata)
 	if decoder != nil {
-		writePCMInfo(out, decoder, header.SampleRateHz)
+		report.addPCMInfo(decoder)
 	}
-	writeMetadata(out, metadata)
+
+	if writeErr := report.write(cmd.Root().Writer, asJSON, asYAML); writeErr != nil {
+		return fmt.Errorf("write info for %q: %w", file.Name(), writeErr)
+	}
 	if err != nil {
 		return fmt.Errorf("inspect metadata for %q: %w", file.Name(), err)
 	}
@@ -76,40 +77,20 @@ func inspectMetadata(ctx context.Context, file *os.File, decoder audio.Decoder[i
 	return metadata, err
 }
 
-func writePCMInfo(out io.Writer, decoder audio.Decoder[int32], encodedRate int) {
+func (r *infoReport) addPCMInfo(decoder audio.Decoder[int32]) {
 	pcm := decoder.PCMFormat()
 	switch {
-	case encodedRate == 0:
-		_, _ = fmt.Fprintf(out, "Sample rate: %d Hz\n", pcm.RateHz)
-	case pcm.RateHz != encodedRate:
-		_, _ = fmt.Fprintf(out, "Decoded sample rate: %d Hz\n", pcm.RateHz)
+	case r.SampleRateHz == 0:
+		r.SampleRateHz = pcm.RateHz
+	case pcm.RateHz != r.SampleRateHz:
+		r.DecodedSampleRateHz = pcm.RateHz
 	}
-	_, _ = fmt.Fprintf(out, "Channels: %d %v\n", len(pcm.Layout), pcm.Layout)
+	r.Channels = len(pcm.Layout)
+	r.ChannelLayout = pcm.Layout
 	if source, ok := decoder.(audio.DurationSource); ok {
 		if duration, known := source.Duration(); known {
-			_, _ = fmt.Fprintln(out, "Duration:", duration.Truncate(time.Millisecond))
+			ms := duration.Milliseconds()
+			r.DurationMS = &ms
 		}
-	}
-}
-
-func writeMetadata(out io.Writer, metadata tag.Metadata) {
-	for _, field := range metadata.SourceTags() {
-		parts := []string{field.Name}
-		if field.Namespace != "" {
-			parts = append([]string{field.Namespace}, parts...)
-		}
-		if field.Qualifier != "" {
-			parts = append(parts, field.Qualifier)
-		}
-		for _, value := range field.Values {
-			_, _ = fmt.Fprintf(out, "%s: %q\n", strings.Join(parts, "/"), value)
-		}
-	}
-	for _, artwork := range metadata.Artwork() {
-		_, _ = fmt.Fprintf(out, "Artwork: %q %q", artwork.MIMEType, artwork.Description)
-		if artwork.Size >= 0 {
-			_, _ = fmt.Fprintf(out, " (%d bytes)", artwork.Size)
-		}
-		_, _ = fmt.Fprintln(out)
 	}
 }

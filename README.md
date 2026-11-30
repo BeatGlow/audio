@@ -30,14 +30,20 @@ From this repository, install `ba` with `go install ./cmd/ba`.
 ```sh
 ba song.flac
 ba info song.flac
+ba info --json song.flac
+ba --yaml song.flac
 ba transcode song.flac song.wav
 ba transcode --format aiff song.flac output.audio
 ba transcode --format dsd128 --sample-rate 48000 song.flac song.dsf
 ba play song.flac
 ```
 
-`ba <filename>` is shorthand for `ba info <filename>`. Transcoding infers
-WAVE, AIFF, or DSF from the output extension unless you pass `--format`.
+`ba <filename>` is shorthand for `ba info <filename>`. Both show codec
+details and readable metadata labels. Pass `--json` or `--yaml` for structured
+output.
+
+Transcoding infers WAVE, AIFF, or DSF from the output extension unless
+you pass `--format`.
 DSF defaults to DSD64. Use `ba transcode --help` for the other DSF rates.
 Transcoding creates a new file and keeps any existing output intact.
 
