@@ -6,7 +6,7 @@ import (
 	"io"
 
 	"github.com/BeatGlow/audio"
-	"github.com/BeatGlow/audio/codec/dsd"
+	"github.com/BeatGlow/audio/internal/dsd"
 )
 
 const (

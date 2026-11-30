@@ -7,7 +7,7 @@ import (
 	"math"
 
 	"github.com/BeatGlow/audio"
-	dsdcodec "github.com/BeatGlow/audio/codec/dsd"
+	"github.com/BeatGlow/audio/internal/dsd"
 )
 
 func isSACDImage(input io.Reader) bool {
@@ -63,7 +63,7 @@ func openSACDDecoder(ctx context.Context, input io.Reader, config audio.DecodeCo
 		decodeOptions = append(decodeOptions, audio.WithTrack(track))
 	}
 	section := io.NewSectionReader(sacdImageReaderAt(seeker), start, end-start)
-	source, err := dsdcodec.OpenSACD(ctx, section, section.Size(), dsdcodec.SACDOptions{}, decodeOptions...)
+	source, err := dsd.OpenSACD(ctx, section, section.Size(), dsd.SACDOptions{}, decodeOptions...)
 	if err != nil {
 		return audio.DecodeBackend{}, codecError("open", format, err)
 	}

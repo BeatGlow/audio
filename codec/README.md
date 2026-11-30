@@ -109,7 +109,7 @@ and [MTM generator](../internal/test/tracker/mtm-verification/reference/generate
 
 ## DSD decoding and playback
 
-Import `codec/dsd/register` or `codec/all` to decode SACD images, DSF, DSDIFF, and WavPack DSD
+Import `codec/dsd` or `codec/all` to decode SACD images, DSF, DSDIFF, and WavPack DSD
 through `audio.NewDecoder`. DSF, uncompressed DSDIFF, WavPack DSD, and
 headerless DSD cover DSD64 through DSD1024 in the 44.1 and 48 kHz families.
 DST-compressed DSDIFF and SACD use DSD64 with one to six channels.

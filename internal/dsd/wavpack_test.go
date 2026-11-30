@@ -1,4 +1,4 @@
-package dsd_test
+package dsd
 
 import (
 	"crypto/sha256"
@@ -9,17 +9,16 @@ import (
 	"testing"
 
 	"github.com/BeatGlow/audio"
-	"github.com/BeatGlow/audio/codec/dsd"
 )
 
 func TestOpenWavPackDSDPreservesCompressedStereoBits(t *testing.T) {
-	input, err := os.Open("../testdata/stereo-dsd.wv")
+	input, err := os.Open("../../codec/testdata/stereo-dsd.wv")
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = input.Close() })
 
-	source, err := dsd.OpenWavPackDSD(t.Context(), input)
+	source, err := OpenWavPackDSD(t.Context(), input)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -51,13 +50,13 @@ func TestOpenWavPackDSDPreservesCompressedStereoBits(t *testing.T) {
 }
 
 func TestOpenWavPackDSDDecodesMultichannelBlockGroups(t *testing.T) {
-	input, err := os.Open("../testdata/wavpack-dsd-6ch.wv")
+	input, err := os.Open("../../codec/testdata/wavpack-dsd-6ch.wv")
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = input.Close() })
 
-	source, err := dsd.OpenWavPackDSD(t.Context(), input)
+	source, err := OpenWavPackDSD(t.Context(), input)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -7,7 +7,7 @@ import (
 	"math"
 
 	"github.com/BeatGlow/audio"
-	dsdcodec "github.com/BeatGlow/audio/codec/dsd"
+	"github.com/BeatGlow/audio/internal/dsd"
 )
 
 const wavPackHeaderSize = 32
@@ -76,5 +76,5 @@ func inspectWavPackDSD(input io.ReaderAt, header []byte, size int64) SourceForma
 }
 
 func openWavPackDSD(ctx context.Context, input io.Reader) (audio.DSDSource, error) {
-	return dsdcodec.OpenWavPackDSD(ctx, input)
+	return dsd.OpenWavPackDSD(ctx, input)
 }

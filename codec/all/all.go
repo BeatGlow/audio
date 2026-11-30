@@ -7,7 +7,7 @@ import (
 	_ "github.com/BeatGlow/audio/codec/alac"
 	_ "github.com/BeatGlow/audio/codec/cdda"
 	_ "github.com/BeatGlow/audio/codec/dolby"
-	_ "github.com/BeatGlow/audio/codec/dsd/register"
+	_ "github.com/BeatGlow/audio/codec/dsd"
 	_ "github.com/BeatGlow/audio/codec/flac"
 	_ "github.com/BeatGlow/audio/codec/matroska"
 	_ "github.com/BeatGlow/audio/codec/mp3"

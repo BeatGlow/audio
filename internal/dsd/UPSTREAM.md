@@ -26,16 +26,16 @@ general planar PCM filter.
 
 ## Compressed audio and SACD
 
-The mono/stereo WavPack DSD block decoder in `codec/dsd/wavpack.go` is a Go
+The mono/stereo WavPack DSD block decoder in `internal/dsd/wavpack.go` is a Go
 port of [WavPack 5.9.0](https://github.com/dbry/WavPack/tree/5.9.0)'s DSD
 unpacker and is distributed under its BSD-3-Clause license
 ([notice](LICENSE-WAVPACK.md)). The Go implementation supports the WavPack
 mono, stereo, and multistream layouts through 32 channels without a native
 library. The SACD image and remote protocol readers in
-`codec/dsd/sacd_image.go` and `codec/dsd/sacd_remote.go` are clean-room
+`internal/dsd/sacd_image.go` and `internal/dsd/sacd_remote.go` are clean-room
 implementations based on [sacd-spec revision
 `a678601`](https://github.com/aclater/sacd-spec/tree/a678601565d8577360542b69a495e9f01df87468),
-licensed CC BY 4.0. DST decoding in `codec/dsd/dst.go` follows that project's
+licensed CC BY 4.0. DST decoding in `internal/dsd/dst.go` follows that project's
 clean-room DST specification. The synthetic corpus vectors are CC0 1.0.
 DoP packing follows the
 [DoP open standard 1.1](https://dsd-guide.com/sites/default/files/white-papers/DoP_openStandard_1v1.pdf).
