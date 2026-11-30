@@ -24,3 +24,33 @@ asking for approval.
 ## Codec support
 
 Do not use `purego` library loaders for codec support.
+
+## Encoder and decoder change gates
+
+Apply both gates whenever you add, remove, or update an encoder or decoder,
+including changes to shared code that affect its behavior. Include any needed
+CLI and README updates in the same change.
+
+### BeatGlow Audio CLI
+
+- For encoder changes, review `cmd/ba/transcode_formats.go` and the
+  `ba transcode` help. Update targets, aliases, extension inference, and PCM
+  conversion when support, options, defaults, or input constraints change.
+  Resolve shared extensions with a documented default or an explicit
+  `--format`.
+- For decoder changes, update the `codec/all` or `tracker/all` registration
+  bundle when needed. Check the affected input through `ba info`,
+  `ba transcode`, and `ba play` as applicable. Update CLI behavior and help
+  for changes to supported inputs, codec reporting, or metadata.
+- Run `go test ./cmd/ba` and verify the affected CLI path with a representative
+  file. Confirm the selected output format for encoder changes and the
+  reported codec and decoded audio for decoder changes.
+
+### README format table
+
+- Check the affected rows in the `Codec support` table in `README.md`. Update
+  the format and container names, `Encode` and `Decode` status, attribution,
+  and linked footnotes where the change affects them. Update CLI examples
+  that cover the affected behavior.
+- Record the results of both gates in the pull request or handoff. If either
+  surface already describes the new behavior, record what you verified.
