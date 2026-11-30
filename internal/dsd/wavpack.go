@@ -549,6 +549,70 @@ func (r *wavPackRange) decodeSparseByte(symbols []wavPackDSDSymbol) (byte, error
 	return entry.value, nil
 }
 
+func (r *wavPackRange) decodeLookupByte(cumulative *[256]uint16, lookup []byte) (byte, error) {
+	total := uint32(len(lookup))
+	if total == 0 {
+		return 0, errWavPackDSD
+	}
+	mult := (r.high - r.low) / total
+	if mult == 0 {
+		r.reset()
+		mult = r.high / total
+	}
+	index := (r.value - r.low) / mult
+	if index >= total {
+		return 0, errWavPackDSD
+	}
+	code := lookup[index]
+	r.high = r.low + uint32(cumulative[code])*mult - 1
+	if code != 0 {
+		r.low += uint32(cumulative[code-1]) * mult
+	}
+	r.crc += (r.crc << 1) + uint32(code)
+	r.normalize()
+	return code, nil
+}
+
+func (r *wavPackRange) decodeDense(out []byte, cumulative []uint16, monoData bool) error {
+	// The block reader already bounds the sum of the cumulative table totals.
+	var storage [(1 << wavPackMaxHistoryBits) * wavPackMaxBytesPerBin]byte
+	var lookups [1 << wavPackMaxHistoryBits][]byte
+	bins := len(cumulative) / 256
+	position := 0
+	for bin := 0; bin < bins; bin++ {
+		base := bin * 256
+		table := (*[256]uint16)(cumulative[base:])
+		end := position + int(table[255])
+		lookup := storage[position:end]
+		lookups[bin] = lookup
+		start := 0
+		for code, limit := range table {
+			for i := start; i < int(limit); i++ {
+				lookup[i] = byte(code)
+			}
+			start = int(limit)
+		}
+		position = end
+	}
+
+	p0, p1 := 0, 0
+	for i := range out {
+		bin := p0
+		table := (*[256]uint16)(cumulative[bin*256:])
+		code, err := r.decodeLookupByte(table, lookups[bin])
+		if err != nil {
+			return err
+		}
+		out[i] = code
+		if monoData {
+			p0 = int(code) & (bins - 1)
+		} else {
+			p0, p1 = p1, int(code)&(bins-1)
+		}
+	}
+	return nil
+}
+
 func decodeWavPackDSDFast(block wavPackDSDHeader) ([]byte, error) {
 	data := block.data
 	if len(data) < 2 || data[0] > wavPackMaxHistoryBits {
@@ -653,24 +717,8 @@ func decodeWavPackDSDFast(block wavPackDSDHeader) ([]byte, error) {
 				p0, p1 = p1, int(code)&(bins-1)
 			}
 		}
-	} else {
-		// Dense blocks avoid checking the table size for every byte.
-		p0, p1 := 0, 0
-		for i := range out {
-			bin := p0
-			cum := cumulative[bin*256 : (bin+1)*256]
-			probs := probabilities[bin*256 : (bin+1)*256]
-			code, err := r.decodeByte(probs, cum)
-			if err != nil {
-				return nil, err
-			}
-			out[i] = code
-			if block.monoData {
-				p0 = int(code) & (bins - 1)
-			} else {
-				p0, p1 = p1, int(code)&(bins-1)
-			}
-		}
+	} else if err := r.decodeDense(out, cumulative, block.monoData); err != nil {
+		return nil, err
 	}
 	if r.crc != block.crc {
 		return nil, errWavPackDSD
