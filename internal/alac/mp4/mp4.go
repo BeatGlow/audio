@@ -39,7 +39,7 @@ func Sniff(prefix []byte) bool {
 type extent struct{ start, end int64 }
 
 type boxHeader struct {
-	kind       string
+	kind       [4]byte
 	size       int64
 	headerSize int64
 }
@@ -49,7 +49,7 @@ func parseHeader(data []byte, remaining int64) (boxHeader, error) {
 	if len(data) < 8 {
 		return boxHeader{}, io.ErrUnexpectedEOF
 	}
-	h := boxHeader{kind: string(data[4:8]), headerSize: 8}
+	h := boxHeader{kind: [4]byte(data[4:8]), headerSize: 8}
 	size := uint64(binary.BigEndian.Uint32(data))
 	switch size {
 	case 0:
@@ -61,20 +61,19 @@ func parseHeader(data []byte, remaining int64) (boxHeader, error) {
 		size, h.headerSize = binary.BigEndian.Uint64(data[8:]), 16
 	}
 	if size < uint64(h.headerSize) || size > uint64(remaining) {
-		return boxHeader{}, fmt.Errorf("mp4: box %q size %d exceeds its bounds", h.kind, size)
+		return boxHeader{}, fmt.Errorf("mp4: box %q size %d exceeds its bounds", string(h.kind[:]), size)
 	}
 	h.size = int64(size)
 	return h, nil
 }
 
-func fileHeader(r io.ReadSeeker, at, end int64) (boxHeader, error) {
+func fileHeader(r io.ReadSeeker, at, end int64, data *[16]byte) (boxHeader, error) {
 	if end-at < 8 {
 		return boxHeader{}, io.ErrUnexpectedEOF
 	}
 	if _, err := r.Seek(at, io.SeekStart); err != nil {
 		return boxHeader{}, err
 	}
-	var data [16]byte
 	n := 8
 	if _, err := io.ReadFull(r, data[:n]); err != nil {
 		return boxHeader{}, err
@@ -91,7 +90,7 @@ func fileHeader(r io.ReadSeeker, at, end int64) (boxHeader, error) {
 	return parseHeader(data[:n], end-at)
 }
 
-func walkBoxes(data []byte, visit func(kind string, body []byte) error) error {
+func walkBoxes(data []byte, visit func(kind [4]byte, body []byte) error) error {
 	for len(data) != 0 {
 		h, err := parseHeader(data, int64(len(data)))
 		if err != nil {
@@ -113,8 +112,8 @@ func FindALACTrack(ctx context.Context, r io.ReadSeeker) ([]byte, []SampleInfo, 
 	}
 	var resultCookie []byte
 	var resultSamples []SampleInfo
-	err = walkBoxes(movie, func(kind string, track []byte) error {
-		if kind != "trak" || resultCookie != nil {
+	err = walkBoxes(movie, func(kind [4]byte, track []byte) error {
+		if string(kind[:]) != "trak" || resultCookie != nil {
 			return nil
 		}
 		table, err := sampleTable(track)
@@ -140,6 +139,8 @@ func locateMovie(ctx context.Context, r io.ReadSeeker) ([]byte, []extent, error)
 	}
 	var movie extent
 	var media []extent
+	// Reuse the header buffer across the seeks in the top-level scan.
+	var header [16]byte
 	for at, count := int64(0), 0; at < end; count++ {
 		if err := ctx.Err(); err != nil {
 			return nil, nil, err
@@ -147,12 +148,12 @@ func locateMovie(ctx context.Context, r io.ReadSeeker) ([]byte, []extent, error)
 		if count == maxTopLevelBoxes {
 			return nil, nil, fmt.Errorf("mp4: too many top-level boxes")
 		}
-		h, err := fileHeader(r, at, end)
+		h, err := fileHeader(r, at, end, &header)
 		if err != nil {
 			return nil, nil, err
 		}
 		body := extent{start: at + h.headerSize, end: at + h.size}
-		switch h.kind {
+		switch string(h.kind[:]) {
 		case "moov":
 			if movie.end != 0 {
 				return nil, nil, fmt.Errorf("mp4: multiple movie boxes")
@@ -181,8 +182,8 @@ func locateMovie(ctx context.Context, r io.ReadSeeker) ([]byte, []extent, error)
 
 func child(data []byte, name string) ([]byte, error) {
 	var found []byte
-	err := walkBoxes(data, func(kind string, body []byte) error {
-		if kind == name && found == nil {
+	err := walkBoxes(data, func(kind [4]byte, body []byte) error {
+		if string(kind[:]) == name && found == nil {
 			found = body
 		}
 		return nil
@@ -205,9 +206,9 @@ func sampleTable(track []byte) (*tables, error) {
 		}
 	}
 	var table tables
-	err := walkBoxes(data, func(kind string, body []byte) error {
+	err := walkBoxes(data, func(kind [4]byte, body []byte) error {
 		var field *[]byte
-		switch kind {
+		switch string(kind[:]) {
 		case "stsd":
 			field = &table.descriptions
 		case "stsz":
@@ -216,12 +217,12 @@ func sampleTable(track []byte) (*tables, error) {
 			field = &table.runs
 		case "stco", "co64":
 			field = &table.chunks
-			table.wideOffsets = kind == "co64"
+			table.wideOffsets = string(kind[:]) == "co64"
 		default:
 			return nil
 		}
 		if *field != nil {
-			return fmt.Errorf("%w: duplicate %s", errLayout, kind)
+			return fmt.Errorf("%w: duplicate %s", errLayout, string(kind[:]))
 		}
 		*field = body
 		return nil
@@ -241,7 +242,7 @@ func (t *tables) alacDescription() ([]byte, uint32, error) {
 		}
 		entry := data[h.headerSize:h.size]
 		data = data[h.size:]
-		if h.kind != "alac" {
+		if string(h.kind[:]) != "alac" {
 			continue
 		}
 		if len(entry) < 28 {
@@ -343,8 +344,8 @@ func (g chunkGeometry) index(ctx context.Context, sizes []byte, total, uniform u
 	if uint64(total)*uint64(max(1, uniform)) > mediaBytes {
 		return nil, errLayout
 	}
-	samples := make([]SampleInfo, 0, total)
-	var perChunk uint32
+	samples := make([]SampleInfo, total)
+	var next, perChunk uint32
 	for chunk, offsets := uint32(1), g.offsets; len(offsets) != 0; chunk++ {
 		if err := ctx.Err(); err != nil {
 			return nil, err
@@ -358,25 +359,44 @@ func (g chunkGeometry) index(ctx context.Context, sizes []byte, total, uniform u
 			at = binary.BigEndian.Uint64(offsets)
 		}
 		offsets = offsets[g.offsetWidth:]
-		i := sort.Search(len(media), func(i int) bool { return uint64(media[i].end) > at })
-		if i == len(media) || at < uint64(media[i].start) || perChunk > total-uint32(len(samples)) {
+		body, ok := containingMedia(media, at)
+		if !ok || perChunk > total-next {
 			return nil, errLayout
 		}
-		for range perChunk {
+
+		// Validate the chunk slice once and fill its entries directly.
+		end := uint64(body.end)
+		chunkSamples := samples[next : next+perChunk]
+		for i := range chunkSamples {
 			size := uniform
 			if size == 0 {
 				size = binary.BigEndian.Uint32(sizes)
 				sizes = sizes[4:]
 			}
-			if size == 0 || size > MaxPacketSize || uint64(size) > uint64(media[i].end)-at {
+			if size == 0 || size > MaxPacketSize || uint64(size) > end-at {
 				return nil, errLayout
 			}
-			samples = append(samples, SampleInfo{Offset: at, Size: size})
+			chunkSamples[i] = SampleInfo{Offset: at, Size: size}
 			at += uint64(size)
 		}
+		next += perChunk
 	}
-	if len(samples) != int(total) {
+	if next != total {
 		return nil, errLayout
 	}
 	return samples, nil
+}
+
+// Most audio files have a single media payload. Reserve binary search for
+// files that actually split their data across boxes.
+func containingMedia(media []extent, at uint64) (extent, bool) {
+	if len(media) == 1 {
+		body := media[0]
+		return body, at >= uint64(body.start) && at < uint64(body.end)
+	}
+	i := sort.Search(len(media), func(i int) bool { return uint64(media[i].end) > at })
+	if i == len(media) || at < uint64(media[i].start) {
+		return extent{}, false
+	}
+	return media[i], true
 }
