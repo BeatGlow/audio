@@ -2,7 +2,6 @@ package flac
 
 import (
 	"bufio"
-	"bytes"
 	"context"
 	"crypto/md5"
 	"encoding/binary"
@@ -13,9 +12,6 @@ import (
 	"math"
 	"slices"
 
-	mewkiz "github.com/mewkiz/flac"
-	"github.com/mewkiz/flac/meta"
-
 	"github.com/BeatGlow/audio"
 	flacformat "github.com/BeatGlow/audio/internal/flac"
 	"github.com/BeatGlow/audio/tag"
@@ -25,7 +21,7 @@ const (
 	blockSize        = 4096
 	maxSamples       = 1<<36 - 1
 	streamInfoOffset = 8 // FLAC marker and STREAMINFO block header.
-	streamInfoSize   = 34
+	streamInfoSize   = flacformat.StreamInfoSize
 	checksumBatch    = 128
 )
 
@@ -82,18 +78,6 @@ func openEncoder(ctx context.Context, w io.Writer, config audio.EncodeConfig, co
 		}
 	}
 	e := &encoder{}
-	output := w
-	var private *bytes.Buffer
-	switch container {
-	case containerOgg:
-		e.ogg = newOggOutput(w)
-		output = &e.ogg.packet
-	case containerMatroska:
-		e.matroska = &matroskaOutput{rate: rate}
-		private = new(bytes.Buffer)
-		output = private
-	}
-	buffer := bufio.NewWriterSize(output, 32<<10)
 	if seeker, ok := w.(io.WriteSeeker); ok && container == containerNative {
 		// Pipes expose Seek through os.File but require forward-only output.
 		if origin, err := seeker.Seek(0, io.SeekCurrent); err == nil {
@@ -109,7 +93,7 @@ func openEncoder(ctx context.Context, w io.Writer, config audio.EncodeConfig, co
 	}
 	metadata, strict := config.Metadata(), config.StrictMetadata()
 	if container == containerMatroska {
-		// Store FLAC channel mapping in CodecPrivate and other metadata on the track.
+		// CodecPrivate carries FLAC channel mapping. The track carries tags and artwork.
 		metadata, strict = tag.Metadata{}, false
 	}
 	blocks, err := encodeMetadata(ctx, metadata, strict, layoutComments, container == containerOgg)
@@ -117,31 +101,28 @@ func openEncoder(ctx context.Context, w io.Writer, config audio.EncodeConfig, co
 		return nil, err
 	}
 
-	e.info = meta.StreamInfo{
-		BlockSizeMin:  blockSize,
-		BlockSizeMax:  blockSize,
-		SampleRate:    uint32(rate),
-		NChannels:     uint8(channels),
-		BitsPerSample: uint8(bits),
-		NSamples:      uint64(samples),
-	}
-	if _, err := mewkiz.NewEncoder(buffer, &e.info, blocks...); err != nil {
-		return nil, err
-	}
-	if err := buffer.Flush(); err != nil {
-		return nil, err
-	}
+	e.info = flacformat.StreamInfo{SampleRate: rate, Channels: channels, BitDepth: bits}
+	header := encodeStreamHeader(e.info, uint64(samples), len(blocks) == 0)
 	switch container {
 	case containerOgg:
-		if err := e.ogg.writeHeaders(blocks); err != nil {
+		e.ogg = newOggOutput(w)
+		if err := e.ogg.writeHeaders(header[:], blocks); err != nil {
 			return nil, err
 		}
 	case containerMatroska:
-		if err := e.matroska.writeHeaders(w, config, channels, bits, private.Bytes()); err != nil {
+		private := append([]byte(nil), header[:]...)
+		for _, block := range blocks {
+			private = append(private, block...)
+		}
+		e.matroska = &matroskaOutput{rate: rate}
+		if err := e.matroska.writeHeaders(w, config, channels, bits, private); err != nil {
 			return nil, err
 		}
 	case containerNative:
-		e.output = buffer
+		e.output = bufio.NewWriterSize(w, 32<<10)
+		if err := writeNativeHeaders(e.output, header[:], blocks); err != nil {
+			return nil, err
+		}
 	}
 	planes := make(audio.Buffer[int32], channels)
 	e.pcm = audio.BufferPlanes(planes, make([]int32, channels*blockSize), blockSize, blockSize)
@@ -157,7 +138,7 @@ type encoder struct {
 	matroska           *matroskaOutput
 	seeker             io.WriteSeeker
 	origin             int64
-	info               meta.StreamInfo
+	info               flacformat.StreamInfo
 	checksum           hash.Hash
 	checksumBytes      []byte
 	pcm                audio.Buffer[int32]
@@ -223,7 +204,7 @@ func (e *encoder) Release() error {
 
 func (e *encoder) writeBlock() error {
 	data := e.nativeFrames.AppendFrame(e.encodedFrame[:0], e.pcm, e.pending,
-		int(e.info.SampleRate), int(e.info.BitsPerSample), e.frameNumber)
+		e.info.SampleRate, e.info.BitDepth, e.frameNumber)
 	e.encodedFrame = data
 	switch {
 	case e.ogg != nil:
@@ -258,7 +239,7 @@ func (e *encoder) writeBlock() error {
 func (e *encoder) hashPCMBlock() {
 	// The checksum interleaves signed little-endian samples, extended to
 	// the next whole byte even when the bitstream uses a narrower depth.
-	width := (int(e.info.BitsPerSample) + 7) / 8
+	width := (e.info.BitDepth + 7) / 8
 	for start := 0; start < e.pending; start += checksumBatch {
 		end := min(start+checksumBatch, e.pending)
 		offset := 0
@@ -279,18 +260,9 @@ func (e *encoder) patchStreamInfo() error {
 	if err != nil {
 		return err
 	}
-	// Keep the original fixed block size and metadata header. The upstream
-	// Close would include the short tail in the minimum and leave the frame
-	// sizes unknown.
+	// Leave the metadata block header and fixed block sizes untouched.
 	var body [streamInfoSize - 4]byte
-	binary.BigEndian.PutUint16(body[:2], uint16(e.minFrame>>8))
-	body[2] = byte(e.minFrame)
-	binary.BigEndian.PutUint16(body[3:5], uint16(e.maxFrame>>8))
-	body[5] = byte(e.maxFrame)
-	info := &e.info
-	format := uint64(info.SampleRate)<<44 | uint64(info.NChannels-1)<<41 |
-		uint64(info.BitsPerSample-1)<<36 | e.samples
-	binary.BigEndian.PutUint64(body[6:14], format)
+	putStreamInfoTail(body[:], e.info, e.samples, e.minFrame, e.maxFrame)
 	copy(body[14:], e.checksum.Sum(nil))
 
 	if err := seekOutput(e.seeker, e.origin+streamInfoOffset+4); err != nil {

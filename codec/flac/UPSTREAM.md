@@ -1,13 +1,16 @@
-# FLAC decoder fork
+# FLAC references
 
-The frame decoder in `internal/flac` comes from go-flac v1.5.0 at
-`670dbf3e0d614d09c4644f3138ab53385eab6bfa`. It keeps the upstream frame parser,
-Rice decoder, and the integer kernels used by decoding. Those kernels
-originated in the same author's MIT-licensed SIMD library.
-[Upstream source and provenance](https://github.com/tphakala/go-flac/tree/670dbf3e0d614d09c4644f3138ab53385eab6bfa) and [MIT license](LICENSE.md)
+BeatGlow implements FLAC frames and metadata from
+[RFC 9639](https://www.rfc-editor.org/rfc/rfc9639.html). Native streams,
+Ogg packets, and Matroska packets use the same frame decoder. Ogg uses the
+[Xiph FLAC mapping 1.0](https://xiph.org/flac/ogg_mapping.html).
 
-The fork uses word-sized bit refills and combines the frame CRC across input
-buffer ranges. It returns decoded channel slices directly to waveform analysis.
-NEON and SSSE3 unpack byte-aligned 16- and 24-bit verbatim samples. The decoder
-uses Go for other CPU targets, unsupported instructions, partial vectors, and
-unaligned subframes.
+Independent tests use [mewkiz/flac](https://github.com/mewkiz/flac) to generate
+fixtures and inspect streams. The codec does not import it. The
+[RFC-cited decoder testbench](https://github.com/ietf-wg-cellar/flac-test-files)
+provides additional PCM checksum and frame-count references.
+
+Earlier revisions used a frame decoder forked from
+[go-flac v1.5.0](https://github.com/tphakala/go-flac/tree/670dbf3e0d614d09c4644f3138ab53385eab6bfa).
+Its [MIT license](LICENSE.md) is retained for those revisions. The shared
+checksum primitives have [their own attribution](../../internal/crc/LICENSE).

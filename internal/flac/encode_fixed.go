@@ -5,6 +5,14 @@ import (
 	"math/bits"
 )
 
+const (
+	maxFixedOrder = 4
+	riceMethod4   = 0
+	riceMethod5   = 1
+	riceEscape4   = 15
+	riceEscape5   = 31
+)
+
 type fixedSubframe struct {
 	folded    []uint32
 	order     uint8
@@ -16,7 +24,7 @@ func chooseFixedSubframe(samples []int32, depth int, scratch []uint32) fixedSubf
 	candidate, saved := scratch[:len(samples)], scratch[len(samples):]
 	var best fixedSubframe
 	bitLimit := uint64(len(samples) * depth) // Verbatim payload size.
-	for order := range min(len(samples), len(fixedCoeffs)) {
+	for order := range min(len(samples), maxFixedOrder+1) {
 		warmup := uint64(order * depth)
 		if warmup >= bitLimit {
 			break
@@ -74,7 +82,7 @@ func chooseRiceParameter(folded []uint32, total, limit uint64) (uint8, uint64) {
 	// The mean estimates the split between the unary and binary parts.
 	// Compare the exact bit costs near the estimate, including header bits.
 	guess := bits.Len64(total/count) - 1
-	start, end := max(0, guess-1), min(escape5-1, guess+1)
+	start, end := max(0, guess-1), min(riceEscape5-1, guess+1)
 	// Shifting the sum instead of each residual overestimates the sum of
 	// the quotients by at most len(folded)-1. Skip the scan if even this
 	// lower cost bound cannot improve on the chosen subframe.
@@ -116,10 +124,10 @@ func chooseRiceParameter(folded []uint32, total, limit uint64) (uint8, uint64) {
 }
 
 func riceMethod(parameter uint8) (method uint64, paramBits uint8) {
-	if parameter < escape4 {
-		return method4bit, 4
+	if parameter < riceEscape4 {
+		return riceMethod4, 4
 	}
-	return method5bit, 5
+	return riceMethod5, 5
 }
 
 func (s fixedSubframe) write(wire *frameBitWriter, samples []int32, depth uint8) {

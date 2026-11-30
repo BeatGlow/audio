@@ -4,6 +4,8 @@ import (
 	"encoding/binary"
 	"math/bits"
 	"slices"
+
+	"github.com/BeatGlow/audio/internal/crc"
 )
 
 // FrameEncoder reuses the scratch buffers for fixed predictor analysis across
@@ -51,7 +53,7 @@ func (e *FrameEncoder) AppendFrame(dst []byte, pcm [][]int32, count, rate, depth
 	}
 	dst = append(dst, crc8)
 	dst = e.appendSubframes(dst, pcm, count, depth)
-	return binary.BigEndian.AppendUint16(dst, updateBlock(0, dst[start:]))
+	return binary.BigEndian.AppendUint16(dst, crc.Checksum16(dst[start:]))
 }
 
 func (e *FrameEncoder) appendSubframes(dst []byte, pcm [][]int32, count, depth int) []byte {

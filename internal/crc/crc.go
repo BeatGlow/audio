@@ -58,19 +58,14 @@ func update16(c uint16, b byte) uint16 {
 // Checksum16 returns the CRC-16 of p (polynomial 0x8005, init 0, MSB-first,
 // no reflection). It is bit-identical to a byte-at-a-time reference loop and
 // allocation-free.
-func Checksum16(p []byte) uint16 {
-	return checksum16(p)
-}
+func Checksum16(p []byte) uint16 { return update16Block(0, p) }
 
-// checksum16Go is the pure-Go slice-by-16 reference. It is the fallback on
-// architectures without a carry-less-multiply instruction and the final
-// reduction step shared by the SIMD kernels.
-func checksum16Go(p []byte) uint16 {
-	return Update16(0, p)
-}
+// Update16 extends a running FLAC CRC-16 with p.
+func Update16(c uint16, p []byte) uint16 { return update16Block(c, p) }
 
-// Update16 extends a running FLAC CRC-16 with p using portable slicing-by-16.
-func Update16(c uint16, p []byte) uint16 {
+// update16Go uses slicing-by-16 for the portable path and the final reduction
+// after hardware folding.
+func update16Go(c uint16, p []byte) uint16 {
 	for len(p) >= blockBytes {
 		c = table16x[15][byte(c>>bitsPerByte)^p[0]] ^
 			table16x[14][byte(c)^p[1]] ^

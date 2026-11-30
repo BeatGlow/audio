@@ -1,0 +1,334 @@
+package flac
+
+import (
+	"encoding/binary"
+	"fmt"
+	"math"
+	"math/bits"
+)
+
+// readSubframe implements RFC 9639 section 9.2. The caller supplies the
+// channel depth, including the extra bit for a stereo side channel.
+func readSubframe(br *Reader, samples []int64, depth int) error {
+	header, err := br.ReadBits(8)
+	if err != nil {
+		return err
+	}
+	if header&0x80 != 0 {
+		return fmt.Errorf("%w: nonzero subframe padding bit", ErrUnsupported)
+	}
+	var wasted uint
+	if header&1 != 0 {
+		wasted, err = readWastedDepth(br, uint(depth))
+		if err != nil {
+			return err
+		}
+	}
+	width := uint(depth) - wasted
+	kind := (header >> 1) & 0x3f
+	switch {
+	case kind == 0:
+		sample, err := readSubframeSigned(br, width)
+		if err != nil {
+			return err
+		}
+		for i := range samples {
+			samples[i] = sample << wasted
+		}
+		return nil
+	case kind == 1:
+		err = readSubframeSamples(br, samples, width)
+	case kind >= 8 && kind <= 12:
+		order := int(kind - 8)
+		err = readPredictedSubframe(br, samples, width, order, false)
+	case kind >= 32:
+		order := int(kind - 31)
+		err = readPredictedSubframe(br, samples, width, order, true)
+	default:
+		return fmt.Errorf("%w: reserved subframe type %d", ErrUnsupported, kind)
+	}
+	if err != nil {
+		return err
+	}
+	if wasted != 0 {
+		for i := range samples {
+			samples[i] <<= wasted
+		}
+	}
+	return nil
+}
+
+func readWastedDepth(br *Reader, depth uint) (uint, error) {
+	for wasted := uint(1); wasted < depth; wasted++ {
+		stop, err := br.ReadBits(1)
+		if err != nil {
+			return 0, err
+		}
+		if stop != 0 {
+			return wasted, nil
+		}
+	}
+	return 0, fmt.Errorf("%w: wasted bits exhaust subframe depth", ErrUnsupported)
+}
+
+func readSubframeSigned(br *Reader, width uint) (int64, error) {
+	bits, err := br.ReadBits(width)
+	if err != nil {
+		return 0, err
+	}
+	shift := 64 - width
+	return int64(bits<<shift) >> shift, nil
+}
+
+func readSubframeSamples(br *Reader, samples []int64, width uint) error {
+	if handled, err := br.readAlignedPCM(samples, width); handled {
+		return err
+	}
+	for i := range samples {
+		sample, err := readSubframeSigned(br, width)
+		if err != nil {
+			return err
+		}
+		samples[i] = sample
+	}
+	return nil
+}
+
+func readPredictedSubframe(br *Reader, samples []int64, width uint, order int, linear bool) error {
+	if order >= len(samples) {
+		return fmt.Errorf("%w: predictor order %d in a block of %d samples", ErrUnsupported, order, len(samples))
+	}
+	if err := readSubframeSamples(br, samples[:order], width); err != nil {
+		return err
+	}
+	var coefficients [32]int64
+	var shift uint
+	if linear {
+		precision, err := br.ReadBits(4)
+		if err != nil {
+			return err
+		}
+		if precision == 15 {
+			return fmt.Errorf("%w: reserved LPC coefficient precision", ErrUnsupported)
+		}
+		right, err := br.ReadBits(5)
+		if err != nil {
+			return err
+		}
+		if right >= 16 {
+			return fmt.Errorf("%w: negative LPC prediction shift", ErrUnsupported)
+		}
+		shift = uint(right)
+		if err := readSubframeSamples(br, coefficients[:order], uint(precision)+1); err != nil {
+			return err
+		}
+	}
+
+	if err := readSubframeResidual(br, samples, order); err != nil {
+		return err
+	}
+	if !linear {
+		return restoreFixedSubframe(samples, order, width)
+	}
+	return restoreSubframe(samples, coefficients[:order], shift, width)
+}
+
+// readSubframeResidual reads the complete residual before reporting a value
+// outside the int32 range. The frame reader can still verify the frame CRC.
+func readSubframeResidual(br *Reader, samples []int64, warmup int) error {
+	header, err := br.ReadBits(6)
+	if err != nil {
+		return err
+	}
+	coding := header >> 4
+	if coding > 1 {
+		return fmt.Errorf("%w: reserved residual coding method %d", ErrUnsupported, coding)
+	}
+	parameterBits := 4 + uint(coding)
+	escape := uint64(1<<parameterBits) - 1
+	partitions := 1 << (header & 15)
+	size := len(samples) / partitions
+	if len(samples)%partitions != 0 || size <= warmup {
+		return fmt.Errorf("%w: residual partition count %d for block %d and predictor %d", ErrUnsupported, partitions, len(samples), warmup)
+	}
+
+	outOfRange := false
+	first := warmup
+	for partition := 1; partition <= partitions; partition++ {
+		last := partition * size
+		dest := samples[first:last]
+		first = last
+		parameter, err := br.ReadBits(parameterBits)
+		if err != nil {
+			return err
+		}
+		if parameter == escape {
+			width, err := br.ReadBits(5)
+			if err != nil {
+				return err
+			}
+			if width == 0 {
+				clear(dest)
+			} else if err := readSubframeSamples(br, dest, uint(width)); err != nil {
+				return err
+			}
+			continue
+		}
+		valid, err := readSubframeRice(br, dest, uint(parameter))
+		if err != nil {
+			return err
+		}
+		outOfRange = outOfRange || !valid
+	}
+	if outOfRange {
+		return ErrSampleOutOfRange
+	}
+	return nil
+}
+
+func readSubframeRice(br *Reader, samples []int64, parameter uint) (bool, error) {
+	// Accept the full signed int32 range for compatibility with existing
+	// streams. A symbol that crosses the current word uses the same
+	// checked refill path as any other bit read.
+	limit := uint64(math.MaxUint32) >> parameter
+	mask := uint64(1<<parameter) - 1
+	word, available := br.word, br.bits
+	next, input := br.next, br.input[:br.end]
+	valid := true
+	for i := range samples {
+		zeros := uint(bits.LeadingZeros64(word))
+		width := zeros + 1 + parameter
+		if width > available && available <= 56 && len(input)-next >= 8 {
+			// Fill the whole-byte space below the current bit window
+			// without advancing into the next input refill.
+			add := (64 - available) &^ 7
+			incoming := binary.BigEndian.Uint64(input[next:])
+			word |= (incoming >> available) & (^uint64(0) << (64 - available - add))
+			available += add
+			next += int(add / 8)
+			zeros = uint(bits.LeadingZeros64(word))
+			width = zeros + 1 + parameter
+		}
+		quotient := uint64(zeros)
+		var remainder uint64
+		if width <= available {
+			remainder = (word >> (64 - width)) & mask
+			word <<= width
+			available -= width
+		} else {
+			br.word, br.bits, br.next = word, available, next
+			var err error
+			quotient, err = br.ReadUnary()
+			if err != nil {
+				return false, err
+			}
+			remainder, err = br.ReadBits(parameter)
+			if err != nil {
+				return false, err
+			}
+			word, available = br.word, br.bits
+			next, input = br.next, br.input[:br.end]
+		}
+		if quotient > limit {
+			valid = false
+			continue
+		}
+		folded := quotient<<parameter | remainder
+		samples[i] = int64(folded>>1) ^ -int64(folded&1)
+	}
+	br.word, br.bits, br.next = word, available, next
+	return valid, nil
+}
+
+func restoreSubframe(samples []int64, coefficients []int64, shift, width uint) error {
+	order := len(coefficients)
+	// A chronological window keeps the samples in forward memory order.
+	var reversed [32]int64
+	for j, coefficient := range coefficients {
+		reversed[order-1-j] = coefficient
+	}
+	taps := reversed[:order]
+	limit := int64(1) << (width - 1)
+	for i, residual := range samples[order:] {
+		past := samples[i : i+order]
+		var prediction int64
+		for j, coefficient := range taps {
+			prediction += coefficient * past[j]
+		}
+		sample := residual + (prediction >> shift)
+		// Check before the sample enters the next prediction. The sum fits
+		// int64 with 33-bit samples, 15-bit coefficients, and at most 32 taps.
+		if uint64(sample+limit) >= uint64(2*limit) {
+			return ErrSampleOutOfRange
+		}
+		samples[i+order] = sample
+	}
+	return nil
+}
+
+// restoreFixedSubframe integrates the order-th backward differences from
+// RFC 9639 Table 20. Every lower difference belongs to the previous sample
+// until updated, so one pass reconstructs the original sequence.
+func restoreFixedSubframe(samples []int64, order int, width uint) error {
+	limit := int64(1) << (width - 1)
+	span := uint64(2 * limit)
+	residuals := samples[order:]
+	switch order {
+	case 0:
+		for _, sample := range residuals {
+			if uint64(sample+limit) >= span {
+				return ErrSampleOutOfRange
+			}
+		}
+	case 1:
+		sample := samples[0]
+		for i, residual := range residuals {
+			sample += residual
+			if uint64(sample+limit) >= span {
+				return ErrSampleOutOfRange
+			}
+			residuals[i] = sample
+		}
+	case 2:
+		sample := samples[1]
+		first := sample - samples[0]
+		for i, residual := range residuals {
+			first += residual
+			sample += first
+			if uint64(sample+limit) >= span {
+				return ErrSampleOutOfRange
+			}
+			residuals[i] = sample
+		}
+	case 3:
+		sample := samples[2]
+		first := sample - samples[1]
+		second := first - (samples[1] - samples[0])
+		for i, residual := range residuals {
+			second += residual
+			first += second
+			sample += first
+			if uint64(sample+limit) >= span {
+				return ErrSampleOutOfRange
+			}
+			residuals[i] = sample
+		}
+	case 4:
+		sample := samples[3]
+		first := sample - samples[2]
+		previousFirst := samples[2] - samples[1]
+		second := first - previousFirst
+		third := second - (previousFirst - (samples[1] - samples[0]))
+		for i, residual := range residuals {
+			third += residual
+			second += third
+			first += second
+			sample += first
+			if uint64(sample+limit) >= span {
+				return ErrSampleOutOfRange
+			}
+			residuals[i] = sample
+		}
+	}
+	return nil
+}
