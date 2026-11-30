@@ -147,6 +147,24 @@ the carrier rate. The DAC has to accept the selected mode and rate.
 
 The [DSD source and fixture notes](dsd/UPSTREAM.md) record the licenses.
 
+## Native FLAC encoding
+
+Pass `flac.Native{}` from `codec/flac` to `audio.NewEncoder[T]` and write
+planar signed PCM in standard FLAC channel order. The encoder accepts one
+to eight channels at 8, 12, 16, 20, or 24 bits per sample. Call `Close`
+to write any remaining samples and finalize the stream.
+
+`audio.WithEncodeMetadata` writes standard music tags and custom Vorbis
+comments, along with embedded artwork. Use a source tag with the `vorbis`
+namespace or an empty namespace for custom comments. Artwork must be
+readable during `NewEncoder`. Add `audio.WithStrictEncodeMetadata()` to
+reject unsupported metadata.
+
+Seekable destinations receive the final sample count, frame size range,
+and PCM MD5 checksum in STREAMINFO. For forward-only output,
+`audio.WithEncodeFrameCount` supplies the sample count when known. The
+frame sizes and checksum are recorded as unknown.
+
 ## Encoded format and metadata
 
 `codec.ReadSourceFormat` inspects the encoded codec and native sample rate

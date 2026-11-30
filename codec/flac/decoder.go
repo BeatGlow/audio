@@ -1,4 +1,4 @@
-// Package flac registers FLAC decoding with audio.
+// Package flac encodes native FLAC and registers FLAC decoding with audio.
 package flac
 
 import "github.com/BeatGlow/audio/codec"

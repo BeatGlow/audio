@@ -84,6 +84,8 @@ func vorbisKey(name string) tag.Key {
 		return tag.Date
 	case "TRACKNUMBER":
 		return tag.TrackNumber
+	case "TRACKTOTAL", "TOTALTRACKS":
+		return tag.TrackCount
 	case "DISCNUMBER":
 		return tag.DiscNumber
 	default:
