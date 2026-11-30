@@ -75,15 +75,17 @@ func newCommand(stdout, stderr io.Writer) *cli.Command {
 				Name:      "transcode",
 				Usage:     "Convert an audio file",
 				ArgsUsage: "<in> <out>",
+				Description: "Output formats:\n   " + transcodeFormatNames() +
+					"\n\n.ogg defaults to Vorbis, which has no encoder.\n" +
+					"Use --format opus or --format ogg-flac for Ogg output.",
 				Flags: []cli.Flag{
 					&cli.StringFlag{
 						Name: "format", Aliases: []string{"f"},
-						Usage: "Output format. Defaults to the output extension. " +
-							"Formats: wav, aiff, dsf (DSD64), dsd128, dsd256, dsd512, dsd1024.",
+						Usage: "Output format. Defaults to the output extension.",
 					},
 					&cli.IntFlag{
 						Name:  "sample-rate",
-						Usage: "Output PCM sample rate in Hz. Defaults to the source rate.",
+						Usage: "Output PCM sample rate in Hz. Defaults to 48000 for Opus and the source rate for other formats.",
 					},
 				},
 				Action: transcode,

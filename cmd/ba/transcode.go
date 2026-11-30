@@ -8,14 +8,10 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"strings"
 
 	"github.com/urfave/cli/v3"
 
 	"github.com/BeatGlow/audio"
-	"github.com/BeatGlow/audio/codec/aiff"
-	"github.com/BeatGlow/audio/codec/dsd"
-	"github.com/BeatGlow/audio/codec/wave"
 	"github.com/BeatGlow/audio/tag"
 )
 
@@ -24,16 +20,19 @@ func transcode(ctx context.Context, cmd *cli.Command) error {
 		return err
 	}
 	input, output := cmd.Args().Get(0), cmd.Args().Get(1)
-	encoder, err := transcodeTarget(cmd.String("format"), output, cmd.IsSet("format"))
+	target, err := selectTranscodeFormat(cmd.String("format"), output, cmd.IsSet("format"))
 	if err != nil {
 		return cli.Exit(err, 2)
 	}
-	var options []audio.DecodeOption
+	rate := target.defaultRate
 	if cmd.IsSet("sample-rate") {
-		rate := cmd.Int("sample-rate")
+		rate = cmd.Int("sample-rate")
 		if rate <= 0 {
 			return cli.Exit("--sample-rate must be positive", 2)
 		}
+	}
+	var options []audio.DecodeOption
+	if rate != 0 {
 		options = append(options, audio.WithSampleRate(rate))
 	}
 	if _, err := os.Lstat(output); err == nil {
@@ -47,74 +46,48 @@ func transcode(ctx context.Context, cmd *cli.Command) error {
 		return err
 	}
 	defer func() { _ = file.Close() }()
-	decoder, err := audio.NewDecoder[int32](ctx, file, options...)
+	switch target.encoding {
+	case float32PCM:
+		return transcodeFile[float32](ctx, file, output, target, options)
+	case float64PCM:
+		return transcodeFile[float64](ctx, file, output, target, options)
+	default:
+		return transcodeFile[int32](ctx, file, output, target, options)
+	}
+}
+
+func transcodeFile[T audio.Sample](
+	ctx context.Context, input *os.File, output string, target transcodeFormat, options []audio.DecodeOption,
+) error {
+	decoder, err := audio.NewDecoder[T](ctx, input, options...)
 	if err != nil {
-		return fmt.Errorf("decode %q: %w", input, err)
+		return fmt.Errorf("decode %q: %w", input.Name(), err)
 	}
 	defer func() { _ = decoder.Close() }()
 
-	var source audio.Source[int32] = decoder
-	encoding := source.PCMFormat().Encoding
-	switch encoder.(type) {
-	case wave.PCM:
-		encoding.Bits = max(16, (encoding.Bits+7)/8*8)
-	case aiff.PCM:
-		encoding.Bits = (encoding.Bits + 7) / 8 * 8
+	var source audio.Source[T] = decoder
+	encoding := decoder.PCMFormat().Encoding
+	requested := target.encoding
+	if requested.Kind == 0 {
+		requested = encoding
+		requested.Bits = max(requested.Bits, target.minBits)
 	}
-	source, err = audio.ConvertSource[int32](source, encoding)
-	if err != nil {
-		return err
+	if requested != encoding {
+		source, err = audio.ConvertSource[T](decoder, requested)
+		if err != nil {
+			return err
+		}
 	}
 
-	if err := writeTranscode(ctx, output, encoder, source, decoder.Metadata()); err != nil {
+	if err := writeTranscode(ctx, output, target.encoder, source, decoder.Metadata()); err != nil {
 		return fmt.Errorf("transcode to %q: %w", output, err)
 	}
 	return nil
 }
 
-func transcodeTarget(format, output string, explicit bool) (audio.EncoderSpec, error) {
-	if !explicit {
-		// These are file extension defaults. A format with multiple encoders
-		// can have a single default here, with the other encoders available
-		// by name through --format.
-		ext := strings.ToLower(filepath.Ext(output))
-		switch ext {
-		case ".wav", ".wave":
-			format = "wav"
-		case ".aif", ".aiff":
-			format = "aiff"
-		case ".dsf":
-			format = "dsd64"
-		case "":
-			return nil, errors.New("specify an output extension or use --format")
-		default:
-			return nil, fmt.Errorf("cannot infer an output format from %q. Use --format", ext)
-		}
-	}
-
-	switch strings.ToLower(strings.TrimPrefix(strings.TrimSpace(format), ".")) {
-	case "wav", "wave":
-		return wave.PCM{}, nil
-	case "aif", "aiff":
-		return aiff.PCM{}, nil
-	case "dsf", "dsd64":
-		return dsd.DSD64{}, nil
-	case "dsd128":
-		return dsd.DSD128{}, nil
-	case "dsd256":
-		return dsd.DSD256{}, nil
-	case "dsd512":
-		return dsd.DSD512{}, nil
-	case "dsd1024":
-		return dsd.DSD1024{}, nil
-	default:
-		return nil, fmt.Errorf("unsupported output format %q", format)
-	}
-}
-
-func writeTranscode(
+func writeTranscode[T audio.Sample](
 	ctx context.Context, output string, spec audio.EncoderSpec,
-	source audio.Source[int32], metadata tag.Metadata,
+	source audio.Source[T], metadata tag.Metadata,
 ) error {
 	// Finalize a sibling file before publishing it. Linking also protects an
 	// output created by another process while the encode is in progress.
@@ -136,12 +109,12 @@ func writeTranscode(
 	return os.Link(temp.Name(), output)
 }
 
-func encodePCM(
+func encodePCM[T audio.Sample](
 	ctx context.Context, dst io.Writer, spec audio.EncoderSpec,
-	source audio.Source[int32], metadata tag.Metadata,
+	source audio.Source[T], metadata tag.Metadata,
 ) error {
 	pcm := source.PCMFormat()
-	encoder, err := audio.NewEncoder[int32](ctx, dst, spec, pcm, audio.WithEncodeMetadata(metadata))
+	encoder, err := audio.NewEncoder[T](ctx, dst, spec, pcm, audio.WithEncodeMetadata(metadata))
 	if err != nil {
 		return err
 	}
@@ -149,8 +122,8 @@ func encodePCM(
 
 	const frames = 4096
 	channels := len(pcm.Layout)
-	block := audio.BufferPlanes(make([][]int32, channels), make([]int32, channels*frames), frames, frames)
-	view := make(audio.Buffer[int32], channels)
+	block := audio.BufferPlanes(make([][]T, channels), make([]T, channels*frames), frames, frames)
+	view := make(audio.Buffer[T], channels)
 	for {
 		if err := ctx.Err(); err != nil {
 			return err

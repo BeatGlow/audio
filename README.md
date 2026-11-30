@@ -33,7 +33,10 @@ ba info song.flac
 ba info --json song.flac
 ba info -y song.flac
 ba transcode song.flac song.wav
-ba transcode --format aiff song.flac output.audio
+ba transcode song.wav converted.flac
+ba transcode song.wav song.opus
+ba transcode --format ogg-flac song.wav song.ogg
+ba transcode --format aifc-ima4 song.flac song.aifc
 ba transcode --format dsd128 --sample-rate 48000 song.flac song.dsf
 ba play song.flac
 ba play --output list
@@ -44,9 +47,14 @@ ba play -o "$output_id" song.flac
 details and readable metadata labels. Use `ba info --json` (`-j`) or
 `ba info --yaml` (`-y`) for structured output.
 
-Transcoding infers WAVE, AIFF, or DSF from the output extension unless
-you pass `--format`.
-DSF defaults to DSD64. Use `ba transcode --help` for the other DSF rates.
+Transcoding infers WAVE, RF64, BW64, AIFF, AIFF-C, FLAC, Opus, or DSF
+from the output extension. DSF defaults to DSD64. The `.ogg` default is
+Vorbis, which currently has no encoder. Use `--format opus` or
+`--format ogg-flac` to write one of those codecs to `.ogg` or `.oga`.
+
+Opus defaults to 48000 Hz PCM input. Other formats keep the source sample rate.
+Set `--sample-rate` to request a different rate. Run `ba transcode --help`
+for the available WAVE and AIFF-C variants and DSF rates.
 Transcoding creates a new file and keeps any existing output intact.
 
 `ba play` streams to the default device using CoreAudio on macOS or ALSA

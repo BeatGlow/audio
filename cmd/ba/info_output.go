@@ -58,6 +58,7 @@ var infoTagLabels = map[tag.Key]struct{ key, label string }{
 	tag.TrackNumber:  {key: "track_number", label: "Track number"},
 	tag.DiscNumber:   {key: "disc_number", label: "Disc number"},
 	tag.TrackCount:   {key: "track_count", label: "Track count"},
+	tag.DiscCount:    {key: "disc_count", label: "Disc count"},
 }
 
 func (r *infoReport) addMetadata(metadata tag.Metadata) {
