@@ -34,8 +34,7 @@ func RegisterBuiltinFormat(name string) {
 			if len(prefix) < 4 {
 				return false
 			}
-			frames, _ := mp3.FrameFormat(prefix)
-			return string(prefix[:3]) == mp3.ID3Signature || frames != 0
+			return string(prefix[:3]) == mp3.ID3Signature || mp3.IsLayerIIIHeader(prefix)
 		}, openBackend)
 
 	case CodecAC3, CodecEAC3, CodecTrueHD:

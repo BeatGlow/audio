@@ -140,6 +140,15 @@ write only the prefix returned in each plane. A read can return valid frames
 with `io.EOF`. Write that prefix before closing. Abort after a non-EOF
 source error.
 
+## Writing MP3
+
+Use `mp3.CBR{}` with `audio.NewEncoder[float32]` for MPEG-1 Layer III CBR.
+The encoder accepts mono and stereo at 44.1 or 48 kHz. Pass
+`audio.WithEncodeFrameCount` with a positive PCM frame count for
+forward-only output. A seekable destination can accept an unknown count.
+Closing the encoder flushes the analysis history and writes the delay and
+padding information. [MP3 encoder options](../codec/README.md#mp3-encoding).
+
 ## DSD input and output
 
 `NewEncoder[T]` describes the encoder's input. It can accept PCM from a DSD

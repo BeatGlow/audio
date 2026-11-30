@@ -209,6 +209,22 @@ The pure-Go packet encoder follows the [Vorbis I specification](https://xiph.org
 It uses fixed 1024-sample windows, independent channel coding, and spectral
 quantization controlled by the quality setting.
 
+## MP3 encoding
+
+Pass `mp3.CBR{}` from `codec/mp3` to `audio.NewEncoder[float32]`. The
+encoder accepts normalized planar PCM in [-1, 1] at 44.1 or 48 kHz with
+`audio.MonoLayout` or `audio.StereoLayout`. The default bitrate is
+192 kb/s. Set `BitrateKbps` to a listed MPEG-1 Layer III bitrate.
+
+Use `audio.WithEncodeFrameCount` with the positive input sample count per
+channel to write to any `io.Writer`. Unknown-length output requires a
+seekable writer so `Close` can update the Info frame. Call `Close` to
+flush the audio and finalize the delay and padding fields used for gapless
+playback. `audio.WithEncodeMetadata` writes ID3v2.4 tags and artwork.
+
+The [MP3 stream profile](mp3/UPSTREAM.md) covers decoding, free format,
+and corruption reporting.
+
 ## Encoded format and metadata
 
 `codec.ReadSourceFormat` inspects the encoded codec and native sample rate
@@ -280,7 +296,8 @@ It excludes playback, disk and network I/O, and waveform rendering.
 | [M4A v0.8.0](../internal/m4a/UPSTREAM.md), progressive AAC-LC | 11.90 to 11.77 us (1% lower) | 23.06 to 23.32 us (1% higher) | 81,504 to 81,464 |
 | M4A, fragmented AAC-LC | 15.71 to 16.09 us (2% higher) | 30.26 to 31.16 us (3% higher) | 82,688 to 82,656 |
 
-The WAVE results predate the [current reader](wave/FORMAT.md).
+The WAVE and MP3 results predate the current [WAVE](wave/FORMAT.md) and
+[MP3](mp3/UPSTREAM.md) readers.
 
 The FLAC, ALAC and AAC fixtures use seeded pink noise on one channel and an
 881 Hz tone on the other. FLAC and ALAC baselines read upstream's packed PCM

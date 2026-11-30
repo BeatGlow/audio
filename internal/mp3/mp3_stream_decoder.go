@@ -17,7 +17,7 @@ const (
 	resyncWindow       = 16 << 10
 	resyncBudget       = 128 << 10
 	maxFrames          = 1 << 20
-	maxSamplesPerFrame = MaxSamplesPerChannel
+	maxSamplesPerFrame = 1152
 	maxChannels        = 2
 	pcmDepth           = 32
 )
@@ -25,9 +25,6 @@ const (
 var (
 	// ErrCorruptStream means a complete MP3 frame could not be decoded.
 	ErrCorruptStream = errors.New("corrupt MP3 stream")
-
-	// ErrUnsupportedLayer means the stream uses MPEG Audio Layer I or II.
-	ErrUnsupportedLayer = errors.New("MPEG audio layer is unsupported")
 
 	// ErrFrameLimit means decoding reached the compressed frame limit.
 	ErrFrameLimit = errors.New("MP3 stream exceeds the compressed frame limit")
@@ -39,7 +36,9 @@ type StreamDecoder struct {
 	ctx                        context.Context
 	input                      *bufio.Reader
 	readErr                    error
-	core                       Decoder
+	terminalErr                error
+	core                       LayerIIIPCMDecoder
+	freeFormatBytes            int
 	native                     [maxSamplesPerFrame * maxChannels]float32
 	pcm                        [maxChannels][maxSamplesPerFrame]int32
 	planes                     [maxChannels][maxSamplesPerFrame]float32
@@ -47,6 +46,7 @@ type StreamDecoder struct {
 	pending                    bool
 	frameCount                 int64
 	countKnown                 bool
+	countGapless               bool
 	channels, sampleRate       int
 	frames                     int
 	headTrim, remainingSamples int64
@@ -119,8 +119,12 @@ func (d *StreamDecoder) NextBlock() (audio.Buffer[float32], error) {
 	if err := d.ctx.Err(); err != nil {
 		return nil, err
 	}
+	if d.terminalErr != nil {
+		return nil, d.terminalErr
+	}
 	if !d.pending {
 		if err := d.nextBlock(); err != nil {
+			d.terminalErr = err
 			return nil, err
 		}
 	}
@@ -165,120 +169,110 @@ func (d *StreamDecoder) nextBlock() error {
 		}
 		frame, err := d.readFrame()
 		if err != nil {
+			if errors.Is(err, io.EOF) && d.countGapless && d.remainingSamples > 0 {
+				return fmt.Errorf("%w: stream ended %d samples before its gapless count", ErrCorruptStream, d.remainingSamples)
+			}
 			return err
-		}
-		info := frame.info
-		if info.Layer != 3 {
-			return ErrUnsupportedLayer
 		}
 		if !d.checkedTag {
 			d.checkedTag = true
-			if d.applyMetadata(frame) {
-				// A metadata frame does not supply audio or reservoir data.
-				d.core.Reset()
+			header, _, err := layerIIIDecodeHeader(frame, d.freeFormatBytes)
+			if err != nil {
+				return err
+			}
+			if d.applyMetadata(frame, header.SampleRate, header.Channels) {
 				continue
 			}
 		}
-		if d.channels == 0 {
-			d.channels, d.sampleRate = info.Channels, info.SampleRateHz
+		info, err := d.core.DecodeFrameSized(frame, d.native[:], d.freeFormatBytes)
+		if err != nil {
+			return fmt.Errorf("%w: frame %d: %w", ErrCorruptStream, d.frames+1, err)
 		}
-		if info.Channels != d.channels || info.SampleRateHz != d.sampleRate {
-			return fmt.Errorf("%w: audio format changed", ErrCorruptStream)
+		if d.channels == 0 {
+			d.channels, d.sampleRate = info.Channels, info.SampleRate
 		}
 		d.frames++
-		if d.convertBlock(frame.samples) {
+		if d.convertBlock(info.Samples) {
 			return nil
 		}
 	}
 }
 
-// decodedFrame borrows compressed bytes from the reader's buffer until the
-// next peek. A metadata parser can inspect them without building a packet copy.
-type decodedFrame struct {
-	info    FrameInfo
-	bytes   []byte
-	samples int
-}
-
-func (d *StreamDecoder) readFrame() (decodedFrame, error) {
-	window := maxFrameBytes
-	if d.channels == 0 {
-		window = resyncWindow
-	}
+// readFrame borrows a complete frame until the next read. Once synchronized,
+// only known metadata or padding may interrupt the frame sequence.
+func (d *StreamDecoder) readFrame() ([]byte, error) {
 	var discarded, tags, tagBytes int
-	expectedOffset := d.frames != 0
 	for {
 		if err := d.ctx.Err(); err != nil {
-			return decodedFrame{}, err
+			return nil, err
 		}
-		data, err := d.peek(window)
-		if expectedOffset && len(data) != 0 && data[0] != 0xff {
-			if size := trailerPrefixSize(data); size != 0 {
-				if data[0] == 0 {
-					discarded += size
-				} else {
-					tags++
-					tagBytes += size
-				}
-				if discarded > resyncBudget || tags > maxLeadingTags || tagBytes > maxLeadingTagBytes {
-					if err != nil && !errors.Is(err, io.EOF) {
-						return decodedFrame{}, err
-					}
-					return decodedFrame{}, io.EOF
-				}
-				// A complete frame can follow these bytes. Skip recognized
-				// metadata without resetting the bit reservoir or scanning
-				// tag payload for MPEG sync words.
-				if err != nil {
-					size = min(size, d.input.Buffered())
-				}
-				if _, err := d.input.Discard(size); err != nil {
-					return decodedFrame{}, err
-				}
-				continue
-			}
+		header, err := d.peek(HeaderSize)
+		if len(header) == 0 {
+			return nil, err
+		}
+		if IsLayerIIIHeader(header) {
+			return d.readAudioFrame(header)
+		}
+		if !d.checkedTag || header[0] == 0xff {
+			return nil, frameReadError(err)
+		}
+		data, err := d.peek(maxFrameBytes)
+		size := trailerPrefixSize(data)
+		if size == 0 {
+			return nil, frameReadError(err)
+		}
+		if data[0] == 0 {
+			discarded += size
+		} else {
+			tags++
+			tagBytes += size
+		}
+		if discarded > resyncBudget || tags > maxLeadingTags || tagBytes > maxLeadingTagBytes {
+			return nil, frameReadError(err)
 		}
 		if err != nil {
-			// A source can stop after a complete frame and a partial trailer.
-			if length := d.core.NextFrameSize(data); length != 0 {
-				data = data[:length]
-			}
+			size = min(size, len(data))
 		}
-		var info FrameInfo
-		samples := d.core.DecodeFrame(data, d.native[:], &info, isTrailer)
-		if info.Layer != 0 {
-			frame := decodedFrame{
-				info:    info,
-				bytes:   data[info.FrameOffset:info.FrameBytes],
-				samples: samples,
-			}
-			// Peek already buffered all these bytes, so Discard cannot fail.
-			_, _ = d.input.Discard(info.FrameBytes)
-			return frame, nil
+		if _, err := d.input.Discard(size); err != nil {
+			return nil, err
 		}
-		if err != nil {
-			if errors.Is(err, io.EOF) {
-				if length, _ := FrameFormat(data); length > len(data) {
-					return decodedFrame{}, fmt.Errorf("%w: truncated final frame", ErrCorruptStream)
-				}
-				return decodedFrame{}, io.EOF
-			}
-			return decodedFrame{}, err
-		}
-		if window != resyncWindow {
-			window = resyncWindow
-			continue
-		}
-		// Keep one possible frame plus its following header in case its
-		// audio bytes or the header needed for sync cross this window.
-		drop := len(data) - maxFrameBytes - HeaderSize
-		discarded += drop
-		if discarded > resyncBudget {
-			return decodedFrame{}, fmt.Errorf("%w: frame sync not found", ErrCorruptStream)
-		}
-		_, _ = d.input.Discard(drop)
-		expectedOffset = false
 	}
+}
+
+func (d *StreamDecoder) readAudioFrame(header []byte) ([]byte, error) {
+	free := freeFormatHeader(header)
+	if d.checkedTag && free != (d.freeFormatBytes != 0) {
+		return nil, fmt.Errorf("%w: free-format framing changed", ErrCorruptStream)
+	}
+	if free && d.freeFormatBytes == 0 {
+		prefix, err := d.peek(freeFormatLookahead)
+		d.freeFormatBytes = inferFreeFormatSize(prefix)
+		if d.freeFormatBytes == 0 {
+			return nil, frameReadError(err)
+		}
+		header = prefix[:HeaderSize]
+	}
+	info, sideStart, err := layerIIIDecodeHeader(header, d.freeFormatBytes)
+	if err != nil {
+		return nil, err
+	}
+	if info.Bytes < sideStart+info.sideInfoBytes() {
+		return nil, fmt.Errorf("%w: frame too short for side information", ErrCorruptStream)
+	}
+	frame, err := d.peek(info.Bytes)
+	if len(frame) != info.Bytes {
+		return nil, frameReadError(err)
+	}
+	// Peek has buffered the whole frame. Discard does not overwrite it.
+	_, _ = d.input.Discard(info.Bytes)
+	return frame, nil
+}
+
+func frameReadError(err error) error {
+	if err != nil && !probeEOF(err) {
+		return err
+	}
+	return fmt.Errorf("%w: invalid or incomplete Layer III frame", ErrCorruptStream)
 }
 
 // peek retains a terminal read error until the complete frames already in
@@ -294,15 +288,6 @@ func (d *StreamDecoder) peek(window int) ([]byte, error) {
 }
 
 func (d *StreamDecoder) convertBlock(samples int) bool {
-	if samples == 0 {
-		// A confirmed frame may be missing reservoir history after a cut.
-		// Keep its position in the sample timeline as silence.
-		samples = maxSamplesPerFrame
-		if d.sampleRate < 32_000 {
-			samples /= 2
-		}
-		clear(d.native[:samples*d.channels])
-	}
 	first := min(d.headTrim, int64(samples))
 	d.headTrim -= first
 	count := int64(samples) - first

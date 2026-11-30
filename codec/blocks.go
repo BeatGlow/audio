@@ -288,7 +288,7 @@ func openSequentialBlocks(ctx context.Context, r io.Reader, fallback fallback) (
 			return openADTS(ctx, stream)
 		}
 	}
-	if length, _ := mp3.FrameFormat(prefix); !tagged && length == 0 && fallback != nil {
+	if !tagged && !mp3.IsLayerIIIHeader(prefix) && fallback != nil {
 		return fallback(ctx, stream)
 	}
 	return openNativeBlocks(ctx, stream)

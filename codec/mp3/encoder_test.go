@@ -123,26 +123,54 @@ func TestMPEG1SpectrumEncoderCanRetryInvalidInput(t *testing.T) {
 	}
 }
 
-func TestMPEG1SpectrumEncoderWritesTableSevenPair(t *testing.T) {
+func TestMPEG1SpectrumEncoderPreservesSignedPairWithAdaptiveBooks(t *testing.T) {
+	const frames = 3
+	const samplesPerFrame = 1152
 	encoder, err := mp3.NewMPEG1SpectrumEncoder(48_000, 1, 128)
 	if err != nil {
 		t.Fatal(err)
 	}
 	var spectrum [2][2]mp3.MPEG1LongSpectrum
-	spectrum[0][0][0] = float32(math.Pow(4, 4.0/3))
-	spectrum[0][0][1] = -1
-	data, err := encoder.AppendFrame(nil, &spectrum)
-	if err != nil {
-		t.Fatal(err)
+	spectrum[0][0][0] = float32(math.Pow(4, 4.0/3) / 32)
+	spectrum[0][0][1] = -1.0 / 32
+	var encoded []byte
+	for range frames {
+		encoded, err = encoder.AppendFrame(encoded, &spectrum)
+		if err != nil {
+			t.Fatal(err)
+		}
 	}
-	var parser mp3.MPEG1FrameParser
-	frame, err := parser.Parse(data)
-	if err != nil {
-		t.Fatal(err)
+
+	// A reference frame uses gain 190 and Table B.7 book 7, where (4, 1)
+	// is 0000110 followed by signs 01. Other books may code the same PCM.
+	var reference [384]byte
+	copy(reference[:], []byte{
+		0xff, 0xfb, 0x94, 0xc0,
+		0x00, 0x00, 0x00, 0x24, 0x03, 0x7c, 0x03, 0x9c, 0xe0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+		0x0c, 0x80,
+	})
+	decode := func(data []byte) []float32 {
+		t.Helper()
+		decoder, err := audio.NewDecoder[float32](t.Context(), bytes.NewReader(data))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = decoder.Close() }()
+		samples := make([]float32, frames*samplesPerFrame+1)
+		n, err := decoder.ReadFrames(audio.Buffer[float32]{samples})
+		if n != frames*samplesPerFrame || !errors.Is(err, io.EOF) {
+			t.Fatalf("decoded %d frames with %v", n, err)
+		}
+		return samples[:n]
 	}
-	// ISO/IEC 11172-3 table B.7 encodes (4, 1) as 0000110. The
-	// appended sign bits are 01 because the second coefficient is negative.
-	if frame.MainDataBits != 9 || !bytes.Equal(frame.MainData, []byte{0x0c, 0x80}) {
-		t.Fatalf("main data = %08b (%d bits), want 000011001", frame.MainData, frame.MainDataBits)
+	want, actual := decode(bytes.Repeat(reference[:], frames)), decode(encoded)
+	var signalPower, errorPower float64
+	for i, value := range want {
+		delta := float64(actual[i]) - float64(value)
+		errorPower += delta * delta
+		signalPower += float64(value) * float64(value)
+	}
+	if signalPower == 0 || !(errorPower < 1e-5*signalPower) {
+		t.Fatalf("signed pair signal power = %g, error power = %g", signalPower, errorPower)
 	}
 }

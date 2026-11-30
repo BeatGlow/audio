@@ -1,8 +1,6 @@
 package mp3
 
 // Pair codewords specified by ISO/IEC 11172-3 Table B.7.
-// The published LAME transcription supplies the numeric pairs and lengths:
-// https://github.com/lameproject/lame/blob/master/libmp3lame/tables.c
 // Lengths here exclude sign and escape bits.
 var mpeg1HuffmanBooks = [32]mpeg1HuffmanBook{
 	1: newMPEG1HuffmanBook(2, []mpeg1HuffmanWord{
@@ -236,8 +234,6 @@ var mpeg1Count1Books = [2]mpeg1HuffmanBook{
 }
 
 // Synthesis window D from ISO/IEC 11172-3 Table B.3.
-// Numeric transcription from oxideav-mp2 0.0.11:
-// https://docs.rs/crate/oxideav-mp2/0.0.11/source/src/tables_synthesis.rs
 var mpeg1SynthesisWindow = [512]float64{
 	0.000000000, -0.000015259, -0.000015259, -0.000015259, -0.000015259, -0.000015259,
 	-0.000015259, -0.000030518, -0.000030518, -0.000030518, -0.000030518, -0.000045776,

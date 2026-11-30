@@ -33,6 +33,7 @@ type mpeg1HuffmanNode struct {
 
 type mpeg1HuffmanBook struct {
 	nodes []mpeg1HuffmanNode
+	words []mpeg1HuffmanWord
 	width int
 }
 
@@ -63,7 +64,7 @@ func newMPEG1HuffmanBook(width int, words []mpeg1HuffmanWord) mpeg1HuffmanBook {
 	if len(nodes) != 2*len(words)-1 {
 		panic("incomplete MPEG-1 Huffman book")
 	}
-	return mpeg1HuffmanBook{nodes: nodes, width: width}
+	return mpeg1HuffmanBook{nodes: nodes, words: words, width: width}
 }
 
 func (h mpeg1HuffmanBook) decode(b *mpeg1AudioBits) (int, bool) {
@@ -103,18 +104,22 @@ func mpeg1SignedMagnitude(b *mpeg1AudioBits, value, linbits int) (int, bool) {
 	return value, ok
 }
 
-// decodeMPEG1Huffman follows sections 2.4.1.7 and 2.4.3.4.6.
-func decodeMPEG1Huffman(
-	b *mpeg1AudioBits, g MPEG1Granule, long *[23]int, values *[576]int,
+// decodeLayerIIIHuffman follows ISO/IEC 11172-3 sections 2.4.1.7 and
+// 2.4.3.4.6, using the frame's scalefactor band boundaries.
+func decodeLayerIIIHuffman(
+	b *mpeg1AudioBits, g LayerIIIGranule, bands *layerIIIBandLimits, values *[576]int,
 ) error {
-	region0End, region1End := 36, 576
-	if g.BlockType != 2 {
+	region1End := mpeg1GranuleSamples
+	var region0End int
+	switch g.BlockType {
+	case 2:
+		region0End = 3 * bands.short[3]
+	case 1, 3:
+		region0End = bands.long[8]
+	default:
 		r0, r1 := int(g.Region0Count), int(g.Region1Count)
-		if g.BlockType != 0 {
-			r0, r1 = 7, 13
-		}
-		region0End = long[min(r0+1, len(long)-1)]
-		region1End = long[min(r0+r1+2, len(long)-1)]
+		region0End = bands.long[r0+1]
+		region1End = bands.long[min(r0+r1+2, len(bands.long)-1)]
 	}
 	for i := 0; i < 2*g.BigValues; i += 2 {
 		region := 0

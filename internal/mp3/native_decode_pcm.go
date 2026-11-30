@@ -6,64 +6,75 @@ import (
 	"math"
 )
 
-const (
-	mpeg1GranuleSamples = 576
-	mpeg1FrameSamples   = 2 * mpeg1GranuleSamples
-)
+const mpeg1GranuleSamples = 576
 
-// MPEG1PCMDecoder decodes consecutive MPEG-1 Layer III frames with listed
-// bitrates. Its zero value begins without bit reservoir or filter history.
-type MPEG1PCMDecoder struct {
-	parser     MPEG1FrameParser
+// LayerIIIPCMDecoder decodes consecutive MPEG Layer III frames. Its zero value
+// begins without bit reservoir or filter history.
+type LayerIIIPCMDecoder struct {
+	parser     LayerIIIFrameParser
 	filter     [2]mpeg1SynthesisFilter
 	sampleRate int
 	channels   int
 }
 
 // DecodeFrame consumes one frame from the beginning of input. It writes
-// 1152 untrimmed, interleaved samples per channel to dst and returns the frame
-// metadata on success. Decode errors leave the output and decoder unchanged.
-func (d *MPEG1PCMDecoder) DecodeFrame(input []byte, dst []float32) (MPEG1Frame, error) {
+// untrimmed, interleaved samples to dst and returns the frame metadata.
+// Decode errors leave the output and decoder unchanged.
+func (d *LayerIIIPCMDecoder) DecodeFrame(input []byte, dst []float32) (LayerIIIFrame, error) {
+	return d.DecodeFrameSized(input, dst, 0)
+}
+
+// DecodeFrameSized takes the inferred unpadded length of a free-format frame,
+// or zero for a frame with a bitrate listed in its header.
+func (d *LayerIIIPCMDecoder) DecodeFrameSized(input []byte, dst []float32, unpaddedBytes int) (LayerIIIFrame, error) {
 	parser := d.parser
-	frame, err := parser.Parse(input)
+	frame, err := parser.ParseSized(input, unpaddedBytes)
 	if err != nil {
-		return MPEG1Frame{}, err
+		return LayerIIIFrame{}, err
 	}
-	if len(dst) < frame.Channels*mpeg1FrameSamples {
-		return MPEG1Frame{}, io.ErrShortBuffer
+	if len(dst) < frame.Channels*frame.Samples {
+		return LayerIIIFrame{}, io.ErrShortBuffer
 	}
 	if d.sampleRate != 0 && (d.sampleRate != frame.SampleRate || d.channels != frame.Channels) {
-		return MPEG1Frame{}, fmt.Errorf("%w: MPEG-1 PCM format changed", ErrCorruptStream)
+		return LayerIIIFrame{}, fmt.Errorf("%w: MPEG Layer III PCM format changed", ErrCorruptStream)
 	}
 
-	bands := mpeg1Bands[frame.SampleRate]
+	bands := layerIIIBands[frame.SampleRate]
+	mpeg1 := frame.Version == layerIIIMPEG1
+	granuleCount := frame.Samples / mpeg1GranuleSamples
 	var spectra [2][2][mpeg1GranuleSamples]float64
-	var scale [2]mpeg1ScaleFactors
+	var scale [2]layerIIIScaleFactors
 	bits := mpeg1AudioBits{data: frame.MainData}
-	for gr := range spectra {
+	for gr := range granuleCount {
 		for ch := range frame.Channels {
-			info := frame.Granules[gr][ch]
+			info := &frame.Granules[gr][ch]
 			bits.end = bits.pos + info.Part23Length
-			reuse := uint8(0)
-			if gr != 0 {
-				reuse = frame.SCFSI[ch]
+			if mpeg1 {
+				reuse := uint8(0)
+				if gr != 0 {
+					reuse = frame.SCFSI[ch]
+				}
+				err = decodeMPEG1Scales(&bits, *info, reuse, &scale[ch])
+			} else {
+				intensity := ch == 1 && frame.ChannelMode == 1 && frame.ModeExtension&1 != 0
+				err = decodeLSFScales(&bits, info, intensity, &scale[ch])
 			}
-			if err := decodeMPEG1Scales(&bits, info, reuse, &scale[ch]); err != nil {
-				return MPEG1Frame{}, err
+			if err != nil {
+				return LayerIIIFrame{}, err
 			}
 			var values [mpeg1GranuleSamples]int
-			if err := decodeMPEG1Huffman(&bits, info, &bands.long, &values); err != nil {
-				return MPEG1Frame{}, err
+			if err := decodeLayerIIIHuffman(&bits, *info, bands, &values); err != nil {
+				return LayerIIIFrame{}, err
 			}
-			requantizeMPEG1(&spectra[gr][ch], &values, &scale[ch], info, bands)
+			requantizeLayerIII(&spectra[gr][ch], &values, &scale[ch], *info, bands)
 			bits.pos = bits.end
 		}
 		if frame.ChannelMode == 1 {
-			stereoMPEG1(&spectra[gr], frame.ModeExtension, frame.Granules[gr][1], &scale[1], bands)
+			stereoLayerIII(&spectra[gr], frame.ModeExtension, frame.Granules[gr][1], &scale[1], bands, mpeg1)
 		}
 	}
 
-	for gr := range spectra {
+	for gr := range granuleCount {
 		for ch := range frame.Channels {
 			d.filter[ch].synthesize(&spectra[gr][ch], frame.Granules[gr][ch],
 				dst[gr*mpeg1GranuleSamples*frame.Channels+ch:], frame.Channels)
@@ -75,33 +86,64 @@ func (d *MPEG1PCMDecoder) DecodeFrame(input []byte, dst []float32) (MPEG1Frame, 
 }
 
 // Reset clears the reservoir, transform overlap, and synthesis history.
-func (d *MPEG1PCMDecoder) Reset() { *d = MPEG1PCMDecoder{} }
+func (d *LayerIIIPCMDecoder) Reset() { *d = LayerIIIPCMDecoder{} }
 
-type mpeg1BandLimits struct {
-	long  [23]int
-	short [14]int
+type layerIIIBandLimits struct {
+	long      [23]int
+	short     [14]int
+	mixedLong int
 }
 
-// ISO/IEC 11172-3 Table B.8 gives band starts through the last transmitted
-// factor, followed here by the unscaled final band and the spectral length.
-var mpeg1Bands = map[int]*mpeg1BandLimits{
+// ISO/IEC 11172-3 Table B.8 and ISO/IEC 13818-3 Table B.2 define the
+// standardized band boundaries. MPEG-2.5 reuses the 16 kHz boundaries
+// at 11.025 and 12 kHz and defines a separate 8 kHz layout.
+var layerIIIBands = map[int]*layerIIIBandLimits{
 	32000: {
-		long:  [23]int{0, 4, 8, 12, 16, 20, 24, 30, 36, 44, 54, 66, 82, 102, 126, 156, 194, 240, 296, 364, 448, 550, 576},
-		short: [14]int{0, 4, 8, 12, 16, 22, 30, 42, 58, 78, 104, 138, 180, 192},
+		long:      [23]int{0, 4, 8, 12, 16, 20, 24, 30, 36, 44, 54, 66, 82, 102, 126, 156, 194, 240, 296, 364, 448, 550, 576},
+		short:     [14]int{0, 4, 8, 12, 16, 22, 30, 42, 58, 78, 104, 138, 180, 192},
+		mixedLong: 8,
 	},
 	44100: {
-		long:  [23]int{0, 4, 8, 12, 16, 20, 24, 30, 36, 44, 52, 62, 74, 90, 110, 134, 162, 196, 238, 288, 342, 418, 576},
-		short: [14]int{0, 4, 8, 12, 16, 22, 30, 40, 52, 66, 84, 106, 136, 192},
+		long:      [23]int{0, 4, 8, 12, 16, 20, 24, 30, 36, 44, 52, 62, 74, 90, 110, 134, 162, 196, 238, 288, 342, 418, 576},
+		short:     [14]int{0, 4, 8, 12, 16, 22, 30, 40, 52, 66, 84, 106, 136, 192},
+		mixedLong: 8,
 	},
 	48000: {
-		long:  [23]int{0, 4, 8, 12, 16, 20, 24, 30, 36, 42, 50, 60, 72, 88, 106, 128, 156, 190, 230, 276, 330, 384, 576},
-		short: [14]int{0, 4, 8, 12, 16, 22, 28, 38, 50, 64, 80, 100, 126, 192},
+		long:      [23]int{0, 4, 8, 12, 16, 20, 24, 30, 36, 42, 50, 60, 72, 88, 106, 128, 156, 190, 230, 276, 330, 384, 576},
+		short:     [14]int{0, 4, 8, 12, 16, 22, 28, 38, 50, 64, 80, 100, 126, 192},
+		mixedLong: 8,
+	},
+	16000: &bandsLSF16,
+	22050: {
+		long:      [23]int{0, 6, 12, 18, 24, 30, 36, 44, 54, 66, 80, 96, 116, 140, 168, 200, 238, 284, 336, 396, 464, 522, 576},
+		short:     [14]int{0, 4, 8, 12, 18, 24, 32, 42, 56, 74, 100, 132, 174, 192},
+		mixedLong: 6,
+	},
+	24000: {
+		long:      [23]int{0, 6, 12, 18, 24, 30, 36, 44, 54, 66, 80, 96, 114, 136, 162, 194, 232, 278, 332, 394, 464, 540, 576},
+		short:     [14]int{0, 4, 8, 12, 18, 26, 36, 48, 62, 80, 104, 136, 180, 192},
+		mixedLong: 6,
+	},
+	11025: &bandsLSF16,
+	12000: &bandsLSF16,
+	8000: {
+		long:      [23]int{0, 12, 24, 36, 48, 60, 72, 88, 108, 132, 160, 192, 232, 280, 336, 400, 476, 566, 568, 570, 572, 574, 576},
+		short:     [14]int{0, 8, 16, 24, 36, 52, 72, 96, 124, 160, 162, 164, 166, 192},
+		mixedLong: 6,
 	},
 }
 
-type mpeg1ScaleFactors struct {
-	long  [22]int
-	short [13][3]int
+var bandsLSF16 = layerIIIBandLimits{
+	long:      [23]int{0, 6, 12, 18, 24, 30, 36, 44, 54, 66, 80, 96, 116, 140, 168, 200, 238, 284, 336, 396, 464, 522, 576},
+	short:     [14]int{0, 4, 8, 12, 18, 26, 36, 48, 62, 80, 104, 134, 174, 192},
+	mixedLong: 6,
+}
+
+type layerIIIScaleFactors struct {
+	long           [22]int
+	short          [13][3]int
+	longIntensity  [22]int
+	shortIntensity [13][3]int
 }
 
 var mpeg1ScaleWidths = [16][2]int{
@@ -109,10 +151,10 @@ var mpeg1ScaleWidths = [16][2]int{
 	{2, 1}, {2, 2}, {2, 3}, {3, 1}, {3, 2}, {3, 3}, {4, 2}, {4, 3},
 }
 
-func decodeMPEG1Scales(b *mpeg1AudioBits, g MPEG1Granule, reuse uint8, s *mpeg1ScaleFactors) error {
+func decodeMPEG1Scales(b *mpeg1AudioBits, g LayerIIIGranule, reuse uint8, s *layerIIIScaleFactors) error {
 	width := mpeg1ScaleWidths[g.ScalefacCompress]
 	if g.BlockType == 2 {
-		*s = mpeg1ScaleFactors{}
+		*s = layerIIIScaleFactors{}
 		first := 0
 		if g.MixedBlock {
 			first = 3
@@ -174,19 +216,11 @@ func mpeg1ScaleMagnitude(value int, gain float64) float64 {
 	return mpeg1Power43[value] * gain
 }
 
-func requantizeMPEG1(
+func requantizeLayerIII(
 	dst *[mpeg1GranuleSamples]float64, src *[mpeg1GranuleSamples]int,
-	s *mpeg1ScaleFactors, g MPEG1Granule, bands *mpeg1BandLimits,
+	s *layerIIIScaleFactors, g LayerIIIGranule, bands *layerIIIBandLimits,
 ) {
-	longBands := 22
-	shortStart := 13
-	if g.BlockType == 2 {
-		longBands = 0
-		shortStart = 0
-		if g.MixedBlock {
-			longBands, shortStart = 8, 3
-		}
-	}
+	longBands, shortStart := bands.blockLayout(g)
 
 	multiplier := 0.5
 	if g.ScalefacScale {
@@ -216,28 +250,38 @@ func requantizeMPEG1(
 	}
 }
 
-func stereoMPEG1(
-	s *[2][mpeg1GranuleSamples]float64, mode uint8, g MPEG1Granule,
-	scales *mpeg1ScaleFactors, bands *mpeg1BandLimits,
+func (b *layerIIIBandLimits) blockLayout(g LayerIIIGranule) (longBands, shortStart int) {
+	switch {
+	case g.BlockType != 2:
+		return 22, 13
+	case g.MixedBlock:
+		return b.mixedLong, 3
+	default:
+		return 0, 0
+	}
+}
+
+func stereoLayerIII(
+	s *[2][mpeg1GranuleSamples]float64, mode uint8, g LayerIIIGranule,
+	scales *layerIIIScaleFactors, bands *layerIIIBandLimits, mpeg1 bool,
 ) {
 	midSide := mode&2 != 0
 	intensity := mode&1 != 0
 	if !intensity {
 		if midSide {
 			for i := range s[0] {
-				mpeg1StereoLine(s, i, true, 7)
+				layerIIIStereoLine(s, i, true, -1, mpeg1, 0)
 			}
 		}
 		return
 	}
 
-	longBands, shortStart := 22, 13
-	if g.BlockType == 2 {
-		longBands, shortStart = 0, 0
-		if g.MixedBlock {
-			longBands, shortStart = 8, 3
-		}
+	longBands, shortStart := bands.blockLayout(g)
+	longPositions, shortPositions := &scales.longIntensity, &scales.shortIntensity
+	if mpeg1 {
+		longPositions, shortPositions = &scales.long, &scales.short
 	}
+	intensityScale := g.ScalefacCompress & 1
 	var shortOccupied [3]int
 	for window := range 3 {
 		shortOccupied[window] = -1
@@ -264,22 +308,30 @@ func stereoMPEG1(
 		longOccupied = longBands - 1
 	}
 	for band := range longBands {
-		pos := 7
+		pos := -1
 		if band > longOccupied {
-			pos = scales.long[min(band, 20)]
+			pos = longPositions[min(band, 20)]
+			// If the preceding band has right-channel data, the final
+			// LSF band defaults to intensity position zero.
+			if !mpeg1 && band == 21 && longOccupied == 20 {
+				pos = 0
+			}
 		}
 		for i := bands.long[band]; i < bands.long[band+1]; i++ {
-			mpeg1StereoLine(s, i, midSide, pos)
+			layerIIIStereoLine(s, i, midSide, pos, mpeg1, intensityScale)
 		}
 	}
 	for band := shortStart; band < 13; band++ {
 		for window := range 3 {
-			pos := 7
+			pos := -1
 			if band > shortOccupied[window] {
-				pos = scales.short[min(band, 11)][window]
+				pos = shortPositions[min(band, 11)][window]
+				if !mpeg1 && band == 12 && shortOccupied[window] == 11 {
+					pos = 0
+				}
 			}
 			for i := bands.short[band]; i < bands.short[band+1]; i++ {
-				mpeg1StereoLine(s, 3*i+window, midSide, pos)
+				layerIIIStereoLine(s, 3*i+window, midSide, pos, mpeg1, intensityScale)
 			}
 		}
 	}
@@ -295,12 +347,21 @@ var mpeg1IntensityGain = func() [7]float64 {
 	return gain
 }()
 
-func mpeg1StereoLine(s *[2][mpeg1GranuleSamples]float64, i int, midSide bool, intensityPosition int) {
+func layerIIIStereoLine(s *[2][mpeg1GranuleSamples]float64, i int, midSide bool, position int, mpeg1 bool, intensityScale uint16) {
 	left, right := s[0][i], s[1][i]
-	if intensityPosition < len(mpeg1IntensityGain) {
-		gain := mpeg1IntensityGain[intensityPosition]
+	switch {
+	case mpeg1 && position >= 0 && position < len(mpeg1IntensityGain):
+		gain := mpeg1IntensityGain[position]
 		s[0][i], s[1][i] = left*gain, left*(1-gain)
-	} else if midSide {
+	case !mpeg1 && position >= 0:
+		// ISO/IEC 13818-3 section 2.4.3.2.
+		gain := math.Exp2(-float64((position+1)/2*int(intensityScale+1)) / 4)
+		if position%2 != 0 {
+			s[0][i], s[1][i] = left*gain, left
+		} else {
+			s[0][i], s[1][i] = left, left*gain
+		}
+	case midSide:
 		s[0][i], s[1][i] = (left+right)*math.Sqrt2/2, (left-right)*math.Sqrt2/2
 	}
 }

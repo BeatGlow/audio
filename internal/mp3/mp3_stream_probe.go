@@ -44,7 +44,26 @@ func LeadingID3v2Size(header []byte) (size int64, ok bool) {
 	return size, true
 }
 
-// Probe checks two consecutive Layer III headers starting at offset. It reports
+const (
+	// HeaderSize is the size of a Layer III frame header in bytes.
+	HeaderSize = 4
+
+	// Cover free-format streams up to 640 kb/s at 8 kHz.
+	maxFreeFrameBytes   = 5760
+	freeFormatLookahead = 2*(maxFreeFrameBytes+1) + HeaderSize
+)
+
+// IsLayerIIIHeader recognizes a possible Layer III frame, including free format.
+func IsLayerIIIHeader(header []byte) bool {
+	return len(header) >= HeaderSize && header[0] == 0xff && header[1]&0xe6 == 0xe2 &&
+		(header[1]>>3)&3 != 1 && header[2]>>4 != 15 && header[2]&0x0c != 0x0c
+}
+
+func freeFormatHeader(header []byte) bool {
+	return header[2]>>4 == 0
+}
+
+// Probe checks consecutive Layer III headers starting at offset. It reports
 // their common sample rate or zero when they do not identify an MP3 stream.
 func Probe(source io.ReaderAt, size, offset int64) (sampleRate int, err error) {
 	if size < HeaderSize || offset < 0 || offset > size-HeaderSize {
@@ -54,17 +73,69 @@ func Probe(source io.ReaderAt, size, offset int64) (sampleRate int, err error) {
 	if _, err := source.ReadAt(header[:], offset); err != nil {
 		return 0, err
 	}
-	frameSize, rate := FrameFormat(header[:])
-	if frameSize < HeaderSize || int64(frameSize) > size-offset-HeaderSize {
+	if !IsLayerIIIHeader(header[:]) {
 		return 0, nil
 	}
-	if _, err := source.ReadAt(header[:], offset+int64(frameSize)); err != nil {
+	if freeFormatHeader(header[:]) {
+		var prefix [freeFormatLookahead]byte
+		n, err := source.ReadAt(prefix[:min(int64(len(prefix)), size-offset)], offset)
+		if err != nil && !probeEOF(err) {
+			return 0, err
+		}
+		if inferFreeFormatSize(prefix[:n]) == 0 {
+			return 0, nil
+		}
+		info, _, err := layerIIIDecodeHeader(header[:], 1)
+		return info.SampleRate, err
+	}
+	info, sideStart, err := layerIIIDecodeHeader(header[:], 0)
+	if err != nil || info.Bytes < sideStart+info.sideInfoBytes() || int64(info.Bytes) > size-offset-HeaderSize {
+		return 0, nil
+	}
+	if _, err := source.ReadAt(header[:], offset+int64(info.Bytes)); err != nil {
 		return 0, err
 	}
-	if _, nextRate := FrameFormat(header[:]); nextRate != rate {
+	next, sideStart, err := layerIIIDecodeHeader(header[:], 0)
+	if err != nil || next.Bytes < sideStart+next.sideInfoBytes() || next.SampleRate != info.SampleRate {
 		return 0, nil
 	}
-	return rate, nil
+	return info.SampleRate, nil
+}
+
+// inferFreeFormatSize requires three compatible headers at offsets consistent
+// with one unpadded frame size. Padding can differ on each frame.
+func inferFreeFormatSize(prefix []byte) int {
+	first, sideStart, err := layerIIIDecodeHeader(prefix, 1)
+	if err != nil {
+		return 0
+	}
+	firstPadding := int((prefix[2] >> 1) & 1)
+	limit := min(maxFreeFrameBytes+firstPadding, len(prefix)-HeaderSize)
+	for second := sideStart + first.sideInfoBytes(); second <= limit; second++ {
+		header := prefix[second:]
+		if !matchingFreeHeader(prefix, header) {
+			continue
+		}
+		base := second - firstPadding
+		next, sideStart, err := layerIIIDecodeHeader(header, base)
+		if err != nil || next.Bytes < sideStart+next.sideInfoBytes() {
+			continue
+		}
+		third := second + next.Bytes
+		if third > len(prefix)-HeaderSize || !matchingFreeHeader(prefix, prefix[third:]) {
+			continue
+		}
+		next, sideStart, err = layerIIIDecodeHeader(prefix[third:], base)
+		if err == nil && next.Bytes >= sideStart+next.sideInfoBytes() {
+			return base
+		}
+	}
+	return 0
+}
+
+func matchingFreeHeader(first, next []byte) bool {
+	return IsLayerIIIHeader(next) && freeFormatHeader(next) &&
+		(first[1]^next[1])&0xfe == 0 && (first[2]^next[2])&0x0c == 0
 }
 
 // ProbeAfterID3 finds the first pair of consecutive Layer III headers within
@@ -84,7 +155,7 @@ func ProbeAfterID3(source io.ReaderAt, size, tagEnd int64) (offset int64, sample
 		return 0, 0, err
 	}
 	for i := 1; i <= n-HeaderSize; i++ {
-		if frameBytes, _ := FrameFormat(prefix[i:n]); frameBytes == 0 {
+		if !IsLayerIIIHeader(prefix[i:n]) {
 			continue
 		}
 		offset := tagEnd + int64(i)

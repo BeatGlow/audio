@@ -21,10 +21,25 @@ func mpeg1Window(n, i int) float64 {
 	return math.Sin(math.Pi * (float64(i) + 0.5) / float64(n))
 }
 
-// The direct transform matrices include the corresponding window weights
-// (ISO/IEC 11172-3 sections 2.4.3.4.10.2 and 2.4.3.4.10.3).
-var mpeg1LongIMDCT = func() [4][36][18]float64 {
-	var matrix [4][36][18]float64
+// The long IMDCT has nine distinct rows in each output half. The other
+// rows are their reflections, with reversed sign in the first half.
+var mpeg1LongIMDCT = func() [18][18]float64 {
+	var matrix [18][18]float64
+	for i := range matrix {
+		row := i
+		if i >= 9 {
+			row += 9
+		}
+		for k := range matrix[i] {
+			matrix[i][k] = mpeg1IMDCTCoefficient(36, row, k)
+		}
+	}
+	return matrix
+}()
+
+// Normal, start, and stop windows (ISO/IEC 11172-3 section 2.4.3.4.10.3).
+var mpeg1LongWindows = func() [4][36]float64 {
+	var windows [4][36]float64
 	for i := range 36 {
 		normal := mpeg1Window(36, i)
 		var start, stop float64
@@ -42,14 +57,11 @@ var mpeg1LongIMDCT = func() [4][36][18]float64 {
 		default:
 			stop = normal
 		}
-		for k := range 18 {
-			c := mpeg1IMDCTCoefficient(36, i, k)
-			matrix[0][i][k] = c * normal
-			matrix[1][i][k] = c * start
-			matrix[3][i][k] = c * stop
-		}
+		windows[0][i] = normal
+		windows[1][i] = start
+		windows[3][i] = stop
 	}
-	return matrix
+	return windows
 }()
 
 var mpeg1ShortIMDCT = func() [12][6]float64 {
@@ -62,11 +74,11 @@ var mpeg1ShortIMDCT = func() [12][6]float64 {
 	return matrix
 }()
 
-var mpeg1PolyphaseMatrix = func() [64][32]float64 {
-	var matrix [64][32]float64
+var mpeg1PolyphaseDCT = func() [32][16]float64 {
+	var matrix [32][16]float64
 	for i := range matrix {
 		for k := range matrix[i] {
-			matrix[i][k] = math.Cos(math.Pi * float64((16+i)*(2*k+1)) / 64)
+			matrix[i][k] = math.Cos(math.Pi * float64(i*(2*k+1)) / 64)
 		}
 	}
 	return matrix
@@ -79,7 +91,7 @@ type mpeg1SynthesisFilter struct {
 }
 
 func (f *mpeg1SynthesisFilter) synthesize(
-	spectrum *[mpeg1GranuleSamples]float64, g MPEG1Granule, dst []float32, stride int,
+	spectrum *[mpeg1GranuleSamples]float64, g LayerIIIGranule, dst []float32, stride int,
 ) {
 	longSubbands := 32
 	if g.BlockType == 2 {
@@ -102,22 +114,28 @@ func (f *mpeg1SynthesisFilter) synthesize(
 	for subband := range 32 {
 		input := spectrum[18*subband : 18*(subband+1)]
 		var output [36]float64
-		if subband < longSubbands {
+		for len(input) > 0 && input[len(input)-1] == 0 {
+			input = input[:len(input)-1]
+		}
+		switch {
+		case len(input) == 0:
+			// The current granule contributes only overlap from the last.
+		case subband < longSubbands:
 			block := g.BlockType
 			if g.MixedBlock && subband < 2 {
 				block = 0 // Mixed start and stop windows also keep these subbands normal.
 			}
-			for i, row := range &mpeg1LongIMDCT[block] {
-				for k, coefficient := range row {
-					output[i] += input[k] * coefficient
-				}
-			}
-		} else {
+			synthesizeLongIMDCT(input, block, &output)
+		default:
 			for window := range 3 {
 				for i, row := range mpeg1ShortIMDCT {
 					var sample float64
 					for k, coefficient := range row {
-						sample += input[3*k+window] * coefficient
+						index := 3*k + window
+						if index >= len(input) {
+							break
+						}
+						sample += input[index] * coefficient
 					}
 					output[6+window*6+i] += sample
 				}
@@ -137,18 +155,54 @@ func (f *mpeg1SynthesisFilter) synthesize(
 	}
 }
 
+func synthesizeLongIMDCT(input []float64, block uint8, output *[36]float64) {
+	window := &mpeg1LongWindows[block]
+	for i, row := range &mpeg1LongIMDCT {
+		var sample float64
+		for k, value := range input {
+			sample += value * row[k]
+		}
+		if i < 9 {
+			reflect := 17 - i
+			output[i], output[reflect] = sample*window[i], -sample*window[reflect]
+		} else {
+			n := i + 9
+			reflect := 53 - n
+			output[n], output[reflect] = sample*window[n], sample*window[reflect]
+		}
+	}
+}
+
 // ISO/IEC 11172-3 Figure A.2. The 16 vectors form the circular V buffer.
 // U uses the first half of each even-aged vector and the second half of
 // each odd-aged vector. Accumulate U times D directly into the output.
 func (f *mpeg1SynthesisFilter) polyphase(bands *[32]float64, dst []float32, stride int) {
 	f.head = (f.head - 1) & 15
 	current := &f.history[f.head]
-	for i, row := range mpeg1PolyphaseMatrix {
+	// The matrix uses DCT rows 16 through 79. Fold mirrored subbands
+	// using the even and odd row symmetries, then reflect the 32
+	// distinct DCT rows into the synthesis vector.
+	var folded [2][16]float64
+	for k := range folded[0] {
+		low, high := bands[k], bands[31-k]
+		folded[0][k], folded[1][k] = low+high, low-high
+	}
+	var dct [32]float64
+	for i, row := range &mpeg1PolyphaseDCT {
+		bands := &folded[i&1]
 		var sum float64
 		for k, coefficient := range row {
 			sum += bands[k] * coefficient
 		}
-		current[i] = sum
+		dct[i] = sum
+	}
+	copy(current[:16], dct[16:])
+	current[16] = 0
+	for i := 17; i < 48; i++ {
+		current[i] = -dct[48-i]
+	}
+	for i := 48; i < 64; i++ {
+		current[i] = -dct[i-48]
 	}
 	for j := range 32 {
 		var sample float64

@@ -42,7 +42,7 @@ func openNative(ctx context.Context, r io.Reader) (nativeBlockDecoder, error) {
 		decoder, err = openWave(ctx, stream)
 	default:
 		tagged := string(header[:3]) == "ID3"
-		if length, _ := mp3.FrameFormat(header); tagged || length != 0 {
+		if tagged || mp3.IsLayerIIIHeader(header) {
 			decoder, err = openMP3(ctx, r, stream, tagged)
 			break
 		}

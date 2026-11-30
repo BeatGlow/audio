@@ -1,8 +1,6 @@
 package mp3
 
 // ISO/IEC 11172-3:1993 Annex C Table C.1, analysis subband window.
-// Numeric transcription from oxideav-mp1:
-// https://docs.rs/oxideav-mp1/0.0.7/oxideav_mp1/tables/constant.ANALYSIS_WINDOW.html
 var mpeg1AnalysisWindow = [512]float64{
 	0.000000000, -0.000000477, -0.000000477, -0.000000477, -0.000000477, -0.000000477, -0.000000477, -0.000000954,
 	-0.000000954, -0.000000954, -0.000000954, -0.000001431, -0.000001431, -0.000001907, -0.000001907, -0.000002384,

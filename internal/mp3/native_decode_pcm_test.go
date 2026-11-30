@@ -20,7 +20,7 @@ func TestMPEG1PCMDecoderKeepsMixedWindowTransitionsAligned(t *testing.T) {
 		"000000e0337c1a1080001c066f83c21000",
 		"000000e0337c008420001c066f80108400",
 	}
-	var d mp3.MPEG1PCMDecoder
+	var d mp3.LayerIIIPCMDecoder
 	var samples [3 * 1152]float32
 	for i, fields := range side {
 		frame := make([]byte, 384)

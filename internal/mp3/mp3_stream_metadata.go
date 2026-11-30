@@ -17,12 +17,6 @@ const (
 	lameDecoderDelay   = 529
 )
 
-// isTrailer recognizes a boundary where metadata or padding follows audio.
-// There may be more audio after the recognized bytes.
-func isTrailer(input []byte) bool {
-	return trailerPrefixSize(input) != 0
-}
-
 // trailerPrefixSize reports the next metadata block or padding run at a
 // confirmed audio boundary. Tag lengths may exceed the current read window.
 func trailerPrefixSize(input []byte) int {
@@ -35,7 +29,7 @@ func trailerPrefixSize(input []byte) int {
 		if size >= HeaderSize || size == len(input) {
 			return size
 		}
-		if frameSize, _ := FrameFormat(input[size:]); frameSize != 0 {
+		if IsLayerIIIHeader(input[size:]) {
 			return size
 		}
 	case 'T':
@@ -94,9 +88,8 @@ func skipID3(source *bufio.Reader) error {
 	return nil
 }
 
-func (d *StreamDecoder) applyMetadata(frame decodedFrame) bool {
-	data, info := frame.bytes, frame.info
-	frames, lameOffset, xing := parseXing(data, info.SampleRateHz, info.Channels)
+func (d *StreamDecoder) applyMetadata(data []byte, rate, channels int) bool {
+	frames, lameOffset, xing := parseXing(data, rate, channels)
 	if !xing {
 		var vbri bool
 		frames, vbri = parseVBRI(data)
@@ -108,13 +101,14 @@ func (d *StreamDecoder) applyMetadata(frame decodedFrame) bool {
 		return true
 	}
 	samplesPerFrame := maxSamplesPerFrame
-	if info.SampleRateHz < 32_000 {
+	if rate < 32_000 {
 		samplesPerFrame /= 2
 	}
 	d.remainingSamples = int64(frames) * int64(samplesPerFrame)
 	if xing {
 		delay, padding, ok := parseLAME(data, lameOffset)
 		if ok {
+			d.countGapless = true
 			d.headTrim = int64(delay + lameDecoderDelay)
 			tailTrim := int64(max(padding-lameDecoderDelay, 0))
 			d.remainingSamples = max(d.remainingSamples-d.headTrim-tailTrim, 0)

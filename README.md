@@ -80,7 +80,7 @@ A warning means partial support. Green field marks code written from scratch.
 | IMA4 (AIFF-C)[^aiff] | ✅ | ✅ | Green field, [Apple TN1081](https://developer.apple.com/library/archive/technotes/tn/tn1081.html) |
 | FLAC (native and Ogg)[^flac] | ✅ | ✅ | [mewkiz/flac](https://github.com/mewkiz/flac) (Unlicense) encoder, [go-flac](https://github.com/tphakala/go-flac) (MIT) decoder |
 | ALAC[^mp4-aac] | ❌ | ⚠️ | [saprobe-alac](https://github.com/mycophonic/saprobe-alac) (Apache-2.0), [Apple ALAC](https://github.com/macosforge/alac) (Apache-2.0) |
-| MP3 | ❌ | ✅ | [go-mp3](https://github.com/tphakala/go-mp3) (MIT), [minimp3](https://github.com/lieff/minimp3) (CC0) |
+| MP3[^mp3] | ⚠️ | ✅ | Green field |
 | AAC-LC[^mp4-aac] | ❌ | ⚠️ | [CloudBurrow](https://github.com/cloudburrow/cloudburrow) (MIT), [aac-go](https://github.com/arabian9ts/aac-go) (Apache-2.0), [WaxFlow](https://github.com/colespringer/waxflow) (MIT), [go-m4a](https://github.com/tphakala/go-m4a) (MIT) |
 | HE-AAC[^mp4-aac] | ❌ | ⚠️ | [CloudBurrow](https://github.com/cloudburrow/cloudburrow) (MIT), [aac-go](https://github.com/arabian9ts/aac-go) (Apache-2.0) |
 | AC-3 | ❌ | ✅ | [MixMusic](https://github.com/fzn0x/mixmusic) (MIT) |
@@ -114,6 +114,8 @@ A warning means partial support. Green field marks code written from scratch.
 [^dolby-dts]: E-AC-3 supports selected layouts up to 7.1. TrueHD decodes channel-based presentations. Matroska supports DTS Core, single-band DTS-HD Master Audio, and the channel beds of supported DTS:X streams.
 
 [^flac]: Native and Ogg FLAC write one to eight channels of signed PCM at every integer depth from 8 through 32 bits, with Vorbis comments and embedded artwork. See [FLAC encoding](codec/README.md#flac-encoding) for layout support.
+
+[^mp3]: MP3 reads MPEG-1, MPEG-2, and MPEG-2.5 Layer III. It writes MPEG-1 CBR at 44.1 and 48 kHz from mono or stereo float32 PCM. See [MP3 encoding](codec/README.md#mp3-encoding).
 
 [^opus]: Ogg Opus encoding uses pure Go and supports mapping families 0 and 1. Opus decoding supports mapping families 0, 1, and 255 in Ogg, MP4, and Matroska/WebM.
 

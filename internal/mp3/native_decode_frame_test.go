@@ -18,7 +18,7 @@ func TestMPEG1FrameParserKeepsGranulesAndAudioBitsAligned(t *testing.T) {
 	const side = "00600005066158221a5a01204d58d2994c80100182200004d803006fc0100006"
 	input := make([]byte, 418)
 	copy(input, nativeFrameBytes(t, header+side+"123456789a"))
-	var parser mp3.MPEG1FrameParser
+	var parser mp3.LayerIIIFrameParser
 	frame, err := parser.Parse(append(input, 0xff, 0xfb))
 	if err != nil {
 		t.Fatal(err)
@@ -31,7 +31,7 @@ func TestMPEG1FrameParserKeepsGranulesAndAudioBitsAligned(t *testing.T) {
 		!bytes.Equal(frame.MainData, []byte{0x12, 0x34, 0x56}) {
 		t.Fatalf("unexpected main data: %+v", frame)
 	}
-	normal := mp3.MPEG1Granule{
+	normal := mp3.LayerIIIGranule{
 		Part23Length:     5,
 		BigValues:        12,
 		GlobalGain:       194,
@@ -42,7 +42,7 @@ func TestMPEG1FrameParserKeepsGranulesAndAudioBitsAligned(t *testing.T) {
 		Preflag:          true,
 		Count1Table:      1,
 	}
-	mixed := mp3.MPEG1Granule{
+	mixed := mp3.LayerIIIGranule{
 		Part23Length:     9,
 		BigValues:        4,
 		GlobalGain:       213,
@@ -53,7 +53,7 @@ func TestMPEG1FrameParserKeepsGranulesAndAudioBitsAligned(t *testing.T) {
 		SubblockGain:     [3]uint8{2, 4, 6},
 		ScalefacScale:    true,
 	}
-	if frame.Granules[0] != [2]mp3.MPEG1Granule{normal, mixed} ||
+	if frame.Granules[0] != [2]mp3.LayerIIIGranule{normal, mixed} ||
 		frame.Granules[1][0].Part23Length != 4 || frame.Granules[1][1].Part23Length != 6 {
 		t.Fatalf("misaligned granules: %+v", frame.Granules)
 	}
@@ -67,7 +67,7 @@ func TestMPEG1FrameParserKeepsGranulesAndAudioBitsAligned(t *testing.T) {
 	}{
 		{name: "short padded frame", data: input[:417], err: io.ErrUnexpectedEOF},
 		{name: "mismatched CRC", data: badCRC, err: mp3.ErrCorruptStream},
-		{name: "free format", data: nativeFrameBytes(t, "fffb00c0"), err: mp3.ErrMPEG1FrameProfile},
+		{name: "free format", data: nativeFrameBytes(t, "fffb00c0"), err: mp3.ErrLayerIIIFrameProfile},
 		{name: "reserved sample rate", data: nativeFrameBytes(t, "fffb9cc0"), err: mp3.ErrCorruptStream},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -90,7 +90,7 @@ func TestMPEG1FrameParserReadsReservoirAcrossFrameBoundaries(t *testing.T) {
 		return append(data, bytes.Repeat([]byte{value}, 363)...)
 	}
 
-	var parser mp3.MPEG1FrameParser
+	var parser mp3.LayerIIIFrameParser
 	for _, value := range []byte{0x11, 0x22} {
 		if _, err := parser.Parse(makeFrame(sideEmpty, value)); err != nil {
 			t.Fatal(err)
@@ -112,7 +112,7 @@ func TestMPEG1FrameParserReadsReservoirAcrossFrameBoundaries(t *testing.T) {
 
 	parser.Reset()
 	frame, err = parser.Parse(makeFrame(sideBack511, 0x44))
-	if !errors.Is(err, mp3.ErrMPEG1Reservoir) || frame.Bytes != 384 {
+	if !errors.Is(err, mp3.ErrLayerIIIReservoir) || frame.Bytes != 384 {
 		t.Fatalf("reset frame = %+v, error = %v, want missing history and frame length", frame, err)
 	}
 	frame, err = parser.Parse(makeFrame(sideBack1, 0x55))
