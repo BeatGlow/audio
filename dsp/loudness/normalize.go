@@ -172,7 +172,7 @@ func newGain[T audio.Sample](
 		requested = target.LUFS - reference.IntegratedLUFS
 	}
 	gainDB := min(requested, target.PeakCeilingDBTP-reference.TruePeakDBTP)
-	factor := math.Pow(10, gainDB/20)
+	factor := gainFactor(gainDB)
 	if !finite(factor) {
 		return pcmGain{}, errors.New("loudness: playback gain is out of range")
 	}
@@ -183,6 +183,26 @@ func newGain[T audio.Sample](
 		center:    center,
 		fullScale: fullScale,
 	}, nil
+}
+
+// Compute the logarithm once using the platform's math implementation.
+var logTen = math.Log(10)
+
+func gainFactor(decibels float64) float64 {
+	exponent := decibels / 20
+	if exponent == 0 {
+		return 1
+	}
+	// Within 10 dB, Pow has only a fractional term. Keep its reciprocal
+	// for attenuation to preserve rounding at integer PCM half samples.
+	if magnitude := math.Abs(exponent); magnitude < 0.5 {
+		factor := math.Exp(magnitude * logTen)
+		if exponent < 0 {
+			return 1 / factor
+		}
+		return factor
+	}
+	return math.Pow(10, exponent)
 }
 
 func applyGain[T audio.Sample](g pcmGain, buf audio.Buffer[T], frames int) {

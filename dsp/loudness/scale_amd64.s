@@ -48,8 +48,8 @@ loop64:
 	JNZ loop64
 	RET
 
-// Compare the fractional magnitude to 0.5 so values immediately below a
-// half-integer round correctly. Adding signed 0.5 can introduce a false tie.
+// Correct the truncated integer lanes when the fractional part reaches
+// either half. Adding signed 0.5 can round values just below a half up.
 #define SCALE_PAIR \
 	MULPD X7, X0; \
 	MAXPD X10, X0; \
@@ -57,16 +57,13 @@ loop64:
 	CVTTPD2PL X0, X2; \
 	CVTPL2PD X2, X3; \
 	SUBPD X3, X0; \
-	MOVAPD X0, X5; \
-	ANDPD X9, X5; \
-	ORPD X12, X5; \
-	MOVAPD X9, X4; \
-	ANDNPD X0, X4; \
-	MOVAPD X8, X0; \
-	CMPPD X4, X0, $2; \
-	ANDPD X5, X0; \
-	ADDPD X3, X0; \
-	CVTTPD2PL X0, X0
+	MOVAPD X8, X4; \
+	CMPPD X0, X4, $2; \
+	CMPPD X12, X0, $2; \
+	PSHUFL $0x88, X4, X4; \
+	PSHUFL $0x88, X0, X0; \
+	PSUBL X4, X2; \
+	PADDL X2, X0
 
 #define LOAD_INT_SCALE \
 	MOVDDUP gain+24(FP), X7; \
@@ -75,10 +72,7 @@ loop64:
 	MOVQ $0x3fe0000000000000, DX; \
 	MOVQ DX, X8; \
 	MOVDDUP X8, X8; \
-	MOVQ $0x8000000000000000, DX; \
-	MOVQ DX, X9; \
-	MOVDDUP X9, X9; \
-	MOVQ $0x3ff0000000000000, DX; \
+	MOVQ $0xbfe0000000000000, DX; \
 	MOVQ DX, X12; \
 	MOVDDUP X12, X12
 

@@ -1,10 +1,8 @@
 package loudness
 
-import "math"
-
 const peakTaps = 12
 
-type peakFIR [4][peakTaps]float64
+type peakFIR [peakTaps][4]float64
 
 func referencePeakCoefficients() peakFIR {
 	// ITU-R BS.1770-5 Annex 2, section 3, lists these taps for the
@@ -36,58 +34,40 @@ func referencePeakCoefficients() peakFIR {
 		phase1Tap10 = 0.0330810546875
 		phase1Tap11 = -0.0189208984375
 	)
+	// Each row contains the four phase weights for one input sample.
 	return peakFIR{
-		{
-			phase0Tap0, phase0Tap1, phase0Tap2, phase0Tap3,
-			phase0Tap4, phase0Tap5, phase0Tap6, phase0Tap7,
-			phase0Tap8, phase0Tap9, phase0Tap10, phase0Tap11,
-		},
-		{
-			phase1Tap0, phase1Tap1, phase1Tap2, phase1Tap3,
-			phase1Tap4, phase1Tap5, phase1Tap6, phase1Tap7,
-			phase1Tap8, phase1Tap9, phase1Tap10, phase1Tap11,
-		},
-		{
-			phase1Tap11, phase1Tap10, phase1Tap9, phase1Tap8,
-			phase1Tap7, phase1Tap6, phase1Tap5, phase1Tap4,
-			phase1Tap3, phase1Tap2, phase1Tap1, phase1Tap0,
-		},
-		{
-			phase0Tap11, phase0Tap10, phase0Tap9, phase0Tap8,
-			phase0Tap7, phase0Tap6, phase0Tap5, phase0Tap4,
-			phase0Tap3, phase0Tap2, phase0Tap1, phase0Tap0,
-		},
+		{phase0Tap0, phase1Tap0, phase1Tap11, phase0Tap11},
+		{phase0Tap1, phase1Tap1, phase1Tap10, phase0Tap10},
+		{phase0Tap2, phase1Tap2, phase1Tap9, phase0Tap9},
+		{phase0Tap3, phase1Tap3, phase1Tap8, phase0Tap8},
+		{phase0Tap4, phase1Tap4, phase1Tap7, phase0Tap7},
+		{phase0Tap5, phase1Tap5, phase1Tap6, phase0Tap6},
+		{phase0Tap6, phase1Tap6, phase1Tap5, phase0Tap5},
+		{phase0Tap7, phase1Tap7, phase1Tap4, phase0Tap4},
+		{phase0Tap8, phase1Tap8, phase1Tap3, phase0Tap3},
+		{phase0Tap9, phase1Tap9, phase1Tap2, phase0Tap2},
+		{phase0Tap10, phase1Tap10, phase1Tap1, phase0Tap1},
+		{phase0Tap11, phase1Tap11, phase1Tap0, phase0Tap0},
 	}
 }
 
 type truePeak struct {
-	history [2 * peakTaps]float64
-	next    int
+	history [peakTaps - 1]float64
 	peak    float64
 }
 
-func (p *truePeak) add(sample float64, coefficients *peakFIR) {
-	// Mirroring the history keeps the active convolution span contiguous.
-	p.history[p.next] = sample
-	p.history[p.next+peakTaps] = sample
-	p.next++
-	if p.next == peakTaps {
-		p.next = 0
+// samples reserves its first peakTaps-1 entries for the preceding block's tail.
+func (p *truePeak) add(samples []float64, coefficients *peakFIR) {
+	if len(samples) == len(p.history) {
+		return
 	}
-	history := p.history[p.next : p.next+peakTaps]
-	p.peak = max(p.peak, math.Abs(sample))
-	for _, phase := range coefficients {
-		var interpolated float64
-		for i, weight := range &phase {
-			interpolated += weight * history[i]
-		}
-		p.peak = max(p.peak, math.Abs(interpolated))
-	}
+	copy(samples, p.history[:])
+	p.peak = max(p.peak, interpolatedPeak(samples, coefficients))
+	copy(p.history[:], samples[len(samples)-len(p.history):])
 }
 
 func (p *truePeak) finish(coefficients *peakFIR) float64 {
-	for range peakTaps - 1 {
-		p.add(0, coefficients)
-	}
+	var padded [2 * (peakTaps - 1)]float64
+	p.add(padded[:], coefficients)
 	return p.peak
 }

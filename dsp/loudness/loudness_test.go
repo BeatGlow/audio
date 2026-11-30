@@ -130,6 +130,26 @@ func TestMeasureFindsIntersamplePeakAndExcludesLFEFromLoudness(t *testing.T) {
 	}
 }
 
+func TestMeasurePreservesTruePeakAcrossReadsAndEOF(t *testing.T) {
+	samples := make([]float32, 1025)
+	samples[1023], samples[1024] = 1, 1
+	// Annex 2 phase 1 or 2 reaches the sum of its center taps after EOF.
+	want := 20 * math.Log10(0.465087890625+0.77978515625)
+	for _, chunk := range []int{1, 960, 1024} {
+		t.Run(fmt.Sprint(chunk), func(t *testing.T) {
+			src := &pcmSource[float32]{
+				format: floatFormat(48000, 32, audio.MonoLayout),
+				planes: audio.Buffer[float32]{samples},
+				chunk:  chunk,
+			}
+			got, err := loudness.Measure(t.Context(), src)
+			if err != nil || !(math.Abs(got.TruePeakDBTP-want) <= 1e-12) || got.HasIntegrated {
+				t.Fatalf("Measure = %+v, %v; want %.12f dBTP for a short clip", got, err, want)
+			}
+		})
+	}
+}
+
 func TestNormalizationCapsGainAndScalesOnlyReturnedFrames(t *testing.T) {
 	ref := loudness.Measurement{
 		IntegratedLUFS: -22,
@@ -267,7 +287,7 @@ func TestNormalizeBufferRoundsSignedHalfSamples(t *testing.T) {
 		HasIntegrated:  true,
 	}
 	input := []int32{math.MinInt32, -11, -3, -1, 0, 1, 3, 11, math.MaxInt32}
-	for _, factor := range []float64{0.5, 0.49999999999999, 1.5} {
+	for _, factor := range []float64{0.5, math.Nextafter(0.5, 0), 0.49999999999999, 1.5} {
 		t.Run(fmt.Sprint(factor), func(t *testing.T) {
 			target := loudness.Target{LUFS: 20 * math.Log10(factor), PeakCeilingDBTP: 0}
 			// The last case is peak-capped. Use the same effective dB
@@ -313,8 +333,16 @@ func TestNormalizeBufferSigned16BitPCM(t *testing.T) {
 				TruePeakDBTP:   -6,
 				HasIntegrated:  true,
 			}
-			for _, factor := range []float64{0.5, 0.49999999999999, 0.83, 1.5} {
+			for _, factor := range []float64{
+				0.5,
+				math.Nextafter(0.5, 0),
+				0.49999999999999,
+				0.83,
+				1.5,
+				1e305,
+			} {
 				target := loudness.Target{LUFS: 20 * math.Log10(factor), PeakCeilingDBTP: 0}
+				ref.TruePeakDBTP = min(-6, -target.LUFS)
 				gain := math.Pow(10, target.LUFS/20)
 				storage := make([]int16, 99)
 				storage[0], storage[98] = 123, 123

@@ -40,10 +40,12 @@ TEXT ·scaleInt32NEON(SB), NOSPLIT, $0-48
 	MOVD samples_len+8(FP), R1
 	MOVD gain+24(FP), R2
 	VDUP R2, V4.D2
-	MOVD lower+32(FP), R2
-	VDUP R2, V5.D2
-	MOVD upper+40(FP), R2
-	VDUP R2, V6.D2
+	FMOVD lower+32(FP), F5
+	FCVTZSD F5, R2
+	VDUP R2, V5.S4
+	FMOVD upper+40(FP), F6
+	FCVTZSD F6, R2
+	VDUP R2, V6.S4
 loop_int32:
 	VLD1 (R0), [V2.S4]
 	VSSHLL $0, V2.S2, V0.D2
@@ -52,15 +54,14 @@ loop_int32:
 	VSCVTF V1.D2, V1.D2
 	VFMUL V4.D2, V0.D2, V0.D2
 	VFMUL V4.D2, V1.D2, V1.D2
-	VFMAX V5.D2, V0.D2, V0.D2
-	VFMAX V5.D2, V1.D2, V1.D2
-	VFMIN V6.D2, V0.D2, V0.D2
-	VFMIN V6.D2, V1.D2, V1.D2
-	// FCVTAS rounds float64 lanes to int64, with ties away from zero.
+	// Round to int64 and narrow with saturation before clamping valid bits.
+	// FCVTAS rounds ties away from zero, including for float64 PCM gains.
 	WORD $0x4e61c800 // FCVTAS V0.2D, V0.2D
 	WORD $0x4e61c821 // FCVTAS V1.2D, V1.2D
 	VSQXTN V0.D2, V2.S2
 	VSQXTN2 V1.D2, V2.S4
+	VSMAX V5.S4, V2.S4, V2.S4
+	VSMIN V6.S4, V2.S4, V2.S4
 	VST1.P [V2.S4], 16(R0)
 	SUBS $4, R1
 	BNE loop_int32
@@ -72,10 +73,12 @@ TEXT ·scaleInt16NEON(SB), NOSPLIT, $0-48
 	MOVD samples_len+8(FP), R1
 	MOVD gain+24(FP), R2
 	VDUP R2, V4.D2
-	MOVD lower+32(FP), R2
-	VDUP R2, V5.D2
-	MOVD upper+40(FP), R2
-	VDUP R2, V6.D2
+	FMOVD lower+32(FP), F5
+	FCVTZSD F5, R2
+	VDUP R2, V5.H8
+	FMOVD upper+40(FP), F6
+	FCVTZSD F6, R2
+	VDUP R2, V6.H8
 loop_int16:
 	VLD1 (R0), [V8.H8]
 	VSSHLL $0, V8.H4, V9.S4
@@ -92,14 +95,6 @@ loop_int16:
 	VFMUL V4.D2, V1.D2, V1.D2
 	VFMUL V4.D2, V2.D2, V2.D2
 	VFMUL V4.D2, V3.D2, V3.D2
-	VFMAX V5.D2, V0.D2, V0.D2
-	VFMAX V5.D2, V1.D2, V1.D2
-	VFMAX V5.D2, V2.D2, V2.D2
-	VFMAX V5.D2, V3.D2, V3.D2
-	VFMIN V6.D2, V0.D2, V0.D2
-	VFMIN V6.D2, V1.D2, V1.D2
-	VFMIN V6.D2, V2.D2, V2.D2
-	VFMIN V6.D2, V3.D2, V3.D2
 	WORD $0x4e61c800 // FCVTAS V0.2D, V0.2D
 	WORD $0x4e61c821 // FCVTAS V1.2D, V1.2D
 	WORD $0x4e61c842 // FCVTAS V2.2D, V2.2D
@@ -110,6 +105,8 @@ loop_int16:
 	VSQXTN2 V3.D2, V10.S4
 	VSQXTN V9.S4, V8.H4
 	VSQXTN2 V10.S4, V8.H8
+	VSMAX V5.H8, V8.H8, V8.H8
+	VSMIN V6.H8, V8.H8, V8.H8
 	VST1.P [V8.H8], 16(R0)
 	SUBS $8, R1
 	BNE loop_int16

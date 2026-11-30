@@ -73,6 +73,8 @@ func Measure[T audio.Sample](ctx context.Context, src audio.Source[T]) (Measurem
 		readFrames,
 		readFrames,
 	)
+	var samples [readFrames + peakTaps - 1]float64
+	var powers [readFrames]float64
 	window := make([]float64, (2*format.RateHz+2)/5)
 	hop := (format.RateHz + 5) / 10
 	untilBlock := len(window)
@@ -96,15 +98,24 @@ func Measure[T audio.Sample](ctx context.Context, src audio.Source[T]) (Measurem
 		if n == 0 && err == nil {
 			return Measurement{}, io.ErrNoProgress
 		}
-		for frame := range n {
-			var power float64
-			for ch, plane := range buf {
-				sample := (float64(plane[frame]) - center) * inverseFullScale
+		peakSamples := samples[:peakTaps-1+n]
+		pcm := peakSamples[peakTaps-1:]
+		clear(powers[:n])
+		for i, plane := range buf {
+			channel := &channels[i]
+			for frame, value := range plane[:n] {
+				sample := (float64(value) - center) * inverseFullScale
 				if !finite(sample) {
 					return Measurement{}, errors.New("loudness: nonfinite PCM sample")
 				}
-				power += channels[ch].add(sample, &peakCoefficients)
+				pcm[frame] = sample
 			}
+			if channel.weight != 0 {
+				channel.addPowers(powers[:n], pcm)
+			}
+			channel.peak.add(peakSamples, &peakCoefficients)
+		}
+		for _, power := range powers[:n] {
 			window[write] = power
 			write++
 			if write == len(window) {
@@ -170,18 +181,10 @@ func meanAbove(blocks []float64, gate float64) float64 {
 }
 
 type measurementChannel struct {
-	weight          float64
-	shelf, highpass biquad
-	peak            truePeak
-}
-
-func (ch *measurementChannel) add(sample float64, coefficients *peakFIR) float64 {
-	ch.peak.add(sample, coefficients)
-	if ch.weight == 0 {
-		return 0
-	}
-	weighted := ch.highpass.apply(ch.shelf.apply(sample))
-	return ch.weight * weighted * weighted
+	weight   float64
+	shelf    biquad
+	highpass rlbBiquad
+	peak     truePeak
 }
 
 func measurementChannels(format audio.Format) ([]measurementChannel, error) {
@@ -255,14 +258,34 @@ type biquad struct {
 	z1, z2             float64
 }
 
-func (b *biquad) apply(sample float64) float64 {
-	value := b.b0*sample + b.z1
-	b.z1 = b.b1*sample - b.a1*value + b.z2
-	b.z2 = b.b2*sample - b.a2*value
-	return value
+// The RLB numerator is [1, -2, 1] at every sample rate.
+type rlbBiquad struct {
+	a1, a2 float64
+	z1, z2 float64
 }
 
-func kWeighting(rate int) (shelf, highpass biquad) {
+func (ch *measurementChannel) addPowers(powers, samples []float64) {
+	const rlbB1 = -2.0 // ITU-R BS.1770-5 Annex 1, Table 2.
+	shelf, highpass := ch.shelf, ch.highpass
+	s1, s2 := shelf.z1, shelf.z2
+	h1, h2 := highpass.z1, highpass.z2
+	weight := ch.weight
+	// Hold the filter state locally while processing each plane's block.
+	for frame, sample := range samples[:len(powers)] {
+		shelved := shelf.b0*sample + s1
+		s1 = shelf.b1*sample - shelf.a1*shelved + s2
+		s2 = shelf.b2*sample - shelf.a2*shelved
+
+		weighted := shelved + h1
+		h1 = rlbB1*shelved - highpass.a1*weighted + h2
+		h2 = shelved - highpass.a2*weighted
+		powers[frame] += weight * weighted * weighted
+	}
+	ch.shelf.z1, ch.shelf.z2 = s1, s2
+	ch.highpass.z1, ch.highpass.z2 = h1, h2
+}
+
+func kWeighting(rate int) (shelf biquad, highpass rlbBiquad) {
 	if rate == 48000 {
 		const (
 			// ITU-R BS.1770-5 Annex 1, Table 1 (head filter at 48 kHz).
@@ -273,9 +296,6 @@ func kWeighting(rate int) (shelf, highpass biquad) {
 			shelfA2 = 0.73248077421585
 
 			// ITU-R BS.1770-5 Annex 1, Table 2 (RLB filter at 48 kHz).
-			highpassB0 = 1.0
-			highpassB1 = -2.0
-			highpassB2 = 1.0
 			highpassA1 = -1.99004745483398
 			highpassA2 = 0.99007225036621
 		)
@@ -285,10 +305,7 @@ func kWeighting(rate int) (shelf, highpass biquad) {
 			b2: shelfB2,
 			a1: shelfA1,
 			a2: shelfA2,
-		}, biquad{
-			b0: highpassB0,
-			b1: highpassB1,
-			b2: highpassB2,
+		}, rlbBiquad{
 			a1: highpassA1,
 			a2: highpassA2,
 		}
@@ -317,10 +334,7 @@ func kWeighting(rate int) (shelf, highpass biquad) {
 
 	k = math.Tan(math.Pi * highpassFrequencyHz / float64(rate))
 	d = 1 + k/highpassQ + k*k
-	highpass = biquad{
-		b0: 1,
-		b1: -2,
-		b2: 1,
+	highpass = rlbBiquad{
 		a1: 2 * (k*k - 1) / d,
 		a2: (1 - k/highpassQ + k*k) / d,
 	}
@@ -339,5 +353,5 @@ func pcmLevels(encoding audio.Encoding) (center, fullScale float64) {
 }
 
 func finite(value float64) bool {
-	return !math.IsInf(value, 0) && !math.IsNaN(value)
+	return math.Abs(value) <= math.MaxFloat64
 }
