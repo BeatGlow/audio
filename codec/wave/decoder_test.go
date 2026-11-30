@@ -10,6 +10,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/BeatGlow/audio"
 	"github.com/BeatGlow/audio/internal/iffchunks"
 )
 
@@ -166,6 +167,39 @@ func TestDecodePreservesFloatHeadroomAndRejectsIncompleteAudio(t *testing.T) {
 			t.Fatalf("decoded %d frames, error %v", frames, err)
 		}
 	})
+}
+
+func TestBW64PrefersSizedDataAndResolvesExtendedChunks(t *testing.T) {
+	order := binary.LittleEndian
+	payload := []byte{1, 0, 2, 0}
+	base := waveFixture("BW64", 1, 16, 0, payload)
+	// A table entry supplies the size of an earlier chunk. The data chunk
+	// carries its own usable size, which takes precedence over ds64 dataSize.
+	file := slices.Concat(base[:48], []byte("JUNK"), order.AppendUint64(nil, 3),
+		[]byte("JUNK\xff\xff\xff\xffabc\x00"), base[48:])
+	order.PutUint32(file[16:], 40)
+	order.PutUint64(file[20:], uint64(len(file)-8))
+	order.PutUint64(file[28:], 8192)
+	order.PutUint32(file[44:], 1)
+	order.PutUint32(file[len(file)-len(payload)-4:], uint32(len(payload)))
+
+	d, err := iffchunks.Open(t.Context(), struct{ io.Reader }{bytes.NewReader(file)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if count, known := d.FrameCount(); count != 1 || !known {
+		t.Fatalf("data chunk reports %d frames, known=%v", count, known)
+	}
+	block, err := d.NextBlock()
+	if err != nil || !slices.Equal(block.(audio.Buffer[int32])[0], []int32{1}) ||
+		!slices.Equal(block.(audio.Buffer[int32])[1], []int32{2}) {
+		t.Fatalf("decoded %v with %v", block, err)
+	}
+
+	order.PutUint32(file[44:], 2)
+	if _, err := iffchunks.Open(t.Context(), bytes.NewReader(file)); !errors.Is(err, iffchunks.ErrInvalidHeader) {
+		t.Fatalf("ds64 with a missing table entry: %v", err)
+	}
 }
 
 func waveFixture(container string, tag, depth uint16, mask uint32, payload []byte) []byte {

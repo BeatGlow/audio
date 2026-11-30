@@ -29,11 +29,11 @@ A warning means partial support. Green field marks code written from scratch.
 
 | Format | Encode | Decode | Third-party attribution |
 | --- | :---: | :---: | --- |
-| PCM (WAVE, RF64, BW64)[^pcm] | ⚠️ | ✅ | Green field encoder, [go-wav](https://github.com/tphakala/go-wav) (MIT) reader |
-| PCM (AIFF, AIFC)[^pcm] | ⚠️ | ✅ | Green field |
+| PCM (WAVE, RF64, BW64)[^pcm] | ✅ | ✅ | Green field |
+| PCM (AIFF, AIFC)[^pcm] | ✅ | ✅ | Green field |
 | PCM (Matroska) | ❌ | ✅ | [mkvgo](https://github.com/gravity-zero/mkvgo) (MIT) container reader |
 | PCM (CD-DA, BIN/CUE) | ❌ | ✅ | Green field |
-| G.711 (WAVE) | ❌ | ✅ | [go-wav](https://github.com/tphakala/go-wav) (MIT) reader |
+| G.711 (WAVE) | ✅ | ✅ | Green field, [ITU-T G.711](https://www.itu.int/rec/T-REC-G.711-198811-I/en) |
 | Native FLAC[^flac] | ✅ | ✅ | [mewkiz/flac](https://github.com/mewkiz/flac) (Unlicense) encoder, [go-flac](https://github.com/tphakala/go-flac) (MIT) decoder |
 | ALAC[^mp4-aac] | ❌ | ⚠️ | [saprobe-alac](https://github.com/mycophonic/saprobe-alac) (Apache-2.0), [Apple ALAC](https://github.com/macosforge/alac) (Apache-2.0) |
 | MP3 | ❌ | ✅ | [go-mp3](https://github.com/tphakala/go-mp3) (MIT), [minimp3](https://github.com/lieff/minimp3) (CC0) |
@@ -58,7 +58,7 @@ A warning means partial support. Green field marks code written from scratch.
 | STM | ❌ | ✅ | [st2play](https://github.com/viiri/st2play) (Apache-2.0) |
 | MTM | ❌ | ✅ | Green field replay, [st3play](https://github.com/8bitbubsy/st3play) (BSD) GUS resampler |
 
-[^pcm]: WAVE and AIFF write mono or stereo integer PCM in classic RIFF/WAVE or AIFF.
+[^pcm]: WAVE and AIFF support multichannel PCM and ID3 tags and artwork. See [format and encoding options](docs/encoder-api.md#writing-wave-and-aiff).
 
 [^flac]: Native FLAC writes one to eight channels of signed PCM at every integer depth from 8 through 32 bits, with Vorbis comments and embedded artwork. See [native FLAC encoding](codec/README.md#native-flac-encoding) for layout support.
 

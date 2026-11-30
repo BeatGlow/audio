@@ -3,9 +3,7 @@
 Put encoding in `audio` alongside `NewDecoder` and `NewRawSink`. An encoder
 accepts typed, planar PCM through `audio.Sink[T]` and writes one complete
 audio stream to an `io.Writer`. The caller passes a codec value that specifies
-the container and codec. Start with RIFF/WAVE PCM, add classic AIFF using
-the same PCM input contract, and use native FLAC to exercise block buffering
-and finalization.
+the container and codec. WAVE and AIFF use the same PCM input contract.
 
 ## Public API
 
@@ -54,20 +52,38 @@ meaning. The backend owns container-specific sample packing.
 
 ## Writing WAVE and AIFF
 
-Pass `wave.PCM{}` for a complete RIFF/WAVE file or `aiff.PCM{}` for a complete
-classic AIFF file. Both can accept the same signed 16-bit stereo planes.
-Each encoder interleaves the planes and writes its own container headers.
-WAVE writes little-endian PCM in `data`, with its format in `"fmt "`.
-AIFF writes big-endian signed PCM in `SSND`, with its audio parameters and
-frame count in `COMM`. [RIFF/WAVE chunk layout](https://learn.microsoft.com/en-us/windows/win32/xaudio2/resource-interchange-file-format--riff),
-[Apple AIFF specification](https://ich.music.mcgill.ca/classes/synth/AudioIFF1.2.1/AudioIFF1.2.1.html).
+Pass `wave.PCM{}` to write little-endian WAVE. It accepts unsigned PCM
+up to 8 bits, signed PCM up to 32 bits, and IEEE float32 or float64.
+Set `ContainerBits` to choose a wider integer container, such as 24 valid
+bits in 32-bit storage. WAVEFORMATEXTENSIBLE describes the valid bits and
+speaker mask. The encoder interleaves named speakers in mask order,
+regardless of their input plane order. `wave.ALaw{}` and `wave.MuLaw{}`
+compress signed 16-bit input into 8-bit G.711 samples.
+[WAVE format references](../codec/wave/FORMAT.md).
 
-If you know the exact frame count, pass `WithEncodeFrameCount` so either
-encoder can write its header up front to any `io.Writer`. For stereo, the
-frame count is the length of one plane. With an unknown count, pass an
-`io.WriteSeeker`. `Close` patches the RIFF and `data` sizes for WAVE, or the
-`FORM` and `SSND` sizes and `COMM` frame count for AIFF. The codec checks
-that the count and sizes fit the chosen format. [Apple container size guidance](https://developer.apple.com/library/archive/documentation/MusicAudio/Reference/CAFSpec/CAF_overview/CAF_overview.html).
+WAVE defaults to RIFF and switches to RF64 when the file needs 64-bit
+sizes. With an unknown count it reserves a `JUNK` chunk for that switch.
+Set `Container` to `wave.RF64` or `wave.BW64` to start in a 64-bit
+container, or to `wave.RIFF` to enforce the classic size limit.
+
+Pass `aiff.PCM{}` for signed 8-, 16-, 24-, or 32-bit big-endian AIFF.
+`aiff.AIFC{}` selects `NONE`, `fl32`, or `fl64` based on the input.
+Its `Compression` field also accepts `aiff.Twos` and `aiff.Sowt` for
+16-bit big- and little-endian PCM respectively. AIFF and AIFF-C use
+`CHAN` to describe wider layouts in input plane order.
+[Apple AIFF-C specification](https://www.mmsp.ece.mcgill.ca/Documents/AudioFormats/AIFF/Docs/AIFF-C.9.26.91.pdf),
+[Apple channel descriptions](https://developer.apple.com/library/archive/documentation/MusicAudio/Reference/CAFSpec/CAF_spec/CAF_spec.html).
+
+WAVE and AIFF embed ID3v2.4 for title, artists, album, album artists,
+genres, date, track number and count, and disc number. They also write
+original encoded artwork with an `image/*` MIME type and front cover,
+back cover, or other role. The ID3 block can hold up to 16 MiB of text and
+images combined. Strict metadata rejects unsupported fields and artwork.
+
+With an exact `WithEncodeFrameCount`, these encoders write to any
+`io.Writer`. The frame count is the length of one plane. With an unknown
+count, use an `io.WriteSeeker`. `Close` patches the sizes and frame
+counts in the header.
 
 For example, with `codec/wave` and `codec/aiff` imported as `wave` and `aiff`,
 the two calls can share one buffer writer.
@@ -386,18 +402,9 @@ destination.
 
 ## Initial implementations
 
-1. Implement `wave.PCM` for integer mono and stereo PCM. Start with unsigned
-   8-bit and signed 16-, 24- and 32-bit input. With a declared frame count,
-   compute the RIFF sizes before writing the header and use a forward-only
-   writer. For unknown length, require seeking and patch the sizes at close.
-   Account for RIFF padding and reject 32-bit size overflow before emitting
-   the affected data. Add wider layouts and float WAVE after covering channel
-   masks, valid bits and the float header variants. [RIFF chunk layout](https://learn.microsoft.com/en-us/windows/win32/xaudio2/resource-interchange-file-format--riff),
-   [WAVE extensible format](https://learn.microsoft.com/en-us/windows-hardware/drivers/audio/extensible-wave-format-descriptors).
-   Add `aiff.PCM` for signed 8-, 16-, 24- and 32-bit mono and stereo. Reuse
-   the PCM serialization with AIFF byte order and handle `FORM`, `COMM` and
-   `SSND` in the AIFF backend. These initial WAVE and AIFF codecs skip
-   metadata by default and reject nonempty metadata in strict mode.
+1. Use WAVE and AIFF for interleaved integer or float PCM, G.711 WAVE,
+   and ID3 text and artwork. The [encoding options](#writing-wave-and-aiff)
+   describe each format and how it finalizes chunk sizes and counts.
 2. Implement `flac.Native`. Start with signed PCM and layouts
    whose channel order can be expressed by FLAC. Verify a forward-only
    encoder with legal STREAMINFO fields for unknown totals and MD5. The

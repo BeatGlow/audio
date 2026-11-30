@@ -1,0 +1,65 @@
+package iffchunks
+
+import "math/bits"
+
+// G.711 Tables 1 and 2 express A-law and mu-law in 13- and 14-bit
+// units respectively. WAVE exposes the linear samples scaled to 16 bits.
+var (
+	aLawTable  = g711Expansion(false)
+	muLawTable = g711Expansion(true)
+)
+
+func g711Expansion(muLaw bool) [256]int16 {
+	var table [256]int16
+	for i := range table {
+		if muLaw {
+			// Restore segment and interval by undoing the wire complement.
+			code := 255 - i
+			segment := (code >> 4) & 7
+			magnitude := ((2*(code&15) + 33) << segment) - 33
+			if code >= 128 {
+				magnitude = -magnitude
+			}
+			table[i] = int16(4 * magnitude)
+			continue
+		}
+		code := i ^ 0x55
+		segment := (code >> 4) & 7
+		magnitude := 2*(code&15) + 1
+		if segment != 0 {
+			magnitude = (magnitude + 32) << (segment - 1)
+		}
+		if code < 128 {
+			magnitude = -magnitude
+		}
+		table[i] = int16(8 * magnitude)
+	}
+	return table
+}
+
+func encodeALaw(sample int32) byte {
+	// Use 13-bit signed input and the lower edge of each interval.
+	level := sample >> 3
+	sign := byte(0x80)
+	if level < 0 {
+		sign = 0
+		level = -level - 1
+	}
+	segment := max(0, bits.Len32(uint32(level))-5)
+	interval := byte(level>>max(1, segment)) & 15
+	return (sign | byte(segment<<4) | interval) ^ 0x55
+}
+
+func encodeMuLaw(sample int32) byte {
+	// Bias the 14-bit magnitude by 33 to find the segment and interval.
+	level := sample >> 2
+	sign := byte(0)
+	if level < 0 {
+		sign = 0x80
+		level = -level
+	}
+	biased := uint32(min(level+33, 8191))
+	segment := bits.Len32(biased) - 6
+	interval := byte(biased>>(segment+1)) & 15
+	return ^(sign | byte(segment<<4) | interval)
+}

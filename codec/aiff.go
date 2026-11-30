@@ -8,6 +8,7 @@ import (
 	"math"
 
 	"github.com/BeatGlow/audio"
+	"github.com/BeatGlow/audio/internal/aiff"
 )
 
 type aiffDecoder struct {
@@ -27,7 +28,7 @@ func openAIFF(ctx context.Context, stream *io.SectionReader, compressed bool) (*
 	}
 	channels := int(binary.BigEndian.Uint16(common[:]))
 	rate := aiffSampleRate(common[:])
-	if channels < 1 || channels > 32 || rate == 0 {
+	if channels < 1 || channels > aiff.MaxChannels || rate == 0 {
 		return nil, audio.ErrUnsupportedFormat
 	}
 	encoding := audio.Encoding{
@@ -64,9 +65,24 @@ func openAIFF(ctx context.Context, stream *io.SectionReader, compressed bool) (*
 	if skip > length || dataBytes > length-skip {
 		return nil, io.ErrUnexpectedEOF
 	}
-	layout := audio.LayoutFromMask(channels, 0)
+	var channelChunk [aiff.MaxChannelChunkSize]byte
+	layoutSize := mediaChunk(stream, stream.Size(), aiff.ChannelChunk, binary.BigEndian, channelChunk[:])
+	layout := aiff.DecodeLayout(channelChunk[:layoutSize], channels)
+	if layout == nil {
+		layout = defaultAIFFLayout(channels)
+	}
+	return &aiffDecoder{
+		ctx:       ctx,
+		input:     io.NewSectionReader(stream, offset+skip, dataBytes),
+		remaining: dataBytes,
+		format:    audio.Format{RateHz: rate, Layout: layout, Encoding: encoding},
+		pcm:       planarPCM{channels: channels, encoding: encoding, order: order},
+	}, nil
+}
+
+func defaultAIFFLayout(channels int) audio.Layout {
 	if channels == 6 {
-		layout = audio.Layout{
+		return audio.Layout{
 			audio.FrontLeft,
 			audio.FrontLeftOfCenter,
 			audio.FrontCenter,
@@ -75,21 +91,7 @@ func openAIFF(ctx context.Context, stream *io.SectionReader, compressed bool) (*
 			audio.BackCenter,
 		}
 	}
-	return &aiffDecoder{
-		ctx:       ctx,
-		input:     io.NewSectionReader(stream, offset+skip, dataBytes),
-		remaining: dataBytes,
-		format: audio.Format{
-			RateHz:   rate,
-			Layout:   layout,
-			Encoding: encoding,
-		},
-		pcm: planarPCM{
-			channels: channels,
-			encoding: encoding,
-			order:    order,
-		},
-	}, nil
+	return audio.LayoutFromMask(channels, 0)
 }
 
 func aiffSampleRate(common []byte) int {

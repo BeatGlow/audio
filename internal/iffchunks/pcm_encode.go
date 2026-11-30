@@ -5,32 +5,23 @@ import (
 	"fmt"
 	"io"
 	"math"
-	"slices"
 
 	"github.com/BeatGlow/audio"
-	"github.com/BeatGlow/audio/tag"
 )
 
-// PCMHeader describes the bytes before the first interleaved PCM frame.
-// Both outer containers store their size at offset four.
+// PCMHeader describes the bytes before the first interleaved frame.
 type PCMHeader struct {
-	Bytes        []byte
-	DataSizeAt   int
-	DataPrefix   int
-	FrameCountAt int // Zero when the container has no frame-count field.
-	MaxChunkSize int64
+	Bytes       []byte
+	MaxFileSize int64
+	SetSizes    func(header []byte, fileSize, dataSize, frames int64)
 }
 
-// ValidatePCMLayout checks the mono and stereo layouts implied by classic
-// WAVE and AIFF headers.
-func ValidatePCMLayout(pcm audio.Format) error {
-	if !slices.Equal(pcm.Layout, audio.MonoLayout) && !slices.Equal(pcm.Layout, audio.StereoLayout) {
-		return fmt.Errorf("%w: PCM file requires mono or front left/right stereo", audio.ErrFormat)
-	}
-	if pcm.RateHz <= 0 {
-		return fmt.Errorf("%w: sample rate must be positive", audio.ErrFormat)
-	}
-	return nil
+// PCMStorage describes how input samples are stored in the container.
+type PCMStorage struct {
+	Order        binary.ByteOrder
+	Bits         int
+	ChannelOrder []int // File channel index to input plane index, nil for identity.
+	Compand      func(int32) byte
 }
 
 // AppendChunk appends a complete word-aligned chunk to a file header.
@@ -46,19 +37,15 @@ func AppendChunk(dst []byte, order binary.ByteOrder, id string, data []byte) []b
 	return dst
 }
 
-// OpenPCMEncoder writes the header and opens an interleaved PCM stream.
+// OpenPCMEncoder writes the header and opens an interleaved stream.
 // A known count allows forward-only output. Otherwise Finish patches sizes
 // relative to the writer's opening position.
-func OpenPCMEncoder(w io.Writer, config audio.EncodeConfig, order binary.ByteOrder, header PCMHeader) (audio.EncodeBackend, error) {
-	if err := checkPCMMetadata(config); err != nil {
-		return nil, err
-	}
+func OpenPCMEncoder(w io.Writer, config audio.EncodeConfig, storage PCMStorage, header PCMHeader) (audio.EncodeBackend, error) {
 	pcm := config.PCMFormat()
 	enc := pcmEncoder{
 		writer:     w,
-		order:      order,
 		header:     header,
-		frameBytes: int64(len(pcm.Layout) * (pcm.Encoding.Bits / 8)),
+		frameBytes: int64(len(pcm.Layout) * (storage.Bits / 8)),
 	}
 	frames, known := config.FrameCount()
 	if !known {
@@ -75,8 +62,8 @@ func OpenPCMEncoder(w io.Writer, config audio.EncodeConfig, order binary.ByteOrd
 		}
 		enc.seeker, enc.origin = seeker, origin
 	}
-	// Round down to a whole word so there is room for any final pad byte.
-	maxLength := min(header.MaxChunkSize+8, math.MaxInt64-enc.origin) &^ 1
+	// The file ends on a word boundary after any final pad byte.
+	maxLength := min(header.MaxFileSize, math.MaxInt64-enc.origin) &^ 1
 	headLength := int64(len(header.Bytes))
 	if headLength > maxLength {
 		return nil, fmt.Errorf("%w: PCM file header exceeds size limit", audio.ErrEncodeFrameCount)
@@ -87,55 +74,34 @@ func OpenPCMEncoder(w io.Writer, config audio.EncodeConfig, order binary.ByteOrd
 	}
 
 	enc.setSizes(frames)
-	if pcm.Encoding.Kind == audio.UnsignedPCM {
-		return openPCMSink[uint32](&enc, pcm)
-	}
-	return openPCMSink[int32](&enc, pcm)
-}
-
-func checkPCMMetadata(config audio.EncodeConfig) error {
-	if !config.StrictMetadata() {
-		return nil
-	}
-	metadata := config.Metadata()
-	for _, field := range metadata.SourceTags() {
-		if field.Key != tag.Unknown {
-			if len(metadata.Values(field.Key)) != 0 {
-				return fmt.Errorf("%w: metadata key %s", audio.ErrUnsupportedEncodeOption, pcmTagKey(field.Key))
-			}
-			continue
+	shift := storage.Bits - pcm.Encoding.Bits
+	pcm.Encoding.Bits = storage.Bits
+	if storage.Compand != nil {
+		pcm.Encoding.Kind = audio.UnsignedPCM
+		sink, err := audio.NewRawSink[uint32](w, pcm, storage.Order)
+		if err != nil {
+			return nil, err
 		}
-		for _, value := range field.Values {
-			if value != "" {
-				return fmt.Errorf("%w: metadata field %q in namespace %q",
-					audio.ErrUnsupportedEncodeOption, field.Name, field.Namespace)
-			}
+		convert := func(v int32) uint32 { return uint32(storage.Compand(v)) }
+		return openPCMStream(&enc, storage.ChannelOrder, convertPCMFrames(sink, convert, int(enc.frameBytes)))
+	}
+	switch pcm.Encoding.Kind {
+	case audio.UnsignedPCM:
+		return openIntPCMSink[uint32](&enc, pcm, storage, shift)
+	case audio.SignedPCM:
+		return openIntPCMSink[int32](&enc, pcm, storage, shift)
+	default:
+		if storage.Bits == 32 {
+			return openPCMSink[float32](&enc, pcm, storage, nil)
 		}
+		return openPCMSink[float64](&enc, pcm, storage, nil)
 	}
-	if images := metadata.Artwork(); len(images) != 0 {
-		return fmt.Errorf("%w: artwork with MIME type %q", audio.ErrUnsupportedEncodeOption, images[0].MIMEType)
-	}
-	return nil
-}
-
-func pcmTagKey(key tag.Key) string {
-	names := [...]string{
-		tag.Title: "Title", tag.Artists: "Artists", tag.Album: "Album",
-		tag.AlbumArtists: "AlbumArtists", tag.NowPlaying: "NowPlaying", tag.Station: "Station",
-		tag.Genres: "Genres", tag.Date: "Date", tag.TrackNumber: "TrackNumber",
-		tag.DiscNumber: "DiscNumber", tag.TrackCount: "TrackCount",
-	}
-	if key > tag.Unknown && int(key) < len(names) && names[key] != "" {
-		return names[key]
-	}
-	return fmt.Sprintf("tag.Key(%d)", key)
 }
 
 type pcmEncoder struct {
 	writer     io.Writer
 	seeker     io.WriteSeeker
 	origin     int64
-	order      binary.ByteOrder
 	header     PCMHeader
 	frameBytes int64
 	maxFrames  int64
@@ -144,18 +110,79 @@ type pcmEncoder struct {
 
 type pcmStream[T audio.Sample] struct {
 	encoder *pcmEncoder
-	sink    audio.Sink[T]
+	write   func(audio.Buffer[T]) (int, error)
 }
 
-func openPCMSink[T audio.Sample](enc *pcmEncoder, pcm audio.Format) (audio.EncodeStream[T], error) {
-	sink, err := audio.NewRawSink[T](enc.writer, pcm, enc.order)
+func openIntPCMSink[T int32 | uint32](
+	enc *pcmEncoder, pcm audio.Format, storage PCMStorage, shift int,
+) (audio.EncodeStream[T], error) {
+	var convert func(T) T
+	if shift != 0 {
+		convert = func(v T) T { return v << shift }
+	}
+	return openPCMSink(enc, pcm, storage, convert)
+}
+
+func openPCMSink[T audio.Sample](
+	enc *pcmEncoder, pcm audio.Format, storage PCMStorage, convert func(T) T,
+) (audio.EncodeStream[T], error) {
+	sink, err := audio.NewRawSink[T](enc.writer, pcm, storage.Order)
 	if err != nil {
 		return nil, err
 	}
+	write := sink.WriteFrames
+	if convert != nil {
+		write = convertPCMFrames(sink, convert, int(enc.frameBytes))
+	}
+	return openPCMStream(enc, storage.ChannelOrder, write)
+}
+
+func openPCMStream[T audio.Sample](
+	enc *pcmEncoder, order []int, write func(audio.Buffer[T]) (int, error),
+) (audio.EncodeStream[T], error) {
 	if err := writePCMBytes(enc.writer, enc.header.Bytes); err != nil {
 		return nil, err
 	}
-	return &pcmStream[T]{encoder: enc, sink: sink}, nil
+	if order != nil {
+		write = reorderPCMFrames(write, order)
+	}
+	return &pcmStream[T]{encoder: enc, write: write}, nil
+}
+
+func convertPCMFrames[T, U audio.Sample](
+	sink audio.Sink[U], convert func(T) U, frameBytes int,
+) func(audio.Buffer[T]) (int, error) {
+	var samples []U
+	var planes audio.Buffer[U]
+	return func(src audio.Buffer[T]) (int, error) {
+		frames := min(src.Frames(), max(1, (32<<10)/frameBytes))
+		needed := frames * len(src)
+		if cap(samples) < needed {
+			samples = make([]U, needed)
+		}
+		if planes == nil {
+			planes = make(audio.Buffer[U], len(src))
+		}
+		audio.BufferPlanes(planes, samples[:needed], frames, frames)
+		for ch, plane := range src {
+			for i, value := range plane[:frames] {
+				planes[ch][i] = convert(value)
+			}
+		}
+		return sink.WriteFrames(planes)
+	}
+}
+
+func reorderPCMFrames[T audio.Sample](
+	write func(audio.Buffer[T]) (int, error), order []int,
+) func(audio.Buffer[T]) (int, error) {
+	planes := make(audio.Buffer[T], len(order))
+	return func(src audio.Buffer[T]) (int, error) {
+		for i, index := range order {
+			planes[i] = src[index]
+		}
+		return write(planes)
+	}
 }
 
 func (s *pcmStream[T]) WriteFrames(src audio.Buffer[T]) (int, error) {
@@ -163,7 +190,7 @@ func (s *pcmStream[T]) WriteFrames(src audio.Buffer[T]) (int, error) {
 	if int64(src.Frames()) > enc.maxFrames-enc.frames {
 		return 0, fmt.Errorf("%w: PCM file size limit exceeded", audio.ErrEncodeFrameCount)
 	}
-	n, err := s.sink.WriteFrames(src)
+	n, err := s.write(src)
 	enc.frames += int64(n)
 	return n, err
 }
@@ -171,18 +198,14 @@ func (s *pcmStream[T]) WriteFrames(src audio.Buffer[T]) (int, error) {
 func (s *pcmStream[T]) Finish() error { return s.encoder.finish() }
 
 func (s *pcmStream[T]) Release() error {
-	s.encoder, s.sink = nil, nil
+	s.encoder, s.write = nil, nil
 	return nil
 }
 
 func (e *pcmEncoder) setSizes(frames int64) {
 	dataSize := frames * e.frameBytes
 	fileSize := int64(len(e.header.Bytes)) + dataSize + dataSize%2
-	e.order.PutUint32(e.header.Bytes[4:], uint32(fileSize-8))
-	e.order.PutUint32(e.header.Bytes[e.header.DataSizeAt:], uint32(dataSize+int64(e.header.DataPrefix)))
-	if e.header.FrameCountAt != 0 {
-		e.order.PutUint32(e.header.Bytes[e.header.FrameCountAt:], uint32(frames))
-	}
+	e.header.SetSizes(e.header.Bytes, fileSize, dataSize, frames)
 }
 
 func (e *pcmEncoder) finish() error {
