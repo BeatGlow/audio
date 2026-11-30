@@ -9,25 +9,33 @@ import (
 type Channel string
 
 const (
-	Mono               Channel = "M"   // Monaural channel.
-	FrontLeft          Channel = "FL"  // Front left.
-	FrontRight         Channel = "FR"  // Front right.
-	FrontCenter        Channel = "FC"  // Front center.
-	Subwoofer          Channel = "LFE" // Low-frequency effects (LFE).
-	BackLeft           Channel = "BL"  // Back left.
-	BackRight          Channel = "BR"  // Back right.
-	FrontLeftOfCenter  Channel = "FLC" // Between front left and center.
-	FrontRightOfCenter Channel = "FRC" // Between front right and center.
-	BackCenter         Channel = "BC"  // Back center.
-	SideLeft           Channel = "SL"  // Side left.
-	SideRight          Channel = "SR"  // Side right.
-	TopCenter          Channel = "TC"  // Overhead center.
-	TopFrontLeft       Channel = "TFL" // Overhead front left.
-	TopFrontCenter     Channel = "TFC" // Overhead front center.
-	TopFrontRight      Channel = "TFR" // Overhead front right.
-	TopBackLeft        Channel = "TBL" // Overhead back left.
-	TopBackCenter      Channel = "TBC" // Overhead back center.
-	TopBackRight       Channel = "TBR" // Overhead back right.
+	Mono               Channel = "M"    // Monaural channel.
+	FrontLeft          Channel = "FL"   // Front left.
+	FrontRight         Channel = "FR"   // Front right.
+	FrontCenter        Channel = "FC"   // Front center.
+	Subwoofer          Channel = "LFE"  // Low-frequency effects (LFE).
+	BackLeft           Channel = "BL"   // Back left.
+	BackRight          Channel = "BR"   // Back right.
+	FrontLeftOfCenter  Channel = "FLC"  // Between front left and center.
+	FrontRightOfCenter Channel = "FRC"  // Between front right and center.
+	BackCenter         Channel = "BC"   // Back center.
+	SideLeft           Channel = "SL"   // Side left.
+	SideRight          Channel = "SR"   // Side right.
+	TopCenter          Channel = "TC"   // Overhead center.
+	TopFrontLeft       Channel = "TFL"  // Overhead front left.
+	TopFrontCenter     Channel = "TFC"  // Overhead front center.
+	TopFrontRight      Channel = "TFR"  // Overhead front right.
+	TopBackLeft        Channel = "TBL"  // Overhead back left.
+	TopBackCenter      Channel = "TBC"  // Overhead back center.
+	TopBackRight       Channel = "TBR"  // Overhead back right.
+	WideFrontLeft      Channel = "WFL"  // Front left at 60 degrees azimuth.
+	WideFrontRight     Channel = "WFR"  // Front right at 60 degrees azimuth.
+	TopSideLeft        Channel = "TSL"  // Overhead side left.
+	TopSideRight       Channel = "TSR"  // Overhead side right.
+	BottomFrontLeft    Channel = "BFL"  // Below the listener, front left.
+	BottomFrontCenter  Channel = "BFC"  // Below the listener, front center.
+	BottomFrontRight   Channel = "BFR"  // Below the listener, front right.
+	SecondSubwoofer    Channel = "LFE2" // Second low-frequency effects channel.
 )
 
 // Layout lists channel positions in plane order.

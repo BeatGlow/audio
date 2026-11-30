@@ -1,0 +1,113 @@
+//go:build !purego
+
+#include "textflag.h"
+
+// Four vectors per iteration. Go handles any remaining samples.
+TEXT ·scale32NEON(SB), NOSPLIT, $0-28
+	MOVD samples_base+0(FP), R0
+	MOVD samples_len+8(FP), R1
+	FMOVS gain+24(FP), F4
+	VDUP V4.S[0], V4.S4
+loop32:
+	VLD1 (R0), [V0.B16, V1.B16, V2.B16, V3.B16]
+	VFMUL V4.S4, V0.S4, V0.S4
+	VFMUL V4.S4, V1.S4, V1.S4
+	VFMUL V4.S4, V2.S4, V2.S4
+	VFMUL V4.S4, V3.S4, V3.S4
+	VST1.P [V0.B16, V1.B16, V2.B16, V3.B16], 64(R0)
+	SUBS $16, R1
+	BNE loop32
+	RET
+
+TEXT ·scale64NEON(SB), NOSPLIT, $0-32
+	MOVD samples_base+0(FP), R0
+	MOVD samples_len+8(FP), R1
+	MOVD gain+24(FP), R2
+	VDUP R2, V4.D2
+loop64:
+	VLD1 (R0), [V0.B16, V1.B16, V2.B16, V3.B16]
+	VFMUL V4.D2, V0.D2, V0.D2
+	VFMUL V4.D2, V1.D2, V1.D2
+	VFMUL V4.D2, V2.D2, V2.D2
+	VFMUL V4.D2, V3.D2, V3.D2
+	VST1.P [V0.B16, V1.B16, V2.B16, V3.B16], 64(R0)
+	SUBS $8, R1
+	BNE loop64
+	RET
+
+TEXT ·scaleInt32NEON(SB), NOSPLIT, $0-48
+	MOVD samples_base+0(FP), R0
+	MOVD samples_len+8(FP), R1
+	MOVD gain+24(FP), R2
+	VDUP R2, V4.D2
+	FMOVD lower+32(FP), F5
+	FCVTZSD F5, R2
+	VDUP R2, V5.S4
+	FMOVD upper+40(FP), F6
+	FCVTZSD F6, R2
+	VDUP R2, V6.S4
+loop_int32:
+	VLD1 (R0), [V2.S4]
+	VSSHLL $0, V2.S2, V0.D2
+	VSSHLL2 $0, V2.S4, V1.D2
+	VSCVTF V0.D2, V0.D2
+	VSCVTF V1.D2, V1.D2
+	VFMUL V4.D2, V0.D2, V0.D2
+	VFMUL V4.D2, V1.D2, V1.D2
+	// Round to int64 and narrow with saturation before clamping valid bits.
+	// FCVTAS rounds ties away from zero, including for float64 PCM gains.
+	WORD $0x4e61c800 // FCVTAS V0.2D, V0.2D
+	WORD $0x4e61c821 // FCVTAS V1.2D, V1.2D
+	VSQXTN V0.D2, V2.S2
+	VSQXTN2 V1.D2, V2.S4
+	VSMAX V5.S4, V2.S4, V2.S4
+	VSMIN V6.S4, V2.S4, V2.S4
+	VST1.P [V2.S4], 16(R0)
+	SUBS $4, R1
+	BNE loop_int32
+	RET
+
+// Widen signed words into four pairs of doubles so rounding agrees with Go.
+TEXT ·scaleInt16NEON(SB), NOSPLIT, $0-48
+	MOVD samples_base+0(FP), R0
+	MOVD samples_len+8(FP), R1
+	MOVD gain+24(FP), R2
+	VDUP R2, V4.D2
+	FMOVD lower+32(FP), F5
+	FCVTZSD F5, R2
+	VDUP R2, V5.H8
+	FMOVD upper+40(FP), F6
+	FCVTZSD F6, R2
+	VDUP R2, V6.H8
+loop_int16:
+	VLD1 (R0), [V8.H8]
+	VSSHLL $0, V8.H4, V9.S4
+	VSSHLL2 $0, V8.H8, V10.S4
+	VSSHLL $0, V9.S2, V0.D2
+	VSSHLL2 $0, V9.S4, V1.D2
+	VSSHLL $0, V10.S2, V2.D2
+	VSSHLL2 $0, V10.S4, V3.D2
+	VSCVTF V0.D2, V0.D2
+	VSCVTF V1.D2, V1.D2
+	VSCVTF V2.D2, V2.D2
+	VSCVTF V3.D2, V3.D2
+	VFMUL V4.D2, V0.D2, V0.D2
+	VFMUL V4.D2, V1.D2, V1.D2
+	VFMUL V4.D2, V2.D2, V2.D2
+	VFMUL V4.D2, V3.D2, V3.D2
+	WORD $0x4e61c800 // FCVTAS V0.2D, V0.2D
+	WORD $0x4e61c821 // FCVTAS V1.2D, V1.2D
+	WORD $0x4e61c842 // FCVTAS V2.2D, V2.2D
+	WORD $0x4e61c863 // FCVTAS V3.2D, V3.2D
+	VSQXTN V0.D2, V9.S2
+	VSQXTN2 V1.D2, V9.S4
+	VSQXTN V2.D2, V10.S2
+	VSQXTN2 V3.D2, V10.S4
+	VSQXTN V9.S4, V8.H4
+	VSQXTN2 V10.S4, V8.H8
+	VSMAX V5.H8, V8.H8, V8.H8
+	VSMIN V6.H8, V8.H8, V8.H8
+	VST1.P [V8.H8], 16(R0)
+	SUBS $8, R1
+	BNE loop_int16
+	RET
