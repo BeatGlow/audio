@@ -23,6 +23,43 @@ go get github.com/BeatGlow/audio
 Import the format packages you use. The `codec/all` and `tracker/all`
 registration bundles enable the built-in formats.
 
+## Codec support
+
+✓ supported, ✗ unsupported, ◐ partial support. Green field indicates a
+BeatGlow implementation. See the [codec and tracker profiles](codec/README.md)
+for stream requirements and replay details.
+
+| Codec or format | Encoding | Decoding | Third-party attribution |
+| --- | --- | --- | --- |
+| PCM (WAVE, RF64, BW64) | ◐ RIFF/WAVE integer mono or stereo | ✓ Integer and float | [go-wav](https://github.com/tphakala/go-wav) reader |
+| PCM (AIFF, AIFC) | ◐ Classic AIFF integer mono or stereo | ✓ AIFF and AIFC PCM | Green field |
+| PCM (Matroska) | ✗ | ✓ Integer and float | [mkvgo](https://github.com/gravity-zero/mkvgo) container reader |
+| PCM (CD-DA, BIN/CUE) | ✗ | ✓ | Green field |
+| G.711 (WAVE) | ✗ | ✓ A-law and mu-law | [go-wav](https://github.com/tphakala/go-wav) reader and tables |
+| FLAC | ✗ | ✓ Native, Ogg, and Matroska | [go-flac](https://github.com/tphakala/go-flac) |
+| ALAC | ✗ | ◐ Progressive MP4 | [saprobe-alac](https://github.com/mycophonic/saprobe-alac), [Apple ALAC](https://github.com/macosforge/alac) |
+| MP3 | ✗ | ✓ MPEG-1, MPEG-2, and MPEG-2.5 Layer III | [go-mp3](https://github.com/tphakala/go-mp3), [minimp3](https://github.com/lieff/minimp3) |
+| AAC-LC | ✗ | ◐ ADTS mono or stereo, MP4 mono, stereo, or 5.1, Matroska up to 5.1 | [CloudBurrow](https://github.com/cloudburrow/cloudburrow), [aac-go](https://github.com/arabian9ts/aac-go), [WaxFlow](https://github.com/colespringer/waxflow), [VisualOn](https://github.com/mstorsjo/vo-aacenc), [go-m4a](https://github.com/tphakala/go-m4a) |
+| HE-AAC | ✗ | ◐ HE-AAC v1 and v2 in Matroska | [CloudBurrow](https://github.com/cloudburrow/cloudburrow), [aac-go](https://github.com/arabian9ts/aac-go), [VisualOn](https://github.com/mstorsjo/vo-aacenc), [libxaac](https://github.com/ittiam-systems/libxaac) tables |
+| AC-3 | ✗ | ✓ Standalone and Matroska | [MixMusic](https://github.com/fzn0x/mixmusic) |
+| E-AC-3 | ✗ | ◐ Standalone and Matroska, selected layouts up to 7.1 | [MixMusic](https://github.com/fzn0x/mixmusic) |
+| Dolby TrueHD | ✗ | ◐ Channel-based presentations in standalone streams and Matroska | [truehdd](https://github.com/truehdd/truehdd) |
+| DTS | ✗ | ◐ DTS Core, single-band DTS-HD Master Audio, and supported DTS:X channel beds in Matroska | [OxideAV DTS](https://github.com/OxideAV/oxideav-dts) tables |
+| Opus | ✗ | ◐ Ogg, MP4, and Matroska/WebM with mapping families 0, 1, and 255 | [Pion Opus](https://github.com/pion/opus) |
+| Vorbis | ✗ | ✓ Ogg and Matroska/WebM | [lys-lib](https://github.com/stubbedev/lys-lib) |
+| WMA (ASF) | ✗ | ◐ WMA 1, 2, Pro, Lossless, and Voice, with profile limits | [WaxFlow](https://github.com/colespringer/waxflow) bitstream notes, [FFmpeg](https://github.com/FFmpeg/FFmpeg) tables |
+| DSD (DSF) | ✓ DSD64 through DSD1024 from PCM | ✓ DSD64 through DSD1024 | Green field encoder, [dsd2pcm](https://github.com/clivem/dsd2pcm) decimator |
+| DSD (DSDIFF) | ✗ | ◐ Uncompressed DSD64 through DSD1024 and DST-compressed DSD64 | [dsd2pcm](https://github.com/clivem/dsd2pcm), [sacd-spec](https://github.com/aclater/sacd-spec) for DST |
+| DSD (WavPack) | ✗ | ◐ Mono, stereo, and multichannel DSD with a declared sample count | [WavPack](https://github.com/dbry/WavPack), [dsd2pcm](https://github.com/clivem/dsd2pcm) |
+| DSD (SACD) | ✗ | ◐ Decrypted images and compatible network players | [sacd-spec](https://github.com/aclater/sacd-spec), [dsd2pcm](https://github.com/clivem/dsd2pcm) |
+| DSD (headerless) | ✗ | ✓ Via `codec.OpenRawDSD` and `codec.DecodeDSD` | [dsd2pcm](https://github.com/clivem/dsd2pcm) |
+| MOD | ✗ | ◐ Four-channel `M.K.` modules | [pt2-clone](https://github.com/8bitbubsy/pt2-clone) tables |
+| XM | ✗ | ◐ FastTracker 2 XM 1.04 PCM | [ft2-clone](https://github.com/8bitbubsy/ft2-clone) tables |
+| IT | ✗ | ◐ PCM sample and instrument modes | Green field |
+| S3M | ✗ | ◐ Uncompressed PCM and melodic AdLib | [st3play](https://github.com/8bitbubsy/st3play) |
+| STM | ✗ | ✓ Scream Tracker 2 PCM replay | [st2play](https://github.com/viiri/st2play) |
+| MTM | ✗ | ✓ Renaissance GUS and OpenMPT replay profiles | [st3play](https://github.com/8bitbubsy/st3play) resampler for GUS replay |
+
 ## Audio CDs and BIN/CUE images
 
 Import `github.com/BeatGlow/audio/codec/cdda` or use `codec/all` to
