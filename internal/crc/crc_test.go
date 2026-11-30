@@ -45,3 +45,31 @@ func referenceFrameChecksum(p []byte) uint16 {
 	}
 	return checksum
 }
+
+// An Ogg reader rejects pages when the checksum disagrees with the wire polynomial.
+func TestPageChecksumMatchesOggPolynomial(t *testing.T) {
+	random := rand.New(rand.NewPCG(11, 37))
+	var data [65308]byte // Maximum Ogg page plus one byte for an unaligned start.
+	for i := range data {
+		data[i] = byte(random.Uint32())
+	}
+	for _, size := range []int{0, 7, 8, 15, 16, 17, 63, 64, 65, 79, 80, 4096, 4097, 65307} {
+		t.Run(strconv.Itoa(size), func(t *testing.T) {
+			page := data[1 : size+1]
+			var want uint32
+			for _, b := range page {
+				want ^= uint32(b) << 24
+				for range 8 {
+					if want&0x80000000 != 0 {
+						want = want<<1 ^ 0x04c11db7
+					} else {
+						want <<= 1
+					}
+				}
+			}
+			if got := crc.ChecksumOgg(page); got != want {
+				t.Fatalf("page CRC = %#08x, want %#08x", got, want)
+			}
+		})
+	}
+}

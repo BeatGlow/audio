@@ -1,7 +1,6 @@
 package flac
 
 import (
-	"bytes"
 	"context"
 	"io"
 
@@ -22,15 +21,14 @@ func (Matroska) OpenEncoder(ctx context.Context, w io.Writer, config audio.Encod
 
 type matroskaOutput struct {
 	writer *codec.MatroskaWriter
-	packet bytes.Buffer
 	rate   int
 }
 
-func (m *matroskaOutput) writeHeaders(w io.Writer, config audio.EncodeConfig, channels, bits int) error {
+func (m *matroskaOutput) writeHeaders(w io.Writer, config audio.EncodeConfig, channels, bits int, private []byte) error {
 	var err error
 	m.writer, err = codec.NewMatroskaWriter(w, codec.MatroskaTrack{
 		CodecID:      "A_FLAC",
-		CodecPrivate: m.packet.Bytes(),
+		CodecPrivate: private,
 		SampleRate:   m.rate,
 		Channels:     channels,
 		BitDepth:     bits,
@@ -38,19 +36,16 @@ func (m *matroskaOutput) writeHeaders(w io.Writer, config audio.EncodeConfig, ch
 		Metadata:       config.Metadata(),
 		StrictMetadata: config.StrictMetadata(),
 	})
-	m.packet.Reset()
 	return err
 }
 
-func (m *matroskaOutput) writeFrame(startFrame, endFrame uint64) error {
+func (m *matroskaOutput) writeFrame(data []byte, startFrame, endFrame uint64) error {
 	start, _ := audio.TimeAtFrame(int64(startFrame), m.rate)
 	end, ok := audio.TimeAtFrame(int64(endFrame), m.rate)
 	if !ok {
 		return audio.ErrEncodeFrameCount
 	}
-	err := m.writer.WritePacket(codec.MatroskaAudioPacket{
-		Data: m.packet.Bytes(), Timestamp: start, Duration: end - start,
+	return m.writer.WritePacket(codec.MatroskaAudioPacket{
+		Data: data, Timestamp: start, Duration: end - start,
 	})
-	m.packet.Reset()
-	return err
 }
