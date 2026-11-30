@@ -104,7 +104,9 @@ func TestWavPackDSDAndDSDIFFDSTPreserveTheOriginalBits(t *testing.T) {
 				t.Fatalf("source format = %+v, want %+v", got, want)
 			}
 			source, err := codec.OpenDSD(t.Context(), bytes.NewBuffer(data))
-			requireDSDNativeLibrary(t, err)
+			if err != nil {
+				t.Fatal(err)
+			}
 			assertPackedDSD(t, source, tc.samples, tc.channelHashes)
 			filePCM := openTestDSD(t, bytes.NewReader(data), 176400)
 			streamPCM := openTestDSD(t, bytes.NewBuffer(data), 176400)
@@ -113,6 +115,29 @@ func TestWavPackDSDAndDSDIFFDSTPreserveTheOriginalBits(t *testing.T) {
 				t.Fatal("PCM from the file and forward-only reader differ")
 			}
 		})
+	}
+}
+
+func TestOpenDSDUsesPureGoForMultichannelWavPack(t *testing.T) {
+	data, err := os.ReadFile("testdata/wavpack-dsd-6ch.wv")
+	if err != nil {
+		t.Fatal(err)
+	}
+	source, err := codec.OpenDSD(t.Context(), bytes.NewReader(data))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = source.Close() }()
+	format := source.DSDFormat()
+	if format.RateHz != 2822400 || format.SampleCount != 8192*8 || len(format.Layout) != 6 {
+		t.Fatalf("WavPack DSD format = %+v, want six-channel DSD64 with 8192 samples", format)
+	}
+	packed, err := io.ReadAll(source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(packed) != 8192*6 {
+		t.Fatalf("decoded %d packed bytes, want %d", len(packed), 8192*6)
 	}
 }
 
@@ -144,7 +169,9 @@ func TestSACDReadsTheSelectedTrackAndArea(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			source, err := codec.OpenSACD(t.Context(), bytes.NewReader(image), int64(len(image)), tc.options)
-			requireDSDNativeLibrary(t, err)
+			if err != nil {
+				t.Fatal(err)
+			}
 			assertPackedDSD(t, source, tc.frames*37632, tc.hashes)
 		})
 	}
@@ -185,9 +212,6 @@ func TestSACDTrackSelectionMatchesAudioCDSemantics(t *testing.T) {
 			}
 			options := append(slices.Clone(tc.options), audio.WithSampleRate(48000))
 			dec, err := audio.NewDecoder[float64](t.Context(), r, options...)
-			if errors.Is(err, codec.ErrDSDLibraryUnavailable) {
-				t.Skip(err)
-			}
 			if tc.wantErr != nil {
 				if !errors.Is(err, tc.wantErr) {
 					t.Fatalf("open returned %v, want %v", err, tc.wantErr)
@@ -215,7 +239,9 @@ func TestSACDTrackSelectionMatchesAudioCDSemantics(t *testing.T) {
 		// The shared option overrides the former SACD-specific selector.
 		source, err := codec.OpenSACD(t.Context(), bytes.NewReader(pregap), int64(len(pregap)),
 			codec.SACDOptions{Track: 2}, audio.WithTrack(0))
-		requireDSDNativeLibrary(t, err)
+		if err != nil {
+			t.Fatal(err)
+		}
 		dec, err := codec.DecodeDSD[float64](t.Context(), source, 48000)
 		if err != nil {
 			_ = source.Close()
@@ -283,7 +309,9 @@ func TestSACDRemoteReadsPhysicalDiscProtocolWithShortSectorReplies(t *testing.T)
 		finished <- serveSACDTestDisc(conn, plain)
 	}()
 	source, err := codec.OpenSACDRemote(t.Context(), server.Addr().String(), codec.SACDOptions{}, audio.WithTrack(2))
-	requireDSDNativeLibrary(t, err)
+	if err != nil {
+		t.Fatal(err)
+	}
 	assertSACDTrackMetadata(t, source.(interface{ Metadata() tag.Metadata }).Metadata(), "2")
 	assertPackedDSD(t, source, 4*37632, []string{
 		"c4456dced78b7da9ea089173372eea42e4d7204ff9f87a5e94e39634ae5c39c4",
@@ -364,16 +392,6 @@ func readSACDTestImage(t *testing.T) []byte {
 		t.Fatal(err)
 	}
 	return image
-}
-
-func requireDSDNativeLibrary(t *testing.T, err error) {
-	t.Helper()
-	if errors.Is(err, codec.ErrDSDLibraryUnavailable) {
-		t.Skip(err)
-	}
-	if err != nil {
-		t.Fatal(err)
-	}
 }
 
 func assertPackedDSD(t *testing.T, source audio.DSDSource, samples int64, hashes []string) {

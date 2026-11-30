@@ -29,8 +29,9 @@ general planar PCM filter.
 The mono/stereo WavPack DSD block decoder in `codec/dsd/wavpack.go` is a Go
 port of [WavPack 5.9.0](https://github.com/dbry/WavPack/tree/5.9.0)'s DSD
 unpacker and is distributed under its BSD-3-Clause license
-([notice](LICENSE-WAVPACK.md)). Other WavPack channel layouts use the optional
-WavPack library ABI. The SACD image and remote protocol readers in
+([notice](LICENSE-WAVPACK.md)). The Go implementation supports the WavPack
+mono, stereo, and multistream layouts through 32 channels without a native
+library. The SACD image and remote protocol readers in
 `codec/dsd/sacd_image.go` and `codec/dsd/sacd_remote.go` are clean-room
 implementations based on [sacd-spec revision
 `a678601`](https://github.com/aclater/sacd-spec/tree/a678601565d8577360542b69a495e9f01df87468),
@@ -46,4 +47,6 @@ Remote SACD uses the published
 `stereo-dst.dff` contains its first two stereo DST frames with a DSDIFF
 header. The tests compare both files with the upstream corpus's per-channel
 hashes. `stereo-dsd.wv` uses two four-byte patterns repeated 1024 times and
-was generated with WavPack's `-hh` mode.
+was generated with WavPack's `-hh` mode. `wavpack-dsd-6ch.wv` is a synthetic
+5.1 stream encoded by WavPack 5.9.0 from six deterministic DSD channels; its
+test checks channel order and every decoded byte.

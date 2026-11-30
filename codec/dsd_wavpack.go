@@ -1,10 +1,8 @@
 package codec
 
 import (
-	"bytes"
 	"context"
 	"encoding/binary"
-	"errors"
 	"io"
 	"math"
 
@@ -78,21 +76,5 @@ func inspectWavPackDSD(input io.ReaderAt, header []byte, size int64) SourceForma
 }
 
 func openWavPackDSD(ctx context.Context, input io.Reader) (audio.DSDSource, error) {
-	reader := &wavPackRecordingReader{source: input}
-	source, err := dsdcodec.OpenWavPackDSD(ctx, reader)
-	if err == nil || !errors.Is(err, audio.ErrUnsupportedFormat) {
-		return source, err
-	}
-	return openWavPackDSDNative(ctx, io.MultiReader(bytes.NewReader(reader.data), input))
-}
-
-type wavPackRecordingReader struct {
-	source io.Reader
-	data   []byte
-}
-
-func (r *wavPackRecordingReader) Read(dst []byte) (int, error) {
-	n, err := r.source.Read(dst)
-	r.data = append(r.data, dst[:n]...)
-	return n, err
+	return dsdcodec.OpenWavPackDSD(ctx, input)
 }

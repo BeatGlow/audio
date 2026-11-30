@@ -30,19 +30,21 @@ var wavPackRates = [...]uint32{
 }
 
 type wavPackDSDHeader struct {
-	blockSize    int
-	blockIndex   uint64
-	blockSamples uint32
-	totalSamples uint64
-	flags        uint32
-	crc          uint32
-	channels     int
-	monoData     bool
-	channelMask  uint32
-	rate         int
-	multiplier   byte
-	mode         byte
-	data         []byte
+	blockSize      int
+	blockIndex     uint64
+	blockSamples   uint32
+	totalSamples   uint64
+	flags          uint32
+	crc            uint32
+	channels       int
+	totalChannels  int
+	hasChannelInfo bool
+	monoData       bool
+	channelMask    uint32
+	rate           int
+	multiplier     byte
+	mode           byte
+	data           []byte
 }
 
 type wavPackDSDSource struct {
@@ -72,24 +74,24 @@ func OpenWavPackDSD(ctx context.Context, input io.Reader) (audio.DSDSource, erro
 	if err != nil {
 		return nil, fmt.Errorf("read WavPack DSD header: %w", err)
 	}
+	group, decoded, err := readWavPackDSDGroup(input, block, 0)
+	if err != nil {
+		return nil, fmt.Errorf("read WavPack DSD block group: %w", err)
+	}
 	if block.flags&wavPackDSDFlag == 0 || block.totalSamples == 0 ||
-		block.totalSamples > math.MaxInt64/8 || block.channels < 1 || block.channels > 2 {
+		block.totalSamples > math.MaxInt64/8 || group.totalChannels < 1 || group.totalChannels > 32 {
 		return nil, fmt.Errorf("%w: unsupported WavPack DSD geometry", audio.ErrUnsupportedFormat)
 	}
 	format := audio.DSDFormat{
 		RateHz: block.rate, SampleCount: int64(block.totalSamples * 8),
-		Layout: audio.LayoutFromMask(block.channels, block.channelMask),
+		Layout: audio.LayoutFromMask(group.totalChannels, group.channelMask),
 	}
 	if _, err := wavPackDSDByteSize(format); err != nil {
 		return nil, err
 	}
-	decoded, err := decodeWavPackDSDBlock(block)
-	if err != nil {
-		return nil, fmt.Errorf("WavPack DSD mode %d: %w", block.mode, err)
-	}
 	return &wavPackDSDSource{
-		ctx: ctx, input: input, format: format, channels: block.channels,
-		remain: uint64(block.totalSamples) * uint64(block.channels), data: decoded,
+		ctx: ctx, input: input, format: format, channels: group.totalChannels,
+		remain: uint64(block.totalSamples) * uint64(group.totalChannels), data: decoded,
 	}, nil
 }
 
@@ -109,18 +111,14 @@ func (s *wavPackDSDSource) Read(p []byte) (int, error) {
 		if s.remain == 0 {
 			return 0, io.EOF
 		}
-		block, err := readWavPackDSDBlock(s.input)
+		block, decoded, err := readWavPackDSDGroup(s.input, wavPackDSDHeader{}, s.channels)
 		if err != nil {
 			return 0, err
 		}
 		if block.flags&wavPackDSDFlag == 0 || block.totalSamples != uint64(s.format.SampleCount/8) ||
-			block.rate != s.format.RateHz || block.channels != s.channels || block.blockSamples == 0 ||
+			block.rate != s.format.RateHz || block.totalChannels != s.channels || block.blockSamples == 0 ||
 			block.blockIndex != s.position/uint64(s.channels) {
 			return 0, errWavPackDSD
-		}
-		decoded, err := decodeWavPackDSDBlock(block)
-		if err != nil {
-			return 0, err
 		}
 		s.data, s.offset = decoded, 0
 	}
@@ -144,7 +142,7 @@ func (s *wavPackDSDSource) Close() error {
 
 func wavPackDSDByteSize(format audio.DSDFormat) (int64, error) {
 	channels := len(format.Layout)
-	if format.RateHz <= 0 || format.SampleCount < 0 || channels < 1 || channels > 2 {
+	if format.RateHz <= 0 || format.SampleCount < 0 || channels < 1 || channels > 32 {
 		return 0, fmt.Errorf("%w: invalid WavPack DSD format", audio.ErrUnsupportedFormat)
 	}
 	bytes := (format.SampleCount + 7) / 8
@@ -188,6 +186,7 @@ func readWavPackDSDBlock(input io.Reader) (wavPackDSDHeader, error) {
 	if h.flags&wavPackMonoFlag != 0 {
 		h.channels = 1
 	}
+	h.totalChannels = h.channels
 	h.monoData = h.flags&wavPackMonoFlag != 0 || h.flags&wavPackFalseStereo != 0
 	baseRate := wavPackRates[h.flags>>23&15]
 	for offset := wavPackHeaderBytes; offset < len(block); {
@@ -204,18 +203,11 @@ func readWavPackDSDBlock(input io.Reader) (wavPackDSDHeader, error) {
 			h.multiplier, h.mode, h.data = data[0], data[1], data[2:]
 		case 0x0d:
 			if length > 0 {
-				channels := int(data[0])
-				if channels < 1 || channels > 2 {
-					return wavPackDSDHeader{}, fmt.Errorf("%w: unsupported WavPack channel count %d", audio.ErrUnsupportedFormat, channels)
+				h.totalChannels, h.channelMask, err = parseWavPackChannelInfo(data)
+				if err != nil {
+					return wavPackDSDHeader{}, err
 				}
-				if h.flags&wavPackMonoFlag == 0 {
-					h.channels = channels
-				}
-			}
-			if length > 1 {
-				for i, value := range data[1:min(len(data), 5)] {
-					h.channelMask |= uint32(value) << (8 * i)
-				}
+				h.hasChannelInfo = true
 			}
 		case 0x27:
 			if length == 3 || length == 4 {
@@ -236,6 +228,103 @@ func readWavPackDSDBlock(input io.Reader) (wavPackDSDHeader, error) {
 	}
 	h.rate = int(rate)
 	return h, nil
+}
+
+func parseWavPackChannelInfo(data []byte) (int, uint32, error) {
+	if len(data) == 0 || len(data) > 7 {
+		return 0, 0, fmt.Errorf("%w: invalid WavPack channel metadata", errWavPackDSD)
+	}
+	channels := int(data[0])
+	maskOffset := 1
+	maskBytes := len(data) - 1
+	if len(data) >= 6 {
+		channels = (int(data[0]) | int(data[2]&0x0f)<<8) + 1
+		streams := (int(data[1]) | int(data[2]&0xf0)<<4) + 1
+		if channels > streams*2 {
+			return 0, 0, fmt.Errorf("%w: WavPack channel count %d exceeds %d streams", errWavPackDSD, channels, streams)
+		}
+		maskOffset = 3
+		maskBytes = min(len(data)-maskOffset, 4)
+	}
+	if channels < 1 || channels > 32 {
+		return 0, 0, fmt.Errorf("%w: unsupported WavPack channel count %d", audio.ErrUnsupportedFormat, channels)
+	}
+	var mask uint32
+	for i, value := range data[maskOffset : maskOffset+maskBytes] {
+		mask |= uint32(value) << (8 * i)
+	}
+	return channels, mask, nil
+}
+
+func readWavPackDSDGroup(input io.Reader, first wavPackDSDHeader, expectedChannels int) (wavPackDSDHeader, []byte, error) {
+	var err error
+	if first.blockSize == 0 {
+		first, err = readWavPackDSDBlock(input)
+		if err != nil {
+			return wavPackDSDHeader{}, nil, err
+		}
+	}
+	if first.flags&wavPackDSDFlag == 0 || first.blockSamples == 0 || first.flags&wavPackInitial == 0 {
+		return wavPackDSDHeader{}, nil, errWavPackDSD
+	}
+	totalChannels := first.totalChannels
+	if !first.hasChannelInfo {
+		totalChannels = expectedChannels
+		if totalChannels == 0 {
+			totalChannels = first.channels
+		}
+	} else if expectedChannels != 0 && totalChannels != expectedChannels {
+		return wavPackDSDHeader{}, nil, errWavPackDSD
+	}
+	if totalChannels < 1 || totalChannels > 32 {
+		return wavPackDSDHeader{}, nil, fmt.Errorf("%w: unsupported WavPack channel count %d", audio.ErrUnsupportedFormat, totalChannels)
+	}
+	blocks := []wavPackDSDHeader{first}
+	channels := first.channels
+	lastFlags := first.flags
+	for lastFlags&wavPackFinal == 0 {
+		block, err := readWavPackDSDBlock(input)
+		if err != nil {
+			return wavPackDSDHeader{}, nil, err
+		}
+		if block.flags&wavPackDSDFlag == 0 || block.flags&wavPackInitial != 0 ||
+			block.totalSamples != first.totalSamples || block.rate != first.rate ||
+			block.blockIndex != first.blockIndex || block.blockSamples != first.blockSamples ||
+			block.hasChannelInfo && block.totalChannels != totalChannels {
+			return wavPackDSDHeader{}, nil, errWavPackDSD
+		}
+		if len(blocks) >= totalChannels {
+			return wavPackDSDHeader{}, nil, errWavPackDSD
+		}
+		blocks = append(blocks, block)
+		channels += block.channels
+		if channels > totalChannels {
+			return wavPackDSDHeader{}, nil, errWavPackDSD
+		}
+		lastFlags = block.flags
+	}
+	if channels != totalChannels {
+		return wavPackDSDHeader{}, nil, errWavPackDSD
+	}
+	first.totalChannels = totalChannels
+	if uint64(first.blockSamples)*uint64(totalChannels) > uint64(math.MaxInt) {
+		return wavPackDSDHeader{}, nil, errWavPackDSD
+	}
+	out := make([]byte, int(first.blockSamples)*totalChannels)
+	channelOffset := 0
+	for _, block := range blocks {
+		decoded, err := decodeWavPackDSDBlock(block)
+		if err != nil {
+			return wavPackDSDHeader{}, nil, fmt.Errorf("WavPack DSD mode %d: %w", block.mode, err)
+		}
+		for sample := 0; sample < int(first.blockSamples); sample++ {
+			outOffset := sample*totalChannels + channelOffset
+			dataOffset := sample * block.channels
+			copy(out[outOffset:outOffset+block.channels], decoded[dataOffset:dataOffset+block.channels])
+		}
+		channelOffset += block.channels
+	}
+	return first, out, nil
 }
 
 func readWavPackMetadata(block []byte, offset int) (id byte, length, dataOffset, next int, err error) {

@@ -5,8 +5,10 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"testing"
 
+	"github.com/BeatGlow/audio"
 	"github.com/BeatGlow/audio/codec/dsd"
 )
 
@@ -44,6 +46,39 @@ func TestOpenWavPackDSDPreservesCompressedStereoBits(t *testing.T) {
 	for channel := range channels {
 		if got := fmt.Sprintf("%x", sha256.Sum256(channels[channel])); got != want[channel] {
 			t.Fatalf("channel %d hash = %s, want %s", channel+1, got, want[channel])
+		}
+	}
+}
+
+func TestOpenWavPackDSDDecodesMultichannelBlockGroups(t *testing.T) {
+	input, err := os.Open("../testdata/wavpack-dsd-6ch.wv")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = input.Close() })
+
+	source, err := dsd.OpenWavPackDSD(t.Context(), input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = source.Close() })
+	format := source.DSDFormat()
+	if format.RateHz != 2822400 || format.SampleCount != 8192*8 || !slices.Equal(format.Layout, audio.Surround51Layout) {
+		t.Fatalf("DSD format = %+v, want DSD64 with 8192 samples and 5.1 channels", format)
+	}
+	packed, err := io.ReadAll(source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(packed) != 8192*6 {
+		t.Fatalf("decoded %d bytes, want %d", len(packed), 8192*6)
+	}
+	for sample := 0; sample < 8192; sample++ {
+		for channel := 0; channel < 6; channel++ {
+			want := byte(0x11*(channel+1) + sample*(channel*2+1))
+			if got := packed[sample*6+channel]; got != want {
+				t.Fatalf("sample %d channel %d = %#02x, want %#02x", sample, channel, got, want)
+			}
 		}
 	}
 }

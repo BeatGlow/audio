@@ -85,6 +85,7 @@
 !/internal/opus/UPSTREAM.md
 !/testdata/opus-webm.md
 !/testdata/opus-flac-containers.md
+!/codec/testdata/wavpack-dsd-6ch.wv
 
 !/internal/truehd/UPSTREAM.md
 !/internal/truehd/testdata/generate_71.py
