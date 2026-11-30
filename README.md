@@ -38,7 +38,7 @@ A warning means partial support. Green field marks code written from scratch.
 | G.711 (AIFF-C)[^aiff] | ✅ | ✅ | Green field, [ITU-T G.711](https://www.itu.int/rec/T-REC-G.711-198811-I/en) |
 | IMA4 (AIFF-C)[^aiff] | ✅ | ✅ | Green field, [Apple TN1081](https://developer.apple.com/library/archive/technotes/tn/tn1081.html) |
 | FLAC (native and Ogg)[^flac] | ✅ | ✅ | [mewkiz/flac](https://github.com/mewkiz/flac) (Unlicense) encoder, [go-flac](https://github.com/tphakala/go-flac) (MIT) decoder |
-| ALAC[^mp4-aac] | ❌ | ⚠️ | [saprobe-alac](https://github.com/mycophonic/saprobe-alac) (Apache-2.0), [Apple ALAC](https://github.com/macosforge/alac) (Apache-2.0) |
+| ALAC (M4A/MP4)[^alac] | ✅ | ✅ | Green field codec, [saprobe-alac](https://github.com/mycophonic/saprobe-alac) (Apache-2.0) MP4 reader, [mp4ff](https://github.com/Eyevinn/mp4ff) (MIT) MP4 writer |
 | MP3[^mp3] | ⚠️ | ✅ | Green field |
 | AAC-LC[^mp4-aac] | ❌ | ⚠️ | [CloudBurrow](https://github.com/cloudburrow/cloudburrow) (MIT), [aac-go](https://github.com/arabian9ts/aac-go) (Apache-2.0), [WaxFlow](https://github.com/colespringer/waxflow) (MIT), [go-m4a](https://github.com/tphakala/go-m4a) (MIT) |
 | HE-AAC[^mp4-aac] | ❌ | ⚠️ | [CloudBurrow](https://github.com/cloudburrow/cloudburrow) (MIT), [aac-go](https://github.com/arabian9ts/aac-go) (Apache-2.0) |
@@ -68,7 +68,9 @@ A warning means partial support. Green field marks code written from scratch.
 
 [^aiff]: AIFF and AIFF-C `NONE` support signed PCM from 1 to 32 bits. AIFF-C also writes 16-bit `twos` and `sowt`, `fl32` and `fl64`, G.711 A-law and mu-law, and IMA4. IMA4 pads the final packet group to 64 frames. Legacy ACE and MACE compression are outside this profile. Writers support channel descriptions and ID3v2.4 tags and artwork. See [AIFF encoding options](docs/encoder-api.md#writing-wave-and-aiff).
 
-[^mp4-aac]: ALAC reads progressive MP4. AAC-LC supports mono or stereo in ADTS and adds 5.1 in MP4. Matroska supports AAC-LC up to 5.1 and HE-AAC v1 and v2.
+[^alac]: ALAC reads and writes progressive MP4 with signed 16-, 20-, 24-, and 32-bit PCM in the standard layouts for one to eight channels. See [ALAC encoding](codec/README.md#alac-encoding).
+
+[^mp4-aac]: AAC-LC supports mono or stereo in ADTS and adds 5.1 in MP4. Matroska supports AAC-LC up to 5.1 and HE-AAC v1 and v2.
 
 [^dolby-dts]: E-AC-3 supports selected layouts up to 7.1. TrueHD decodes channel-based presentations. Matroska supports DTS Core, single-band DTS-HD Master Audio, and the channel beds of supported DTS:X streams.
 

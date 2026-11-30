@@ -209,6 +209,20 @@ The pure-Go packet encoder follows the [Vorbis I specification](https://xiph.org
 It uses fixed 1024-sample windows, independent channel coding, and spectral
 quantization controlled by the quality setting.
 
+## ALAC encoding
+
+Use `alac.MP4{}` from `codec/alac` with `audio.NewEncoder[int32]` and an
+`io.WriteSeeker`. The encoder writes progressive MP4 and finalizes the sample
+table when closed. It accepts signed 16-, 20-, 24-, and 32-bit PCM in the
+standard ALAC layouts for one to eight channels. It writes title, artist,
+album, album artist, genre, date, track and disc numbers, and JPEG or PNG cover
+art.
+
+`ba transcode input.wav output.m4a` selects ALAC from the extension. `.mp4`
+also selects ALAC. Use `--format alac` to select it explicitly. The CLI keeps
+supported signed PCM depths and rounds other signed PCM depths up to the next
+supported depth.
+
 ## MP3 encoding
 
 Pass `mp3.CBR{}` from `codec/mp3` to `audio.NewEncoder[float32]`. The
@@ -296,8 +310,7 @@ It excludes playback, disk and network I/O, and waveform rendering.
 | [M4A v0.8.0](../internal/m4a/UPSTREAM.md), progressive AAC-LC | 11.90 to 11.77 us (1% lower) | 23.06 to 23.32 us (1% higher) | 81,504 to 81,464 |
 | M4A, fragmented AAC-LC | 15.71 to 16.09 us (2% higher) | 30.26 to 31.16 us (3% higher) | 82,688 to 82,656 |
 
-The WAVE and MP3 results predate the current [WAVE](wave/FORMAT.md) and
-[MP3](mp3/UPSTREAM.md) readers.
+The WAVE, MP3, and ALAC results predate the current implementations.
 
 The FLAC, ALAC and AAC fixtures use seeded pink noise on one channel and an
 881 Hz tone on the other. FLAC and ALAC baselines read upstream's packed PCM

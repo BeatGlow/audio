@@ -9,6 +9,7 @@ import (
 
 	"github.com/BeatGlow/audio"
 	"github.com/BeatGlow/audio/codec/aiff"
+	"github.com/BeatGlow/audio/codec/alac"
 	"github.com/BeatGlow/audio/codec/dsd"
 	"github.com/BeatGlow/audio/codec/flac"
 	"github.com/BeatGlow/audio/codec/mp3"
@@ -23,6 +24,7 @@ type transcodeFormat struct {
 	extensions  []string
 	encoder     audio.EncoderSpec
 	encoding    audio.Encoding // Zero keeps the decoder's signed PCM encoding.
+	pcmDepths   []int          // In ascending order when the encoder defines discrete depths.
 	minBits     int            // Minimum valid signed PCM depth when encoding is zero.
 	defaultRate int            // Zero keeps the source rate.
 }
@@ -50,6 +52,7 @@ var (
 		{name: "aifc-alaw", encoder: aiff.AIFC{Compression: aiff.ALaw}, encoding: signed16PCM},
 		{name: "aifc-mulaw", encoder: aiff.AIFC{Compression: aiff.MuLaw}, encoding: signed16PCM},
 		{name: "aifc-ima4", encoder: aiff.AIFC{Compression: aiff.IMA4}, encoding: signed16PCM},
+		{name: "alac", aliases: []string{"m4a"}, extensions: []string{".m4a", ".mp4"}, encoder: alac.MP4{}, pcmDepths: []int{16, 20, 24, 32}},
 		{name: "flac", extensions: []string{".flac"}, encoder: flac.Native{}, minBits: 8},
 		{name: "ogg-flac", extensions: []string{".oga"}, encoder: flac.Ogg{}, minBits: 8},
 		{name: "mp3", extensions: []string{".mp3"}, encoder: mp3.CBR{}, encoding: float32PCM},
