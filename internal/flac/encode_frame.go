@@ -1,12 +1,9 @@
 package flac
 
 import (
-	"bytes"
 	"encoding/binary"
 	"math/bits"
 	"slices"
-
-	"github.com/icza/bitio"
 )
 
 // FrameEncoder reuses the scratch buffers for fixed predictor analysis across
@@ -20,7 +17,7 @@ type FrameEncoder struct {
 // supplies valid signed PCM planes, a block length, a sample rate, a bit depth,
 // and a frame number of at most 31 bits. STREAMINFO supplies the sample depth
 // when the frame omits it.
-func (e *FrameEncoder) AppendFrame(dst []byte, pcm [][]int32, count, rate, depth int, number uint32) ([]byte, error) {
+func (e *FrameEncoder) AppendFrame(dst []byte, pcm [][]int32, count, rate, depth int, number uint32) []byte {
 	subframeBits := len(pcm) * (8 + count*depth)
 	dst = slices.Grow(dst, 17+(subframeBits+7)/8)
 	start := len(dst)
@@ -32,10 +29,7 @@ func (e *FrameEncoder) AppendFrame(dst []byte, pcm [][]int32, count, rate, depth
 		blockCode = 7
 	}
 	rateCode, rateValue := frameRateCode(rate)
-	var sampleCode byte // Use the STREAMINFO depth.
-	if depth == 32 {
-		sampleCode = 7
-	}
+	sampleCode := frameDepthCode(depth)
 	dst = append(dst, 0xff, 0xf8, blockCode<<4|rateCode, byte(len(pcm)-1)<<4|sampleCode<<1)
 	dst = appendFrameNumber(dst, number)
 	switch blockCode {
@@ -56,41 +50,106 @@ func (e *FrameEncoder) AppendFrame(dst []byte, pcm [][]int32, count, rate, depth
 		crc8 = Update8(crc8, b)
 	}
 	dst = append(dst, crc8)
-	dst, err := e.appendSubframes(dst, pcm, count, depth)
-	if err != nil {
-		return nil, err
-	}
-	return binary.BigEndian.AppendUint16(dst, updateBlock(0, dst[start:])), nil
+	dst = e.appendSubframes(dst, pcm, count, depth)
+	return binary.BigEndian.AppendUint16(dst, updateBlock(0, dst[start:]))
 }
 
-func (e *FrameEncoder) appendSubframes(dst []byte, pcm [][]int32, count, depth int) ([]byte, error) {
+func (e *FrameEncoder) appendSubframes(dst []byte, pcm [][]int32, count, depth int) []byte {
 	// Subframes share one bitstream. Pad only after the last channel so
 	// a short block can put a subframe header at a non-byte boundary.
-	buffer := bytes.NewBuffer(dst)
-	wire := bitio.NewWriter(buffer)
+	wire := frameBitWriter{dst: dst}
 	e.residuals = slices.Grow(e.residuals[:0], 2*count)[:2*count]
 	for _, plane := range pcm {
 		samples := plane[:count]
 		if constantSamples(samples) {
-			wire.TryWriteByte(0)
-			writeRawSamples(wire, samples[:1], uint8(depth))
+			wire.writeBits(0, 8)
+			writeRawSamples(&wire, samples[:1], uint8(depth))
 			continue
 		}
 		sub := chooseFixedSubframe(samples, depth, e.residuals)
 		if sub.folded != nil {
-			sub.write(wire, samples, uint8(depth))
+			sub.write(&wire, samples, uint8(depth))
 		} else {
-			wire.TryWriteByte(2) // Verbatim subframe with zero wasted bits.
-			writeRawSamples(wire, samples, uint8(depth))
+			wire.writeBits(2, 8) // Verbatim subframe with zero wasted bits.
+			writeRawSamples(&wire, samples, uint8(depth))
 		}
 	}
-	if wire.TryError != nil {
-		return nil, wire.TryError
+	wire.flush()
+	return wire.dst
+}
+
+// frameBitWriter packs bits into full words before appending them to the
+// frame, avoiding a writer call for each encoded byte.
+type frameBitWriter struct {
+	dst     []byte
+	pending uint64
+	nbits   uint8
+}
+
+// writeBits appends the lowest width bits of value, most significant bit first.
+// width must be at most 64.
+func (w *frameBitWriter) writeBits(value uint64, width uint8) {
+	value &= (uint64(1) << width) - 1
+	remaining := 64 - w.nbits
+	if width < remaining {
+		w.pending = w.pending<<width | value
+		w.nbits += width
+		return
 	}
-	if _, err := wire.Align(); err != nil {
-		return nil, err
+	tail := width - remaining
+	word := w.pending<<remaining | value>>tail
+	w.dst = binary.BigEndian.AppendUint64(w.dst, word)
+	w.pending, w.nbits = value, tail
+}
+
+func (w *frameBitWriter) flush() {
+	if w.nbits == 0 {
+		return
 	}
-	return buffer.Bytes(), nil
+	var word [8]byte
+	binary.BigEndian.PutUint64(word[:], w.pending<<(64-w.nbits))
+	w.dst = append(w.dst, word[:(w.nbits+7)/8]...)
+	w.pending, w.nbits = 0, 0
+}
+
+func writeRawSamples(wire *frameBitWriter, samples []int32, depth uint8) {
+	if len(samples) == 0 {
+		return
+	}
+	if wire.nbits%8 != 0 || depth%8 != 0 {
+		for _, sample := range samples {
+			wire.writeBits(uint64(uint32(sample)), depth)
+		}
+		return
+	}
+
+	// Byte-aligned samples can be written straight into the reserved frame
+	// buffer. A prior subframe may have left unaligned bits, handled above.
+	wire.flush()
+	start := len(wire.dst)
+	wire.dst = wire.dst[:start+len(samples)*int(depth/8)]
+	dst := wire.dst[start:]
+	switch depth {
+	case 8:
+		for i, sample := range samples {
+			dst[i] = byte(sample)
+		}
+	case 16:
+		for _, sample := range samples {
+			binary.BigEndian.PutUint16(dst, uint16(sample))
+			dst = dst[2:]
+		}
+	case 24:
+		for _, sample := range samples {
+			dst[0], dst[1], dst[2] = byte(sample>>16), byte(sample>>8), byte(sample)
+			dst = dst[3:]
+		}
+	case 32:
+		for _, sample := range samples {
+			binary.BigEndian.PutUint32(dst, uint32(sample))
+			dst = dst[4:]
+		}
+	}
 }
 
 func constantSamples(samples []int32) bool {
@@ -100,6 +159,25 @@ func constantSamples(samples []int32) bool {
 		}
 	}
 	return true
+}
+
+func frameDepthCode(depth int) byte {
+	switch depth {
+	case 8:
+		return 1
+	case 12:
+		return 2
+	case 16:
+		return 4
+	case 20:
+		return 5
+	case 24:
+		return 6
+	case 32:
+		return 7
+	default:
+		return 0 // Read the depth from STREAMINFO.
+	}
 }
 
 func frameRateCode(rate int) (byte, uint16) {

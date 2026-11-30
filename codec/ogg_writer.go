@@ -5,6 +5,8 @@ import (
 	"encoding/binary"
 	"errors"
 	"io"
+
+	"github.com/BeatGlow/audio/internal/crc"
 )
 
 const (
@@ -128,7 +130,7 @@ func (w *OggWriter) flushPage(flags byte) error {
 	header[26] = byte(w.segments)
 	copy(w.page[start+oggHeaderSize:], w.laces[:w.segments])
 	page := w.page[start : oggPageBodyStart+w.bodyBytes]
-	binary.LittleEndian.PutUint32(header[22:26], oggCRC(page))
+	binary.LittleEndian.PutUint32(header[22:26], crc.ChecksumOgg(page))
 	n, err := w.w.Write(page)
 	if err == nil && n != len(page) {
 		err = io.ErrShortWrite

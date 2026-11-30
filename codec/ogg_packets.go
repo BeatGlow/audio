@@ -6,6 +6,7 @@ import (
 	"io"
 
 	"github.com/BeatGlow/audio"
+	"github.com/BeatGlow/audio/internal/crc"
 )
 
 const (
@@ -19,29 +20,6 @@ const (
 )
 
 var errOggPacketLimit = errors.New("packet exceeds Ogg decode limit")
-
-// Ogg uses the non-reflected CRC-32 polynomial with no initial or final XOR.
-var oggCRCTable = func() [8][256]uint32 {
-	var table [8][256]uint32
-	for i := range table[0] {
-		crc := uint32(i) << 24
-		for range 8 {
-			high := crc >> 31
-			crc <<= 1
-			if high != 0 {
-				crc ^= 0x04c11db7
-			}
-		}
-		table[0][i] = crc
-	}
-	// Table n includes the contribution from n following zero bytes.
-	for n := 1; n < len(table); n++ {
-		for i, crc := range table[n-1] {
-			table[n][i] = crc<<8 ^ table[0][byte(crc>>24)]
-		}
-	}
-	return table
-}()
 
 type oggPage struct {
 	data    [oggPageBodyStart + oggMaxSegments*oggSegmentBytes]byte
@@ -96,32 +74,10 @@ func (p *oggPage) read(r io.Reader) error {
 	if _, err := io.ReadFull(r, p.body); err != nil {
 		return oggRequired(err)
 	}
-	if oggCRC(p.data[:oggHeaderSize+len(p.laces)+len(p.body)]) != wantCRC {
+	if crc.ChecksumOgg(p.data[:oggHeaderSize+len(p.laces)+len(p.body)]) != wantCRC {
 		return errors.New("invalid Ogg page checksum")
 	}
 	return nil
-}
-
-func oggCRC(page []byte) uint32 {
-	var crc uint32
-	// Fold eight bytes with independent table lookups to shorten the
-	// dependency chain on the CRC register.
-	for len(page) >= 8 {
-		crc ^= binary.BigEndian.Uint32(page)
-		crc = oggCRCTable[7][byte(crc>>24)] ^
-			oggCRCTable[6][byte(crc>>16)] ^
-			oggCRCTable[5][byte(crc>>8)] ^
-			oggCRCTable[4][byte(crc)] ^
-			oggCRCTable[3][page[4]] ^
-			oggCRCTable[2][page[5]] ^
-			oggCRCTable[1][page[6]] ^
-			oggCRCTable[0][page[7]]
-		page = page[8:]
-	}
-	for _, value := range page {
-		crc = crc<<8 ^ oggCRCTable[0][byte(crc>>24)^value]
-	}
-	return crc
 }
 
 // Each supported Ogg mapping places its identification packet alone on its BOS page.

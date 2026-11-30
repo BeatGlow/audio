@@ -1,4 +1,4 @@
-// Package crc computes FLAC frame CRCs.
+// Package crc computes FLAC frame and Ogg page checksums.
 //
 // Derived from github.com/tphakala/simd/crc v1.16.0. See LICENSE.
 package crc

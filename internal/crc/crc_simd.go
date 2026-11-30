@@ -8,32 +8,43 @@ import (
 	"github.com/BeatGlow/audio/internal/cpu"
 )
 
-// Below this size, slice-by-16 avoids the fixed cost of reducing the folded accumulator.
+// Below this size, scalar tables avoid the fixed cost of reducing the folded accumulator.
 const minFoldBytes = 64
+
+// The low and high lane constants are x^128 and x^192 modulo each
+// polynomial, respectively. All inputs use MSB-first wire order.
+var (
+	flacFoldConstants = [2]uint64{0x0106, 0x1666}
+	oggFoldConstants  = [2]uint64{0xe8a45605, 0xc5b9cd4c}
+)
 
 func checksum16(p []byte) uint16 {
 	if !cpu.HasCRC16Fold() || len(p) < minFoldBytes {
 		return checksum16Go(p)
 	}
-	full := len(p) &^ (blockBytes - 1)
-	var acc [2]uint64
-	crc16FoldBlocks(&acc, p[:full])
-	return checksum16FromAcc(acc[0], acc[1], p[full:])
+	var folded [2*blockBytes - 1]byte
+	return checksum16Go(foldedTail(&folded, p, &flacFoldConstants))
+}
+
+func checksumOgg(p []byte) uint32 {
+	if !cpu.HasCRC16Fold() || len(p) < minFoldBytes {
+		return checksumOggGo(p)
+	}
+	var folded [2*blockBytes - 1]byte
+	return checksumOggGo(foldedTail(&folded, p, &oggFoldConstants))
 }
 
 //go:noescape
-func crc16FoldBlocks(acc *[2]uint64, p []byte)
+func crcFoldBlocks(acc *[2]uint64, p []byte, constants *[2]uint64)
 
-// checksum16FromAcc finishes a folded accumulator. After the fold loop, the
-// 128-bit accumulator (accHi:accLo, most-significant byte first) is congruent
-// to the already-processed prefix modulo the CRC polynomial, so the final CRC
-// is the scalar CRC-16 of the accumulator's 16 bytes followed by the unfolded
-// tail (fewer than 16 bytes). The fixed 31-byte stack buffer keeps it
-// allocation-free.
-func checksum16FromAcc(accHi, accLo uint64, tail []byte) uint16 {
-	var b [2*blockBytes - 1]byte // 16 accumulator bytes + at most 15 tail bytes
-	binary.BigEndian.PutUint64(b[0:8], accHi)
-	binary.BigEndian.PutUint64(b[8:blockBytes], accLo)
-	n := blockBytes + copy(b[blockBytes:], tail)
-	return checksum16Go(b[:n])
+// foldedTail replaces the full input blocks with a congruent 128-bit
+// accumulator and copies the remaining bytes unchanged for scalar reduction.
+func foldedTail(dst *[2*blockBytes - 1]byte, p []byte, constants *[2]uint64) []byte {
+	full := len(p) &^ (blockBytes - 1)
+	var acc [2]uint64
+	crcFoldBlocks(&acc, p[:full], constants)
+	binary.BigEndian.PutUint64(dst[:8], acc[0])
+	binary.BigEndian.PutUint64(dst[8:blockBytes], acc[1])
+	n := blockBytes + copy(dst[blockBytes:], p[full:])
+	return dst[:n]
 }

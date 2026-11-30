@@ -170,8 +170,7 @@ order and custom labels when needed. Both decoders restore that layout. With
 only a speaker mask, they label discrete channels by their one-based plane
 index.
 
-For 32-bit streams and depths with no dedicated FLAC frame code, the
-encoder chooses among constant, fixed predictor with Rice coding, and
+Both encoders choose among constant, fixed predictor with Rice coding, and
 verbatim subframes by encoded size. Call `Close` to write any remaining
 samples and finalize the stream.
 
@@ -187,8 +186,8 @@ Seekable native FLAC destinations receive the final sample count, frame
 size range, and PCM MD5 checksum in STREAMINFO. For Ogg FLAC and forward-only
 native FLAC, `audio.WithEncodeFrameCount` supplies the sample count when
 known. These streams record the frame sizes and checksum as unknown.
-Both FLAC encoders use the [mewkiz/flac frame encoder](https://github.com/mewkiz/flac)
-(Unlicense).
+BeatGlow writes [RFC 9639](https://www.rfc-editor.org/rfc/rfc9639.html) frames
+and uses [mewkiz/flac](https://github.com/mewkiz/flac) (Unlicense) for metadata.
 
 ## Ogg Opus encoding
 

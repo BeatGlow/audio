@@ -51,10 +51,8 @@ func (o *oggOutput) writeHeaders(blocks []*meta.Block) error {
 	return o.writer.Flush()
 }
 
-func (o *oggOutput) writeFrame(samples uint64) error {
-	err := o.writer.WritePacket(o.packet.Bytes(), int64(samples))
-	o.packet.Reset()
-	return err
+func (o *oggOutput) writeFrame(data []byte, samples uint64) error {
+	return o.writer.WritePacket(data, int64(samples))
 }
 
 func (o *oggOutput) finish(samples uint64) error {
