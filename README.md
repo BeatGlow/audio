@@ -34,7 +34,7 @@ A warning means partial support. Green field marks code written from scratch.
 | PCM (Matroska) | ❌ | ✅ | [mkvgo](https://github.com/gravity-zero/mkvgo) (MIT) container reader |
 | PCM (CD-DA, BIN/CUE) | ❌ | ✅ | Green field |
 | G.711 (WAVE) | ❌ | ✅ | [go-wav](https://github.com/tphakala/go-wav) (MIT) reader |
-| FLAC[^flac] | ⚠️ | ✅ | [mewkiz/flac](https://github.com/mewkiz/flac) (Unlicense) encoder, [go-flac](https://github.com/tphakala/go-flac) (MIT) decoder |
+| Native FLAC[^flac] | ✅ | ✅ | [mewkiz/flac](https://github.com/mewkiz/flac) (Unlicense) encoder, [go-flac](https://github.com/tphakala/go-flac) (MIT) decoder |
 | ALAC[^mp4-aac] | ❌ | ⚠️ | [saprobe-alac](https://github.com/mycophonic/saprobe-alac) (Apache-2.0), [Apple ALAC](https://github.com/macosforge/alac) (Apache-2.0) |
 | MP3 | ❌ | ✅ | [go-mp3](https://github.com/tphakala/go-mp3) (MIT), [minimp3](https://github.com/lieff/minimp3) (CC0) |
 | AAC-LC[^mp4-aac] | ❌ | ⚠️ | [CloudBurrow](https://github.com/cloudburrow/cloudburrow) (MIT), [aac-go](https://github.com/arabian9ts/aac-go) (Apache-2.0), [WaxFlow](https://github.com/colespringer/waxflow) (MIT), [go-m4a](https://github.com/tphakala/go-m4a) (MIT) |
