@@ -78,7 +78,8 @@ func newCommand(stdout, stderr io.Writer) *cli.Command {
 				Description: "Output formats:\n   " + transcodeFormatNames() +
 					"\n\n.ogg defaults to Vorbis. Use --format to choose another Ogg codec.\n" +
 					".oga requires an explicit codec.\n" +
-					".m4a and .mp4 default to ALAC. Use --format aac-mp4 for AAC-LC.",
+					".m4a and .mp4 default to ALAC. Use --format aac-mp4 for AAC-LC.\n" +
+					".mka and .mkv default to Matroska PCM. .webm defaults to Opus.",
 				Flags: []cli.Flag{
 					&cli.StringFlag{
 						Name: "format", Aliases: []string{"f"},

@@ -55,8 +55,10 @@ channel-based bed of supported DTS:X streams. See the [DTS source and fixture no
 for lossless coding modes. The Core decoder also supports non-joint 6.1
 XCh and 64-fold LFE interpolation. See the [DTS Core fixture notes](../internal/dts/CORE.md)
 for the supported syntax.
-Supported track payloads use the [MIT Matroska packet reader](https://github.com/gravity-zero/mkvgo/tree/v0.72.0).
-PCM, FLAC, AAC, Opus, and Vorbis use the same packet path.
+BeatGlow reads Matroska and WebM audio with its own EBML block reader.
+Audio tracks can share a file with video or subtitles. The reader handles
+SimpleBlock, BlockGroup, and Xiph, fixed-size, and EBML lacing. It requires
+the track headers before the first cluster.
 Matroska AAC publishes planar float32. The decoder supports AAC-LC and
 HE-AAC v1/v2, including downsampled SBR and in-band parametric stereo on
 a declared stereo presentation. See the [AAC source and fixture notes](../internal/heaac/UPSTREAM.md)
@@ -217,6 +219,47 @@ in strict metadata mode.
 The pure-Go packet encoder follows the [Vorbis I specification](https://xiph.org/vorbis/doc/Vorbis_I_spec.html).
 It uses fixed 1024-sample windows, independent channel coding, and spectral
 quantization controlled by the quality setting.
+
+## Matroska and WebM encoding
+
+Use one of these specs with `audio.NewEncoder` to write a single audio track.
+
+| Codec | Matroska | WebM |
+| --- | --- | --- |
+| PCM | `matroska.PCM{}` or `matroska.PCM{BigEndian: true}` for integer PCM | |
+| FLAC | `flac.Matroska{}` | |
+| AAC-LC | `aac.Matroska{}` | |
+| Opus | `opus.Matroska{}` | `opus.Matroska{WebM: true}` |
+| Vorbis | `vorbis.Matroska{}` | `vorbis.Matroska{WebM: true}` |
+
+The compressed specs use the same PCM formats and layouts as their other
+containers. For PCM, use the conventional unmasked WAVE layout for one to
+eight channels. Supported sample formats are unsigned 8-bit, signed 16-,
+24-, and 32-bit, and little-endian float32 and float64.
+
+A forward-only output uses an unknown-size Segment and bounded clusters.
+A seekable output gets the Segment size and duration when closed. The
+writer emits no seek index. It writes title, artist, album, album artist,
+genre, date, track number, and disc number. Strict metadata mode rejects
+artwork and unsupported fields.
+
+Use `codec.NewMatroskaWriter` to mux complete audio packets with their
+timestamps, durations, codec setup, and any discard padding. In Matroska,
+this also covers pre-encoded HE-AAC, AC-3, E-AC-3, TrueHD, and DTS.
+The WebM profile accepts Opus and Vorbis.
+
+```sh
+ba transcode input.wav output.mka
+ba transcode --format matroska-flac input.wav output.mka
+ba transcode input.wav output.webm
+ba transcode --format webm-vorbis input.wav output.webm
+```
+
+The `.mka` and `.mkv` extensions select little-endian integer PCM. The CLI
+rounds signed PCM up to a supported depth of 16, 24, or 32 bits. Use
+`matroska-pcm-be`, `matroska-float32`, or `matroska-float64` to select
+another PCM mapping. The `.webm` extension selects Opus, which uses
+48 kHz unless you pass `--sample-rate`.
 
 ## ALAC encoding
 

@@ -11,8 +11,6 @@ import (
 
 	"github.com/BeatGlow/audio"
 
-	"github.com/gravity-zero/mkvgo/mkv"
-
 	"github.com/BeatGlow/audio/internal/tagdata"
 	"github.com/BeatGlow/audio/tag"
 )
@@ -132,6 +130,8 @@ func (r *matroskaTagReader) scan(size int64, selected uint64, sections map[int64
 			return err
 		}
 		switch {
+		case segment.unknown && matroskaRootElement(el.id):
+			return nil
 		case el.id == matroskaCluster && el.unknown:
 			pos, err = r.skipCluster(el)
 			if err != nil {
@@ -167,7 +167,7 @@ func (r *matroskaTagReader) readTrackUID(table matroskaElement, selected uint64)
 		if err := r.children(entry, func(field matroskaElement) error {
 			var err error
 			switch field.id {
-			case mkv.IDTrackNumber:
+			case matroskaTrackNumber:
 				number, err = readMatroskaPacketUint(r.source, field)
 			case matroskaTrackUID:
 				uid = field
@@ -192,8 +192,7 @@ func (r *matroskaTagReader) skipCluster(cluster matroskaElement) (int64, error) 
 		if err != nil {
 			return 0, err
 		}
-		switch el.id {
-		case matroskaCluster, matroskaInfo, matroskaTracks, matroskaSeekHead, matroskaCues, matroskaTags, matroskaAttachments, matroskaChapters:
+		if matroskaSegmentChild(el.id) || matroskaRootElement(el.id) {
 			return pos, nil
 		}
 		if el.unknown {

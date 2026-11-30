@@ -59,6 +59,13 @@ func openMatroskaAudio(ctx context.Context, input *io.SectionReader, packetLimit
 			return nil, format, err
 		}
 		packet, err := packets.nextPacket()
+		if err == io.EOF && len(tracks) == 1 && matroskaEmptyLossless(track.codecID) {
+			d, err := newMatroskaLosslessDecoder(packets.track)
+			if err != nil {
+				return nil, format, err
+			}
+			return &matroskaPacketPCM{ctx: ctx, packets: packets, decoder: d, format: d.PCMFormat()}, format, nil
+		}
 		if err == io.EOF {
 			return nil, format, io.ErrUnexpectedEOF
 		}
@@ -279,6 +286,15 @@ const (
 	matroskaPCMFloat  = "A_PCM/FLOAT/IEEE"
 )
 
+func matroskaEmptyLossless(codecID string) bool {
+	switch codecID {
+	case matroskaFLAC, matroskaPCMLittle, matroskaPCMBig, matroskaPCMFloat:
+		return true
+	default:
+		return false
+	}
+}
+
 func newMatroskaLosslessDecoder(track matroskaPacketTrack) (packetPCMDecoder, error) {
 	if track.codecID == matroskaFLAC {
 		d, err := newMatroskaFLACDecoder(track.codecPrivate)
@@ -361,5 +377,15 @@ func newMatroskaFLACDecoder(private []byte) (*flacPacketDecoder, error) {
 	if err != nil {
 		return nil, err
 	}
-	return newFLACPacketDecoder(header.StreamInfo)
+	d, err := newFLACPacketDecoder(header.StreamInfo)
+	if err != nil {
+		return nil, err
+	}
+	if bytes.HasPrefix(private, []byte(flac.Signature)) && len(private) > 8+flac.StreamInfoSize {
+		tags, err := flac.ReadTags(bytes.NewReader(private), int64(len(private)))
+		if err == nil {
+			d.layout, d.order = flac.ChannelLayoutFromTags(header.Channels, tags)
+		}
+	}
+	return d, nil
 }

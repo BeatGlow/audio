@@ -7,9 +7,6 @@ import (
 	"math"
 	"os"
 	"testing"
-
-	"github.com/gravity-zero/mkvgo/ebml"
-	"github.com/gravity-zero/mkvgo/mkv"
 )
 
 func TestReadSourceFormatMatroskaAndWebM(t *testing.T) {
@@ -18,7 +15,7 @@ func TestReadSourceFormatMatroskaAndWebM(t *testing.T) {
 		t.Fatal(err)
 	}
 	baseRate := matroskaProbeSampleRate(24000)
-	outputRate := matroskaPacketTestElement(mkv.IDOutputSamplingFreq, binary.BigEndian.AppendUint64(nil, math.Float64bits(48000)))
+	outputRate := matroskaPacketTestElement(matroskaOutputSamplingFrequency, binary.BigEndian.AppendUint64(nil, math.Float64bits(48000)))
 	webmTracks := matroskaPacketTestElement(matroskaTracks, matroskaProbeTrack(1, matroskaOpus, true, matroskaProbeSampleRate(48000)))
 	media := matroskaPacketTestElement(matroskaCluster, make([]byte, 80<<10))
 	manyTracks := matroskaPacketTestElement(matroskaTracks, bytes.Join([][]byte{
@@ -98,7 +95,7 @@ func TestReadSourceFormatRejectsUnusableMatroskaHeaders(t *testing.T) {
 		{
 			name: "invalid rate",
 			data: matroskaProbeTestFile("matroska", matroskaPacketTestElement(matroskaTracks, matroskaProbeTrack(
-				1, matroskaFLAC, true, matroskaPacketTestElement(mkv.IDSamplingFreq, []byte{1, 2}),
+				1, matroskaFLAC, true, matroskaPacketTestElement(matroskaSamplingFrequency, []byte{1, 2}),
 			))),
 		},
 	} {
@@ -128,19 +125,19 @@ func TestReadSourceFormatRejectsUnusableMatroskaHeaders(t *testing.T) {
 }
 
 func matroskaProbeSampleRate(rate float32) []byte {
-	return matroskaPacketTestElement(mkv.IDSamplingFreq, binary.BigEndian.AppendUint32(nil, math.Float32bits(rate)))
+	return matroskaPacketTestElement(matroskaSamplingFrequency, binary.BigEndian.AppendUint32(nil, math.Float32bits(rate)))
 }
 
 func matroskaProbeTrack(id byte, codecID string, defaultTrack bool, rates ...[]byte) []byte {
-	flags := matroskaPacketTestElement(mkv.IDFlagDefault, []byte{0})
+	flags := matroskaPacketTestElement(matroskaFlagDefault, []byte{0})
 	if defaultTrack {
 		flags[len(flags)-1] = 1
 	}
-	audio := matroskaPacketTestElement(mkv.IDAudio, bytes.Join(rates, nil))
+	audio := matroskaPacketTestElement(matroskaAudio, bytes.Join(rates, nil))
 	return matroskaPacketTestTrack(id, 2, codecID, append(flags, audio...))
 }
 
 func matroskaProbeTestFile(docType string, children ...[]byte) []byte {
-	header := matroskaPacketTestElement(matroskaEBML, matroskaPacketTestElement(ebml.IDDocType, []byte(docType)))
+	header := matroskaPacketTestElement(matroskaEBML, matroskaPacketTestElement(matroskaDocType, []byte(docType)))
 	return append(header, matroskaPacketTestElement(matroskaSegment, bytes.Join(children, nil))...)
 }

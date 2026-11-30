@@ -6,7 +6,10 @@ import (
 	"encoding/binary"
 	"errors"
 	"io"
+	"slices"
 	"testing"
+
+	"github.com/BeatGlow/audio"
 )
 
 func TestMatroskaPacketCursorSelectsAudioAndPreservesLaces(t *testing.T) {
@@ -177,4 +180,48 @@ func matroskaPacketTestElement(id uint32, payload []byte) []byte {
 	binary.BigEndian.PutUint64(length[:], 1<<(7*width)|size)
 	data = append(data, length[len(length)-width:]...)
 	return append(data, payload...)
+}
+
+func TestMatroskaPCMLacingPreservesEveryFrame(t *testing.T) {
+	RegisterBuiltinFormat("Matroska")
+	pcm := matroskaPacketTestTrack(1, 2, matroskaPCMLittle,
+		matroskaPacketTestElement(matroskaAudio, matroskaPacketTestElement(matroskaBitDepth, []byte{8})))
+	for _, test := range []struct {
+		name   string
+		flags  byte
+		sizes  []byte
+		frames []int
+	}{
+		{name: "Xiph", flags: 2, sizes: []byte{0xff, 45, 2}, frames: []int{300, 2, 5}},
+		{name: "fixed", flags: 4, frames: []int{5, 5, 5}},
+		{name: "EBML signed differences", flags: 6, sizes: []byte{0xff, 0xbd, 0xff}, frames: []int{127, 125, 189, 4}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			body := append([]byte{0x81, 0, 0, 0x80 | test.flags, byte(len(test.frames) - 1)}, test.sizes...)
+			var want []uint8
+			for i, size := range test.frames {
+				want = append(want, bytes.Repeat([]byte{uint8(i + 1)}, size)...)
+			}
+			data := matroskaPacketTestFile(pcm, matroskaPacketTestElement(matroskaSimpleBlock, append(body, want...)))
+			decoder, err := audio.NewDecoder[uint8](t.Context(), bytes.NewReader(data))
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = decoder.Close() })
+			var got []uint8
+			for {
+				block, err := decoder.NextBlock()
+				if err == io.EOF {
+					break
+				}
+				if err != nil {
+					t.Fatal(err)
+				}
+				got = append(got, block[0]...)
+			}
+			if !slices.Equal(got, want) {
+				t.Fatalf("decoded %d samples, want %d in lace order", len(got), len(want))
+			}
+		})
+	}
 }

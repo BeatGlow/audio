@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 
 	"github.com/BeatGlow/audio"
 	"github.com/BeatGlow/audio/internal/flac"
@@ -16,6 +17,8 @@ type flacPacketDecoder struct {
 	reader *flac.Reader
 	frame  flac.Frame
 	planes [8][]int32
+	layout audio.Layout
+	order  []int
 }
 
 func newFLACPacketDecoder(info flac.StreamInfo) (*flacPacketDecoder, error) {
@@ -28,9 +31,13 @@ func newFLACPacketDecoder(info flac.StreamInfo) (*flacPacketDecoder, error) {
 }
 
 func (d *flacPacketDecoder) PCMFormat() audio.Format {
+	layout := slices.Clone(d.layout)
+	if layout == nil {
+		layout = audio.LayoutFromMask(d.info.Channels, 0)
+	}
 	return audio.Format{
 		RateHz: d.info.SampleRate,
-		Layout: audio.LayoutFromMask(d.info.Channels, 0),
+		Layout: layout,
 		Encoding: audio.Encoding{
 			Kind: audio.SignedPCM,
 			Bits: d.info.BitDepth,
@@ -59,6 +66,12 @@ func (d *flacPacketDecoder) Decode(packet []byte) (audio.Buffer[int32], error) {
 	if frame.SampleRate != d.info.SampleRate || frame.BitsPerSample != d.info.BitDepth || len(frame.Channels) != d.info.Channels {
 		return nil, errors.New("FLAC packet format disagrees with STREAMINFO")
 	}
-	copy(d.planes[:], frame.Channels)
+	if d.order == nil {
+		copy(d.planes[:], frame.Channels)
+	} else {
+		for ch, source := range d.order {
+			d.planes[ch] = frame.Channels[source]
+		}
+	}
 	return audio.Buffer[int32](d.planes[:d.info.Channels]), nil
 }

@@ -32,12 +32,12 @@ A warning means partial support. Green field marks code written from scratch.
 | PCM (WAVE, RF64)[^wave] | ✅ | ✅ | Green field, [RIFF/WAVE 1.0](codec/wave/FORMAT.md), [EBU Tech 3306](https://tech.ebu.ch/docs/tech/tech3306v1_1.pdf) |
 | PCM (BW64)[^bw64] | ✅ | ✅ | Green field, [ITU-R BS.2088](https://www.itu.int/rec/R-REC-BS.2088) |
 | PCM (AIFF, AIFF-C)[^aiff] | ✅ | ✅ | Green field, [Apple AIFF 1.3](https://www.mmsp.ece.mcgill.ca/Documents/AudioFormats/AIFF/Docs/AIFF-1.3.pdf), [AIFF-C](https://www.mmsp.ece.mcgill.ca/Documents/AudioFormats/AIFF/Docs/AIFF-C.9.26.91.pdf) |
-| PCM (Matroska) | ❌ | ✅ | [mkvgo](https://github.com/gravity-zero/mkvgo) (MIT) container reader |
+| PCM (Matroska)[^matroska] | ✅ | ✅ | Green field, [RFC 8794](https://www.rfc-editor.org/rfc/rfc8794.html), [RFC 9559](https://www.rfc-editor.org/rfc/rfc9559.html), [PCM mappings](https://www.matroska.org/technical/codec_specs.html#a_pcmfloatieee) |
 | PCM (CD-DA, BIN/CUE) | ❌ | ✅ | Green field, [IEC 60908](https://webstore.iec.ch/en/publication/3885) |
 | G.711 (WAVE)[^wave] | ✅ | ✅ | Green field, [ITU-T G.711](https://www.itu.int/rec/T-REC-G.711-198811-I/en) |
 | G.711 (AIFF-C)[^aiff] | ✅ | ✅ | Green field, [ITU-T G.711](https://www.itu.int/rec/T-REC-G.711-198811-I/en) |
 | IMA4 (AIFF-C)[^aiff] | ✅ | ✅ | Green field, [Apple TN1081](https://developer.apple.com/library/archive/technotes/tn/tn1081.html) |
-| FLAC (native and Ogg)[^flac] | ✅ | ✅ | [mewkiz/flac](https://github.com/mewkiz/flac) (Unlicense) encoder, [go-flac](https://github.com/tphakala/go-flac) (MIT) decoder |
+| FLAC (native, Ogg, Matroska)[^flac] | ✅ | ✅ | [mewkiz/flac](https://github.com/mewkiz/flac) (Unlicense) encoder, [go-flac](https://github.com/tphakala/go-flac) (MIT) decoder |
 | ALAC (M4A/MP4)[^alac] | ✅ | ✅ | Green field, [Apple ALAC format](https://github.com/macosforge/alac/blob/master/ALACMagicCookieDescription.txt) |
 | MP3[^mp3] | ⚠️ | ✅ | Green field, [ISO/IEC 11172-3](https://www.iso.org/standard/22412.html), [ISO/IEC 13818-3](https://www.iso.org/standard/26797.html) |
 | AAC-LC (ADTS, MP4, Matroska)[^aac-lc] | ⚠️ | ⚠️ | Green field codec, [ISO/IEC 14496-3](https://www.iso.org/standard/76383.html), [ISO/IEC 13818-7](https://www.iso.org/standard/43345.html) |
@@ -48,7 +48,7 @@ A warning means partial support. Green field marks code written from scratch.
 | DTS[^dolby-dts] | ❌ | ⚠️ | Green field, [ETSI TS 102 114](internal/dts/README.md) |
 | Opus[^opus] | ⚠️ | ⚠️ | [gopus](https://github.com/thesyncim/gopus) (BSD) encoder, [Pion Opus](https://github.com/pion/opus) (MIT) decoder |
 | Vorbis (Ogg)[^vorbis] | ✅ | ✅ | Green field encoder ([Vorbis I](https://xiph.org/vorbis/doc/Vorbis_I_spec.html), [RFC 3533](https://datatracker.ietf.org/doc/rfc3533/)), [lys-lib](https://pkg.go.dev/github.com/stubbedev/lys-lib/media/vorbis) (MIT) decoder |
-| Vorbis (Matroska/WebM) | ❌ | ✅ | [lys-lib](https://pkg.go.dev/github.com/stubbedev/lys-lib/media/vorbis) (MIT) decoder |
+| Vorbis (Matroska/WebM)[^matroska] | ✅ | ✅ | Green field [Vorbis I](https://xiph.org/vorbis/doc/Vorbis_I_spec.html) encoder, [lys-lib](https://pkg.go.dev/github.com/stubbedev/lys-lib/media/vorbis) (MIT) decoder |
 | WMA (ASF)[^wma] | ❌ | ⚠️ | Green field, [ASF 01.20.05 and WMA bitstream notes](internal/wma/TABLES.md) |
 | DSD (DSF)[^dsd] | ✅ | ✅ | Green field, [Sony DSF 1.01](https://dsd-guide.com/sites/default/files/white-papers/DSFFileFormatSpec_E.pdf) |
 | DSD (DSDIFF)[^dsd] | ❌ | ⚠️ | Green field, [Philips DSDIFF 1.5](https://www.sonicstudio.com/pdf/dsd/DSDIFF_1.5_Spec.pdf) |
@@ -68,19 +68,21 @@ A warning means partial support. Green field marks code written from scratch.
 
 [^aiff]: AIFF and AIFF-C `NONE` support signed PCM from 1 to 32 bits. AIFF-C also writes 16-bit `twos` and `sowt`, `fl32` and `fl64`, G.711 A-law and mu-law, and IMA4. IMA4 pads the final packet group to 64 frames. Legacy ACE and MACE compression are outside this profile. Writers support channel descriptions and ID3v2.4 tags and artwork. See [AIFF encoding options](docs/encoder-api.md#writing-wave-and-aiff).
 
+[^matroska]: The green field Matroska and WebM audio container follows [RFC 9559](https://www.rfc-editor.org/rfc/rfc9559.html) and the [Matroska codec mappings](https://www.matroska.org/technical/codec_specs.html). Matroska PCM supports unsigned 8-bit, signed 16-, 24-, and 32-bit integer in either byte order, and IEEE float32 and float64. See [Matroska and WebM encoding](codec/README.md#matroska-and-webm-encoding).
+
 [^alac]: ALAC reads and writes progressive MP4 with signed 16-, 20-, 24-, and 32-bit PCM in the standard layouts for one to eight channels. See [ALAC encoding](codec/README.md#alac-encoding).
 
-[^aac-lc]: AAC-LC writes mono or stereo in ADTS and progressive MP4. It reads standard 1024-sample configurations from mono through 5.1 in ADTS, MP4, and Matroska. MP4 and Matroska also read mono and stereo program configurations. See [AAC-LC encoding](codec/README.md#aac-lc-encoding).
+[^aac-lc]: AAC-LC writes mono or stereo in ADTS, progressive MP4, and Matroska. It reads standard 1024-sample configurations from mono through 5.1 in ADTS, MP4, and Matroska. MP4 and Matroska also read mono and stereo program configurations. See [AAC-LC encoding](codec/README.md#aac-lc-encoding).
 
 [^mp4-aac]: HE-AAC reads 1024-sample AAC-LC cores with dual-rate or downsampled SBR. HE-AAC v2 adds parametric stereo.
 
 [^dolby-dts]: E-AC-3 supports selected layouts up to 7.1. TrueHD decodes channel-based presentations. Matroska supports DTS Core, single-band DTS-HD Master Audio, and the channel beds of supported DTS:X streams.
 
-[^flac]: Native and Ogg FLAC write one to eight channels of signed PCM at every integer depth from 8 through 32 bits, with Vorbis comments and embedded artwork. See [FLAC encoding](codec/README.md#flac-encoding) for layout support.
+[^flac]: Native, Ogg, and Matroska FLAC write one to eight channels of signed PCM at every integer depth from 8 through 32 bits. Native and Ogg write Vorbis comments and embedded artwork. Matroska writes container text tags. See [FLAC encoding](codec/README.md#flac-encoding) for layout support.
 
 [^mp3]: MP3 reads MPEG-1, MPEG-2, and MPEG-2.5 Layer III. It writes MPEG-1 CBR at 44.1 and 48 kHz from mono or stereo float32 PCM. See [MP3 encoding](codec/README.md#mp3-encoding).
 
-[^opus]: Ogg Opus encoding uses pure Go and supports mapping families 0 and 1. Opus decoding supports mapping families 0, 1, and 255 in Ogg, MP4, and Matroska/WebM.
+[^opus]: Ogg, Matroska, and WebM Opus encoding use pure Go and support mapping families 0 and 1. Opus decoding supports mapping families 0, 1, and 255 in Ogg, MP4, and Matroska/WebM.
 
 [^vorbis]: [Ogg Vorbis encoding](codec/README.md#ogg-vorbis-encoding) uses pure Go and supports mono through 7.1.
 
