@@ -139,14 +139,14 @@ func (d *packetDecoder) readElement(r *bitReader, output [][]int32, expected int
 	if len(output) == 2 && depth <= 24 {
 		left, right := output[0][:frames], output[1][:frames]
 		for i := range left {
-			pair := r.read(depth * 2)
+			pair := r.readWithinBounds(depth * 2)
 			left[i], right[i] = int32(signed(pair>>depth, depth)), int32(signed(pair, depth))
 		}
 		return frames, r.err
 	}
 	for i := range frames {
 		for _, plane := range output {
-			plane[i] = int32(signed(r.read(depth), depth))
+			plane[i] = int32(signed(r.readWithinBounds(depth), depth))
 		}
 	}
 	return frames, r.err
@@ -189,15 +189,49 @@ func (d *packetDecoder) readCompressed(r *bitReader, output [][]int32, frames, l
 		filter.restore(residual, width)
 	}
 
-	for i := range frames {
-		values := [2]int64{d.residual[0][i], d.residual[1][i]}
-		if len(output) == 2 && weight != 0 {
-			values[0], values[1] = unmixPair(values[0], values[1], shift, weight)
-		}
-		for ch, plane := range output {
-			pcm := uint64(values[ch])<<lowWidth | lowBits.read(lowWidth)
-			plane[i] = int32(signed(pcm, depth))
-		}
-	}
+	d.restorePlanes(&lowBits, output, frames, depth, lowWidth, shift, weight)
 	return r.err
+}
+
+func (d *packetDecoder) restorePlanes(
+	lowBits *bitReader, output [][]int32, frames, depth, lowWidth, shift int, weight int64,
+) {
+	left := output[0][:frames]
+	mid := d.residual[0][:frames]
+	if len(output) == 1 {
+		for i, sample := range mid {
+			pcm := uint64(sample)<<lowWidth | lowBits.read(lowWidth)
+			left[i] = int32(signed(pcm, depth))
+		}
+		return
+	}
+
+	right := output[1][:frames]
+	side := d.residual[1][:frames]
+	if lowWidth == 0 {
+		if weight == 0 {
+			for i, value := range mid {
+				left[i], right[i] = int32(signed(uint64(value), depth)), int32(signed(uint64(side[i]), depth))
+			}
+			return
+		}
+		for i, value := range mid {
+			l, r := unmixPair(value, side[i], shift, weight)
+			left[i], right[i] = int32(signed(uint64(l), depth)), int32(signed(uint64(r), depth))
+		}
+		return
+	}
+
+	// The low bits are interleaved. Read both channels together and
+	// extend their sign only after reattaching the discarded bits.
+	mask := bitMask(lowWidth)
+	for i, l := range mid {
+		r := side[i]
+		if weight != 0 {
+			l, r = unmixPair(l, r, shift, weight)
+		}
+		pair := lowBits.readWithinBounds(lowWidth * 2)
+		left[i] = int32(signed(uint64(l)<<lowWidth|pair>>lowWidth, depth))
+		right[i] = int32(signed(uint64(r)<<lowWidth|pair&mask, depth))
+	}
 }

@@ -25,6 +25,11 @@ func (r *bitReader) read(n int) uint64 {
 		r.err = ErrBitstreamOverrun
 		return 0
 	}
+	return r.readWithinBounds(n)
+}
+
+// readWithinBounds is for fixed-width audio whose entire span was checked.
+func (r *bitReader) readWithinBounds(n int) uint64 {
 	word := r.word()
 	r.pos += n
 	return word >> (64 - n)
@@ -55,13 +60,32 @@ type bitWriter struct {
 }
 
 func (w *bitWriter) write(value uint64, n int) {
-	w.data = append(w.data, make([]byte, (w.pos+n+7)/8-len(w.data))...)
-	for n > 0 {
-		offset := w.pos % 8
-		take := min(8-offset, n)
-		n -= take
-		w.data[w.pos/8] |= byte((value>>n)&bitMask(take)) << (8 - offset - take)
-		w.pos += take
+	if n == 0 {
+		return
+	}
+	offset := w.pos & 7
+	total := offset + n
+	word := (value & bitMask(n)) << (64 - total)
+	bytes := (total + 7) / 8
+	w.pos += n
+	if offset != 0 {
+		w.data[len(w.data)-1] |= byte(word >> 56)
+		word <<= 8
+		bytes--
+	}
+
+	// Rice codes usually complete at most two bytes. Write them without
+	// clearing storage that is fully overwritten by the packed code.
+	switch bytes {
+	case 0:
+	case 1:
+		w.data = append(w.data, byte(word>>56))
+	case 2:
+		w.data = append(w.data, byte(word>>56), byte(word>>48))
+	default:
+		var packed [8]byte
+		binary.BigEndian.PutUint64(packed[:], word)
+		w.data = append(w.data, packed[:bytes]...)
 	}
 }
 

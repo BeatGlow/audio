@@ -58,15 +58,16 @@ func (w *bitWriter) rice(value uint64, k, width int) {
 	divisor := bitMask(k)
 	quotient, remainder := value/divisor, value%divisor
 	if quotient >= riceEscape {
-		w.write(bitMask(riceEscape), riceEscape)
-		w.write(value, width)
+		w.write(bitMask(riceEscape)<<width|value, riceEscape+width)
 		return
 	}
-	w.write(bitMask(int(quotient))<<1, int(quotient)+1)
+
+	prefix := bitMask(int(quotient)) << 1
+	prefixWidth := int(quotient) + 1
 	if remainder == 0 {
-		w.write(0, k-1)
+		w.write(prefix<<(k-1), prefixWidth+k-1)
 	} else {
-		w.write(remainder+1, k)
+		w.write(prefix<<k|(remainder+1), prefixWidth+k)
 	}
 }
 
@@ -108,9 +109,12 @@ func readResiduals(r *bitReader, output []int64, width int, state riceState) err
 	return nil
 }
 
-func writeResiduals(w *bitWriter, input []int64, width int, state riceState) {
+func writeResiduals(w *bitWriter, input []int64, width, limit int, state riceState) {
 	var adjustment uint64
 	for i := 0; i < len(input); {
+		if w.pos >= limit {
+			return
+		}
 		residual := input[i]
 		value := uint64(residual<<1) ^ uint64(residual>>63)
 		code := value - adjustment

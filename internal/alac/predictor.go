@@ -65,12 +65,59 @@ func (p predictor) restore(samples []int64, width int) {
 
 	warmup := min(p.order+1, len(samples))
 	integrate(samples[:warmup], width)
+	if p.order == 4 {
+		p.restoreFour(samples, width)
+		return
+	}
 	for i := warmup; i < len(samples); i++ {
 		window := samples[i-p.order-1 : i]
 		residual := samples[i]
 		samples[i] = signed(uint64(residual+p.estimate(window)), width)
 		p.adapt(window, residual)
 	}
+}
+
+// restoreFour shares the four history differences between prediction and
+// coefficient adaptation. Keep them oldest first for the adaptation pass.
+func (p *predictor) restoreFour(samples []int64, width int) {
+	coefficients := (*[4]int16)(p.coefficients[:4])
+	var rounding int32
+	if p.shift != 0 {
+		rounding = 1 << (p.shift - 1)
+	}
+	for i := 5; i < len(samples); i++ {
+		history := (*[5]int64)(samples[i-5 : i])
+		base := history[0]
+		d0, d1 := base-history[1], base-history[2]
+		d2, d3 := base-history[3], base-history[4]
+		sum := rounding - int32(d0)*int32(coefficients[3]) - int32(d1)*int32(coefficients[2]) -
+			int32(d2)*int32(coefficients[1]) - int32(d3)*int32(coefficients[0])
+		residual := samples[i]
+		samples[i] = signed(uint64(residual+base+int64(sum>>p.shift)), width)
+		if residual == 0 {
+			continue
+		}
+
+		direction := sign(residual)
+		remaining := residual*direction - adaptTap(&coefficients[3], d0, direction, p.shift)
+		if remaining <= 0 {
+			continue
+		}
+		remaining -= 2 * adaptTap(&coefficients[2], d1, direction, p.shift)
+		if remaining <= 0 {
+			continue
+		}
+		remaining -= 3 * adaptTap(&coefficients[1], d2, direction, p.shift)
+		if remaining > 0 {
+			coefficients[0] -= int16(direction * sign(d3))
+		}
+	}
+}
+
+func adaptTap(coefficient *int16, difference, direction int64, shift int) int64 {
+	step := direction * sign(difference)
+	*coefficient -= int16(step)
+	return ((difference * step) >> shift) * direction
 }
 
 func (p predictor) subtract(input, residuals []int64, width int) {

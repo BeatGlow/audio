@@ -1,6 +1,9 @@
 package alac
 
-import "encoding/binary"
+import (
+	"encoding/binary"
+	"math"
+)
 
 const (
 	// FramesPerPacket is Apple's recommended default for compatibility.
@@ -184,15 +187,18 @@ func (e *PacketEncoder) choosePredictor(dst *bitWriter, input []int64, width int
 	residuals := e.residuals[:len(input)]
 	p := candidates[0]
 	dst.reset()
-	writeResiduals(dst, input, width, state)
+	writeResiduals(dst, input, width, math.MaxInt, state)
 	for _, trial := range candidates[1:] {
-		if len(input) <= trial.order {
+		// Every further code adds bits. Stop once this trial cannot beat
+		// the current result, including the cost of its coefficients.
+		budget := dst.pos + (p.order-trial.order)*16
+		if len(input) <= trial.order || budget <= 0 {
 			continue
 		}
 		e.trial.reset()
 		trial.subtract(input, residuals, width)
-		writeResiduals(&e.trial, residuals, width, state)
-		if e.trial.pos+trial.order*16 < dst.pos+p.order*16 {
+		writeResiduals(&e.trial, residuals, width, budget, state)
+		if e.trial.pos < budget {
 			*dst, e.trial = e.trial, *dst
 			p = trial
 		}
@@ -206,9 +212,24 @@ func (w *bitWriter) reset() {
 }
 
 func (w *bitWriter) appendBits(src *bitWriter) {
-	for _, b := range src.data[:src.pos/8] {
-		w.write(uint64(b), 8)
+	full := src.data[:src.pos/8]
+	offset := w.pos % 8
+	if offset == 0 {
+		w.data = append(w.data, full...)
+	} else {
+		// A byte keeps the same bit offset throughout this copy. Carry the
+		// spill directly into the next byte without re-entering write.
+		start := len(w.data) - 1
+		w.data = append(w.data, make([]byte, len(full))...)
+		dst := w.data[start:]
+		carry := dst[0]
+		for i, b := range full {
+			dst[i] = carry | b>>offset
+			carry = b << (8 - offset)
+		}
+		dst[len(full)] = carry
 	}
+	w.pos += len(full) * 8
 	if tail := src.pos % 8; tail != 0 {
 		w.write(uint64(src.data[src.pos/8]>>(8-tail)), tail)
 	}
