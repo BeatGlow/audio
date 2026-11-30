@@ -244,7 +244,7 @@ func openMetadataStreamAudio(ctx context.Context, input *countedAudio, header []
 		}
 		return streamAudio{decoder: decoder, buffered: decoder.BufferedInput, tags: tags, format: CodecFLAC}, nil
 	case string(header[:4]) == oggSignature:
-		return openOggAudio(ctx, input, registered)
+		return openOggAudio(ctx, input, opts.registered)
 	case wave.Sniff(header):
 		decoder, tags, err := wave.OpenWithTags(ctx, input)
 		if err != nil {
