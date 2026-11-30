@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"mime"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 
@@ -33,21 +34,35 @@ var id3EncodeText = [...]struct {
 // artwork before the caller writes its container header.
 func EncodeID3(ctx context.Context, config audio.EncodeConfig) ([]byte, error) {
 	metadata := config.Metadata()
+	sourceTags := metadata.SourceTags()
 	if config.StrictMetadata() {
-		if err := validateID3Metadata(metadata); err != nil {
+		if err := validateID3Text(metadata, sourceTags); err != nil {
 			return nil, err
 		}
 	}
 
 	builder := id3Builder{data: []byte("ID3\x04\x00\x00\x00\x00\x00\x00")}
-	trackTotals := metadata.Values(tag.TrackCount)
+	trackTotals := id3NumericValues(sourceTags, tag.TrackCount)
 	for _, field := range id3EncodeText {
-		values := metadata.Values(field.key)
+		var values []string
+		switch field.key {
+		case tag.TrackNumber:
+			values = id3NumericValues(sourceTags, field.key)
+			if len(values) != 0 {
+				position, total, _ := strings.Cut(values[0], "/")
+				if len(trackTotals) != 0 {
+					values[0] = position + "/" + trackTotals[0]
+				} else if total != "" {
+					trackTotals = []string{total}
+				}
+			}
+		case tag.DiscNumber:
+			values = id3NumericValues(sourceTags, field.key)
+		default:
+			values = metadata.Values(field.key)
+		}
 		if len(values) == 0 {
 			continue
-		}
-		if field.key == tag.TrackNumber && len(trackTotals) != 0 {
-			values[0] += "/" + trackTotals[0]
 		}
 		if err := builder.addText(field.id, values); err != nil {
 			return nil, err
@@ -59,14 +74,8 @@ func EncodeID3(ctx context.Context, config audio.EncodeConfig) ([]byte, error) {
 		}
 	}
 
-	for _, item := range metadata.Artwork() {
-		header, ok := id3PicturePrefix(item)
-		if !ok {
-			continue
-		}
-		if err := builder.addArtwork(ctx, item, header); err != nil {
-			return nil, err
-		}
+	if err := builder.addPictures(ctx, metadata.Artwork(), config.StrictMetadata()); err != nil {
+		return nil, err
 	}
 	if builder.frames == 0 {
 		return nil, nil
@@ -75,8 +84,75 @@ func EncodeID3(ctx context.Context, config audio.EncodeConfig) ([]byte, error) {
 	return builder.data, nil
 }
 
-func validateID3Metadata(metadata tag.Metadata) error {
-	for _, field := range metadata.SourceTags() {
+// id3NumericValues follows the same source order and scope preference as
+// Metadata.Values. Positions retain their paired totals, while TrackCount
+// selects only explicitly supplied counts.
+func id3NumericValues(fields []tag.SourceTag, key tag.Key) []string {
+	var positions []string
+	best := -1
+	for _, field := range fields {
+		if field.Key != key {
+			continue
+		}
+		priority := id3PositionScopePriority(field.Scope)
+		if priority < best {
+			continue
+		}
+		values := field.Values
+		if field.Normalized != nil {
+			values = field.Normalized
+		}
+		for i, value := range values {
+			position, total, _ := strings.Cut(value, "/")
+			position = id3PositionNumber(position)
+			if position == "" {
+				continue
+			}
+			if priority > best {
+				positions, best = positions[:0], priority
+			}
+			if key != tag.TrackCount {
+				total = id3PositionNumber(total)
+				if total == "" && field.Normalized != nil && len(values) == len(field.Values) {
+					// A decoder may normalize just the position.
+					rawPosition, rawTotal, _ := strings.Cut(field.Values[i], "/")
+					if id3PositionNumber(rawPosition) == position {
+						total = id3PositionNumber(rawTotal)
+					}
+				}
+				if total != "" {
+					position += "/" + total
+				}
+			}
+			positions = append(positions, position)
+		}
+	}
+	return positions
+}
+
+func id3PositionScopePriority(scope tag.Scope) int {
+	switch scope {
+	case tag.ScopeStream:
+		return 3
+	case tag.ScopeTrack:
+		return 2
+	case tag.ScopeFile:
+		return 1
+	default:
+		return 0
+	}
+}
+
+func id3PositionNumber(value string) string {
+	number, err := strconv.ParseUint(strings.TrimSpace(value), 10, 32)
+	if err != nil || number == 0 {
+		return ""
+	}
+	return strconv.FormatUint(number, 10)
+}
+
+func validateID3Text(metadata tag.Metadata, fields []tag.SourceTag) error {
+	for _, field := range fields {
 		if field.Key == tag.TrackCount {
 			continue
 		}
@@ -110,20 +186,20 @@ func validateID3Metadata(metadata tag.Metadata) error {
 			}
 		}
 	}
-	for _, item := range metadata.Artwork() {
-		if _, ok := id3PicturePrefix(item); !ok {
-			return fmt.Errorf("%w: ID3 artwork MIME type %q, role %d or description",
-				audio.ErrUnsupportedEncodeOption, item.MIMEType, item.Role)
-		}
-	}
 	return nil
 }
 
-func id3PicturePrefix(item tag.Artwork) ([]byte, bool) {
+type id3Picture struct {
+	artwork   tag.Artwork
+	mediaType string
+	kind      byte
+}
+
+func newID3Picture(item tag.Artwork) (id3Picture, bool) {
 	mediaType, params, err := mime.ParseMediaType(item.MIMEType)
 	if err != nil || len(params) != 0 || !strings.HasPrefix(mediaType, "image/") ||
 		len(mediaType) > 255 || len(item.Description) > maxID3Text || !validID3String(item.Description) {
-		return nil, false
+		return id3Picture{}, false
 	}
 	var role byte
 	switch item.Role {
@@ -133,12 +209,9 @@ func id3PicturePrefix(item tag.Artwork) ([]byte, bool) {
 	case tag.ArtworkBack:
 		role = 4
 	default:
-		return nil, false
+		return id3Picture{}, false
 	}
-	header := append([]byte{3}, mediaType...)
-	header = append(header, 0, role)
-	header = append(header, item.Description...)
-	return append(header, 0), true
+	return id3Picture{artwork: item, mediaType: mediaType, kind: role}, true
 }
 
 type id3Builder struct {
@@ -165,6 +238,65 @@ func (b *id3Builder) addText(id id3FrameID, values []string) error {
 
 func validID3String(value string) bool {
 	return utf8.ValidString(value) && !strings.ContainsRune(value, 0)
+}
+
+func (b *id3Builder) addPictures(ctx context.Context, artwork []tag.Artwork, strict bool) error {
+	pictures := make([]id3Picture, 0, min(len(artwork), maxID3Frames))
+	descriptions := make(map[string]int)
+	for _, item := range artwork {
+		picture, ok := newID3Picture(item)
+		if !ok {
+			if strict {
+				return fmt.Errorf("%w: ID3 artwork MIME type %q, role %d or description",
+					audio.ErrUnsupportedEncodeOption, item.MIMEType, item.Role)
+			}
+			continue
+		}
+		if len(pictures) == maxID3Frames-b.frames {
+			return fmt.Errorf("ID3 artwork exceeds metadata limit")
+		}
+		pictures = append(pictures, picture)
+		// Reserve every original description before generating any suffixes.
+		descriptions[item.Description] = 0
+	}
+	for _, picture := range pictures {
+		description := uniqueID3Description(picture.artwork.Description, descriptions)
+		header := append([]byte{3}, picture.mediaType...)
+		header = append(header, 0, picture.kind)
+		header = append(header, description...)
+		header = append(header, 0)
+		if err := b.addArtwork(ctx, picture.artwork, header); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// uniqueID3Description retains the first use of each original description.
+// A repeated description gets a suffix that avoids existing and generated names.
+func uniqueID3Description(description string, descriptions map[string]int) string {
+	ordinal := descriptions[description] + 1
+	if ordinal == 1 {
+		descriptions[description] = ordinal
+		return description
+	}
+	base := description
+	if base == "" {
+		base = "Artwork"
+	}
+	for ; ; ordinal++ {
+		suffix := " (" + strconv.Itoa(ordinal) + ")"
+		end := min(len(base), maxID3Text-len(suffix))
+		for end < len(base) && !utf8.RuneStart(base[end]) {
+			end--
+		}
+		candidate := base[:end] + suffix
+		if _, reserved := descriptions[candidate]; !reserved {
+			descriptions[candidate] = 1
+			descriptions[description] = ordinal
+			return candidate
+		}
+	}
 }
 
 func (b *id3Builder) addArtwork(ctx context.Context, item tag.Artwork, header []byte) error {

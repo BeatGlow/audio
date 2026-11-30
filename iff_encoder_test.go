@@ -292,6 +292,132 @@ func TestIFFEncodersRoundTripID3TagsAndOriginalArtwork(t *testing.T) {
 	}
 }
 
+func TestIFFEncodeID3ArtworkKeepsEveryPictureWithUniqueDescription(t *testing.T) {
+	var artwork []tag.Artwork
+	var images [][]byte
+	for i, picture := range []struct {
+		role        tag.ArtworkRole
+		description string
+	}{
+		{role: tag.ArtworkFront},
+		{role: tag.ArtworkBack},
+		{role: tag.ArtworkOther, description: "表紙"},
+		{role: tag.ArtworkOther, description: "表紙"},
+		{role: tag.ArtworkOther, description: "表紙 (2)"},
+	} {
+		var data bytes.Buffer
+		if err := png.Encode(&data, image.NewNRGBA(image.Rect(0, 0, i+1, 1))); err != nil {
+			t.Fatal(err)
+		}
+		encoded := data.Bytes()
+		images = append(images, encoded)
+		artwork = append(artwork, tag.NewArtwork("image/png", picture.role, picture.description,
+			int64(len(encoded)), func(context.Context) (io.ReadCloser, error) {
+				return io.NopCloser(bytes.NewReader(encoded)), nil
+			}))
+	}
+	metadata := tag.NewMetadata(nil, artwork)
+	got := roundTripIFFMetadata(t, wave.PCM{}, metadata).Artwork()
+	if len(got) != len(artwork) {
+		t.Fatalf("decoded %d pictures, want %d", len(got), len(artwork))
+	}
+	seen := make(map[string]bool, len(got))
+	for i, picture := range got {
+		if seen[picture.Description] {
+			t.Errorf("picture %d repeats description %q", i, picture.Description)
+		}
+		seen[picture.Description] = true
+		if picture.Role != artwork[i].Role || picture.MIMEType != artwork[i].MIMEType {
+			t.Errorf("picture %d changed role or MIME type", i)
+		}
+		if i == 0 || i == 2 || i == 4 {
+			if picture.Description != artwork[i].Description {
+				t.Errorf("picture %d description = %q, want %q", i, picture.Description, artwork[i].Description)
+			}
+		}
+		r, err := picture.Open(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		data, err := io.ReadAll(r)
+		if err := errors.Join(err, r.Close()); err != nil {
+			t.Fatal(err)
+		}
+		if !bytes.Equal(data, images[i]) {
+			t.Errorf("picture %d image data changed", i)
+		}
+	}
+	for i, picture := range metadata.Artwork() {
+		if picture.Description != artwork[i].Description {
+			t.Errorf("input picture %d was renamed to %q", i, picture.Description)
+		}
+	}
+}
+
+func TestIFFEncodeID3PreservesTrackAndDiscTotals(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		fields     []tag.SourceTag
+		tracks     []string
+		discs      []string
+		trackCount int
+	}{
+		{
+			name: "standard paired values survive normalization",
+			fields: []tag.SourceTag{
+				{Namespace: "id3", Name: "TRCK", Key: tag.TrackNumber, Values: []string{"03/12"}},
+				{Namespace: "id3", Name: "TPOS", Key: tag.DiscNumber, Values: []string{"1/2"}, Normalized: []string{"1"}},
+			},
+			tracks: []string{"3/12"}, discs: []string{"1/2"}, trackCount: 12,
+		},
+		{
+			name: "totals stay paired with positions from the selected scope",
+			fields: []tag.SourceTag{
+				{Key: tag.TrackNumber, Values: []string{"3/99", "7/99"}, Scope: tag.ScopeFile},
+				{Key: tag.DiscNumber, Values: []string{"1/99"}, Scope: tag.ScopeFile},
+				{Key: tag.TrackNumber, Values: []string{"3/12", "7/15"}, Scope: tag.ScopeTrack},
+				{Key: tag.DiscNumber, Values: []string{"1/2", "2/4"}, Scope: tag.ScopeTrack},
+				{Key: tag.TrackCount, Values: []string{"13"}, Scope: tag.ScopeTrack},
+			},
+			tracks: []string{"3/13", "7/15"}, discs: []string{"1/2", "2/4"}, trackCount: 13,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			metadata := tag.NewMetadata(tc.fields, nil)
+			got := roundTripIFFMetadata(t, aiff.PCM{}, metadata)
+			var tracks, discs []string
+			for _, field := range got.SourceTags() {
+				switch field.Name {
+				case "TRCK":
+					tracks = append(tracks, field.Values...)
+				case "TPOS":
+					discs = append(discs, field.Values...)
+				}
+			}
+			if !slices.Equal(tracks, tc.tracks) || !slices.Equal(discs, tc.discs) || got.TrackCount() != tc.trackCount {
+				t.Errorf("TRCK = %q, TPOS = %q, track count = %d; want %q, %q, %d",
+					tracks, discs, got.TrackCount(), tc.tracks, tc.discs, tc.trackCount)
+			}
+			if got.TrackNumber() != metadata.TrackNumber() || got.DiscNumber() != metadata.DiscNumber() {
+				t.Errorf("normalized positions changed to %q, %q", got.TrackNumber(), got.DiscNumber())
+			}
+		})
+	}
+}
+
+func roundTripIFFMetadata(t *testing.T, spec audio.EncoderSpec, metadata tag.Metadata) tag.Metadata {
+	t.Helper()
+	var file bytes.Buffer
+	encodeTestPCM(t, &file, spec, streamFormat(8000, audio.MonoLayout, audio.SignedPCM, 16),
+		audio.Buffer[int16]{{42}}, audio.WithEncodeFrameCount(1),
+		audio.WithEncodeMetadata(metadata), audio.WithStrictEncodeMetadata())
+	got, err := codec.ReadMetadata(t.Context(), bytes.NewReader(file.Bytes()), int64(file.Len()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return got
+}
+
 func checkIFFDecode[T audio.Sample](t *testing.T, file []byte, format audio.Format, samples audio.Buffer[T]) {
 	t.Helper()
 	d, err := audio.NewDecoder[T](t.Context(), bytes.NewReader(file))
