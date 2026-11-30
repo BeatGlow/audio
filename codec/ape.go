@@ -190,7 +190,7 @@ func (d *apeDecoder) seekOffset(frame int64, low uint32) int64 {
 	return (d.header.audioStart &^ (1<<32 - 1)) + int64(wraps)<<32 + int64(low)
 }
 
-func (d *apeDecoder) frameInput() (apeBytes, int, error) {
+func (d *apeDecoder) frameInput() (apeBytes, int, int, error) {
 	h := d.header
 	end, blocks := h.audioEnd, h.finalBlocks
 	var entries [8]byte
@@ -200,40 +200,93 @@ func (d *apeDecoder) frameInput() (apeBytes, int, error) {
 		blocks = h.frameBlocks
 	}
 	if err := apeReadAt(d.input, entries[:count], h.seekTable+4*d.frame); err != nil {
-		return apeBytes{}, 0, err
+		return apeBytes{}, 0, 0, err
 	}
 	start := d.seekOffset(d.frame, binary.LittleEndian.Uint32(entries[:]))
 	if count == 8 {
 		end = d.seekOffset(d.frame+1, binary.LittleEndian.Uint32(entries[4:]))
 	}
-	if start < h.audioStart || end > h.audioEnd ||
-		end-start < 6 || end-start > 16*int64(h.channels)*blocks+16 {
-		return apeBytes{}, 0, errors.New("invalid Monkey's Audio frame extent")
+	var seekBit byte
+	if h.seekBits != 0 {
+		var bits [2]byte
+		entries := count / 4
+		if err := apeReadAt(d.input, bits[:entries], h.seekBits+d.frame); err != nil {
+			return apeBytes{}, 0, 0, err
+		}
+		if bits[0] >= 32 || bits[1] >= 32 {
+			return apeBytes{}, 0, 0, errAPEFrame
+		}
+		seekBit = bits[0]
+		// The next frame may start partway through the final word.
+		end += int64((bits[1] + 7) / 8)
+	}
+	if start < h.audioStart || end > h.audioEnd || end-start < h.minimumFrameBytes() {
+		return apeBytes{}, 0, 0, errors.New("invalid Monkey's Audio frame extent")
 	}
 
 	// The words are aligned once for the whole audio region.
 	startByte := int((start - h.audioStart) & 3)
 	alignedStart := start - int64(startByte)
-	size := int((end - alignedStart + 3) &^ 3)
+	length := end - alignedStart
+	pos := startByte + int(seekBit)/8
+	archive := h.version < apePredictorVersion
+	if archive {
+		// Rice coding can expand a frame well beyond its uncompressed
+		// size. Read bounded windows on demand.
+		if length > math.MaxInt-7 {
+			return apeBytes{}, 0, 0, errors.New("invalid Monkey's Audio frame size")
+		}
+		padded := (length + 3) &^ 3
+		if h.version >= apeArchiveRangeVersion {
+			// Range normalization may look into the next word. An
+			// unavailable terminal word is implicitly zero.
+			padded += 4
+		}
+		const window = 32 * 1024
+		size := int(min(padded, window))
+		d.data = slices.Grow(d.data[:0], size)[:size]
+		input := apeBytes{
+			data: d.data,
+			pos:  pos,
+			window: apeByteWindow{
+				source:  d.input,
+				base:    alignedStart,
+				end:     min(padded, h.audioEnd-alignedStart),
+				padded:  int(padded),
+				current: -window,
+			},
+		}
+		return input, int(blocks), int(seekBit) % 8, nil
+	}
+
+	if end-start > 16*int64(h.channels)*blocks+16 {
+		return apeBytes{}, 0, 0, errors.New("invalid Monkey's Audio frame extent")
+	}
+	size := int((length + 3) &^ 3)
 	d.data = slices.Grow(d.data[:0], size)[:size]
 	readSize := min(int64(size), h.audioEnd-alignedStart)
 	if err := apeReadAt(d.input, d.data[:readSize], alignedStart); err != nil {
-		return apeBytes{}, 0, err
+		return apeBytes{}, 0, 0, err
 	}
 	clear(d.data[readSize:])
-	return apeBytes{data: d.data, pos: startByte}, int(blocks), nil
+	return apeBytes{data: d.data, pos: pos}, int(blocks), 0, nil
 }
 
 func (d *apeDecoder) decodeFrame() error {
-	input, blocks, err := d.frameInput()
+	input, blocks, bitOffset, err := d.frameInput()
 	if err != nil {
 		return err
 	}
-	checksum := input.word()
+	archive := d.header.version < apePredictorVersion
+	readWord := input.word
+	if archive {
+		readWord = func() uint32 { return readAPEArchiveBits(&input, &bitOffset, 32) }
+	}
+	checksum := readWord()
 	var flags uint32
-	if checksum>>31 != 0 {
+	if d.header.version > apeLastFullCRCVersion && checksum>>31 != 0 {
 		checksum &^= 1 << 31
-		flags = input.word()
+		flags = readWord()
 		if flags&^(apeLeftSilence|apeRightSilence|apePseudoStereo) != 0 {
 			return errAPEFrame
 		}
@@ -246,13 +299,51 @@ func (d *apeDecoder) decodeFrame() error {
 		for _, plane := range d.block {
 			clear(plane)
 		}
-	} else if err := d.reconstruct(&input, flags&apePseudoStereo != 0); err != nil {
-		return err
+	} else {
+		pseudoStereo := flags&apePseudoStereo != 0
+		if archive {
+			err = d.reconstructArchive(&input, bitOffset, pseudoStereo)
+		} else {
+			err = d.reconstruct(&input, pseudoStereo)
+		}
+		if err != nil {
+			return err
+		}
 	}
 	if input.err != nil {
 		return input.err
 	}
 	return d.verifyFrame(checksum)
+}
+
+func (d *apeDecoder) reconstructArchive(input *apeBytes, bitOffset int, pseudoStereo bool) error {
+	x := d.block[0]
+	var y []int32
+	if len(d.block) == 2 && !pseudoStereo {
+		y = d.block[1]
+	}
+	if err := decodeAPEArchiveResiduals(d.ctx, d.header, input, bitOffset, x, y); err != nil {
+		return err
+	}
+	if err := reconstructAPEArchive(d.ctx, d.header, x, y); err != nil {
+		return err
+	}
+	if y != nil {
+		for i, mid := range x {
+			x[i], y[i] = apeStereo(mid, y[i])
+		}
+	} else if pseudoStereo && len(d.block) == 2 {
+		copy(d.block[1], x)
+	}
+	if d.header.depth == 8 && d.header.version <= apeLastUnsignedVersion {
+		// Early 8-bit streams predict unsigned WAVE samples.
+		for _, plane := range d.block {
+			for i := range plane {
+				plane[i] -= 128
+			}
+		}
+	}
+	return nil
 }
 
 func (d *apeDecoder) reconstruct(input *apeBytes, pseudoStereo bool) error {
@@ -336,8 +427,6 @@ func apeChannelPairs(channels, depth int) []int {
 	}
 }
 
-// The high checksum bit stores the frame-flags marker, so the file
-// carries the upper 31 bits of the original PCM CRC.
 func (d *apeDecoder) verifyFrame(checksum uint32) error {
 	width := d.header.depth / 8
 	limit := int64(1) << (d.header.depth - 1)
@@ -364,7 +453,10 @@ func (d *apeDecoder) verifyFrame(checksum uint32) error {
 		}
 	}
 	crc = crc32.Update(crc, crc32.IEEETable, raw[:pos])
-	if crc>>1 != checksum {
+	if d.header.version > apeLastFullCRCVersion {
+		crc >>= 1 // The high stored bit identifies the frame flags.
+	}
+	if crc != checksum {
 		return fmt.Errorf("%w: PCM checksum mismatch", errAPEFrame)
 	}
 	return nil

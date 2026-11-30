@@ -1,0 +1,122 @@
+package codec
+
+import (
+	"context"
+	"fmt"
+)
+
+func reconstructAPEArchive(ctx context.Context, h apeHeader, x, y []int32) error {
+	switch h.level {
+	case 0:
+		if err := reconstructAPEArchiveFast(ctx, x); err != nil {
+			return err
+		}
+		return reconstructAPEArchiveFast(ctx, y)
+	case 1:
+		if err := reconstructAPEArchiveNormal(ctx, x); err != nil {
+			return err
+		}
+		return reconstructAPEArchiveNormal(ctx, y)
+	case 2:
+		if err := reconstructAPEArchiveHigh(ctx, x); err != nil {
+			return err
+		}
+		return reconstructAPEArchiveHigh(ctx, y)
+	case 3:
+		if err := reconstructAPEArchiveExtra(ctx, x, h.version); err != nil {
+			return err
+		}
+		return reconstructAPEArchiveExtra(ctx, y, h.version)
+	default:
+		return fmt.Errorf("ape: unsupported predictor for version %d and compression level %d", h.version, (h.level+1)*1000)
+	}
+}
+
+// Normal frames shorter than eight samples store the PCM directly. Longer
+// frames start with four first differences, which also seed both predictors.
+func reconstructAPEArchiveNormal(ctx context.Context, samples []int32) error {
+	if len(samples) < 8 {
+		return nil
+	}
+
+	return applyAPEArchiveCascade(ctx, samples, 4, 10)
+}
+
+func applyAPEArchiveCascade(ctx context.Context, samples []int32, warmup int, secondShift uint) error {
+	predictor := newAPEArchiveCascade()
+	var output int32
+	for i, difference := range samples[:warmup] {
+		predictor.seed(difference)
+		output += difference
+		samples[i] = output
+	}
+	for i, residual := range samples[warmup:] {
+		if i%1024 == 0 {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+		}
+		difference := predictor.predict(residual, secondShift)
+		output = difference + ((31 * output) >> 5)
+		samples[i+warmup] = output
+	}
+	return nil
+}
+
+// The cascade keeps separate histories of the differences recovered by its
+// two adaptive stages. Each stage uses its own input to update its weights.
+type apeArchiveCascade struct {
+	firstHistory  [3]int32
+	secondHistory [2]int32
+	firstWeights  [3]int32
+	secondWeights [2]int32
+}
+
+func newAPEArchiveCascade() apeArchiveCascade {
+	return apeArchiveCascade{
+		firstWeights:  [3]int32{358, -742, 512},
+		secondWeights: [2]int32{1480, -740},
+	}
+}
+
+func (p *apeArchiveCascade) seed(difference int32) {
+	p.advance(difference, difference)
+}
+
+func (p *apeArchiveCascade) advance(first, second int32) {
+	p.firstHistory = [3]int32{first, p.firstHistory[0], p.firstHistory[1]}
+	p.secondHistory = [2]int32{second, p.secondHistory[0]}
+}
+
+func (p *apeArchiveCascade) predict(residual int32, secondShift uint) int32 {
+	a, b, c := p.firstHistory[0], p.firstHistory[1], p.firstHistory[2]
+	u, v := p.secondHistory[0], p.secondHistory[1]
+	first := residual + ((p.firstWeights[0]*a + p.firstWeights[1]*b + p.firstWeights[2]*c) >> 11)
+	second := first + ((p.secondWeights[0]*u + p.secondWeights[1]*v) >> secondShift)
+
+	if residual != 0 {
+		direction := apeArchiveSign(residual)
+		direct := 4 * direction * apeArchiveSign(a)
+		slope := 8 * direction * apeArchiveSign(a-b)
+		curve := direction * apeArchiveSign(a-8*(b-c))
+		p.firstWeights[0] += direct + slope + curve
+		p.firstWeights[1] -= slope + 8*curve
+		p.firstWeights[2] += 8 * curve
+	}
+	if first != 0 {
+		direction := apeArchiveSign(first)
+		direct := direction * apeArchiveSign(u)
+		slope := 2 * direction * apeArchiveSign(2*u-v)
+		p.secondWeights[0] += direct + 2*slope
+		p.secondWeights[1] -= slope
+	}
+	p.advance(first, second)
+	return second
+}
+
+func apeArchiveSign(value int32) int32 {
+	if value < 0 {
+		return -1
+	}
+	return 1
+}

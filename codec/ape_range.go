@@ -10,19 +10,61 @@ import (
 // APE stores the entropy stream most-significant byte first in little-endian
 // words. A frame's seek entry can point to any byte within a word.
 type apeBytes struct {
-	data []byte
-	pos  int
-	err  error
+	data   []byte
+	pos    int
+	err    error
+	window apeByteWindow
+}
+
+// A window keeps large archived frames from requiring an equally large
+// allocation. The physical bytes are kept in little-endian word order.
+type apeByteWindow struct {
+	source  io.ReaderAt
+	base    int64
+	end     int64
+	padded  int
+	current int
 }
 
 func (b *apeBytes) next() uint32 {
-	if b.pos >= len(b.data) {
-		b.err = io.ErrUnexpectedEOF
+	value := b.peek()
+	if b.err == nil {
+		b.pos++
+	}
+	return value
+}
+
+func (b *apeBytes) peek() uint32 {
+	if b.err != nil {
 		return 0
 	}
 	index := b.pos ^ 3
-	b.pos++
-	return uint32(b.data[index])
+	if b.window.source == nil {
+		if index < 0 || index >= len(b.data) {
+			b.err = io.ErrUnexpectedEOF
+			return 0
+		}
+		return uint32(b.data[index])
+	}
+	if index < 0 || index >= b.window.padded {
+		b.err = io.ErrUnexpectedEOF
+		return 0
+	}
+	offset := index - b.window.current
+	if offset < 0 || offset >= len(b.data) {
+		start := index / len(b.data) * len(b.data)
+		readSize := int(min(int64(len(b.data)), max(0, b.window.end-int64(start))))
+		if readSize != 0 {
+			b.err = apeReadAt(b.window.source, b.data[:readSize], b.window.base+int64(start))
+			if b.err != nil {
+				return 0
+			}
+		}
+		clear(b.data[readSize:])
+		b.window.current = start
+		offset = index - start
+	}
+	return uint32(b.data[offset])
 }
 
 func (b *apeBytes) word() uint32 {

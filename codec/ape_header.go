@@ -15,17 +15,24 @@ import (
 )
 
 const (
-	apeMagic             = "MAC "
-	apeFloatMagic        = "MACF"
-	apeModernVersion     = 3990
-	apeDescriptorVersion = 3980
-	apeMinVersion        = 3930
-	apeDescriptorBytes   = 52
-	apeHeaderBytes       = 24
-	apeMaxFrameBlocks    = 1179648
-	apeMaxChannels       = 32
+	apeMagic               = "MAC "
+	apeFloatMagic          = "MACF"
+	apeModernVersion       = 3990
+	apeDescriptorVersion   = 3980
+	apePredictorVersion    = 3930
+	apeArchiveLastVersion  = 3920
+	apeArchiveMinVersion   = 3320
+	apeArchiveRangeVersion = 3900
+	apeLastUnsignedVersion = 3830
+	apeLastFullCRCVersion  = 3820
+	apeSeekBitVersion      = 3800
+	apeDescriptorBytes     = 52
+	apeHeaderBytes         = 24
+	apeMaxFrameBlocks      = 1179648
+	apeMaxChannels         = 32
 
 	ape8Bit         = 1 << 0
+	apeFrameCRC     = 1 << 1
 	apePeakLevel    = 1 << 2
 	ape24Bit        = 1 << 3
 	apeSeekElements = 1 << 4
@@ -45,6 +52,7 @@ type apeHeader struct {
 	finalBlocks int64
 	frames      int64
 	seekTable   int64
+	seekBits    int64
 	waveHeader  int64
 	audioStart  int64
 	audioEnd    int64
@@ -116,7 +124,8 @@ func readAPEHeader(file io.ReaderAt, size int64) (apeHeader, error) {
 		return apeHeader{}, audio.ErrUnsupportedFormat
 	}
 	version := int(binary.LittleEndian.Uint16(prefix[4:]))
-	if version < apeMinVersion || version > apeModernVersion && version != 4110 {
+	if version < apeArchiveMinVersion || version > apeArchiveLastVersion && version < apePredictorVersion ||
+		version > apeModernVersion && version != 4110 {
 		return apeHeader{}, fmt.Errorf("%w: Monkey's Audio version %d", audio.ErrUnsupportedFormat, version)
 	}
 	var (
@@ -140,6 +149,11 @@ func readAPEHeader(file io.ReaderAt, size int64) (apeHeader, error) {
 		return apeHeader{}, fmt.Errorf("%w: Monkey's Audio compression level %d", audio.ErrUnsupportedFormat, header.level)
 	}
 	header.level = header.level/1000 - 1
+	if version < apePredictorVersion && (header.flags&apeFrameCRC == 0 ||
+		!apeArchiveSupported(version, header.level)) {
+		return apeHeader{}, fmt.Errorf("%w: Monkey's Audio version %d compression level %d",
+			audio.ErrUnsupportedFormat, version, (header.level+1)*1000)
+	}
 	validDepth := header.depth == 8 || header.depth == 16 || header.depth == 24 || header.depth == 32
 	if header.channels < 1 || header.channels > apeMaxChannels || !validDepth ||
 		header.flags&apeFloatPCM != 0 && header.depth != 32 ||
@@ -151,10 +165,21 @@ func readAPEHeader(file io.ReaderAt, size int64) (apeHeader, error) {
 		header.finalBlocks < 1 || header.finalBlocks > header.frameBlocks {
 		return apeHeader{}, errors.New("invalid Monkey's Audio frame geometry")
 	}
-	if header.audioEnd-header.audioStart < 6 {
+	if header.audioEnd-header.audioStart < header.minimumFrameBytes() {
 		return apeHeader{}, io.ErrUnexpectedEOF
 	}
 	return header, nil
+}
+
+func (h apeHeader) minimumFrameBytes() int64 {
+	if apeArchiveImplicitZero(h.version) {
+		return 4 // These versions can contain only the frame checksum.
+	}
+	return 6
+}
+
+func apeArchiveSupported(version, level int) bool {
+	return level == 0 || version >= 3800 && level <= 3
 }
 
 // The descriptor and audio header can acquire additional fields without
@@ -237,6 +262,11 @@ func readLegacyAPEHeader(file io.ReaderAt, size int64, version int) (apeHeader, 
 	}
 	seekTable := waveHeader + storedHeaderBytes
 	audioStart := seekTable + 4*seekEntries
+	var seekBits int64
+	if version <= apeSeekBitVersion {
+		seekBits = audioStart
+		audioStart += seekEntries
+	}
 	end := size
 	if size != math.MaxInt64 {
 		if trailer, err := findAPETrailer(file, size); err == nil {
@@ -250,20 +280,25 @@ func readLegacyAPEHeader(file io.ReaderAt, size int64, version int) (apeHeader, 
 	case flags&ape24Bit != 0:
 		depth = 24
 	}
-	frameBlocks := int64(73728)
-	if version >= 3950 {
-		frameBlocks *= 4
+	level := int(le.Uint16(header[6:]))
+	frameBlocks := int64(9216)
+	switch {
+	case version >= 3950:
+		frameBlocks = 4 * 73728
+	case version >= apeArchiveRangeVersion || version >= 3800 && level == 4000:
+		frameBlocks = 73728
 	}
 	return apeHeader{
 		rate:        int(le.Uint32(header[12:])),
 		channels:    int(le.Uint16(header[10:])),
 		depth:       depth,
-		level:       int(le.Uint16(header[6:])),
+		level:       level,
 		flags:       flags,
 		frameBlocks: frameBlocks,
 		finalBlocks: int64(le.Uint32(header[28:])),
 		frames:      frames,
 		seekTable:   seekTable,
+		seekBits:    seekBits,
 		waveHeader:  waveHeader,
 		audioStart:  audioStart,
 		audioEnd:    end - tailBytes,

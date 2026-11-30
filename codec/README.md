@@ -123,9 +123,11 @@ and [MTM generator](../internal/test/tracker/mtm-verification/reference/generate
 Import `codec/ape` or `codec/all` to decode seekable APE files. APE 3.99
 supports up to 32 channels at all five compression levels, with 8-, 16-,
 24-, and 32-bit integer PCM or 32-bit IEEE float. The decoder also reads
-3.93 through 3.98 mono and stereo files and the 4.11 version marker that
-the vendor accepts. The current vendor SDK can also decode earlier
-bitstreams, which are outside this decoder's supported versions.
+mono and stereo files from 3.80 through 3.92 at the four archival
+compression levels and from 3.93 through 3.98. Fast mode also reads
+stream markers 3320 through 3799. Earlier predictors and the other
+compression levels before 3800 remain unsupported. The vendor also
+accepts marker 4110 on 3.99 payloads, which this decoder supports.
 
 The decoder checks each frame's PCM CRC before returning samples and
 supports sample-exact seeking, including across 4 GiB seek-table
@@ -134,6 +136,8 @@ text tags, APEv2 cover art, and trailing ID3v1 tags. Channel positions
 come from stored WAVE masks and AIFF channel descriptions when present.
 See the [Monkey's Audio theory notes](https://www.monkeysaudio.com/theory.html)
 and the [documented APE bitstream behavior](https://github.com/OxideAV/oxideav-ape#building-blocks).
+See the [archival predictor notes](https://codecs.multimedia.cx/2013/03/more-about-monkeys-audio-filter-changes/)
+for the older filter families.
 
 ```sh
 ba info album.ape

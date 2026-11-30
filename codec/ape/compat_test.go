@@ -118,6 +118,43 @@ func TestAPELegacyVersionsRestoreTheOriginalPCM(t *testing.T) {
 	}
 }
 
+func TestAPESeekIntoBitAlignedFrame(t *testing.T) {
+	decoder := newDecoder(t, bytes.NewReader(readAPEFixture(t, "archive3800-fast-seek")))
+	seeker := decoder.(audio.FrameSeeker)
+
+	// These samples span frame 9216, whose seek entry starts 14 bits
+	// into a word. Read across it and then seek directly into it.
+	want := []int32{1, 0, -1, 1, 31, -17, 0, 15, 0, -12, 1, 1, 5, 0, 0, 4}
+	for _, frame := range []int{9212, 9216, 9218, 9213} {
+		if err := seeker.SeekFrame(int64(frame)); err != nil {
+			t.Fatal(err)
+		}
+		expected := want[frame-9212:]
+		got := make([]int32, len(expected))
+		n, err := decoder.ReadFrames(audio.Buffer[int32]{got})
+		if err != nil || n != len(expected) || !slices.Equal(got, expected) {
+			t.Fatalf("seek to %d returned %d frames %v, error %v, want %v", frame, n, got, err, expected)
+		}
+	}
+}
+
+func TestAPESilenceInChecksumOnlyFrames(t *testing.T) {
+	decoder := newDecoder(t, bytes.NewReader(readAPEFixture(t, "synthetic3891-silence")))
+	if count, known := decoder.(audio.FrameCounter).FrameCount(); !known || count != 10000 {
+		t.Fatalf("frame count = (%d, %t), want (10000, true)", count, known)
+	}
+	for _, frame := range []int64{0, 9213, 9216, 9218} {
+		if err := decoder.(audio.FrameSeeker).SeekFrame(frame); err != nil {
+			t.Fatal(err)
+		}
+		var samples [15]int32
+		n, err := decoder.ReadFrames(audio.Buffer[int32]{samples[:]})
+		if err != nil || n != len(samples) || samples != ([15]int32{}) {
+			t.Fatalf("seek to %d returned %d frames %v, error %v, want 15 zero samples", frame, n, samples, err)
+		}
+	}
+}
+
 func TestAPESeekCrossesTheFourGiBOffsetWrap(t *testing.T) {
 	original := readAPEFixture(t, "normal16-seek")
 	le := binary.LittleEndian

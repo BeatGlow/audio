@@ -73,7 +73,7 @@ A warning means partial support. Green field marks code written from scratch.
 
 [^alac]: ALAC reads and writes progressive MP4 with signed 16-, 20-, 24-, and 32-bit PCM in the standard layouts for one to eight channels. See [ALAC encoding](codec/README.md#alac-encoding).
 
-[^ape]: APE 3.99 reads seekable files with up to 32 channels of 8-, 16-, 24-, or 32-bit integer PCM or 32-bit IEEE float. The decoder also reads 3.93 through 3.98 mono and stereo files. See [APE decoding and conversion](codec/README.md#monkeys-audio-decoding).
+[^ape]: APE 3.99 reads up to 32 channels of 8-, 16-, 24-, or 32-bit integer PCM or 32-bit IEEE float. Mono and stereo decoding also covers 3.80 through 3.92 and 3.93 through 3.98. Fast mode extends back to stream marker 3320. See [APE decoding and conversion](codec/README.md#monkeys-audio-decoding).
 
 [^aac-lc]: AAC-LC writes mono or stereo in ADTS, progressive MP4, and Matroska. It reads standard 1024-sample configurations from mono through 5.1 in ADTS, MP4, and Matroska. MP4 and Matroska also read mono and stereo program configurations. See [AAC-LC encoding](codec/README.md#aac-lc-encoding).
 
