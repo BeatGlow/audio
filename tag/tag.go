@@ -18,4 +18,5 @@ const (
 	TrackNumber             // Positive decimal position within a disc or release.
 	DiscNumber              // Positive decimal position within a multi-disc release.
 	TrackCount              // Number of audio tracks reported by the source.
+	DiscCount               // Number of discs in the release.
 )

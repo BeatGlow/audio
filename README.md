@@ -34,7 +34,7 @@ A warning means partial support. Green field marks code written from scratch.
 | PCM (Matroska) | ❌ | ✅ | [mkvgo](https://github.com/gravity-zero/mkvgo) (MIT) container reader |
 | PCM (CD-DA, BIN/CUE) | ❌ | ✅ | Green field |
 | G.711 (WAVE) | ❌ | ✅ | [go-wav](https://github.com/tphakala/go-wav) (MIT) reader |
-| FLAC | ❌ | ✅ | [go-flac](https://github.com/tphakala/go-flac) (MIT) |
+| Native FLAC[^flac] | ✅ | ✅ | [mewkiz/flac](https://github.com/mewkiz/flac) (Unlicense) encoder, [go-flac](https://github.com/tphakala/go-flac) (MIT) decoder |
 | ALAC[^mp4-aac] | ❌ | ⚠️ | [saprobe-alac](https://github.com/mycophonic/saprobe-alac) (Apache-2.0), [Apple ALAC](https://github.com/macosforge/alac) (Apache-2.0) |
 | MP3 | ❌ | ✅ | [go-mp3](https://github.com/tphakala/go-mp3) (MIT), [minimp3](https://github.com/lieff/minimp3) (CC0) |
 | AAC-LC[^mp4-aac] | ❌ | ⚠️ | [CloudBurrow](https://github.com/cloudburrow/cloudburrow) (MIT), [aac-go](https://github.com/arabian9ts/aac-go) (Apache-2.0), [WaxFlow](https://github.com/colespringer/waxflow) (MIT), [go-m4a](https://github.com/tphakala/go-m4a) (MIT) |
@@ -59,6 +59,8 @@ A warning means partial support. Green field marks code written from scratch.
 | MTM | ❌ | ✅ | Green field replay, [st3play](https://github.com/8bitbubsy/st3play) (BSD) GUS resampler |
 
 [^pcm]: WAVE and AIFF write mono or stereo integer PCM in classic RIFF/WAVE or AIFF.
+
+[^flac]: Native FLAC writes one to eight channels of signed PCM at every integer depth from 8 through 32 bits, with Vorbis comments and embedded artwork. See [native FLAC encoding](codec/README.md#native-flac-encoding) for layout support.
 
 [^mp4-aac]: ALAC reads progressive MP4. AAC-LC supports mono or stereo in ADTS and adds 5.1 in MP4. Matroska supports AAC-LC up to 5.1 and HE-AAC v1 and v2.
 
