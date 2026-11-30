@@ -127,7 +127,7 @@ func (d *Decoder) configureCore(sfi, channels int) error {
 
 // decodeFrame decodes one raw_data_block to per-channel samples at the
 // 16-bit scale, after SBR and PS when the stream carries them.
-func (d *Decoder) decodeFrame(payload []byte, strictLC bool) ([][]float64, error) {
+func (d *Decoder) decodeFrame(payload []byte, strictLC, probeSBR bool) ([][]float64, error) {
 	if !d.configured {
 		return nil, fmt.Errorf("aac: decoder is unconfigured")
 	}
@@ -175,7 +175,7 @@ func (d *Decoder) decodeFrame(payload []byte, strictLC bool) ([][]float64, error
 				return nil, err
 			}
 		case idFIL:
-			if err := d.readFIL(r, elems, strictLC); err != nil {
+			if err := d.readFIL(r, elems, strictLC, probeSBR); err != nil {
 				return nil, err
 			}
 		case idPCE:
@@ -206,6 +206,9 @@ func (d *Decoder) decodeFrame(payload []byte, strictLC bool) ([][]float64, error
 		case idEND:
 			if len(chans) != d.channels {
 				return nil, fmt.Errorf("aac: frame carries %d channels, header says %d", len(chans), d.channels)
+			}
+			if probeSBR {
+				return nil, nil
 			}
 			pcm := make([][]float64, len(chans))
 			for i, ch := range chans {
@@ -781,7 +784,7 @@ func skipDSE(r *bits.BitReader) error {
 
 // readFIL reads fill_element() — ISO/IEC 14496-3 Table 4.11 — decoding an
 // SBR extension payload for the element before it and skipping the rest.
-func (d *Decoder) readFIL(r *bits.BitReader, elems []frameElement, strictLC bool) error {
+func (d *Decoder) readFIL(r *bits.BitReader, elems []frameElement, strictLC, probeSBR bool) error {
 	count, err := r.ReadBits(4)
 	if err != nil {
 		return err
@@ -808,7 +811,10 @@ func (d *Decoder) readFIL(r *bits.BitReader, elems []frameElement, strictLC bool
 	const extSBRData, extSBRDataCRC = 0xd, 0xe
 	if extensionType == extSBRData || extensionType == extSBRDataCRC {
 		if strictLC {
-			return unsupportedf("HE-AAC/SBR extension (decode would drop the high band)")
+			return errInBandSBR
+		}
+		if probeSBR && len(elems) > 0 && !elems[len(elems)-1].lfe {
+			return errInBandSBR
 		}
 		if d.sbrOn && len(elems) > 0 && !elems[len(elems)-1].lfe {
 			return d.readSBR(payload, elems, extensionType == extSBRDataCRC, payload.Remaining())

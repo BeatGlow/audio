@@ -83,6 +83,7 @@
 !/testdata/aac-lc-51.md
 !/testdata/mp3-alac.md
 !/testdata/matroska-aac.md
+!/testdata/mp4-heaac.md
 !/testdata/matroska-dolby.md
 !/internal/dolby/PROVENANCE.md
 !/internal/dolby/testdata/README.md

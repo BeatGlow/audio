@@ -27,6 +27,12 @@ type presentation struct {
 	presented uint64
 	lead      uint64
 
+	// Retain a finite edit's original duration for conversion directly to
+	// PCM frames, avoiding an intermediate rounding to media ticks.
+	mediaEnd        uint64
+	segmentDuration uint64
+	movieTimescale  uint32
+
 	// seekErr is the ErrUnsupported error SeekTime returns for a non-negative
 	// time, or nil when the track can be time-sought.
 	seekErr error
@@ -55,6 +61,7 @@ func resolvePresentation(tr *track, movieTS uint32, runs []box.SttsRun, fragment
 	if mediaEnd == 0 {
 		mediaEnd = tr.mdhdDur
 	}
+	w.mediaEnd = mediaEnd
 
 	w.end = max(mediaEnd, w.start)
 	w.presented = w.end - w.start
@@ -83,6 +90,9 @@ func resolvePresentation(tr *track, movieTS uint32, runs []box.SttsRun, fragment
 
 		if reason := unsupportedShape(rest); reason != "" {
 			w.seekErr = fmt.Errorf("go-m4a: time seek on an edit list with %s is unsupported: %w", reason, ErrUnsupported)
+		} else if rest[0].SegmentDuration > 0 {
+			w.segmentDuration = rest[0].SegmentDuration
+			w.movieTimescale = movieTS
 		}
 	}
 
