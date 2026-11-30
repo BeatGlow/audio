@@ -167,7 +167,10 @@ func psPhase(old, previous, current int) float64 {
 	)
 }
 
+// apply renders the stereo mix into zeroed scratch provided by the caller.
+// It returns the mono input for both outputs while stereo parameters sync.
 func (p *psDecoder) apply(
+	dst *[2][sbrSlots][64]complex128,
 	x *[sbrSlots][64]complex128, ahead *[6][5]complex128, have bool, upperQMF int,
 ) (left, right *[sbrSlots][64]complex128) {
 	var input [sbrSlots + 12][5]complex128
@@ -203,7 +206,7 @@ func (p *psDecoder) apply(
 	}
 	p.lastFrame = true
 
-	left, right = new([sbrSlots][64]complex128), new([sbrSlots][64]complex128)
+	left, right = &dst[0], &dst[1]
 	start := 0
 	if f.count == 0 && !f.phase {
 		p.mix.previous = p.mix.coefficients(f, 0)

@@ -135,7 +135,9 @@ func (ch *encodeChannel) prepare(bands []int, spectrum []float64) int {
 		// Convert from normalized PCM to the AAC synthesis scale.
 		sample *= spectralScale
 		ch.signed[i] = sample < 0
-		ch.magnitude[i] = math.Pow(math.Abs(sample), 0.75)
+		// Multiply the square and fourth roots to raise the magnitude to 3/4.
+		root := math.Sqrt(math.Abs(sample))
+		ch.magnitude[i] = root * math.Sqrt(root)
 		energy += sample * sample
 	}
 	// Relative band energy sets the noise allocation, with a gentle slope

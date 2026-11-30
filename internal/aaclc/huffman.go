@@ -5,9 +5,17 @@ type codeword struct {
 	bits int
 }
 
+const prefixBits = 8
+
+type huffmanPrefix struct {
+	node  int16
+	width uint8
+}
+
 type codebook struct {
-	words []codeword
-	tree  [][2]int16
+	words    []codeword
+	tree     [][2]int16
+	prefixes [1 << prefixBits]huffmanPrefix
 }
 
 func makeCodebook(words []codeword) codebook {
@@ -27,7 +35,18 @@ func makeCodebook(words []codeword) codebook {
 			node = int(tree[node][next])
 		}
 	}
-	return codebook{words: words, tree: tree}
+	book := codebook{words: words, tree: tree}
+	for prefix := range book.prefixes {
+		var node int16
+		for width := 1; width <= prefixBits; width++ {
+			node = tree[node][prefix>>(prefixBits-width)&1]
+			if node <= 0 || width == prefixBits {
+				book.prefixes[prefix] = huffmanPrefix{node: node, width: uint8(width)}
+				break
+			}
+		}
+	}
+	return book
 }
 
 var scaleFactorBook = makeCodebook(scaleFactorWords[:])
@@ -51,8 +70,25 @@ func spectralCode(book, symbol int) (code uint32, bits int) {
 	return word.code, word.bits
 }
 
-func (book codebook) read(b *bitReader) int {
+func (book *codebook) read(b *bitReader) int {
+	if b.err != nil {
+		return 0
+	}
 	node := 0
+	// Read most codes in one lookup. Long codes resume from the recorded
+	// tree node. At the end of the packet, walk only the available bits.
+	if head, ok := b.peekByte(); ok {
+		prefix := book.prefixes[head]
+		b.pos += int(prefix.width)
+		node = int(prefix.node)
+		switch {
+		case node < 0:
+			return -node - 1
+		case node == 0:
+			b.err = errInvalidCodeword
+			return 0
+		}
+	}
 	for b.err == nil {
 		node = int(book.tree[node][b.read(1)])
 		switch {

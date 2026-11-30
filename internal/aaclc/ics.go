@@ -223,6 +223,31 @@ func (c *channelStream) readSpectrum(b *bitReader, dst *[SamplesPerFrame]int) {
 	}
 }
 
+var spectralGains = func() [256]float64 {
+	var gains [256]float64
+	for i := range gains {
+		gains[i] = math.Exp2(float64(i-100) / 4)
+	}
+	return gains
+}()
+
+const cachedMagnitude = 256
+
+// Most coefficients fit in this small table. Preserve the same formula
+// for larger magnitudes from escape codes or pulse data.
+var inverseQuantized = func() [2*cachedMagnitude + 1]float64 {
+	var values [2*cachedMagnitude + 1]float64
+	for i := range values {
+		values[i] = inverseQuantizeValue(i - cachedMagnitude)
+	}
+	return values
+}()
+
+func inverseQuantizeValue(q int) float64 {
+	value := float64(q)
+	return value * math.Cbrt(math.Abs(value))
+}
+
 func (c *channelStream) inverseQuantize(src *[SamplesPerFrame]int) {
 	window := 0
 	for group, windows := range c.info.groups[:c.info.count] {
@@ -231,12 +256,16 @@ func (c *channelStream) inverseQuantize(src *[SamplesPerFrame]int) {
 				continue
 			}
 			low, high := c.info.offsets[band], c.info.offsets[band+1]
-			gain := math.Exp2(float64(coded.value-100) / 4)
+			gain := spectralGains[coded.value]
 			for w := window; w < window+windows; w++ {
 				start := w * c.info.size
 				for at := start + low; at < start+high; at++ {
-					q := float64(src[at])
-					c.spectrum[at] = q * math.Cbrt(math.Abs(q)) * gain
+					q := src[at]
+					if index := uint(q + cachedMagnitude); index < uint(len(inverseQuantized)) {
+						c.spectrum[at] = inverseQuantized[index] * gain
+					} else {
+						c.spectrum[at] = inverseQuantizeValue(q) * gain
+					}
 				}
 			}
 		}

@@ -5,7 +5,9 @@ import "math"
 // process combines the low-band analysis and reconstructed high band, with
 // a six-slot allowance for variable envelope borders. See 4.6.18.5 and
 // Cor.1:2004 in ISO/IEC 14496-3:2001/Amd.1:2003.
-func (e *sbrElement) process(ch int, in []float64, haveData bool) *[sbrSlots][64]complex128 {
+func (e *sbrElement) process(
+	out *[sbrSlots][64]complex128, ch int, in []float64, haveData bool,
+) {
 	c := &e.ch[ch]
 	c.analysis(in)
 
@@ -26,7 +28,6 @@ func (e *sbrElement) process(ch int, in []float64, haveData bool) *[sbrSlots][64
 		clear(c.yBuf[:])
 	}
 
-	var out [sbrSlots][64]complex128
 	for slot := range out {
 		lo, hi := currentStart, currentEnd
 		hf := &c.yBuf[slot+sbrHFAdj]
@@ -36,10 +37,10 @@ func (e *sbrElement) process(ch int, in []float64, haveData bool) *[sbrSlots][64
 		}
 		copy(out[slot][:lo], c.xLow[slot+sbrHFAdj][:lo])
 		copy(out[slot][lo:hi], hf[lo:hi])
+		clear(out[slot][hi:])
 	}
 	c.yPrev = c.yBuf
 	c.previousStart, c.previousEnd, c.previousTail = currentStart, currentEnd, trailing
-	return &out
 }
 
 // ahead provides the five low analysis bands needed by the PS hybrid

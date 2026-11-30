@@ -1,39 +1,58 @@
 package heaac
 
-import "math"
+import (
+	"math"
+	"math/bits"
+	"math/cmplx"
+)
 
 // ISO/IEC 14496-3:2001/Amd.1:2003, 4.6.18.4 specifies the complex QMF
 // modulation matrices and their shared prototype window (Table 4.A.87).
-var (
-	analysisQMF = analysisModulation()
-	fullQMF     = synthesisModulation(64)
-	halfQMF     = synthesisModulation(32)
-)
+// Expanding each matrix exponent leaves an inverse FFT between two phase
+// rotations. This replaces the per-slot matrix products with 64- or
+// 128-point transforms. The phase tables include the modulation scale.
+var qmfPhases = makeQMFPhases()
 
-func analysisModulation() (weights [32][64]complex128) {
-	for band := range weights {
-		for sample := range weights[band] {
-			angle := math.Pi / 64 * (float64(band) + 0.5) * (2*float64(sample) - 0.5)
-			s, c := math.Sincos(angle)
-			weights[band][sample] = complex(2*c, 2*s)
-		}
-	}
-	return weights
+type qmfModulation struct {
+	roots     [64]complex128
+	halfBin   [128]complex128
+	analysis  [32]complex128
+	synthesis [64]complex128
 }
 
-func synthesisModulation(bands int) [128][64]complex128 {
-	var weights [128][64]complex128
-	step := float64(64 / bands)
-	for sample := range 2 * bands {
-		// Use the full-rate phase at every other sample for 32 bands.
-		// Cor.1:2004 corrects the half-rate phase from 127 to 127.5.
-		angle := math.Pi / 128 * (2*step*float64(sample) - 255)
-		for band := range bands {
-			s, c := math.Sincos(angle * (float64(band) + 0.5))
-			weights[sample][band] = complex(c/64, s/64)
+func makeQMFPhases() (p qmfModulation) {
+	for i := range p.roots {
+		p.roots[i] = cmplx.Rect(1, 2*math.Pi*float64(i)/128)
+	}
+	for i := range p.halfBin {
+		p.halfBin[i] = cmplx.Rect(1, math.Pi*float64(i)/128)
+	}
+	for k := range p.analysis {
+		p.analysis[k] = cmplx.Rect(2, -math.Pi*(float64(k)+0.5)/128)
+	}
+	for k := range p.synthesis {
+		// Cor.1:2004 aligns the 32-band phase with every other
+		// full-rate sample.
+		p.synthesis[k] = cmplx.Rect(1.0/64, -255*math.Pi*(float64(k)+0.5)/128)
+	}
+	return p
+}
+
+// inverseQMFTransform takes bit-reversed input and returns unscaled,
+// ordered output. Both transform lengths share the 128-point roots.
+func inverseQMFTransform(buf []complex128) {
+	for width := 2; width <= len(buf); width *= 2 {
+		half, step := width/2, 128/width
+		for start := 0; start < len(buf); start += width {
+			lower := buf[start : start+half]
+			upper := buf[start+half : start+width]
+			for i, value := range upper {
+				v := value * qmfPhases.roots[i*step]
+				u := lower[i]
+				lower[i], upper[i] = u+v, u-v
+			}
 		}
 	}
-	return weights
 }
 
 func (c *sbrChannel) analysis(in []float64) {
@@ -45,46 +64,43 @@ func (c *sbrChannel) analysis(in []float64) {
 			c.anaX[sample] = in[32*slot+31-sample]
 		}
 
-		var folded [64]float64
-		for i := range folded {
+		var modulated [64]complex128
+		for i := range modulated {
+			var folded float64
 			for phase := range 5 {
 				sample := i + 64*phase
-				folded[i] += c.anaX[sample] * sbrQMFWindow[2*sample]
+				folded += c.anaX[sample] * sbrQMFWindow[2*sample]
 			}
+			modulated[bits.Reverse8(uint8(i))>>2] = complex(folded, 0) * qmfPhases.halfBin[2*i]
 		}
-		for band := range &analysisQMF {
-			var subband complex128
-			for sample, weight := range &analysisQMF[band] {
-				subband += complex(folded[sample], 0) * weight
-			}
-			c.xLow[sbrHFGen+slot][band] = subband
+		inverseQMFTransform(modulated[:])
+		for band, phase := range qmfPhases.analysis {
+			c.xLow[sbrHFGen+slot][band] = modulated[band] * phase
 		}
 	}
 }
 
 func (c *sbrChannel) synthesis(x *[sbrSlots][64]complex128, out []float64) {
-	synthesizeQMF(x, out, c.synV[:], &fullQMF, 64)
+	synthesizeQMF(x, out, c.synV[:], 64)
 }
 
 func (c *sbrChannel) synthesis32(x *[sbrSlots][64]complex128, out []float64) {
-	synthesizeQMF(x, out, c.synV32[:], &halfQMF, 32)
+	synthesizeQMF(x, out, c.synV32[:], 32)
 }
 
-func synthesizeQMF(
-	input *[sbrSlots][64]complex128,
-	output, delay []float64,
-	weights *[128][64]complex128,
-	bands int,
-) {
+func synthesizeQMF(input *[sbrSlots][64]complex128, output, delay []float64, bands int) {
+	points := 2 * bands
 	stride := 64 / bands
-	for slot, subbands := range input {
-		copy(delay[2*bands:], delay)
-		for sample := range 2 * bands {
-			var sum float64
-			for k := range bands {
-				sum += real(subbands[k] * weights[sample][k])
-			}
-			delay[sample] = sum
+	shift := 8 - bits.Len(uint(points-1))
+	for slot := range input {
+		copy(delay[points:], delay)
+		var modulated [128]complex128
+		for k, subband := range input[slot][:bands] {
+			modulated[bits.Reverse8(uint8(k))>>shift] = subband * qmfPhases.synthesis[k]
+		}
+		inverseQMFTransform(modulated[:points])
+		for sample, value := range modulated[:points] {
+			delay[sample] = real(value * qmfPhases.halfBin[sample*stride])
 		}
 
 		// The filter selects the first half of each even block and the

@@ -115,6 +115,8 @@ func (d *Decoder) Decode(au []byte) (audio.Buffer[float32], error) {
 		}
 	}
 
+	// The synthesis paths consume this grid before the next channel.
+	var subbands [sbrSlots][64]complex128
 	for i, element := range d.elements {
 		e := element.reconstruction
 		for ch := range element.group.Channels {
@@ -123,18 +125,19 @@ func (d *Decoder) Decode(au []byte) (audio.Buffer[float32], error) {
 			for i, sample := range core[plane] {
 				signed[i] = float64(sample) * 32768
 			}
-			x := e.process(ch, signed[:], hits[i])
+			e.process(&subbands, ch, signed[:], hits[i])
 			if d.stereoPS {
+				left, right := &subbands, &subbands
 				if e.ps != nil {
-					left, right := e.ps.apply(x, e.ch[0].ahead(), hits[i] && e.psHit, e.ch[0].previousEnd)
-					d.synthesize(0, &e.ch[0], left)
-					d.synthesize(1, &e.ch[1], right)
-				} else {
-					d.synthesize(0, &e.ch[0], x)
-					d.synthesize(1, &e.ch[1], x)
+					var stereo [2][sbrSlots][64]complex128
+					left, right = e.ps.apply(
+						&stereo, &subbands, e.ch[0].ahead(), hits[i] && e.psHit, e.ch[0].previousEnd,
+					)
 				}
+				d.synthesize(0, &e.ch[0], left)
+				d.synthesize(1, &e.ch[1], right)
 			} else {
-				d.synthesize(plane, &e.ch[ch], x)
+				d.synthesize(plane, &e.ch[ch], &subbands)
 			}
 		}
 	}
