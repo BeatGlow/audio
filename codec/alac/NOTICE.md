@@ -3,9 +3,9 @@
 saprobe-alac
 Copyright Mycophonic.
 
-This product includes software derived from the Apple Lossless Audio Codec
-reference implementation (https://github.com/macosforge/alac),
-Copyright (c) 2011 Apple Inc. All rights reserved, licensed under the
-Apache License, Version 2.0. The ported files carry Apple's notice in
-their headers: packet.go and, under internal/alac, bitbuffer.go,
-golomb.go, matrix.go and predictor.go.
+The progressive MP4 reader and files in `internal/alac` that carry the
+Mycophonic notice are licensed under the Apache License, Version 2.0.
+
+The ALAC packet encoder and decoder were verified against Apple and FFmpeg.
+Apple publishes the magic cookie format and its reference implementation.
+See the [Apple Lossless Audio Codec project](https://macosforge.github.io/alac/).

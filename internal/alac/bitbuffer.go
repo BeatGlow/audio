@@ -1,136 +1,94 @@
-/*
-   Copyright Mycophonic.
-   Portions Copyright (c) 2011 Apple Inc. All rights reserved.
-
-   Ported from ALACBitUtilities.c of the Apple Lossless Audio Codec reference
-   implementation, licensed under the Apache License, Version 2.0.
-
-   Modified for BeatGlow.
-
-   Licensed under the Apache License, Version 2.0 (the "License");
-   you may not use this file except in compliance with the License.
-   You may obtain a copy of the License at
-
-       http://www.apache.org/licenses/LICENSE-2.0
-
-   Unless required by applicable law or agreed to in writing, software
-   distributed under the License is distributed on an "AS IS" BASIS,
-   WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-   See the License for the specific language governing permissions and
-   limitations under the License.
-*/
-
 package alac
 
-// Padding is the zeroed tail a caller appends after the compressed packet.
-const Padding = 16
+import "encoding/binary"
 
-// BitBuffer reads bits from a packet followed by Padding zero bytes.
-type BitBuffer struct {
-	Buf    []byte
-	Pos    int
-	BitIdx uint32
-	Size   int
+// bitReader reads MSB first. Once a read fails, subsequent reads return zero.
+type bitReader struct {
+	data []byte
+	pos  int
+	err  error
 }
 
-// Reset binds the reader to a packet and its padding for the duration of decode.
-func (b *BitBuffer) Reset(data []byte, size int) {
-	*b = BitBuffer{
-		Buf:  data,
-		Size: size,
-	}
-}
-
-// Read reads up to 16 bits and returns them right-aligned.
-// Equivalent to BitBufferRead in the Apple implementation.
-//
-// A read at or past the end of the data (an overrun, which PastEnd reports)
-// returns zero bits and does not advance: the 4-byte padding covers a read
-// that starts inside the data and crosses its end, not one that starts beyond it.
-func (b *BitBuffer) Read(numBits uint8) uint32 {
-	if b.Pos >= b.Size {
-		return 0
-	}
-
-	// BCE: sub-slice with constant length 3; element indices 0,1,2 are provably in-bounds.
-	// Safety: 4-byte padding guarantees Pos+2 < len(Buf) for any position inside the data.
-	w := b.Buf[b.Pos : b.Pos+3 : b.Pos+3]
-	// Load 3 bytes starting at current position (24 bits available).
-	returnBits := uint32(w[0])<<16 | uint32(w[1])<<8 | uint32(w[2])
-	returnBits = (returnBits << b.BitIdx) & 0x00FFFFFF //nolint:mnd // the 24-bit window the three loaded bytes fill
-	returnBits >>= 24 - uint32(numBits)
-
-	b.BitIdx += uint32(numBits)
-	b.Pos += int(b.BitIdx >> 3)
-	b.BitIdx &= 7
-
-	return returnBits
-}
-
-// ReadSmall reads up to 8 bits.
-// Equivalent to BitBufferReadSmall. Past the end it behaves as Read does.
-func (b *BitBuffer) ReadSmall(numBits uint8) uint8 {
-	if b.Pos >= b.Size {
-		return 0
-	}
-
-	// BCE: sub-slice with constant length 2; element indices 0,1 are provably in-bounds.
-	w := b.Buf[b.Pos : b.Pos+2 : b.Pos+2]
-	returnBits := uint16(w[0])<<8 | uint16(w[1])
-	returnBits <<= b.BitIdx
-	returnBits >>= 16 - uint16(numBits)
-
-	b.BitIdx += uint32(numBits)
-	b.Pos += int(b.BitIdx >> 3)
-	b.BitIdx &= 7
-
-	return uint8(returnBits) // #nosec G115 -- numBits is 3, 4 or 8 at every call: 8 bits remain after the shift
-}
-
-// ReadOne reads a single bit. Past the end it behaves as Read does.
-func (b *BitBuffer) ReadOne() uint8 {
-	if b.Pos >= b.Size {
-		return 0
-	}
-
-	returnBit := (b.Buf[b.Pos] >> (7 - b.BitIdx)) & 1
-
-	b.BitIdx++
-	b.Pos += int(b.BitIdx >> 3)
-	b.BitIdx &= 7
-
-	return returnBit
-}
-
-// Advance skips forward by numBits bits.
-func (b *BitBuffer) Advance(numBits uint32) {
-	b.BitIdx += numBits
-	b.Pos += int(b.BitIdx >> 3)
-	b.BitIdx &= 7
-}
-
-// ByteAlign advances to the next byte boundary (if not already aligned).
-func (b *BitBuffer) ByteAlign() {
-	if b.BitIdx == 0 {
+func (r *bitReader) skip(n int) {
+	if n > len(r.data)*8-r.pos {
+		r.err = ErrBitstreamOverrun
 		return
 	}
-
-	b.Advance(8 - b.BitIdx)
+	r.pos += n
 }
 
-// PastEnd returns true if the read position is at or past the original data end.
-func (b *BitBuffer) PastEnd() bool {
-	return b.Pos >= b.Size
+func (r *bitReader) read(n int) uint64 {
+	if n == 0 || r.err != nil {
+		return 0
+	}
+	if n > len(r.data)*8-r.pos {
+		r.err = ErrBitstreamOverrun
+		return 0
+	}
+	return r.readWithinBounds(n)
 }
 
-// BitsLeft returns the number of data bits from the read position to the end,
-// negative once the position has been advanced past the end.
-func (b *BitBuffer) BitsLeft() int64 {
-	return int64(b.Size-b.Pos)*8 - int64(b.BitIdx)
+// readWithinBounds is for fixed-width audio whose entire span was checked.
+func (r *bitReader) readWithinBounds(n int) uint64 {
+	word := r.word()
+	r.pos += n
+	return word >> (64 - n)
 }
 
-// Copy returns a snapshot of the current BitBuffer state.
-// The copy shares the underlying data but has independent position tracking.
-func (b *BitBuffer) Copy() BitBuffer {
-	return *b
+// word puts the bits at the cursor in the high end of a register. The last
+// bytes are zero-extended for lookahead. Consumers still check the used bits.
+func (r *bitReader) word() uint64 {
+	data := r.data[r.pos/8:]
+	offset := r.pos % 8
+	if len(data) >= 8 {
+		return binary.BigEndian.Uint64(data) << offset
+	}
+	return tailWord(data) << offset
 }
+
+func tailWord(data []byte) uint64 {
+	var word uint64
+	for i, b := range data {
+		word |= uint64(b) << (56 - i*8)
+	}
+	return word
+}
+
+type bitWriter struct {
+	data []byte
+	pos  int
+}
+
+func (w *bitWriter) write(value uint64, n int) {
+	if n == 0 {
+		return
+	}
+	offset := w.pos & 7
+	total := offset + n
+	word := (value & bitMask(n)) << (64 - total)
+	bytes := (total + 7) / 8
+	w.pos += n
+	if offset != 0 {
+		w.data[len(w.data)-1] |= byte(word >> 56)
+		word <<= 8
+		bytes--
+	}
+
+	// Rice codes usually complete at most two bytes. Write them without
+	// clearing storage that is fully overwritten by the packed code.
+	switch bytes {
+	case 0:
+	case 1:
+		w.data = append(w.data, byte(word>>56))
+	case 2:
+		w.data = append(w.data, byte(word>>56), byte(word>>48))
+	default:
+		var packed [8]byte
+		binary.BigEndian.PutUint64(packed[:], word)
+		w.data = append(w.data, packed[:bytes]...)
+	}
+}
+
+func bitMask(width int) uint64 { return 1<<width - 1 }
+
+func signed(value uint64, width int) int64 { return int64(value<<(64-width)) >> (64 - width) }

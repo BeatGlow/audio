@@ -71,6 +71,12 @@ func transcodeFile[T audio.Sample](
 	if requested.Kind == 0 {
 		requested = encoding
 		requested.Bits = max(requested.Bits, target.minBits)
+		for _, depth := range target.pcmDepths {
+			if depth >= requested.Bits {
+				requested.Bits = depth
+				break
+			}
+		}
 	}
 	if requested != encoding {
 		source, err = audio.ConvertSource[T](decoder, requested)

@@ -76,19 +76,9 @@ func (d *Decoder) Format() (channels, bitsPerSample int) {
 // PCMFormat reports the native sample rate, ordered channels and depth.
 func (d *Decoder) PCMFormat() audio.Format {
 	channels, depth := d.Format()
-	layout := audio.LayoutFromMask(channels, 0)
-	switch channels {
-	case 4:
-		layout[2], layout[3] = audio.FrontCenter, audio.BackCenter
-	case 7:
-		layout[4], layout[5], layout[6] = audio.SideLeft, audio.SideRight, audio.BackCenter
-	case 8:
-		layout[4], layout[5] = audio.SideLeft, audio.SideRight
-		layout[6], layout[7] = audio.FrontLeftOfCenter, audio.FrontRightOfCenter
-	}
 	return audio.Format{
 		RateHz: int(d.decoder.config.SampleRate),
-		Layout: layout,
+		Layout: PCMLayout(channels),
 		Encoding: audio.Encoding{
 			Kind: audio.SignedPCM,
 			Bits: depth,
@@ -110,22 +100,20 @@ func (d *Decoder) NextBlock() (audio.Buffer[int32], error) {
 	idx := d.next
 	sample := d.samples[idx]
 	size := int(sample.Size) // The MP4 reader rejects sizes above MaxPacketSize.
-	need := size + Padding
-	if cap(d.packet) < need {
-		d.packet = make([]byte, need)
+	if cap(d.packet) < size {
+		d.packet = make([]byte, size)
 	}
-	packet := d.packet[:need]
+	packet := d.packet[:size]
 	if _, err := d.reader.Seek(int64(sample.Offset), io.SeekStart); err != nil {
 		return nil, fmt.Errorf("seek ALAC packet %d: %w", idx, err)
 	}
-	if _, err := io.ReadFull(d.reader, packet[:size]); err != nil {
+	if _, err := io.ReadFull(d.reader, packet); err != nil {
 		if err == io.EOF {
 			err = io.ErrUnexpectedEOF
 		}
 		return nil, fmt.Errorf("read ALAC packet %d: %w", idx, err)
 	}
-	clear(packet[size:])
-	n, err := d.decoder.decode(packet, size)
+	n, err := d.decoder.decode(packet)
 	if err != nil {
 		return nil, fmt.Errorf("decode ALAC packet %d: %w", idx, err)
 	}
