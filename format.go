@@ -17,6 +17,7 @@ const (
 )
 
 // Encoding describes right-justified integer PCM or floating-point PCM.
+// Integer sample codes must fit the declared valid bit depth.
 type Encoding struct {
 	Kind Kind
 	Bits int // Valid integer depth or IEEE float width.
@@ -58,7 +59,10 @@ func ValidateFormat[T Sample](format Format) error {
 			}
 		}
 	}
+	return validateEncoding[T](format.Encoding)
+}
 
+func validateEncoding[T Sample](e Encoding) error {
 	t := reflect.TypeFor[T]()
 	var kind Kind
 	switch t.Kind() {
@@ -71,7 +75,6 @@ func ValidateFormat[T Sample](format Format) error {
 	default:
 		return fmt.Errorf("%w: unsupported stream sample type %v", ErrFormat, t)
 	}
-	e := format.Encoding
 	if e.Kind != kind || e.Bits <= 0 || e.Bits > t.Bits() || kind == FloatPCM && e.Bits != t.Bits() {
 		return fmt.Errorf("%w: encoding %+v does not fit %v", ErrFormat, e, t)
 	}

@@ -1,6 +1,7 @@
 package audio
 
 import (
+	"io"
 	"math"
 	"reflect"
 
@@ -12,6 +13,8 @@ const int16ToFloat = math.MaxInt16 + 1
 // ToInt16 converts samples in s to signed 16-bit PCM in dst. The midpoint of
 // unsigned PCM is treated as silence. Floating-point samples are rounded to the
 // nearest PCM value and clipped to the int16 range. NaN becomes silence.
+// Integer samples use the storage width of T. For a declared valid bit depth,
+// use [Samples.ToInt16WithEncoding].
 //
 // The provided buffer dst should be nil, or adequately sized to fit all samples.
 func (s Samples[T]) ToInt16(dst []int16) []int16 {
@@ -76,12 +79,80 @@ func (s Samples[T]) ToInt16(dst []int16) []int16 {
 }
 
 // ToFloat converts samples in s to normalized float64 samples in dst.
+// Integer samples use the storage width of T. For a declared valid bit depth,
+// use [Samples.ToFloatWithEncoding].
 // Pass a nil destination to allocate storage, or provide room for all samples.
 func (s Samples[T]) ToFloat(dst []float64) []float64 {
 	return dsp.NormalizeSamples(dst, s)
 }
 
 // ToComplex converts the samples in s to []complex128 in dst.
+// Integer samples use the storage width of T. For a declared valid bit depth,
+// use [Samples.ToComplexWithEncoding].
 func (s Samples[T]) ToComplex(dst []complex128) []complex128 {
 	return dsp.NormalizeComplexSamples(dst, s)
+}
+
+// ToInt16WithEncoding converts samples in s from encoding to signed 16-bit PCM.
+// Integer samples are right-justified. Unsigned samples are centered at their
+// midpoint. Results round to nearest with ties away from zero, saturate to the
+// int16 range, and represent NaN as silence.
+//
+// Pass nil dst to allocate or provide room for all samples. An incompatible
+// encoding returns [ErrFormat] and a short dst returns [io.ErrShortBuffer].
+func (s Samples[T]) ToInt16WithEncoding(dst []int16, encoding Encoding) ([]int16, error) {
+	dst, err := prepareSampleConversion[T](dst, len(s), encoding)
+	if err != nil {
+		return nil, err
+	}
+	copyPCM[int16, T](dst, s, newPCMConversion(encoding, Encoding{Kind: SignedPCM, Bits: 16}))
+	return dst, nil
+}
+
+// ToFloatWithEncoding converts samples in s from encoding to normalized float64
+// samples. Right-justified integer PCM is centered at silence and scaled by
+// 2^(1 - encoding.Bits). Floating-point samples retain their values.
+//
+// Pass nil dst to allocate or provide room for all samples. An incompatible
+// encoding returns [ErrFormat] and a short dst returns [io.ErrShortBuffer].
+func (s Samples[T]) ToFloatWithEncoding(dst []float64, encoding Encoding) ([]float64, error) {
+	dst, err := prepareSampleConversion[T](dst, len(s), encoding)
+	if err != nil {
+		return nil, err
+	}
+	copyPCM[float64, T](dst, s, newPCMConversion(encoding, Encoding{Kind: FloatPCM, Bits: 64}))
+	return dst, nil
+}
+
+// ToComplexWithEncoding writes the values from [Samples.ToFloatWithEncoding]
+// to the real parts of dst and sets their imaginary parts to zero.
+//
+// Pass nil dst to allocate or provide room for all samples. An incompatible
+// encoding returns [ErrFormat] and a short dst returns [io.ErrShortBuffer].
+func (s Samples[T]) ToComplexWithEncoding(dst []complex128, encoding Encoding) ([]complex128, error) {
+	dst, err := prepareSampleConversion[T](dst, len(s), encoding)
+	if err != nil {
+		return nil, err
+	}
+	if encoding.Kind == FloatPCM {
+		return s.ToComplex(dst), nil
+	}
+	conversion := newPCMConversion(encoding, Encoding{Kind: FloatPCM, Bits: 64})
+	for i, sample := range s {
+		dst[i] = complex(conversion.scaleSample(float64(sample)), 0)
+	}
+	return dst, nil
+}
+
+func prepareSampleConversion[From Sample, To any](dst []To, count int, encoding Encoding) ([]To, error) {
+	if err := validateEncoding[From](encoding); err != nil {
+		return nil, err
+	}
+	if dst == nil {
+		return make([]To, count), nil
+	}
+	if len(dst) < count {
+		return nil, io.ErrShortBuffer
+	}
+	return dst, nil
 }

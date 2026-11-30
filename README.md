@@ -100,6 +100,11 @@ Read them into an `audio.Buffer[float32]` with one slice per channel.
 The Go type describes storage. Use `PCMFormat()` to check the sample rate,
 channel layout, and encoding.
 
+Integer PCM codes are right-justified. An `int32` slice can hold 18-bit samples,
+for example. Pass the source's `PCMFormat().Encoding` to
+`Samples.ToFloatWithEncoding`, `Samples.ToComplexWithEncoding`, or
+`Samples.ToInt16WithEncoding` to convert a channel using its valid bit depth.
+
 A mixer needs sources and a sink with the same sample type and PCM format.
 For an integer sink, use its sample type, such as `int16`, and adapt the source
 with [`audio.ConvertSource`](https://pkg.go.dev/github.com/BeatGlow/audio#ConvertSource)

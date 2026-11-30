@@ -8,6 +8,7 @@ import (
 	"io"
 	"math"
 	"slices"
+	"strconv"
 	"testing"
 	"time"
 
@@ -174,6 +175,23 @@ func TestConvertSourceUsesValidBitsAndPCMAmplitude(t *testing.T) {
 		},
 	} {
 		t.Run(tc.name, tc.check)
+	}
+}
+
+func TestConvertSourceRoundsAndSaturatesAtEveryEvenDepth(t *testing.T) {
+	for bits := 8; bits <= 32; bits += 2 {
+		t.Run(strconv.Itoa(bits)+" bits", func(t *testing.T) {
+			midpoint := int64(1) << (bits - 1)
+			tie := 0.5 / float64(midpoint)
+			input := []float64{-1.25, -tie, -tie / 2, math.NaN(), tie / 2, tie, 1.25}
+			signed := audio.Encoding{Kind: audio.SignedPCM, Bits: bits}
+			assertEncoding(t, pcmF64, signed, input,
+				[]int32{int32(-midpoint), -1, 0, 0, 0, 1, int32(midpoint - 1)})
+			unsigned := audio.Encoding{Kind: audio.UnsignedPCM, Bits: bits}
+			silence := uint32(midpoint)
+			assertEncoding(t, pcmF64, unsigned, input,
+				[]uint32{0, silence - 1, silence, silence, silence, silence + 1, uint32(2*midpoint - 1)})
+		})
 	}
 }
 

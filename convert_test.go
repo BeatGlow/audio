@@ -1,6 +1,8 @@
 package audio_test
 
 import (
+	"errors"
+	"io"
 	"math"
 	"slices"
 	"strconv"
@@ -87,5 +89,113 @@ func TestConvertFloatPreservesEachChannel(t *testing.T) {
 	got := channels.ToFloat(nil)
 	if !slices.EqualFunc(got, want, slices.Equal[[]float64]) {
 		t.Errorf("converted channels %v, want %v", got, want)
+	}
+}
+
+func TestSamplesConvertRightJustifiedPCMAtEveryEvenDepth(t *testing.T) {
+	for _, tt := range []struct {
+		bits int
+		peak int16
+	}{
+		{bits: 8, peak: 32512},
+		{bits: 10, peak: 32704},
+		{bits: 12, peak: 32752},
+		{bits: 14, peak: 32764},
+		{bits: 16, peak: 32767},
+		{bits: 18, peak: 32767},
+		{bits: 20, peak: 32767},
+		{bits: 22, peak: 32767},
+		{bits: 24, peak: 32767},
+		{bits: 26, peak: 32767},
+		{bits: 28, peak: 32767},
+		{bits: 30, peak: 32767},
+		{bits: 32, peak: 32767},
+	} {
+		t.Run(strconv.Itoa(tt.bits)+" bits", func(t *testing.T) {
+			midpoint := int64(1) << (tt.bits - 1)
+			peak := 1 - 1/float64(midpoint)
+			t.Run("signed", func(t *testing.T) {
+				encoding := audio.Encoding{Kind: audio.SignedPCM, Bits: tt.bits}
+				samples := audio.Samples[int32]{int32(-midpoint), 0, int32(midpoint - 1)}
+				assertSampleConversions(t, samples, encoding, peak, tt.peak)
+			})
+			t.Run("unsigned", func(t *testing.T) {
+				encoding := audio.Encoding{Kind: audio.UnsignedPCM, Bits: tt.bits}
+				samples := audio.Samples[uint32]{0, uint32(midpoint), uint32(2*midpoint - 1)}
+				assertSampleConversions(t, samples, encoding, peak, tt.peak)
+			})
+		})
+	}
+}
+
+func assertSampleConversions[T audio.Sample](
+	t *testing.T, samples audio.Samples[T], encoding audio.Encoding, peak float64, peak16 int16,
+) {
+	t.Helper()
+
+	wantFloat := []float64{-1, 0, peak, 42}
+	dst := []float64{9, 9, 9, 42}
+	gotFloat, err := samples.ToFloatWithEncoding(dst, encoding)
+	if err != nil || !slices.Equal(gotFloat, wantFloat) || !slices.Equal(dst, wantFloat) {
+		t.Errorf("float conversion = %v, %v, wrote %v, want %v", gotFloat, err, dst, wantFloat)
+	}
+
+	wantComplex := []complex128{-1, 0, complex(peak, 0)}
+	gotComplex, err := samples.ToComplexWithEncoding(nil, encoding)
+	if err != nil || !slices.Equal(gotComplex, wantComplex) {
+		t.Errorf("complex conversion = %v, %v, want %v", gotComplex, err, wantComplex)
+	}
+
+	wantInt := []int16{-32768, 0, peak16}
+	gotInt, err := samples.ToInt16WithEncoding(nil, encoding)
+	if err != nil || !slices.Equal(gotInt, wantInt) {
+		t.Errorf("int16 conversion = %v, %v, want %v", gotInt, err, wantInt)
+	}
+}
+
+func TestSamplesNarrowUsingValidBitsAndRoundTies(t *testing.T) {
+	type sample18 int32
+	samples := audio.Samples[sample18]{-131072, -2, -1, 0, 1, 2, 131071}
+	encoding := audio.Encoding{Kind: audio.SignedPCM, Bits: 18}
+	want := []int16{-32768, -1, 0, 0, 0, 1, 32767}
+	if got, err := samples.ToInt16WithEncoding(nil, encoding); err != nil || !slices.Equal(got, want) {
+		t.Errorf("int16 conversion = %v, %v, want %v", got, err, want)
+	}
+}
+
+func TestSamplesRejectInvalidConversionBeforeWriting(t *testing.T) {
+	samples := audio.Samples[int16]{-8, 8}
+	for _, tt := range []struct {
+		name     string
+		encoding audio.Encoding
+		dst      []float64
+		wantErr  error
+	}{
+		{
+			name:     "encoding exceeds storage width",
+			encoding: audio.Encoding{Kind: audio.SignedPCM, Bits: 18},
+			dst:      []float64{42, 42},
+			wantErr:  audio.ErrFormat,
+		},
+		{
+			name:     "unsigned encoding has signed storage",
+			encoding: audio.Encoding{Kind: audio.UnsignedPCM, Bits: 16},
+			dst:      []float64{42, 42},
+			wantErr:  audio.ErrFormat,
+		},
+		{
+			name:     "destination cannot hold all samples",
+			encoding: audio.Encoding{Kind: audio.SignedPCM, Bits: 16},
+			dst:      []float64{42},
+			wantErr:  io.ErrShortBuffer,
+		},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			want := slices.Clone(tt.dst)
+			got, err := samples.ToFloatWithEncoding(tt.dst, tt.encoding)
+			if got != nil || !errors.Is(err, tt.wantErr) || !slices.Equal(tt.dst, want) {
+				t.Errorf("conversion = %v, %v, wrote %v, want %v and an untouched destination", got, err, tt.dst, tt.wantErr)
+			}
+		})
 	}
 }
