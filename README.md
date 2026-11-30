@@ -48,11 +48,11 @@ implementation. See the [codec and tracker profiles](codec/README.md) and
 | Opus[^opus] | ❌ | ⚠️ | [Pion Opus](https://github.com/pion/opus) (MIT) |
 | Vorbis | ❌ | ✅ | [lys-lib](https://pkg.go.dev/github.com/stubbedev/lys-lib/media/vorbis) (MIT) |
 | WMA (ASF)[^wma] | ❌ | ⚠️ | Green field |
-| DSD (DSF)[^dsd] | ✅ | ✅ | Green field encoder, [dsd2pcm](https://github.com/clivem/dsd2pcm) (BSD) decimator |
-| DSD (DSDIFF)[^dsd] | ❌ | ⚠️ | Green field reader, [dsd2pcm](https://github.com/clivem/dsd2pcm) (BSD) decimator |
-| DSD (WavPack)[^dsd] | ❌ | ⚠️ | [WavPack](https://github.com/dbry/WavPack) (BSD), [dsd2pcm](https://github.com/clivem/dsd2pcm) (BSD) |
-| DSD (SACD)[^dsd] | ❌ | ⚠️ | Green field reader, [dsd2pcm](https://github.com/clivem/dsd2pcm) (BSD) decimator |
-| DSD (headerless) | ❌ | ✅ | [dsd2pcm](https://github.com/clivem/dsd2pcm) (BSD) |
+| DSD (DSF)[^dsd] | ✅ | ✅ | Green field |
+| DSD (DSDIFF)[^dsd] | ❌ | ⚠️ | Green field |
+| DSD (WavPack)[^dsd] | ❌ | ⚠️ | [WavPack](https://github.com/dbry/WavPack) (BSD) |
+| DSD (SACD)[^dsd] | ❌ | ⚠️ | Green field |
+| DSD (headerless) | ❌ | ✅ | Green field |
 | MOD[^trackers] | ❌ | ⚠️ | Green field |
 | XM[^trackers] | ❌ | ⚠️ | Green field |
 | IT[^trackers] | ❌ | ⚠️ | Green field |
