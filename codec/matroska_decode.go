@@ -12,7 +12,6 @@ import (
 	"time"
 
 	"github.com/BeatGlow/audio"
-	"github.com/BeatGlow/audio/internal/aaclc"
 	"github.com/BeatGlow/audio/internal/dolby"
 	"github.com/BeatGlow/audio/internal/dts"
 	"github.com/BeatGlow/audio/internal/flac"
@@ -258,19 +257,19 @@ func newMatroskaAACDecoder(track matroskaPacketTrack) (packetPCMDecoder, error) 
 	if err != nil {
 		return nil, aacFormatError(err)
 	}
-	if config.SBR != 1 && config.ChannelConfiguration == aac51Config && !config.FrameLengthFlag {
-		decoder, err := aaclc.NewDecoder(config.SamplingFrequency)
+	if config.SBR != 1 {
+		decoder, err := config.NewCoreDecoder()
 		if err != nil {
 			return nil, aacFormatError(err)
 		}
-		return decoder, nil
+		return &aacLCDecoder{Decoder: decoder}, nil
 	}
 	// When the ASC leaves PS unspecified, Matroska's channel count declares
 	// the presentation width. The PS tool may first appear after the lead-in.
 	if config.AllowsImplicitPS() && track.channels == 2 {
 		config.PS = 1
 	}
-	return newAACPacketDecoder(config)
+	return newAACPacketDecoder(config, nil)
 }
 
 const (

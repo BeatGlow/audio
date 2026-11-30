@@ -1,20 +1,35 @@
-# AAC decoder sources
+# HE-AAC decoder references
 
-BeatGlow adapts the decoder-only Go code from [CloudBurrow revision d3f43ea79c5d2c4585fbca629054e85dedfb11fa](https://github.com/cloudburrow/cloudburrow/tree/d3f43ea79c5d2c4585fbca629054e85dedfb11fa/third_party/aac-go), audited on 2026-11-27. The AAC-LC core comes from [arabian9ts/aac-go v0.1.0](https://github.com/arabian9ts/aac-go/tree/c4cc4c5fae73af12eb0a54aa745f10d105c825f6) under Apache-2.0. CloudBurrow authored the ASC/PCE, SBR and PS implementations under MIT. See the [pinned CloudBurrow provenance](https://github.com/cloudburrow/cloudburrow/blob/d3f43ea79c5d2c4585fbca629054e85dedfb11fa/third_party/aac-go/PROVENANCE.md), [license terms](LICENSE.md), and [notices](NOTICE.md).
+The AudioSpecificConfig, program configuration, and AAC-LC fill element
+signalling follow ISO/IEC 14496-3, sections 1.6.2 and 4.4. The HE-AAC decoder
+uses BeatGlow's AAC-LC decoder for the core audio. It handles explicit SBR and
+PS configuration and the backward-compatible sync extensions. [ISO/IEC
+14496-3](https://www.iso.org/standard/76383.html)
 
-Standalone ADTS and mono/stereo MP4 AAC-LC use the same core and produce signed 16-bit PCM. The ADTS reader uses the pinned [arabian9ts transport header code](https://github.com/arabian9ts/aac-go/blob/c4cc4c5fae73af12eb0a54aa745f10d105c825f6/adts/adts.go) under Apache-2.0. The standalone adapter quantizes in float64 using the original decoder's signed16 rounding and clipping rules. Its MP4 reader applies the edit-list trim after decoding the access units.
+Spectral band replication follows sections 4.4.2, 4.5.2 and 4.6.18 of the
+bandwidth extension amendment and its corrigendum. The decoder parses time and
+frequency envelopes, applies the complex QMF banks and generates the high
+bands with inverse filtering and envelope adjustment. It supports the dual
+rate and downsampled output paths. [Bandwidth extension](https://www.iso.org/standard/38148.html)
+[Technical corrigendum](https://www.iso.org/standard/40623.html)
 
-The retained CloudBurrow PS code and `ps_tables.go` implement the 20- and 34-band hybrid banks, IPD/OPD codebooks, and mixing procedures A and B. CloudBurrow records the PS constants and phase codewords as its ISO/IEC 14496-3 Annex 8.B reconstruction and validates them against ISO reference audio. The code and data retained here use their upstream MIT and Apache-2.0 grants.
+The SBR window, Huffman codewords, and 512 complex noise values are standard
+tables transcribed from Ittiam libxaac. Its source files were
+`encoder/ixheaace_sbr_rom.c` and `common/ixheaac_esbr_rom.c`. See the table
+[license](LICENSE.md) and [notice](NOTICE.md).
+[Ittiam libxaac revision](https://github.com/ittiam-systems/libxaac/tree/2fbadd57bca46693b7a077bcf1513131106d960c)
 
-BeatGlow rebuilt the core Huffman and band-offset data from the existing [VisualOn transcription](../aaclc/UPSTREAM.md) and replaced the other SBR tables using [Ittiam libxaac revision 2fbadd57bca46693b7a077bcf1513131106d960c](https://github.com/ittiam-systems/libxaac/tree/2fbadd57bca46693b7a077bcf1513131106d960c), under Apache-2.0. The Ittiam transcriptions cover the following data.
+The parametric stereo implementation follows ISO/IEC 14496-3, Subpart 8,
+sections 8.4 and 8.6 and Annex 8.B. Its tables come directly from the
+specification. The hybrid filters, phase and level parameters, and stereo
+mixing support the 20- and 34-band configurations. [Parametric coding for
+high-quality audio](https://www.iso.org/standard/39382.html)
 
-- `encoder/ixheaace_sbr_rom.c` supplies the ten envelope and noise Huffman books and the SBR QMF window. The Huffman leaf for symbol index `i` has value `i - (book size / 2)`. The source QMF table supplies repeated five-coefficient groups for phases 0 to 64. Take one group per phase, scatter across strides of 128 coefficients, then fill the missing phases using the window's symmetry `c[i] = c[640-i]`.
-- `decoder/ixheaacd_sbr_rom.c` supplies the six IID and ICC Huffman trees. Each 16-bit word packs the zero child in its high byte and the one child in its low byte. Each signed negative child encodes a leaf whose value is the child plus 64.
-- `common/ixheaac_esbr_rom.c` supplies the 512 complex noise values, limiter gains, and the five-tap gain-smoothing window. The smoothing coefficients are ordered newest to oldest in this decoder.
-- `decoder/ixheaacd_aac_rom.c` supplies the core TNS band limits. The TNS reflection coefficients follow ISO/IEC 14496-3 section 4.6.9.3 and are calculated from the code, sign, and resolution.
+The decoder handles 1024-sample AAC-LC core access units and supported AAC
+channel configurations. Parametric stereo uses a one-channel core. The AAC-LC
+core also accepts tagged mono and stereo program configurations. The decoder
+validates a 10-bit SBR extension checksum when present.
 
-The Matroska adapter decodes raw AAC access units to borrowed planar float32. It honors the core rate, the dual-rate or downsampled SBR rate, and explicit or backward-compatible ASC signalling. When a mono SBR core leaves PS unspecified, Matroska's two-channel declaration selects stereo from the first block. PS can appear later in the stream. Codec delay and discard padding use the decoded output rate. The existing dedicated AAC-LC decoder handles channel configuration 6.
-
-The MP4 adapter uses the same float32 path for HE-AAC. It handles SBR declared hierarchically or in an ASC sync extension. When the ASC leaves SBR unspecified, it examines up to 16 access units before publishing a fixed output format. A mono SBR core with unspecified PS reserves stereo and produces dual mono until PS data arrives. Finite single-entry edits at unit playback rate are converted directly from the movie timescale to the decoder's rate. Their start uses the media timescale. The integration follows [ISO/IEC 14496-3:2019 sections 1.6.2, 1.6.5 and 1.6.6](https://www.iso.org/standard/76383.html) and the [AAC edit-list timing conventions](https://developer.apple.com/documentation/quicktime-file-format/using_track_structures_to_represent_encode_delay_explictly).
-
-The tested core profile uses 1024 samples per access unit. AAC-LC in Matroska can carry mono, stereo, or the supported configurations 3 through 6. For Matroska, SBR is signalled in `CodecPrivate` and PS is declared in the ASC or by the container's stereo presentation. Configurations outside 1 through 6, PCE layouts beyond mono/stereo, pulse data, coupling channel elements, 960-sample frames, and the separate core coder are outside this decoder's supported subset. The SBR CRC extension field is consumed without checksum verification. See the [Matroska fixtures and ISO comparisons](../../testdata/matroska-aac.md) and [MP4 fixtures](../../testdata/mp4-heaac.md).
+The Matroska and MP4 adapters preserve the decoded sample rate, channel order,
+and presentation trimming. See the [Matroska and ISO
+fixtures](../../testdata/matroska-aac.md) and [MP4 fixtures](../../testdata/mp4-heaac.md).

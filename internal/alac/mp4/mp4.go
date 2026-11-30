@@ -17,7 +17,11 @@ const (
 )
 
 var ErrNoALACTrack = errors.New("mp4: no ALAC track found")
-var errLayout = errors.New("mp4: invalid ALAC sample table")
+
+// ErrSampleLimit indicates that a track exceeds the packet index budget.
+var ErrSampleLimit = errors.New("mp4: sample count exceeds limit")
+
+var errLayout = errors.New("mp4: invalid audio sample table")
 
 // SampleInfo identifies one packet in the source file.
 type SampleInfo struct {
@@ -192,8 +196,8 @@ func child(data []byte, name string) ([]byte, error) {
 }
 
 type tables struct {
-	descriptions, sizes, chunks, runs []byte
-	wideOffsets                       bool
+	descriptions, sizes, chunks, runs, timing []byte
+	wideOffsets, duplicateTiming              bool
 }
 
 func sampleTable(track []byte) (*tables, error) {
@@ -215,6 +219,11 @@ func sampleTable(track []byte) (*tables, error) {
 			field = &table.sizes
 		case boxSampleToChunk:
 			field = &table.runs
+		case boxSampleTiming:
+			// ALAC indexes packets without consulting timing.
+			table.duplicateTiming = table.timing != nil
+			table.timing = body
+			return nil
 		case boxChunkOffset, boxChunkOffset64:
 			field = &table.chunks
 			table.wideOffsets = string(kind[:]) == boxChunkOffset64
@@ -231,6 +240,27 @@ func sampleTable(track []byte) (*tables, error) {
 }
 
 func (t *tables) alacDescription() ([]byte, uint32, error) {
+	entry, index, err := t.sampleEntry(boxALAC)
+	if err != nil || entry == nil {
+		return nil, 0, err
+	}
+	if len(entry) < 28 {
+		return nil, 0, errLayout
+	}
+	offset := 28
+	switch binary.BigEndian.Uint16(entry[8:]) {
+	case 1:
+		offset += 16
+	case 2:
+		offset += 36
+	}
+	if offset >= len(entry) {
+		return nil, 0, errLayout
+	}
+	return entry[offset:], index, nil
+}
+
+func (t *tables) sampleEntry(name string) ([]byte, uint32, error) {
 	if len(t.descriptions) < 8 {
 		return nil, 0, nil
 	}
@@ -240,25 +270,10 @@ func (t *tables) alacDescription() ([]byte, uint32, error) {
 		if err != nil {
 			return nil, 0, err
 		}
-		entry := data[h.headerSize:h.size]
+		if string(h.kind[:]) == name {
+			return data[h.headerSize:h.size], i + 1, nil
+		}
 		data = data[h.size:]
-		if string(h.kind[:]) != boxALAC {
-			continue
-		}
-		if len(entry) < 28 {
-			return nil, 0, errLayout
-		}
-		offset := 28
-		switch binary.BigEndian.Uint16(entry[8:]) {
-		case 1:
-			offset += 16
-		case 2:
-			offset += 36
-		}
-		if offset >= len(entry) {
-			return nil, 0, errLayout
-		}
-		return entry[offset:], i + 1, nil
 	}
 	return nil, 0, nil
 }
@@ -279,24 +294,31 @@ func (t *tables) read(ctx context.Context, media []extent) ([]byte, []SampleInfo
 	if err != nil || cookie == nil {
 		return nil, nil, err
 	}
-	if len(t.sizes) < 12 {
-		return nil, nil, errLayout
-	}
-	uniform := binary.BigEndian.Uint32(t.sizes[4:])
-	count := binary.BigEndian.Uint32(t.sizes[8:])
-	if count > MaxPackets || uniform > MaxPacketSize || (uniform == 0 && int(count) > (len(t.sizes)-12)/4) {
-		return nil, nil, errLayout
-	}
-
-	geometry, err := t.geometry(description)
-	if err != nil {
-		return nil, nil, err
-	}
-	samples, err := geometry.index(ctx, t.sizes[12:], count, uniform, media)
+	samples, err := t.index(ctx, description, media)
 	if err != nil {
 		return nil, nil, err
 	}
 	return cookie, samples, nil
+}
+
+func (t *tables) index(ctx context.Context, description uint32, media []extent) ([]SampleInfo, error) {
+	if len(t.sizes) < 12 {
+		return nil, errLayout
+	}
+	uniform := binary.BigEndian.Uint32(t.sizes[4:])
+	count := binary.BigEndian.Uint32(t.sizes[8:])
+	if count > MaxPackets {
+		return nil, fmt.Errorf("%w: %w", errLayout, ErrSampleLimit)
+	}
+	if uniform > MaxPacketSize || (uniform == 0 && int(count) > (len(t.sizes)-12)/4) {
+		return nil, errLayout
+	}
+
+	geometry, err := t.geometry(description)
+	if err != nil {
+		return nil, err
+	}
+	return geometry.index(ctx, t.sizes[12:], count, uniform, media)
 }
 
 type chunkGeometry struct {

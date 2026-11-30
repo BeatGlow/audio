@@ -1,4 +1,4 @@
-package alac
+package mp4
 
 import (
 	"context"
@@ -9,7 +9,6 @@ import (
 	"strconv"
 
 	"github.com/BeatGlow/audio"
-	"github.com/BeatGlow/audio/internal/alac/mp4"
 	"github.com/BeatGlow/audio/tag"
 )
 
@@ -35,19 +34,20 @@ const (
 	mimePNG               = "image/png"
 )
 
-func encodeMetadata(ctx context.Context, metadata tag.Metadata, strict bool) ([]byte, error) {
+// EncodeMetadata builds MP4 user data for the supported iTunes tags and artwork.
+func EncodeMetadata(ctx context.Context, metadata tag.Metadata, strict bool) ([]byte, error) {
 	var items []byte
 	budget := metadataBudget
 	artwork := metadata.Artwork()
 	if strict {
 		for _, field := range metadata.SourceTags() {
 			if _, ok := metadataAtom(field.Key); !ok {
-				return nil, fmt.Errorf("%w: ALAC metadata %q", audio.ErrUnsupportedEncodeOption, field.Name)
+				return nil, fmt.Errorf("%w: MP4 metadata %q", audio.ErrUnsupportedEncodeOption, field.Name)
 			}
 		}
 		for _, image := range artwork {
 			if coverType(image.MIMEType) == 0 || image.Role == tag.ArtworkBack || image.Description != "" {
-				return nil, fmt.Errorf("%w: ALAC cover artwork", audio.ErrUnsupportedEncodeOption)
+				return nil, fmt.Errorf("%w: MP4 cover artwork", audio.ErrUnsupportedEncodeOption)
 			}
 		}
 	}
@@ -77,10 +77,10 @@ func encodeMetadata(ctx context.Context, metadata tag.Metadata, strict bool) ([]
 	if len(items) == 0 {
 		return nil, nil
 	}
-	handler := mp4.AppendBox(nil, metadataHandlerBox, []byte(iTunesMetadataHandler), make([]byte, 9))
-	list := mp4.AppendBox(nil, metadataItemListBox, items)
-	meta := mp4.AppendBox(nil, metadataBox, make([]byte, 4), handler, list)
-	return mp4.AppendBox(nil, metadataUserDataBox, meta), nil
+	handler := AppendBox(nil, metadataHandlerBox, []byte(iTunesMetadataHandler), make([]byte, 9))
+	list := AppendBox(nil, metadataItemListBox, items)
+	meta := AppendBox(nil, metadataBox, make([]byte, 4), handler, list)
+	return AppendBox(nil, metadataUserDataBox, meta), nil
 }
 
 func metadataAtom(key tag.Key) (string, bool) {
@@ -119,7 +119,7 @@ func addIndexMetadata(items *[]byte, budget *int, m tag.Metadata, key, total tag
 		}
 		number, err := strconv.ParseUint(value, 10, 16)
 		if err != nil {
-			return fmt.Errorf("%w: ALAC track or disc number %q", audio.ErrUnsupportedEncodeOption, value)
+			return fmt.Errorf("%w: MP4 track or disc number %q", audio.ErrUnsupportedEncodeOption, value)
 		}
 		binary.BigEndian.PutUint16(data[2+i*2:], uint16(number))
 	}
@@ -144,7 +144,7 @@ func addCover(ctx context.Context, items *[]byte, budget *int, image tag.Artwork
 		return nil
 	}
 	if image.Size > int64(*budget) {
-		return fmt.Errorf("%w: ALAC metadata exceeds %d bytes", audio.ErrUnsupportedEncodeOption, metadataBudget)
+		return fmt.Errorf("%w: MP4 metadata exceeds %d bytes", audio.ErrUnsupportedEncodeOption, metadataBudget)
 	}
 	reader, err := image.Open(ctx)
 	if err != nil {
@@ -160,12 +160,12 @@ func addCover(ctx context.Context, items *[]byte, budget *int, image tag.Artwork
 func addMetadata(items *[]byte, budget *int, name string, kind uint32, data []byte) error {
 	const overhead = 24 // Item header, data box header, data type and locale.
 	if len(data) > *budget-overhead {
-		return fmt.Errorf("%w: ALAC metadata exceeds %d bytes", audio.ErrUnsupportedEncodeOption, metadataBudget)
+		return fmt.Errorf("%w: MP4 metadata exceeds %d bytes", audio.ErrUnsupportedEncodeOption, metadataBudget)
 	}
 	*budget -= len(data) + overhead
 	var prefix [8]byte
 	binary.BigEndian.PutUint32(prefix[:], kind)
-	payload := mp4.AppendBox(nil, metadataDataBox, prefix[:], data)
-	*items = mp4.AppendBox(*items, name, payload)
+	payload := AppendBox(nil, metadataDataBox, prefix[:], data)
+	*items = AppendBox(*items, name, payload)
 	return nil
 }

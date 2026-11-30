@@ -2,18 +2,19 @@ package aac_test
 
 import (
 	"bytes"
-	"crypto/sha256"
 	"encoding/binary"
 	"errors"
-	"fmt"
 	"io"
+	"math"
 	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/Eyevinn/mp4ff/aac"
 
 	"github.com/BeatGlow/audio"
 	_ "github.com/BeatGlow/audio/codec/aac"
+	"github.com/BeatGlow/audio/internal/alac/mp4"
 	"github.com/BeatGlow/audio/internal/heaac/adts"
 	"github.com/BeatGlow/audio/internal/m4a"
 )
@@ -38,10 +39,13 @@ func TestStandaloneAACPreservesSignedPCMAndPresentation(t *testing.T) {
 		audio.FrontLeft,
 		audio.FrontRight,
 	}
-	const silence = "baa77244f2efc19264c8a09f7c9b0cf7de2287f972d7d8c9095e81d8f3000ce4"
-	const fullStereo = "4fd9009e658f71ebf855f9206dec430e56ea740777636336b4f203f3238ce65a"
-	// Hashes were recorded through codec.Open at revision acb2e17,
-	// serializing signed PCM as interleaved little-endian 16-bit samples.
+	// Matroska omits the 1024-sample priming packet from the PCM comparison
+	// windows. The MP4 edit starts 1014 samples into the raw packet sequence.
+	reference := fixture("matroska-aac-lc-stereo.f32le")
+	const (
+		matroskaPriming = 1024
+		editStart       = 1014
+	)
 	for _, tc := range []struct {
 		name   string
 		data   []byte
@@ -49,7 +53,7 @@ func TestStandaloneAACPreservesSignedPCMAndPresentation(t *testing.T) {
 		rate   int
 		frames int64
 		known  bool
-		sha256 string
+		trim   int
 	}{
 		{
 			"progressive mono",
@@ -58,7 +62,7 @@ func TestStandaloneAACPreservesSignedPCMAndPresentation(t *testing.T) {
 			48000,
 			11104,
 			true,
-			silence,
+			0,
 		},
 		{
 			"fragmented mono",
@@ -67,7 +71,7 @@ func TestStandaloneAACPreservesSignedPCMAndPresentation(t *testing.T) {
 			48000,
 			11104,
 			true,
-			silence,
+			0,
 		},
 		{
 			"trimmed stereo",
@@ -76,7 +80,16 @@ func TestStandaloneAACPreservesSignedPCMAndPresentation(t *testing.T) {
 			44100,
 			15892,
 			true,
-			"afb53f1fe90053206ee38057468393a16641f52d8659b4891e57b52028bacdb3",
+			editStart,
+		},
+		{
+			"trimmed stereo with program configuration",
+			fixtureProgramMP4(t, raw, editStart, 15892),
+			pair,
+			44100,
+			15892,
+			true,
+			editStart,
 		},
 		{
 			"stereo ADTS",
@@ -85,7 +98,7 @@ func TestStandaloneAACPreservesSignedPCMAndPresentation(t *testing.T) {
 			44100,
 			17408,
 			false,
-			fullStereo,
+			0,
 		},
 		{
 			"stereo ADTS with CRC field",
@@ -94,7 +107,7 @@ func TestStandaloneAACPreservesSignedPCMAndPresentation(t *testing.T) {
 			44100,
 			17408,
 			false,
-			fullStereo,
+			0,
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -122,7 +135,7 @@ func TestStandaloneAACPreservesSignedPCMAndPresentation(t *testing.T) {
 				t.Fatalf("FrameCount = %d, known = %t, want %d and %t", count, known, tc.frames, tc.known)
 			}
 			var frames int64
-			digest := sha256.New()
+			var checked int
 			for {
 				block, err := d.NextBlock()
 				if err == io.EOF {
@@ -131,23 +144,82 @@ func TestStandaloneAACPreservesSignedPCMAndPresentation(t *testing.T) {
 				if err != nil || block.Frames() == 0 || len(block) != len(tc.layout) {
 					t.Fatalf("decoded %d frames across %d signed planes: %v", block.Frames(), len(block), err)
 				}
-				frames += int64(block.Frames())
 				for i := range block.Frames() {
-					for _, plane := range block {
-						if plane[i] < -32768 || plane[i] > 32767 {
-							t.Fatalf("sample %d exceeds signed16", plane[i])
+					for ch, plane := range block {
+						sample := plane[i]
+						if sample < -32768 || sample > 32767 {
+							t.Fatalf("sample %d exceeds signed16", sample)
 						}
-						if err := binary.Write(digest, binary.LittleEndian, int16(plane[i])); err != nil {
-							t.Fatal(err)
+						if len(block) == 1 && sample != 0 {
+							t.Fatalf("expected silence, sample %d was %d", frames+int64(i), sample)
+						}
+						if len(block) != 2 {
+							continue
+						}
+						for window, start := range [...]int{3072, 6144, 6912} {
+							const windowFrames = 128
+							offset := int(frames) + i + tc.trim - matroskaPriming - start
+							if offset < 0 || offset >= windowFrames {
+								continue
+							}
+							at := 4 * (2*(window*windowFrames+offset) + ch)
+							pcm := math.Float32frombits(binary.LittleEndian.Uint32(reference[at:]))
+							if delta := math.Abs(float64(sample) - float64(pcm)*32768); delta > 1 {
+								t.Fatalf("frame %d channel %d differs from FFmpeg by %.2f signed16 steps", frames+int64(i), ch, delta)
+							}
+							checked++
 						}
 					}
 				}
+				frames += int64(block.Frames())
 			}
-			if got := fmt.Sprintf("%x", digest.Sum(nil)); frames != tc.frames || got != tc.sha256 {
-				t.Fatalf("decoded %d frames with PCM hash %s, want %d and %s", frames, got, tc.frames, tc.sha256)
+			if frames != tc.frames || len(tc.layout) == 2 && checked != len(reference)/4 {
+				t.Fatalf("decoded %d frames and compared %d stereo samples, want %d frames", frames, checked, tc.frames)
 			}
 		})
 	}
+}
+
+func fixtureProgramMP4(t *testing.T, raw []byte, priming, frames int) []byte {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "program.m4a")
+	file, err := os.Create(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = file.Close() })
+	writer, err := mp4.StartWriter(file, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for len(raw) != 0 {
+		header, err := adts.Parse(raw)
+		if err != nil || header.FrameLength > len(raw) {
+			t.Fatalf("invalid ADTS fixture: %+v, %v", header, err)
+		}
+		if err := writer.WritePacket(raw[header.PayloadOffset():header.FrameLength]); err != nil {
+			t.Fatal(err)
+		}
+		raw = raw[header.FrameLength:]
+	}
+	// AAC-LC, 44100 Hz, channelConfiguration 0. The PCE names one
+	// front CPE (tag 0) and carries no associated data or comments.
+	config := []byte{0x12, 0x00, 0x05, 0x04, 0x00, 0x00, 0x20, 0x00}
+	if err := writer.FinishAAC(mp4.AACDescription{
+		Rate:               44100,
+		Channels:           2,
+		Config:             config,
+		FramesPerPacket:    1024,
+		Priming:            uint32(priming),
+		PresentationFrames: uint64(frames),
+	}, nil); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return data
 }
 
 func withADTSCRC(t *testing.T, raw []byte) []byte {
@@ -197,7 +269,7 @@ func TestStandaloneADTSRefusesAnEmbeddedSBRExtension(t *testing.T) {
 	}
 }
 
-func fixtureADTS(t *testing.T, dataM4A []byte) []byte {
+func fixtureADTS(t testing.TB, dataM4A []byte) []byte {
 	t.Helper()
 	media, err := m4a.NewReader(bytes.NewReader(dataM4A))
 	if err != nil {

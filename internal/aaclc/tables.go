@@ -1,137 +1,101 @@
 package aaclc
 
-import "math"
+// Sampling frequencies and scalefactor band offsets from ISO/IEC 14496-3.
 
-// AAC-LC syntax and filterbank constants from ISO/IEC 14496-3.
-// Huffman codebooks and scalefactor-band offsets are in tables_hcb.go.
-const (
-	onlyLong   = 0
-	longStart  = 1
-	eightShort = 2
-	longStop   = 3
-)
+var sampleRates = [...]int{96000, 88200, 64000, 48000, 44100, 32000, 24000, 22050, 16000, 12000, 11025, 8000, 7350}
 
-// Window shapes.
-const (
-	shapeSine = 0
-	shapeKBD  = 1
-)
-
-// Special codebooks in section data.
-const (
-	zeroHCB       = 0  // all-zero spectrum, no data
-	escHCB        = 11 // codebook 11 carries escape-coded values
-	reservedHCB   = 12 // reserved, never valid in a bitstream
-	noiseHCB      = 13 // perceptual noise substitution
-	intensityHCB2 = 14
-	intensityHCB  = 15
-)
-
-// Per-codebook structural facts (index [cb-1] for codebooks 1..11), from
-// the spec's codebook definitions. dim is the tuple size, mod the base of
-// the index-to-value decomposition, off the value offset, and unsigned
-// marks books whose magnitudes are coded with separate sign bits.
-var (
-	hcbDim      = [11]int{4, 4, 4, 4, 2, 2, 2, 2, 2, 2, 2}
-	hcbMod      = [11]int{3, 3, 3, 3, 9, 9, 8, 8, 13, 13, 17}
-	hcbOff      = [11]int{1, 1, 0, 0, 4, 4, 0, 0, 0, 0, 0}
-	hcbUnsigned = [11]bool{false, false, true, true, false, false, true, true, true, true, true}
-)
-
-var sampleRates = [...]int{
-	96000, 88200, 64000, 48000, 44100, 32000, 24000,
-	22050, 16000, 12000, 11025, 8000, 7350,
+var longOffsets96 = []int{
+	0, 4, 8, 12, 16, 20, 24, 28, 32, 36, 40, 44,
+	48, 52, 56, 64, 72, 80, 88, 96, 108, 120, 132, 144,
+	156, 172, 188, 212, 240, 276, 320, 384, 448, 512, 576, 640,
+	704, 768, 832, 896, 960, 1024,
 }
 
-// samplingIndex returns the 4-bit samplingFrequencyIndex for a rate, or -1.
-func samplingIndex(rate int) int {
-	for i, r := range sampleRates {
-		if r == rate {
-			return i
-		}
-	}
-	return -1
+var longOffsets64 = []int{
+	0, 4, 8, 12, 16, 20, 24, 28, 32, 36, 40, 44,
+	48, 52, 56, 64, 72, 80, 88, 100, 112, 124, 140, 156,
+	172, 192, 216, 240, 268, 304, 344, 384, 424, 464, 504, 544,
+	584, 624, 664, 704, 744, 784, 824, 864, 904, 944, 984, 1024,
 }
 
-// swbCountLong / swbCountShort report the number of scalefactor bands.
-func swbCountLong(rateIdx int) int  { return len(swbOffsetLong[rateIdx]) - 1 }
-func swbCountShort(rateIdx int) int { return len(swbOffsetShort[rateIdx]) - 1 }
-
-// tnsMaxBandsLong / tnsMaxBandsShort cap the TNS-filtered region per
-// samplingFrequencyIndex (ISO 14496-3 Table 4.140).
-var (
-	tnsMaxBandsLong  = [13]int{31, 31, 34, 40, 42, 51, 46, 46, 42, 42, 42, 39, 39}
-	tnsMaxBandsShort = [13]int{9, 9, 10, 14, 14, 14, 14, 14, 14, 14, 14, 14, 14}
-)
-
-// Window tables, generated once at init: full 2N windows for sine and KBD,
-// long (2048) and short (256). w[shape].
-var (
-	longWindow  [2][2048]float64
-	shortWindow [2][256]float64
-)
-
-func init() {
-	buildWindow(longWindow[shapeSine][:], sineHalf(1024))
-	buildWindow(shortWindow[shapeSine][:], sineHalf(128))
-	buildWindow(longWindow[shapeKBD][:], kbdHalf(1024, 4.0))
-	buildWindow(shortWindow[shapeKBD][:], kbdHalf(128, 6.0))
+var longOffsets48 = []int{
+	0, 4, 8, 12, 16, 20, 24, 28, 32, 36, 40, 48,
+	56, 64, 72, 80, 88, 96, 108, 120, 132, 144, 160, 176,
+	196, 216, 240, 264, 292, 320, 352, 384, 416, 448, 480, 512,
+	544, 576, 608, 640, 672, 704, 736, 768, 800, 832, 864, 896,
+	928, 1024,
 }
 
-// buildWindow forms a symmetric 2N window from an N-sample rising half:
-// the left half rises with the half-window, the right half falls with its
-// mirror.
-func buildWindow(w []float64, half []float64) {
-	n := len(half)
-	for i := range n {
-		w[i] = half[i]
-		w[2*n-1-i] = half[i]
-	}
+var longOffsets32 = []int{
+	0, 4, 8, 12, 16, 20, 24, 28, 32, 36, 40, 48,
+	56, 64, 72, 80, 88, 96, 108, 120, 132, 144, 160, 176,
+	196, 216, 240, 264, 292, 320, 352, 384, 416, 448, 480, 512,
+	544, 576, 608, 640, 672, 704, 736, 768, 800, 832, 864, 896,
+	928, 960, 992, 1024,
 }
 
-// sineHalf returns the rising half of a sine window of full length 2N.
-func sineHalf(n int) []float64 {
-	half := make([]float64, n)
-	for i := range half {
-		half[i] = math.Sin(math.Pi / float64(2*n) * (float64(i) + 0.5))
-	}
-	return half
+var longOffsets24 = []int{
+	0, 4, 8, 12, 16, 20, 24, 28, 32, 36, 40, 44,
+	52, 60, 68, 76, 84, 92, 100, 108, 116, 124, 136, 148,
+	160, 172, 188, 204, 220, 240, 260, 284, 308, 336, 364, 396,
+	432, 468, 508, 552, 600, 652, 704, 768, 832, 896, 960, 1024,
 }
 
-// kbdHalf returns the rising half of a Kaiser-Bessel-derived window of full
-// length 2N with the given alpha (ISO 14496-3 4.6.14).
-func kbdHalf(n int, alpha float64) []float64 {
-	w := make([]float64, n+1)
-	denom := besselI0(math.Pi * alpha)
-	for i := 0; i <= n; i++ {
-		x := (2*float64(i)/float64(n) - 1)
-		w[i] = besselI0(math.Pi*alpha*math.Sqrt(1-x*x)) / denom
-	}
-	// Cumulative sums, then the derived window is the normalized sqrt. The
-	// ISO denominator runs the full kernel 0..n inclusive (n+1 terms).
-	var total float64
-	for i := 0; i <= n; i++ {
-		total += w[i]
-	}
-	half := make([]float64, n)
-	var running float64
-	for i := range n {
-		running += w[i]
-		half[i] = math.Sqrt(running / total)
-	}
-	return half
+var longOffsets16 = []int{
+	0, 8, 16, 24, 32, 40, 48, 56, 64, 72, 80, 88,
+	100, 112, 124, 136, 148, 160, 172, 184, 196, 212, 228, 244,
+	260, 280, 300, 320, 344, 368, 396, 424, 456, 492, 532, 572,
+	616, 664, 716, 772, 832, 896, 960, 1024,
 }
 
-// besselI0 is the modified Bessel function of the first kind, order 0.
-func besselI0(x float64) float64 {
-	var sum, term float64 = 1, 1
-	xx := x * x / 4
-	for k := 1; k < 64; k++ {
-		term *= xx / float64(k*k)
-		sum += term
-		if term < 1e-18*sum {
-			break
-		}
-	}
-	return sum
+var longOffsets8 = []int{
+	0, 12, 24, 36, 48, 60, 72, 84, 96, 108, 120, 132,
+	144, 156, 172, 188, 204, 220, 236, 252, 268, 288, 308, 328,
+	348, 372, 396, 420, 448, 476, 508, 544, 580, 620, 664, 712,
+	764, 820, 880, 944, 1024,
 }
+
+var longOffsets = [...][]int{
+	longOffsets96, longOffsets96, longOffsets64, longOffsets48,
+	longOffsets48, longOffsets32, longOffsets24, longOffsets24,
+	longOffsets16, longOffsets16, longOffsets16, longOffsets8,
+	longOffsets8,
+}
+
+var longTNSBands = [...]int{31, 31, 34, 40, 42, 51, 46, 46, 42, 42, 42, 39, 39}
+
+var shortOffsets96 = []int{
+	0, 4, 8, 12, 16, 20, 24, 32, 40, 48, 64, 92,
+	128,
+}
+
+var shortOffsets48 = []int{
+	0, 4, 8, 12, 16, 20, 28, 36, 44, 56, 68, 80,
+	96, 112, 128,
+}
+
+var shortOffsets24 = []int{
+	0, 4, 8, 12, 16, 20, 24, 28, 36, 44, 52, 64,
+	76, 92, 108, 128,
+}
+
+var shortOffsets16 = []int{
+	0, 4, 8, 12, 16, 20, 24, 28, 32, 40, 48, 60,
+	72, 88, 108, 128,
+}
+
+var shortOffsets8 = []int{
+	0, 4, 8, 12, 16, 20, 24, 28, 36, 44, 52, 60,
+	72, 88, 108, 128,
+}
+
+var shortOffsets = [...][]int{
+	shortOffsets96, shortOffsets96, shortOffsets96, shortOffsets48,
+	shortOffsets48, shortOffsets48, shortOffsets24, shortOffsets24,
+	shortOffsets16, shortOffsets16, shortOffsets16, shortOffsets8,
+	shortOffsets8,
+}
+
+var shortTNSBands = [...]int{9, 9, 10, 14, 14, 14, 14, 14, 14, 14, 14, 14, 14}
+
+func longBands(rateIndex int) []int { return longOffsets[rateIndex] }

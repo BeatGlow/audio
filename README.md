@@ -40,8 +40,8 @@ A warning means partial support. Green field marks code written from scratch.
 | FLAC (native and Ogg)[^flac] | ✅ | ✅ | [mewkiz/flac](https://github.com/mewkiz/flac) (Unlicense) encoder, [go-flac](https://github.com/tphakala/go-flac) (MIT) decoder |
 | ALAC (M4A/MP4)[^alac] | ✅ | ✅ | Green field, [Apple ALAC format](https://github.com/macosforge/alac/blob/master/ALACMagicCookieDescription.txt) |
 | MP3[^mp3] | ⚠️ | ✅ | Green field, [ISO/IEC 11172-3](https://www.iso.org/standard/22412.html), [ISO/IEC 13818-3](https://www.iso.org/standard/26797.html) |
-| AAC-LC[^mp4-aac] | ❌ | ⚠️ | [CloudBurrow](https://github.com/cloudburrow/cloudburrow) (MIT), [aac-go](https://github.com/arabian9ts/aac-go) (Apache-2.0), [WaxFlow](https://github.com/colespringer/waxflow) (MIT), [go-m4a](https://github.com/tphakala/go-m4a) (MIT) |
-| HE-AAC[^mp4-aac] | ❌ | ⚠️ | [CloudBurrow](https://github.com/cloudburrow/cloudburrow) (MIT), [aac-go](https://github.com/arabian9ts/aac-go) (Apache-2.0) |
+| AAC-LC (ADTS, MP4, Matroska)[^aac-lc] | ⚠️ | ⚠️ | Green field codec, [ISO/IEC 14496-3](https://www.iso.org/standard/76383.html), [ISO/IEC 13818-7](https://www.iso.org/standard/43345.html) |
+| HE-AAC v1/v2 (MP4, Matroska)[^mp4-aac] | ❌ | ⚠️ | Green field codec, [ISO/IEC 14496-3](https://www.iso.org/standard/76383.html) |
 | AC-3 | ❌ | ✅ | [MixMusic](https://github.com/fzn0x/mixmusic) (MIT) |
 | E-AC-3[^dolby-dts] | ❌ | ⚠️ | [MixMusic](https://github.com/fzn0x/mixmusic) (MIT) |
 | Dolby TrueHD[^dolby-dts] | ❌ | ⚠️ | [truehdd](https://github.com/truehdd/truehdd) (Apache-2.0) |
@@ -70,7 +70,9 @@ A warning means partial support. Green field marks code written from scratch.
 
 [^alac]: ALAC reads and writes progressive MP4 with signed 16-, 20-, 24-, and 32-bit PCM in the standard layouts for one to eight channels. See [ALAC encoding](codec/README.md#alac-encoding).
 
-[^mp4-aac]: AAC-LC supports mono or stereo in ADTS and adds 5.1 in MP4. Matroska supports AAC-LC up to 5.1 and HE-AAC v1 and v2.
+[^aac-lc]: AAC-LC writes mono or stereo in ADTS and progressive MP4. It reads standard 1024-sample configurations from mono through 5.1 in ADTS, MP4, and Matroska. MP4 and Matroska also read mono and stereo program configurations. See [AAC-LC encoding](codec/README.md#aac-lc-encoding).
+
+[^mp4-aac]: HE-AAC reads 1024-sample AAC-LC cores with dual-rate or downsampled SBR. HE-AAC v2 adds parametric stereo.
 
 [^dolby-dts]: E-AC-3 supports selected layouts up to 7.1. TrueHD decodes channel-based presentations. Matroska supports DTS Core, single-band DTS-HD Master Audio, and the channel beds of supported DTS:X streams.
 

@@ -55,7 +55,7 @@ func writeAll(dst io.Writer, data []byte) error {
 	return err
 }
 
-// Writer stores one progressive ALAC track in a seekable MP4 stream.
+// Writer stores one progressive audio track in a seekable MP4 stream.
 type Writer struct {
 	dst         io.WriteSeeker
 	mdat        int64
@@ -86,13 +86,13 @@ func (w *Writer) Packets() int { return w.packets }
 // LargestPacket reports the maximum size written, for the codec configuration.
 func (w *Writer) LargestPacket() uint32 { return w.maxPacket }
 
-// WritePacket writes a complete ALAC packet and records its size.
+// WritePacket writes one complete codec packet and records its size.
 func (w *Writer) WritePacket(packet []byte) error {
 	if w.packets == MaxPackets || len(packet) == 0 || len(packet) > MaxPacketSize {
 		return errLayout
 	}
 	if err := writeAll(w.dst, packet); err != nil {
-		return fmt.Errorf("write ALAC packet %d: %w", w.packets, err)
+		return fmt.Errorf("write MP4 audio packet %d: %w", w.packets, err)
 	}
 	size := uint32(len(packet))
 	w.sizes.add(w.packets, size)
@@ -149,8 +149,19 @@ type AudioDescription struct {
 	FramesPerPacket, FinalFrames uint32 // FinalFrames is zero for a full packet.
 }
 
-// Finish fixes the media extent and appends the movie and sample tables.
+// Finish fixes the media extent and appends the ALAC movie and sample tables.
 func (w *Writer) Finish(desc AudioDescription, userData []byte) error {
+	return w.finish(trackDescription{AudioDescription: desc}, userData)
+}
+
+type trackDescription struct {
+	AudioDescription
+	esds         []byte
+	priming      uint32
+	presentation uint64
+}
+
+func (w *Writer) finish(desc trackDescription, userData []byte) error {
 	if _, err := w.dst.Seek(w.mdat+8, io.SeekStart); err != nil {
 		return fmt.Errorf("seek MP4 media size: %w", err)
 	}
@@ -191,19 +202,26 @@ func (m *movieBuilder) words(values ...uint32) {
 	}
 }
 
-func (w *Writer) movie(desc AudioDescription, userData []byte) []byte {
+func (w *Writer) movie(desc trackDescription, userData []byte) []byte {
 	full := uint32(w.packets)
 	if desc.FinalFrames != 0 {
 		full--
 	}
-	frames := uint64(full)*uint64(desc.FramesPerPacket) + uint64(desc.FinalFrames)
+	mediaFrames := uint64(full)*uint64(desc.FramesPerPacket) + uint64(desc.FinalFrames)
+	presentationFrames := mediaFrames
+	if desc.esds != nil {
+		presentationFrames = desc.presentation
+	}
 	m := make(movieBuilder, 0, 768+w.packets*4+len(userData))
 	movie := m.start(boxMovie)
-	m.movieHeader(desc.Rate, frames)
+	m.movieHeader(desc.Rate, presentationFrames)
 	track := m.start(boxTrack)
-	m.trackHeader(frames)
+	m.trackHeader(presentationFrames)
+	if desc.priming != 0 || presentationFrames != mediaFrames {
+		m.editList(desc.priming, presentationFrames)
+	}
 	media := m.start(boxMedia)
-	m.mediaHeader(desc.Rate, frames)
+	m.mediaHeader(desc.Rate, mediaFrames)
 	m.box(boxHandler, []byte(audioHandlerHeader), make([]byte, 12), []byte(audioHandlerName))
 	info := m.start(boxMediaInfo)
 	m.box(boxSoundHeader, make([]byte, 8))
@@ -272,7 +290,7 @@ func (m *movieBuilder) matrix() {
 	m.words(0x10000, 0, 0, 0, 0x10000, 0, 0, 0, 0x40000000)
 }
 
-func (w *Writer) sampleTable(m *movieBuilder, desc AudioDescription, full uint32) {
+func (w *Writer) sampleTable(m *movieBuilder, desc trackDescription, full uint32) {
 	stbl := m.start(boxSampleTable)
 	stsd := m.start(boxSampleDescription)
 	m.words(0, 1)
@@ -314,11 +332,18 @@ func (w *Writer) sampleTable(m *movieBuilder, desc AudioDescription, full uint32
 		m.words(0, 0)
 	}
 	m.end(stco)
+	if desc.esds != nil && w.packets != 0 {
+		m.rollGroup(uint32(w.packets))
+	}
 	m.end(stbl)
 }
 
-func (m *movieBuilder) sampleEntry(desc AudioDescription) {
-	entry := m.start(boxALAC)
+func (m *movieBuilder) sampleEntry(desc trackDescription) {
+	kind := boxALAC
+	if desc.esds != nil {
+		kind = boxAAC
+	}
+	entry := m.start(kind)
 	var header [28]byte
 	binary.BigEndian.PutUint16(header[6:], 1) // Data reference index.
 	binary.BigEndian.PutUint16(header[16:], desc.Channels)
@@ -327,7 +352,11 @@ func (m *movieBuilder) sampleEntry(desc AudioDescription) {
 		binary.BigEndian.PutUint32(header[24:], desc.Rate<<16)
 	}
 	*m = append(*m, header[:]...)
-	m.box(boxALAC, []byte{0, 0, 0, 0}, desc.Cookie)
+	if desc.esds != nil {
+		m.box(boxESDescriptor, []byte{0, 0, 0, 0}, desc.esds)
+	} else {
+		m.box(boxALAC, []byte{0, 0, 0, 0}, desc.Cookie)
+	}
 	if desc.LayoutTag != 0 {
 		layout := m.start(boxChannelLayout)
 		m.words(0, desc.LayoutTag, 0, 0)

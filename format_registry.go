@@ -278,24 +278,24 @@ func (d *registeredDecoder) NextBlock() (decodedBlock, error) {
 	block, err := d.backend.Read()
 	channels := len(d.backend.Format.Layout)
 	encoding := d.backend.Format.Encoding
-	switch block := block.(type) {
+	switch pcm := block.(type) {
 	case Buffer[int32]:
-		if len(block) == 0 || encoding.Kind != FloatPCM && validPlanes(block, channels, block.Frames()) {
-			return Buffer[int32](block), err
+		if len(pcm) == 0 || encoding.Kind != FloatPCM && validPlanes(pcm, channels, pcm.Frames()) {
+			return block.(decodedBlock), err
 		}
 	case Buffer[float32]:
-		if len(block) == 0 || encoding == (Encoding{
+		if len(pcm) == 0 || encoding == (Encoding{
 			Kind: FloatPCM,
 			Bits: 32,
-		}) && validPlanes(block, channels, block.Frames()) {
-			return Buffer[float32](block), err
+		}) && validPlanes(pcm, channels, pcm.Frames()) {
+			return block.(decodedBlock), err
 		}
 	case Buffer[float64]:
-		if len(block) == 0 || encoding == (Encoding{
+		if len(pcm) == 0 || encoding == (Encoding{
 			Kind: FloatPCM,
 			Bits: 64,
-		}) && validPlanes(block, channels, block.Frames()) {
-			return Buffer[float64](block), err
+		}) && validPlanes(pcm, channels, pcm.Frames()) {
+			return block.(decodedBlock), err
 		}
 	case nil:
 		if err != nil {

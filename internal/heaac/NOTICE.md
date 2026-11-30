@@ -1,10 +1,4 @@
-# AAC decoder notices
-
-## arabian9ts
-
-aac-go
-
-Copyright 2026 arabian9ts
+# SBR lookup table notice
 
 ## Ittiam Systems and the Android Open Source Project
 
@@ -24,7 +18,3 @@ the License.
 
 Originally developed and contributed by Ittiam Systems Pvt. Ltd,
 Bangalore
-
-## VisualOn
-
-The AAC-LC Huffman and scalefactor-band data retain the Apache-2.0 [VisualOn notice](../aaclc/NOTICE-VisualOn.md).
