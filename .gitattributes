@@ -1,0 +1,27 @@
+# Binary test fixtures
+**/testdata/**/*.ac3 filter=lfs diff=lfs merge=lfs -text
+**/testdata/**/*.adts filter=lfs diff=lfs merge=lfs -text
+**/testdata/**/*.bin filter=lfs diff=lfs merge=lfs -text
+**/testdata/**/*.csv.gz filter=lfs diff=lfs merge=lfs -text
+**/testdata/**/*.dts filter=lfs diff=lfs merge=lfs -text
+**/testdata/**/*.eac3 filter=lfs diff=lfs merge=lfs -text
+**/testdata/**/*.f32le filter=lfs diff=lfs merge=lfs -text
+**/testdata/**/*.flac filter=lfs diff=lfs merge=lfs -text
+**/testdata/**/*.it filter=lfs diff=lfs merge=lfs -text
+**/testdata/**/*.m4a filter=lfs diff=lfs merge=lfs -text
+**/testdata/**/*.mka filter=lfs diff=lfs merge=lfs -text
+**/testdata/**/*.mod filter=lfs diff=lfs merge=lfs -text
+**/testdata/**/*.mp3 filter=lfs diff=lfs merge=lfs -text
+**/testdata/**/*.mp4 filter=lfs diff=lfs merge=lfs -text
+**/testdata/**/*.mtm filter=lfs diff=lfs merge=lfs -text
+**/testdata/**/*.oga filter=lfs diff=lfs merge=lfs -text
+**/testdata/**/*.ogg filter=lfs diff=lfs merge=lfs -text
+**/testdata/**/*.opus filter=lfs diff=lfs merge=lfs -text
+**/testdata/**/*.opuspack filter=lfs diff=lfs merge=lfs -text
+**/testdata/**/*.s16le filter=lfs diff=lfs merge=lfs -text
+**/testdata/**/*.s3m filter=lfs diff=lfs merge=lfs -text
+**/testdata/**/*.stm filter=lfs diff=lfs merge=lfs -text
+**/testdata/**/*.thd filter=lfs diff=lfs merge=lfs -text
+**/testdata/**/*.wav filter=lfs diff=lfs merge=lfs -text
+**/testdata/**/*.webm filter=lfs diff=lfs merge=lfs -text
+**/testdata/**/*.xm filter=lfs diff=lfs merge=lfs -text
