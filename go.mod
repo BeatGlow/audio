@@ -10,6 +10,8 @@ require (
 	github.com/mewkiz/flac v1.0.14
 	github.com/stubbedev/lys-lib v0.3.21
 	github.com/thesyncim/gopus v0.2.4
+	github.com/urfave/cli/v3 v3.14.0
+	go.yaml.in/yaml/v3 v3.0.5
 	golang.org/x/sys v0.50.0
 )
 

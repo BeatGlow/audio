@@ -1,6 +1,6 @@
 //go:build !ios
 
-// Package coreaudio plays PCM through the macOS default output device.
+// Package coreaudio plays PCM through macOS audio output devices.
 package coreaudio
 
 import (
@@ -10,6 +10,7 @@ import (
 	"os"
 	"runtime"
 	"slices"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -63,11 +64,22 @@ var (
 // output device. Playback starts with the first nonempty write. Canceling ctx
 // aborts playback and releases the native queue. A nil context returns [audio.ErrNilContext].
 func OpenPlayback(ctx context.Context, format audio.Format, options PlaybackOptions) (*Playback, error) {
+	return OpenPlaybackDevice(ctx, format, options, "")
+}
+
+// OpenPlaybackDevice opens the output identified by a [PlaybackDevice.UID].
+// An empty UID selects the system default.
+func OpenPlaybackDevice(
+	ctx context.Context, format audio.Format, options PlaybackOptions, uid string,
+) (*Playback, error) {
 	if ctx == nil {
 		return nil, audio.ErrNilContext
 	}
 	if err := context.Cause(ctx); err != nil {
 		return nil, err
+	}
+	if strings.ContainsRune(uid, 0) {
+		return nil, errors.New("CoreAudio playback device UID contains NUL")
 	}
 	if err := audio.ValidateFormat[float32](format); err != nil {
 		return nil, err
@@ -94,6 +106,15 @@ func OpenPlayback(ctx context.Context, format audio.Format, options PlaybackOpti
 		)
 	}
 
+	if uid != "" {
+		devices, err := PlaybackDevices(ctx)
+		if err != nil {
+			return nil, err
+		}
+		if !slices.ContainsFunc(devices, func(device PlaybackDevice) bool { return device.UID == uid }) {
+			return nil, fmt.Errorf("CoreAudio output UID %q was not found", uid)
+		}
+	}
 	api, err := loadNative()
 	if err != nil {
 		return nil, err
@@ -112,7 +133,7 @@ func OpenPlayback(ctx context.Context, format audio.Format, options PlaybackOpti
 	p.unlock()
 
 	ready := make(chan error, 1)
-	go p.run(ready)
+	go p.run(ready, uid)
 	if err := <-ready; err != nil {
 		cancel(err)
 		<-p.done
@@ -125,7 +146,7 @@ func OpenPlayback(ctx context.Context, format audio.Format, options PlaybackOpti
 	return p, nil
 }
 
-func (p *Playback) run(ready chan<- error) {
+func (p *Playback) run(ready chan<- error, uid string) {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
 	defer close(p.done)
@@ -167,6 +188,13 @@ func (p *Playback) run(ready chan<- error) {
 		p.unlock()
 	}()
 
+	if uid != "" {
+		if err := p.setDevice(uid); err != nil {
+			ready <- err
+			return
+		}
+	}
+
 	bufferBytes := bytesPerFrame * uint32(p.block)
 	for range cap(p.free) {
 		var buffer *audioQueueBuffer
@@ -193,6 +221,18 @@ func (p *Playback) run(ready chan<- error) {
 			timer.Stop()
 		}
 	}
+}
+
+func (p *Playback) setDevice(uid string) error {
+	value := p.api.createString(0, uid, cfUTF8)
+	if value == 0 {
+		return fmt.Errorf("CoreAudio could not encode playback device UID %q", uid)
+	}
+	defer p.api.release(value)
+
+	return statusError("AudioQueueSetProperty(CurrentDevice)", p.api.setProperty(
+		p.queue, currentDevice, &value, uint32(unsafe.Sizeof(value)),
+	))
 }
 
 func returnOutputBuffer(id, _ uintptr, buffer *audioQueueBuffer) {

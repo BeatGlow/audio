@@ -37,6 +37,10 @@ type playbackAPI struct {
 	getChmap  func(uintptr) *uint32
 	free      func(unsafe.Pointer)
 
+	nameHint     func(int32, string, **unsafe.Pointer) int32
+	getNameHint  func(unsafe.Pointer, string) *byte
+	freeNameHint func(*unsafe.Pointer) int32
+
 	hwAlloc         func(*uintptr) int32
 	hwFree          func(uintptr)
 	hwAny           func(uintptr, uintptr) int32
@@ -107,6 +111,18 @@ var loadPlaybackAPI = sync.OnceValues(func() (*playbackAPI, error) {
 		{
 			"free",
 			&api.free,
+		},
+		{
+			"snd_device_name_hint",
+			&api.nameHint,
+		},
+		{
+			"snd_device_name_get_hint",
+			&api.getNameHint,
+		},
+		{
+			"snd_device_name_free_hint",
+			&api.freeNameHint,
 		},
 		{
 			"snd_pcm_hw_params_malloc",

@@ -5,6 +5,7 @@ package coreaudio
 import (
 	"fmt"
 	"sync"
+	"unsafe"
 
 	"github.com/ebitengine/purego"
 )
@@ -13,6 +14,7 @@ const (
 	linearPCM     = 0x6c70636d // 'lpcm'
 	floatPacked   = 1<<0 | 1<<3
 	isRunning     = 0x6171726e // 'aqrn'
+	currentDevice = 0x61716364 // 'aqcd'
 	cfUTF8        = 0x08000100
 	cfRunFinished = 1
 )
@@ -46,10 +48,17 @@ type nativeAPI struct {
 	start       func(uintptr, uintptr) int32
 	stop        func(uintptr, uint8) int32
 	getProperty func(uintptr, uint32, *uint32, *uint32) int32
+	setProperty func(uintptr, uint32, *uintptr, uint32) int32
+
+	objectDataSize func(uint32, *objectPropertyAddress, uint32, unsafe.Pointer, *uint32) int32
+	objectData     func(uint32, *objectPropertyAddress, uint32, unsafe.Pointer, *uint32, unsafe.Pointer) int32
 
 	currentRunLoop func() uintptr
 	runInMode      func(uintptr, float64, uint8) int32
 	createString   func(uintptr, string, uint32) uintptr
+	stringLength   func(uintptr) int
+	maxStringSize  func(int, uint32) int
+	stringCString  func(uintptr, *byte, int, uint32) uint8
 	release        func(uintptr)
 	callback       uintptr
 }
@@ -90,11 +99,15 @@ var loadNative = sync.OnceValues(func() (*nativeAPI, error) {
 			"AudioQueueGetProperty",
 			&api.getProperty,
 		},
+		{
+			"AudioQueueSetProperty",
+			&api.setProperty,
+		},
 	})
 	if err != nil {
 		return nil, err
 	}
-	_, err = loadFramework("CoreFoundation", []nativeSymbol{
+	coreFoundation, err := loadFramework("CoreFoundation", []nativeSymbol{
 		{
 			"CFRunLoopGetCurrent",
 			&api.currentRunLoop,
@@ -108,11 +121,38 @@ var loadNative = sync.OnceValues(func() (*nativeAPI, error) {
 			&api.createString,
 		},
 		{
+			"CFStringGetLength",
+			&api.stringLength,
+		},
+		{
+			"CFStringGetMaximumSizeForEncoding",
+			&api.maxStringSize,
+		},
+		{
+			"CFStringGetCString",
+			&api.stringCString,
+		},
+		{
 			"CFRelease",
 			&api.release,
 		},
 	})
 	if err != nil {
+		_ = purego.Dlclose(audioToolbox)
+		return nil, err
+	}
+	_, err = loadFramework("CoreAudio", []nativeSymbol{
+		{
+			"AudioObjectGetPropertyDataSize",
+			&api.objectDataSize,
+		},
+		{
+			"AudioObjectGetPropertyData",
+			&api.objectData,
+		},
+	})
+	if err != nil {
+		_ = purego.Dlclose(coreFoundation)
 		_ = purego.Dlclose(audioToolbox)
 		return nil, err
 	}
@@ -138,7 +178,7 @@ func loadFramework(name string, symbols []nativeSymbol) (uintptr, error) {
 	return handle, nil
 }
 
-// StatusError reports an error returned by AudioQueue Services.
+// StatusError reports a native Core Audio error.
 type StatusError struct {
 	Operation string
 	Status    int32
