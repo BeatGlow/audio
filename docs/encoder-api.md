@@ -2,9 +2,9 @@
 
 Put encoding in `audio` alongside `NewDecoder` and `NewRawSink`. An encoder
 accepts typed, planar PCM through `audio.Sink[T]` and writes one complete
-audio stream to an `io.Writer`. The caller selects the container and codec
-explicitly. Start with RIFF/WAVE PCM and use native FLAC as the second backend
-to exercise block buffering and finalization.
+audio stream to an `io.Writer`. The caller passes a codec value that specifies
+the container and codec. Start with RIFF/WAVE PCM and use native FLAC as the
+second backend to exercise block buffering and finalization.
 
 ## Public API
 
@@ -14,9 +14,14 @@ type EncoderFormat struct {
     Codec     string
 }
 
+type EncoderSpec interface {
+    EncoderFormat() EncoderFormat
+    PlanEncoder(EncodeConfig) (EncodePlan, error)
+}
+
 type Encoder[T Sample] struct { /* private state */ }
 
-func NewEncoder[T Sample](ctx context.Context, w io.Writer, target EncoderFormat,
+func NewEncoder[T Sample](ctx context.Context, w io.Writer, target EncoderSpec,
     pcm Format, options ...EncodeOption) (*Encoder[T], error)
 func (e *Encoder[T]) PCMFormat() Format
 func (e *Encoder[T]) WriteFrames(src Buffer[T]) (int, error)
@@ -24,7 +29,8 @@ func (e *Encoder[T]) Close() error
 func (e *Encoder[T]) Abort() error
 
 func EncoderFormats() []EncoderFormat
-func CheckEncoder[T Sample](target EncoderFormat, pcm Format,
+func LookupEncoder(target EncoderFormat) (EncoderSpec, bool)
+func CheckEncoder[T Sample](target EncoderSpec, pcm Format,
     options ...EncodeOption) (EncoderRequirements, error)
 
 type EncoderRequirements struct {
@@ -35,20 +41,13 @@ type EncodeOption func(*EncodeConfig) error
 
 func WithEncodeFrameCount(frames int64) EncodeOption
 func WithEncodeMetadata(metadata tag.Metadata) EncodeOption
-func WithEncoderSettings(settings EncoderSettings) EncodeOption
-
-type EncoderSettings interface {
-    EncoderFormat() EncoderFormat
-}
 ```
 
-`Encoder[T]` satisfies `Sink[T]` and `io.Closer`. `pcm` is the exact input
-format, including the plane order and valid sample bits. `PCMFormat` returns
-a copy. Apply `ConvertSource`, `ResampleSource` or `MapChannels` upstream
-when the source needs adaptation. A backend may reorder channel labels to
-match its container and must preserve their meaning. Container-specific
-packing, such as left-aligning valid WAVE bits in a storage word, belongs to
-that backend.
+Codec packages implement `audio.EncoderSpec` using types such as `wave.PCM`
+and `opus.Ogg`. `audio.NewEncoder` accepts those values directly. Each spec
+can carry typed output settings. The interface and the types in its method
+signatures live in `audio`, so codec packages can depend on `audio` to
+implement it.
 
 The key is an exact pair of lowercase ASCII identifiers. Examples include
 `{Container: "wave", Codec: "pcm"}`, `{Container: "flac", Codec: "flac"}`
@@ -58,44 +57,68 @@ decoder probes. Each component starts with a letter and can contain lower-case
 letters, digits and hyphens. A container can publish several codec pairs.
 
 `EncoderFormats` returns a fresh snapshot sorted by container and then codec.
-`CheckEncoder` validates the same PCM and options as `NewEncoder` and reports
-the writer requirements for that configuration. It opens no stream and does
-no I/O against a destination or artwork. It cannot check the writer's actual
-seek behavior or predict errors from future PCM and writes.
+`LookupEncoder` gets the registered default spec for an exact pair. A caller
+that already has a spec can use it directly. `CheckEncoder` validates the
+spec, PCM and options using the same planner as `NewEncoder`. It reports the
+writer requirements without opening the stream or reading artwork.
 
-For example, after importing `github.com/BeatGlow/audio/codec/wave`, a caller
-with a complete buffer can write a WAVE stream to a pipe or file.
+## PCM buffers
+
+`Encoder[T]` satisfies `Sink[T]` and `io.Closer`. `T` selects the PCM storage
+type on both sides of a decoder-to-encoder pipeline. A `Decoder[T]` fills
+`Buffer[T]` through `ReadFrames` or lends one through `NextBlock`. An
+`Encoder[T]` reads the same `Buffer[T]` through `WriteFrames`. Use one plane
+per channel in `PCMFormat().Layout` order. Counts are frames per channel.
+
+`pcm` declares the exact input format, including valid bits. The encoder's
+`PCMFormat()` returns a copy. Use the source format when the spec accepts it.
+`audio.Encoding` describes the PCM representation within that format.
+Signed 24-bit PCM can pass in `Buffer[int32]` with its 24 valid bits
+preserved. Apply `ConvertSource`,
+`ResampleSource` or `MapChannels` upstream when the source needs adaptation.
+A backend may reorder channels for its container and must preserve their
+meaning. The backend owns container-specific sample packing.
+
+This example passes borrowed decoder blocks directly to WAVE. It works with
+a WAVE-compatible `Decoder[int16]`. Supply the exact frame count as an option
+for a pipe or another forward-only destination.
 
 ```go
-func writeWAVE(ctx context.Context, w io.Writer, pcm audio.Format,
-    src audio.Buffer[int16]) error {
-    frames := src.Frames()
-    enc, err := audio.NewEncoder[int16](ctx, w, audio.EncoderFormat{
-        Container: "wave", Codec: "pcm",
-    }, pcm, audio.WithEncodeFrameCount(int64(frames)))
+func writeWAVE(ctx context.Context, w io.Writer, decoder audio.Decoder[int16],
+    options ...audio.EncodeOption) error {
+    pcm := decoder.PCMFormat()
+    enc, err := audio.NewEncoder[int16](ctx, w, wave.PCM{}, pcm, options...)
     if err != nil {
         return err
     }
 
-    n, err := enc.WriteFrames(src)
-    suffix := make(audio.Buffer[int16], len(src))
-    for written := n; err == nil && written < frames; written += n {
-        for ch := range src {
-            suffix[ch] = src[ch][written:]
+    suffix := make(audio.Buffer[int16], len(pcm.Layout))
+    for {
+        block, err := decoder.NextBlock()
+        if errors.Is(err, io.EOF) {
+            return enc.Close()
         }
-        n, err = enc.WriteFrames(suffix)
+        if err != nil {
+            return errors.Join(err, enc.Abort())
+        }
+        for written, frames := 0, block.Frames(); written < frames; {
+            for ch := range block {
+                suffix[ch] = block[ch][written:]
+            }
+            n, err := enc.WriteFrames(suffix)
+            if err != nil {
+                return errors.Join(err, enc.Abort())
+            }
+            written += n
+        }
     }
-    if err != nil {
-        return errors.Join(err, enc.Abort())
-    }
-    return enc.Close()
 }
 ```
 
-When copying a `Source[T]`, write the valid prefix returned by `ReadFrames`
-before handling its error, including a read that returns frames with
-`io.EOF`. Close after EOF and abort after a non-EOF source error. Omit the
-frame-count option when the source length is unknown.
+Consume the entire borrowed block before the next decoder read, seek or
+close. When using `ReadFrames` with a reusable buffer, write only the prefix
+returned in each plane. A read can return valid frames with `io.EOF`. Write
+that prefix before closing. Abort after a non-EOF source error.
 
 ## PCM writes and the stream lifecycle
 
@@ -106,8 +129,9 @@ frame-count option when the source length is unknown.
 - The return count measures the prefix accepted per channel, including any
   frames copied into codec buffers. A positive count with a nil error permits
   retrying the unwritten suffix. An encoder may return a positive count with
-  an error. Storage remains caller-owned and can be reused immediately after
-  the call. Backends that retain samples copy them into bounded buffers.
+  an error. `WriteFrames` treats the buffer as read-only. The caller can
+  reuse it immediately after the call. Backends that retain samples copy them
+  into bounded buffers.
 - Validate integer sample ranges against the valid bits in bounded batches.
   On an out-of-range value, return `ErrFormat` with the count accepted from
   earlier batches. Correct the unaccepted suffix before retrying. Float
@@ -158,13 +182,11 @@ overwrite existing bytes, so opening a file in append mode is unsuitable.
 The caller handles truncation, outer buffering, file sync and file close.
 
 Apply options in argument order. The final value wins for repeated frame
-count, metadata or settings options. A nil option, negative count, nil
-settings value or settings for another pair fails before output. Each backend
-accepts the typed settings value defined for its pair and documents defaults.
-A backend rejects settings it cannot apply. A format package can build its
-own `EncodeOption` with `WithEncoderSettings`. Settings must remain stable
-during `CheckEncoder` or `NewEncoder`. An encoder keeps its own copy of any
-configuration it needs later.
+count or metadata options. A nil option, nil spec or negative count fails
+before output. Each spec documents its defaults and rejects settings it
+cannot apply. Keep the spec and its settings stable during `CheckEncoder`
+or `NewEncoder`. The planner copies any settings the opener or encoder needs
+later.
 
 `WithEncodeMetadata` supplies static `tag.Metadata` as a request to write
 tags. Each pair documents what fields and artwork it can represent. Reject
@@ -176,7 +198,7 @@ mapping in both directions.
 
 | Error matched with `errors.Is` | Meaning |
 | --- | --- |
-| `ErrUnsupportedEncodeFormat` | The target pair has no registered encoder. |
+| `ErrUnsupportedEncodeFormat` | The supplied spec reports an invalid container and codec pair. |
 | `ErrFormat` | PCM metadata, layout, sample values or plane shape are invalid or unsupported. |
 | `ErrEncodeSeekRequired` | This configuration needs a seekable destination and the writer lacks working seeks. |
 | `ErrEncodeFrameCount` | The frame count is invalid, unsupported or violates the declared length. |
@@ -191,25 +213,22 @@ adds a second error.
 
 Keep the encoder registry in `audio`. Leaf packages already register
 decoders through `init`. The package for an encoded codec registers the
-output pairs it can produce. For example, `codec/flac` would register both
-`flac/flac` and `ogg/flac` once both are ready. `codec/all` enables these
-pairs through its existing imports. The decoder registry continues to select
-by input probes. Each encoder pair has one factory. Duplicate registrations,
-invalid keys and nil planners panic. Registry reads and registrations are
-safe across goroutines. Release the registry lock before calling a planner
-or factory.
+default specs it can produce. For example, `codec/flac` would register a
+default spec for `flac/flac` and one for `ogg/flac` once both are ready.
+`codec/all` enables discovery through its existing imports. The decoder
+registry continues to select by input probes. The encoder registry has one
+immutable default per pair. Duplicate registrations, invalid keys and nil
+specs panic. Registry reads and registrations are safe across goroutines.
+Call spec methods outside the registry lock.
 
 ```go
-func RegisterEncoder(target EncoderFormat, plan PlanEncoderFunc)
+func RegisterEncoder(spec EncoderSpec)
 
 type EncodeConfig struct { /* private state */ }
 
 func (c EncodeConfig) PCMFormat() Format
 func (c EncodeConfig) FrameCount() (int64, bool)
 func (c EncodeConfig) Metadata() tag.Metadata
-func (c EncodeConfig) Settings() EncoderSettings
-
-type PlanEncoderFunc func(EncodeConfig) (EncodePlan, error)
 
 type EncodePlan struct {
     Requirements EncoderRequirements
@@ -228,12 +247,13 @@ type EncodeBackend struct {
 }
 ```
 
-The planner validates the format-specific configuration and returns an opener
-for those settings. Planners can run concurrently and leave stream resource
-allocation to the opener. `NewEncoder` runs the same validation as
-`CheckEncoder`. It checks for an `io.WriteSeeker` and captures the current
-position when required, then invokes the opener. The writer passed to the
-opener exposes `io.Writer` and, for a seek-required plan, `io.WriteSeeker`.
+`PlanEncoder` validates the format-specific configuration and returns an
+opener for those settings. Registered specs support concurrent planning and
+leave stream resource allocation to the opener. `NewEncoder` runs the same
+validation as `CheckEncoder`. It checks for an `io.WriteSeeker` and captures
+the current position when required, then invokes the opener. The writer
+passed to the opener exposes `io.Writer` and, for a seek-required plan,
+`io.WriteSeeker`.
 The adapter checks context and byte counts on writes, maps seek offsets to
 the stream origin and restores the end position after successful
 finalization. The end is the furthest byte the encoder has written. The
@@ -257,13 +277,13 @@ that provides a release callback but fails validation is released at open.
 The same `NewEncoder[T]` call writes one audio track in Ogg, MP4, Matroska or
 WebM. Register `ogg/opus`, `mp4/opus` and `webm/opus` independently as their
 container mappings become available. `EncoderFormats` lists the available
-combinations. `CheckEncoder` validates the selected pair, settings and PCM
-format before writing any bytes. Typed settings for different pairs can
-reuse the same codec options.
+combinations. `CheckEncoder` validates the spec's settings and PCM format
+before writing any bytes. Specs for different pairs can reuse the same codec
+options.
 
 ### Packet encoder and muxer
 
-Each pair's factory composes a PCM-to-packet encoder with a writer for that
+Each spec's opener composes a PCM-to-packet encoder with a writer for that
 container. The existing `codec` package can own the shared muxers and mapping
 code behind `EncodeBackend`. The packet encoder supplies codec initialization
 data, channel mapping, the packet clock rate, initial delay and complete
