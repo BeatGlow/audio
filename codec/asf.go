@@ -168,7 +168,7 @@ func (info *asfInfo) readStream(src io.ReaderAt, offset, length int64) error {
 		return err
 	}
 	switch binary.LittleEndian.Uint16(formatTag[:]) {
-	case 0x0160, 0x0161:
+	case 0x000a, 0x0160, 0x0161, 0x0162, 0x0163:
 	default:
 		return nil
 	}

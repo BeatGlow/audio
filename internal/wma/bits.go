@@ -15,7 +15,10 @@ func packetBits(data []byte) bitReader {
 }
 
 func (r *bitReader) read(width int) int {
-	if r.err != nil || width > r.end-r.pos {
+	if r.err != nil {
+		return 0
+	}
+	if width > r.end-r.pos {
 		r.err = io.ErrUnexpectedEOF
 		return 0
 	}
@@ -36,8 +39,9 @@ func (r *bitReader) align() {
 }
 
 type carryBits struct {
-	data []byte
-	size int
+	data  []byte
+	size  int
+	limit int
 }
 
 func (c *carryBits) append(r *bitReader, count int) error {
@@ -45,8 +49,12 @@ func (c *carryBits) append(r *bitReader, count int) error {
 	if count > r.end-r.pos {
 		return io.ErrUnexpectedEOF
 	}
-	if count > maxCarryBits-c.size {
-		return malformed("bit reservoir exceeds 32 KiB")
+	limit := c.limit
+	if limit == 0 {
+		limit = maxCarryBits
+	}
+	if count > limit-c.size {
+		return malformed("bit reservoir exceeds %d bytes", limit/8)
 	}
 	for count > 0 {
 		if c.size%8 == 0 {

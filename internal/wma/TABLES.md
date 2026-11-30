@@ -1,6 +1,10 @@
-# WMA 1 and 2 sources
+# WMA bitstream sources
 
-The decoder follows the published [WMA v1/v2 bitstream notes](https://github.com/ColeSpringer/WaxFlow/blob/689f5a78b526cf996a783dae16ff93848e9cf969/docs/notes/wma-bitstream.md).
+The WMA Standard decoder follows the published [WMA v1/v2 bitstream notes](https://github.com/ColeSpringer/WaxFlow/blob/689f5a78b526cf996a783dae16ff93848e9cf969/docs/notes/wma-bitstream.md).
+The other decoders follow the published
+[WMA Pro notes](https://github.com/ColeSpringer/WaxFlow/blob/689f5a78b526cf996a783dae16ff93848e9cf969/docs/notes/wma-pro-bitstream.md),
+[WMA Lossless notes](https://github.com/ColeSpringer/WaxFlow/blob/689f5a78b526cf996a783dae16ff93848e9cf969/docs/notes/wma-lossless-bitstream.md),
+and [WMA Voice notes](https://github.com/ColeSpringer/WaxFlow/blob/689f5a78b526cf996a783dae16ff93848e9cf969/docs/notes/wma-voice-bitstream.md).
 Container parsing follows Microsoft's [ASF Specification, revision 01.20.05](https://download.microsoft.com/download/7/9/0/790fecaa-f64a-4a5e-a430-0bccdab3f1b4/ASF_Specification.doc),
 sections 3 to 5 and 9 to 11.
 
@@ -19,4 +23,25 @@ python3 scripts/generate-wma-tables.py "$input" > internal/wma/tables.go
 goimports -w -local github.com/BeatGlow/audio internal/wma/tables.go
 ```
 
-[WMA fixture sources and reference PCM](../../testdata/wma-standard.md)
+`pro_tables.go` contains the numeric Huffman books, band edges, and
+decorrelation matrices from `libavcodec/wmaprodata.h` at the same FFmpeg
+revision, under the same license.
+
+```sh
+python3 scripts/generate-wma-tables.py --pro "$input/wmaprodata.h" > internal/wma/pro_tables.go
+goimports -w -local github.com/BeatGlow/audio internal/wma/pro_tables.go
+```
+
+`voice_tables.go` contains numeric LSP, gain, pulse interpolation, and
+denoise tables from `libavcodec/wmavoice_data.h` and the 94 window offsets
+from `libavcodec/wmavoice.c` at the same revision.
+
+```sh
+grep -m 1 -A 8 'static const.*\[94\]' "$input/wmavoice.c" > "$input/voice-offsets.txt"
+python3 scripts/generate-wma-tables.py --voice "$input/wmavoice_data.h" \
+    "$input/voice-offsets.txt" > internal/wma/voice_tables.go
+goimports -w -local github.com/BeatGlow/audio internal/wma/voice_tables.go
+```
+
+- [WMA Standard fixture sources](../../testdata/wma-standard.md)
+- [WMA Pro, Lossless, and Voice fixture sources](../../testdata/wma-variants.md)

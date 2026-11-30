@@ -1,4 +1,4 @@
-// Package wma registers ASF files containing Windows Media Audio 1 or 2.
+// Package wma registers ASF files containing Windows Media Audio.
 package wma
 
 import "github.com/BeatGlow/audio/codec"

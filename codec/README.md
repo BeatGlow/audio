@@ -70,10 +70,14 @@ omits the edit list, it uses pre-skip from the Opus configuration box.
 MP4 Opus seeks through its sample tables. Both Opus containers decode
 pre-roll before returning PCM at the requested frame.
 
-WMA 1 and 2 playback reads the first WMA Standard stream in a seekable ASF
-file. Import `codec/wma` or `codec/all`. The decoder returns planar float32 PCM
-at the encoded rate. ASF content descriptions and extended descriptors
-supply text metadata. See the [bitstream and table sources](../internal/wma/TABLES.md).
+Import `codec/wma` or `codec/all` for WMA 1, WMA 2, WMA Pro, WMA
+Lossless, and WMA Voice playback from seekable ASF files. WMA Pro supports standard
+bitstreams and rejects the low-bit-rate bandwidth extension. WMA Lossless
+preserves 16-bit and 24-bit signed PCM. WMA Voice supports mono speech
+streams. ASF content descriptions and
+extended descriptors supply text metadata. Exact frame seeking decodes
+from the beginning to rebuild codec history, so seek time grows with the
+target frame. See the [bitstream and table sources](../internal/wma/TABLES.md).
 
 MOD (four-channel M.K.), XM, IT, S3M, STM, and MTM use stereo signed 16-bit
 PCM at 48 kHz by default. Pass `audio.WithSampleRate(rate)` to render a

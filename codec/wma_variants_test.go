@@ -1,0 +1,217 @@
+package codec_test
+
+import (
+	"bytes"
+	"crypto/sha256"
+	"encoding/binary"
+	"encoding/hex"
+	"errors"
+	"io"
+	"math"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/BeatGlow/audio"
+	"github.com/BeatGlow/audio/codec"
+)
+
+func TestWMAProPlaybackMatchesFFmpeg(t *testing.T) {
+	const name = "wma-pro-51-long"
+	data := wmaFixture(t, name+".wma")
+	if got := codec.ReadSourceFormat(bytes.NewReader(data)); got != (codec.SourceFormat{Codec: codec.CodecWMA, SampleRateHz: 44100}) {
+		t.Fatalf("source format = %+v", got)
+	}
+	decoder := openWMAFixture[float32](t, data)
+	format := decoder.PCMFormat()
+	want := audio.LayoutFromMask(6, 0x3f)
+	if format.RateHz != 44100 || !slices.Equal(format.Layout, want) {
+		t.Fatalf("PCM format = %+v", format)
+	}
+	compareWMA(t, decoder, wmaReference(t, name+".f32le.gz"), 0, len(want))
+}
+
+func TestWMAProLowRateExtensionIsUnsupported(t *testing.T) {
+	data := wmaFixture(t, "wma-pro-low-rate.wma")
+	_, err := audio.NewDecoder[float32](t.Context(), bytes.NewReader(data))
+	if !errors.Is(err, audio.ErrUnsupportedFormat) || !strings.Contains(err.Error(), "low-bit-rate extension") {
+		t.Fatalf("opening low-bit-rate WMA Pro returned %v", err)
+	}
+}
+
+func TestWMALosslessPlaybackMatchesFFmpeg(t *testing.T) {
+	for _, test := range []struct {
+		name, digest        string
+		rate, depth, frames int
+		mask                uint32
+	}{
+		{name: "wma-lossless-16-trim", rate: 44100, depth: 16, frames: 15000, mask: 3, digest: "42cd095bc944e0168dfd51115d42db42fb9bcfbdfd85ecff353f281213a7972a"},
+		{name: "wma-lossless-24-51", rate: 48000, depth: 24, frames: 8192, mask: 63, digest: "4ac35fd5e8890b6ccbc9fc3f97e590377347a9dee4febb8f2636c7257ef35648"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			decoder := openWMAFixture[int32](t, wmaFixture(t, test.name+".wma"))
+			format := decoder.PCMFormat()
+			if format.RateHz != test.rate || format.Encoding != (audio.Encoding{Kind: audio.SignedPCM, Bits: test.depth}) ||
+				!slices.Equal(format.Layout, audio.LayoutFromMask(len(format.Layout), test.mask)) {
+				t.Fatalf("PCM format = %+v", format)
+			}
+			pcm := collectWMA(t, decoder)
+			if pcm.Frames() != test.frames {
+				t.Fatalf("decoded %d frames, want %d", pcm.Frames(), test.frames)
+			}
+			hash := sha256.New()
+			var value [4]byte
+			// FFmpeg writes native-depth samples in the high bits of s32le.
+			for i := range pcm.Frames() {
+				for _, ch := range pcm {
+					binary.LittleEndian.PutUint32(value[:], uint32(ch[i])<<(32-test.depth))
+					_, _ = hash.Write(value[:])
+				}
+			}
+			if got := hex.EncodeToString(hash.Sum(nil)); got != test.digest {
+				t.Fatalf("%d-bit PCM SHA-256 = %s, FFmpeg = %s", test.depth, got, test.digest)
+			}
+		})
+	}
+}
+
+func TestWMAVoicePlaybackMatchesFFmpeg(t *testing.T) {
+	for _, tc := range []struct {
+		name         string
+		rate, frames int
+		corrupt      [][2]int
+	}{
+		{name: "wma-voice-8k", rate: 8000, frames: 31863},
+		{name: "wma-voice-16k", rate: 16000, frames: 63727, corrupt: [][2]int{{49, 51}, {99, 101}, {109, 111}, {132, 132}}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			data := wmaFixture(t, tc.name+".wma")
+			if got := codec.ReadSourceFormat(bytes.NewReader(data)); got != (codec.SourceFormat{Codec: codec.CodecWMA, SampleRateHz: tc.rate}) {
+				t.Fatalf("source format = %+v", got)
+			}
+			decoder := openWMAFixture[float32](t, data)
+			format := decoder.PCMFormat()
+			if format.RateHz != tc.rate || !slices.Equal(format.Layout, audio.MonoLayout) {
+				t.Fatalf("PCM format = %+v", format)
+			}
+			reference := wmaReference(t, tc.name+".f32le.gz")
+			if len(tc.corrupt) == 0 {
+				compareWMA(t, decoder, reference, 0, 1)
+				return
+			}
+			pcm := collectWMA(t, decoder)
+			if pcm.Frames() != tc.frames {
+				t.Fatalf("decoded %d frames, want %d", pcm.Frames(), tc.frames)
+			}
+			// FFmpeg's short carry buffer substitutes stale data for these
+			// superframes. The final range also corrupts its sample count.
+			// See testdata/wma-variants.md for the pinned fixture provenance.
+			for i, sample := range pcm[0] {
+				superframe := i / 480
+				if slices.ContainsFunc(tc.corrupt, func(r [2]int) bool { return r[0] <= superframe && superframe <= r[1] }) {
+					if !(math.Abs(float64(sample)) <= 1) {
+						t.Fatalf("Voice frame %d in carry range = %g", i, sample)
+					}
+					continue
+				}
+				want := math.Float32frombits(binary.LittleEndian.Uint32(reference[4*i:]))
+				if !(math.Abs(float64(sample-want)) <= 2e-4) {
+					t.Fatalf("Voice frame %d = %g, FFmpeg = %g", i, sample, want)
+				}
+			}
+		})
+	}
+}
+
+func TestWMASeekMatchesSequentialDecode(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		rate int
+	}{
+		{name: "wma-standard-reservoir"},
+		{name: "wma-standard-v2", rate: 32000},
+		{name: "wma-pro-51-long"},
+		{name: "wma-lossless-16-trim"},
+		{name: "wma-voice-8k"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			data := wmaFixture(t, tc.name+".wma")
+			var options []audio.DecodeOption
+			if tc.rate != 0 {
+				options = append(options, audio.WithSampleRate(tc.rate))
+			}
+			reference := collectWMA(t, openWMAFixture[float32](t, data, options...))
+			decoder := openWMAFixture[float32](t, data, options...)
+			seek, ok := decoder.(audio.FrameSeeker)
+			if !ok {
+				t.Fatal("decoder does not expose frame seeking")
+			}
+			for _, from := range []int{reference.Frames()/2 + 17, 71, 0, reference.Frames() - 46} {
+				if err := seek.SeekFrame(int64(from)); err != nil {
+					t.Fatalf("seek to %d: %v", from, err)
+				}
+				const count = 31
+				want := make(audio.Buffer[float32], len(reference))
+				actual := make(audio.Buffer[float32], len(reference))
+				for ch := range reference {
+					want[ch] = reference[ch][from : from+count]
+					actual[ch] = make([]float32, count)
+				}
+				if n, err := decoder.ReadFrames(actual); n != count || err != nil {
+					t.Fatalf("read at %d returned %d frames, error %v", from, n, err)
+				}
+				for ch := range want {
+					for i, v := range want[ch] {
+						if actual[ch][i] != v {
+							t.Fatalf("seek to %d produced %g instead of %g at offset %d, channel %d", from, actual[ch][i], v, i, ch)
+						}
+					}
+				}
+			}
+			if tc.rate == 0 {
+				if err := seek.SeekFrame(int64(reference.Frames() + 1)); err == nil {
+					t.Fatal("seek beyond EOF succeeded")
+				}
+				remaining := collectWMA(t, decoder)
+				for ch := range remaining {
+					if !slices.Equal(remaining[ch], reference[ch][reference.Frames()-15:]) {
+						t.Fatalf("failed seek moved channel %d", ch)
+					}
+				}
+			}
+			if err := seek.SeekFrame(int64(reference.Frames())); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := decoder.NextBlock(); !errors.Is(err, io.EOF) {
+				t.Fatalf("reading at EOF returned %v", err)
+			}
+		})
+	}
+}
+
+func openWMAFixture[T audio.Sample](t *testing.T, data []byte, options ...audio.DecodeOption) audio.Decoder[T] {
+	t.Helper()
+	decoder, err := audio.NewDecoder[T](t.Context(), bytes.NewReader(data), options...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = decoder.Close() })
+	return decoder
+}
+
+func collectWMA[T audio.Sample](t *testing.T, decoder audio.Decoder[T]) audio.Buffer[T] {
+	t.Helper()
+	pcm := make(audio.Buffer[T], len(decoder.PCMFormat().Layout))
+	for {
+		block, err := decoder.NextBlock()
+		for ch, plane := range block {
+			pcm[ch] = append(pcm[ch], plane...)
+		}
+		if errors.Is(err, io.EOF) {
+			return pcm
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+}
