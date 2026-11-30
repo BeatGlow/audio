@@ -223,12 +223,17 @@ enc, err := audio.NewEncoder[int32](ctx, dst, flac.Native{}, pcm,
     audio.WithEncodeMetadata(releaseMetadata(coverJPEG)))
 ```
 
-Artwork carries the original encoded image bytes. For a JPEG on disk,
-the opener can return `os.Open(path)`. Each call returns a fresh reader
-positioned at the start. Set `Size` to the encoded byte count, or `-1` when
-the size is unknown. The encoder opens, reads and closes each supported
-image during `NewEncoder`, within its documented size limits. Keep the
-bytes or file readable until that call returns.
+For a JPEG on disk, the artwork opener can return `os.Open(path)`. Each
+call returns a fresh reader positioned at the start. Set `Size` to the
+encoded byte count, or `-1` when the size is unknown. The encoder opens,
+reads and closes each selected image during `NewEncoder`. Keep the bytes or
+file readable until that call returns.
+
+Prepare the cover with image tooling before constructing `tag.Artwork` if
+it needs resizing or conversion to an accepted MIME type. Pass the prepared
+image's actual MIME type and encoded byte count. The encoder can inspect
+the image header to validate dimensions or populate container fields. It
+embeds the supplied image bytes as-is.
 
 For a transcode, pass `audio.WithEncodeMetadata(decoder.Metadata())`. The
 encoder copies the tags and artwork its output format can represent. Keep
@@ -236,7 +241,8 @@ the decoder's input open through `NewEncoder` for file-backed images.
 
 ### Unsupported metadata
 
-Each codec documents its writable keys, artwork roles and MIME types.
+Each codec documents its writable keys, artwork roles, MIME types and any
+limits on image dimensions or encoded byte count.
 By default, the encoder skips unsupported keys and artwork with an
 unsupported role or MIME type. For example, if the codec supports
 `tag.Title` and lacks a mapping for `tag.Station`, the title is written and
