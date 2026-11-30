@@ -49,6 +49,8 @@ func RegisterBuiltinFormat(name string) {
 	case CodecOpus:
 		audio.RegisterFormat(name, oggSignature, openBackend)
 		audio.RegisterFormatProbe(name, 12, mp4.Sniff, openBackend)
+	case CodecWMA:
+		audio.RegisterFormat(name, asfHeaderGUID, openBackend)
 	case CodecVorbis:
 		audio.RegisterFormat(name, oggSignature, openBackend)
 	case CodecALAC:

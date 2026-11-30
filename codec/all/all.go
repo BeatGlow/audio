@@ -14,4 +14,5 @@ import (
 	_ "github.com/BeatGlow/audio/codec/truehd"
 	_ "github.com/BeatGlow/audio/codec/vorbis"
 	_ "github.com/BeatGlow/audio/codec/wave"
+	_ "github.com/BeatGlow/audio/codec/wma"
 )

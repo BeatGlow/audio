@@ -30,6 +30,7 @@ const (
 	CodecALAC   = "ALAC"   // Apple Lossless Audio Codec.
 	CodecOpus   = "Opus"   // Opus audio.
 	CodecVorbis = "Vorbis" // Vorbis audio.
+	CodecWMA    = "WMA"    // Windows Media Audio.
 )
 
 type audioFileFormat uint8
@@ -48,6 +49,7 @@ const (
 	audioFileAC3
 	audioFileEAC3
 	audioFileTrueHD
+	audioFileASF
 )
 
 type audioFileHeader struct {
@@ -82,6 +84,8 @@ func (h audioFileHeader) formatName() string {
 		return "Matroska"
 	case audioFileOgg:
 		return "Ogg"
+	case audioFileASF:
+		return wmaASFFormat
 	default:
 		return ""
 	}
@@ -170,6 +174,12 @@ func inspectAudioHeader(file io.ReaderAt, size int64) SourceFormat {
 		return inspectDolbyStream(file, header)
 	case audioFileMatroska:
 		return inspectMatroskaAudio(file, size)
+	case audioFileASF:
+		info, err := readASFHeader(file, size, false)
+		if err == nil && len(info.config) >= 8 {
+			return sourceFormat(CodecWMA, int(binary.LittleEndian.Uint32(info.config[4:])))
+		}
+		return SourceFormat{}
 	case audioFileOgg:
 		packets := oggPackets{source: io.NewSectionReader(file, 0, min(size, maxSourceFormatPrefix))}
 		format, _ := packets.selectAudio(nil)
@@ -188,6 +198,16 @@ func detectAudioFile(file io.ReaderAt, size int64) (audioFileHeader, error) {
 	if _, err := file.ReadAt(header[:], 0); err != nil {
 		return audioFileHeader{}, err
 	}
+	if string(header[:]) == asfHeaderGUID[:len(header)] && size >= int64(len(asfHeaderGUID)) {
+		var tail [len(asfHeaderGUID) - len(header)]byte
+		if err := asfReadAt(file, tail[:], int64(len(header))); err != nil {
+			return audioFileHeader{}, err
+		}
+		if string(tail[:]) == asfHeaderGUID[len(header):] {
+			return audioFileHeader{kind: audioFileASF}, nil
+		}
+	}
+
 	switch {
 	case string(header[:4]) == flac.Signature:
 		result := audioFileHeader{kind: audioFileFLAC}

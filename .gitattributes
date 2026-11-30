@@ -1,0 +1,2 @@
+testdata/wma-*.wma filter=lfs diff=lfs merge=lfs -text
+testdata/wma-*.gz filter=lfs diff=lfs merge=lfs -text

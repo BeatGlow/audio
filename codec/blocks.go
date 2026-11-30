@@ -51,7 +51,7 @@ func blockFrames(block any) int {
 }
 
 // openNativeFile opens a built-in codec at the reader's current position.
-// AIFF, MP4, and Matroska require a seekable reader. The caller owns r.
+// AIFF, ASF, MP4, and Matroska require a seekable reader. The caller owns r.
 func openNativeFile(ctx context.Context, r io.Reader) (nativeBlockDecoder, error) {
 	decoder, _, err := openWithFallback(ctx, r, nil, nil, 0)
 	return decoder, err
@@ -117,6 +117,9 @@ func openSeekableBlocks(ctx context.Context, source io.ReadSeeker, start int64, 
 		return waveBlocks(decoder), format, nil
 	case audioFileFLAC, audioFileMP3:
 		decoder, err := openNativeBlocks(ctx, input)
+		return decoder, format, err
+	case audioFileASF:
+		decoder, err := openASFWMA(ctx, input)
 		return decoder, format, err
 	case audioFileOgg:
 		opened, err := openOggAudio(ctx, input, registered)
@@ -202,6 +205,8 @@ func registeredFile(registered func(string) bool, header audioFileHeader) bool {
 		return registered("AAC")
 	case audioFileMatroska:
 		return registered("Matroska")
+	case audioFileASF:
+		return registered(CodecWMA)
 	case audioFileOgg:
 		return registered(CodecVorbis) || registered(CodecOpus) || registered(CodecFLAC)
 	case audioFileMP4:
@@ -225,7 +230,7 @@ func openSequentialBlocks(ctx context.Context, r io.Reader, fallback fallback) (
 		ctx:    ctx,
 		reader: r,
 	}, maxMP3Probe)
-	prefix, err := stream.Peek(12)
+	prefix, err := stream.Peek(len(asfHeaderGUID))
 	if err != nil && (!errors.Is(err, io.EOF) || len(prefix) < 4) {
 		if len(prefix) != 0 && errors.Is(err, io.EOF) {
 			return nil, io.ErrUnexpectedEOF
@@ -233,7 +238,7 @@ func openSequentialBlocks(ctx context.Context, r io.Reader, fallback fallback) (
 		return nil, err
 	}
 	switch {
-	case string(prefix[:4]) == "FORM", string(prefix[:4]) == "\x1a\x45\xdf\xa3", mp4.Sniff(prefix):
+	case string(prefix[:4]) == "FORM", string(prefix[:4]) == "\x1a\x45\xdf\xa3", mp4.Sniff(prefix), string(prefix) == asfHeaderGUID:
 		return nil, audio.ErrSeekRequired
 	case string(prefix[:4]) == oggSignature:
 		opened, err := openOggAudio(ctx, stream, nil)

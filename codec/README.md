@@ -3,7 +3,7 @@
 `audio.NewDecoder[T]` pulls typed planar PCM from FLAC, MP3, RIFF/RF64/BW64 WAVE,
 AIFF/AIFC, ADTS AAC-LC, progressive or fragmented AAC-LC and Opus MP4,
 progressive ALAC MP4, Ogg Vorbis, Ogg Opus, Ogg FLAC, standalone AC-3,
-E-AC-3, and TrueHD, and Matroska/WebM. AIFF, MP4, and
+E-AC-3, and TrueHD, ASF/WMA, and Matroska/WebM. AIFF, ASF, MP4, and
 Matroska use a seekable input. All decoding runs on the caller's goroutine.
 Import an individual format package, `codec/all`, or `tracker/all` to register
 the formats the application uses.
@@ -69,6 +69,17 @@ The decoder uses the MP4 presentation window to trim PCM. When an encoder
 omits the edit list, it uses pre-skip from the Opus configuration box.
 MP4 Opus seeks through its sample tables. Both Opus containers decode
 pre-roll before returning PCM at the requested frame.
+
+Import `codec/wma` or `codec/all` for WMA 1, WMA 2, WMA Pro, WMA
+Lossless, and WMA Voice playback from seekable ASF files. WMA Pro supports standard
+bitstreams and rejects the low-bit-rate bandwidth extension. WMA Lossless
+preserves 16-bit and 24-bit signed PCM. WMA Voice supports mono speech
+streams. ASF content descriptions and
+extended descriptors supply text metadata. Exact frame seeking decodes
+from the beginning to rebuild codec history, so seek time grows with the
+target frame. Playback also accepts variable-size ASF packets, multiple
+codec blocks in an ASF media object, and finite broadcast captures with
+an unspecified Data Object size. See the [bitstream and table sources](../internal/wma/TABLES.md).
 
 MOD (four-channel M.K.), XM, IT, S3M, STM, and MTM use stereo signed 16-bit
 PCM at 48 kHz by default. Pass `audio.WithSampleRate(rate)` to render a

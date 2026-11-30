@@ -1,5 +1,8 @@
 # Shared audio test fixtures
 
+Install Git LFS and run `git lfs pull` after checkout to download the WMA
+fixtures and their reference PCM before running the tests.
+
 The decoder and waveform suites share these fixtures generated from synthetic
 samples:
 
