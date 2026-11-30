@@ -99,6 +99,97 @@ func TestNativeRoundTripsEveryPCMDepthAndChecksum(t *testing.T) {
 	}
 }
 
+func TestNativeCompressesPCMAndPreservesEverySample(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name         string
+		depth        int
+		fill         func([]int32)
+		wantVerbatim bool
+	}{
+		{
+			name:  "9-bit correlated PCM",
+			depth: 9,
+			fill: func(plane []int32) {
+				for i := range plane {
+					plane[i] = int32(i%128 - 64)
+				}
+			},
+		},
+		{
+			name:  "18-bit correlated PCM",
+			depth: 18,
+			fill: func(plane []int32) {
+				for i := range plane {
+					plane[i] = int32((i%128 - 64) * 257)
+				}
+			},
+		},
+		{
+			name:  "32-bit PCM with wide Rice residuals",
+			depth: 32,
+			fill: func(plane []int32) {
+				state := uint32(1)
+				for i := range plane {
+					state = state*1664525 + 1013904223
+					plane[i] = int32(state>>10) - 1<<21
+				}
+			},
+		},
+		{
+			name:  "32-bit extremes require verbatim coding",
+			depth: 32,
+			fill: func(plane []int32) {
+				extremes := [...]int32{math.MinInt32, math.MaxInt32}
+				for i := range plane {
+					plane[i] = extremes[i%len(extremes)]
+				}
+			},
+			wantVerbatim: true,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			const frames = 4099
+			samples := make([]int32, frames)
+			tc.fill(samples)
+			format := audio.Format{
+				RateHz: 48000, Layout: audio.MonoLayout,
+				Encoding: audio.Encoding{Kind: audio.SignedPCM, Bits: tc.depth},
+			}
+			var output bytes.Buffer
+			enc, err := audio.NewEncoder[int32](t.Context(), &output, flac.Native{}, format)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if n, err := enc.WriteFrames(audio.Buffer[int32]{samples}); n != frames || err != nil {
+				t.Fatalf("WriteFrames = %d, %v, want %d frames", n, err, frames)
+			}
+			if err := enc.Close(); err != nil {
+				t.Fatal(err)
+			}
+			pcmBytes := (frames*tc.depth + 7) / 8
+			if tc.wantVerbatim {
+				if output.Len() < pcmBytes {
+					t.Errorf("encoded %d bytes, want room for %d bytes of verbatim PCM", output.Len(), pcmBytes)
+				}
+			} else if output.Len() >= pcmBytes*4/5 {
+				t.Errorf("encoded %d bytes, want under 80%% of %d PCM bytes", output.Len(), pcmBytes)
+			}
+
+			dec, err := audio.NewDecoder[int32](t.Context(), &output)
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = dec.Close() })
+			dst := make([]int32, frames+1)
+			n, err := dec.ReadFrames(audio.Buffer[int32]{dst})
+			if n != frames || !errors.Is(err, io.EOF) || !slices.Equal(dst[:n], samples) {
+				t.Fatalf("expected %d bit-perfect PCM samples, got %d samples and %v", frames, n, err)
+			}
+		})
+	}
+}
+
 func TestNativePreservesPCMAndFinalizesStreamInfo(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {

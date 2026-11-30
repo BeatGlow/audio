@@ -9,11 +9,18 @@ import (
 	"github.com/icza/bitio"
 )
 
-// AppendFrame appends an independent-channel, fixed-block FLAC frame using
-// constant or verbatim subframes. The caller supplies valid signed PCM planes,
-// a block length, a sample rate, a bit depth, and a frame number of at most
-// 31 bits. STREAMINFO supplies the sample depth when the frame omits it.
-func AppendFrame(dst []byte, pcm [][]int32, count, rate, depth int, number uint32) ([]byte, error) {
+// FrameEncoder reuses the scratch buffers for fixed predictor analysis across
+// channels and frames of one stream.
+type FrameEncoder struct {
+	residuals []uint32
+}
+
+// AppendFrame appends an independent-channel, fixed-block FLAC frame. It uses
+// constant, fixed predictor with Rice coding, or verbatim subframes. The caller
+// supplies valid signed PCM planes, a block length, a sample rate, a bit depth,
+// and a frame number of at most 31 bits. STREAMINFO supplies the sample depth
+// when the frame omits it.
+func (e *FrameEncoder) AppendFrame(dst []byte, pcm [][]int32, count, rate, depth int, number uint32) ([]byte, error) {
 	subframeBits := len(pcm) * (8 + count*depth)
 	dst = slices.Grow(dst, 17+(subframeBits+7)/8)
 	start := len(dst)
@@ -49,34 +56,32 @@ func AppendFrame(dst []byte, pcm [][]int32, count, rate, depth int, number uint3
 		crc8 = Update8(crc8, b)
 	}
 	dst = append(dst, crc8)
-	dst, err := appendSubframes(dst, pcm, count, depth)
+	dst, err := e.appendSubframes(dst, pcm, count, depth)
 	if err != nil {
 		return nil, err
 	}
 	return binary.BigEndian.AppendUint16(dst, updateBlock(0, dst[start:])), nil
 }
 
-func appendSubframes(dst []byte, pcm [][]int32, count, depth int) ([]byte, error) {
-	if depth == 32 {
-		for _, plane := range pcm {
-			header, samples := subframeSamples(plane[:count])
-			dst = append(dst, header)
-			for _, sample := range samples {
-				dst = binary.BigEndian.AppendUint32(dst, uint32(sample))
-			}
-		}
-		return dst, nil
-	}
-
+func (e *FrameEncoder) appendSubframes(dst []byte, pcm [][]int32, count, depth int) ([]byte, error) {
 	// Subframes share one bitstream. Pad only after the last channel so
 	// a short block can put a subframe header at a non-byte boundary.
 	buffer := bytes.NewBuffer(dst)
 	wire := bitio.NewWriter(buffer)
+	e.residuals = slices.Grow(e.residuals[:0], 2*count)[:2*count]
 	for _, plane := range pcm {
-		header, samples := subframeSamples(plane[:count])
-		wire.TryWriteByte(header)
-		for _, sample := range samples {
-			wire.TryWriteBits(uint64(uint32(sample)), uint8(depth))
+		samples := plane[:count]
+		if constantSamples(samples) {
+			wire.TryWriteByte(0)
+			writeRawSamples(wire, samples[:1], uint8(depth))
+			continue
+		}
+		sub := chooseFixedSubframe(samples, depth, e.residuals)
+		if sub.folded != nil {
+			sub.write(wire, samples, uint8(depth))
+		} else {
+			wire.TryWriteByte(2) // Verbatim subframe with zero wasted bits.
+			writeRawSamples(wire, samples, uint8(depth))
 		}
 	}
 	if wire.TryError != nil {
@@ -88,13 +93,13 @@ func appendSubframes(dst []byte, pcm [][]int32, count, depth int) ([]byte, error
 	return buffer.Bytes(), nil
 }
 
-func subframeSamples(samples []int32) (byte, []int32) {
+func constantSamples(samples []int32) bool {
 	for _, sample := range samples[1:] {
 		if sample != samples[0] {
-			return 2, samples // Verbatim subframe, with zero wasted bits.
+			return false
 		}
 	}
-	return 0, samples[:1] // Constant subframe.
+	return true
 }
 
 func frameRateCode(rate int) (byte, uint16) {

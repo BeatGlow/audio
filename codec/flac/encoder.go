@@ -138,6 +138,7 @@ type encoder struct {
 	frame              frame.Frame
 	pcm                audio.Buffer[int32]
 	inputPlane         [8]int
+	nativeFrames       flacformat.FrameEncoder
 	encodedFrame       []byte
 	frameNumber        uint32
 	pending            int
@@ -192,7 +193,7 @@ func (e *encoder) writeBlock() error {
 	case 8, 12, 16, 20, 24:
 		err = e.writeMewkizBlock()
 	default:
-		err = e.writeUncompressedBlock()
+		err = e.writeNativeBlock()
 	}
 	if err != nil {
 		return err
@@ -224,9 +225,9 @@ func (e *encoder) writeMewkizBlock() error {
 	return e.codec.WriteFrame(&e.frame)
 }
 
-func (e *encoder) writeUncompressedBlock() error {
+func (e *encoder) writeNativeBlock() error {
 	info := e.codec.Info
-	data, err := flacformat.AppendFrame(e.encodedFrame[:0], e.pcm, e.pending,
+	data, err := e.nativeFrames.AppendFrame(e.encodedFrame[:0], e.pcm, e.pending,
 		int(info.SampleRate), int(info.BitsPerSample), e.frameNumber)
 	if err != nil {
 		return err

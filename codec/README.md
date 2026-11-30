@@ -158,9 +158,10 @@ discrete audio. For mixed or fully discrete layouts, the
 labels when needed. The native decoder restores that layout. For files with
 only a speaker mask, it labels discrete channels by their one-based plane index.
 
-32-bit streams and depths with no dedicated FLAC frame code use constant
-and verbatim subframes. Call `Close` to write any remaining samples and
-finalize the stream.
+For 32-bit streams and depths with no dedicated FLAC frame code, the
+encoder chooses among constant, fixed predictor with Rice coding, and
+verbatim subframes by encoded size. Call `Close` to write any remaining
+samples and finalize the stream.
 
 `audio.WithEncodeMetadata` writes standard music tags and custom Vorbis
 comments, along with embedded artwork. Use a source tag with the `vorbis`
