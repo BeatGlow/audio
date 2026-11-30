@@ -238,6 +238,8 @@ func openMetadataStreamAudio(ctx context.Context, input *countedAudio, header []
 			return streamAudio{format: format}, err
 		}
 		return streamAudio{decoder: decoder, buffered: func() int { return 0 }, format: format}, nil
+	case string(header[:4]) == apeMagic:
+		return streamAudio{format: CodecAPE}, audio.ErrSeekRequired
 	case string(header[:4]) == flac.Signature:
 		decoder, tags, err := flac.OpenWithTags(ctx, input)
 		if err != nil {

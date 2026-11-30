@@ -55,6 +55,8 @@ func readMetadata(ctx context.Context, src io.ReaderAt, size int64, selectedTrac
 		if err == nil {
 			format = header.formatName()
 			switch header.kind {
+			case audioFileAPE:
+				result, err = readAPETags(source, size)
 			case audioFileWAV:
 				result, err = wave.ReadTags(source, size)
 			case audioFileDSF, audioFileDFF:

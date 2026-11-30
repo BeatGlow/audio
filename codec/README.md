@@ -3,8 +3,8 @@
 `audio.NewDecoder[T]` pulls typed planar PCM from FLAC, MP3, RIFF/RF64/BW64 WAVE,
 AIFF/AIFC, DSF, DSDIFF, DSD in WavPack, ADTS AAC-LC, progressive or fragmented
 AAC and Opus MP4, progressive ALAC MP4, Ogg Vorbis, Ogg Opus, Ogg FLAC,
-standalone AC-3, E-AC-3, TrueHD, ASF/WMA, and Matroska/WebM. AIFF, ASF, MP4, and
-Matroska use a seekable input. All decoding runs on the caller's goroutine.
+standalone AC-3, E-AC-3, TrueHD, ASF/WMA, Monkey's Audio (APE), and
+Matroska/WebM. AIFF, APE, ASF, MP4, and Matroska use a seekable input. All decoding runs on the caller's goroutine.
 Import an individual format package, `codec/all`, or `tracker/all` to register
 the formats the application uses.
 AAC-LC reads 1024-sample access units in ADTS, MP4, and Matroska.
@@ -117,6 +117,21 @@ inputs remain forward-only.
 The STM and MTM integration fixtures in `testdata` come from the
 [STM generator](../internal/test/tracker/stm-verification/reference/generate-fixtures.py)
 and [MTM generator](../internal/test/tracker/mtm-verification/reference/generate-fixtures.py).
+
+## Monkey's Audio decoding
+
+Import \`codec/ape\` or \`codec/all\` to decode seekable APE 3.99 files.
+The decoder supports mono and stereo integer PCM at 8, 16, 24, and 32 bits
+at all five compression levels. It checks each frame's PCM CRC before
+returning samples, supports sample-exact seeking, and reads trailing APEv2
+text tags. The decoder uses the [Monkey's Audio theory notes](https://www.monkeysaudio.com/theory.html)
+and the [documented APE 3.99 bitstream behavior](https://github.com/OxideAV/oxideav-ape#building-blocks).
+
+\`\`\`sh
+ba info album.ape
+ba transcode album.ape album.flac
+ba transcode album.ape album.m4a
+\`\`\`
 
 ## DSD decoding and playback
 

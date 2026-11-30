@@ -29,6 +29,8 @@ func RegisterBuiltinFormat(name string) {
 	case CodecFLAC:
 		audio.RegisterFormat(name, "fLaC", openBackend)
 		audio.RegisterFormat(name, oggSignature, openBackend)
+	case CodecAPE:
+		audio.RegisterFormat(name, apeMagic, openBackend)
 	case CodecMP3:
 		audio.RegisterFormatProbe(name, 4, func(prefix []byte) bool {
 			if len(prefix) < 4 {

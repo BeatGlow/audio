@@ -5,6 +5,7 @@ import (
 	_ "github.com/BeatGlow/audio/codec/aac"
 	_ "github.com/BeatGlow/audio/codec/aiff"
 	_ "github.com/BeatGlow/audio/codec/alac"
+	_ "github.com/BeatGlow/audio/codec/ape"
 	_ "github.com/BeatGlow/audio/codec/cdda"
 	_ "github.com/BeatGlow/audio/codec/dolby"
 	_ "github.com/BeatGlow/audio/codec/dsd"

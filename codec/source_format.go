@@ -32,6 +32,7 @@ const (
 	CodecIMA4   = "IMA4"   // Apple IMA 4:1 ADPCM.
 	CodecMP3    = "MP3"    // MPEG Audio Layer III.
 	CodecAAC    = "AAC"    // Advanced Audio Coding.
+	CodecAPE    = "APE"    // Monkey's Audio.
 	CodecALAC   = "ALAC"   // Apple Lossless Audio Codec.
 	CodecOpus   = "Opus"   // Opus audio.
 	CodecVorbis = "Vorbis" // Vorbis audio.
@@ -58,6 +59,7 @@ const (
 	audioFileDSF
 	audioFileDFF
 	audioFileWavPackDSD
+	audioFileAPE
 )
 
 type audioFileHeader struct {
@@ -73,6 +75,8 @@ func (h audioFileHeader) formatName() string {
 		return h.format.Codec
 	case audioFileFLAC:
 		return CodecFLAC
+	case audioFileAPE:
+		return CodecAPE
 	case audioFileWAV:
 		return "WAVE"
 	case audioFileAIFF:
@@ -249,6 +253,12 @@ func detectAudioFile(file io.ReaderAt, size int64) (audioFileHeader, error) {
 		return result, nil
 	}
 	switch {
+	case string(header[:4]) == apeMagic:
+		result := audioFileHeader{kind: audioFileAPE, format: SourceFormat{Codec: CodecAPE}}
+		if info, err := readAPEHeader(file, math.MaxInt64); err == nil {
+			result.format.SampleRateHz = info.rate
+		}
+		return result, nil
 	case string(header[:4]) == flac.Signature:
 		result := audioFileHeader{kind: audioFileFLAC}
 		info, err := flac.ReadStreamHeader(io.NewSectionReader(file, 0, size))
