@@ -26,6 +26,10 @@ type channelState struct {
 
 // Reset clears channel and timing state before a pass through the song.
 func (r *Replay[T]) Reset() error {
+	if r.pc != nil {
+		r.pc.reset()
+		return nil
+	}
 	clear(r.channels[:])
 	r.pendingTempo = 0
 	r.speed, r.tempo = 6, 125
@@ -39,6 +43,9 @@ func (r *Replay[T]) Reset() error {
 
 // StepTick processes the row's commands in native channel order.
 func (r *Replay[T]) StepTick(ctx *tracker.TickContext) error {
+	if r.pc != nil {
+		return r.pc.stepTick(ctx)
+	}
 	if bpm := r.pendingTempo; bpm != 0 {
 		r.pendingTempo = 0
 		if err := ctx.SetTickDuration(tickSeconds(bpm)); err != nil {

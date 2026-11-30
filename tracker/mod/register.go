@@ -9,7 +9,12 @@ import (
 )
 
 func init() {
-	tracker.RegisterFormat("MOD", headerSize, matchesSignature, loadRegisteredMOD, replayRegisteredMOD, (*registeredMOD).Metadata)
+	tracker.RegisterFormat("MOD", headerSize, probeMOD, loadRegisteredMOD, replayRegisteredMOD, (*registeredMOD).Metadata)
+}
+
+func probeMOD(data []byte) bool {
+	return len(data) >= headerSize &&
+		(matchesSignature(data) || pcChannelCount(data[headerSize-4:headerSize]) != 0)
 }
 
 type registeredMOD struct {
@@ -34,6 +39,9 @@ func loadRegisteredMOD(input io.Reader) (*registeredMOD, error) {
 }
 
 func replayRegisteredMOD(m *registeredMOD) (*Replay[int32], tracker.ReplayConfig[int32], error) {
+	if m.pcChannels != 0 {
+		return NewReplay[int32](m.Module)
+	}
 	return NewPaulaReplayWithOptions[int32](m.Module, m.options)
 }
 

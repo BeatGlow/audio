@@ -55,7 +55,7 @@ A warning means partial support. Green field marks code written from scratch.
 | DSD (WavPack)[^dsd] | ❌ | ⚠️ | [WavPack](https://github.com/dbry/WavPack) (BSD) |
 | DSD (SACD)[^dsd] | ❌ | ⚠️ | Green field, [sacd-spec](internal/dsd/UPSTREAM.md#compressed-audio-and-sacd) |
 | DSD (headerless) | ❌ | ✅ | Green field |
-| MOD[^trackers] | ❌ | ⚠️ | Green field, [ProTracker 2](internal/test/tracker/mod-verification/README.md) |
+| MOD[^trackers] | ❌ | ⚠️ | Green field, [ProTracker 2 and NoiseTracker 2](internal/test/tracker/mod-verification/README.md), [PC multichannel](internal/test/tracker/mod-verification/reference/PC-ARCHIVE.md) |
 | XM[^trackers] | ❌ | ⚠️ | Green field, [FastTracker 2 XM 1.04](internal/test/tracker/xm-verification/README.md) |
 | IT[^trackers] | ❌ | ⚠️ | Green field, [Impulse Tracker PCM](internal/test/tracker/it-verification/README.md) |
 | S3M[^trackers] | ❌ | ⚠️ | [st3play](https://github.com/8bitbubsy/st3play) (BSD) |
@@ -90,7 +90,7 @@ A warning means partial support. Green field marks code written from scratch.
 
 [^dsd]: DSF writes DSD64 through DSD1024 from PCM. DSF and uncompressed DSDIFF read those rates, and DSDIFF supports DST at DSD64. WavPack requires a declared sample count. SACD needs decrypted sectors or a compatible network player.
 
-[^trackers]: MOD covers four-channel ProTracker 2 `M.K.` and `M!K!` and NoiseTracker 2 `N.T.` modules. XM covers FastTracker 2 XM 1.04 PCM, IT covers PCM sample and instrument modes, and S3M covers uncompressed PCM and melodic AdLib.
+[^trackers]: MOD covers four-channel ProTracker 2 `M.K.` and `M!K!`, NoiseTracker 2 `N.T.`, and signed PCM PC modules with `xCHN`, `xxCH`, or `xxCN` signatures and up to 32 channels. The PC profile mixes to stereo in software. XM covers FastTracker 2 XM 1.04 PCM, IT covers PCM sample and instrument modes, and S3M covers uncompressed PCM and melodic AdLib.
 
 ## Audio CDs and BIN/CUE images
 

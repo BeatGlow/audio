@@ -59,6 +59,8 @@ type PCMInstrumentConfig[Stored audio.Sample] struct {
 	SustainLoop   *SampleLoop
 	Mixer         PCMMixer
 	TrackerMono   bool
+	// DeclickSampleEnd decays the final sample after a linear PCM clip ends.
+	DeclickSampleEnd bool
 }
 
 // PCMInstrument is a reusable mono or front-stereo clip.
@@ -67,6 +69,7 @@ type PCMInstrument[T, Stored audio.Sample] struct {
 	envelopes   [envelopeCount]Envelope
 	mixer       PCMMixer
 	trackerMono bool
+	declickEnd  bool
 }
 
 type pcmClip struct {
@@ -142,6 +145,7 @@ func NewPCMInstrument[T, Stored audio.Sample](
 		envelopes:   [envelopeCount]Envelope{config.Envelope, config.PanEnvelope, config.PitchEnvelope},
 		mixer:       config.Mixer,
 		trackerMono: config.TrackerMono,
+		declickEnd:  config.DeclickSampleEnd && config.Mixer == PCMLinear,
 	}, nil
 }
 
@@ -189,6 +193,7 @@ func (i *PCMInstrument[T, Stored]) NewVoice(format audio.Format) (Voice[T], erro
 		pcmClip:     i.pcmClip,
 		mixer:       i.mixer,
 		trackerMono: i.trackerMono,
+		declickEnd:  i.declickEnd,
 	}
 	v.half, v.offset = pcmLevels(format.Encoding)
 	for target, envelope := range i.envelopes {

@@ -125,6 +125,7 @@
 !/internal/test/tracker/mod-verification/reference/generate-fixtures.py
 !/internal/test/tracker/mod-verification/reference/prepare-pt2.py
 !/internal/test/tracker/mod-verification/reference/VBLANK-ARCHIVE.md
+!/internal/test/tracker/mod-verification/reference/PC-ARCHIVE.md
 !/internal/test/tracker/mod-verification/reference/noisetracker/*
 !/internal/test/tracker/mod-verification/reference/testdata/baseline-check-44100.csv
 !/internal/test/tracker/mod-verification/reference/testdata/baseline-check-48000.csv
