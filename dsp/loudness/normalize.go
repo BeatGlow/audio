@@ -21,7 +21,11 @@ type Target struct {
 // returned source for reads. Context-aware reads and seeking are preserved
 // when the source supports them. If integrated loudness is unavailable, only
 // attenuation to meet the peak ceiling is allowed.
-func Normalize[T audio.Sample](src audio.Source[T], reference Measurement, target Target) (audio.Source[T], error) {
+func Normalize[T audio.Sample](
+	src audio.Source[T],
+	reference Measurement,
+	target Target,
+) (audio.Source[T], error) {
 	if src == nil {
 		return nil, errors.New("loudness: normalization requires a source")
 	}
@@ -33,15 +37,25 @@ func Normalize[T audio.Sample](src audio.Source[T], reference Measurement, targe
 	if gain.factor == 1 {
 		return src, nil
 	}
-	scaled := &normalizedSource[T]{src: src, channels: len(format.Layout), gain: gain}
+	scaled := &normalizedSource[T]{
+		src:      src,
+		channels: len(format.Layout),
+		gain:     gain,
+	}
 	seeker, seeks := src.(audio.FrameSeeker)
 	if contextual, ok := src.(audio.ContextSource[T]); ok {
-		wrapped := &normalizedContextSource[T]{normalizedSource: scaled, src: contextual}
+		wrapped := &normalizedContextSource[T]{
+			normalizedSource: scaled,
+			src:              contextual,
+		}
 		if seeks {
 			return struct {
 				audio.ContextSource[T]
 				audio.FrameSeeker
-			}{wrapped, seeker}, nil
+			}{
+				wrapped,
+				seeker,
+			}, nil
 		}
 		return wrapped, nil
 	}
@@ -49,7 +63,10 @@ func Normalize[T audio.Sample](src audio.Source[T], reference Measurement, targe
 		return struct {
 			audio.Source[T]
 			audio.FrameSeeker
-		}{scaled, seeker}, nil
+		}{
+			scaled,
+			seeker,
+		}, nil
 	}
 	return scaled, nil
 }
@@ -59,7 +76,12 @@ func Normalize[T audio.Sample](src audio.Source[T], reference Measurement, targe
 // every chunk of a stream. The reference peak must cover the input being scaled.
 // Integer PCM rounds to nearest with ties away from zero and saturates to its
 // valid-bit range. Floating-point PCM is scaled without clipping.
-func NormalizeBuffer[T audio.Sample](buf audio.Buffer[T], format audio.Format, reference Measurement, target Target) error {
+func NormalizeBuffer[T audio.Sample](
+	buf audio.Buffer[T],
+	format audio.Format,
+	reference Measurement,
+	target Target,
+) error {
 	gain, err := newGain[T](format, reference, target)
 	if err != nil {
 		return err
@@ -85,7 +107,10 @@ func (s *normalizedSource[T]) ReadFrames(dst audio.Buffer[T]) (int, error) {
 	return s.read(dst, s.src.ReadFrames)
 }
 
-func (s *normalizedSource[T]) read(dst audio.Buffer[T], read func(audio.Buffer[T]) (int, error)) (int, error) {
+func (s *normalizedSource[T]) read(
+	dst audio.Buffer[T],
+	read func(audio.Buffer[T]) (int, error),
+) (int, error) {
 	if dst.Channels() != s.channels {
 		return 0, fmt.Errorf("%w: loudness buffer has wrong channel count", audio.ErrFormat)
 	}
@@ -102,7 +127,10 @@ type normalizedContextSource[T audio.Sample] struct {
 	src audio.ContextSource[T]
 }
 
-func (s *normalizedContextSource[T]) ReadFramesContext(ctx context.Context, dst audio.Buffer[T]) (int, error) {
+func (s *normalizedContextSource[T]) ReadFramesContext(
+	ctx context.Context,
+	dst audio.Buffer[T],
+) (int, error) {
 	if ctx == nil {
 		return 0, audio.ErrNilContext
 	}
@@ -119,15 +147,22 @@ type pcmGain struct {
 	factor, center, fullScale float64
 }
 
-func newGain[T audio.Sample](format audio.Format, reference Measurement, target Target) (pcmGain, error) {
+func newGain[T audio.Sample](
+	format audio.Format,
+	reference Measurement,
+	target Target,
+) (pcmGain, error) {
 	if err := audio.ValidateFormat[T](format); err != nil {
 		return pcmGain{}, err
 	}
 	if !finite(target.LUFS) || !finite(target.PeakCeilingDBTP) || target.PeakCeilingDBTP > 0 {
-		return pcmGain{}, errors.New("loudness: target must be finite with a true-peak ceiling at or below 0 dBTP")
+		return pcmGain{}, errors.New(
+			"loudness: target must be finite with a true-peak ceiling at or below 0 dBTP",
+		)
 	}
 	if math.IsNaN(reference.TruePeakDBTP) || math.IsInf(reference.TruePeakDBTP, 1) ||
-		(reference.HasIntegrated && (!finite(reference.IntegratedLUFS) || !finite(reference.TruePeakDBTP))) {
+		(reference.HasIntegrated &&
+			(!finite(reference.IntegratedLUFS) || !finite(reference.TruePeakDBTP))) {
 		return pcmGain{}, errors.New("loudness: invalid normalization reference")
 	}
 

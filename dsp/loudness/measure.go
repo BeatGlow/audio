@@ -45,12 +45,19 @@ func Measure[T audio.Sample](ctx context.Context, src audio.Source[T]) (Measurem
 		return Measurement{}, err
 	}
 	if format.RateHz > maxSampleRateHz {
-		return Measurement{}, fmt.Errorf("%w: loudness sample rate %d Hz exceeds %d Hz (use audio.ResampleSource before measuring)",
-			audio.ErrFormat, format.RateHz, maxSampleRateHz)
+		return Measurement{}, fmt.Errorf(
+			"%w: loudness sample rate %d Hz exceeds %d Hz (use audio.ResampleSource before measuring)",
+			audio.ErrFormat,
+			format.RateHz,
+			maxSampleRateHz,
+		)
 	}
 	if format.RateHz < 8000 {
-		return Measurement{}, fmt.Errorf("%w: unsupported loudness sample rate %d",
-			audio.ErrFormat, format.RateHz)
+		return Measurement{}, fmt.Errorf(
+			"%w: unsupported loudness sample rate %d",
+			audio.ErrFormat,
+			format.RateHz,
+		)
 	}
 	channels, err := measurementChannels(format)
 	if err != nil {
@@ -60,7 +67,12 @@ func Measure[T audio.Sample](ctx context.Context, src audio.Source[T]) (Measurem
 	center, fullScale := pcmLevels(format.Encoding)
 	inverseFullScale := 1 / fullScale
 	const readFrames = 1024
-	buf := audio.BufferPlanes(make([][]T, len(channels)), make([]T, len(channels)*readFrames), readFrames, readFrames)
+	buf := audio.BufferPlanes(
+		make([][]T, len(channels)),
+		make([]T, len(channels)*readFrames),
+		readFrames,
+		readFrames,
+	)
 	window := make([]float64, (2*format.RateHz+2)/5)
 	hop := (format.RateHz + 5) / 10
 	untilBlock := len(window)
@@ -184,28 +196,50 @@ func measurementChannels(format audio.Format) ([]measurementChannel, error) {
 	for i, label := range format.Layout {
 		var weight float64
 		switch label {
-		case audio.Mono, audio.FrontLeft, audio.FrontRight, audio.FrontCenter,
-			audio.FrontLeftOfCenter, audio.FrontRightOfCenter, audio.BackCenter,
-			audio.TopCenter, audio.TopFrontLeft, audio.TopFrontCenter, audio.TopFrontRight,
-			audio.TopBackLeft, audio.TopBackCenter, audio.TopBackRight,
-			audio.TopSideLeft, audio.TopSideRight,
-			audio.BottomFrontLeft, audio.BottomFrontCenter, audio.BottomFrontRight:
+		case audio.Mono,
+			audio.FrontLeft,
+			audio.FrontRight,
+			audio.FrontCenter,
+			audio.FrontLeftOfCenter,
+			audio.FrontRightOfCenter,
+			audio.BackCenter,
+			audio.TopCenter,
+			audio.TopFrontLeft,
+			audio.TopFrontCenter,
+			audio.TopFrontRight,
+			audio.TopBackLeft,
+			audio.TopBackCenter,
+			audio.TopBackRight,
+			audio.TopSideLeft,
+			audio.TopSideRight,
+			audio.BottomFrontLeft,
+			audio.BottomFrontCenter,
+			audio.BottomFrontRight:
 			weight = 1
 			main++
-		case audio.SideLeft, audio.SideRight, audio.WideFrontLeft, audio.WideFrontRight:
+		case audio.SideLeft,
+			audio.SideRight,
+			audio.WideFrontLeft,
+			audio.WideFrontRight:
 			weight = surroundWeight
 			main++
-		case audio.BackLeft, audio.BackRight:
+		case audio.BackLeft,
+			audio.BackRight:
 			weight = 1
 			if !hasSide {
 				weight = surroundWeight
 			}
 			main++
-		case audio.Subwoofer, audio.SecondSubwoofer:
+		case audio.Subwoofer,
+			audio.SecondSubwoofer:
 		default:
 			return nil, fmt.Errorf("%w: unsupported loudness channel %q", audio.ErrFormat, label)
 		}
-		channels[i] = measurementChannel{weight: weight, shelf: shelf, highpass: highpass}
+		channels[i] = measurementChannel{
+			weight:   weight,
+			shelf:    shelf,
+			highpass: highpass,
+		}
 		if label == audio.Mono && len(channels) != 1 {
 			return nil, fmt.Errorf("%w: mono channel in a multichannel layout", audio.ErrFormat)
 		}
@@ -245,8 +279,19 @@ func kWeighting(rate int) (shelf, highpass biquad) {
 			highpassA1 = -1.99004745483398
 			highpassA2 = 0.99007225036621
 		)
-		return biquad{b0: shelfB0, b1: shelfB1, b2: shelfB2, a1: shelfA1, a2: shelfA2},
-			biquad{b0: highpassB0, b1: highpassB1, b2: highpassB2, a1: highpassA1, a2: highpassA2}
+		return biquad{
+			b0: shelfB0,
+			b1: shelfB1,
+			b2: shelfB2,
+			a1: shelfA1,
+			a2: shelfA2,
+		}, biquad{
+			b0: highpassB0,
+			b1: highpassB1,
+			b2: highpassB2,
+			a1: highpassA1,
+			a2: highpassA2,
+		}
 	}
 
 	// Other rates use the bilinear-transform parameters in libebur128's
@@ -273,7 +318,9 @@ func kWeighting(rate int) (shelf, highpass biquad) {
 	k = math.Tan(math.Pi * highpassFrequencyHz / float64(rate))
 	d = 1 + k/highpassQ + k*k
 	highpass = biquad{
-		b0: 1, b1: -2, b2: 1,
+		b0: 1,
+		b1: -2,
+		b2: 1,
 		a1: 2 * (k*k - 1) / d,
 		a2: (1 - k/highpassQ + k*k) / d,
 	}

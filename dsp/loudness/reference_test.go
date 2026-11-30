@@ -66,20 +66,23 @@ func TestITUReferenceFiles(t *testing.T) {
 				want = math.Inf(-1)
 			}
 			refs = append(refs, referenceCase{
-				file: fmt.Sprintf("1770-2_Comp_%dLKFS_%s.wav", level, signal), want: want,
+				file: fmt.Sprintf("1770-2_Comp_%dLKFS_%s.wav", level, signal),
+				want: want,
 			})
 		}
 		for _, program := range []string{
 			"6ch_VinCntr", "6ch_VinL+R", "6ch_VinL-R-C", "Mono_Voice+Music", "Stereo_VinL+R",
 		} {
 			refs = append(refs, referenceCase{
-				file: fmt.Sprintf("1770-2_Conf_%s-%dLKFS.wav", program, level), want: -float64(level),
+				file: fmt.Sprintf("1770-2_Conf_%s-%dLKFS.wav", program, level),
+				want: -float64(level),
 			})
 		}
 		for _, layout := range []audio.Layout{layout8, layout10, layout12, layout24} {
 			refs = append(refs, referenceCase{
-				file: fmt.Sprintf("1770Conf-%dLKFS-%dchannel.wav", level, len(layout)),
-				want: -float64(level), layout: layout,
+				file:   fmt.Sprintf("1770Conf-%dLKFS-%dchannel.wav", level, len(layout)),
+				want:   -float64(level),
+				layout: layout,
 			})
 		}
 	}
