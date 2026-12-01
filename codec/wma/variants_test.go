@@ -13,15 +13,14 @@ import (
 	"testing"
 
 	"github.com/BeatGlow/audio"
-	"github.com/BeatGlow/audio/codec"
 	"github.com/BeatGlow/audio/codec/wma/asf"
 )
 
 func TestWMAProPlaybackMatchesFFmpeg(t *testing.T) {
 	const name = "wma-pro-51-long"
 	data := wmaFixture(t, name+".wma")
-	if got := codec.ReadSourceFormat(bytes.NewReader(data)); got != (codec.SourceFormat{Codec: asf.Identifier, SampleRateHz: 44100}) {
-		t.Fatalf("source format = %+v", got)
+	if gotCodec, gotRate := audio.ReadSourceFormat(bytes.NewReader(data)); gotCodec != asf.Identifier || gotRate != 44100 {
+		t.Fatalf("source format = %q at %d Hz", gotCodec, gotRate)
 	}
 	decoder := openWMAFixture[float32](t, data)
 	format := decoder.PCMFormat()
@@ -87,8 +86,8 @@ func TestWMAVoicePlaybackMatchesFFmpeg(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			data := wmaFixture(t, tc.name+".wma")
-			if got := codec.ReadSourceFormat(bytes.NewReader(data)); got != (codec.SourceFormat{Codec: asf.Identifier, SampleRateHz: tc.rate}) {
-				t.Fatalf("source format = %+v", got)
+			if gotCodec, gotRate := audio.ReadSourceFormat(bytes.NewReader(data)); gotCodec != asf.Identifier || gotRate != tc.rate {
+				t.Fatalf("source format = %q at %d Hz", gotCodec, gotRate)
 			}
 			decoder := openWMAFixture[float32](t, data)
 			format := decoder.PCMFormat()

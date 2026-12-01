@@ -13,7 +13,6 @@ import (
 	"testing"
 
 	"github.com/BeatGlow/audio"
-	"github.com/BeatGlow/audio/codec"
 	"github.com/BeatGlow/audio/codec/aiff"
 	"github.com/BeatGlow/audio/codec/wave"
 	"github.com/BeatGlow/audio/internal/iffchunks"
@@ -262,7 +261,7 @@ func TestIFFEncodersRoundTripID3TagsAndOriginalArtwork(t *testing.T) {
 			encodeTestPCM(t, &file, tc.spec, streamFormat(8000, audio.MonoLayout, audio.SignedPCM, 16),
 				audio.Buffer[int16]{{42}}, audio.WithEncodeFrameCount(1),
 				audio.WithEncodeMetadata(metadata), audio.WithStrictEncodeMetadata())
-			got, err := codec.ReadMetadata(t.Context(), bytes.NewReader(file.Bytes()), int64(file.Len()))
+			got, err := audio.ReadMetadata(t.Context(), bytes.NewReader(file.Bytes()), int64(file.Len()))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -432,7 +431,7 @@ func roundTripIFFMetadata(t *testing.T, spec audio.EncoderSpec, metadata tag.Met
 	encodeTestPCM(t, &file, spec, streamFormat(8000, audio.MonoLayout, audio.SignedPCM, 16),
 		audio.Buffer[int16]{{42}}, audio.WithEncodeFrameCount(1),
 		audio.WithEncodeMetadata(metadata), audio.WithStrictEncodeMetadata())
-	got, err := codec.ReadMetadata(t.Context(), bytes.NewReader(file.Bytes()), int64(file.Len()))
+	got, err := audio.ReadMetadata(t.Context(), bytes.NewReader(file.Bytes()), int64(file.Len()))
 	if err != nil {
 		t.Fatal(err)
 	}

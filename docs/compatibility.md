@@ -53,7 +53,7 @@ Player can adopt file waveforms, the now-playing codec and rate probe, and
 shared DSP while its existing playback remains on MPD. The runnable
 [Player waveform example](../waveform/example_test.go) imports `codec/all`,
 passes its `io.ReaderAt` and file size to `waveform.WaveForm`, and reads the
-encoded format with `codec.ReadSourceFormat`. The header probe also works
+encoded format with `audio.ReadSourceFormat`. The header probe also works
 without format registration. On seekable inputs it inspects from the
 current position and restores the original cursor.
 
@@ -125,7 +125,7 @@ an older NoiseTracker song carrying `M.K.`, or select `mod.PALVBlank` or
   Use `audio.Buffer[T]` for both read methods; the lifetime rules differ
   between caller-owned reads and borrowed blocks.
 - Import `github.com/BeatGlow/audio/tag` for metadata snapshots, updates,
-  original fields, and artwork. Read file tags with `codec.ReadMetadata`
+  original fields, and artwork. Read file tags with `audio.ReadMetadata`
   or use `Metadata()` on an open decoder.
 - Use `audio.Register` to install a decoder, an encoder, or both. A decoder
   registration supplies a cancellable `audio.DecoderProbe` and an
@@ -186,3 +186,10 @@ audio.Register(tracker.DecoderRegistration(
     "Demo module", headerSize, match, loadModule, newReplay, readMetadata,
 ))
 ```
+
+### Migrating encoded format and metadata inspection
+
+Call `audio.ReadSourceFormat(r)` and assign the codec name and sample rate
+as separate return values. For decoded PCM geometry, use the decoder's
+`PCMFormat()`. Call `audio.ReadMetadata(ctx, source, size)` to read file tags
+and lazy artwork. Both inspection functions work without decoder imports.

@@ -1,18 +1,17 @@
-package codec_test
+package mp4_test
 
 import (
 	"bytes"
 	"os"
 	"testing"
 
+	"github.com/BeatGlow/audio"
 	"github.com/BeatGlow/audio/codec/aac/adts"
-
-	"github.com/BeatGlow/audio/codec"
 )
 
 func TestReadSourceFormatFindsAACWithLeadingPadding(t *testing.T) {
 	// The fixture is a fragmented MP4 containing 48 kHz AAC silence.
-	plain, err := os.ReadFile("../testdata/aac-48000-fragmented.m4a")
+	plain, err := os.ReadFile("../../testdata/aac-48000-fragmented.m4a")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -31,15 +30,12 @@ func TestReadSourceFormatFindsAACWithLeadingPadding(t *testing.T) {
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			want := codec.SourceFormat{
-				Codec:        "AAC",
-				SampleRateHz: 48_000,
+			wantCodec, wantRate := "AAC", 48_000
+			if gotCodec, gotRate := audio.ReadSourceFormat(bytes.NewReader(tc.data)); gotCodec != wantCodec || gotRate != wantRate {
+				t.Errorf("source format = %q at %d Hz, want %q at %d Hz", gotCodec, gotRate, wantCodec, wantRate)
 			}
-			if got := codec.ReadSourceFormat(bytes.NewReader(tc.data)); got != want {
-				t.Errorf("source format = %+v, want %+v", got, want)
-			}
-			if got := codec.ReadSourceFormat(bytes.NewBuffer(tc.data)); got != want {
-				t.Errorf("buffer source format = %+v, want %+v", got, want)
+			if gotCodec, gotRate := audio.ReadSourceFormat(bytes.NewBuffer(tc.data)); gotCodec != wantCodec || gotRate != wantRate {
+				t.Errorf("buffer source format = %q at %d Hz, want %q at %d Hz", gotCodec, gotRate, wantCodec, wantRate)
 			}
 		})
 	}
@@ -53,25 +49,22 @@ func TestReadSourceFormatRequiresBoundedAACDescriptorLengths(t *testing.T) {
 		5, 2, 0x11, 0x90, 6, 1, 2,
 	}
 	for _, tc := range []struct {
-		name string
-		size []byte
-		want codec.SourceFormat
+		name      string
+		size      []byte
+		wantCodec string
+		wantRate  int
 	}{
 		{
-			name: "four-byte length",
-			size: []byte{0x80, 0x80, 0x80, byte(len(descriptor))},
-			want: codec.SourceFormat{
-				Codec:        adts.Identifier,
-				SampleRateHz: 48_000,
-			},
+			name:      "four-byte length",
+			size:      []byte{0x80, 0x80, 0x80, byte(len(descriptor))},
+			wantCodec: adts.Identifier,
+			wantRate:  48_000,
 		},
 		{
-			name: "five-byte length with zero padding",
-			size: []byte{0x80, 0x80, 0x80, 0x80, byte(len(descriptor))},
-			want: codec.SourceFormat{
-				Codec:        adts.Identifier,
-				SampleRateHz: 48_000,
-			},
+			name:      "five-byte length with zero padding",
+			size:      []byte{0x80, 0x80, 0x80, 0x80, byte(len(descriptor))},
+			wantCodec: adts.Identifier,
+			wantRate:  48_000,
 		},
 		{
 			name: "six-byte length encoding",
@@ -89,8 +82,8 @@ func TestReadSourceFormatRequiresBoundedAACDescriptorLengths(t *testing.T) {
 			for _, name := range []string{"stbl", "minf", "mdia", "trak", "moov"} {
 				stsd = mp4TestAtom(name, stsd)
 			}
-			if got := codec.ReadSourceFormat(bytes.NewReader(stsd)); got != tc.want {
-				t.Fatalf("source format = %+v, want %+v", got, tc.want)
+			if gotCodec, gotRate := audio.ReadSourceFormat(bytes.NewReader(stsd)); gotCodec != tc.wantCodec || gotRate != tc.wantRate {
+				t.Fatalf("source format = %q at %d Hz, want %q at %d Hz", gotCodec, gotRate, tc.wantCodec, tc.wantRate)
 			}
 		})
 	}

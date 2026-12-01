@@ -8,7 +8,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/BeatGlow/audio/codec"
+	"github.com/BeatGlow/audio"
 	"github.com/BeatGlow/audio/codec/aac/adts"
 	_ "github.com/BeatGlow/audio/codec/all"
 	"github.com/BeatGlow/audio/codec/mp3/header"
@@ -69,9 +69,9 @@ func TestWaveFormDecodesCompressedLibraryTracks(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			reader := bytes.NewReader(tc.data)
-			format := codec.ReadSourceFormat(reader)
-			if format.Codec != tc.codec || format.SampleRateHz != tc.rate {
-				t.Fatalf("format = %+v, want %s at %d Hz", format, tc.codec, tc.rate)
+			formatCodec, formatRate := audio.ReadSourceFormat(reader)
+			if formatCodec != tc.codec || formatRate != tc.rate {
+				t.Fatalf("format = %q at %d Hz, want %s at %d Hz", formatCodec, formatRate, tc.codec, tc.rate)
 			}
 			peaks, err := waveform.WaveForm(t.Context(), reader, reader.Size(), waveform.Options{})
 			if err != nil {

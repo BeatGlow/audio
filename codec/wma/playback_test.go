@@ -12,7 +12,6 @@ import (
 	"testing"
 
 	"github.com/BeatGlow/audio"
-	"github.com/BeatGlow/audio/codec"
 	_ "github.com/BeatGlow/audio/codec/all"
 	"github.com/BeatGlow/audio/codec/wma/asf"
 	"github.com/BeatGlow/audio/tag"
@@ -33,9 +32,9 @@ func TestWMAPlaybackMatchesFFmpeg(t *testing.T) {
 	} {
 		t.Run(file.name, func(t *testing.T) {
 			data := wmaFixture(t, file.name+".wma")
-			want := codec.SourceFormat{Codec: asf.Identifier, SampleRateHz: file.rate}
-			if got := codec.ReadSourceFormat(bytes.NewBuffer(data)); got != want {
-				t.Fatalf("source format = %+v, want %+v", got, want)
+			wantCodec, wantRate := asf.Identifier, file.rate
+			if gotCodec, gotRate := audio.ReadSourceFormat(bytes.NewBuffer(data)); gotCodec != wantCodec || gotRate != wantRate {
+				t.Fatalf("source format = %q at %d Hz, want %q at %d Hz", gotCodec, gotRate, wantCodec, wantRate)
 			}
 			decoder, err := audio.NewDecoder[float32](t.Context(), bytes.NewReader(data))
 			if err != nil {
@@ -60,8 +59,8 @@ func TestWMATagsAndWaveformFromFileOffset(t *testing.T) {
 	if _, err := input.Seek(start, io.SeekStart); err != nil {
 		t.Fatal(err)
 	}
-	if got := codec.ReadSourceFormat(input); got.Codec != asf.Identifier {
-		t.Fatalf("source format at offset = %+v", got)
+	if gotCodec, gotRate := audio.ReadSourceFormat(input); gotCodec != asf.Identifier {
+		t.Fatalf("source format at offset = %q at %d Hz", gotCodec, gotRate)
 	}
 	if offset, err := input.Seek(0, io.SeekCurrent); err != nil || offset != start {
 		t.Fatalf("source position = %d, error %v, want %d", offset, err, start)
@@ -69,7 +68,7 @@ func TestWMATagsAndWaveformFromFileOffset(t *testing.T) {
 
 	ctx := t.Context()
 	file := io.NewSectionReader(input, start, int64(len(data)))
-	metadata, err := codec.ReadMetadata(ctx, file, file.Size())
+	metadata, err := audio.ReadMetadata(ctx, file, file.Size())
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -1,4 +1,4 @@
-package codec_test
+package audio_test
 
 import (
 	"bufio"
@@ -16,7 +16,6 @@ import (
 
 	"github.com/BeatGlow/audio"
 	_ "github.com/BeatGlow/audio/codec/all"
-
 	"github.com/BeatGlow/audio/tag"
 )
 
@@ -175,7 +174,7 @@ func TestDecoderRecognizesWAVEWhenICYInterruptsTheHeader(t *testing.T) {
 }
 
 func TestMP3ICYTitleWaitsForPrimedBlock(t *testing.T) {
-	input, err := os.ReadFile("../testdata/mp3-left-44100.mp3")
+	input, err := os.ReadFile("testdata/mp3-left-44100.mp3")
 	if err != nil {
 		t.Fatal(err)
 	}

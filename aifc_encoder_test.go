@@ -11,7 +11,6 @@ import (
 	"testing"
 
 	"github.com/BeatGlow/audio"
-	"github.com/BeatGlow/audio/codec"
 	"github.com/BeatGlow/audio/codec/aiff"
 	aiffHeader "github.com/BeatGlow/audio/codec/aiff/header"
 	waveHeader "github.com/BeatGlow/audio/codec/wave/header"
@@ -70,8 +69,8 @@ func TestAIFCG711WritesITUCodewordsAndReadsLegacyIdentifiers(t *testing.T) {
 				string(comm[18:22]) != string(tc.compression) || !bytes.Equal(sound[8:], tc.wire) {
 				t.Fatalf("G.711 COMM = %x, SSND = %x", comm, sound)
 			}
-			if got := codec.ReadSourceFormat(bytes.NewReader(file.Bytes())); got.Codec != tc.codec || got.SampleRateHz != 8000 {
-				t.Fatalf("G.711 source format = %+v, want %s at 8000 Hz", got, tc.codec)
+			if gotCodec, gotRate := audio.ReadSourceFormat(bytes.NewReader(file.Bytes())); gotCodec != tc.codec || gotRate != 8000 {
+				t.Fatalf("G.711 source format = %q at %d Hz, want %s at 8000 Hz", gotCodec, gotRate, tc.codec)
 			}
 			checkIFFDecode(t, file.Bytes(), format, audio.Buffer[int16]{tc.pcm})
 			copy(comm[18:22], bytes.ToUpper(comm[18:22]))
@@ -99,8 +98,8 @@ func TestAIFCIMA4PaddedPacketAndFrameSeek(t *testing.T) {
 	if string(comm[18:22]) != "ima4" || order.Uint32(comm[2:]) != 2 || len(data) != 2*groupBytes {
 		t.Fatalf("IMA4 COMM = %x, SSND has %d sound bytes", comm, len(data))
 	}
-	if got := codec.ReadSourceFormat(bytes.NewReader(wire)); got.Codec != aiffHeader.Identifier || got.SampleRateHz != 8000 {
-		t.Fatalf("IMA4 source format = %+v, want IMA4 at 8000 Hz", got)
+	if gotCodec, gotRate := audio.ReadSourceFormat(bytes.NewReader(wire)); gotCodec != aiffHeader.Identifier || gotRate != 8000 {
+		t.Fatalf("IMA4 source format = %q at %d Hz, want IMA4 at 8000 Hz", gotCodec, gotRate)
 	}
 
 	stream, err := os.Create(filepath.Join(t.TempDir(), "seek.aifc"))

@@ -1,4 +1,4 @@
-package codec
+package audio
 
 import (
 	"context"
@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io"
 
-	"github.com/BeatGlow/audio"
 	aiffHeader "github.com/BeatGlow/audio/codec/aiff/header"
 	apeHeader "github.com/BeatGlow/audio/codec/ape/header"
 	dsdHeader "github.com/BeatGlow/audio/codec/dsd/header"
@@ -26,10 +25,10 @@ import (
 // changing the file position. The source remains caller-owned. Keep it open
 // for any artwork readers obtained from the result. Malformed metadata can
 // return the fields already collected alongside an error. A nil context
-// returns [audio.ErrNilContext].
+// returns [ErrNilContext].
 func ReadMetadata(ctx context.Context, src io.ReaderAt, size int64) (tag.Metadata, error) {
 	if ctx == nil {
-		return tag.Metadata{}, audio.ErrNilContext
+		return tag.Metadata{}, ErrNilContext
 	}
 	result, format, err := readMetadata(ctx, src, size)
 	return result.Metadata(), metadataError(format, err)
@@ -40,7 +39,7 @@ func readMetadata(ctx context.Context, src io.ReaderAt, size int64) (tagdata.Res
 		return tagdata.Result{}, "", err
 	}
 	if src == nil || size < 0 {
-		return tagdata.Result{}, "", audio.ErrUnsupportedFormat
+		return tagdata.Result{}, "", ErrUnsupportedFormat
 	}
 	source := tagdata.WithReadContext(ctx, io.NewSectionReader(src, 0, size))
 	var prefix [4]byte
@@ -83,7 +82,7 @@ func readMetadata(ctx context.Context, src io.ReaderAt, size int64) (tagdata.Res
 			case audioFileOgg:
 				result, format, err = inspect.ReadMetadata(io.NewSectionReader(source, 0, size))
 				if errors.Is(err, ogg.ErrNoMatchingStream) {
-					err = audio.ErrUnsupportedFormat
+					err = ErrUnsupportedFormat
 				}
 			case audioFileASF:
 				result, err = asf.ReadTags(source, size)
@@ -91,13 +90,13 @@ func readMetadata(ctx context.Context, src io.ReaderAt, size int64) (tagdata.Res
 				result, err = ebml.ReadTags(ctx, source, size, 0)
 				if errors.Is(err, ebml.ErrUnsupported) {
 					if err == ebml.ErrUnsupported {
-						err = audio.ErrUnsupportedFormat
+						err = ErrUnsupportedFormat
 					} else {
-						err = fmt.Errorf("%w: %w", audio.ErrUnsupportedFormat, err)
+						err = fmt.Errorf("%w: %w", ErrUnsupportedFormat, err)
 					}
 				}
 			case audioFileUnknown:
-				err = audio.ErrUnsupportedFormat
+				err = ErrUnsupportedFormat
 			}
 		}
 	}
@@ -116,7 +115,7 @@ func metadataError(format string, err error) error {
 		if err == io.ErrUnexpectedEOF {
 			return err
 		}
-		return fmt.Errorf("codec: read metadata: %w", err)
+		return fmt.Errorf("audio: read metadata: %w", err)
 	}
-	return fmt.Errorf("codec: read metadata %s: %w", format, err)
+	return fmt.Errorf("audio: read metadata %s: %w", format, err)
 }

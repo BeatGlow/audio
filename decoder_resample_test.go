@@ -1,4 +1,4 @@
-package codec_test
+package audio_test
 
 import (
 	"bytes"
@@ -10,7 +10,6 @@ import (
 
 	"github.com/BeatGlow/audio"
 	_ "github.com/BeatGlow/audio/codec/all"
-
 	"github.com/BeatGlow/audio/tag"
 )
 

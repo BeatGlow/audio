@@ -1,4 +1,4 @@
-package codec_test
+package id3_test
 
 import (
 	"bytes"
@@ -6,9 +6,8 @@ import (
 	"io"
 	"testing"
 
+	"github.com/BeatGlow/audio"
 	"github.com/BeatGlow/audio/tag"
-
-	"github.com/BeatGlow/audio/codec"
 )
 
 func TestReadMetadataLeavesID3CoverBytesUnreadUntilOpen(t *testing.T) {
@@ -124,7 +123,7 @@ func TestReadMetadataLeavesID3CoverBytesUnreadUntilOpen(t *testing.T) {
 				start:  start,
 				end:    start + int64(len(storedImage)),
 			}
-			got, err := codec.ReadMetadata(t.Context(), source, int64(len(data)))
+			got, err := audio.ReadMetadata(t.Context(), source, int64(len(data)))
 			if err != nil {
 				t.Fatalf("ReadMetadata failed before cover bytes were available: %v", err)
 			}

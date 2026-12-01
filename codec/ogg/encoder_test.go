@@ -1,4 +1,4 @@
-package codec_test
+package ogg_test
 
 import (
 	"bytes"
@@ -11,10 +11,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/BeatGlow/audio/codec/ogg"
-
 	"github.com/BeatGlow/audio"
 	"github.com/BeatGlow/audio/codec/flac"
+	"github.com/BeatGlow/audio/codec/ogg"
 	"github.com/BeatGlow/audio/codec/opus"
 	"github.com/BeatGlow/audio/tag"
 )

@@ -1,11 +1,9 @@
-package codec
+package audio
 
 import (
 	"encoding/binary"
 	"io"
 	"math"
-
-	"github.com/Eyevinn/mp4ff/aac"
 
 	"github.com/BeatGlow/audio/codec/aac/adts"
 	aiffHeader "github.com/BeatGlow/audio/codec/aiff/header"
@@ -20,13 +18,13 @@ import (
 	truehdHeader "github.com/BeatGlow/audio/codec/truehd/header"
 	waveHeader "github.com/BeatGlow/audio/codec/wave/header"
 	"github.com/BeatGlow/audio/codec/wma/asf"
+	"github.com/BeatGlow/audio/internal/tagdata"
 	"github.com/BeatGlow/audio/tag/id3/wire"
 )
 
-// SourceFormat describes the codec and sample rate found in an audio header.
-type SourceFormat struct {
-	Codec        string
-	SampleRateHz int
+type sourceFormatHeader struct {
+	codec        string
+	sampleRateHz int
 }
 
 type audioFileFormat uint8
@@ -54,7 +52,7 @@ const (
 
 type audioFileHeader struct {
 	kind        audioFileFormat
-	format      SourceFormat
+	format      sourceFormatHeader
 	offset      int64 // Audio frame offset after a leading tag or timestamp.
 	trackOffset int64 // Selected MP4 track box offset, when known.
 }
@@ -62,7 +60,7 @@ type audioFileHeader struct {
 func (h audioFileHeader) formatName() string {
 	switch h.kind {
 	case audioFileAC3, audioFileEAC3, audioFileTrueHD:
-		return h.format.Codec
+		return h.format.codec
 	case audioFileFLAC:
 		return flacHeader.Identifier
 	case audioFileAPE:
@@ -76,16 +74,16 @@ func (h audioFileHeader) formatName() string {
 	case audioFileMP3:
 		return mp3Header.Identifier
 	case audioFileADTS:
-		return "ADTS/AAC"
+		return adts.Format + "/" + adts.Identifier
 	case audioFileMP4:
-		if h.format.Codec != "" {
-			return "MP4/" + h.format.Codec
+		if h.format.codec != "" {
+			return mp4.Format + "/" + h.format.codec
 		}
-		return "MP4"
+		return mp4.Format
 	case audioFileMatroska:
 		return ebml.Format
 	case audioFileOgg:
-		return "Ogg"
+		return ogg.Format
 	case audioFileASF:
 		return asf.FormatName
 	case audioFileDSF:
@@ -102,16 +100,21 @@ func (h audioFileHeader) formatName() string {
 // ReadSourceFormat reads the encoded codec and rate from r's current
 // position. It leaves r open and restores the position of seekable inputs.
 // A nonseekable input may be consumed by up to 64 KiB. Unrecognized or
-// unreadable headers return a zero SourceFormat. No decoder imports are
-// needed for this header inspection.
+// unreadable headers return an empty codec name and a zero sample rate.
+// Header inspection works without registering decoders.
 //
 // For Matroska and WebM, the probe uses track metadata before the first
 // cluster. It reports the preferred supported audio track's SamplingFrequency
 // field, with the Matroska default when omitted. OutputSamplingFrequency and
 // the sample rate of decoded PCM can differ.
-func ReadSourceFormat(r io.Reader) SourceFormat {
+func ReadSourceFormat(r io.Reader) (codec string, sampleRateHz int) {
+	format := readSourceFormat(r)
+	return format.codec, format.sampleRateHz
+}
+
+func readSourceFormat(r io.Reader) sourceFormatHeader {
 	if r == nil {
-		return SourceFormat{}
+		return sourceFormatHeader{}
 	}
 	rs, ok := r.(io.ReadSeeker)
 	if !ok {
@@ -125,13 +128,9 @@ func ReadSourceFormat(r io.Reader) SourceFormat {
 	defer func() { _, _ = rs.Seek(start, io.SeekStart) }()
 	end, err := rs.Seek(0, io.SeekEnd)
 	if err != nil || start < 0 || end < start {
-		return SourceFormat{}
+		return sourceFormatHeader{}
 	}
-	reader, ok := rs.(io.ReaderAt)
-	if !ok {
-		reader = seekerAt{rs}
-	}
-	section := io.NewSectionReader(reader, start, end-start)
+	section := io.NewSectionReader(tagdata.ReaderAt(rs), start, end-start)
 	return inspectAudioHeader(section, section.Size())
 }
 
@@ -166,16 +165,7 @@ func (p *sourceFormatPrefix) ReadAt(dst []byte, offset int64) (int, error) {
 	return n, nil
 }
 
-type seekerAt struct{ io.ReadSeeker }
-
-func (s seekerAt) ReadAt(dst []byte, offset int64) (int, error) {
-	if _, err := s.Seek(offset, io.SeekStart); err != nil {
-		return 0, err
-	}
-	return io.ReadFull(s.ReadSeeker, dst)
-}
-
-func inspectAudioHeader(file io.ReaderAt, size int64) SourceFormat {
+func inspectAudioHeader(file io.ReaderAt, size int64) sourceFormatHeader {
 	header, _ := detectAudioFile(file, size)
 	switch header.kind {
 	case audioFileAC3, audioFileEAC3, audioFileTrueHD:
@@ -226,15 +216,16 @@ func detectAudioFile(file io.ReaderAt, size int64) (audioFileHeader, error) {
 		if _, err := file.ReadAt(wavPack[:], 0); err == nil && dsdHeader.IsWavPackDSD(wavPack[:]) {
 			result := audioFileHeader{kind: audioFileWavPackDSD}
 			if rate := dsdHeader.WavPackSampleRate(file, wavPack[:], size); rate != 0 {
-				result.format = SourceFormat{Codec: dsdHeader.Identifier, SampleRateHz: rate}
+				result.format = sourceFormatHeader{codec: dsdHeader.Identifier, sampleRateHz: rate}
 			}
 			return result, nil
 		}
 	case dsdHeader.DSFSignature:
 		kindDSD = audioFileDSF
 	case "FRM8":
-		var form [4]byte
-		if _, err := file.ReadAt(form[:], 12); err == nil && string(form[:]) == "DSD " {
+		var form [dsdHeader.DSDIFFPrefixSize]byte
+		copy(form[:], filePrefix[:])
+		if _, err := file.ReadAt(form[len(filePrefix):], int64(len(filePrefix))); err == nil && dsdHeader.MatchDSDIFF(form[:]) {
 			kindDSD = audioFileDFF
 		}
 	}
@@ -242,7 +233,7 @@ func detectAudioFile(file io.ReaderAt, size int64) (audioFileHeader, error) {
 		result := audioFileHeader{kind: kindDSD}
 		// Inspect the format without requiring the bounded probe to contain audio.
 		if rate := dsdHeader.SampleRate(file, math.MaxInt64, result.formatName()); rate != 0 {
-			result.format = SourceFormat{Codec: dsdHeader.Identifier, SampleRateHz: rate}
+			result.format = sourceFormatHeader{codec: dsdHeader.Identifier, sampleRateHz: rate}
 		}
 		return result, nil
 	}
@@ -256,7 +247,7 @@ func detectAudioFile(file io.ReaderAt, size int64) (audioFileHeader, error) {
 			result.format = sourceFormat(flacHeader.Identifier, info.SampleRate)
 		}
 		return result, nil
-	case string(filePrefix[:4]) == ogg.Signature:
+	case ogg.MatchPrefix(filePrefix[:len(ogg.Signature)]):
 		return audioFileHeader{kind: audioFileOgg}, nil
 	case waveHeader.Sniff(filePrefix[:]):
 		return audioFileHeader{
@@ -306,7 +297,7 @@ func detectAudioFile(file io.ReaderAt, size int64) (audioFileHeader, error) {
 		}
 	}
 	offset := int64(0)
-	if string(filePrefix[:3]) == "ID3" {
+	if string(filePrefix[:len(wire.Signature)]) == wire.Signature {
 		var ok bool
 		if apeOffset, found := apeHeader.PayloadAfterID3(file, size); found {
 			return inspectAPE(file, size, apeOffset), nil
@@ -318,10 +309,10 @@ func detectAudioFile(file io.ReaderAt, size int64) (audioFileHeader, error) {
 	}
 	rate, _ := mp3Header.Probe(file, size, offset)
 	if rate == 0 {
-		if format := inspectADTS(file, size, offset); format.Codec != "" {
+		if rate := adts.SampleRate(file, size, offset); rate != 0 {
 			return audioFileHeader{
 				kind:   audioFileADTS,
-				format: format,
+				format: sourceFormat(adts.Identifier, rate),
 				offset: offset,
 			}, nil
 		}
@@ -338,60 +329,24 @@ func detectAudioFile(file io.ReaderAt, size int64) (audioFileHeader, error) {
 	return audioFileHeader{kind: kind}, nil
 }
 
-func sourceFormat(codec string, rate int) SourceFormat {
+func sourceFormat(codec string, rate int) sourceFormatHeader {
 	if rate > 0 && rate <= 1_048_575 {
-		return SourceFormat{
-			Codec:        codec,
-			SampleRateHz: rate,
+		return sourceFormatHeader{
+			codec:        codec,
+			sampleRateHz: rate,
 		}
 	}
-	return SourceFormat{}
+	return sourceFormatHeader{}
 }
 
-func inspectWAV(file io.ReaderAt, size int64) SourceFormat {
+func inspectWAV(file io.ReaderAt, size int64) sourceFormatHeader {
 	codec, rate := waveHeader.Inspect(file, size)
 	return sourceFormat(codec, rate)
 }
 
-func inspectAIFF(file io.ReaderAt, size int64, compressed bool) SourceFormat {
+func inspectAIFF(file io.ReaderAt, size int64, compressed bool) sourceFormatHeader {
 	name, rate := aiffHeader.Inspect(file, size, compressed)
 	return sourceFormat(name, rate)
-}
-
-func inspectADTS(file io.ReaderAt, size, offset int64) SourceFormat {
-	var header [adts.HeaderSize]byte
-	if offset > size-adts.HeaderSize {
-		return SourceFormat{}
-	}
-	if _, err := file.ReadAt(header[:], offset); err != nil {
-		return SourceFormat{}
-	}
-	rate, length := adtsFrame(header[:])
-	if rate == 0 || length == 0 {
-		return SourceFormat{}
-	}
-	remaining := size - offset - int64(length)
-	if remaining == 0 {
-		return sourceFormat(adts.Identifier, rate)
-	}
-	if remaining < adts.HeaderSize {
-		return SourceFormat{}
-	}
-	if _, err := file.ReadAt(header[:], offset+int64(length)); err != nil {
-		return SourceFormat{}
-	}
-	if nextRate, _ := adtsFrame(header[:]); rate == nextRate {
-		return sourceFormat(adts.Identifier, rate)
-	}
-	return SourceFormat{}
-}
-
-func adtsFrame(header []byte) (int, int) {
-	frame, err := adts.Parse(header)
-	if err != nil || frame.FrameLength == frame.PayloadOffset() {
-		return 0, 0
-	}
-	return aac.FrequencyTable[frame.SamplingFrequencyIndex], frame.FrameLength
 }
 
 func inspectAPE(file io.ReaderAt, size, offset int64) audioFileHeader {
@@ -400,6 +355,6 @@ func inspectAPE(file io.ReaderAt, size, offset int64) audioFileHeader {
 	}
 	return audioFileHeader{
 		kind: audioFileAPE, offset: offset,
-		format: SourceFormat{Codec: apeHeader.Identifier, SampleRateHz: apeHeader.SampleRate(file)},
+		format: sourceFormatHeader{codec: apeHeader.Identifier, sampleRateHz: apeHeader.SampleRate(file)},
 	}
 }

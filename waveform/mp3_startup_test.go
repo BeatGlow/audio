@@ -7,7 +7,6 @@ import (
 	"testing"
 
 	"github.com/BeatGlow/audio"
-	"github.com/BeatGlow/audio/codec"
 	"github.com/BeatGlow/audio/codec/mp3/header"
 	"github.com/BeatGlow/audio/waveform"
 )
@@ -44,16 +43,16 @@ func TestMP3WaveformRecoversAfterLeadingID3(t *testing.T) {
 			junk := bytes.Repeat([]byte{0xa5}, tc.junkBytes)
 			copy(junk[3:], data[tagBytes:tagBytes+4])
 			input := bytes.Join([][]byte{tc.tag, junk, tc.audio}, nil)
-			format := codec.ReadSourceFormat(bytes.NewReader(input))
+			formatCodec, formatRate := audio.ReadSourceFormat(bytes.NewReader(input))
 			got, err := waveform.WaveForm(t.Context(), bytes.NewReader(input), int64(len(input)), waveform.Options{})
 			if !tc.recover {
-				if format != (codec.SourceFormat{}) || !errors.Is(err, audio.ErrUnsupportedFormat) {
-					t.Fatalf("unrecognized prefix gave format %+v and waveform error %v", format, err)
+				if formatCodec != "" || formatRate != 0 || !errors.Is(err, audio.ErrUnsupportedFormat) {
+					t.Fatalf("unrecognized prefix gave format %q at %d Hz and waveform error %v", formatCodec, formatRate, err)
 				}
 				return
 			}
-			if format.Codec != header.Identifier || format.SampleRateHz != 44_100 {
-				t.Errorf("source format = %+v, want MP3 at 44100 Hz", format)
+			if formatCodec != header.Identifier || formatRate != 44_100 {
+				t.Errorf("source format = %q at %d Hz, want MP3 at 44100 Hz", formatCodec, formatRate)
 			}
 			if err != nil {
 				t.Fatal(err)
@@ -61,13 +60,13 @@ func TestMP3WaveformRecoversAfterLeadingID3(t *testing.T) {
 			if !slices.Equal(got, want) {
 				t.Error("waveform changed after adding junk between the tag and audio")
 			}
-			streamFormat := codec.ReadSourceFormat(bytes.NewBuffer(input))
-			wantStreamFormat := format
+			streamFormatCodec, streamFormatRate := audio.ReadSourceFormat(bytes.NewBuffer(input))
+			wantStreamCodec, wantStreamRate := formatCodec, formatRate
 			if len(tc.tag) > 64<<10 {
-				wantStreamFormat = codec.SourceFormat{}
+				wantStreamCodec, wantStreamRate = "", 0
 			}
-			if streamFormat != wantStreamFormat {
-				t.Errorf("nonseekable source format = %+v, want %+v", streamFormat, wantStreamFormat)
+			if streamFormatCodec != wantStreamCodec || streamFormatRate != wantStreamRate {
+				t.Errorf("nonseekable source format = %q at %d Hz, want %q at %d Hz", streamFormatCodec, streamFormatRate, wantStreamCodec, wantStreamRate)
 			}
 			decoder, err := audio.NewDecoder[float32](t.Context(), bytes.NewBuffer(input))
 			if err != nil {
@@ -81,7 +80,7 @@ func TestMP3WaveformRecoversAfterLeadingID3(t *testing.T) {
 			if err != nil || block.Frames() == 0 {
 				t.Errorf("stream returned %d frames and error %v", block.Frames(), err)
 			}
-			metadata, err := codec.ReadMetadata(t.Context(), bytes.NewReader(input), int64(len(input)))
+			metadata, err := audio.ReadMetadata(t.Context(), bytes.NewReader(input), int64(len(input)))
 			if err != nil || metadata.Title() != "Waveform test" {
 				t.Errorf("title = %q, error = %v", metadata.Title(), err)
 			}

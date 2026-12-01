@@ -9,7 +9,6 @@ import (
 	"testing"
 
 	"github.com/BeatGlow/audio"
-	"github.com/BeatGlow/audio/codec"
 	"github.com/BeatGlow/audio/codec/aac/adts"
 	_ "github.com/BeatGlow/audio/codec/all"
 	"github.com/BeatGlow/audio/codec/mp3/header"
@@ -49,8 +48,8 @@ func TestCodecOpenKeepsTaggedMP3GaplessAndDistinguishesTaggedAAC(t *testing.T) {
 		if block, err := decoder.NextBlock(); err != nil || block.Frames() == 0 {
 			t.Fatalf("tagged AAC produced %d frames with %v", block.Frames(), err)
 		}
-		if got := codec.ReadSourceFormat(bytes.NewReader(data)); got.Codec != adts.Identifier || got.SampleRateHz != 48_000 {
-			t.Fatalf("tagged AAC source format = %+v", got)
+		if gotCodec, gotRate := audio.ReadSourceFormat(bytes.NewReader(data)); gotCodec != adts.Identifier || gotRate != 48_000 {
+			t.Fatalf("tagged AAC source format = %q at %d Hz", gotCodec, gotRate)
 		}
 	})
 }

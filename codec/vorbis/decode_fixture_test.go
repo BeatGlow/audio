@@ -1,4 +1,4 @@
-package codec_test
+package vorbis_test
 
 import (
 	"bytes"
@@ -10,7 +10,6 @@ import (
 	"testing"
 
 	"github.com/BeatGlow/audio"
-	"github.com/BeatGlow/audio/codec"
 	_ "github.com/BeatGlow/audio/codec/all"
 	"github.com/BeatGlow/audio/codec/vorbis/header"
 	"github.com/BeatGlow/audio/waveform"
@@ -39,11 +38,11 @@ func TestVorbisDecodesWithCorrectTimingAndSpeakerOrder(t *testing.T) {
 			if tc.stream {
 				probe, decode = bytes.NewBuffer(data), bytes.NewBuffer(data)
 			}
-			wantSource := codec.SourceFormat{Codec: header.Identifier, SampleRateHz: 48000}
-			if got := codec.ReadSourceFormat(probe); got != wantSource {
-				t.Fatalf("source format = %+v, want %+v", got, wantSource)
+			wantSourceCodec, wantSourceRate := header.Identifier, 48000
+			if gotCodec, gotRate := audio.ReadSourceFormat(probe); gotCodec != wantSourceCodec || gotRate != wantSourceRate {
+				t.Fatalf("source format = %q at %d Hz, want %q at %d Hz", gotCodec, gotRate, wantSourceCodec, wantSourceRate)
 			}
-			tags, err := codec.ReadMetadata(ctx, input, input.Size())
+			tags, err := audio.ReadMetadata(ctx, input, input.Size())
 			if err != nil || tags.Title() != tc.title {
 				t.Fatalf("file metadata title = %q, error %v", tags.Title(), err)
 			}
@@ -125,7 +124,7 @@ func checkVorbisPCM(t *testing.T, decoder audio.Decoder[int16], channels int, re
 
 func readVorbisFixture(t *testing.T, name string) []byte {
 	t.Helper()
-	data, err := os.ReadFile("../testdata/" + name)
+	data, err := os.ReadFile("../../testdata/" + name)
 	if err != nil {
 		t.Fatal(err)
 	}

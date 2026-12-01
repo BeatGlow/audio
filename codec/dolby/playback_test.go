@@ -13,7 +13,6 @@ import (
 	"testing/iotest"
 
 	"github.com/BeatGlow/audio"
-	"github.com/BeatGlow/audio/codec"
 	_ "github.com/BeatGlow/audio/codec/all"
 	"github.com/BeatGlow/audio/codec/dolby/ac3"
 	"github.com/BeatGlow/audio/codec/dolby/eac3"
@@ -60,14 +59,14 @@ func TestStandaloneDolbyPlaybackAndWaveforms(t *testing.T) {
 			if _, err := file.Seek(6, io.SeekStart); err != nil {
 				t.Fatal(err)
 			}
-			wantSource := codec.SourceFormat{Codec: tc.codec, SampleRateHz: tc.rate}
-			got := codec.ReadSourceFormat(file)
+			wantSourceCodec, wantSourceRate := tc.codec, tc.rate
+			gotCodec, gotRate := audio.ReadSourceFormat(file)
 			position, err := file.Seek(0, io.SeekCurrent)
-			if got != wantSource || position != 6 || err != nil {
-				t.Fatalf("file probe = %+v at %d (%v), want %+v at 6", got, position, err, wantSource)
+			if gotCodec != wantSourceCodec || gotRate != wantSourceRate || position != 6 || err != nil {
+				t.Fatalf("file probe = %q at %d Hz at %d (%v), want %q at %d Hz at 6", gotCodec, gotRate, position, err, wantSourceCodec, wantSourceRate)
 			}
-			if got := codec.ReadSourceFormat(iotest.OneByteReader(bytes.NewReader(data))); got != wantSource {
-				t.Fatalf("stream probe = %+v, want %+v", got, wantSource)
+			if gotCodec, gotRate := audio.ReadSourceFormat(iotest.OneByteReader(bytes.NewReader(data))); gotCodec != wantSourceCodec || gotRate != wantSourceRate {
+				t.Fatalf("stream probe = %q at %d Hz, want %q at %d Hz", gotCodec, gotRate, wantSourceCodec, wantSourceRate)
 			}
 
 			format, pcm := decodeStandaloneDolby[float32](t, file)
@@ -159,8 +158,8 @@ func TestStandaloneDolbyRejectsCorruptFirstUnit(t *testing.T) {
 			data := readStandaloneDolbyFixture(t, fixture)
 			// Byte 12 is protected by the AC-3/E-AC-3 CRC or TrueHD major sync CRC.
 			data[12] ^= 1
-			if got := codec.ReadSourceFormat(bytes.NewReader(data)); got != (codec.SourceFormat{}) {
-				t.Fatalf("probe claimed a stream with a bad first-unit CRC: %+v", got)
+			if gotCodec, gotRate := audio.ReadSourceFormat(bytes.NewReader(data)); gotCodec != "" || gotRate != 0 {
+				t.Fatalf("probe claimed a stream with a bad first-unit CRC: %q at %d Hz", gotCodec, gotRate)
 			}
 			_, err := audio.NewDecoder[float32](t.Context(), bytes.NewReader(data))
 			if err == nil || errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) ||

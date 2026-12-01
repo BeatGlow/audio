@@ -9,10 +9,8 @@ import (
 	"os"
 	"testing"
 
-	"github.com/BeatGlow/audio/codec/aac/adts"
-
 	"github.com/BeatGlow/audio"
-	"github.com/BeatGlow/audio/codec"
+	"github.com/BeatGlow/audio/codec/aac/adts"
 	"github.com/BeatGlow/audio/waveform"
 )
 
@@ -51,9 +49,9 @@ func TestMP4HEAACProducesNativePCMAndWaveforms(t *testing.T) {
 				data = bytes.Replace(data, asc, replacement, 1)
 			}
 
-			probe := codec.ReadSourceFormat(bytes.NewReader(data))
-			if probe.Codec != adts.Identifier || probe.SampleRateHz != tc.signaledRate {
-				t.Fatalf("source format = %+v, want AAC at %d Hz", probe, tc.signaledRate)
+			probeCodec, probeRate := audio.ReadSourceFormat(bytes.NewReader(data))
+			if probeCodec != adts.Identifier || probeRate != tc.signaledRate {
+				t.Fatalf("source format = %q at %d Hz, want AAC at %d Hz", probeCodec, probeRate, tc.signaledRate)
 			}
 			layout := audio.Layout{audio.FrontLeft, audio.FrontRight}
 			ref, err := os.ReadFile(base[:len(base)-4] + ".f32le")

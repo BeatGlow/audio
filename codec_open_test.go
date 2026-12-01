@@ -1,4 +1,4 @@
-package codec_test
+package audio_test
 
 import (
 	"bytes"
@@ -8,9 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	_ "github.com/BeatGlow/audio/codec/all"
-
 	"github.com/BeatGlow/audio"
+	_ "github.com/BeatGlow/audio/codec/all"
 )
 
 func TestOpenReportsTheCodecOnInvalidFLAC(t *testing.T) {
@@ -42,7 +41,7 @@ func TestOpenReportsTheCodecOnTruncatedFLAC(t *testing.T) {
 }
 
 func TestOpenHonorsTheBackingSampleRate(t *testing.T) {
-	mp3, err := os.ReadFile("../testdata/mp3-left-44100.mp3")
+	mp3, err := os.ReadFile("testdata/mp3-left-44100.mp3")
 	if err != nil {
 		t.Fatal(err)
 	}

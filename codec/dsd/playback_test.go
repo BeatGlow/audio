@@ -13,7 +13,6 @@ import (
 	"testing"
 
 	"github.com/BeatGlow/audio"
-	"github.com/BeatGlow/audio/codec"
 	_ "github.com/BeatGlow/audio/codec/all"
 	"github.com/BeatGlow/audio/codec/dsd/header"
 )
@@ -39,12 +38,12 @@ func TestDSDFormatsDecodeTheSameChannelsAndSeekExactly(t *testing.T) {
 			if _, err := reader.Seek(6, io.SeekStart); err != nil {
 				t.Fatal(err)
 			}
-			wantFormat := codec.SourceFormat{Codec: header.Identifier, SampleRateHz: sourceRate}
-			if got := codec.ReadSourceFormat(reader); got != wantFormat {
-				t.Fatalf("source format = %+v, want %+v", got, wantFormat)
+			wantFormatCodec, wantFormatRate := header.Identifier, sourceRate
+			if gotCodec, gotRate := audio.ReadSourceFormat(reader); gotCodec != wantFormatCodec || gotRate != wantFormatRate {
+				t.Fatalf("source format = %q at %d Hz, want %q at %d Hz", gotCodec, gotRate, wantFormatCodec, wantFormatRate)
 			}
-			if got := codec.ReadSourceFormat(bytes.NewBuffer(tc.file)); got != wantFormat {
-				t.Fatalf("stream source format = %+v, want %+v", got, wantFormat)
+			if gotCodec, gotRate := audio.ReadSourceFormat(bytes.NewBuffer(tc.file)); gotCodec != wantFormatCodec || gotRate != wantFormatRate {
+				t.Fatalf("stream source format = %q at %d Hz, want %q at %d Hz", gotCodec, gotRate, wantFormatCodec, wantFormatRate)
 			}
 			d := openTestDSD(t, reader, outputRate)
 			if format := d.PCMFormat(); format.RateHz != outputRate || !slices.Equal(format.Layout, audio.StereoLayout) {
@@ -53,7 +52,7 @@ func TestDSDFormatsDecodeTheSameChannelsAndSeekExactly(t *testing.T) {
 			if d.Metadata().Title() != "DSD test" {
 				t.Fatalf("decoder title = %q", d.Metadata().Title())
 			}
-			metadata, err := codec.ReadMetadata(t.Context(), bytes.NewReader(tc.file), int64(len(tc.file)))
+			metadata, err := audio.ReadMetadata(t.Context(), bytes.NewReader(tc.file), int64(len(tc.file)))
 			if err != nil || metadata.Title() != "DSD test" {
 				t.Fatalf("file metadata title = %q, %v", metadata.Title(), err)
 			}

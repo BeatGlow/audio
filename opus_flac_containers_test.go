@@ -1,4 +1,4 @@
-package codec_test
+package audio_test
 
 import (
 	"bytes"
@@ -11,7 +11,6 @@ import (
 	"testing"
 
 	"github.com/BeatGlow/audio"
-	"github.com/BeatGlow/audio/codec"
 	_ "github.com/BeatGlow/audio/codec/all"
 	flacHeader "github.com/BeatGlow/audio/codec/flac/header"
 	opusHeader "github.com/BeatGlow/audio/codec/opus/header"
@@ -131,10 +130,10 @@ func TestOggFLACPreserves24BitPCMOnForwardOnlyInput(t *testing.T) {
 
 func checkContainerIdentification(t *testing.T, reader *bytes.Reader, name string, rate int, title string) {
 	t.Helper()
-	if got := codec.ReadSourceFormat(reader); got != (codec.SourceFormat{Codec: name, SampleRateHz: rate}) {
-		t.Fatalf("source format = %+v, want %s at %d Hz", got, name, rate)
+	if gotCodec, gotRate := audio.ReadSourceFormat(reader); gotCodec != name || gotRate != rate {
+		t.Fatalf("source format = %q at %d Hz, want %s at %d Hz", gotCodec, gotRate, name, rate)
 	}
-	tags, err := codec.ReadMetadata(t.Context(), reader, reader.Size())
+	tags, err := audio.ReadMetadata(t.Context(), reader, reader.Size())
 	if err != nil || tags.Title() != title {
 		t.Fatalf("file title = %q, error %v, want %q", tags.Title(), err, title)
 	}
@@ -150,7 +149,7 @@ func checkContainerWaveform(t *testing.T, reader *bytes.Reader) {
 
 func containerFixture(t *testing.T, name string) []byte {
 	t.Helper()
-	data, err := os.ReadFile("../testdata/" + name)
+	data, err := os.ReadFile("testdata/" + name)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -1,4 +1,4 @@
-package codec_test
+package flac_test
 
 import (
 	"bytes"
@@ -9,7 +9,6 @@ import (
 	"testing"
 
 	"github.com/BeatGlow/audio"
-	"github.com/BeatGlow/audio/codec"
 	_ "github.com/BeatGlow/audio/codec/all"
 	"github.com/BeatGlow/audio/codec/ogg"
 )
@@ -34,7 +33,7 @@ func BenchmarkFLACMetadataRead(b *testing.B) {
 				b.Run("tags", func(b *testing.B) {
 					b.ReportAllocs()
 					for b.Loop() {
-						meta, err := codec.ReadMetadata(b.Context(), bytes.NewReader(data), int64(len(data)))
+						meta, err := audio.ReadMetadata(b.Context(), bytes.NewReader(data), int64(len(data)))
 						if err != nil || meta.Title() != flacMetadataTitle {
 							b.Fatalf("title = %q, error = %v", meta.Title(), err)
 						}

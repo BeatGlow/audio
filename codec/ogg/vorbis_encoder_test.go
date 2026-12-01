@@ -1,4 +1,4 @@
-package codec_test
+package ogg_test
 
 import (
 	"bytes"

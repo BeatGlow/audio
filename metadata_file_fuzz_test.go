@@ -1,4 +1,4 @@
-package codec
+package audio
 
 import (
 	"bytes"
@@ -15,7 +15,7 @@ func FuzzReadMetadata(f *testing.F) {
 	apic := []byte("\x00image/jpeg\x00\x03\x00\xff\xd8\xff\x00\xe1\xff\xd9")
 	frame := append([]byte{'A', 'P', 'I', 'C', 0, 0, 0, byte(len(apic)), 0, 2}, apic...)
 	f.Add(append([]byte{'I', 'D', '3', 4, 0, 0, 0, 0, 0, byte(len(frame))}, frame...))
-	webm, err := os.ReadFile("../testdata/vorbis-stereo.webm")
+	webm, err := os.ReadFile("testdata/vorbis-stereo.webm")
 	if err != nil {
 		f.Fatal(err)
 	}

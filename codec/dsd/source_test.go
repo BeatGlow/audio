@@ -18,7 +18,6 @@ import (
 	"time"
 
 	"github.com/BeatGlow/audio"
-	"github.com/BeatGlow/audio/codec"
 	"github.com/BeatGlow/audio/codec/dsd/bitstream"
 	"github.com/BeatGlow/audio/codec/dsd/header"
 	"github.com/BeatGlow/audio/tag"
@@ -101,9 +100,9 @@ func TestWavPackDSDAndDSDIFFDSTPreserveTheOriginalBits(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			want := codec.SourceFormat{Codec: header.Identifier, SampleRateHz: 2822400}
-			if got := codec.ReadSourceFormat(bytes.NewReader(data)); got != want {
-				t.Fatalf("source format = %+v, want %+v", got, want)
+			wantCodec, wantRate := header.Identifier, 2822400
+			if gotCodec, gotRate := audio.ReadSourceFormat(bytes.NewReader(data)); gotCodec != wantCodec || gotRate != wantRate {
+				t.Fatalf("source format = %q at %d Hz, want %q at %d Hz", gotCodec, gotRate, wantCodec, wantRate)
 			}
 			source, err := bitstream.OpenDSD(t.Context(), bytes.NewBuffer(data))
 			if err != nil {

@@ -1,4 +1,4 @@
-package codec_test
+package audio_test
 
 import (
 	"bytes"
@@ -13,8 +13,6 @@ import (
 
 	"github.com/BeatGlow/audio"
 	_ "github.com/BeatGlow/audio/codec/all"
-
-	"github.com/BeatGlow/audio/codec"
 	"github.com/BeatGlow/audio/tag"
 )
 
@@ -24,7 +22,7 @@ func ExampleReadMetadata() {
 		"ID3\x03\x00\x00\x00\x00\x00\x14" +
 			"TIT2\x00\x00\x00\x0a\x00\x00\x00Night Sky",
 	))
-	metadata, err := codec.ReadMetadata(context.Background(), input, input.Size())
+	metadata, err := audio.ReadMetadata(context.Background(), input, input.Size())
 	if err != nil {
 		panic(err)
 	}
@@ -34,7 +32,7 @@ func ExampleReadMetadata() {
 }
 
 func TestReadMetadataKeepsNativeFieldsAndLazyArtworkOnOpenMP3(t *testing.T) {
-	mp3Data, err := os.ReadFile("../testdata/mp3-left-44100.mp3")
+	mp3Data, err := os.ReadFile("testdata/mp3-left-44100.mp3")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -58,7 +56,7 @@ func TestReadMetadataKeepsNativeFieldsAndLazyArtworkOnOpenMP3(t *testing.T) {
 	}
 
 	ctx, cancel := context.WithCancel(t.Context())
-	metadata, err := codec.ReadMetadata(ctx, file, file.Size())
+	metadata, err := audio.ReadMetadata(ctx, file, file.Size())
 	cancel()
 	if err != nil {
 		t.Fatal(err)
@@ -198,7 +196,7 @@ func TestReadMetadataPreservesRepeatedFLACArtistsAndOriginalNames(t *testing.T) 
 	data := append([]byte("fLaC\x00\x00\x00\x22"), make([]byte, 34)...)
 	data = append(data, 0x84, 0, byte(len(comments)>>8), byte(len(comments)))
 	data = append(data, comments...)
-	metadata, err := codec.ReadMetadata(t.Context(), bytes.NewReader(data), int64(len(data)))
+	metadata, err := audio.ReadMetadata(t.Context(), bytes.NewReader(data), int64(len(data)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -223,7 +221,7 @@ func TestReadMetadataPreservesRepeatedFLACArtistsAndOriginalNames(t *testing.T) 
 
 func TestReadMetadataRejectsNilContextBeforeOpeningInput(t *testing.T) {
 	var ctx context.Context
-	if _, err := codec.ReadMetadata(ctx, nil, 0); !errors.Is(err, audio.ErrNilContext) {
+	if _, err := audio.ReadMetadata(ctx, nil, 0); !errors.Is(err, audio.ErrNilContext) {
 		t.Fatalf("nil context returned %v", err)
 	}
 }

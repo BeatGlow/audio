@@ -1,4 +1,4 @@
-package codec_test
+package audio_test
 
 import (
 	"bytes"
@@ -8,8 +8,6 @@ import (
 
 	"github.com/BeatGlow/audio"
 	_ "github.com/BeatGlow/audio/codec/all"
-
-	"github.com/BeatGlow/audio/codec"
 	"github.com/BeatGlow/audio/tag"
 )
 
@@ -45,7 +43,7 @@ func TestWAVEMetadataReadsLeadingAndTrailingInfoWithoutChangingPCM(t *testing.T)
 				order.PutUint32(tc.data[4:], uint32(len(tc.data)-8))
 			}
 			file := bytes.NewReader(tc.data)
-			metadata, err := codec.ReadMetadata(t.Context(), file, file.Size())
+			metadata, err := audio.ReadMetadata(t.Context(), file, file.Size())
 			if err != nil {
 				t.Fatal(err)
 			}

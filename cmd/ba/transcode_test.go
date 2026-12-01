@@ -14,7 +14,6 @@ import (
 	"github.com/urfave/cli/v3"
 
 	"github.com/BeatGlow/audio"
-	"github.com/BeatGlow/audio/codec"
 	"github.com/BeatGlow/audio/codec/aac/adts"
 	alacHeader "github.com/BeatGlow/audio/codec/alac/header"
 	flacHeader "github.com/BeatGlow/audio/codec/flac/header"
@@ -78,7 +77,7 @@ func TestTranscodeWritesAndDecodesNewTargets(t *testing.T) {
 			}
 			input := bytes.NewReader(data)
 			if test.codecName != "" {
-				if got := codec.ReadSourceFormat(input).Codec; got != test.codecName {
+				if got, _ := audio.ReadSourceFormat(input); got != test.codecName {
 					t.Fatalf("encoded codec = %q, want %q", got, test.codecName)
 				}
 			}
@@ -133,8 +132,8 @@ func TestTranscodeReadsAPEFromStandardInput(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = file.Close() })
-	if got := codec.ReadSourceFormat(file); got.Codec != flacHeader.Identifier {
-		t.Fatalf("output format = %+v, want FLAC", got)
+	if gotCodec, gotRate := audio.ReadSourceFormat(file); gotCodec != flacHeader.Identifier {
+		t.Fatalf("output format = %q at %d Hz, want FLAC", gotCodec, gotRate)
 	}
 	decoder, err := audio.NewDecoder[int32](t.Context(), file)
 	if err != nil {

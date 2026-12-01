@@ -357,9 +357,9 @@ and corruption reporting.
 
 ## Encoded format and metadata
 
-`codec.ReadSourceFormat` inspects the encoded codec and native sample rate
-from the reader's current position. It restores a seekable reader's
-position. A nonseekable input can be consumed by up to 64 KiB. Header
+`audio.ReadSourceFormat` inspects the encoded codec and native sample rate
+from the reader's current position and returns `(codec, sampleRateHz)`.
+It restores a seekable reader's position. A nonseekable input can be consumed by up to 64 KiB. Header
 inspection works without decoder registration. WAVE reports PCM, A-law, or
 mu-law from its format chunk. For Matroska and WebM, the
 probe uses track metadata before the first cluster and reports the preferred
@@ -367,7 +367,7 @@ supported audio track's encoded SamplingFrequency. The separately declared
 OutputSamplingFrequency and the decoded PCM rate can differ. For DSF and
 uncompressed DSDIFF, the reported rate is the one-bit rate in Hz.
 
-`codec.ReadMetadata` reads tags through an existing `io.ReaderAt` without
+`audio.ReadMetadata` reads tags through an existing `io.ReaderAt` without
 changing the file position or decoding PCM. It returns a `tag.Metadata`
 snapshot. MP3 reads leading ID3v2 tags.
 Ogg Vorbis and Ogg Opus read Vorbis comments. Native and Ogg FLAC read

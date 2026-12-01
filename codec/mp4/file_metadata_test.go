@@ -1,4 +1,4 @@
-package codec_test
+package mp4_test
 
 import (
 	"bytes"
@@ -10,13 +10,11 @@ import (
 
 	"github.com/BeatGlow/audio"
 	_ "github.com/BeatGlow/audio/codec/all"
-
-	"github.com/BeatGlow/audio/codec"
 	"github.com/BeatGlow/audio/tag"
 )
 
 func TestMP4MetadataKeepsTrackPriorityAndOpensCoverOnlyOnDemand(t *testing.T) {
-	samples, err := os.ReadFile("../testdata/aac-lc-51.m4a")
+	samples, err := os.ReadFile("../../testdata/aac-lc-51.m4a")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -57,7 +55,7 @@ func TestMP4MetadataKeepsTrackPriorityAndOpensCoverOnlyOnDemand(t *testing.T) {
 		start:  int64(imageOffset),
 		end:    int64(imageOffset + len(image)),
 	}
-	metadata, err := codec.ReadMetadata(t.Context(), source, int64(len(data)))
+	metadata, err := audio.ReadMetadata(t.Context(), source, int64(len(data)))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -1,4 +1,4 @@
-package codec_test
+package flac_test
 
 import (
 	"bytes"
@@ -22,7 +22,7 @@ func BenchmarkFLACDecode(b *testing.B) {
 		{file: "flac-stereo-24.oga", frames: 13980},
 	}
 	if dir == "" {
-		dir = "../testdata"
+		dir = "../../testdata"
 	} else {
 		fixtures = []fixture{
 			{file: "native16.flac", frames: 136832},

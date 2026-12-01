@@ -1,4 +1,4 @@
-package codec_test
+package matroska_test
 
 import (
 	"bytes"
@@ -11,7 +11,6 @@ import (
 	"testing"
 
 	"github.com/BeatGlow/audio"
-	"github.com/BeatGlow/audio/codec"
 	_ "github.com/BeatGlow/audio/codec/all"
 	"github.com/BeatGlow/audio/waveform"
 )
@@ -27,18 +26,18 @@ func TestWebMOpusPreservesSurroundSpeakersAndTrimsDelay(t *testing.T) {
 			audio.SideLeft, audio.SideRight, audio.BackLeft, audio.BackRight, audio.Subwoofer}},
 	} {
 		t.Run(tc.file, func(t *testing.T) {
-			data, err := os.ReadFile("../testdata/" + tc.file + ".webm")
+			data, err := os.ReadFile("../../testdata/" + tc.file + ".webm")
 			if err != nil {
 				t.Fatal(err)
 			}
-			reference, err := os.ReadFile("../testdata/" + tc.file + ".f32le")
+			reference, err := os.ReadFile("../../testdata/" + tc.file + ".f32le")
 			if err != nil {
 				t.Fatal(err)
 			}
 			ctx := t.Context()
 			reader := bytes.NewReader(data)
-			if got := codec.ReadSourceFormat(reader); got != (codec.SourceFormat{Codec: "Opus", SampleRateHz: 48000}) {
-				t.Fatalf("source format = %+v", got)
+			if gotCodec, gotRate := audio.ReadSourceFormat(reader); gotCodec != "Opus" || gotRate != 48000 {
+				t.Fatalf("source format = %q at %d Hz", gotCodec, gotRate)
 			}
 			decoder, err := audio.NewDecoder[float32](ctx, reader)
 			if err != nil {
