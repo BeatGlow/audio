@@ -13,7 +13,11 @@ import (
 const formatName = "WAVE"
 
 func init() {
-	audio.Register(audio.Registration{Name: formatName, Probe: audio.PrefixProbe(12, iffchunks.Sniff), OpenDecoder: openDecoder})
+	audio.Register(audio.Registration{
+		Name:        formatName,
+		Probe:       audio.PrefixProbe(12, iffchunks.Sniff),
+		OpenDecoder: openDecoder,
+	})
 }
 
 func openDecoder(ctx context.Context, input io.Reader, cfg audio.DecodeConfig) (audio.DecodeBackend, error) {

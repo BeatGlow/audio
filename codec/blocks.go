@@ -8,6 +8,7 @@ import (
 
 	"github.com/BeatGlow/audio"
 
+	"github.com/BeatGlow/audio/internal/aiff"
 	"github.com/BeatGlow/audio/internal/alac/mp4"
 	wave "github.com/BeatGlow/audio/internal/iffchunks"
 	"github.com/BeatGlow/audio/internal/m4a"
@@ -138,7 +139,7 @@ func openSeekableBlocks(ctx context.Context, source io.ReadSeeker, start int64, 
 		opened, err := openOggAudio(ctx, input, opts.registered)
 		return opened.decoder, opened.format, err
 	case audioFileAIFF, audioFileAIFC:
-		decoder, err := openAIFF(ctx, input, header.kind == audioFileAIFC)
+		decoder, err := aiff.Open(ctx, input, header.kind == audioFileAIFC)
 		if err != nil {
 			return nil, format, err
 		}

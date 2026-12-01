@@ -8,5 +8,11 @@ import (
 )
 
 func init() {
-	audio.Register(audio.Registration{Name: codec.CodecWMA, Probe: audio.PrefixProbe(len(wma.ASFHeaderGUID), func(p []byte) bool { return string(p) == wma.ASFHeaderGUID }), OpenDecoder: codec.OpenBackend})
+	audio.Register(audio.Registration{
+		Name: codec.CodecWMA,
+		Probe: audio.PrefixProbe(len(wma.ASFHeaderGUID), func(p []byte) bool {
+			return string(p) == wma.ASFHeaderGUID
+		}),
+		OpenDecoder: codec.OpenBackend,
+	})
 }

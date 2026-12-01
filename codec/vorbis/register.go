@@ -7,5 +7,11 @@ import (
 )
 
 func init() {
-	audio.Register(audio.Registration{Name: codec.CodecVorbis, Probe: audio.PrefixProbe(4, func(p []byte) bool { return string(p) == "OggS" }), OpenDecoder: codec.OpenBackend})
+	audio.Register(audio.Registration{
+		Name: codec.CodecVorbis,
+		Probe: audio.PrefixProbe(4, func(p []byte) bool {
+			return string(p) == "OggS"
+		}),
+		OpenDecoder: codec.OpenBackend,
+	})
 }

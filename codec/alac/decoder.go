@@ -8,5 +8,9 @@ import (
 )
 
 func init() {
-	audio.Register(audio.Registration{Name: codec.CodecALAC, Probe: audio.PrefixProbe(12, mp4.Sniff), OpenDecoder: codec.OpenBackend})
+	audio.Register(audio.Registration{
+		Name:        codec.CodecALAC,
+		Probe:       audio.PrefixProbe(12, mp4.Sniff),
+		OpenDecoder: codec.OpenBackend,
+	})
 }

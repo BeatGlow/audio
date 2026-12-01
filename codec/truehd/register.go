@@ -8,5 +8,12 @@ import (
 )
 
 func init() {
-	audio.Register(audio.Registration{Name: codec.CodecTrueHD, Probe: audio.PrefixProbe(truehd.StreamPrefixSize, func(p []byte) bool { _, ok := truehd.StreamOffset(p); return ok }), OpenDecoder: codec.OpenBackend})
+	audio.Register(audio.Registration{
+		Name: codec.CodecTrueHD,
+		Probe: audio.PrefixProbe(truehd.StreamPrefixSize, func(p []byte) bool {
+			_, ok := truehd.StreamOffset(p)
+			return ok
+		}),
+		OpenDecoder: codec.OpenBackend,
+	})
 }

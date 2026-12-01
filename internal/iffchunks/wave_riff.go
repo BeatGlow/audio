@@ -11,6 +11,9 @@ import (
 	"github.com/BeatGlow/audio/internal/tagdata"
 )
 
+// PCMCodecName is the canonical name for uncompressed PCM.
+const PCMCodecName = "PCM"
+
 const (
 	riffSignature = "RIFF"
 	rf64Signature = "RF64"

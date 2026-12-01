@@ -2,6 +2,12 @@ package iffchunks
 
 import "math/bits"
 
+// ALawCodecName and MuLawCodecName identify the G.711 mappings.
+const (
+	ALawCodecName  = "A-law"
+	MuLawCodecName = "mu-law"
+)
+
 // G.711 Tables 1 and 2 express A-law and mu-law in 13- and 14-bit
 // units respectively. Audio containers expose the linear samples scaled to 16 bits.
 var (

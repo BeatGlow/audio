@@ -313,11 +313,11 @@ func (h apeHeader) layout(ctx context.Context, file io.ReaderAt) audio.Layout {
 		stored := io.NewSectionReader(file, h.waveHeader, size)
 		if h.flags&apeAIFF != 0 {
 			var chunk [aiff.MaxChannelChunkSize]byte
-			n := mediaChunk(stored, stored.Size(), aiff.ChannelChunk, binary.BigEndian, chunk[:])
+			n := iffchunks.ReadChunk(stored, stored.Size(), aiff.ChannelChunk, binary.BigEndian, chunk[:])
 			if layout := aiff.DecodeLayout(chunk[:n], h.channels); layout != nil {
 				return layout
 			}
-			return defaultAIFFLayout(h.channels)
+			return aiff.DefaultLayout(h.channels)
 		}
 		// The embedded WAVE header terminates at the start of its PCM
 		// chunk. Open reads the layout without requiring that PCM.

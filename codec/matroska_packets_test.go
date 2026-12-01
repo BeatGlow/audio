@@ -228,6 +228,8 @@ func TestMatroskaPCMLacingPreservesEveryFrame(t *testing.T) {
 
 func registerMatroskaForTest() {
 	audio.Register(audio.Registration{
-		Name: "Matroska", Probe: audio.PrefixProbe(4, func(p []byte) bool { return string(p) == matroskaEBMLSignature }), OpenDecoder: OpenBackend,
+		Name:        "Matroska",
+		Probe:       audio.PrefixProbe(4, func(p []byte) bool { return string(p) == matroskaEBMLSignature }),
+		OpenDecoder: OpenBackend,
 	})
 }

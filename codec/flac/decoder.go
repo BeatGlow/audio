@@ -12,8 +12,20 @@ import (
 )
 
 func init() {
-	audio.Register(audio.Registration{Name: codec.CodecFLAC, Probe: audio.PrefixProbe(4, func(p []byte) bool { return string(p) == flac.Signature }), OpenDecoder: openNativeDecoder})
-	audio.Register(audio.Registration{Name: codec.CodecFLAC, Probe: audio.PrefixProbe(4, func(p []byte) bool { return string(p) == "OggS" }), OpenDecoder: codec.OpenBackend})
+	audio.Register(audio.Registration{
+		Name: codec.CodecFLAC,
+		Probe: audio.PrefixProbe(4, func(p []byte) bool {
+			return string(p) == flac.Signature
+		}),
+		OpenDecoder: openNativeDecoder,
+	})
+	audio.Register(audio.Registration{
+		Name: codec.CodecFLAC,
+		Probe: audio.PrefixProbe(4, func(p []byte) bool {
+			return string(p) == "OggS"
+		}),
+		OpenDecoder: codec.OpenBackend,
+	})
 }
 
 func openNativeDecoder(ctx context.Context, input io.Reader, cfg audio.DecodeConfig) (audio.DecodeBackend, error) {

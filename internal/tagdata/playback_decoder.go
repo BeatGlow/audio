@@ -14,6 +14,10 @@ type pcmDecoder[T any] interface {
 	Close() error
 	NextBlock() (T, error)
 	FrameCount() (int64, bool)
+}
+
+type streamingPCMDecoder[T any] interface {
+	pcmDecoder[T]
 	BufferedInput() int
 }
 
@@ -23,7 +27,7 @@ type seekablePCM interface {
 }
 
 // OpenPCM prepares a direct PCM-producing decoder with file or stream metadata.
-func OpenPCM[T any, D pcmDecoder[T]](ctx context.Context, input io.Reader, cfg audio.DecodeConfig, name string,
+func OpenPCM[T any, D streamingPCMDecoder[T]](ctx context.Context, input io.Reader, cfg audio.DecodeConfig, name string,
 	open func(context.Context, io.Reader) (D, error),
 	openWithTags func(context.Context, io.Reader) (D, Result, error),
 	readTags func(io.ReaderAt, int64) (Result, error),
@@ -31,7 +35,9 @@ func OpenPCM[T any, D pcmDecoder[T]](ctx context.Context, input io.Reader, cfg a
 	if cfg.ICYInterval == 0 {
 		if seeker, ok := input.(io.ReadSeeker); ok {
 			if start, err := seeker.Seek(0, io.SeekCurrent); err == nil {
-				return openPCMFile(ctx, seeker, start, name, open, readTags)
+				return openPCMFile(ctx, seeker, start, name, func(ctx context.Context, file *io.SectionReader) (D, error) {
+					return open(ctx, file)
+				}, readTags)
 			}
 		}
 	}
@@ -50,8 +56,22 @@ func OpenPCM[T any, D pcmDecoder[T]](ctx context.Context, input io.Reader, cfg a
 	return pcmBackend(d, name, state), nil
 }
 
+// OpenSeekablePCM prepares a decoder for a format that needs random access.
+func OpenSeekablePCM[T any, D pcmDecoder[T]](ctx context.Context, input io.Reader, cfg audio.DecodeConfig, name string,
+	open func(context.Context, *io.SectionReader) (D, error), readTags func(io.ReaderAt, int64) (Result, error),
+) (audio.DecodeBackend, error) {
+	if cfg.ICYInterval == 0 {
+		if seeker, ok := input.(io.ReadSeeker); ok {
+			if start, err := seeker.Seek(0, io.SeekCurrent); err == nil {
+				return openPCMFile(ctx, seeker, start, name, open, readTags)
+			}
+		}
+	}
+	return audio.DecodeBackend{}, pcmError("open", name, audio.ErrSeekRequired)
+}
+
 func openPCMFile[T any, D pcmDecoder[T]](ctx context.Context, input io.ReadSeeker, start int64, name string,
-	open func(context.Context, io.Reader) (D, error), readTags func(io.ReaderAt, int64) (Result, error),
+	open func(context.Context, *io.SectionReader) (D, error), readTags func(io.ReaderAt, int64) (Result, error),
 ) (audio.DecodeBackend, error) {
 	end, err := input.Seek(0, io.SeekEnd)
 	if err != nil {

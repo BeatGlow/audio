@@ -9,6 +9,7 @@ import (
 
 	"github.com/Eyevinn/mp4ff/aac"
 
+	"github.com/BeatGlow/audio/internal/aiff"
 	"github.com/BeatGlow/audio/internal/alac/mp4"
 	"github.com/BeatGlow/audio/internal/flac"
 	"github.com/BeatGlow/audio/internal/heaac/adts"
@@ -23,22 +24,22 @@ type SourceFormat struct {
 }
 
 const (
-	CodecAC3    = "AC-3"   // Dolby Digital.
-	CodecEAC3   = "E-AC-3" // Dolby Digital Plus.
-	CodecTrueHD = "TrueHD" // Dolby TrueHD.
-	CodecDSD    = "DSD"    // Direct Stream Digital.
-	CodecFLAC   = "FLAC"   // Free Lossless Audio Codec.
-	CodecPCM    = "PCM"    // Uncompressed pulse-code modulation.
-	CodecALaw   = "A-law"  // G.711 A-law.
-	CodecMuLaw  = "mu-law" // G.711 mu-law.
-	CodecIMA4   = "IMA4"   // Apple IMA 4:1 ADPCM.
-	CodecMP3    = "MP3"    // MPEG Audio Layer III.
-	CodecAAC    = "AAC"    // Advanced Audio Coding.
-	CodecAPE    = "APE"    // Monkey's Audio.
-	CodecALAC   = "ALAC"   // Apple Lossless Audio Codec.
-	CodecOpus   = "Opus"   // Opus audio.
-	CodecVorbis = "Vorbis" // Vorbis audio.
-	CodecWMA    = "WMA"    // Windows Media Audio.
+	CodecAC3    = "AC-3"              // Dolby Digital.
+	CodecEAC3   = "E-AC-3"            // Dolby Digital Plus.
+	CodecTrueHD = "TrueHD"            // Dolby TrueHD.
+	CodecDSD    = "DSD"               // Direct Stream Digital.
+	CodecFLAC   = "FLAC"              // Free Lossless Audio Codec.
+	CodecPCM    = wave.PCMCodecName   // Uncompressed pulse-code modulation.
+	CodecALaw   = wave.ALawCodecName  // G.711 A-law.
+	CodecMuLaw  = wave.MuLawCodecName // G.711 mu-law.
+	CodecIMA4   = aiff.IMA4CodecName  // Apple IMA 4:1 ADPCM.
+	CodecMP3    = "MP3"               // MPEG Audio Layer III.
+	CodecAAC    = "AAC"               // Advanced Audio Coding.
+	CodecAPE    = "APE"               // Monkey's Audio.
+	CodecALAC   = "ALAC"              // Apple Lossless Audio Codec.
+	CodecOpus   = "Opus"              // Opus audio.
+	CodecVorbis = "Vorbis"            // Vorbis audio.
+	CodecWMA    = "WMA"               // Windows Media Audio.
 )
 
 type audioFileFormat uint8
@@ -356,56 +357,15 @@ func sourceFormat(codec string, rate int) SourceFormat {
 	return SourceFormat{}
 }
 
-// mediaChunk scans bounded RIFF or FORM headers without reading skipped payloads.
-func mediaChunk(file io.ReaderAt, size int64, name string, order binary.ByteOrder, buf []byte) int {
-	offset, length := mediaChunkBounds(file, size, name, order)
-	if length == 0 {
-		return 0
-	}
-	n, _ := file.ReadAt(buf[:min(int64(len(buf)), length)], offset)
-	return n
-}
-
-func mediaChunkBounds(file io.ReaderAt, size int64, name string, order binary.ByteOrder) (int64, int64) {
-	var header [8]byte
-	for offset, scanned := int64(12), 0; offset <= size-8 && scanned < 64; scanned++ {
-		if _, err := file.ReadAt(header[:], offset); err != nil {
-			return 0, 0
-		}
-		offset += 8
-		length := int64(order.Uint32(header[4:]))
-		if length > size-offset {
-			return 0, 0
-		}
-		if string(header[:4]) == name {
-			return offset, length
-		}
-		offset += length + length%2
-	}
-	return 0, 0
-}
-
 func inspectWAV(file io.ReaderAt, size int64) SourceFormat {
 	var format [40]byte
-	n := mediaChunk(file, size, "fmt ", binary.LittleEndian, format[:])
+	n := wave.ReadChunk(file, size, "fmt ", binary.LittleEndian, format[:])
 	return sourceFormat(CodecPCM, wave.SampleRateFromFormat(format[:n]))
 }
 
 func inspectAIFF(file io.ReaderAt, size int64, compressed bool) SourceFormat {
-	var common [22]byte
-	n := mediaChunk(file, size, "COMM", binary.BigEndian, common[:])
-	if n < 18 || compressed && n < len(common) {
-		return SourceFormat{}
-	}
-	var compression string
-	if compressed {
-		compression = string(common[18:])
-	}
-	pcm, ok := aiffSampleEncoding(compression, int(binary.BigEndian.Uint16(common[6:])))
-	if !ok {
-		return SourceFormat{}
-	}
-	return sourceFormat(pcm.codec, aiffSampleRate(common[:]))
+	name, rate := aiff.Inspect(file, size, compressed)
+	return sourceFormat(name, rate)
 }
 
 func inspectADTS(file io.ReaderAt, size, offset int64) SourceFormat {

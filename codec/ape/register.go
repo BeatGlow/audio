@@ -8,5 +8,11 @@ import (
 )
 
 func init() {
-	audio.Register(audio.Registration{Name: codec.CodecAPE, Probe: audio.PrefixProbe(4, func(p []byte) bool { return string(p) == "MAC " || string(p) == "MACF" }), OpenDecoder: codec.OpenBackend})
+	audio.Register(audio.Registration{
+		Name: codec.CodecAPE,
+		Probe: audio.PrefixProbe(4, func(p []byte) bool {
+			return string(p) == "MAC " || string(p) == "MACF"
+		}),
+		OpenDecoder: codec.OpenBackend,
+	})
 }

@@ -8,6 +8,18 @@ import (
 )
 
 func init() {
-	audio.Register(audio.Registration{Name: codec.CodecAC3, Probe: audio.PrefixProbe(6, func(p []byte) bool { return len(p) == 6 && p[0] == 0x0b && p[1] == 0x77 && !dolby.IsEnhanced(p) }), OpenDecoder: codec.OpenBackend})
-	audio.Register(audio.Registration{Name: codec.CodecEAC3, Probe: audio.PrefixProbe(6, func(p []byte) bool { return len(p) == 6 && p[0] == 0x0b && p[1] == 0x77 && dolby.IsEnhanced(p) }), OpenDecoder: codec.OpenBackend})
+	audio.Register(audio.Registration{
+		Name: codec.CodecAC3,
+		Probe: audio.PrefixProbe(6, func(p []byte) bool {
+			return len(p) == 6 && p[0] == 0x0b && p[1] == 0x77 && !dolby.IsEnhanced(p)
+		}),
+		OpenDecoder: codec.OpenBackend,
+	})
+	audio.Register(audio.Registration{
+		Name: codec.CodecEAC3,
+		Probe: audio.PrefixProbe(6, func(p []byte) bool {
+			return len(p) == 6 && p[0] == 0x0b && p[1] == 0x77 && dolby.IsEnhanced(p)
+		}),
+		OpenDecoder: codec.OpenBackend,
+	})
 }

@@ -13,6 +13,8 @@ var ErrCorruptStream = mp3.ErrCorruptStream
 
 func init() {
 	audio.Register(audio.Registration{
-		Name: codec.CodecMP3, Probe: audio.PrefixProbe(4, mp3.IsLayerIIIHeader), OpenDecoder: codec.OpenBackend,
+		Name:        codec.CodecMP3,
+		Probe:       audio.PrefixProbe(4, mp3.IsLayerIIIHeader),
+		OpenDecoder: codec.OpenBackend,
 	})
 }

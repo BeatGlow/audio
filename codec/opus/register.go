@@ -8,6 +8,16 @@ import (
 )
 
 func init() {
-	audio.Register(audio.Registration{Name: codec.CodecOpus, Probe: audio.PrefixProbe(4, func(p []byte) bool { return string(p) == "OggS" }), OpenDecoder: codec.OpenBackend})
-	audio.Register(audio.Registration{Name: codec.CodecOpus, Probe: audio.PrefixProbe(12, mp4.Sniff), OpenDecoder: codec.OpenBackend})
+	audio.Register(audio.Registration{
+		Name: codec.CodecOpus,
+		Probe: audio.PrefixProbe(4, func(p []byte) bool {
+			return string(p) == "OggS"
+		}),
+		OpenDecoder: codec.OpenBackend,
+	})
+	audio.Register(audio.Registration{
+		Name:        codec.CodecOpus,
+		Probe:       audio.PrefixProbe(12, mp4.Sniff),
+		OpenDecoder: codec.OpenBackend,
+	})
 }
