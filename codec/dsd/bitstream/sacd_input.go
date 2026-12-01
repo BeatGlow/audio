@@ -1,4 +1,4 @@
-package codec
+package bitstream
 
 import (
 	"context"
@@ -10,6 +10,9 @@ import (
 	"github.com/BeatGlow/audio/internal/dsd"
 	"github.com/BeatGlow/audio/internal/tagdata"
 )
+
+// SACDFormat identifies a Super Audio CD image.
+const SACDFormat = "SACD"
 
 // IsSACDImage reports whether a seekable input has an SACD disc signature.
 func IsSACDImage(input io.Reader) bool {
@@ -37,19 +40,18 @@ func IsSACDImage(input io.Reader) bool {
 
 // OpenSACDBackend opens an SACD image and applies disc track selection.
 func OpenSACDBackend(ctx context.Context, input io.Reader, config audio.DecodeConfig) (audio.DecodeBackend, error) {
-	const format = "SACD"
 	seeker, ok := input.(io.ReadSeeker)
 	if !ok {
 		return audio.DecodeBackend{}, audio.ErrSeekRequired
 	}
 	start, err := seeker.Seek(0, io.SeekCurrent)
 	if err != nil {
-		return audio.DecodeBackend{}, codecError("open", format, err)
+		return audio.DecodeBackend{}, tagdata.PCMError("open", SACDFormat, err)
 	}
 	end, err := seeker.Seek(0, io.SeekEnd)
 	_, restoreErr := seeker.Seek(start, io.SeekStart)
 	if err := errors.Join(err, restoreErr); err != nil {
-		return audio.DecodeBackend{}, codecError("open", format, err)
+		return audio.DecodeBackend{}, tagdata.PCMError("open", SACDFormat, err)
 	}
 	if start < 0 || end <= start {
 		return audio.DecodeBackend{}, io.ErrUnexpectedEOF
@@ -61,11 +63,11 @@ func OpenSACDBackend(ctx context.Context, input io.Reader, config audio.DecodeCo
 	section := io.NewSectionReader(tagdata.ReaderAt(seeker), start, end-start)
 	source, err := dsd.OpenSACD(ctx, section, section.Size(), dsd.SACDOptions{}, decodeOptions...)
 	if err != nil {
-		return audio.DecodeBackend{}, codecError("open", format, err)
+		return audio.DecodeBackend{}, tagdata.PCMError("open", SACDFormat, err)
 	}
 	backend, err := dsdSourceBackend(ctx, source, config.SampleRate)
 	if err != nil {
-		return audio.DecodeBackend{}, codecError("open", format, errors.Join(err, source.Close()))
+		return audio.DecodeBackend{}, tagdata.PCMError("open", SACDFormat, errors.Join(err, source.Close()))
 	}
 	return backend, nil
 }

@@ -172,26 +172,28 @@ ultrasonic DSD noise and introduce a short delay. Seekable DSF and
 uncompressed DSDIFF support exact frame seeks. Seekable DSF and DSDIFF
 can also read embedded ID3v2 tags.
 
+The `bitstream` package for these APIs is `codec/dsd/bitstream`.
+
 | Input | Entry point for packed DSD | Optional runtime library |
 | --- | --- | --- |
-| DSF or uncompressed DSDIFF | `codec.OpenDSD` | |
-| DST-compressed DSDIFF | `codec.OpenDSD` | |
-| Mono, stereo, or multichannel WavPack DSD with a declared sample count | `codec.OpenDSD` | |
-| Headerless, byte-interleaved DSD | `codec.OpenRawDSD` with the bit rate, speaker order, sample count, and bit order | |
-| SACD ISO or a disc transport exposing decrypted sectors | `codec.OpenSACD` with a sized `io.ReaderAt` | |
-| A physical disc in a compatible networked SACD player | `codec.OpenSACDRemote` with the SACD Ripper server's address | |
+| DSF or uncompressed DSDIFF | `bitstream.OpenDSD` | |
+| DST-compressed DSDIFF | `bitstream.OpenDSD` | |
+| Mono, stereo, or multichannel WavPack DSD with a declared sample count | `bitstream.OpenDSD` | |
+| Headerless, byte-interleaved DSD | `bitstream.OpenRawDSD` with the bit rate, speaker order, sample count, and bit order | |
+| SACD ISO or a disc transport exposing decrypted sectors | `bitstream.OpenSACD` with a sized `io.ReaderAt` | |
+| A physical disc in a compatible networked SACD player | `bitstream.OpenSACDRemote` with the SACD Ripper server's address | |
 
 SACD uses the same `audio.WithTrack` option as audio CD. Pass
 `audio.WithTrack(2)` to select track 2 or `audio.WithTrack(0)` for the first
 pregap when available. Omit the option to play the whole area. The default
-is the stereo area when present. Use `codec.OpenSACD` or `codec.OpenSACDRemote`
+is the stereo area when present. Use `bitstream.OpenSACD` or `bitstream.OpenSACDRemote`
 with `SACDOptions.Multichannel` to select the multichannel area. Both accept
 `audio.WithTrack`. `decoder.Metadata().TrackCount()` reports the area total
 even when playback is limited to one track. A physical disc
 requires a compatible drive or reader that supplies decrypted SACD sectors.
-`codec.OpenSACDRemote` reads those sectors directly from a compatible SACD
+`bitstream.OpenSACDRemote` reads those sectors directly from a compatible SACD
 Ripper server on port 2002 (or the port supplied in its address).
-Pass the resulting source to `codec.DecodeDSD[T]` to get PCM at a chosen
+Pass the resulting source to `bitstream.DecodeDSD[T]` to get PCM at a chosen
 rate, or pass it directly to Linux `alsa.PlayDSD` with an explicit `hw:`
 endpoint and `alsa.DSDNative` or `alsa.DSDOverPCM`. For another bit-perfect
 transport, `audio.NewDoPReader` produces packed 24-bit DoP words and reports

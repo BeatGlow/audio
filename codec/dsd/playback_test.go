@@ -1,4 +1,4 @@
-package codec_test
+package dsd_test
 
 import (
 	"bytes"
@@ -15,6 +15,7 @@ import (
 	"github.com/BeatGlow/audio"
 	"github.com/BeatGlow/audio/codec"
 	_ "github.com/BeatGlow/audio/codec/all"
+	dsdstream "github.com/BeatGlow/audio/codec/dsd/bitstream"
 )
 
 func TestDSDFormatsDecodeTheSameChannelsAndSeekExactly(t *testing.T) {
@@ -38,7 +39,7 @@ func TestDSDFormatsDecodeTheSameChannelsAndSeekExactly(t *testing.T) {
 			if _, err := reader.Seek(6, io.SeekStart); err != nil {
 				t.Fatal(err)
 			}
-			wantFormat := codec.SourceFormat{Codec: codec.CodecDSD, SampleRateHz: sourceRate}
+			wantFormat := codec.SourceFormat{Codec: dsdstream.Identifier, SampleRateHz: sourceRate}
 			if got := codec.ReadSourceFormat(reader); got != wantFormat {
 				t.Fatalf("source format = %+v, want %+v", got, wantFormat)
 			}

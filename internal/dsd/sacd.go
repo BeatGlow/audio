@@ -12,9 +12,6 @@ import (
 	"github.com/BeatGlow/audio/tag"
 )
 
-// CodecName is the canonical name for DSD audio.
-const CodecName = "DSD"
-
 const (
 	sacdRate       = 2822400
 	sacdFrameBytes = sacdRate / 75 / 8

@@ -1,4 +1,4 @@
-package codec_test
+package dsd_test
 
 import (
 	"bufio"
@@ -19,6 +19,7 @@ import (
 
 	"github.com/BeatGlow/audio"
 	"github.com/BeatGlow/audio/codec"
+	dsdstream "github.com/BeatGlow/audio/codec/dsd/bitstream"
 	"github.com/BeatGlow/audio/tag"
 )
 
@@ -30,7 +31,7 @@ func TestRawDSDFeedsDoPAndThePCMDecoder(t *testing.T) {
 		lsb[i] = bits.Reverse8(lsb[i])
 	}
 	format := audio.DSDFormat{RateHz: 2822400, Layout: audio.StereoLayout, SampleCount: 19}
-	raw, err := codec.OpenRawDSD(t.Context(), bytes.NewReader(lsb), format, codec.DSDLSBFirst)
+	raw, err := dsdstream.OpenRawDSD(t.Context(), bytes.NewReader(lsb), format, dsdstream.DSDLSBFirst)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -57,11 +58,11 @@ func TestRawDSDFeedsDoPAndThePCMDecoder(t *testing.T) {
 	if !bytes.Equal(got, wantDoP) {
 		t.Fatalf("DoP words = %x, want %x", got, wantDoP)
 	}
-	raw, err = codec.OpenRawDSD(t.Context(), bytes.NewReader(packed), format, codec.DSDMSBFirst)
+	raw, err = dsdstream.OpenRawDSD(t.Context(), bytes.NewReader(packed), format, dsdstream.DSDMSBFirst)
 	if err != nil {
 		t.Fatal(err)
 	}
-	pcm, err := codec.DecodeDSD[float64](t.Context(), raw, 768000)
+	pcm, err := dsdstream.DecodeDSD[float64](t.Context(), raw, 768000)
 	if err != nil {
 		_ = raw.Close()
 		t.Fatal(err)
@@ -79,14 +80,14 @@ func TestWavPackDSDAndDSDIFFDSTPreserveTheOriginalBits(t *testing.T) {
 		channelHashes []string
 	}{
 		{
-			name: "WavPack", file: "testdata/stereo-dsd.wv", samples: 32768,
+			name: "WavPack", file: "../testdata/stereo-dsd.wv", samples: 32768,
 			channelHashes: []string{
 				dsdHash(bytes.Repeat([]byte{0x19, 0xb3, 0xc6, 0xd4}, 1024)),
 				dsdHash(bytes.Repeat([]byte{0xd5, 0xe4, 0x96, 0x87}, 1024)),
 			},
 		},
 		{
-			name: "DST DFF", file: "testdata/stereo-dst.dff", samples: 2 * 37632,
+			name: "DST DFF", file: "../testdata/stereo-dst.dff", samples: 2 * 37632,
 			channelHashes: []string{
 				"799f7b5f26caf6f213c167627a7b736d55b1b62a38c9f6fa9b5b981c9d21fa0a",
 				"c1c5fe61e696df7b40d008aba1b1b944bb076df3b9cabf49fcf7a0c43ff8200f",
@@ -99,11 +100,11 @@ func TestWavPackDSDAndDSDIFFDSTPreserveTheOriginalBits(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			want := codec.SourceFormat{Codec: codec.CodecDSD, SampleRateHz: 2822400}
+			want := codec.SourceFormat{Codec: dsdstream.Identifier, SampleRateHz: 2822400}
 			if got := codec.ReadSourceFormat(bytes.NewReader(data)); got != want {
 				t.Fatalf("source format = %+v, want %+v", got, want)
 			}
-			source, err := codec.OpenDSD(t.Context(), bytes.NewBuffer(data))
+			source, err := dsdstream.OpenDSD(t.Context(), bytes.NewBuffer(data))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -119,11 +120,11 @@ func TestWavPackDSDAndDSDIFFDSTPreserveTheOriginalBits(t *testing.T) {
 }
 
 func TestOpenDSDUsesPureGoForMultichannelWavPack(t *testing.T) {
-	data, err := os.ReadFile("testdata/wavpack-dsd-6ch.wv")
+	data, err := os.ReadFile("../testdata/wavpack-dsd-6ch.wv")
 	if err != nil {
 		t.Fatal(err)
 	}
-	source, err := codec.OpenDSD(t.Context(), bytes.NewReader(data))
+	source, err := dsdstream.OpenDSD(t.Context(), bytes.NewReader(data))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -145,19 +146,19 @@ func TestSACDReadsTheSelectedTrackAndArea(t *testing.T) {
 	image := readSACDTestImage(t)
 	for _, tc := range []struct {
 		name    string
-		options codec.SACDOptions
+		options dsdstream.SACDOptions
 		frames  int64
 		hashes  []string
 	}{
 		{
-			name: "stereo track 2", options: codec.SACDOptions{Track: 2}, frames: 4,
+			name: "stereo track 2", options: dsdstream.SACDOptions{Track: 2}, frames: 4,
 			hashes: []string{
 				"c4456dced78b7da9ea089173372eea42e4d7204ff9f87a5e94e39634ae5c39c4",
 				"047f747d322a53fe110033c618d08e555128744495b505a0977948cd51061359",
 			},
 		},
 		{
-			name: "multichannel area", options: codec.SACDOptions{Multichannel: true}, frames: 4,
+			name: "multichannel area", options: dsdstream.SACDOptions{Multichannel: true}, frames: 4,
 			hashes: []string{
 				"1bb78f914cd38cf17592224df4f65ad1ecfdfbd3b72eecb1f2563a003a210bfe",
 				"af451a7644a34db331b3bae03aa849ba7056d59c2c56e9eb1c6016f152a0a799",
@@ -168,7 +169,7 @@ func TestSACDReadsTheSelectedTrackAndArea(t *testing.T) {
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			source, err := codec.OpenSACD(t.Context(), bytes.NewReader(image), int64(len(image)), tc.options)
+			source, err := dsdstream.OpenSACD(t.Context(), bytes.NewReader(image), int64(len(image)), tc.options)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -237,12 +238,12 @@ func TestSACDTrackSelectionMatchesAudioCDSemantics(t *testing.T) {
 
 	t.Run("packed selection reaches PCM", func(t *testing.T) {
 		// The shared option overrides the former SACD-specific selector.
-		source, err := codec.OpenSACD(t.Context(), bytes.NewReader(pregap), int64(len(pregap)),
-			codec.SACDOptions{Track: 2}, audio.WithTrack(0))
+		source, err := dsdstream.OpenSACD(t.Context(), bytes.NewReader(pregap), int64(len(pregap)),
+			dsdstream.SACDOptions{Track: 2}, audio.WithTrack(0))
 		if err != nil {
 			t.Fatal(err)
 		}
-		dec, err := codec.DecodeDSD[float64](t.Context(), source, 48000)
+		dec, err := dsdstream.DecodeDSD[float64](t.Context(), source, 48000)
 		if err != nil {
 			_ = source.Close()
 			t.Fatal(err)
@@ -308,7 +309,7 @@ func TestSACDRemoteReadsPhysicalDiscProtocolWithShortSectorReplies(t *testing.T)
 		}
 		finished <- serveSACDTestDisc(conn, plain)
 	}()
-	source, err := codec.OpenSACDRemote(t.Context(), server.Addr().String(), codec.SACDOptions{}, audio.WithTrack(2))
+	source, err := dsdstream.OpenSACDRemote(t.Context(), server.Addr().String(), dsdstream.SACDOptions{}, audio.WithTrack(2))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -377,7 +378,7 @@ func serveSACDTestDisc(conn net.Conn, image []byte) error {
 
 func readSACDTestImage(t *testing.T) []byte {
 	t.Helper()
-	input, err := os.Open("testdata/sacd-2064.iso.gz")
+	input, err := os.Open("../testdata/sacd-2064.iso.gz")
 	if err != nil {
 		t.Fatal(err)
 	}

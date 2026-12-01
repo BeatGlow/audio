@@ -1,4 +1,4 @@
-package codec
+package bitstream
 
 import (
 	"context"
@@ -6,11 +6,14 @@ import (
 	"io"
 	"math"
 
-	"github.com/BeatGlow/audio"
 	"github.com/BeatGlow/audio/internal/dsd"
 )
 
-func inspectWavPackDSD(input io.ReaderAt, header []byte, size int64) SourceFormat {
+// WavPackSampleRate reads the DSD bit rate declared in a WavPack block.
+func WavPackSampleRate(input io.ReaderAt, header []byte, size int64) int {
+	if !dsd.IsWavPackDSD(header) {
+		return 0
+	}
 	rates := [...]uint32{6000, 8000, 9600, 11025, 12000, 16000, 22050, 24000, 32000,
 		44100, 48000, 64000, 88200, 96000, 192000, 0}
 	baseRate := rates[binary.LittleEndian.Uint32(header[24:])>>23&15]
@@ -59,15 +62,19 @@ func inspectWavPackDSD(input io.ReaderAt, header []byte, size int64) SourceForma
 		if found && baseRate != 0 {
 			rate := uint64(baseRate) << (multiplier + 3)
 			if rate <= math.MaxInt32 && supportedDSDRate(uint32(rate)) {
-				return SourceFormat{Codec: CodecDSD, SampleRateHz: int(rate)}
+				return int(rate)
 			}
 			break
 		}
 		offset += length + length&1
 	}
-	return SourceFormat{}
+	return 0
 }
 
-func openWavPackDSD(ctx context.Context, input io.Reader) (audio.DSDSource, error) {
-	return dsd.OpenWavPackDSD(ctx, input)
+func openWavPackPCM(ctx context.Context, input io.Reader, rate int) (PCMDecoder, error) {
+	source, err := dsd.OpenWavPackDSD(ctx, input)
+	if err != nil {
+		return nil, err
+	}
+	return openDSDPCM(ctx, source, rate)
 }

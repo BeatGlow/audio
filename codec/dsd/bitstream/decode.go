@@ -1,4 +1,4 @@
-package codec
+package bitstream
 
 import (
 	"context"
@@ -34,8 +34,20 @@ type dsdDecoder struct {
 	filteredStart, filteredEnd            int
 }
 
-func openDSDFile(ctx context.Context, input *io.SectionReader, kind audioFileFormat, rate int) (nativeBlockDecoder, error) {
-	header, err := readDSDHeader(input, input.Size(), kind)
+// PCMDecoder reads native PCM from a DSD source.
+type PCMDecoder interface {
+	PCMFormat() audio.Format
+	NextBlock() (any, error)
+	Close() error
+	BufferedInput() int
+}
+
+// OpenFile opens seekable DSD. The section starts at the container.
+func OpenFile(ctx context.Context, input *io.SectionReader, container string, rate int) (PCMDecoder, error) {
+	if container == WavPackFormat {
+		return openWavPackPCM(ctx, input, rate)
+	}
+	header, err := readDSDHeader(input, input.Size(), container)
 	if err != nil {
 		return nil, err
 	}
@@ -52,9 +64,13 @@ func openDSDFile(ctx context.Context, input *io.SectionReader, kind audioFileFor
 	return &seekableDSD{dsdDecoder: decoder, input: input}, nil
 }
 
-func openDSDStream(ctx context.Context, input io.Reader, kind audioFileFormat, rate int) (nativeBlockDecoder, error) {
+// OpenStream opens forward-only DSD.
+func OpenStream(ctx context.Context, input io.Reader, container string, rate int) (PCMDecoder, error) {
+	if container == WavPackFormat {
+		return openWavPackPCM(ctx, input, rate)
+	}
 	prefix := &dsdStreamHeader{input: input}
-	header, err := readDSDHeader(prefix, math.MaxInt64, kind)
+	header, err := readDSDHeader(prefix, math.MaxInt64, container)
 	if err != nil {
 		return nil, err
 	}
@@ -185,6 +201,7 @@ func newDSDPlanes(channels, frames int) audio.Buffer[float64] {
 }
 
 func (d *dsdDecoder) PCMFormat() audio.Format   { return d.format.Clone() }
+func (d *dsdDecoder) BufferedInput() int        { return 0 }
 func (d *dsdDecoder) Close() error              { return nil }
 func (d *dsdDecoder) FrameCount() (int64, bool) { return d.frames, true }
 

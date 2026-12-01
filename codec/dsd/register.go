@@ -2,36 +2,38 @@
 package dsd
 
 import (
+	"context"
+	"io"
+
 	"github.com/BeatGlow/audio"
-	"github.com/BeatGlow/audio/codec"
+	"github.com/BeatGlow/audio/codec/dsd/bitstream"
 	"github.com/BeatGlow/audio/internal/dsd"
+	_ "github.com/BeatGlow/audio/tag/id3"
 )
 
-// SACDFormat identifies the SACD image route.
-const SACDFormat = "SACD"
-
-// CodecName identifies DSD audio.
-const CodecName = dsd.CodecName
-
 func init() {
-	audio.RegisterInputFormat(SACDFormat, codec.IsSACDImage, codec.OpenSACDBackend)
+	audio.RegisterInputFormat(bitstream.SACDFormat, bitstream.IsSACDImage, bitstream.OpenSACDBackend)
 	audio.Register(audio.Registration{
-		Name: CodecName,
-		Probe: audio.PrefixProbe(4, func(p []byte) bool {
-			return string(p) == "DSD "
+		Name: bitstream.Identifier,
+		Probe: audio.PrefixProbe(len(bitstream.DSFSignature), func(p []byte) bool {
+			return string(p) == bitstream.DSFSignature
 		}),
-		OpenDecoder: codec.OpenBackend,
+		OpenDecoder: openContainer(bitstream.Format),
 	})
 	audio.Register(audio.Registration{
-		Name: CodecName,
-		Probe: audio.PrefixProbe(16, func(p []byte) bool {
-			return len(p) == 16 && string(p[:4]) == "FRM8" && string(p[12:]) == "DSD "
-		}),
-		OpenDecoder: codec.OpenBackend,
+		Name:        bitstream.Identifier,
+		Probe:       audio.PrefixProbe(bitstream.DSDIFFPrefixSize, bitstream.MatchDSDIFF),
+		OpenDecoder: openContainer(bitstream.DSDIFFFormat),
 	})
 	audio.Register(audio.Registration{
-		Name:        CodecName,
+		Name:        bitstream.Identifier,
 		Probe:       audio.PrefixProbe(dsd.WavPackHeaderSize, dsd.IsWavPackDSD),
-		OpenDecoder: codec.OpenBackend,
+		OpenDecoder: openContainer(bitstream.WavPackFormat),
 	})
+}
+
+func openContainer(container string) audio.OpenDecoderFunc {
+	return func(ctx context.Context, input io.Reader, cfg audio.DecodeConfig) (audio.DecodeBackend, error) {
+		return bitstream.OpenDecoder(ctx, input, cfg, container)
+	}
 }

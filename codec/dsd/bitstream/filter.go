@@ -1,4 +1,4 @@
-package codec
+package bitstream
 
 import "math/bits"
 

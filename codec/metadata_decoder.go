@@ -11,6 +11,7 @@ import (
 	"github.com/BeatGlow/audio/codec/aac/adts"
 	aacstream "github.com/BeatGlow/audio/codec/aac/bitstream"
 	apestream "github.com/BeatGlow/audio/codec/ape/bitstream"
+	dsdstream "github.com/BeatGlow/audio/codec/dsd/bitstream"
 	flacstream "github.com/BeatGlow/audio/codec/flac/bitstream"
 	matroskastream "github.com/BeatGlow/audio/codec/matroska/bitstream"
 	mp3stream "github.com/BeatGlow/audio/codec/mp3/bitstream"
@@ -176,26 +177,21 @@ type streamAudio struct {
 func openMetadataStreamAudio(ctx context.Context, input *countedAudio, header []byte, tagged bool, fallback fallback, opts metadataOptions) (streamAudio, error) {
 	switch {
 	case string(header[:4]) == "wvpk":
-		const format = "WavPack DSD"
-		if opts.registered != nil && !opts.registered(CodecDSD) {
+		const format = dsdstream.WavPackFormat
+		if opts.registered != nil && !opts.registered(dsdstream.Identifier) {
 			return streamAudio{}, audio.ErrUnsupportedFormat
 		}
-		source, err := openWavPackDSD(ctx, input)
-		if err != nil {
-			return streamAudio{format: format}, err
-		}
-		decoder, err := openDSDPCM(ctx, source, opts.sampleRate)
+		decoder, err := dsdstream.OpenStream(ctx, input, format, opts.sampleRate)
 		return streamAudio{decoder: decoder, buffered: func() int { return 0 }, format: format}, err
-	case string(header[:4]) == "DSD ", string(header[:4]) == "FRM8":
-		kind, err := dsdStreamKind(input.source, header)
+	case string(header[:4]) == dsdstream.DSFSignature, string(header[:4]) == "FRM8":
+		format, err := dsdstream.StreamContainer(input.source, header)
 		if err != nil {
 			return streamAudio{}, err
 		}
-		if opts.registered != nil && !opts.registered(CodecDSD) {
+		if opts.registered != nil && !opts.registered(dsdstream.Identifier) {
 			return streamAudio{}, audio.ErrUnsupportedFormat
 		}
-		format := (audioFileHeader{kind: kind}).formatName()
-		decoder, err := openDSDStream(ctx, input, kind, opts.sampleRate)
+		decoder, err := dsdstream.OpenStream(ctx, input, format, opts.sampleRate)
 		if err != nil {
 			return streamAudio{format: format}, err
 		}

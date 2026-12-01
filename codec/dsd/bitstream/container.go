@@ -1,4 +1,5 @@
-package codec
+// Package bitstream reads packed DSD and decodes it to PCM.
+package bitstream
 
 import (
 	"bufio"
@@ -13,6 +14,27 @@ import (
 	"github.com/BeatGlow/audio/internal/mp3"
 	"github.com/BeatGlow/audio/internal/tagdata"
 )
+
+// Identifier is the registered DSD codec name.
+const Identifier = "DSD"
+
+// Format, DSDIFFFormat, and WavPackFormat identify the DSD containers.
+const (
+	Format        = "DSF"
+	DSDIFFFormat  = "DSDIFF"
+	WavPackFormat = "WavPack DSD"
+)
+
+// DSFSignature is the four-byte identifier at the start of a DSF file.
+const DSFSignature = "DSD "
+
+// DSDIFFPrefixSize covers the form and form type identifiers of DSDIFF.
+const DSDIFFPrefixSize = 16
+
+// MatchDSDIFF reports whether prefix is the beginning of a DSDIFF form.
+func MatchDSDIFF(prefix []byte) bool {
+	return len(prefix) >= DSDIFFPrefixSize && string(prefix[:4]) == "FRM8" && string(prefix[12:16]) == "DSD "
+}
 
 const (
 	dsfBlockBytes  = 4096
@@ -29,27 +51,31 @@ type dsdHeader struct {
 	blocked, lsbFirst bool
 }
 
-func dsdStreamKind(stream *bufio.Reader, prefix []byte) (audioFileFormat, error) {
-	if string(prefix[:4]) == "DSD " {
-		return audioFileDSF, nil
+// StreamContainer identifies DSF or DSDIFF without consuming its header.
+func StreamContainer(stream *bufio.Reader, prefix []byte) (string, error) {
+	if len(prefix) >= len(DSFSignature) && string(prefix[:4]) == DSFSignature {
+		return Format, nil
 	}
-	form, err := stream.Peek(16)
+	form, err := stream.Peek(DSDIFFPrefixSize)
 	if err != nil {
-		return audioFileUnknown, err
+		return "", err
 	}
-	if string(form[12:]) != "DSD " {
-		return audioFileUnknown, audio.ErrUnsupportedFormat
+	if !MatchDSDIFF(form) {
+		return "", audio.ErrUnsupportedFormat
 	}
-	return audioFileDFF, nil
+	return DSDIFFFormat, nil
 }
 
-func readDSDHeader(file io.ReaderAt, size int64, kind audioFileFormat) (dsdHeader, error) {
+func readDSDHeader(file io.ReaderAt, size int64, container string) (dsdHeader, error) {
 	var header dsdHeader
 	var err error
-	if kind == audioFileDSF {
+	switch container {
+	case Format:
 		header, _, _, err = readDSFHeader(file, size)
-	} else {
+	case DSDIFFFormat:
 		header, err = readDFFHeader(file, size)
+	default:
+		return dsdHeader{}, audio.ErrUnsupportedFormat
 	}
 	if errors.Is(err, io.EOF) {
 		err = io.ErrUnexpectedEOF
@@ -331,8 +357,9 @@ func ceilDSD(n, divisor uint64) uint64 {
 	return count
 }
 
-func readDSDTags(file io.ReaderAt, size int64, kind audioFileFormat) (tagdata.Result, error) {
-	if kind == audioFileDSF {
+// ReadTags scans a DSF or DSDIFF container for embedded ID3 tags.
+func ReadTags(file io.ReaderAt, size int64, container string) (tagdata.Result, error) {
+	if container == Format {
 		_, tags, end, err := readDSFHeader(file, size)
 		if err != nil || tags == 0 {
 			return tagdata.Result{}, err
@@ -359,4 +386,13 @@ func readDSDTags(file io.ReaderAt, size int64, kind audioFileFormat) (tagdata.Re
 		offset = chunk.next
 	}
 	return tagdata.Result{}, nil
+}
+
+// SampleRate reads the DSD bit rate from a DSF or DSDIFF header.
+func SampleRate(file io.ReaderAt, size int64, container string) int {
+	header, err := readDSDHeader(file, size, container)
+	if err != nil {
+		return 0
+	}
+	return header.rate
 }

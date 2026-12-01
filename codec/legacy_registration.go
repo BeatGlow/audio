@@ -11,6 +11,7 @@ import (
 	"github.com/BeatGlow/audio/codec/dolby/ac3"
 	dolbystream "github.com/BeatGlow/audio/codec/dolby/bitstream"
 	"github.com/BeatGlow/audio/codec/dolby/eac3"
+	dsdstream "github.com/BeatGlow/audio/codec/dsd/bitstream"
 	flacstream "github.com/BeatGlow/audio/codec/flac/bitstream"
 	matroskastream "github.com/BeatGlow/audio/codec/matroska/bitstream"
 	mp3stream "github.com/BeatGlow/audio/codec/mp3/bitstream"
@@ -34,7 +35,11 @@ import (
 // Deprecated: Import the codec's registration package or use [audio.Register].
 func RegisterBuiltinFormat(name string) {
 	register := func(size int, match func([]byte) bool) {
-		audio.Register(audio.Registration{Name: name, Probe: audio.PrefixProbe(size, match), OpenDecoder: OpenBackend})
+		audio.Register(audio.Registration{
+			Name:        name,
+			Probe:       audio.PrefixProbe(size, match),
+			OpenDecoder: OpenBackend,
+		})
 	}
 	match := func(magic string) {
 		register(len(magic), func(prefix []byte) bool { return string(prefix) == magic })
@@ -45,10 +50,10 @@ func RegisterBuiltinFormat(name string) {
 	case "AIFF":
 		register(12, func(p []byte) bool { return len(p) == 12 && string(p[:4]) == "FORM" && string(p[8:]) == "AIFF" })
 		register(12, func(p []byte) bool { return len(p) == 12 && string(p[:4]) == "FORM" && string(p[8:]) == "AIFC" })
-	case CodecDSD:
-		audio.RegisterInputFormat("SACD", IsSACDImage, OpenSACDBackend)
-		match("DSD ")
-		register(16, func(p []byte) bool { return len(p) == 16 && string(p[:4]) == "FRM8" && string(p[12:]) == "DSD " })
+	case dsdstream.Identifier:
+		audio.RegisterInputFormat(dsdstream.SACDFormat, dsdstream.IsSACDImage, dsdstream.OpenSACDBackend)
+		match(dsdstream.DSFSignature)
+		register(dsdstream.DSDIFFPrefixSize, dsdstream.MatchDSDIFF)
 		register(dsd.WavPackHeaderSize, dsd.IsWavPackDSD)
 	case flacstream.Identifier:
 		match("fLaC")

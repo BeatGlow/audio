@@ -1,4 +1,4 @@
-package codec
+package bitstream
 
 import (
 	"bufio"
@@ -11,6 +11,7 @@ import (
 	"slices"
 
 	"github.com/BeatGlow/audio"
+	"github.com/BeatGlow/audio/internal/dsd"
 	"github.com/BeatGlow/audio/tag"
 )
 
@@ -55,16 +56,16 @@ func OpenDSD(ctx context.Context, input io.Reader) (audio.DSDSource, error) {
 	if input == nil {
 		return nil, audio.ErrUnsupportedFormat
 	}
-	stream := bufio.NewReader(probeReader{ctx: ctx, reader: input})
+	stream := bufio.NewReader(contextReader{ctx: ctx, Reader: input})
 	prefix, err := stream.Peek(4)
 	if err != nil {
 		return nil, err
 	}
 	switch string(prefix) {
 	case "wvpk":
-		return openWavPackDSD(ctx, stream)
-	case "DSD ", "FRM8":
-		kind, err := dsdStreamKind(stream, prefix)
+		return dsd.OpenWavPackDSD(ctx, stream)
+	case DSFSignature, "FRM8":
+		kind, err := StreamContainer(stream, prefix)
 		if err != nil {
 			return nil, err
 		}
@@ -120,7 +121,7 @@ func dsdSourceBackend(ctx context.Context, source audio.DSDSource, rate int) (au
 	return backend, nil
 }
 
-func openPackedDSDPCM(ctx context.Context, input io.Reader, header dsdHeader, rate int) (nativeBlockDecoder, error) {
+func openPackedDSDPCM(ctx context.Context, input io.Reader, header dsdHeader, rate int) (PCMDecoder, error) {
 	source, err := openPackedDSD(ctx, input, header)
 	if err != nil {
 		return nil, err
@@ -128,7 +129,7 @@ func openPackedDSDPCM(ctx context.Context, input io.Reader, header dsdHeader, ra
 	return openDSDPCM(ctx, source, rate)
 }
 
-func openDSDPCM(ctx context.Context, source audio.DSDSource, rate int) (nativeBlockDecoder, error) {
+func openDSDPCM(ctx context.Context, source audio.DSDSource, rate int) (PCMDecoder, error) {
 	backend, err := dsdSourceBackend(ctx, source, rate)
 	if err != nil {
 		return nil, errors.Join(err, source.Close())
@@ -141,6 +142,7 @@ type dsdPCMBackend struct{ backend audio.DecodeBackend }
 func (d *dsdPCMBackend) PCMFormat() audio.Format   { return d.backend.Format.Clone() }
 func (d *dsdPCMBackend) NextBlock() (any, error)   { return d.backend.Read() }
 func (d *dsdPCMBackend) FrameCount() (int64, bool) { return d.backend.FrameCount() }
+func (d *dsdPCMBackend) BufferedInput() int        { return 0 }
 func (d *dsdPCMBackend) Close() error              { return d.backend.Close() }
 
 func dsdByteSize(format audio.DSDFormat) (int64, error) {
@@ -262,4 +264,16 @@ func (r *dsfInterleaver) Read(p []byte) (int, error) {
 	n := copy(p, r.pending)
 	r.pending = r.pending[n:]
 	return n, nil
+}
+
+type contextReader struct {
+	ctx context.Context
+	io.Reader
+}
+
+func (r contextReader) Read(p []byte) (int, error) {
+	if err := r.ctx.Err(); err != nil {
+		return 0, err
+	}
+	return r.Reader.Read(p)
 }

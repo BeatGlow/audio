@@ -11,6 +11,7 @@ import (
 	aacstream "github.com/BeatGlow/audio/codec/aac/bitstream"
 	alacstream "github.com/BeatGlow/audio/codec/alac/bitstream"
 	apestream "github.com/BeatGlow/audio/codec/ape/bitstream"
+	dsdstream "github.com/BeatGlow/audio/codec/dsd/bitstream"
 	flacstream "github.com/BeatGlow/audio/codec/flac/bitstream"
 	matroskastream "github.com/BeatGlow/audio/codec/matroska/bitstream"
 	mp3stream "github.com/BeatGlow/audio/codec/mp3/bitstream"
@@ -109,15 +110,8 @@ func openSeekableBlocks(ctx context.Context, source io.ReadSeeker, start int64, 
 		return nil, format, audio.ErrUnsupportedFormat
 	}
 	switch header.kind {
-	case audioFileDSF, audioFileDFF:
-		decoder, err := openDSDFile(ctx, input, header.kind, opts.sampleRate)
-		return decoder, format, err
-	case audioFileWavPackDSD:
-		source, err := openWavPackDSD(ctx, input)
-		if err != nil {
-			return nil, format, err
-		}
-		decoder, err := openDSDPCM(ctx, source, opts.sampleRate)
+	case audioFileDSF, audioFileDFF, audioFileWavPackDSD:
+		decoder, err := dsdstream.OpenFile(ctx, input, format, opts.sampleRate)
 		return decoder, format, err
 	case audioFileWAV:
 		decoder, err := wave.Open(ctx, input)
@@ -174,7 +168,7 @@ func registeredFile(registered func(string) bool, header audioFileHeader) bool {
 	case audioFileAC3, audioFileEAC3, audioFileTrueHD:
 		return registered(header.format.Codec)
 	case audioFileDSF, audioFileDFF, audioFileWavPackDSD:
-		return registered(CodecDSD)
+		return registered(dsdstream.Identifier)
 	case audioFileFLAC:
 		return registered(flacstream.Identifier)
 	case audioFileAPE:
@@ -222,12 +216,12 @@ func openSequentialBlocks(ctx context.Context, r io.Reader, fallback fallback) (
 		return nil, err
 	}
 	switch {
-	case string(prefix[:4]) == "DSD ", string(prefix[:4]) == "FRM8":
-		kind, err := dsdStreamKind(stream, prefix)
+	case string(prefix[:4]) == dsdstream.DSFSignature, string(prefix[:4]) == "FRM8":
+		container, err := dsdstream.StreamContainer(stream, prefix)
 		if err != nil {
 			return nil, err
 		}
-		return openDSDStream(ctx, stream, kind, 0)
+		return dsdstream.OpenStream(ctx, stream, container, 0)
 	case apestream.MatchPrefix(prefix), string(prefix[:4]) == "FORM", string(prefix[:4]) == matroskastream.Signature, mp4.Sniff(prefix), string(prefix) == asf.Signature:
 		return nil, audio.ErrSeekRequired
 	case string(prefix[:4]) == ogg.Signature:

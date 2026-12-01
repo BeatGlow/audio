@@ -9,6 +9,7 @@ import (
 
 	"github.com/BeatGlow/audio/codec/aac/adts"
 	apestream "github.com/BeatGlow/audio/codec/ape/bitstream"
+	dsdstream "github.com/BeatGlow/audio/codec/dsd/bitstream"
 	flacstream "github.com/BeatGlow/audio/codec/flac/bitstream"
 	matroskastream "github.com/BeatGlow/audio/codec/matroska/bitstream"
 	mp3stream "github.com/BeatGlow/audio/codec/mp3/bitstream"
@@ -32,8 +33,6 @@ type SourceFormat struct {
 }
 
 const (
-	CodecDSD = dsd.CodecName // Direct Stream Digital.
-
 	CodecPCM   = wave.PCMCodecName   // Uncompressed pulse-code modulation.
 	CodecALaw  = wave.ALawCodecName  // G.711 A-law.
 	CodecMuLaw = wave.MuLawCodecName // G.711 mu-law.
@@ -100,11 +99,11 @@ func (h audioFileHeader) formatName() string {
 	case audioFileASF:
 		return asf.FormatName
 	case audioFileDSF:
-		return "DSF"
+		return dsdstream.Format
 	case audioFileDFF:
-		return "DSDIFF"
+		return dsdstream.DSDIFFFormat
 	case audioFileWavPackDSD:
-		return "WavPack DSD"
+		return dsdstream.WavPackFormat
 	default:
 		return ""
 	}
@@ -235,12 +234,13 @@ func detectAudioFile(file io.ReaderAt, size int64) (audioFileHeader, error) {
 	case "wvpk":
 		var wavPack [dsd.WavPackHeaderSize]byte
 		if _, err := file.ReadAt(wavPack[:], 0); err == nil && dsd.IsWavPackDSD(wavPack[:]) {
-			return audioFileHeader{
-				kind:   audioFileWavPackDSD,
-				format: inspectWavPackDSD(file, wavPack[:], size),
-			}, nil
+			result := audioFileHeader{kind: audioFileWavPackDSD}
+			if rate := dsdstream.WavPackSampleRate(file, wavPack[:], size); rate != 0 {
+				result.format = SourceFormat{Codec: dsdstream.Identifier, SampleRateHz: rate}
+			}
+			return result, nil
 		}
-	case "DSD ":
+	case dsdstream.DSFSignature:
 		kindDSD = audioFileDSF
 	case "FRM8":
 		var form [4]byte
@@ -251,8 +251,8 @@ func detectAudioFile(file io.ReaderAt, size int64) (audioFileHeader, error) {
 	if kindDSD != audioFileUnknown {
 		result := audioFileHeader{kind: kindDSD}
 		// Inspect the format without requiring the bounded probe to contain audio.
-		if dsd, err := readDSDHeader(file, math.MaxInt64, kindDSD); err == nil {
-			result.format = SourceFormat{Codec: CodecDSD, SampleRateHz: dsd.rate}
+		if rate := dsdstream.SampleRate(file, math.MaxInt64, result.formatName()); rate != 0 {
+			result.format = SourceFormat{Codec: dsdstream.Identifier, SampleRateHz: rate}
 		}
 		return result, nil
 	}
