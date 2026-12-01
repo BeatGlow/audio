@@ -43,7 +43,7 @@ func OpenPCM[T any, D streamingPCMDecoder[T]](ctx context.Context, input io.Read
 	counter := &countedInput{Reader: input, offset: offset}
 	d, tags, err := openWithTags(ctx, counter)
 	if err != nil {
-		return audio.DecodeBackend{}, pcmError("open", name, err)
+		return audio.DecodeBackend{}, PCMError("open", name, err)
 	}
 	state := NewPlaybackMetadata(tags, cfg.ICYStationName, icy,
 		func() int64 { return counter.offset }, d.BufferedInput, counter.offset-int64(d.BufferedInput()))
@@ -61,7 +61,7 @@ func OpenSeekablePCM[T any, D pcmDecoder[T]](ctx context.Context, input io.Reade
 			}
 		}
 	}
-	return audio.DecodeBackend{}, pcmError("open", name, audio.ErrSeekRequired)
+	return audio.DecodeBackend{}, PCMError("open", name, audio.ErrSeekRequired)
 }
 
 // OpenPCMFile opens a decoder on a bounded section at the given input position.
@@ -81,7 +81,7 @@ func OpenPCMFile[T any, D pcmDecoder[T]](ctx context.Context, input io.ReadSeeke
 	file := io.NewSectionReader(WithReadContext(ctx, ReaderAt(input)), start, end-start)
 	d, err := open(ctx, file)
 	if err != nil {
-		return audio.DecodeBackend{}, pcmError("open", name, err)
+		return audio.DecodeBackend{}, PCMError("open", name, err)
 	}
 	var tags Result
 	if readTags != nil {
@@ -104,7 +104,7 @@ func PCMBackend[T any](d pcmDecoder[T], name string, metadata *PlaybackMetadata)
 		Read: func() (any, error) {
 			block, err := d.NextBlock()
 			metadata.AfterRead(block, err)
-			return block, pcmError("decode", name, err)
+			return block, PCMError("decode", name, err)
 		},
 	}
 	if counter, ok := any(d).(audio.FrameCounter); ok {
@@ -116,7 +116,7 @@ func PCMBackend[T any](d pcmDecoder[T], name string, metadata *PlaybackMetadata)
 	if seeker, ok := any(d).(audio.FrameSeeker); ok {
 		backend.SeekFrame = func(frame int64) error {
 			if err := seeker.SeekFrame(frame); err != nil {
-				return pcmError("seek", name, err)
+				return PCMError("seek", name, err)
 			}
 			metadata.AfterSeek(frame)
 			return nil
@@ -125,7 +125,8 @@ func PCMBackend[T any](d pcmDecoder[T], name string, metadata *PlaybackMetadata)
 	return backend
 }
 
-func pcmError(operation, name string, err error) error {
+// PCMError adds operation and format context to a codec error.
+func PCMError(operation, name string, err error) error {
 	switch err {
 	case nil, io.EOF, io.ErrClosedPipe, context.Canceled, context.DeadlineExceeded:
 		return err
@@ -171,5 +172,23 @@ func NativePCMBackend(decoder interface {
 		return PCMBackend(decoder, format, metadata), nil
 	default:
 		return audio.DecodeBackend{}, errors.Join(audio.ErrUnsupportedFormat, decoder.Close())
+	}
+}
+
+// DecodePacket decodes a packet into the codec's native PCM representation.
+func DecodePacket(d any, packet []byte) (any, error) {
+	switch d := d.(type) {
+	case interface {
+		Decode([]byte) (audio.Buffer[int32], error)
+	}:
+		return d.Decode(packet)
+	case interface {
+		Decode([]byte) (audio.Buffer[float32], error)
+	}:
+		return d.Decode(packet)
+	case interface{ Decode([]byte) (any, error) }:
+		return d.Decode(packet)
+	default:
+		return nil, audio.ErrUnsupportedFormat
 	}
 }

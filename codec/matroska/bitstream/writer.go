@@ -1,4 +1,4 @@
-package codec
+package bitstream
 
 import (
 	"encoding/binary"
@@ -15,10 +15,10 @@ import (
 	"github.com/BeatGlow/audio/tag"
 )
 
-// MatroskaTrack describes one audio track using a Matroska codec mapping.
+// Track describes one audio track using a Matroska codec mapping.
 // CodecPrivate holds the mapping's initialization data, such as OpusHead
 // or the FLAC marker and metadata blocks.
-type MatroskaTrack struct {
+type Track struct {
 	CodecID          string
 	CodecPrivate     []byte
 	SampleRate       int
@@ -29,19 +29,19 @@ type MatroskaTrack struct {
 	SeekPreRoll      time.Duration
 }
 
-// MatroskaWriteOptions selects the container profile and its text metadata.
+// WriteOptions selects the container profile and its text metadata.
 // The zero value writes Matroska. WebM accepts Opus and Vorbis tracks.
-type MatroskaWriteOptions struct {
+type WriteOptions struct {
 	WebM           bool
 	Metadata       tag.Metadata
 	StrictMetadata bool
 }
 
-// MatroskaAudioPacket is one complete codec frame. Timestamp is the block
+// AudioPacket is one complete codec frame. Timestamp is the block
 // start before subtracting the track's CodecDelay. Duration is the decoded
 // length before trimming and is used to calculate the segment duration.
 // DiscardPadding trims the end for positive values and the start for negative.
-type MatroskaAudioPacket struct {
+type AudioPacket struct {
 	Data           []byte
 	Timestamp      time.Duration
 	Duration       time.Duration
@@ -50,10 +50,10 @@ type MatroskaAudioPacket struct {
 	Dependent bool
 }
 
-// MatroskaWriter muxes one Matroska or WebM audio track. It copies packet data
+// Writer muxes one Matroska or WebM audio track. It copies packet data
 // during WritePacket. Call Finish to flush the last cluster. The caller owns
 // the destination. Serialize calls to the writer.
-type MatroskaWriter struct {
+type Writer struct {
 	out             io.Writer
 	seeker          io.WriteSeeker
 	origin, written int64
@@ -99,12 +99,12 @@ const (
 	matroskaDocReadVersion  = 0x4285
 )
 
-// NewMatroskaWriter validates the track and writes the initial container
+// NewWriter validates the track and writes the initial container
 // headers. A seekable destination gets a finite Segment size and Duration at
 // Finish. A forward-only destination uses an unknown-size Segment.
-func NewMatroskaWriter(
-	out io.Writer, track MatroskaTrack, options MatroskaWriteOptions,
-) (*MatroskaWriter, error) {
+func NewWriter(
+	out io.Writer, track Track, options WriteOptions,
+) (*Writer, error) {
 	if out == nil {
 		return nil, errors.New("matroska: missing output")
 	}
@@ -119,7 +119,7 @@ func NewMatroskaWriter(
 	if options.WebM {
 		docType = "webm"
 	}
-	w := &MatroskaWriter{out: out, delay: track.CodecDelay}
+	w := &Writer{out: out, delay: track.CodecDelay}
 	switch track.CodecID {
 	case matroskaPCMLittle, matroskaPCMBig, matroskaPCMFloat:
 		w.pcmFrameBytes = track.Channels * (track.BitDepth / 8)
@@ -169,7 +169,7 @@ func NewMatroskaWriter(
 	return w, nil
 }
 
-func validateMatroskaWriteTrack(t MatroskaTrack, webm bool) error {
+func validateMatroskaWriteTrack(t Track, webm bool) error {
 	supported := false
 	for _, id := range matroskaAudioCodecs() {
 		if t.CodecID == id || id == matroskaAAC && strings.HasPrefix(t.CodecID, id+"/") {
@@ -220,7 +220,7 @@ func validateMatroskaWriteTrack(t MatroskaTrack, webm bool) error {
 	return nil
 }
 
-func matroskaWriteTrack(dst []byte, t MatroskaTrack) []byte {
+func matroskaWriteTrack(dst []byte, t Track) []byte {
 	var entryFields [128]byte
 	track := matroskaWriteUint(entryFields[:0], matroskaTrackNumber, matroskaTrackUIDValue)
 	track = matroskaWriteUint(track, matroskaTrackUID, matroskaTrackUIDValue)
@@ -253,7 +253,7 @@ func matroskaWriteTrack(dst []byte, t MatroskaTrack) []byte {
 
 // WritePacket appends one complete audio packet. Timestamps must be
 // nonnegative and nondecreasing. Invalid packets leave the writer usable.
-func (w *MatroskaWriter) WritePacket(packet MatroskaAudioPacket) error {
+func (w *Writer) WritePacket(packet AudioPacket) error {
 	if w.err != nil {
 		return w.err
 	}
@@ -312,7 +312,7 @@ func (w *MatroskaWriter) WritePacket(packet MatroskaAudioPacket) error {
 }
 
 // Finish flushes the stream. It may be called more than once.
-func (w *MatroskaWriter) Finish() error {
+func (w *Writer) Finish() error {
 	if w.err != nil || w.finished {
 		return w.err
 	}
@@ -342,7 +342,7 @@ func (w *MatroskaWriter) Finish() error {
 
 // Reserve an entire packet at once. Large appends otherwise copy the cluster
 // in the slice growth path several times before the first flush.
-func (w *MatroskaWriter) reserveCluster(payload int) {
+func (w *Writer) reserveCluster(payload int) {
 	needed := len(w.cluster) + payload + matroskaBlockOverhead
 	if len(w.cluster) == 0 {
 		needed += matroskaClusterHeaderBytes + matroskaClusterTimestampBytes
@@ -354,7 +354,7 @@ func (w *MatroskaWriter) reserveCluster(payload int) {
 	w.cluster = append(make([]byte, 0, max(needed, capacity)), w.cluster...)
 }
 
-func (w *MatroskaWriter) startCluster(tick int64) {
+func (w *Writer) startCluster(tick int64) {
 	if w.cluster == nil {
 		w.cluster = make([]byte, 0, matroskaClusterHeaderBytes+matroskaClusterTimestampBytes)
 	}
@@ -362,7 +362,7 @@ func (w *MatroskaWriter) startCluster(tick int64) {
 	w.cluster = matroskaWriteUint(w.cluster[:matroskaClusterHeaderBytes], matroskaTimestamp, uint64(tick))
 }
 
-func (w *MatroskaWriter) flushCluster() error {
+func (w *Writer) flushCluster() error {
 	if len(w.cluster) == 0 {
 		return nil
 	}
@@ -376,7 +376,7 @@ func (w *MatroskaWriter) flushCluster() error {
 	return err
 }
 
-func (w *MatroskaWriter) write(data []byte) error {
+func (w *Writer) write(data []byte) error {
 	if int64(len(data)) > math.MaxInt64-w.origin-w.written {
 		w.err = errors.New("matroska: output offset overflow")
 		return w.err
@@ -388,14 +388,14 @@ func (w *MatroskaWriter) write(data []byte) error {
 	return w.err
 }
 
-func (w *MatroskaWriter) patch(offset int64, data []byte) error {
+func (w *Writer) patch(offset int64, data []byte) error {
 	if err := w.seek(w.origin + offset); err != nil {
 		return err
 	}
 	return matroskaWriteAll(w.out, data)
 }
 
-func (w *MatroskaWriter) seek(offset int64) error {
+func (w *Writer) seek(offset int64) error {
 	pos, err := w.seeker.Seek(offset, io.SeekStart)
 	if err == nil && pos != offset {
 		return fmt.Errorf("matroska: seek to %d reached %d", offset, pos)
@@ -478,7 +478,7 @@ var matroskaWriteTagNames = []struct {
 	{tag.TrackNumber, matroskaTagTrackNumber}, {tag.DiscNumber, matroskaTagDiscNumber},
 }
 
-func matroskaWriteTags(options MatroskaWriteOptions) ([]byte, error) {
+func matroskaWriteTags(options WriteOptions) ([]byte, error) {
 	metadata := options.Metadata
 	if options.StrictMetadata {
 		if len(metadata.Artwork()) != 0 {

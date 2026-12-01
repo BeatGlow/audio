@@ -285,9 +285,9 @@ writer emits no seek index. It writes title, artist, album, album artist,
 genre, date, track number, and disc number. Strict metadata mode rejects
 artwork and unsupported fields.
 
-Use `codec.NewMatroskaWriter` to mux complete audio packets with their
-timestamps, durations, codec setup, and any discard padding. In Matroska,
-this also covers pre-encoded HE-AAC, AC-3, E-AC-3, TrueHD, and DTS.
+Use `bitstream.NewWriter` from `codec/matroska/bitstream` to mux complete audio
+packets with their timestamps, durations, codec setup, and any discard padding.
+In Matroska, this also covers pre-encoded HE-AAC, AC-3, E-AC-3, TrueHD, and DTS.
 The WebM profile accepts Opus and Vorbis.
 
 ```sh

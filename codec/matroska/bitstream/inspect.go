@@ -1,4 +1,4 @@
-package codec
+package bitstream
 
 import (
 	"io"
@@ -6,31 +6,32 @@ import (
 	"strings"
 
 	"github.com/BeatGlow/audio/codec/aac/adts"
-
 	opusstream "github.com/BeatGlow/audio/codec/opus/bitstream"
 	vorbisstream "github.com/BeatGlow/audio/codec/vorbis/bitstream"
+	wave "github.com/BeatGlow/audio/internal/iffchunks"
 )
 
-// inspectMatroskaAudio stops at the first track table or the first cluster.
-// It does not use the decoder's packet scan or inspect codec-private blobs.
-func inspectMatroskaAudio(file io.ReaderAt, size int64) SourceFormat {
+// Inspect stops at the first track table or the first cluster.
+// It reads track headers only. For a bounded prefix, pass its byte limit
+// as prefixLimit. For a complete file, pass zero.
+func Inspect(file io.ReaderAt, size, prefixLimit int64) (codec string, sampleRateHz int) {
 	bound := int64(maxMatroskaHeader)
-	if _, streaming := file.(*sourceFormatPrefix); streaming {
+	if prefixLimit > 0 {
 		// The prefix cap is not the file size. A finite Segment can describe
 		// the whole file while its Tracks element fits within the prefix.
-		size, bound = math.MaxInt64, maxSourceFormatPrefix
+		size, bound = math.MaxInt64, prefixLimit
 	}
 	header, err := readMatroskaElement(file, 0, size)
 	if err != nil || header.id != matroskaEBML || header.unknown || header.end >= bound {
-		return SourceFormat{}
+		return "", 0
 	}
 	budget := maxMatroskaElements
 	if !isMatroskaDocType(file, header, &budget) {
-		return SourceFormat{}
+		return "", 0
 	}
 	segment, err := readMatroskaElement(file, header.end, size)
 	if err != nil || segment.id != matroskaSegment {
-		return SourceFormat{}
+		return "", 0
 	}
 	for pos := segment.body; pos < min(bound, segment.end); {
 		element, err := readMatroskaTrackElement(file, pos, segment.end, &budget)
@@ -42,7 +43,7 @@ func inspectMatroskaAudio(file io.ReaderAt, size int64) SourceFormat {
 		}
 		pos = element.end
 	}
-	return SourceFormat{}
+	return "", 0
 }
 
 func isMatroskaDocType(file io.ReaderAt, header matroskaElement, budget *int) bool {
@@ -72,21 +73,21 @@ func isMatroskaDocType(file io.ReaderAt, header matroskaElement, budget *int) bo
 	return docType == "matroska" || docType == "webm"
 }
 
-func matroskaTrackSourceFormat(file io.ReaderAt, table matroskaElement, budget *int) SourceFormat {
+func matroskaTrackSourceFormat(file io.ReaderAt, table matroskaElement, budget *int) (string, int) {
 	tracks, err := readMatroskaTrackTables(file, []matroskaElement{table}, matroskaAudioCodecs(), budget)
 	if err != nil {
-		return SourceFormat{}
+		return "", 0
 	}
 	track := tracks[0]
 	if track.audio.end == 0 || track.readAudioMetadata(file, budget) != nil {
-		return SourceFormat{}
+		return "", 0
 	}
 	codec := strings.TrimPrefix(track.codecID, "A_")
 	switch {
 	case strings.HasPrefix(track.codecID, matroskaAAC):
 		codec = adts.Identifier
 	case track.codecID == matroskaPCMLittle || track.codecID == matroskaPCMBig || track.codecID == matroskaPCMFloat:
-		codec = CodecPCM
+		codec = wave.PCMCodecName
 	case track.codecID == matroskaOpus:
 		codec = opusstream.Identifier
 	case track.codecID == matroskaVorbis:
@@ -98,5 +99,5 @@ func matroskaTrackSourceFormat(file io.ReaderAt, table matroskaElement, budget *
 	case track.codecID == matroskaTrueHD:
 		codec = "TrueHD"
 	}
-	return sourceFormat(codec, track.rate)
+	return codec, track.rate
 }

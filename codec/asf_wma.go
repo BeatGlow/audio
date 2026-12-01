@@ -175,7 +175,9 @@ func (d *asfWMADecoder[T]) discardTo(frame int64) error {
 			return err
 		}
 		if frame < d.frame {
-			trimPacketPlanes(block, frame-at, d.frame-at)
+			for ch, samples := range block {
+				block[ch] = samples[frame-at : d.frame-at : d.frame-at]
+			}
 			d.pending = block
 			d.frame = frame
 			break

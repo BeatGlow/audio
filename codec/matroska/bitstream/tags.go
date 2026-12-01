@@ -1,4 +1,4 @@
-package codec
+package bitstream
 
 import (
 	"context"
@@ -10,7 +10,6 @@ import (
 	"strings"
 
 	"github.com/BeatGlow/audio"
-
 	"github.com/BeatGlow/audio/internal/tagdata"
 	"github.com/BeatGlow/audio/tag"
 )
@@ -87,7 +86,9 @@ type matroskaTagReader struct {
 	result              tagdata.Result
 }
 
-func readMatroskaTags(ctx context.Context, source io.ReaderAt, size int64, selected uint64) (tagdata.Result, error) {
+// ReadTags scans Matroska tags. A zero track number selects the preferred audio track.
+func ReadTags(ctx context.Context, source io.ReaderAt, size int64, selected uint64) (tagdata.Result, error) {
+	source = tagdata.WithReadContext(ctx, source)
 	if selected == 0 {
 		_, tracks, err := matroskaAudioTracks(ctx, io.NewSectionReader(source, 0, size))
 		if err != nil {

@@ -5,10 +5,12 @@ import (
 	"context"
 	"encoding/binary"
 	"errors"
+	"fmt"
 	"io"
 
 	"github.com/BeatGlow/audio"
 	"github.com/BeatGlow/audio/internal/dolby"
+	"github.com/BeatGlow/audio/internal/tagdata"
 	"github.com/BeatGlow/audio/internal/truehd"
 )
 
@@ -75,7 +77,7 @@ type dolbyStreamDecoder struct {
 	input        *bufio.Reader
 	kind         audioFileFormat
 	packet       []byte
-	decoder      packetPCMDecoder
+	decoder      interface{ PCMFormat() audio.Format }
 	first        any
 	primedBytes  int
 	failed       error
@@ -98,17 +100,17 @@ func openDolbyStream(ctx context.Context, input io.Reader, header audioFileHeade
 	}
 	packet, err := d.readPacket()
 	if err != nil {
-		return nil, classifyPacketPCMError(err)
+		return nil, classifyDolbyPCMError(err)
 	}
 	if d.decoder == nil {
 		d.decoder, err = dolby.NewDecoder(packet, header.kind == audioFileEAC3)
 		if err != nil {
-			return nil, classifyPacketPCMError(err)
+			return nil, classifyDolbyPCMError(err)
 		}
 	}
-	d.first, err = decodePacket(d.decoder, packet)
+	d.first, err = tagdata.DecodePacket(d.decoder, packet)
 	if err != nil {
-		return nil, classifyPacketPCMError(err)
+		return nil, classifyDolbyPCMError(err)
 	}
 	d.primedBytes = len(packet)
 	return d, nil
@@ -136,11 +138,11 @@ func (d *dolbyStreamDecoder) NextBlock() (any, error) {
 	}
 	packet, err := d.readPacket()
 	if err != nil {
-		d.failed = classifyPacketPCMError(err)
+		d.failed = classifyDolbyPCMError(err)
 		return nil, d.failed
 	}
-	block, err := decodePacket(d.decoder, packet)
-	d.failed = classifyPacketPCMError(err)
+	block, err := tagdata.DecodePacket(d.decoder, packet)
+	d.failed = classifyDolbyPCMError(err)
 	return block, d.failed
 }
 
@@ -186,4 +188,11 @@ func readDolbyUnit(input *bufio.Reader, dst []byte, prefixSize int, sizeOf func(
 		return nil, err
 	}
 	return dst[:size], nil
+}
+
+func classifyDolbyPCMError(err error) error {
+	if errors.Is(err, dolby.ErrUnsupported) || errors.Is(err, truehd.ErrUnsupported) {
+		return fmt.Errorf("%w: %w", audio.ErrUnsupportedFormat, err)
+	}
+	return err
 }

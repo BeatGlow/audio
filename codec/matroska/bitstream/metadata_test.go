@@ -1,4 +1,4 @@
-package codec
+package bitstream
 
 import (
 	"bytes"
@@ -10,11 +10,12 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/BeatGlow/audio"
 	"github.com/BeatGlow/audio/tag"
 )
 
 func TestMatroskaMetadataSelectedTrackAndLazyArtwork(t *testing.T) {
-	packets := matroskaFallbackFixture(t, "../internal/dolby/testdata/tones-5.1.ac3")
+	packets := matroskaFallbackFixture(t, "../../../internal/dolby/testdata/tones-5.1.ac3")
 	bad := bytes.Clone(packets[:len(packets)/2])
 	bad[len(bad)-1] ^= 1
 	tracks := append(
@@ -69,7 +70,8 @@ func TestMatroskaMetadataSelectedTrackAndLazyArtwork(t *testing.T) {
 	if _, err := reader.Seek(6, io.SeekStart); err != nil {
 		t.Fatal(err)
 	}
-	meta, err := ReadMetadata(t.Context(), reader, int64(len(data)))
+	result, err := ReadTags(t.Context(), reader, int64(len(data)), 0)
+	meta := result.Metadata()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -94,7 +96,8 @@ func TestMatroskaMetadataSelectedTrackAndLazyArtwork(t *testing.T) {
 	if !bytes.Equal(gotPicture, picture.Bytes()) {
 		t.Fatal("original image bytes do not match")
 	}
-	d, _, err := openWithMetadata(t.Context(), bytes.NewReader(data), metadataOptions{}, nil)
+	registerMatroskaForTest()
+	d, err := audio.NewDecoder[float32](t.Context(), bytes.NewReader(data))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -118,14 +121,14 @@ func TestMatroskaMetadataSelectedTrackAndLazyArtwork(t *testing.T) {
 	) {
 		t.Fatalf("unexpected selected-track native fields: %+v", native)
 	}
-	block, err := readNativeBlock(d)
-	if err != nil || blockFrames(block) != 1536 || !slices.ContainsFunc(planesAs[float32](block)[0], func(sample float32) bool { return sample != 0 }) {
+	block, err := d.NextBlock()
+	if err != nil || blockFrames(block) != 1536 || !slices.ContainsFunc(block[0], func(sample float32) bool { return sample != 0 }) {
 		t.Fatalf("decoded alternate track returned %d frames and error %v", blockFrames(block), err)
 	}
 }
 
 func TestMatroskaMalformedOptionalTagsLeavePCMAvailable(t *testing.T) {
-	packets := matroskaFallbackFixture(t, "../internal/dolby/testdata/tones-5.1.ac3")
+	packets := matroskaFallbackFixture(t, "../../../internal/dolby/testdata/tones-5.1.ac3")
 	source := matroskaPacketTestFile(
 		matroskaPacketTestTrack(1, 2, matroskaAC3, nil),
 		matroskaFallbackBlock(1, packets[:len(packets)/2]),
@@ -136,15 +139,16 @@ func TestMatroskaMalformedOptionalTagsLeavePCMAvailable(t *testing.T) {
 		matroskaPacketTestElement(matroskaTags, []byte{0x73, 0x73, 0x85}),
 		false,
 	)
-	if _, err := ReadMetadata(t.Context(), bytes.NewReader(data), int64(len(data))); !errors.Is(err, io.ErrUnexpectedEOF) {
+	if _, err := ReadTags(t.Context(), bytes.NewReader(data), int64(len(data)), 0); !errors.Is(err, io.ErrUnexpectedEOF) {
 		t.Fatalf("malformed tags error = %v, want unexpected EOF", err)
 	}
-	d, _, err := openWithMetadata(t.Context(), bytes.NewReader(data), metadataOptions{}, nil)
+	registerMatroskaForTest()
+	d, err := audio.NewDecoder[float32](t.Context(), bytes.NewReader(data))
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = d.Close() })
-	if block, err := readNativeBlock(d); err != nil || blockFrames(block) != 1536 {
+	if block, err := d.NextBlock(); err != nil || blockFrames(block) != 1536 {
 		t.Fatalf("optional tag error affected PCM: %d frames, %v", blockFrames(block), err)
 	}
 }

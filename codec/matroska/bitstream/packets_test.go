@@ -1,4 +1,4 @@
-package codec
+package bitstream
 
 import (
 	"bytes"
@@ -228,8 +228,8 @@ func TestMatroskaPCMLacingPreservesEveryFrame(t *testing.T) {
 
 func registerMatroskaForTest() {
 	audio.Register(audio.Registration{
-		Name:        "Matroska",
-		Probe:       audio.PrefixProbe(4, func(p []byte) bool { return string(p) == matroskaEBMLSignature }),
-		OpenDecoder: OpenBackend,
+		Name:        Format,
+		Probe:       audio.PrefixProbe(len(Signature), func(p []byte) bool { return string(p) == Signature }),
+		OpenDecoder: OpenDecoder,
 	})
 }

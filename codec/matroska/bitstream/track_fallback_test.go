@@ -1,4 +1,4 @@
-package codec
+package bitstream
 
 import (
 	"bytes"
@@ -15,8 +15,8 @@ import (
 )
 
 func TestOpenMatroskaUsesPlayableTrackWhenDefaultCodecFails(t *testing.T) {
-	ac3 := matroskaFallbackFixture(t, "../internal/dolby/testdata/tones-5.1.ac3")
-	dtsPacket := matroskaFallbackFixture(t, "../internal/dts/testdata/xll-51.dts")[:68]
+	ac3 := matroskaFallbackFixture(t, "../../../internal/dolby/testdata/tones-5.1.ac3")
+	dtsPacket := matroskaFallbackFixture(t, "../../../internal/dts/testdata/xll-51.dts")[:68]
 	dtsPacket[57] ^= 1 // Invalid XLL navigation CRC in the lead-in packet.
 	badAC3 := bytes.Clone(ac3[:len(ac3)/2])
 	badAC3[len(badAC3)-1] ^= 1 // The header opens, but decoding fails the CRC.
@@ -24,7 +24,7 @@ func TestOpenMatroskaUsesPlayableTrackWhenDefaultCodecFails(t *testing.T) {
 	alternate := matroskaPacketTestTrack(2, 2, matroskaAC3, []byte{0x88, 0x81, 0})
 	first := matroskaFallbackBlock(2, ac3[:len(ac3)/2])
 	second := matroskaFallbackBlock(2, ac3[len(ac3)/2:])
-	baseline, err := openNativeFile(t.Context(), bytes.NewReader(matroskaPacketTestFile(alternate, first, second)))
+	baseline, _, err := openTestTrack(t, matroskaPacketTestFile(alternate, first, second))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -32,7 +32,7 @@ func TestOpenMatroskaUsesPlayableTrackWhenDefaultCodecFails(t *testing.T) {
 	wantFormat := baseline.PCMFormat()
 	want := make([][]float32, len(wantFormat.Layout))
 	for range 2 {
-		block, err := readNativeBlock(baseline)
+		block, err := baseline.NextBlock()
 		if err != nil || blockFrames(block) != 1536 {
 			t.Fatalf("baseline AC-3 block = %d samples, %v", blockFrames(block), err)
 		}
@@ -67,7 +67,7 @@ func TestOpenMatroskaUsesPlayableTrackWhenDefaultCodecFails(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			file := matroskaPacketTestFile(tc.tracks, tc.blocks...)
-			decoder, format, err := openWithMetadata(t.Context(), bytes.NewReader(file), metadataOptions{}, nil)
+			decoder, format, err := openTestTrack(t, file)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -79,7 +79,7 @@ func TestOpenMatroskaUsesPlayableTrackWhenDefaultCodecFails(t *testing.T) {
 				t.Fatalf("format = %+v, want %+v", got, wantFormat)
 			}
 			for i := range 2 {
-				block, err := readNativeBlock(decoder)
+				block, err := decoder.NextBlock()
 				if err != nil || blockFrames(block) != 1536 {
 					t.Fatalf("block %d = %d samples, %v", i, blockFrames(block), err)
 				}
@@ -89,7 +89,7 @@ func TestOpenMatroskaUsesPlayableTrackWhenDefaultCodecFails(t *testing.T) {
 					}
 				}
 			}
-			if _, err := readNativeBlock(decoder); err != io.EOF {
+			if _, err := decoder.NextBlock(); err != io.EOF {
 				t.Fatalf("end of alternate track = %v, want EOF", err)
 			}
 		})
@@ -98,8 +98,8 @@ func TestOpenMatroskaUsesPlayableTrackWhenDefaultCodecFails(t *testing.T) {
 
 func TestOpenMatroskaDoesNotHideDemuxOrMidstreamErrors(t *testing.T) {
 	registerMatroskaForTest()
-	ac3 := matroskaFallbackFixture(t, "../internal/dolby/testdata/tones-5.1.ac3")
-	goodDTS := matroskaFallbackFixture(t, "../internal/dts/testdata/xll-51.dts")[:68]
+	ac3 := matroskaFallbackFixture(t, "../../../internal/dolby/testdata/tones-5.1.ac3")
+	goodDTS := matroskaFallbackFixture(t, "../../../internal/dts/testdata/xll-51.dts")[:68]
 	badDTS := bytes.Clone(goodDTS)
 	badDTS[57] ^= 1
 	badAC3 := bytes.Clone(ac3)
@@ -179,4 +179,10 @@ func matroskaFallbackFixture(t *testing.T, filename string) []byte {
 
 func matroskaFallbackBlock(track byte, packet []byte) []byte {
 	return matroskaPacketTestElement(0xa3, append([]byte{0x80 | track, 0, 0, 0x80}, packet...))
+}
+
+func openTestTrack(t testing.TB, data []byte) (*TrackDecoder, string, error) {
+	t.Helper()
+	r := bytes.NewReader(data)
+	return OpenTrack(t.Context(), io.NewSectionReader(r, 0, r.Size()), r, 0)
 }

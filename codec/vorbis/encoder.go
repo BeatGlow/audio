@@ -7,12 +7,10 @@ import (
 	"math"
 	"slices"
 
-	"github.com/BeatGlow/audio/codec/vorbis/bitstream"
-
-	"github.com/BeatGlow/audio/codec/ogg"
-
 	"github.com/BeatGlow/audio"
-	"github.com/BeatGlow/audio/codec"
+	matroskastream "github.com/BeatGlow/audio/codec/matroska/bitstream"
+	"github.com/BeatGlow/audio/codec/ogg"
+	"github.com/BeatGlow/audio/codec/vorbis/bitstream"
 	"github.com/BeatGlow/audio/internal/tagdata"
 	"github.com/BeatGlow/audio/tag"
 )
@@ -79,9 +77,9 @@ func (m Matroska) OpenEncoder(ctx context.Context, w io.Writer, config audio.Enc
 	for _, header := range headers {
 		private = append(private, header...)
 	}
-	e.matroska, err = codec.NewMatroskaWriter(w, codec.MatroskaTrack{
+	e.matroska, err = matroskastream.NewWriter(w, matroskastream.Track{
 		CodecID: "A_VORBIS", CodecPrivate: private, SampleRate: e.rate, Channels: len(e.order),
-	}, codec.MatroskaWriteOptions{
+	}, matroskastream.WriteOptions{
 		WebM: m.WebM, Metadata: config.Metadata(), StrictMetadata: config.StrictMetadata(),
 	})
 	if err != nil {
@@ -169,7 +167,7 @@ func newEncoder(config audio.EncodeConfig, quality float64) (*encoder, error) {
 
 type encoder struct {
 	out      *ogg.Writer
-	matroska *codec.MatroskaWriter
+	matroska *matroskastream.Writer
 	rate     int
 	order    []int
 	pcm      [][blockSize]float32
@@ -275,7 +273,7 @@ func (e *encoder) writePacket(granule int64) error {
 }
 
 func (e *encoder) writeMatroskaPacket(data []byte, granule int64) error {
-	packet := codec.MatroskaAudioPacket{Data: data}
+	packet := matroskastream.AudioPacket{Data: data}
 	if e.primed {
 		if e.granule > math.MaxInt64-blockHop {
 			return audio.ErrEncodeFrameCount

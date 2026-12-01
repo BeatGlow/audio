@@ -1,4 +1,4 @@
-package codec
+package bitstream
 
 import (
 	"bytes"
@@ -22,7 +22,7 @@ func TestMatroskaWriterRemuxesAudioWithoutAnEncoder(t *testing.T) {
 		"matroska-dts-xll-51.mka",
 	} {
 		t.Run(fixture, func(t *testing.T) {
-			data, err := os.ReadFile("../testdata/" + fixture)
+			data, err := os.ReadFile("../../../testdata/" + fixture)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -40,10 +40,10 @@ func TestMatroskaWriterRemuxesAudioWithoutAnEncoder(t *testing.T) {
 				t.Fatal(err)
 			}
 			var dst bytes.Buffer
-			out, err := NewMatroskaWriter(&dst, MatroskaTrack{
+			out, err := NewWriter(&dst, Track{
 				CodecID: track.codecID, CodecPrivate: track.codecPrivate, SampleRate: track.rate,
 				Channels: track.channels, BitDepth: track.bits, CodecDelay: time.Duration(track.codecDelayNs),
-			}, MatroskaWriteOptions{})
+			}, WriteOptions{})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -58,7 +58,7 @@ func TestMatroskaWriterRemuxesAudioWithoutAnEncoder(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				if err := out.WritePacket(MatroskaAudioPacket{
+				if err := out.WritePacket(AudioPacket{
 					Data: packet.data, Timestamp: at, Duration: duration,
 					DiscardPadding: time.Duration(packet.discardPaddingNs),
 				}); err != nil {

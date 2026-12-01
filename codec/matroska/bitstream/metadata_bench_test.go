@@ -1,4 +1,4 @@
-package codec
+package bitstream
 
 import (
 	"bytes"
@@ -8,7 +8,7 @@ import (
 )
 
 func BenchmarkMatroskaMetadata(b *testing.B) {
-	webm, err := os.ReadFile("../testdata/vorbis-stereo.webm")
+	webm, err := os.ReadFile("../../../testdata/vorbis-stereo.webm")
 	if err != nil {
 		b.Fatal(err)
 	}
@@ -57,9 +57,9 @@ func benchmarkMatroskaMetadataFile(b *testing.B, data []byte, title string) {
 	b.Cleanup(func() { _ = file.Close() })
 	b.ReportAllocs()
 	for b.Loop() {
-		tags, err := ReadMetadata(b.Context(), file, int64(len(data)))
-		if err != nil || tags.Title() != title {
-			b.Fatalf("metadata title = %q, error = %v", tags.Title(), err)
+		tags, err := ReadTags(b.Context(), file, int64(len(data)), 0)
+		if err != nil || tags.Metadata().Title() != title {
+			b.Fatalf("metadata title = %q, error = %v", tags.Metadata().Title(), err)
 		}
 	}
 }
@@ -69,9 +69,9 @@ func benchmarkMatroskaMetadataBytes(b *testing.B, data []byte, title string) {
 	input := bytes.NewReader(data)
 	b.ReportAllocs()
 	for b.Loop() {
-		tags, err := ReadMetadata(b.Context(), input, input.Size())
-		if err != nil || tags.Title() != title {
-			b.Fatalf("metadata title = %q, error = %v", tags.Title(), err)
+		tags, err := ReadTags(b.Context(), input, input.Size(), 0)
+		if err != nil || tags.Metadata().Title() != title {
+			b.Fatalf("metadata title = %q, error = %v", tags.Metadata().Title(), err)
 		}
 	}
 }

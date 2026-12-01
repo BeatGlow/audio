@@ -1,4 +1,4 @@
-package codec
+package bitstream
 
 import (
 	"bytes"
@@ -89,11 +89,11 @@ func TestOpenMatroskaPreservesRawPCM(t *testing.T) {
 			if got := d.PCMFormat(); !got.Equal(wantFormat) {
 				t.Fatalf("format = %+v, want %+v", got, wantFormat)
 			}
-			block, err := readNativeBlock(d)
+			block, err := d.NextBlock()
 			if err != nil || !reflect.DeepEqual(block, tc.want) {
 				t.Fatalf("PCM = %+v, error = %v, want %+v", block, err, tc.want)
 			}
-			if block, err := readNativeBlock(d); !errors.Is(err, io.ErrUnexpectedEOF) || blockFrames(block) != 0 {
+			if block, err := d.NextBlock(); !errors.Is(err, io.ErrUnexpectedEOF) || blockFrames(block) != 0 {
 				t.Fatalf(
 					"partial frame returned %d PCM frames and %v, want unexpected EOF",
 					blockFrames(block),
@@ -145,7 +145,7 @@ func TestOpenMatroskaPreservesFLACSamples(t *testing.T) {
 			if got := d.PCMFormat(); !got.Equal(wantFormat) {
 				t.Fatalf("format = %+v, want %+v", got, wantFormat)
 			}
-			block, err := readNativeBlock(d)
+			block, err := d.NextBlock()
 			if err != nil || blockFrames(block) != 16 || len(planesAs[int32](block)) != 2 {
 				t.Fatalf(
 					"decoded %d frames in %d planes, error = %v",
@@ -161,7 +161,7 @@ func TestOpenMatroskaPreservesFLACSamples(t *testing.T) {
 					t.Fatalf("sample %d = (%d, %d), want (%d, %d)", i, l, r, wantL, wantR)
 				}
 			}
-			if block, err := readNativeBlock(d); err == nil || errors.Is(err, io.EOF) || blockFrames(block) != 0 {
+			if block, err := d.NextBlock(); err == nil || errors.Is(err, io.EOF) || blockFrames(block) != 0 {
 				t.Fatalf(
 					"FLAC packet with trailing data returned %d frames and %v, want a decoding error",
 					blockFrames(block),
@@ -172,7 +172,7 @@ func TestOpenMatroskaPreservesFLACSamples(t *testing.T) {
 	}
 }
 
-func openMatroskaLosslessTest(t *testing.T, id string, bits int, private []byte, packets ...[]byte) nativeBlockDecoder {
+func openMatroskaLosslessTest(t *testing.T, id string, bits int, private []byte, packets ...[]byte) *TrackDecoder {
 	t.Helper()
 	rate := binary.BigEndian.AppendUint64(nil, math.Float64bits(48000))
 	audio := matroskaPacketTestElement(0xb5, rate)
@@ -188,7 +188,7 @@ func openMatroskaLosslessTest(t *testing.T, id string, bits int, private []byte,
 		block := append([]byte{0x81, 0, byte(i), 0x80}, packet...)
 		blocks = append(blocks, matroskaPacketTestElement(0xa3, block))
 	}
-	d, err := openNativeFile(t.Context(), bytes.NewReader(matroskaPacketTestFile(track, blocks...)))
+	d, _, err := openTestTrack(t, matroskaPacketTestFile(track, blocks...))
 	if err != nil {
 		t.Fatal(err)
 	}

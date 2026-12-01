@@ -10,6 +10,7 @@ import (
 	"github.com/BeatGlow/audio/codec/aac/adts"
 	apestream "github.com/BeatGlow/audio/codec/ape/bitstream"
 	flacstream "github.com/BeatGlow/audio/codec/flac/bitstream"
+	matroskastream "github.com/BeatGlow/audio/codec/matroska/bitstream"
 	mp3stream "github.com/BeatGlow/audio/codec/mp3/bitstream"
 	mp4container "github.com/BeatGlow/audio/codec/mp4"
 	"github.com/BeatGlow/audio/codec/ogg"
@@ -99,7 +100,7 @@ func (h audioFileHeader) formatName() string {
 		}
 		return "MP4"
 	case audioFileMatroska:
-		return "Matroska"
+		return matroskastream.Format
 	case audioFileOgg:
 		return "Ogg"
 	case audioFileASF:
@@ -197,7 +198,12 @@ func inspectAudioHeader(file io.ReaderAt, size int64) SourceFormat {
 	case audioFileAC3, audioFileEAC3, audioFileTrueHD:
 		return inspectDolbyStream(file, header)
 	case audioFileMatroska:
-		return inspectMatroskaAudio(file, size)
+		var limit int64
+		if _, streaming := file.(*sourceFormatPrefix); streaming {
+			limit = maxSourceFormatPrefix
+		}
+		codec, rate := matroskastream.Inspect(file, size, limit)
+		return sourceFormat(codec, rate)
 	case audioFileASF:
 		info, err := readASFHeader(file, size, false)
 		if err == nil && len(info.config) >= 8 {
@@ -299,7 +305,7 @@ func detectAudioFile(file io.ReaderAt, size int64) (audioFileHeader, error) {
 		return dolby, nil
 	}
 
-	if binary.BigEndian.Uint32(header[:4]) == matroskaEBML {
+	if string(header[:len(matroskastream.Signature)]) == matroskastream.Signature {
 		// The decoder validates the document type and selects its audio track.
 		return audioFileHeader{kind: audioFileMatroska}, nil
 	}

@@ -1,4 +1,5 @@
-package codec
+// Package bitstream reads and writes Matroska and WebM audio containers.
+package bitstream
 
 import (
 	"context"
@@ -8,7 +9,17 @@ import (
 	"os"
 
 	"github.com/BeatGlow/audio"
+	"github.com/BeatGlow/audio/internal/tagdata"
 )
+
+// Format identifies the Matroska container.
+const Format = "Matroska"
+
+// Signature is the leading EBML element ID used by Matroska and WebM.
+const Signature = "\x1a\x45\xdf\xa3"
+
+// errPacketLimit also covers bounded container indexes and metadata.
+var errPacketLimit = errors.New("audio exceeds the compressed packet limit")
 
 const (
 	matroskaEBML    = 0x1a45dfa3
@@ -208,10 +219,7 @@ func matroskaFileReadWindow(ctx context.Context, input *io.SectionReader, source
 		return input
 	}
 	window := &matroskaReadWindow{source: input}
-	return io.NewSectionReader(contextReaderAt{
-		ctx,
-		window,
-	}, 0, input.Size())
+	return io.NewSectionReader(tagdata.WithReadContext(ctx, window), 0, input.Size())
 }
 
 type matroskaReadWindow struct {

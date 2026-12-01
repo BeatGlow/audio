@@ -9,13 +9,12 @@ import (
 	"slices"
 	"time"
 
-	"github.com/BeatGlow/audio/codec/ogg"
-
 	"github.com/thesyncim/gopus"
 	"github.com/thesyncim/gopus/multistream"
 
 	"github.com/BeatGlow/audio"
-	"github.com/BeatGlow/audio/codec"
+	matroskastream "github.com/BeatGlow/audio/codec/matroska/bitstream"
+	"github.com/BeatGlow/audio/codec/ogg"
 	"github.com/BeatGlow/audio/internal/opus"
 	"github.com/BeatGlow/audio/internal/tagdata"
 )
@@ -60,14 +59,14 @@ func (m Matroska) OpenEncoder(ctx context.Context, w io.Writer, config audio.Enc
 			return nil, audio.ErrEncodeFrameCount
 		}
 	}
-	e.matroska, err = codec.NewMatroskaWriter(w, codec.MatroskaTrack{
+	e.matroska, err = matroskastream.NewWriter(w, matroskastream.Track{
 		CodecID:      "A_OPUS",
 		CodecPrivate: head,
 		SampleRate:   granuleRate / int(e.scale),
 		Channels:     e.channels,
 		CodecDelay:   delay,
 		SeekPreRoll:  80 * time.Millisecond,
-	}, codec.MatroskaWriteOptions{
+	}, matroskastream.WriteOptions{
 		WebM: m.WebM, Metadata: config.Metadata(), StrictMetadata: config.StrictMetadata(),
 	})
 	if err != nil {
@@ -136,7 +135,7 @@ func openEncoder(ctx context.Context, config audio.EncodeConfig) (*encoder, []by
 type encoder struct {
 	codec     *gopus.MultistreamEncoder
 	out       *ogg.Writer
-	matroska  *codec.MatroskaWriter
+	matroska  *matroskastream.Writer
 	pcm       []float32
 	order     []int
 	packet    [maxPacketBytes]byte
@@ -282,7 +281,7 @@ func (e *encoder) writePacket(granule int64) error {
 		return audio.ErrEncodeFrameCount
 	}
 	presentedEnd, _ := audio.TimeAtFrame(granule, granuleRate)
-	return e.matroska.WritePacket(codec.MatroskaAudioPacket{
+	return e.matroska.WritePacket(matroskastream.AudioPacket{
 		Data: e.packet[:n], Timestamp: start, Duration: end - start,
 		DiscardPadding: end - presentedEnd,
 	})

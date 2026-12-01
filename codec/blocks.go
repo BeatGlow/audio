@@ -12,6 +12,7 @@ import (
 	alacstream "github.com/BeatGlow/audio/codec/alac/bitstream"
 	apestream "github.com/BeatGlow/audio/codec/ape/bitstream"
 	flacstream "github.com/BeatGlow/audio/codec/flac/bitstream"
+	matroskastream "github.com/BeatGlow/audio/codec/matroska/bitstream"
 	mp3stream "github.com/BeatGlow/audio/codec/mp3/bitstream"
 	mp4decode "github.com/BeatGlow/audio/codec/mp4/decode"
 	"github.com/BeatGlow/audio/codec/ogg"
@@ -23,9 +24,6 @@ import (
 	wave "github.com/BeatGlow/audio/internal/iffchunks"
 	"github.com/BeatGlow/audio/internal/mp3"
 )
-
-// errPacketLimit also covers bounded container indexes and metadata.
-var errPacketLimit = errors.New("audio exceeds the compressed packet limit")
 
 const oggSignature = ogg.Signature // Used by the v1 adapter until its removal.
 
@@ -56,20 +54,6 @@ func readNativeBlock(d nativeBlockDecoder) (any, error) {
 	default:
 		return nil, audio.ErrUnsupportedFormat
 	}
-}
-
-func blockFrames(block any) int {
-	if block, ok := block.(interface{ Frames() int }); ok {
-		return block.Frames()
-	}
-	return 0
-}
-
-// openNativeFile opens a built-in codec at the reader's current position.
-// AIFF, ASF, MP4, and Matroska require a seekable reader. The caller owns r.
-func openNativeFile(ctx context.Context, r io.Reader) (nativeBlockDecoder, error) {
-	decoder, _, err := openWithFallback(ctx, r, nil, metadataOptions{})
-	return decoder, err
 }
 
 // fallback opens additional formats from the beginning of unrecognized input.
@@ -170,8 +154,7 @@ func openSeekableBlocks(ctx context.Context, source io.ReadSeeker, start int64, 
 	case audioFileMP4:
 		return mp4decode.OpenTrack(ctx, input, header.format.Codec, opts.registered)
 	case audioFileMatroska:
-		input = matroskaFileReadWindow(ctx, input, reader)
-		return openMatroskaAudio(ctx, input, opts.matroskaPacketLimit)
+		return matroskastream.OpenTrack(ctx, input, reader, opts.matroskaPacketLimit)
 	default:
 		if fallback != nil {
 			decoder, err := fallback(ctx, input)
@@ -204,7 +187,7 @@ func registeredFile(registered func(string) bool, header audioFileHeader) bool {
 	case audioFileADTS:
 		return registered(adts.Identifier)
 	case audioFileMatroska:
-		return registered("Matroska")
+		return registered(matroskastream.Format)
 	case audioFileASF:
 		return registered(CodecWMA)
 	case audioFileOgg:

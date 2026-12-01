@@ -8,8 +8,8 @@ import (
 	"slices"
 
 	"github.com/BeatGlow/audio"
-	"github.com/BeatGlow/audio/codec"
 	"github.com/BeatGlow/audio/codec/aac/adts"
+	matroskastream "github.com/BeatGlow/audio/codec/matroska/bitstream"
 	"github.com/BeatGlow/audio/internal/aaclc"
 	"github.com/BeatGlow/audio/internal/alac/mp4"
 	"github.com/BeatGlow/audio/internal/mp3"
@@ -91,7 +91,7 @@ type encoder struct {
 	packet        *aaclc.Encoder
 	adts          io.Writer
 	mp4           *mp4.Writer
-	matroska      *codec.MatroskaWriter
+	matroska      *matroskastream.Writer
 	metadata      []byte
 	rate          int
 	order         []int

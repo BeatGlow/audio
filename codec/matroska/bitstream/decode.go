@@ -1,4 +1,4 @@
-package codec
+package bitstream
 
 import (
 	"bytes"
@@ -11,18 +11,16 @@ import (
 	"strings"
 	"time"
 
-	aacstream "github.com/BeatGlow/audio/codec/aac/bitstream"
-
-	flacstream "github.com/BeatGlow/audio/codec/flac/bitstream"
-
-	"github.com/BeatGlow/audio/codec/vorbis/bitstream"
-
 	"github.com/BeatGlow/audio"
+	aacstream "github.com/BeatGlow/audio/codec/aac/bitstream"
+	flacstream "github.com/BeatGlow/audio/codec/flac/bitstream"
+	"github.com/BeatGlow/audio/codec/vorbis/bitstream"
 	"github.com/BeatGlow/audio/internal/dolby"
 	"github.com/BeatGlow/audio/internal/dts"
 	"github.com/BeatGlow/audio/internal/flac"
 	"github.com/BeatGlow/audio/internal/heaac"
 	"github.com/BeatGlow/audio/internal/opus"
+	"github.com/BeatGlow/audio/internal/tagdata"
 	"github.com/BeatGlow/audio/internal/truehd"
 )
 
@@ -47,18 +45,20 @@ func matroskaAudioCodecs() []string {
 	}
 }
 
-func openMatroskaAudio(ctx context.Context, input *io.SectionReader, packetLimit int) (nativeBlockDecoder, string, error) {
+// OpenTrack selects a playable track and primes its PCM decoder.
+func OpenTrack(ctx context.Context, input *io.SectionReader, source io.ReaderAt, packetLimit int) (*TrackDecoder, string, error) {
+	input = matroskaFileReadWindow(ctx, input, source)
 	packetInput, tracks, err := matroskaAudioTracks(ctx, input)
 	if err != nil {
-		return nil, "Matroska", err
+		return nil, Format, err
 	}
 	packetInput.packetLimit = packetLimit
 	var firstCodecErr error
 	var firstCodecFormat string
 	for _, track := range tracks {
-		format := "Matroska/" + strings.TrimPrefix(track.codecID, "A_")
+		format := Format + "/" + strings.TrimPrefix(track.codecID, "A_")
 		if strings.HasPrefix(track.codecID, matroskaAAC+"/") {
-			format = "Matroska/AAC"
+			format = Format + "/AAC"
 		}
 		packets, err := newMatroskaPacketCursor(packetInput, track)
 		if err != nil {
@@ -73,7 +73,7 @@ func openMatroskaAudio(ctx context.Context, input *io.SectionReader, packetLimit
 			if flacDecoder, ok := d.(*flacstream.PacketDecoder); ok && flacDecoder.TotalSamples != 0 {
 				return nil, format, io.ErrUnexpectedEOF
 			}
-			return &matroskaPacketPCM{ctx: ctx, packets: packets, decoder: d, format: d.PCMFormat()}, format, nil
+			return &TrackDecoder{ctx: ctx, packets: packets, decoder: d, format: d.PCMFormat()}, format, nil
 		}
 		if err == io.EOF {
 			return nil, format, io.ErrUnexpectedEOF
@@ -97,12 +97,12 @@ func openMatroskaAudio(ctx context.Context, input *io.SectionReader, packetLimit
 
 // openMatroskaPacketPCM primes a decoder from a packet already read from the
 // container. Its errors describe the packet's codec data.
-func openMatroskaPacketPCM(ctx context.Context, packets *matroskaPacketCursor, packet matroskaPacket) (*matroskaPacketPCM, error) {
+func openMatroskaPacketPCM(ctx context.Context, packets *matroskaPacketCursor, packet matroskaPacket) (*TrackDecoder, error) {
 	d, err := newMatroskaNativeDecoder(packets.track, packet.data)
 	if err != nil {
 		return nil, classifyPacketPCMError(err)
 	}
-	first, err := decodePacket(d, packet.data)
+	first, err := tagdata.DecodePacket(d, packet.data)
 	if err != nil {
 		return nil, classifyPacketPCMError(err)
 	}
@@ -111,7 +111,7 @@ func openMatroskaPacketPCM(ctx context.Context, packets *matroskaPacketCursor, p
 	if d, ok := d.(*opus.Decoder); ok && packets.track.codecDelayNs == 0 {
 		skip = d.PreSkip()
 	}
-	return &matroskaPacketPCM{
+	return &TrackDecoder{
 		ctx:          ctx,
 		packets:      packets,
 		decoder:      d,
@@ -146,7 +146,8 @@ type packetPCMDecoder interface {
 	PCMFormat() audio.Format
 }
 
-type matroskaPacketPCM struct {
+// TrackDecoder decodes native PCM from one Matroska audio track.
+type TrackDecoder struct {
 	ctx          context.Context
 	packets      *matroskaPacketCursor
 	decoder      packetPCMDecoder
@@ -157,32 +158,21 @@ type matroskaPacketPCM struct {
 	closed       bool
 }
 
-func decodePacket(d packetPCMDecoder, packet []byte) (any, error) {
-	switch d := d.(type) {
-	case interface {
-		Decode([]byte) (audio.Buffer[int32], error)
-	}:
-		return d.Decode(packet)
-	case interface {
-		Decode([]byte) (audio.Buffer[float32], error)
-	}:
-		return d.Decode(packet)
-	case interface{ Decode([]byte) (any, error) }:
-		return d.Decode(packet)
-	default:
-		return nil, audio.ErrUnsupportedFormat
-	}
-}
+// TrackNumber identifies the selected audio track for metadata lookup.
+func (d *TrackDecoder) TrackNumber() uint64 { return d.packets.track.id }
 
-func (d *matroskaPacketPCM) PCMFormat() audio.Format { return d.format.Clone() }
+// PCMFormat returns the native PCM format.
+func (d *TrackDecoder) PCMFormat() audio.Format { return d.format.Clone() }
 
-func (d *matroskaPacketPCM) Close() error {
+// Close releases the decoder and leaves the input open.
+func (d *TrackDecoder) Close() error {
 	d.closed = true
 	d.first = nil
 	return nil
 }
 
-func (d *matroskaPacketPCM) NextBlock() (any, error) {
+// NextBlock decodes the next block in its native PCM representation.
+func (d *TrackDecoder) NextBlock() (any, error) {
 	if d.closed {
 		return nil, io.ErrClosedPipe
 	}
@@ -204,7 +194,7 @@ func (d *matroskaPacketPCM) NextBlock() (any, error) {
 	}
 }
 
-func (d *matroskaPacketPCM) readBlock() (any, int64, error) {
+func (d *TrackDecoder) readBlock() (any, int64, error) {
 	if blockFrames(d.first) != 0 {
 		block := d.first
 		d.first = nil
@@ -214,11 +204,11 @@ func (d *matroskaPacketPCM) readBlock() (any, int64, error) {
 	if err != nil {
 		return nil, 0, err
 	}
-	block, err := decodePacket(d.decoder, packet.data)
+	block, err := tagdata.DecodePacket(d.decoder, packet.data)
 	return block, packet.discardPaddingNs, classifyPacketPCMError(err)
 }
 
-func (d *matroskaPacketPCM) trim(block any, discardNS int64) (any, error) {
+func (d *TrackDecoder) trim(block any, discardNS int64) (any, error) {
 	if discardNS == math.MinInt64 {
 		return nil, errors.New("matroska discard padding exceeds the frame range")
 	}
@@ -507,4 +497,11 @@ func newMatroskaFLACDecoder(private []byte) (*flacstream.PacketDecoder, error) {
 		}
 	}
 	return d, nil
+}
+
+func blockFrames(block any) int {
+	if block, ok := block.(interface{ Frames() int }); ok {
+		return block.Frames()
+	}
+	return 0
 }

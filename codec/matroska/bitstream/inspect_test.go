@@ -1,4 +1,4 @@
-package codec
+package bitstream
 
 import (
 	"bytes"
@@ -9,12 +9,12 @@ import (
 	"testing"
 
 	"github.com/BeatGlow/audio/codec/aac/adts"
-
 	flacstream "github.com/BeatGlow/audio/codec/flac/bitstream"
+	wave "github.com/BeatGlow/audio/internal/iffchunks"
 )
 
-func TestReadSourceFormatMatroskaAndWebM(t *testing.T) {
-	pcm, err := os.ReadFile("../testdata/matroska-pcm-back-right.mka")
+func TestInspectMatroskaAndWebM(t *testing.T) {
+	pcm, err := os.ReadFile("../../../testdata/matroska-pcm-back-right.mka")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -32,51 +32,42 @@ func TestReadSourceFormatMatroskaAndWebM(t *testing.T) {
 		name       string
 		data       []byte
 		mediaBytes int
-		want       SourceFormat
+		want       inspectedFormat
 	}{
 		{
 			name: "Matroska PCM fixture",
 			data: pcm,
-			want: SourceFormat{Codec: CodecPCM, SampleRateHz: 48000},
+			want: inspectedFormat{Codec: wave.PCMCodecName, SampleRateHz: 48000},
 		},
 		{
 			name:       "WebM Opus before large media payload",
 			data:       matroskaProbeTestFile("webm", webmTracks, media),
 			mediaBytes: len(media),
-			want:       SourceFormat{Codec: "Opus", SampleRateHz: 48000},
+			want:       inspectedFormat{Codec: "Opus", SampleRateHz: 48000},
 		},
 		{
 			name: "preferred default AAC uses the encoded rate and table order",
 			data: matroskaProbeTestFile("matroska", manyTracks),
-			want: SourceFormat{Codec: adts.Identifier, SampleRateHz: 24000},
+			want: inspectedFormat{Codec: adts.Identifier, SampleRateHz: 24000},
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			prefix := []byte("leading bytes")
-			file := bytes.NewReader(append(prefix, tc.data...))
-			if _, err := file.Seek(int64(len(prefix)), io.SeekStart); err != nil {
-				t.Fatal(err)
+			if got := inspectSeekable(tc.data); got != tc.want {
+				t.Errorf("seekable inspection = %+v, want %+v", got, tc.want)
 			}
-			// Use a bare ReadSeeker so the probe must seek while reading headers.
-			if got := ReadSourceFormat(struct{ io.ReadSeeker }{file}); got != tc.want {
-				t.Errorf("seekable probe = %+v, want %+v", got, tc.want)
+			got, inspected := inspectPrefix(tc.data)
+			if got != tc.want {
+				t.Errorf("prefix inspection = %+v, want %+v", got, tc.want)
 			}
-			if pos, err := file.Seek(0, io.SeekCurrent); err != nil || pos != int64(len(prefix)) {
-				t.Errorf("position after probe = %d, %v; want %d", pos, err, len(prefix))
-			}
-			stream := bytes.NewBuffer(tc.data)
-			if got := ReadSourceFormat(stream); got != tc.want {
-				t.Errorf("nonseekable probe = %+v, want %+v", got, tc.want)
-			}
-			maxConsumed := min(64<<10, len(tc.data)-tc.mediaBytes)
-			if consumed := len(tc.data) - stream.Len(); consumed > maxConsumed {
-				t.Errorf("nonseekable probe consumed %d bytes, want at most %d", consumed, maxConsumed)
+			maxInspected := min(64<<10, len(tc.data)-tc.mediaBytes)
+			if inspected > int64(maxInspected) {
+				t.Errorf("prefix inspection reached byte %d, want at most %d", inspected, maxInspected)
 			}
 		})
 	}
 }
 
-func TestReadSourceFormatRejectsUnusableMatroskaHeaders(t *testing.T) {
+func TestInspectRejectsUnusableMatroskaHeaders(t *testing.T) {
 	rate := matroskaProbeSampleRate(44100)
 	good := matroskaPacketTestElement(matroskaTracks, matroskaProbeTrack(1, matroskaFLAC, true, rate))
 	complete := matroskaProbeTestFile("matroska", good)
@@ -104,10 +95,10 @@ func TestReadSourceFormatRejectsUnusableMatroskaHeaders(t *testing.T) {
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := ReadSourceFormat(bytes.NewReader(tc.data)); got != (SourceFormat{}) {
+			if got := inspectSeekable(tc.data); got != (inspectedFormat{}) {
 				t.Errorf("probe = %+v, want an empty format", got)
 			}
-			if got := ReadSourceFormat(bytes.NewBuffer(tc.data)); got != (SourceFormat{}) {
+			if got, _ := inspectPrefix(tc.data); got != (inspectedFormat{}) {
 				t.Errorf("nonseekable probe = %+v, want an empty format", got)
 			}
 		})
@@ -115,15 +106,15 @@ func TestReadSourceFormatRejectsUnusableMatroskaHeaders(t *testing.T) {
 
 	t.Run("tracks beyond the nonseekable prefix", func(t *testing.T) {
 		data := matroskaProbeTestFile("matroska", matroskaPacketTestElement(0xec, make([]byte, 64<<10)), good)
-		if got, want := ReadSourceFormat(bytes.NewReader(data)), (SourceFormat{Codec: flacstream.Identifier, SampleRateHz: 44100}); got != want {
+		if got, want := inspectSeekable(data), (inspectedFormat{Codec: flacstream.Identifier, SampleRateHz: 44100}); got != want {
 			t.Errorf("seekable probe = %+v, want %+v", got, want)
 		}
-		stream := bytes.NewBuffer(data)
-		if got := ReadSourceFormat(stream); got != (SourceFormat{}) {
+		got, inspected := inspectPrefix(data)
+		if got != (inspectedFormat{}) {
 			t.Errorf("nonseekable probe = %+v, want an empty format", got)
 		}
-		if consumed := len(data) - stream.Len(); consumed > 64<<10 {
-			t.Errorf("nonseekable probe consumed %d bytes, want at most 64 KiB", consumed)
+		if inspected > 64<<10 {
+			t.Errorf("prefix inspection reached byte %d, want at most 64 KiB", inspected)
 		}
 	})
 }
@@ -144,4 +135,34 @@ func matroskaProbeTrack(id byte, codecID string, defaultTrack bool, rates ...[]b
 func matroskaProbeTestFile(docType string, children ...[]byte) []byte {
 	header := matroskaPacketTestElement(matroskaEBML, matroskaPacketTestElement(matroskaDocType, []byte(docType)))
 	return append(header, matroskaPacketTestElement(matroskaSegment, bytes.Join(children, nil))...)
+}
+
+type inspectedFormat struct {
+	Codec        string
+	SampleRateHz int
+}
+
+func inspectSeekable(data []byte) inspectedFormat {
+	r := bytes.NewReader(data)
+	codec, rate := Inspect(r, r.Size(), 0)
+	return inspectedFormat{codec, rate}
+}
+
+type inspectedPrefix struct {
+	io.ReaderAt
+	end int64
+}
+
+func (r *inspectedPrefix) ReadAt(p []byte, off int64) (int, error) {
+	n, err := r.ReaderAt.ReadAt(p, off)
+	r.end = max(r.end, off+int64(n))
+	return n, err
+}
+
+func inspectPrefix(data []byte) (inspectedFormat, int64) {
+	const limit = 64 << 10
+	prefix := data[:min(len(data), limit)]
+	r := &inspectedPrefix{ReaderAt: bytes.NewReader(prefix)}
+	codec, rate := Inspect(r, int64(len(prefix)), limit)
+	return inspectedFormat{codec, rate}, r.end
 }

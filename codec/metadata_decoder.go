@@ -7,20 +7,15 @@ import (
 	"errors"
 	"io"
 
-	aacstream "github.com/BeatGlow/audio/codec/aac/bitstream"
-
-	"github.com/BeatGlow/audio/codec/aac/adts"
-	mp3stream "github.com/BeatGlow/audio/codec/mp3/bitstream"
-
-	apestream "github.com/BeatGlow/audio/codec/ape/bitstream"
-
-	oggdecode "github.com/BeatGlow/audio/codec/ogg/decode"
-
-	flacstream "github.com/BeatGlow/audio/codec/flac/bitstream"
-
-	"github.com/BeatGlow/audio/codec/ogg"
-
 	"github.com/BeatGlow/audio"
+	"github.com/BeatGlow/audio/codec/aac/adts"
+	aacstream "github.com/BeatGlow/audio/codec/aac/bitstream"
+	apestream "github.com/BeatGlow/audio/codec/ape/bitstream"
+	flacstream "github.com/BeatGlow/audio/codec/flac/bitstream"
+	matroskastream "github.com/BeatGlow/audio/codec/matroska/bitstream"
+	mp3stream "github.com/BeatGlow/audio/codec/mp3/bitstream"
+	"github.com/BeatGlow/audio/codec/ogg"
+	oggdecode "github.com/BeatGlow/audio/codec/ogg/decode"
 	"github.com/BeatGlow/audio/internal/alac/mp4"
 	"github.com/BeatGlow/audio/internal/flac"
 	wave "github.com/BeatGlow/audio/internal/iffchunks"
@@ -99,8 +94,8 @@ func openMetadataFile(ctx context.Context, source io.ReadSeeker, start int64, fa
 		return nil, format, err
 	}
 	var selectedTrack uint64
-	if d, ok := decoder.(*matroskaPacketPCM); ok {
-		selectedTrack = d.packets.track.id
+	if d, ok := decoder.(*matroskastream.TrackDecoder); ok {
+		selectedTrack = d.TrackNumber()
 	}
 	// Playback keeps any fields collected before a malformed optional tag.
 	var metadata tagdata.Result
@@ -231,8 +226,8 @@ func openMetadataStreamAudio(ctx context.Context, input *countedAudio, header []
 		return streamAudio{format: "FORM"}, audio.ErrSeekRequired
 	case string(header) == asfHeaderGUID:
 		return streamAudio{format: wmaASFFormat}, audio.ErrSeekRequired
-	case string(header[:4]) == matroskaEBMLSignature:
-		return streamAudio{format: "Matroska"}, audio.ErrSeekRequired
+	case string(header[:4]) == matroskastream.Signature:
+		return streamAudio{format: matroskastream.Format}, audio.ErrSeekRequired
 	case mp4.Sniff(header):
 		return streamAudio{format: "MP4"}, audio.ErrSeekRequired
 	}
@@ -296,10 +291,7 @@ func openMetadataStreamAudio(ctx context.Context, input *countedAudio, header []
 	return streamAudio{decoder: decoder, buffered: decoder.BufferedInput, format: mp3stream.Identifier}, nil
 }
 
-const (
-	aiffFORM              = "FORM"
-	matroskaEBMLSignature = "\x1a\x45\xdf\xa3"
-)
+const aiffFORM = "FORM"
 
 func readLeadingID3(stream *bufio.Reader, input *countedAudio) (tagdata.Result, error) {
 	var result tagdata.Result
