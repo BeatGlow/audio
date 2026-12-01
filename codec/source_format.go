@@ -33,7 +33,7 @@ const (
 	CodecALaw   = wave.ALawCodecName  // G.711 A-law.
 	CodecMuLaw  = wave.MuLawCodecName // G.711 mu-law.
 	CodecIMA4   = aiff.IMA4CodecName  // Apple IMA 4:1 ADPCM.
-	CodecMP3    = "MP3"               // MPEG Audio Layer III.
+	CodecMP3    = mp3.CodecName       // MPEG Audio Layer III.
 	CodecAAC    = "AAC"               // Advanced Audio Coding.
 	CodecAPE    = "APE"               // Monkey's Audio.
 	CodecALAC   = "ALAC"              // Apple Lossless Audio Codec.

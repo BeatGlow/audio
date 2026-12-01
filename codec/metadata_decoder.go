@@ -252,9 +252,9 @@ func openMetadataStreamAudio(ctx context.Context, input *countedAudio, header []
 	var frameStart int64
 	var rate int
 	if tagged {
-		frameStart, rate, err = mp3.ProbeAfterID3(mp3Probe{input.source}, maxMP3Probe, 0)
+		frameStart, rate, err = mp3.ProbeAfterID3(tagdata.PeekReaderAt{Reader: input.source}, maxMP3Probe, 0)
 	} else {
-		rate, err = mp3.Probe(mp3Probe{input.source}, maxMP3Probe, 0)
+		rate, err = mp3.Probe(tagdata.PeekReaderAt{Reader: input.source}, maxMP3Probe, 0)
 	}
 	if err != nil || rate == 0 {
 		if fallback != nil && errors.Is(probeError(ctx, err), audio.ErrUnsupportedFormat) {

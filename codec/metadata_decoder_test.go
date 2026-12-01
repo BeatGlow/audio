@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httputil"
+	"os"
 	"slices"
 	"strconv"
 	"testing"
@@ -170,6 +171,40 @@ func TestDecoderRecognizesWAVEWhenICYInterruptsTheHeader(t *testing.T) {
 	}
 	if station := decoder.Metadata().First(tag.Station); station != "Test Radio" {
 		t.Fatalf("station name = %q", station)
+	}
+}
+
+func TestMP3ICYTitleWaitsForPrimedBlock(t *testing.T) {
+	input, err := os.ReadFile("../testdata/mp3-left-44100.mp3")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// This fixture has 417 bytes in its first MP3 frame.
+	const interval = 128
+	stream := interleaveICY(input, interval, map[int]string{0: "StreamTitle='First frame';"})
+	decoder, err := audio.NewDecoder[float32](t.Context(), bytes.NewBuffer(stream), audio.WithICY(interval, "MP3 radio"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = decoder.Close() })
+	if updates := decoder.TakeMetadataUpdates(); len(updates) != 0 {
+		t.Fatalf("opening MP3 published updates: %v", updates)
+	}
+	first, err := decoder.NextBlock()
+	if err != nil || first.Frames() == 0 {
+		t.Fatalf("first block has %d frames, error %v", first.Frames(), err)
+	}
+	if updates := decoder.TakeMetadataUpdates(); len(updates) != 0 {
+		t.Fatalf("updates arrived before the first block boundary: %v", updates)
+	}
+	boundary := int64(first.Frames())
+	if _, err := decoder.NextBlock(); err != nil {
+		t.Fatal(err)
+	}
+	updates := decoder.TakeMetadataUpdates()
+	if len(updates) != 1 || updates[0].Frame != boundary || updates[0].Exact ||
+		updates[0].Metadata.First(tag.NowPlaying) != "First frame" {
+		t.Fatalf("updates = %v, want the title at frame %d", updates, boundary)
 	}
 }
 

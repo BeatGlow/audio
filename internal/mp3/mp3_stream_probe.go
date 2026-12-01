@@ -11,6 +11,9 @@ const ID3Signature = "ID3"
 // ID3HeaderSize is the length of an ID3v2 header.
 const ID3HeaderSize = 10
 
+// CodecName is the canonical name for MPEG Audio Layer III.
+const CodecName = "MP3"
+
 // ID3v2Size reports the bytes occupied by an ID3v2 tag, including its header
 // and any ID3v2.4 footer.
 func ID3v2Size(header []byte) (size int64, ok bool) {

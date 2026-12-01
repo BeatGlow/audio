@@ -14,6 +14,7 @@ import (
 	"github.com/BeatGlow/audio/internal/flac"
 	wave "github.com/BeatGlow/audio/internal/iffchunks"
 	"github.com/BeatGlow/audio/internal/mp3"
+	"github.com/BeatGlow/audio/internal/tagdata"
 )
 
 func openNative(ctx context.Context, r io.Reader) (nativeBlockDecoder, error) {
@@ -103,9 +104,9 @@ func openMP3(ctx context.Context, input io.Reader, stream *bufio.Reader, tagged 
 	var rate int
 	var err error
 	if tagged {
-		offset, rate, err = mp3.ProbeAfterID3(mp3Probe{stream}, maxMP3Probe, offset)
+		offset, rate, err = mp3.ProbeAfterID3(tagdata.PeekReaderAt{Reader: stream}, maxMP3Probe, offset)
 	} else {
-		rate, err = mp3.Probe(mp3Probe{stream}, maxMP3Probe, 0)
+		rate, err = mp3.Probe(tagdata.PeekReaderAt{Reader: stream}, maxMP3Probe, 0)
 	}
 	if err != nil || rate == 0 {
 		return nil, probeError(ctx, err)
@@ -137,17 +138,6 @@ func openTaggedMP3(ctx context.Context, source readSeekerAt, start, offset int64
 		return nil, err
 	}
 	return mp3.Open(ctx, source)
-}
-
-type mp3Probe struct{ *bufio.Reader }
-
-func (p mp3Probe) ReadAt(dst []byte, offset int64) (int, error) {
-	// mp3.Probe bounds the offset and read size to the lookahead buffer.
-	prefix, err := p.Peek(int(offset) + len(dst))
-	if offset >= int64(len(prefix)) {
-		return 0, err
-	}
-	return copy(dst, prefix[offset:]), err
 }
 
 func probeError(ctx context.Context, err error) error {

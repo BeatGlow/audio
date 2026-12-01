@@ -82,7 +82,7 @@ func openFile(ctx context.Context, input io.ReadSeeker, start int64, cfg audio.D
 	leading := tags.Metadata()
 	payload := io.NewSectionReader(source, start+offset, end-start-offset)
 	backend, err := audio.OpenDecoder(ctx, payload, cfg, leading)
-	if err != audio.ErrUnsupportedFormat || !cfg.FormatRegistered("MP3") {
+	if err != audio.ErrUnsupportedFormat || !cfg.FormatRegistered(mp3.CodecName) {
 		return backend, err
 	}
 	pos, rate, scanErr := mp3.ProbeAfterID3(tagdata.WithReadContext(ctx, payload), payload.Size(), 0)
@@ -139,7 +139,7 @@ func openStream(ctx context.Context, input io.Reader, cfg audio.DecodeConfig) (a
 		ctx = tagdata.WithICYContinuation(ctx, icy, offset)
 	}
 	leading := tags.Metadata()
-	if !cfg.FormatRegistered("MP3") {
+	if !cfg.FormatRegistered(mp3.CodecName) {
 		return audio.OpenDecoder(ctx, stream, cfg, leading)
 	}
 	var captured replayPrefix
@@ -150,7 +150,7 @@ func openStream(ctx context.Context, input io.Reader, cfg audio.DecodeConfig) (a
 		return backend, err
 	}
 	replayed := bufio.NewReaderSize(io.MultiReader(bytes.NewReader(captured.data), stream), mp3Lookahead)
-	pos, rate, scanErr := mp3.ProbeAfterID3(prefixReaderAt{replayed}, mp3Lookahead, 0)
+	pos, rate, scanErr := mp3.ProbeAfterID3(tagdata.PeekReaderAt{Reader: replayed}, mp3Lookahead, 0)
 	if scanErr != nil || rate == 0 {
 		return audio.DecodeBackend{}, mp3FallbackError(ctx, scanErr)
 	}
@@ -212,14 +212,4 @@ func (r *replayPrefix) Write(p []byte) (int, error) {
 	r.data = append(r.data, p[:n]...)
 	r.overflow = r.overflow || n < len(p)
 	return len(p), nil
-}
-
-type prefixReaderAt struct{ *bufio.Reader }
-
-func (r prefixReaderAt) ReadAt(p []byte, offset int64) (int, error) {
-	data, err := r.Peek(int(offset) + len(p))
-	if int64(len(data)) <= offset {
-		return 0, err
-	}
-	return copy(p, data[offset:]), err
 }
