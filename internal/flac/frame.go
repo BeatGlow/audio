@@ -5,7 +5,7 @@ import (
 	"io"
 	"slices"
 
-	flacheader "github.com/BeatGlow/audio/codec/flac/header"
+	"github.com/BeatGlow/audio/codec/flac/header"
 )
 
 // Only a 32-bit stereo frame can need a 33-bit side plane.
@@ -27,27 +27,27 @@ type Frame struct {
 
 // Decode reads one RFC 9639 frame and publishes its samples after both checksums
 // have been verified. EOF reports the end of input between frames.
-func Decode(r *Reader, info flacheader.StreamInfo, output *Frame) error {
+func Decode(r *Reader, info header.StreamInfo, output *Frame) error {
 	r.beginFrame()
 	defer func() { r.inFrame = false }()
 
-	header, err := readFrameHeader(r, info)
+	frameInfo, err := readFrameHeader(r, info)
 	if err != nil {
 		return err
 	}
 
-	count := header.blockSize * header.channels
+	count := frameInfo.blockSize * frameInfo.channels
 	output.pcm = slices.Grow(output.pcm[:0], count)[:count]
 	sideChannel := -1
-	if header.assignment == 9 {
+	if frameInfo.assignment == 9 {
 		sideChannel = 0
-	} else if header.assignment >= 8 {
+	} else if frameInfo.assignment >= 8 {
 		sideChannel = 1
 	}
-	if sideChannel >= 0 && header.depth == 32 {
-		output.side = slices.Grow(output.side[:0], header.blockSize)[:header.blockSize]
+	if sideChannel >= 0 && frameInfo.depth == 32 {
+		output.side = slices.Grow(output.side[:0], frameInfo.blockSize)[:frameInfo.blockSize]
 	}
-	invalidSample, err := output.decodeSubframes(r, header, sideChannel)
+	invalidSample, err := output.decodeSubframes(r, frameInfo, sideChannel)
 	if err != nil {
 		return frameDataError(err)
 	}
@@ -67,36 +67,36 @@ func Decode(r *Reader, info flacheader.StreamInfo, output *Frame) error {
 		return ErrCRCMismatch
 	}
 	if padding != 0 {
-		return flacheader.ErrUnsupported
+		return header.ErrUnsupported
 	}
 	if invalidSample {
 		return ErrSampleOutOfRange
 	}
 
 	if sideChannel >= 0 {
-		left, right := output.pcm[:header.blockSize], output.pcm[header.blockSize:]
+		left, right := output.pcm[:frameInfo.blockSize], output.pcm[frameInfo.blockSize:]
 		switch {
-		case header.depth < 32:
-			err = writeStereoPCM(output.pcm, left, right, header)
+		case frameInfo.depth < 32:
+			err = writeStereoPCM(output.pcm, left, right, frameInfo)
 		case sideChannel == 0:
-			err = writeStereoPCM(output.pcm, output.side, right, header)
+			err = writeStereoPCM(output.pcm, output.side, right, frameInfo)
 		default:
-			err = writeStereoPCM(output.pcm, left, output.side, header)
+			err = writeStereoPCM(output.pcm, left, output.side, frameInfo)
 		}
 		if err != nil {
 			return err
 		}
 	}
-	for channel := range header.channels {
-		start := channel * header.blockSize
-		end := start + header.blockSize
+	for channel := range frameInfo.channels {
+		start := channel * frameInfo.blockSize
+		end := start + frameInfo.blockSize
 		output.views[channel] = output.pcm[start:end:end]
 	}
-	clear(output.views[header.channels:])
-	output.BlockSize = header.blockSize
-	output.SampleRate = header.sampleRate
-	output.BitsPerSample = header.depth
-	output.Channels = output.views[:header.channels:header.channels]
+	clear(output.views[frameInfo.channels:])
+	output.BlockSize = frameInfo.blockSize
+	output.SampleRate = frameInfo.sampleRate
+	output.BitsPerSample = frameInfo.depth
+	output.Channels = output.views[:frameInfo.channels:frameInfo.channels]
 	return nil
 }
 

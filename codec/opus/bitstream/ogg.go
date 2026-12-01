@@ -9,7 +9,7 @@ import (
 
 	"github.com/BeatGlow/audio"
 	"github.com/BeatGlow/audio/codec/ogg"
-	opusheader "github.com/BeatGlow/audio/codec/opus/header"
+	"github.com/BeatGlow/audio/codec/opus/header"
 	"github.com/BeatGlow/audio/internal/opus"
 	"github.com/BeatGlow/audio/internal/tagdata"
 )
@@ -40,11 +40,11 @@ func OpenOgg(ctx context.Context, packets *ogg.Reader) (*OggDecoder, error) {
 		return nil, opus.FormatError(err)
 	}
 	head = bytes.Clone(head)
-	payload, err := opusheader.ReadCommentPacket(packets)
+	payload, err := header.ReadCommentPacket(packets)
 	if err != nil {
 		return nil, err
 	}
-	tags, _ := opusheader.ParseComments(payload)
+	tags, _ := header.ParseComments(payload)
 	return &OggDecoder{
 		ctx: ctx, packets: packets, tags: tags,
 		decoder: decoder, pcm: make(audio.Buffer[float32], len(decoder.PCMFormat().Layout)),

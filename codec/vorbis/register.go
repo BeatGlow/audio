@@ -4,14 +4,14 @@ package vorbis
 import (
 	"github.com/BeatGlow/audio"
 	"github.com/BeatGlow/audio/codec/ogg"
-	oggdecode "github.com/BeatGlow/audio/codec/ogg/decode"
-	vorbisheader "github.com/BeatGlow/audio/codec/vorbis/header"
+	"github.com/BeatGlow/audio/codec/ogg/decode"
+	"github.com/BeatGlow/audio/codec/vorbis/header"
 )
 
 func init() {
 	audio.Register(audio.Registration{
-		Name:        vorbisheader.Identifier,
+		Name:        header.Identifier,
 		Probe:       audio.PrefixProbe(len(ogg.Signature), ogg.MatchPrefix),
-		OpenDecoder: oggdecode.OpenDecoder,
+		OpenDecoder: decode.OpenDecoder,
 	})
 }

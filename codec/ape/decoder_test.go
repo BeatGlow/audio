@@ -12,7 +12,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	apestream "github.com/BeatGlow/audio/codec/ape/bitstream"
+	"github.com/BeatGlow/audio/codec/ape/bitstream"
 
 	"github.com/BeatGlow/audio"
 	"github.com/BeatGlow/audio/codec"
@@ -58,7 +58,7 @@ func TestAPERecoversVendorEncodedPCM(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			data := readAPEFixture(t, tc.name)
 			source := bytes.NewReader(data)
-			wantFormat := codec.SourceFormat{Codec: apestream.Identifier, SampleRateHz: 44100}
+			wantFormat := codec.SourceFormat{Codec: bitstream.Identifier, SampleRateHz: 44100}
 			if got := codec.ReadSourceFormat(source); got != wantFormat {
 				t.Fatalf("source format = %+v, want %+v", got, wantFormat)
 			}

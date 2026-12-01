@@ -8,19 +8,19 @@ import (
 	"github.com/Eyevinn/mp4ff/aac"
 
 	"github.com/BeatGlow/audio/codec/aac/adts"
-	apestream "github.com/BeatGlow/audio/codec/ape/bitstream"
+	"github.com/BeatGlow/audio/codec/ape/bitstream"
 	dsdstream "github.com/BeatGlow/audio/codec/dsd/bitstream"
-	flacheader "github.com/BeatGlow/audio/codec/flac/header"
+	"github.com/BeatGlow/audio/codec/flac/header"
 	matroskastream "github.com/BeatGlow/audio/codec/matroska/bitstream"
 	mp3stream "github.com/BeatGlow/audio/codec/mp3/bitstream"
 	mp4container "github.com/BeatGlow/audio/codec/mp4"
 	"github.com/BeatGlow/audio/codec/ogg"
-	ogginspect "github.com/BeatGlow/audio/codec/ogg/inspect"
+	"github.com/BeatGlow/audio/codec/ogg/inspect"
 	"github.com/BeatGlow/audio/codec/wma/asf"
 	"github.com/BeatGlow/audio/internal/aiff"
 	"github.com/BeatGlow/audio/internal/alac/mp4"
 	"github.com/BeatGlow/audio/internal/dsd"
-	wave "github.com/BeatGlow/audio/internal/iffchunks"
+	"github.com/BeatGlow/audio/internal/iffchunks"
 	"github.com/BeatGlow/audio/internal/mp3"
 	"github.com/BeatGlow/audio/internal/truehd"
 )
@@ -32,10 +32,10 @@ type SourceFormat struct {
 }
 
 const (
-	CodecPCM   = wave.PCMCodecName   // Uncompressed pulse-code modulation.
-	CodecALaw  = wave.ALawCodecName  // G.711 A-law.
-	CodecMuLaw = wave.MuLawCodecName // G.711 mu-law.
-	CodecIMA4  = aiff.IMA4CodecName  // Apple IMA 4:1 ADPCM.
+	CodecPCM   = iffchunks.PCMCodecName   // Uncompressed pulse-code modulation.
+	CodecALaw  = iffchunks.ALawCodecName  // G.711 A-law.
+	CodecMuLaw = iffchunks.MuLawCodecName // G.711 mu-law.
+	CodecIMA4  = aiff.IMA4CodecName       // Apple IMA 4:1 ADPCM.
 )
 
 type audioFileFormat uint8
@@ -73,9 +73,9 @@ func (h audioFileHeader) formatName() string {
 	case audioFileAC3, audioFileEAC3, audioFileTrueHD:
 		return h.format.Codec
 	case audioFileFLAC:
-		return flacheader.Identifier
+		return header.Identifier
 	case audioFileAPE:
-		return apestream.Identifier
+		return bitstream.Identifier
 	case audioFileWAV:
 		return "WAVE"
 	case audioFileAIFF:
@@ -199,7 +199,7 @@ func inspectAudioHeader(file io.ReaderAt, size int64) SourceFormat {
 	case audioFileASF:
 		return sourceFormat(asf.Identifier, asf.SampleRate(file, size))
 	case audioFileOgg:
-		codecID, rate := ogginspect.Inspect(io.NewSectionReader(file, 0, min(size, maxSourceFormatPrefix)))
+		codecID, rate := inspect.Inspect(io.NewSectionReader(file, 0, min(size, maxSourceFormatPrefix)))
 		return sourceFormat(codecID, rate)
 	}
 	return header.format
@@ -208,28 +208,28 @@ func inspectAudioHeader(file io.ReaderAt, size int64) SourceFormat {
 // detectAudioFile identifies the container and any supported codec from its
 // bytes. The public probe reads Matroska and Ogg track metadata separately.
 func detectAudioFile(file io.ReaderAt, size int64) (audioFileHeader, error) {
-	var header [12]byte
-	if size < int64(len(header)) {
+	var filePrefix [12]byte
+	if size < int64(len(filePrefix)) {
 		return audioFileHeader{}, io.ErrUnexpectedEOF
 	}
-	if _, err := file.ReadAt(header[:], 0); err != nil {
+	if _, err := file.ReadAt(filePrefix[:], 0); err != nil {
 		return audioFileHeader{}, err
 	}
-	if string(header[:]) == asf.Signature[:len(header)] && size >= int64(len(asf.Signature)) {
-		var tail [len(asf.Signature) - len(header)]byte
-		if n, err := file.ReadAt(tail[:], int64(len(header))); n != len(tail) {
+	if string(filePrefix[:]) == asf.Signature[:len(filePrefix)] && size >= int64(len(asf.Signature)) {
+		var tail [len(asf.Signature) - len(filePrefix)]byte
+		if n, err := file.ReadAt(tail[:], int64(len(filePrefix))); n != len(tail) {
 			if err == nil || err == io.EOF {
 				err = io.ErrUnexpectedEOF
 			}
 			return audioFileHeader{}, err
 		}
-		if string(tail[:]) == asf.Signature[len(header):] {
+		if string(tail[:]) == asf.Signature[len(filePrefix):] {
 			return audioFileHeader{kind: audioFileASF}, nil
 		}
 	}
 
 	var kindDSD audioFileFormat
-	switch string(header[:4]) {
+	switch string(filePrefix[:4]) {
 	case "wvpk":
 		var wavPack [dsd.WavPackHeaderSize]byte
 		if _, err := file.ReadAt(wavPack[:], 0); err == nil && dsd.IsWavPackDSD(wavPack[:]) {
@@ -256,35 +256,35 @@ func detectAudioFile(file io.ReaderAt, size int64) (audioFileHeader, error) {
 		return result, nil
 	}
 	switch {
-	case apestream.MatchPrefix(header[:]):
+	case bitstream.MatchPrefix(filePrefix[:]):
 		return inspectAPE(file, size, 0), nil
-	case string(header[:4]) == flacheader.Signature:
+	case string(filePrefix[:4]) == header.Signature:
 		result := audioFileHeader{kind: audioFileFLAC}
-		info, err := flacheader.ReadStreamHeader(io.NewSectionReader(file, 0, size))
+		info, err := header.ReadStreamHeader(io.NewSectionReader(file, 0, size))
 		if err == nil && info.MinBlockSize >= 16 && info.MaxBlockSize >= 16 {
-			result.format = sourceFormat(flacheader.Identifier, info.SampleRate)
+			result.format = sourceFormat(header.Identifier, info.SampleRate)
 		}
 		return result, nil
-	case string(header[:4]) == ogg.Signature:
+	case string(filePrefix[:4]) == ogg.Signature:
 		return audioFileHeader{kind: audioFileOgg}, nil
-	case wave.Sniff(header[:]):
+	case iffchunks.Sniff(filePrefix[:]):
 		return audioFileHeader{
 			kind:   audioFileWAV,
 			format: inspectWAV(file, size),
 		}, nil
-	case string(header[:4]) == "FORM" && string(header[8:]) == "AIFF":
+	case string(filePrefix[:4]) == "FORM" && string(filePrefix[8:]) == "AIFF":
 		return audioFileHeader{
 			kind:   audioFileAIFF,
 			format: inspectAIFF(file, size, false),
 		}, nil
-	case string(header[:4]) == "FORM" && string(header[8:]) == "AIFC":
+	case string(filePrefix[:4]) == "FORM" && string(filePrefix[8:]) == "AIFC":
 		return audioFileHeader{
 			kind:   audioFileAIFC,
 			format: inspectAIFF(file, size, true),
 		}, nil
 	}
 
-	if binary.BigEndian.Uint16(header[:]) == truehd.TimestampSync && size >= truehd.StreamPrefixSize {
+	if binary.BigEndian.Uint16(filePrefix[:]) == truehd.TimestampSync && size >= truehd.StreamPrefixSize {
 		var prefix [truehd.StreamPrefixSize]byte
 		if _, err := file.ReadAt(prefix[:], 0); err != nil {
 			return audioFileHeader{}, err
@@ -293,16 +293,16 @@ func detectAudioFile(file io.ReaderAt, size int64) (audioFileHeader, error) {
 			return dolby, nil
 		}
 	}
-	if dolby := dolbyStreamHeader(header[:]); dolby.kind != audioFileUnknown {
+	if dolby := dolbyStreamHeader(filePrefix[:]); dolby.kind != audioFileUnknown {
 		return dolby, nil
 	}
 
-	if string(header[:len(matroskastream.Signature)]) == matroskastream.Signature {
+	if string(filePrefix[:len(matroskastream.Signature)]) == matroskastream.Signature {
 		// The decoder validates the document type and selects its audio track.
 		return audioFileHeader{kind: audioFileMatroska}, nil
 	}
 	kind := audioFileUnknown
-	if mp4.Sniff(header[:]) {
+	if mp4.Sniff(filePrefix[:]) {
 		// The metadata probe scans a bounded run of boxes. The decoder
 		// checks the actual track codec, including in fragmented files.
 		kind = audioFileMP4
@@ -315,12 +315,12 @@ func detectAudioFile(file io.ReaderAt, size int64) (audioFileHeader, error) {
 		}
 	}
 	offset := int64(0)
-	if string(header[:3]) == "ID3" {
+	if string(filePrefix[:3]) == "ID3" {
 		var ok bool
-		if apeOffset, found := apestream.PayloadAfterID3(file, size); found {
+		if apeOffset, found := bitstream.PayloadAfterID3(file, size); found {
 			return inspectAPE(file, size, apeOffset), nil
 		}
-		offset, ok = mp3.LeadingID3v2Size(header[:])
+		offset, ok = mp3.LeadingID3v2Size(filePrefix[:])
 		if !ok {
 			return audioFileHeader{}, nil
 		}
@@ -359,8 +359,8 @@ func sourceFormat(codec string, rate int) SourceFormat {
 
 func inspectWAV(file io.ReaderAt, size int64) SourceFormat {
 	var format [40]byte
-	n := wave.ReadChunk(file, size, "fmt ", binary.LittleEndian, format[:])
-	return sourceFormat(CodecPCM, wave.SampleRateFromFormat(format[:n]))
+	n := iffchunks.ReadChunk(file, size, "fmt ", binary.LittleEndian, format[:])
+	return sourceFormat(CodecPCM, iffchunks.SampleRateFromFormat(format[:n]))
 }
 
 func inspectAIFF(file io.ReaderAt, size int64, compressed bool) SourceFormat {
@@ -410,6 +410,6 @@ func inspectAPE(file io.ReaderAt, size, offset int64) audioFileHeader {
 	}
 	return audioFileHeader{
 		kind: audioFileAPE, offset: offset,
-		format: SourceFormat{Codec: apestream.Identifier, SampleRateHz: apestream.SampleRate(file)},
+		format: SourceFormat{Codec: bitstream.Identifier, SampleRateHz: bitstream.SampleRate(file)},
 	}
 }

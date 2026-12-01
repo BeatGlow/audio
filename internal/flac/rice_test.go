@@ -11,7 +11,7 @@ import (
 
 	"github.com/icza/bitio"
 
-	flacheader "github.com/BeatGlow/audio/codec/flac/header"
+	"github.com/BeatGlow/audio/codec/flac/header"
 )
 
 func TestDecodeRiceFrameAcrossBufferRefills(t *testing.T) {
@@ -48,7 +48,7 @@ func TestDecodeRiceFrameAcrossBufferRefills(t *testing.T) {
 
 			var frame Frame
 			input := NewReaderSize(bytes.NewReader(data), 16)
-			err := Decode(input, flacheader.StreamInfo{SampleRate: 44100, Channels: 1, BitDepth: 32}, &frame)
+			err := Decode(input, header.StreamInfo{SampleRate: 44100, Channels: 1, BitDepth: 32}, &frame)
 			if !errors.Is(err, test.wantError) {
 				t.Fatalf("Decode error = %v, want %v", err, test.wantError)
 			}

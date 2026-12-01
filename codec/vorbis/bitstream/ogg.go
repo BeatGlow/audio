@@ -7,7 +7,7 @@ import (
 
 	"github.com/BeatGlow/audio"
 	"github.com/BeatGlow/audio/codec/ogg"
-	vorbisheader "github.com/BeatGlow/audio/codec/vorbis/header"
+	"github.com/BeatGlow/audio/codec/vorbis/header"
 	"github.com/BeatGlow/audio/internal/tagdata"
 )
 
@@ -24,7 +24,7 @@ type OggDecoder struct {
 
 // OpenOgg reads the headers of a selected Vorbis stream.
 func OpenOgg(ctx context.Context, packets *ogg.Reader) (*OggDecoder, error) {
-	headers, err := vorbisheader.ReadOggHeaders(packets, 3)
+	headers, err := header.ReadOggHeaders(packets, 3)
 	if err != nil {
 		return nil, err
 	}
@@ -32,7 +32,7 @@ func OpenOgg(ctx context.Context, packets *ogg.Reader) (*OggDecoder, error) {
 	if err != nil {
 		return nil, err
 	}
-	tags, _ := vorbisheader.ParseCommentPacket(headers[1])
+	tags, _ := header.ParseCommentPacket(headers[1])
 	return &OggDecoder{
 		ctx: ctx, packets: packets, tags: tags,
 		PacketDecoder: pcm,

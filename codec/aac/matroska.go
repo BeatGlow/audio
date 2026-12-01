@@ -5,7 +5,7 @@ import (
 	"io"
 
 	"github.com/BeatGlow/audio"
-	matroskastream "github.com/BeatGlow/audio/codec/matroska/bitstream"
+	"github.com/BeatGlow/audio/codec/matroska/bitstream"
 )
 
 // Matroska writes AAC-LC as a single Matroska audio track. It accepts mono or
@@ -28,13 +28,13 @@ func (m Matroska) OpenEncoder(ctx context.Context, w io.Writer, cfg audio.Encode
 		return nil, err
 	}
 	delay, _ := audio.TimeAtFrame(packetFrames, e.rate)
-	e.matroska, err = matroskastream.NewWriter(w, matroskastream.Track{
+	e.matroska, err = bitstream.NewWriter(w, bitstream.Track{
 		CodecID:      "A_AAC",
 		CodecPrivate: e.packet.Config(),
 		SampleRate:   e.rate,
 		Channels:     len(e.order),
 		CodecDelay:   delay,
-	}, matroskastream.WriteOptions{
+	}, bitstream.WriteOptions{
 		Metadata:       cfg.Metadata(),
 		StrictMetadata: cfg.StrictMetadata(),
 	})
@@ -49,7 +49,7 @@ func (e *encoder) writeMatroskaPacket(packet []byte, discardFrames int) error {
 	endFrame := e.matroskaFrame + packetFrames
 	end, _ := audio.TimeAtFrame(endFrame, e.rate)
 	playEnd, _ := audio.TimeAtFrame(endFrame-int64(discardFrames), e.rate)
-	if err := e.matroska.WritePacket(matroskastream.AudioPacket{
+	if err := e.matroska.WritePacket(bitstream.AudioPacket{
 		Data: packet, Timestamp: start, Duration: end - start, DiscardPadding: end - playEnd,
 	}); err != nil {
 		return err

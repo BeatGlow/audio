@@ -4,7 +4,7 @@ import (
 	"io"
 
 	"github.com/BeatGlow/audio/codec/dolby/ac3"
-	dolbystream "github.com/BeatGlow/audio/codec/dolby/bitstream"
+	"github.com/BeatGlow/audio/codec/dolby/bitstream"
 	"github.com/BeatGlow/audio/codec/dolby/eac3"
 	truehdstream "github.com/BeatGlow/audio/codec/truehd/bitstream"
 	"github.com/BeatGlow/audio/internal/truehd"
@@ -28,5 +28,5 @@ func inspectDolbyStream(file io.ReaderAt, header audioFileHeader) SourceFormat {
 	if header.kind == audioFileTrueHD {
 		return sourceFormat(truehdstream.Identifier, truehdstream.SampleRate(input))
 	}
-	return sourceFormat(header.format.Codec, dolbystream.SampleRate(input))
+	return sourceFormat(header.format.Codec, bitstream.SampleRate(input))
 }

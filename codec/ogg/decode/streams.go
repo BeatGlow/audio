@@ -7,8 +7,8 @@ import (
 	"io"
 
 	"github.com/BeatGlow/audio"
-	flacstream "github.com/BeatGlow/audio/codec/flac/bitstream"
-	flacheader "github.com/BeatGlow/audio/codec/flac/header"
+	"github.com/BeatGlow/audio/codec/flac/bitstream"
+	"github.com/BeatGlow/audio/codec/flac/header"
 	"github.com/BeatGlow/audio/codec/ogg"
 	"github.com/BeatGlow/audio/codec/ogg/inspect"
 	opusstream "github.com/BeatGlow/audio/codec/opus/bitstream"
@@ -40,8 +40,8 @@ func Open(ctx context.Context, source io.Reader, registered func(string) bool) (
 	switch codecID {
 	case opusheader.Identifier:
 		decoder, err = opusstream.OpenOgg(ctx, packets)
-	case flacheader.Identifier:
-		decoder, err = flacstream.OpenOgg(ctx, packets)
+	case header.Identifier:
+		decoder, err = bitstream.OpenOgg(ctx, packets)
 	case vorbisheader.Identifier:
 		decoder, err = vorbisstream.OpenOgg(ctx, packets)
 	}
@@ -54,7 +54,7 @@ func Open(ctx context.Context, source io.Reader, registered func(string) bool) (
 		switch d := decoder.(type) {
 		case *opusstream.OggDecoder:
 			decoder = d.WithOggSeeking(file)
-		case *flacstream.OggDecoder:
+		case *bitstream.OggDecoder:
 			decoder = d.WithOggSeeking(file)
 		}
 	}

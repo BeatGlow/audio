@@ -3,15 +3,15 @@ package matroska
 
 import (
 	"github.com/BeatGlow/audio"
-	matroskastream "github.com/BeatGlow/audio/codec/matroska/bitstream"
+	"github.com/BeatGlow/audio/codec/matroska/bitstream"
 )
 
 func init() {
 	audio.Register(audio.Registration{
-		Name: matroskastream.Format,
-		Probe: audio.PrefixProbe(len(matroskastream.Signature), func(p []byte) bool {
-			return string(p) == matroskastream.Signature
+		Name: bitstream.Format,
+		Probe: audio.PrefixProbe(len(bitstream.Signature), func(p []byte) bool {
+			return string(p) == bitstream.Signature
 		}),
-		OpenDecoder: matroskastream.OpenDecoder,
+		OpenDecoder: bitstream.OpenDecoder,
 	})
 }

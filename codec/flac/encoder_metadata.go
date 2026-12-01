@@ -15,9 +15,9 @@ import (
 	"unicode/utf8"
 
 	"github.com/BeatGlow/audio"
-	flacheader "github.com/BeatGlow/audio/codec/flac/header"
+	"github.com/BeatGlow/audio/codec/flac/header"
 	"github.com/BeatGlow/audio/codec/vorbis/comment"
-	flacformat "github.com/BeatGlow/audio/internal/flac"
+	"github.com/BeatGlow/audio/internal/flac"
 	"github.com/BeatGlow/audio/tag"
 )
 
@@ -50,23 +50,23 @@ func (b metadataBlock) setBodyLength() {
 	b[1], b[2], b[3] = byte(size>>16), byte(size>>8), byte(size)
 }
 
-func encodeStreamHeader(info flacheader.StreamInfo, samples uint64, last bool) [streamInfoOffset + streamInfoSize]byte {
-	var header [streamInfoOffset + streamInfoSize]byte
-	copy(header[:4], flacheader.Signature)
-	header[4], header[7] = streamInfoMetadata, streamInfoSize
+func encodeStreamHeader(info header.StreamInfo, samples uint64, last bool) [streamInfoOffset + streamInfoSize]byte {
+	var encoded [streamInfoOffset + streamInfoSize]byte
+	copy(encoded[:4], header.Signature)
+	encoded[4], encoded[7] = streamInfoMetadata, streamInfoSize
 	if last {
-		header[4] |= 0x80
+		encoded[4] |= 0x80
 	}
-	body := header[streamInfoOffset:]
+	body := encoded[streamInfoOffset:]
 	binary.BigEndian.PutUint16(body[:2], blockSize)
 	binary.BigEndian.PutUint16(body[2:4], blockSize)
 	putStreamInfoTail(body[4:], info, samples, 0, 0)
-	return header
+	return encoded
 }
 
 // putStreamInfoTail writes the STREAMINFO fields after the block-size bounds.
 // The caller supplies the optional MD5 checksum separately.
-func putStreamInfoTail(body []byte, info flacheader.StreamInfo, samples uint64, minFrame, maxFrame uint32) {
+func putStreamInfoTail(body []byte, info header.StreamInfo, samples uint64, minFrame, maxFrame uint32) {
 	body[0], body[1], body[2] = byte(minFrame>>16), byte(minFrame>>8), byte(minFrame)
 	body[3], body[4], body[5] = byte(maxFrame>>16), byte(maxFrame>>8), byte(maxFrame)
 	format := uint64(info.SampleRate)<<44 | uint64(info.Channels-1)<<41 | uint64(info.BitDepth-1)<<36 | samples
@@ -98,7 +98,7 @@ func newChannelComments(layout, fileLayout audio.Layout, mask uint32) (channelCo
 		writeMask: !slices.Equal(fileLayout, audio.LayoutFromMask(channels, 0)),
 	}
 	if comments.writeMask && bits.OnesCount32(mask) < channels &&
-		!slices.Equal(layout, flacformat.LayoutFromChannelMask(channels, mask)) {
+		!slices.Equal(layout, flac.LayoutFromChannelMask(channels, mask)) {
 		order, err := json.Marshal(layout)
 		if err != nil {
 			return channelComments{}, err
@@ -110,9 +110,9 @@ func newChannelComments(layout, fileLayout audio.Layout, mask uint32) (channelCo
 
 func encodeMetadata(ctx context.Context, metadata tag.Metadata, strict bool, layout channelComments, ogg bool) ([]metadataBlock, error) {
 	mask := comment.ReservedField{
-		Name: flacformat.ChannelMaskTag,
+		Name: flac.ChannelMaskTag,
 		Accept: func(value string) bool {
-			supplied, ok := flacformat.ParseChannelMask(value)
+			supplied, ok := flac.ParseChannelMask(value)
 			return ok && supplied == layout.mask && (layout.mask != 0 || layout.writeMask)
 		},
 	}
@@ -120,7 +120,7 @@ func encodeMetadata(ctx context.Context, metadata tag.Metadata, strict bool, lay
 		mask.Value = fmt.Sprintf("0x%X", layout.mask)
 	}
 	order := comment.ReservedField{
-		Name: flacformat.ChannelLayoutTag, Value: layout.order,
+		Name: flac.ChannelLayoutTag, Value: layout.order,
 		Accept: func(value string) bool { return value == layout.order },
 	}
 	comment, err := comment.Build(metadata, comment.Options{

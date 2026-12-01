@@ -5,7 +5,7 @@ import (
 	"io"
 	"math/bits"
 
-	flacheader "github.com/BeatGlow/audio/codec/flac/header"
+	"github.com/BeatGlow/audio/codec/flac/header"
 	"github.com/BeatGlow/audio/internal/crc"
 )
 
@@ -127,7 +127,7 @@ func (r *Reader) ReadBits(width uint) (uint64, error) {
 
 func (r *Reader) readAcrossWords(width uint) (uint64, error) {
 	if width > 64 {
-		return 0, flacheader.ErrUnsupported
+		return 0, header.ErrUnsupported
 	}
 	value := r.word >> (64 - r.bits)
 	width -= r.bits

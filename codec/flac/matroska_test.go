@@ -12,7 +12,7 @@ import (
 	"github.com/BeatGlow/audio"
 	"github.com/BeatGlow/audio/codec/flac"
 	_ "github.com/BeatGlow/audio/codec/matroska"
-	matroskastream "github.com/BeatGlow/audio/codec/matroska/bitstream"
+	"github.com/BeatGlow/audio/codec/matroska/bitstream"
 )
 
 func TestMatroskaFLACPreservesChannelLabelsAndShortTail(t *testing.T) {
@@ -88,10 +88,10 @@ func TestMatroskaFLACWithoutPacketsHonorsDeclaredSampleCount(t *testing.T) {
 				clear(codecPrivate[26:])
 			}
 			var file bytes.Buffer
-			writer, err := matroskastream.NewWriter(&file, matroskastream.Track{
+			writer, err := bitstream.NewWriter(&file, bitstream.Track{
 				CodecID: "A_FLAC", CodecPrivate: codecPrivate,
 				SampleRate: 16000, Channels: 1, BitDepth: 16,
-			}, matroskastream.WriteOptions{})
+			}, bitstream.WriteOptions{})
 			if err != nil {
 				t.Fatal(err)
 			}

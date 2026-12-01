@@ -8,7 +8,7 @@ import (
 	"slices"
 
 	"github.com/BeatGlow/audio"
-	flacheader "github.com/BeatGlow/audio/codec/flac/header"
+	"github.com/BeatGlow/audio/codec/flac/header"
 	"github.com/BeatGlow/audio/internal/tagdata"
 )
 
@@ -22,7 +22,7 @@ const (
 type Decoder struct {
 	source  *input
 	reader  *Reader
-	info    flacheader.StreamInfo
+	info    header.StreamInfo
 	layout  audio.Layout
 	order   []int
 	planes  [8][]int32
@@ -49,23 +49,23 @@ func open(ctx context.Context, r io.Reader, tags *tagdata.Result) (*Decoder, err
 	source := &input{
 		ctx:       ctx,
 		reader:    r,
-		remaining: flacheader.MetadataByteLimit,
+		remaining: header.MetadataByteLimit,
 	}
 	buffered := bufio.NewReaderSize(source, readSize)
 
-	info, err := flacheader.ReadStreamHeader(buffered)
+	info, err := header.ReadStreamHeader(buffered)
 	if err != nil {
 		return nil, err
 	}
 	if info.SampleRate == 0 || info.BitDepth < 4 {
-		return nil, flacheader.ErrUnsupported
+		return nil, header.ErrUnsupported
 	}
 
 	wantPictures := tags != nil
 	if tags == nil {
 		tags = new(tagdata.Result)
 	}
-	if err := flacheader.ReadStreamTags(buffered, info.LastMetadata, wantPictures, tags); err != nil {
+	if err := header.ReadStreamTags(buffered, info.LastMetadata, wantPictures, tags); err != nil {
 		return nil, err
 	}
 

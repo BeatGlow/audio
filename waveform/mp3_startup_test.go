@@ -6,7 +6,7 @@ import (
 	"slices"
 	"testing"
 
-	mp3stream "github.com/BeatGlow/audio/codec/mp3/bitstream"
+	"github.com/BeatGlow/audio/codec/mp3/bitstream"
 
 	"github.com/BeatGlow/audio"
 	"github.com/BeatGlow/audio/codec"
@@ -53,7 +53,7 @@ func TestMP3WaveformRecoversAfterLeadingID3(t *testing.T) {
 				}
 				return
 			}
-			if format.Codec != mp3stream.Identifier || format.SampleRateHz != 44_100 {
+			if format.Codec != bitstream.Identifier || format.SampleRateHz != 44_100 {
 				t.Errorf("source format = %+v, want MP3 at 44100 Hz", format)
 			}
 			if err != nil {

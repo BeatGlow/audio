@@ -8,7 +8,7 @@ import (
 	"errors"
 	"io"
 
-	mp3stream "github.com/BeatGlow/audio/codec/mp3/bitstream"
+	"github.com/BeatGlow/audio/codec/mp3/bitstream"
 
 	"github.com/BeatGlow/audio"
 	"github.com/BeatGlow/audio/internal/mp3"
@@ -84,7 +84,7 @@ func openFile(ctx context.Context, input io.ReadSeeker, start int64, cfg audio.D
 	leading := tags.Metadata()
 	payload := io.NewSectionReader(source, start+offset, end-start-offset)
 	backend, err := audio.OpenDecoder(ctx, payload, cfg, leading)
-	if err != audio.ErrUnsupportedFormat || !cfg.FormatRegistered(mp3stream.Identifier) {
+	if err != audio.ErrUnsupportedFormat || !cfg.FormatRegistered(bitstream.Identifier) {
 		return backend, err
 	}
 	pos, rate, scanErr := mp3.ProbeAfterID3(tagdata.WithReadContext(ctx, payload), payload.Size(), 0)
@@ -141,7 +141,7 @@ func openStream(ctx context.Context, input io.Reader, cfg audio.DecodeConfig) (a
 		ctx = tagdata.WithICYContinuation(ctx, icy, offset)
 	}
 	leading := tags.Metadata()
-	if !cfg.FormatRegistered(mp3stream.Identifier) {
+	if !cfg.FormatRegistered(bitstream.Identifier) {
 		return audio.OpenDecoder(ctx, stream, cfg, leading)
 	}
 	var captured replayPrefix

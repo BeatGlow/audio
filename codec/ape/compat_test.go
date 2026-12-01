@@ -14,7 +14,7 @@ import (
 	"slices"
 	"testing"
 
-	apestream "github.com/BeatGlow/audio/codec/ape/bitstream"
+	"github.com/BeatGlow/audio/codec/ape/bitstream"
 
 	"github.com/BeatGlow/audio"
 	"github.com/BeatGlow/audio/codec"
@@ -252,11 +252,11 @@ func TestAPEReadsArtworkAndLegacyTagsAfterAnID3Prefix(t *testing.T) {
 			copy(id3, "TAG")
 			copy(id3[33:], "ID3 artist")
 			source := bytes.NewReader(slices.Concat(data, items, footer, id3))
-			if got := codec.ReadSourceFormat(source); got.Codec != apestream.Identifier {
+			if got := codec.ReadSourceFormat(source); got.Codec != bitstream.Identifier {
 				t.Fatalf("format = %+v, want APE", got)
 			}
 			decoder := newDecoder(t, source)
-			if got := decoder.(audio.RegisteredFormatSource).RegisteredFormat(); got != apestream.Identifier {
+			if got := decoder.(audio.RegisteredFormatSource).RegisteredFormat(); got != bitstream.Identifier {
 				t.Fatalf("registered format = %q, want APE", got)
 			}
 			if _, err := decoder.NextBlock(); err != nil {

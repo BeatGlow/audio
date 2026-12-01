@@ -5,7 +5,7 @@ import (
 	"io"
 
 	"github.com/BeatGlow/audio"
-	matroskastream "github.com/BeatGlow/audio/codec/matroska/bitstream"
+	"github.com/BeatGlow/audio/codec/matroska/bitstream"
 )
 
 // Matroska encodes a single FLAC audio track in Matroska. It accepts signed
@@ -20,19 +20,19 @@ func (Matroska) OpenEncoder(ctx context.Context, w io.Writer, config audio.Encod
 }
 
 type matroskaOutput struct {
-	writer *matroskastream.Writer
+	writer *bitstream.Writer
 	rate   int
 }
 
 func (m *matroskaOutput) writeHeaders(w io.Writer, config audio.EncodeConfig, channels, bits int, private []byte) error {
 	var err error
-	m.writer, err = matroskastream.NewWriter(w, matroskastream.Track{
+	m.writer, err = bitstream.NewWriter(w, bitstream.Track{
 		CodecID:      "A_FLAC",
 		CodecPrivate: private,
 		SampleRate:   m.rate,
 		Channels:     channels,
 		BitDepth:     bits,
-	}, matroskastream.WriteOptions{
+	}, bitstream.WriteOptions{
 		Metadata:       config.Metadata(),
 		StrictMetadata: config.StrictMetadata(),
 	})
@@ -45,7 +45,7 @@ func (m *matroskaOutput) writeFrame(data []byte, startFrame, endFrame uint64) er
 	if !ok {
 		return audio.ErrEncodeFrameCount
 	}
-	return m.writer.WritePacket(matroskastream.AudioPacket{
+	return m.writer.WritePacket(bitstream.AudioPacket{
 		Data: data, Timestamp: start, Duration: end - start,
 	})
 }

@@ -12,7 +12,7 @@ import (
 	"github.com/BeatGlow/audio"
 	"github.com/BeatGlow/audio/codec"
 	_ "github.com/BeatGlow/audio/codec/all"
-	vorbisheader "github.com/BeatGlow/audio/codec/vorbis/header"
+	"github.com/BeatGlow/audio/codec/vorbis/header"
 	"github.com/BeatGlow/audio/waveform"
 )
 
@@ -39,7 +39,7 @@ func TestVorbisDecodesWithCorrectTimingAndSpeakerOrder(t *testing.T) {
 			if tc.stream {
 				probe, decode = bytes.NewBuffer(data), bytes.NewBuffer(data)
 			}
-			wantSource := codec.SourceFormat{Codec: vorbisheader.Identifier, SampleRateHz: 48000}
+			wantSource := codec.SourceFormat{Codec: header.Identifier, SampleRateHz: 48000}
 			if got := codec.ReadSourceFormat(probe); got != wantSource {
 				t.Fatalf("source format = %+v, want %+v", got, wantSource)
 			}

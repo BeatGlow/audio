@@ -9,7 +9,7 @@ import (
 	"slices"
 
 	"github.com/BeatGlow/audio"
-	flacheader "github.com/BeatGlow/audio/codec/flac/header"
+	"github.com/BeatGlow/audio/codec/flac/header"
 	"github.com/BeatGlow/audio/codec/ogg"
 	"github.com/BeatGlow/audio/internal/flac"
 	"github.com/BeatGlow/audio/internal/tagdata"
@@ -31,8 +31,8 @@ type OggDecoder struct {
 
 // OpenOgg consumes the identification and metadata packets of a selected stream.
 func OpenOgg(ctx context.Context, packets *ogg.Reader) (*OggDecoder, error) {
-	headers, err := flacheader.ReadOggHeaders(packets)
-	if errors.Is(err, flacheader.ErrUnsupported) {
+	headers, err := header.ReadOggHeaders(packets)
+	if errors.Is(err, header.ErrUnsupported) {
 		return nil, fmt.Errorf("%w: %w", audio.ErrUnsupportedFormat, err)
 	}
 	if err != nil {

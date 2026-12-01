@@ -4,7 +4,7 @@ package inspect
 import (
 	"io"
 
-	flacheader "github.com/BeatGlow/audio/codec/flac/header"
+	"github.com/BeatGlow/audio/codec/flac/header"
 	"github.com/BeatGlow/audio/codec/ogg"
 	opusheader "github.com/BeatGlow/audio/codec/opus/header"
 	vorbisheader "github.com/BeatGlow/audio/codec/vorbis/header"
@@ -35,8 +35,8 @@ func ReadMetadata(source io.Reader) (tagdata.Result, string, error) {
 	switch codecID {
 	case opusheader.Identifier:
 		tags, err = opusheader.ReadOggTags(packets)
-	case flacheader.Identifier:
-		tags, err = flacheader.ReadOggTags(packets)
+	case header.Identifier:
+		tags, err = header.ReadOggTags(packets)
 	case vorbisheader.Identifier:
 		tags, err = vorbisheader.ReadOggTags(packets)
 	}
@@ -63,8 +63,8 @@ func inspectIdentification(packet []byte) (string, int) {
 	if rate := opusheader.InspectOgg(packet); rate != 0 {
 		return opusheader.Identifier, rate
 	}
-	if rate := flacheader.InspectOgg(packet); rate != 0 {
-		return flacheader.Identifier, rate
+	if rate := header.InspectOgg(packet); rate != 0 {
+		return header.Identifier, rate
 	}
 	if rate := vorbisheader.InspectOgg(packet); rate != 0 {
 		return vorbisheader.Identifier, rate

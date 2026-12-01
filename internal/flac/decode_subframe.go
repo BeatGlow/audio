@@ -6,28 +6,28 @@ import (
 	"math"
 	"math/bits"
 
-	flacheader "github.com/BeatGlow/audio/codec/flac/header"
+	"github.com/BeatGlow/audio/codec/flac/header"
 )
 
 // readSubframe implements RFC 9639 section 9.2. The caller supplies the
 // channel depth, including the extra bit for a stereo side channel.
 func readSubframe[T frameSample](br *Reader, samples []T, depth int) error {
-	header, err := br.ReadBits(8)
+	subframeBits, err := br.ReadBits(8)
 	if err != nil {
 		return err
 	}
-	if header&0x80 != 0 {
-		return fmt.Errorf("%w: nonzero subframe padding bit", flacheader.ErrUnsupported)
+	if subframeBits&0x80 != 0 {
+		return fmt.Errorf("%w: nonzero subframe padding bit", header.ErrUnsupported)
 	}
 	var wasted uint
-	if header&1 != 0 {
+	if subframeBits&1 != 0 {
 		wasted, err = readWastedDepth(br, uint(depth))
 		if err != nil {
 			return err
 		}
 	}
 	width := uint(depth) - wasted
-	kind := (header >> 1) & 0x3f
+	kind := (subframeBits >> 1) & 0x3f
 	switch {
 	case kind == 0:
 		sample, err := readSubframeSigned(br, width)
@@ -47,7 +47,7 @@ func readSubframe[T frameSample](br *Reader, samples []T, depth int) error {
 		order := int(kind - 31)
 		err = readPredictedSubframe(br, samples, width, order, true)
 	default:
-		return fmt.Errorf("%w: reserved subframe type %d", flacheader.ErrUnsupported, kind)
+		return fmt.Errorf("%w: reserved subframe type %d", header.ErrUnsupported, kind)
 	}
 	if err != nil {
 		return err
@@ -70,7 +70,7 @@ func readWastedDepth(br *Reader, depth uint) (uint, error) {
 			return wasted, nil
 		}
 	}
-	return 0, fmt.Errorf("%w: wasted bits exhaust subframe depth", flacheader.ErrUnsupported)
+	return 0, fmt.Errorf("%w: wasted bits exhaust subframe depth", header.ErrUnsupported)
 }
 
 func readSubframeSigned(br *Reader, width uint) (int64, error) {
@@ -98,7 +98,7 @@ func readSubframeSamples[T frameSample](br *Reader, samples []T, width uint) err
 
 func readPredictedSubframe[T frameSample](br *Reader, samples []T, width uint, order int, linear bool) error {
 	if order >= len(samples) {
-		return fmt.Errorf("%w: predictor order %d in a block of %d samples", flacheader.ErrUnsupported, order, len(samples))
+		return fmt.Errorf("%w: predictor order %d in a block of %d samples", header.ErrUnsupported, order, len(samples))
 	}
 	if err := readSubframeSamples(br, samples[:order], width); err != nil {
 		return err
@@ -111,14 +111,14 @@ func readPredictedSubframe[T frameSample](br *Reader, samples []T, width uint, o
 			return err
 		}
 		if precision == 15 {
-			return fmt.Errorf("%w: reserved LPC coefficient precision", flacheader.ErrUnsupported)
+			return fmt.Errorf("%w: reserved LPC coefficient precision", header.ErrUnsupported)
 		}
 		right, err := br.ReadBits(5)
 		if err != nil {
 			return err
 		}
 		if right >= 16 {
-			return fmt.Errorf("%w: negative LPC prediction shift", flacheader.ErrUnsupported)
+			return fmt.Errorf("%w: negative LPC prediction shift", header.ErrUnsupported)
 		}
 		shift = uint(right)
 		if err := readSubframeSamples(br, coefficients[:order], uint(precision)+1); err != nil {
@@ -138,20 +138,20 @@ func readPredictedSubframe[T frameSample](br *Reader, samples []T, width uint, o
 // readSubframeResidual reads the complete residual before reporting a value
 // outside the int32 range. The frame reader can still verify the frame CRC.
 func readSubframeResidual[T frameSample](br *Reader, samples []T, warmup int) error {
-	header, err := br.ReadBits(6)
+	residualBits, err := br.ReadBits(6)
 	if err != nil {
 		return err
 	}
-	coding := header >> 4
+	coding := residualBits >> 4
 	if coding > 1 {
-		return fmt.Errorf("%w: reserved residual coding method %d", flacheader.ErrUnsupported, coding)
+		return fmt.Errorf("%w: reserved residual coding method %d", header.ErrUnsupported, coding)
 	}
 	parameterBits := 4 + uint(coding)
 	escape := uint64(1<<parameterBits) - 1
-	partitions := 1 << (header & 15)
+	partitions := 1 << (residualBits & 15)
 	size := len(samples) / partitions
 	if len(samples)%partitions != 0 || size <= warmup {
-		return fmt.Errorf("%w: residual partition count %d for block %d and predictor %d", flacheader.ErrUnsupported, partitions, len(samples), warmup)
+		return fmt.Errorf("%w: residual partition count %d for block %d and predictor %d", header.ErrUnsupported, partitions, len(samples), warmup)
 	}
 
 	outOfRange := false
