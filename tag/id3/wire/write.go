@@ -36,6 +36,9 @@ var id3EncodeText = [...]struct {
 // Encode builds a bounded ID3v2.4 block, opening and closing selected
 // artwork before the caller writes its container header.
 func Encode(ctx context.Context, metadata tag.Metadata, strict bool) ([]byte, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	sourceTags := metadata.SourceTags()
 	if strict {
 		if err := validateID3Text(metadata, sourceTags); err != nil {
@@ -63,6 +66,9 @@ func Encode(ctx context.Context, metadata tag.Metadata, strict bool) ([]byte, er
 	}
 
 	if err := builder.addPictures(ctx, metadata.Artwork(), strict); err != nil {
+		return nil, err
+	}
+	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
 	if builder.frames == 0 {
@@ -304,6 +310,9 @@ func uniqueID3Description(description string, descriptions map[string]int) strin
 }
 
 func (b *id3Builder) addArtwork(ctx context.Context, item tag.Artwork, header []byte) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	if item.Size < -1 {
 		return fmt.Errorf("invalid ID3 artwork size %d", item.Size)
 	}
