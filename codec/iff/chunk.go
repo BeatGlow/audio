@@ -1,5 +1,5 @@
-// Package iffchunks reads bounded chunk headers in IFF-based audio containers.
-package iffchunks
+// Package iff reads bounded chunk headers in IFF-based audio containers.
+package iff
 
 import (
 	"encoding/binary"

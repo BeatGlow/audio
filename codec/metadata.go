@@ -14,9 +14,9 @@ import (
 	"github.com/BeatGlow/audio/codec/mp4"
 	"github.com/BeatGlow/audio/codec/ogg"
 	"github.com/BeatGlow/audio/codec/ogg/inspect"
+	waveHeader "github.com/BeatGlow/audio/codec/wave/header"
 	"github.com/BeatGlow/audio/codec/wma/asf"
 	"github.com/BeatGlow/audio/internal/aiff"
-	"github.com/BeatGlow/audio/internal/iffchunks"
 	"github.com/BeatGlow/audio/internal/tagdata"
 	"github.com/BeatGlow/audio/tag"
 	"github.com/BeatGlow/audio/tag/id3/wire"
@@ -73,7 +73,7 @@ func readMetadata(ctx context.Context, src io.ReaderAt, size int64) (tagdata.Res
 			case audioFileAPE:
 				result, err = apeHeader.ReadTags(source, size)
 			case audioFileWAV:
-				result, err = iffchunks.ReadTags(source, size)
+				result, err = waveHeader.ReadTags(source, size)
 			case audioFileDSF, audioFileDFF:
 				result, err = dsdBitstream.ReadTags(source, size, format)
 			case audioFileAIFF, audioFileAIFC:

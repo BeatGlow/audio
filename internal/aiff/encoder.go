@@ -9,6 +9,7 @@ import (
 	"math/bits"
 
 	"github.com/BeatGlow/audio"
+	"github.com/BeatGlow/audio/codec/iff"
 	"github.com/BeatGlow/audio/internal/iffchunks"
 	"github.com/BeatGlow/audio/tag/id3/encode"
 )
@@ -66,7 +67,7 @@ func OpenPCMEncoder(ctx context.Context, w io.Writer, config audio.EncodeConfig,
 			common = append(common, 0)
 		}
 	}
-	frameCountAt := len(header) + iffchunks.HeaderSize + 2
+	frameCountAt := len(header) + iff.HeaderSize + 2
 	header = iffchunks.AppendChunk(header, order, "COMM", common)
 	if len(layout) != 0 {
 		header = iffchunks.AppendChunk(header, order, ChannelChunk, layout)

@@ -11,7 +11,7 @@ import (
 	opusheader "github.com/BeatGlow/audio/codec/opus/header"
 	truehdstream "github.com/BeatGlow/audio/codec/truehd/bitstream"
 	vorbisheader "github.com/BeatGlow/audio/codec/vorbis/header"
-	wave "github.com/BeatGlow/audio/internal/iffchunks"
+	waveHeader "github.com/BeatGlow/audio/codec/wave/header"
 )
 
 // Inspect stops at the first track table or the first cluster.
@@ -90,7 +90,7 @@ func matroskaTrackSourceFormat(file io.ReaderAt, table matroskaElement, budget *
 	case strings.HasPrefix(track.codecID, matroskaAAC):
 		codec = adts.Identifier
 	case track.codecID == matroskaPCMLittle || track.codecID == matroskaPCMBig || track.codecID == matroskaPCMFloat:
-		codec = wave.PCMCodecName
+		codec = waveHeader.Identifier
 	case track.codecID == matroskaOpus:
 		codec = opusheader.Identifier
 	case track.codecID == matroskaVorbis:

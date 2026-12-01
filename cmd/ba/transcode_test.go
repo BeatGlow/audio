@@ -21,6 +21,7 @@ import (
 	mp3Header "github.com/BeatGlow/audio/codec/mp3/header"
 	opusHeader "github.com/BeatGlow/audio/codec/opus/header"
 	vorbisHeader "github.com/BeatGlow/audio/codec/vorbis/header"
+	waveHeader "github.com/BeatGlow/audio/codec/wave/header"
 )
 
 func TestTranscodeWritesAndDecodesNewTargets(t *testing.T) {
@@ -39,14 +40,16 @@ func TestTranscodeWritesAndDecodesNewTargets(t *testing.T) {
 		{name: "Ogg FLAC", ext: ".ogg", format: "ogg-flac", magic: "OggS", codecName: flacHeader.Identifier, rate: 44100},
 		{name: "Ogg Opus", ext: ".opus", magic: "OggS", codecName: opusHeader.Identifier, rate: 48000},
 		{name: "Opus with .ogg", ext: ".ogg", format: "opus", magic: "OggS", codecName: opusHeader.Identifier, rate: 48000},
-		{name: "Matroska PCM from MKA extension", ext: ".MKA", magic: "\x1a\x45\xdf\xa3", codecName: codec.CodecPCM, rate: 44100},
-		{name: "Matroska PCM float64", ext: ".mka", format: "matroska-float64", codecName: codec.CodecPCM, rate: 44100},
+		{name: "Matroska PCM from MKA extension", ext: ".MKA", magic: "\x1a\x45\xdf\xa3", codecName: waveHeader.Identifier, rate: 44100},
+		{name: "Matroska PCM float64", ext: ".mka", format: "matroska-float64", codecName: waveHeader.Identifier, rate: 44100},
 		{name: "Matroska FLAC", ext: ".mka", format: "matroska-flac", codecName: flacHeader.Identifier, rate: 44100},
 		{name: "Matroska AAC-LC", ext: ".mka", format: "matroska-aac", codecName: adts.Identifier, rate: 44100},
 		{name: "Matroska Opus", ext: ".mka", format: "matroska-opus", codecName: opusHeader.Identifier, rate: 48000},
 		{name: "Matroska Vorbis", ext: ".mka", format: "matroska-vorbis", codecName: vorbisHeader.Identifier, rate: 44100},
 		{name: "WebM Opus from extension", ext: ".WEBM", magic: "\x1a\x45\xdf\xa3", marker: "webm", codecName: opusHeader.Identifier, rate: 48000},
 		{name: "WebM Vorbis", ext: ".webm", format: "webm-vorbis", marker: "webm", codecName: vorbisHeader.Identifier, rate: 44100},
+		{name: "WAVE A-law", ext: ".wav", format: "wav-alaw", magic: "RIFF", codecName: waveHeader.ALawIdentifier, rate: 44100},
+		{name: "WAVE mu-law", ext: ".wav", format: "wav-mulaw", magic: "RIFF", codecName: waveHeader.MuLawIdentifier, rate: 44100},
 		{name: "RF64", ext: ".rf64", magic: "RF64", rate: 44100},
 		{name: "BW64", ext: ".bw64", magic: "BW64", rate: 44100},
 		{name: "AIFF-C", ext: ".aifc", magic: "FORM", marker: "NONE", rate: 44100},

@@ -7,6 +7,7 @@ import (
 
 	"github.com/BeatGlow/audio"
 	"github.com/BeatGlow/audio/codec/ape/header"
+	"github.com/BeatGlow/audio/codec/iff"
 	"github.com/BeatGlow/audio/internal/aiff"
 	"github.com/BeatGlow/audio/internal/iffchunks"
 )
@@ -20,7 +21,7 @@ func playbackLayout(ctx context.Context, h header.Header, file io.ReaderAt) audi
 		stored := io.NewSectionReader(file, h.WaveHeader, size)
 		if h.StoredAIFF() {
 			var chunk [aiff.MaxChannelChunkSize]byte
-			n := iffchunks.ReadChunk(stored, stored.Size(), aiff.ChannelChunk, binary.BigEndian, chunk[:])
+			n := iff.ReadChunk(stored, stored.Size(), aiff.ChannelChunk, binary.BigEndian, chunk[:])
 			if layout := aiff.DecodeLayout(chunk[:n], h.Channels); layout != nil {
 				return layout
 			}

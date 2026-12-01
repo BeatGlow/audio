@@ -7,20 +7,18 @@ import (
 
 	"github.com/BeatGlow/audio"
 	"github.com/BeatGlow/audio/codec/pcm"
+	"github.com/BeatGlow/audio/codec/wave/header"
 	"github.com/BeatGlow/audio/internal/iffchunks"
 )
 
-// Format identifies the WAVE container.
-const Format = "WAVE"
-
 func init() {
 	audio.Register(audio.Registration{
-		Name:        Format,
-		Probe:       audio.PrefixProbe(12, iffchunks.Sniff),
+		Name:        header.Format,
+		Probe:       audio.PrefixProbe(12, header.Sniff),
 		OpenDecoder: openDecoder,
 	})
 }
 
 func openDecoder(ctx context.Context, input io.Reader, cfg audio.DecodeConfig) (audio.DecodeBackend, error) {
-	return pcm.OpenPCM(ctx, input, cfg, Format, iffchunks.Open, iffchunks.OpenWithTags, iffchunks.ReadTags)
+	return pcm.OpenPCM(ctx, input, cfg, header.Format, iffchunks.Open, iffchunks.OpenWithTags, header.ReadTags)
 }

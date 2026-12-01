@@ -7,7 +7,7 @@ import (
 	"io"
 	"strings"
 
-	"github.com/BeatGlow/audio/internal/iffchunks"
+	"github.com/BeatGlow/audio/codec/iff"
 	"github.com/BeatGlow/audio/internal/tagdata"
 	"github.com/BeatGlow/audio/tag"
 	"github.com/BeatGlow/audio/tag/id3/wire"
@@ -30,7 +30,7 @@ const (
 // ReadTags scans AIFF text and ID3 chunks without reading sound data.
 func ReadTags(source io.ReaderAt, size int64) (tagdata.Result, error) {
 	var result tagdata.Result
-	var header [iffchunks.FileHeaderSize]byte
+	var header [iff.FileHeaderSize]byte
 	if _, err := source.ReadAt(header[:], 0); err != nil {
 		return result, err
 	}
@@ -39,24 +39,24 @@ func ReadTags(source io.ReaderAt, size int64) (tagdata.Result, error) {
 		return result, fmt.Errorf("invalid AIFF form")
 	}
 	end := min(size, 8+int64(binary.BigEndian.Uint32(header[4:8])))
-	budget := int64(iffchunks.MaxTagBytes)
-	pos := int64(iffchunks.FileHeaderSize)
+	budget := int64(iff.MaxTagBytes)
+	pos := int64(iff.FileHeaderSize)
 	for count := 0; pos < end; count++ {
-		if count == iffchunks.MaxChunks {
+		if count == iff.MaxChunks {
 			return result, fmt.Errorf("AIFF metadata chunk limit exceeded")
 		}
-		id, length, err := iffchunks.ReadHeader(source, pos, end, binary.BigEndian)
+		id, length, err := iff.ReadHeader(source, pos, end, binary.BigEndian)
 		if err != nil {
 			return result, err
 		}
-		start := pos + iffchunks.HeaderSize
-		pos, err = iffchunks.End(start, length, end)
+		start := pos + iff.HeaderSize
+		pos, err = iff.End(start, length, end)
 		if err != nil {
 			return result, err
 		}
 		switch id {
 		case title, author, copyright, note, comments, id3, id3Lower:
-			if err := iffchunks.Reserve(&budget, length); err != nil {
+			if err := iff.Reserve(&budget, length); err != nil {
 				return result, err
 			}
 			if err := readTagChunk(&result, io.NewSectionReader(source, start, length), id); err != nil {
@@ -71,7 +71,7 @@ func readTagChunk(result *tagdata.Result, block *io.SectionReader, id string) er
 	switch id {
 	case id3, id3Lower:
 		tags, err := wire.ReadTags(block, block.Size())
-		if len(result.Texts)+len(result.Pictures)+len(tags.Texts)+len(tags.Pictures) > iffchunks.MaxChunks {
+		if len(result.Texts)+len(result.Pictures)+len(tags.Texts)+len(tags.Pictures) > iff.MaxChunks {
 			return fmt.Errorf("AIFF metadata field limit exceeded")
 		}
 		result.Texts = append(result.Texts, tags.Texts...)
@@ -80,10 +80,10 @@ func readTagChunk(result *tagdata.Result, block *io.SectionReader, id string) er
 	case comments:
 		return readComments(result, block)
 	}
-	if block.Size() > iffchunks.MaxTextBytes {
+	if block.Size() > iff.MaxTextBytes {
 		return io.ErrShortBuffer
 	}
-	if len(result.Texts)+len(result.Pictures) == iffchunks.MaxChunks {
+	if len(result.Texts)+len(result.Pictures) == iff.MaxChunks {
 		return fmt.Errorf("AIFF metadata field limit exceeded")
 	}
 	raw, err := io.ReadAll(block)
@@ -103,7 +103,7 @@ func readComments(result *tagdata.Result, block *io.SectionReader) error {
 	if _, err := io.ReadFull(block, count[:]); err != nil {
 		return err
 	}
-	if int(binary.BigEndian.Uint16(count[:]))+len(result.Texts)+len(result.Pictures) > iffchunks.MaxChunks {
+	if int(binary.BigEndian.Uint16(count[:]))+len(result.Texts)+len(result.Pictures) > iff.MaxChunks {
 		return fmt.Errorf("AIFF comment limit exceeded")
 	}
 	var header [8]byte

@@ -9,6 +9,8 @@ import (
 	"slices"
 
 	"github.com/BeatGlow/audio"
+	"github.com/BeatGlow/audio/codec/iff"
+	"github.com/BeatGlow/audio/codec/wave/header"
 	"github.com/BeatGlow/audio/tag/id3/encode"
 )
 
@@ -22,13 +24,13 @@ type WAVEOptions struct {
 // OpenWAVEEncoder opens a PCM or G.711 WAVE stream.
 func OpenWAVEEncoder(ctx context.Context, w io.Writer, config audio.EncodeConfig, options WAVEOptions) (audio.EncodeBackend, error) {
 	switch options.Container {
-	case "", riffSignature, rf64Signature, bw64Signature:
+	case "", header.RIFF, header.RF64, header.BW64:
 	default:
 		return nil, fmt.Errorf("%w: WAVE container %q", audio.ErrUnsupportedEncodeOption, options.Container)
 	}
 	pcm := config.PCMFormat()
 	channels := len(pcm.Layout)
-	if channels == 0 || channels > maxChannels || pcm.RateHz <= 0 || pcm.RateHz > math.MaxInt32 {
+	if channels == 0 || channels > header.MaxChannels || pcm.RateHz <= 0 || pcm.RateHz > math.MaxInt32 {
 		return nil, fmt.Errorf("%w: WAVE channel count or rate out of range", audio.ErrFormat)
 	}
 	mask, permutation, err := waveChannelOrder(pcm.Layout)
@@ -45,7 +47,7 @@ func OpenWAVEEncoder(ctx context.Context, w io.Writer, config audio.EncodeConfig
 	if byteRate > math.MaxUint32 {
 		return nil, fmt.Errorf("%w: WAVE byte rate out of range", audio.ErrFormat)
 	}
-	var body [fullFormat]byte
+	var body [header.ExtensibleFormatSize]byte
 	order := binary.LittleEndian
 	order.PutUint16(body[0:], format)
 	order.PutUint16(body[2:], uint16(channels))
@@ -59,24 +61,24 @@ func OpenWAVEEncoder(ctx context.Context, w io.Writer, config audio.EncodeConfig
 		validBits = storage.Bits
 	}
 	implicitLayout := slices.Equal(pcm.Layout, audio.MonoLayout) || slices.Equal(pcm.Layout, audio.StereoLayout)
-	bodySize := baseFormat
+	bodySize := header.BaseFormatSize
 	switch {
 	case !implicitLayout || validBits != storage.Bits:
-		bodySize = fullFormat
-		order.PutUint16(body[0:], extensibleTag)
-		order.PutUint16(body[16:], fullFormat-18)
+		bodySize = header.ExtensibleFormatSize
+		order.PutUint16(body[0:], header.ExtensibleTag)
+		order.PutUint16(body[16:], header.ExtensibleFormatSize-18)
 		order.PutUint16(body[18:], uint16(validBits))
 		order.PutUint32(body[20:], mask)
 		order.PutUint16(body[24:], format)
-		copy(body[26:], waveSubFormatGUIDSuffix)
-	case format != pcmTag:
+		copy(body[26:], header.SubformatGUIDSuffix)
+	case format != header.PCMTag:
 		bodySize = 18 // WAVEFORMATEX includes a zero cbSize.
 	}
 
 	chunks := AppendChunk(nil, order, "fmt ", body[:bodySize])
 	factAt := 0
-	if format != pcmTag && options.Container != bw64Signature {
-		factAt = len(chunks) + chunkHeader
+	if format != header.PCMTag && options.Container != header.BW64 {
+		factAt = len(chunks) + iff.HeaderSize
 		chunks = AppendChunk(chunks, order, "fact", make([]byte, 4))
 	}
 	metadata, err := encode.Build(ctx, config)
@@ -84,7 +86,7 @@ func OpenWAVEEncoder(ctx context.Context, w io.Writer, config audio.EncodeConfig
 		return nil, err
 	}
 	if len(metadata) != 0 {
-		chunks = AppendChunk(chunks, order, riffID3, metadata)
+		chunks = AppendChunk(chunks, order, header.ID3Chunk, metadata)
 	}
 	frames, known := config.FrameCount()
 	header := waveFileHeader(chunks, factAt, int64(frameBytes), frames, known, options.Container)
@@ -100,17 +102,17 @@ func waveStorage(encoding audio.Encoding, options WAVEOptions) (PCMStorage, uint
 		storage.Bits = 8
 		if options.ALaw {
 			storage.Compand = EncodeALaw
-			return storage, aLawTag, nil
+			return storage, header.ALawTag, nil
 		}
 		storage.Compand = EncodeMuLaw
-		return storage, muLawTag, nil
+		return storage, header.MuLawTag, nil
 	}
 	if encoding.Kind == audio.FloatPCM {
 		if storage.Bits == 0 {
 			storage.Bits = encoding.Bits
 		}
 		if storage.Bits == encoding.Bits && (storage.Bits == 32 || storage.Bits == 64) {
-			return storage, floatTag, nil
+			return storage, header.FloatTag, nil
 		}
 		return storage, 0, fmt.Errorf("%w: WAVE float storage must match 32- or 64-bit input", audio.ErrFormat)
 	}
@@ -123,7 +125,7 @@ func waveStorage(encoding audio.Encoding, options WAVEOptions) (PCMStorage, uint
 	integerWidth := storage.Bits == 16 || storage.Bits == 24 || storage.Bits == 32
 	if encoding.Bits > 0 && encoding.Bits <= storage.Bits &&
 		(encoding.Kind == audio.UnsignedPCM && storage.Bits == 8 || encoding.Kind == audio.SignedPCM && integerWidth) {
-		return storage, pcmTag, nil
+		return storage, header.PCMTag, nil
 	}
 	return storage, 0, fmt.Errorf("%w: WAVE needs unsigned 8-bit or signed 16-, 24-, or 32-bit storage with enough valid bits", audio.ErrFormat)
 }
@@ -159,48 +161,48 @@ func waveChannelOrder(layout audio.Layout) (uint32, []int, error) {
 
 func waveFileHeader(chunks []byte, factAt int, frameBytes, frames int64, known bool, container string) PCMHeader {
 	const riffMaxLength = math.MaxUint32 + 8
-	const unextendedOverhead = fileHeader + chunkHeader
+	const unextendedOverhead = iff.FileHeaderSize + iff.HeaderSize
 	// Round the RIFF size cap down for the final word-alignment byte.
 	maxRIFFFrames := (int64(riffMaxLength&^1) - int64(len(chunks)) - unextendedOverhead) / frameBytes
-	reserve64 := container == rf64Signature || container == bw64Signature ||
+	reserve64 := container == header.RF64 || container == header.BW64 ||
 		container == "" && (!known || frames > maxRIFFFrames)
 
 	order := binary.LittleEndian
-	header := []byte("RIFF\x00\x00\x00\x00WAVE")
+	encoded := []byte("RIFF\x00\x00\x00\x00WAVE")
 	maxFileSize := int64(riffMaxLength)
 	if reserve64 {
-		header = AppendChunk(header, order, "JUNK", make([]byte, ds64Size))
-		maxFileSize = maxDataSize
+		encoded = AppendChunk(encoded, order, "JUNK", make([]byte, header.DS64Size))
+		maxFileSize = header.MaxDataSize
 	}
 	if factAt != 0 {
-		factAt += len(header)
+		factAt += len(encoded)
 	}
-	header = append(header, chunks...)
-	dataAt := len(header) + 4
-	header = append(header, "data\x00\x00\x00\x00"...)
+	encoded = append(encoded, chunks...)
+	dataAt := len(encoded) + 4
+	encoded = append(encoded, "data\x00\x00\x00\x00"...)
 	return PCMHeader{
-		Bytes:       header,
+		Bytes:       encoded,
 		MaxFileSize: maxFileSize,
 		SetSizes: func(b []byte, fileSize, dataSize, frames int64) {
 			riffSize := fileSize - 8
 			if factAt != 0 {
 				order.PutUint32(b[factAt:], uint32(min(frames, math.MaxUint32)))
 			}
-			if reserve64 && (container != "" || riffSize >= riffSize64) {
+			if reserve64 && (container != "" || riffSize >= header.Size64) {
 				signature := container
 				if signature == "" {
-					signature = rf64Signature
+					signature = header.RF64
 				}
 				copy(b, signature)
-				copy(b[fileHeader:], riffDS64)
-				ds64 := b[fileHeader+chunkHeader:]
+				copy(b[iff.FileHeaderSize:], header.DS64Chunk)
+				ds64 := b[iff.FileHeaderSize+iff.HeaderSize:]
 				order.PutUint64(ds64[0:], uint64(riffSize))
 				order.PutUint64(ds64[8:], uint64(dataSize))
-				if signature == rf64Signature {
+				if signature == header.RF64 {
 					order.PutUint64(ds64[16:], uint64(frames))
 				}
-				order.PutUint32(b[4:], riffSize64)
-				order.PutUint32(b[dataAt:], riffSize64)
+				order.PutUint32(b[4:], header.Size64)
+				order.PutUint32(b[dataAt:], header.Size64)
 				return
 			}
 			order.PutUint32(b[4:], uint32(riffSize))

@@ -8,6 +8,8 @@ import (
 	"math"
 
 	"github.com/BeatGlow/audio"
+	"github.com/BeatGlow/audio/codec/iff"
+	"github.com/BeatGlow/audio/codec/wave/header"
 	"github.com/BeatGlow/audio/internal/iffchunks"
 )
 
@@ -24,7 +26,7 @@ type Decoder struct {
 // Open prepares AIFF or AIFF-C PCM decoding.
 func Open(ctx context.Context, stream *io.SectionReader, compressed bool) (*Decoder, error) {
 	var common [22]byte
-	n := iffchunks.ReadChunk(stream, stream.Size(), "COMM", binary.BigEndian, common[:])
+	n := iff.ReadChunk(stream, stream.Size(), "COMM", binary.BigEndian, common[:])
 	if n < 18 || compressed && n < len(common) {
 		return nil, io.ErrUnexpectedEOF
 	}
@@ -42,7 +44,7 @@ func Open(ctx context.Context, stream *io.SectionReader, compressed bool) (*Deco
 		return nil, audio.ErrUnsupportedFormat
 	}
 	pcm.channels = channels
-	offset, length := iffchunks.ChunkBounds(stream, stream.Size(), "SSND", binary.BigEndian)
+	offset, length := iff.ChunkBounds(stream, stream.Size(), "SSND", binary.BigEndian)
 	var sound [8]byte
 	if length < int64(len(sound)) {
 		return nil, io.ErrUnexpectedEOF
@@ -57,7 +59,7 @@ func Open(ctx context.Context, stream *io.SectionReader, compressed bool) (*Deco
 		return nil, io.ErrUnexpectedEOF
 	}
 	var channelChunk [MaxChannelChunkSize]byte
-	layoutSize := iffchunks.ReadChunk(stream, stream.Size(), ChannelChunk, binary.BigEndian, channelChunk[:])
+	layoutSize := iff.ReadChunk(stream, stream.Size(), ChannelChunk, binary.BigEndian, channelChunk[:])
 	layout := DecodeLayout(channelChunk[:layoutSize], channels)
 	if layout == nil {
 		layout = DefaultLayout(channels)
@@ -102,7 +104,7 @@ func aiffSampleRate(common []byte) int {
 // Inspect returns the encoded PCM mapping and on-disk sample rate.
 func Inspect(file io.ReaderAt, size int64, compressed bool) (string, int) {
 	var common [22]byte
-	n := iffchunks.ReadChunk(file, size, "COMM", binary.BigEndian, common[:])
+	n := iff.ReadChunk(file, size, "COMM", binary.BigEndian, common[:])
 	if n < 18 || compressed && n < len(common) {
 		return "", 0
 	}
@@ -175,7 +177,7 @@ func aiffSampleEncoding(compression string, bits int) (planarPCM, bool) {
 	pcm := planarPCM{
 		encoding: audio.Encoding{Kind: audio.SignedPCM, Bits: bits},
 		order:    binary.BigEndian,
-		codec:    iffchunks.PCMCodecName,
+		codec:    header.Identifier,
 	}
 	switch compression {
 	case "", "NONE", "twos":
@@ -186,11 +188,11 @@ func aiffSampleEncoding(compression string, bits int) (planarPCM, bool) {
 	case "fl64", "FL64":
 		pcm.encoding = audio.Encoding{Kind: audio.FloatPCM, Bits: 64}
 	case "alaw", "ALAW":
-		pcm.codec = iffchunks.ALawCodecName
+		pcm.codec = header.ALawIdentifier
 		pcm.compand = iffchunks.DecodeALaw
 		pcm.encoding.Bits = 16
 	case "ulaw", "ULAW":
-		pcm.codec = iffchunks.MuLawCodecName
+		pcm.codec = header.MuLawIdentifier
 		pcm.compand = iffchunks.DecodeMuLaw
 		pcm.encoding.Bits = 16
 	case "ima4":

@@ -16,11 +16,11 @@ import (
 	mp4container "github.com/BeatGlow/audio/codec/mp4"
 	"github.com/BeatGlow/audio/codec/ogg"
 	"github.com/BeatGlow/audio/codec/ogg/inspect"
+	waveHeader "github.com/BeatGlow/audio/codec/wave/header"
 	"github.com/BeatGlow/audio/codec/wma/asf"
 	"github.com/BeatGlow/audio/internal/aiff"
 	"github.com/BeatGlow/audio/internal/alac/mp4"
 	"github.com/BeatGlow/audio/internal/dsd"
-	"github.com/BeatGlow/audio/internal/iffchunks"
 	"github.com/BeatGlow/audio/internal/truehd"
 	"github.com/BeatGlow/audio/tag/id3/wire"
 )
@@ -31,12 +31,7 @@ type SourceFormat struct {
 	SampleRateHz int
 }
 
-const (
-	CodecPCM   = iffchunks.PCMCodecName   // Uncompressed pulse-code modulation.
-	CodecALaw  = iffchunks.ALawCodecName  // G.711 A-law.
-	CodecMuLaw = iffchunks.MuLawCodecName // G.711 mu-law.
-	CodecIMA4  = aiff.IMA4CodecName       // Apple IMA 4:1 ADPCM.
-)
+const CodecIMA4 = aiff.IMA4CodecName // Apple IMA 4:1 ADPCM.
 
 type audioFileFormat uint8
 
@@ -77,7 +72,7 @@ func (h audioFileHeader) formatName() string {
 	case audioFileAPE:
 		return apeHeader.Identifier
 	case audioFileWAV:
-		return "WAVE"
+		return waveHeader.Format
 	case audioFileAIFF:
 		return "AIFF"
 	case audioFileAIFC:
@@ -267,7 +262,7 @@ func detectAudioFile(file io.ReaderAt, size int64) (audioFileHeader, error) {
 		return result, nil
 	case string(filePrefix[:4]) == ogg.Signature:
 		return audioFileHeader{kind: audioFileOgg}, nil
-	case iffchunks.Sniff(filePrefix[:]):
+	case waveHeader.Sniff(filePrefix[:]):
 		return audioFileHeader{
 			kind:   audioFileWAV,
 			format: inspectWAV(file, size),
@@ -358,9 +353,8 @@ func sourceFormat(codec string, rate int) SourceFormat {
 }
 
 func inspectWAV(file io.ReaderAt, size int64) SourceFormat {
-	var format [40]byte
-	n := iffchunks.ReadChunk(file, size, "fmt ", binary.LittleEndian, format[:])
-	return sourceFormat(CodecPCM, iffchunks.SampleRateFromFormat(format[:n]))
+	codec, rate := waveHeader.Inspect(file, size)
+	return sourceFormat(codec, rate)
 }
 
 func inspectAIFF(file io.ReaderAt, size int64, compressed bool) SourceFormat {

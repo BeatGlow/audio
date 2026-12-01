@@ -10,7 +10,7 @@ import (
 	"math"
 
 	"github.com/BeatGlow/audio"
-
+	"github.com/BeatGlow/audio/codec/wave/header"
 	"github.com/BeatGlow/audio/internal/tagdata"
 )
 
@@ -23,7 +23,7 @@ const (
 type Decoder struct {
 	ctx       context.Context
 	reader    *bufio.Reader
-	format    streamFormat
+	format    header.StreamFormat
 	remaining int64
 	dataBytes int64
 	dataStart int64
@@ -33,9 +33,9 @@ type Decoder struct {
 	integer   []int32
 	float32   []float32
 	float64   []float64
-	intPlanes [maxChannels][]int32
-	f32Planes [maxChannels][]float32
-	f64Planes [maxChannels][]float64
+	intPlanes [header.MaxChannels][]int32
+	f32Planes [header.MaxChannels][]float32
+	f64Planes [header.MaxChannels][]float64
 }
 
 // Open reads WAVE metadata and stops at the audio data. The caller owns r
@@ -64,14 +64,14 @@ func open(ctx context.Context, r io.Reader, tags *tagdata.Result) (*Decoder, err
 		reader: r,
 	}
 	stream := bufio.NewReaderSize(input, headerBufferSize)
-	format, remaining, err := readHeader(stream, tags)
+	format, remaining, err := header.ReadStreamHeader(stream, tags)
 	if ctxErr := ctx.Err(); ctxErr != nil {
 		return nil, ctxErr
 	}
 	if err != nil {
 		return nil, err
 	}
-	if remaining >= 0 && remaining%int64(format.frameSize) != 0 {
+	if remaining >= 0 && remaining%int64(format.FrameSize) != 0 {
 		return nil, io.ErrUnexpectedEOF
 	}
 	d := &Decoder{
@@ -93,25 +93,25 @@ func open(ctx context.Context, r io.Reader, tags *tagdata.Result) (*Decoder, err
 // Format reports the channel count and the decoded sample depth. IEEE float
 // converts to signed 32-bit PCM. G.711 expands to signed 16-bit PCM.
 func (d *Decoder) Format() (channels, bitsPerSample int) {
-	depth := d.format.bits
-	switch d.format.tag {
-	case floatTag:
+	depth := d.format.Bits
+	switch d.format.Tag {
+	case header.FloatTag:
 		depth = 32
-	case aLawTag, muLawTag:
+	case header.ALawTag, header.MuLawTag:
 		depth = 16
 	}
-	return d.format.channels, depth
+	return d.format.Channels, depth
 }
 
 // SampleRate reports the sample rate in Hz.
-func (d *Decoder) SampleRate() int { return d.format.sampleRate }
+func (d *Decoder) SampleRate() int { return d.format.SampleRate }
 
 // ChannelMask reports the WAVEFORMATEXTENSIBLE speaker mask, or zero when
 // unspecified. Channel slices arrive in increasing speaker-bit order.
-func (d *Decoder) ChannelMask() uint32 { return d.format.channelMask }
+func (d *Decoder) ChannelMask() uint32 { return d.format.ChannelMask }
 
 // FloatPCM reports whether the source stores IEEE floating-point samples.
-func (d *Decoder) FloatPCM() bool { return d.format.tag == floatTag }
+func (d *Decoder) FloatPCM() bool { return d.format.Tag == header.FloatTag }
 
 // PCMFormat reports the native representation, sample rate, and layout.
 // Companded G.711 expands to signed 16-bit samples.
@@ -121,16 +121,16 @@ func (d *Decoder) PCMFormat() audio.Format {
 	_, depth := d.Format()
 	switch {
 	case d.FloatPCM():
-		kind, depth = audio.FloatPCM, f.bits
-	case f.tag == pcmTag:
-		depth = f.validBits
-		if f.bits == 8 {
+		kind, depth = audio.FloatPCM, f.Bits
+	case f.Tag == header.PCMTag:
+		depth = f.ValidBits
+		if f.Bits == 8 {
 			kind = audio.UnsignedPCM
 		}
 	}
 	return audio.Format{
-		RateHz: f.sampleRate,
-		Layout: audio.LayoutFromMask(f.channels, f.channelMask),
+		RateHz: f.SampleRate,
+		Layout: audio.LayoutFromMask(f.Channels, f.ChannelMask),
 		Encoding: audio.Encoding{
 			Kind: kind,
 			Bits: depth,
@@ -140,7 +140,7 @@ func (d *Decoder) PCMFormat() audio.Format {
 
 // FrameCount reports the number of frames in a sized audio chunk.
 func (d *Decoder) FrameCount() (int64, bool) {
-	return d.dataBytes / int64(d.format.frameSize), d.dataBytes >= 0
+	return d.dataBytes / int64(d.format.FrameSize), d.dataBytes >= 0
 }
 
 // CanSeek reports whether exact frame seeks are available.
@@ -155,7 +155,7 @@ func (d *Decoder) SeekFrame(frame int64) error {
 	if !d.CanSeek() || frame < 0 || frame > count {
 		return errors.New("invalid WAVE frame seek")
 	}
-	offset := frame * int64(d.format.frameSize)
+	offset := frame * int64(d.format.FrameSize)
 	if _, err := d.seeker.Seek(d.dataStart+offset, io.SeekStart); err != nil {
 		return err
 	}
@@ -180,23 +180,23 @@ func (d *Decoder) NextBlock() (any, error) {
 	f := d.format
 	capacity := d.capacity()
 	if d.FloatPCM() {
-		if f.bits == 32 {
+		if f.Bits == 32 {
 			planes := d.float32Block(frames)
 			for ch, dst := range planes {
 				for i := range dst {
-					offset := ch*4 + i*f.frameSize
+					offset := ch*4 + i*f.FrameSize
 					dst[i] = math.Float32frombits(binary.LittleEndian.Uint32(src[offset:]))
 				}
 			}
 			return audio.Buffer[float32](planes), nil
 		}
 		if d.float64 == nil {
-			d.float64 = make([]float64, capacity*f.channels)
+			d.float64 = make([]float64, capacity*f.Channels)
 		}
-		planes := audio.BufferPlanes(d.f64Planes[:f.channels], d.float64, frames, capacity)
+		planes := audio.BufferPlanes(d.f64Planes[:f.Channels], d.float64, frames, capacity)
 		for ch, dst := range planes {
 			for i := range dst {
-				offset := ch*8 + i*f.frameSize
+				offset := ch*8 + i*f.FrameSize
 				dst[i] = math.Float64frombits(binary.LittleEndian.Uint64(src[offset:]))
 			}
 		}
@@ -204,15 +204,15 @@ func (d *Decoder) NextBlock() (any, error) {
 	}
 	planes := d.integerBlock(frames)
 	switch {
-	case f.tag == pcmTag && f.bits == 16 && f.channels == 2:
+	case f.Tag == header.PCMTag && f.Bits == 16 && f.Channels == 2:
 		stereo16(planes[0], planes[1], src)
 	default:
 		d.unpack(planes, src)
 	}
-	if f.tag == pcmTag && f.validBits != f.bits {
+	if f.Tag == header.PCMTag && f.ValidBits != f.Bits {
 		for _, plane := range planes {
 			for i := range plane {
-				plane[i] >>= f.bits - f.validBits
+				plane[i] >>= f.Bits - f.ValidBits
 			}
 		}
 	}
@@ -221,7 +221,7 @@ func (d *Decoder) NextBlock() (any, error) {
 
 func (d *Decoder) integerBlock(frames int) [][]int32 {
 	capacity := d.capacity()
-	channels := d.format.channels
+	channels := d.format.Channels
 	if d.integer == nil {
 		d.integer = make([]int32, capacity*channels)
 	}
@@ -230,7 +230,7 @@ func (d *Decoder) integerBlock(frames int) [][]int32 {
 
 func (d *Decoder) float32Block(frames int) [][]float32 {
 	capacity := d.capacity()
-	channels := d.format.channels
+	channels := d.format.Channels
 	if d.float32 == nil {
 		d.float32 = make([]float32, capacity*channels)
 	}
@@ -267,15 +267,15 @@ func (d *Decoder) Decode(consume func(channels [][]int32)) error {
 			}
 		case audio.Buffer[int32]:
 			planes = block
-			if d.format.tag != pcmTag {
+			if d.format.Tag != header.PCMTag {
 				break
 			}
-			shift := d.format.bits - d.format.validBits
-			if d.format.bits == 8 || shift != 0 {
+			shift := d.format.Bits - d.format.ValidBits
+			if d.format.Bits == 8 || shift != 0 {
 				for _, plane := range planes {
 					for i, value := range plane {
 						value <<= shift
-						if d.format.bits == 8 {
+						if d.format.Bits == 8 {
 							value -= 128
 						}
 						plane[i] = value
@@ -291,7 +291,7 @@ func (d *Decoder) Decode(consume func(channels [][]int32)) error {
 // Float64 input is narrowed to float32. The slices are borrowed for the call.
 func (d *Decoder) DecodeFloat(consume func(channels [][]float32)) error {
 	if !d.FloatPCM() {
-		return ErrUnsupported
+		return header.ErrUnsupported
 	}
 	for {
 		block, err := d.NextBlock()
@@ -317,11 +317,11 @@ func (d *Decoder) DecodeFloat(consume func(channels [][]float32)) error {
 
 func (d *Decoder) capacity() int {
 	blockBytes := len(d.raw)
-	if d.format.bits == 24 {
+	if d.format.Bits == 24 {
 		// Reserve one byte for the last overlapping 24-bit sample load.
 		blockBytes--
 	}
-	return blockBytes / d.format.frameSize
+	return blockBytes / d.format.FrameSize
 }
 
 func (d *Decoder) readBlock() ([]byte, int, error) {
@@ -331,7 +331,7 @@ func (d *Decoder) readBlock() ([]byte, int, error) {
 	if d.remaining == 0 {
 		return nil, 0, io.EOF
 	}
-	stride := d.format.frameSize
+	stride := d.format.FrameSize
 	target := d.raw[:d.capacity()*stride]
 	if d.remaining > 0 {
 		target = target[:min(d.remaining, int64(len(target)))]
@@ -365,16 +365,16 @@ func (d *Decoder) readBlock() ([]byte, int, error) {
 
 func (d *Decoder) unpack(block [][]int32, src []byte) {
 	format := d.format
-	width := format.bits / 8
+	width := format.Bits / 8
 	for ch, dst := range block {
 		input := src[ch*width:]
-		switch format.tag {
-		case pcmTag:
-			unpackPCM(dst, input, format.frameSize, width)
-		case aLawTag:
-			unpackCompanded(dst, input, format.frameSize, &aLawTable)
-		case muLawTag:
-			unpackCompanded(dst, input, format.frameSize, &muLawTable)
+		switch format.Tag {
+		case header.PCMTag:
+			unpackPCM(dst, input, format.FrameSize, width)
+		case header.ALawTag:
+			unpackCompanded(dst, input, format.FrameSize, &aLawTable)
+		case header.MuLawTag:
+			unpackCompanded(dst, input, format.FrameSize, &muLawTable)
 		}
 	}
 }

@@ -360,7 +360,8 @@ and corruption reporting.
 `codec.ReadSourceFormat` inspects the encoded codec and native sample rate
 from the reader's current position. It restores a seekable reader's
 position. A nonseekable input can be consumed by up to 64 KiB. Header
-inspection works without decoder registration. For Matroska and WebM, the
+inspection works without decoder registration. WAVE reports PCM, A-law, or
+mu-law from its format chunk. For Matroska and WebM, the
 probe uses track metadata before the first cluster and reports the preferred
 supported audio track's encoded SamplingFrequency. The separately declared
 OutputSamplingFrequency and the decoded PCM rate can differ. For DSF and

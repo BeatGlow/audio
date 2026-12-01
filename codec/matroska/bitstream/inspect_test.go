@@ -10,7 +10,7 @@ import (
 
 	"github.com/BeatGlow/audio/codec/aac/adts"
 	flacheader "github.com/BeatGlow/audio/codec/flac/header"
-	wave "github.com/BeatGlow/audio/internal/iffchunks"
+	"github.com/BeatGlow/audio/codec/wave/header"
 )
 
 func TestInspectMatroskaAndWebM(t *testing.T) {
@@ -37,7 +37,7 @@ func TestInspectMatroskaAndWebM(t *testing.T) {
 		{
 			name: "Matroska PCM fixture",
 			data: pcm,
-			want: inspectedFormat{Codec: wave.PCMCodecName, SampleRateHz: 48000},
+			want: inspectedFormat{Codec: header.Identifier, SampleRateHz: 48000},
 		},
 		{
 			name:       "WebM Opus before large media payload",

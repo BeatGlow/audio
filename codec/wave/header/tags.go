@@ -1,4 +1,4 @@
-package iffchunks
+package header
 
 import (
 	"bytes"
@@ -8,6 +8,7 @@ import (
 	"math"
 	"strings"
 
+	"github.com/BeatGlow/audio/codec/iff"
 	"github.com/BeatGlow/audio/internal/tagdata"
 	"github.com/BeatGlow/audio/tag"
 	"github.com/BeatGlow/audio/tag/id3/wire"
@@ -24,17 +25,17 @@ const (
 	riffList         = "LIST"
 	riffInfo         = "INFO"
 	riffData         = "data"
-	riffDS64         = "ds64"
-	riffID3          = "ID3 "
+	DS64Chunk        = "ds64"
+	ID3Chunk         = "ID3 "
 	riffID3Lower     = "id3 "
-	riffSize64       = math.MaxUint32
+	Size64           = math.MaxUint32
 )
 
 // ReadTags scans RIFF INFO and ID3 chunks, including tags after the audio.
 // PCM data is skipped using the container's chunk extents.
 func ReadTags(source io.ReaderAt, size int64) (tagdata.Result, error) {
 	var result tagdata.Result
-	var header [fileHeader]byte
+	var header [iff.FileHeaderSize]byte
 	if _, err := source.ReadAt(header[:], 0); err != nil {
 		return result, err
 	}
@@ -42,25 +43,25 @@ func ReadTags(source io.ReaderAt, size int64) (tagdata.Result, error) {
 		return result, ErrUnsupported
 	}
 	end := size
-	if string(header[:4]) == riffSignature {
+	if string(header[:4]) == RIFF {
 		length := binary.LittleEndian.Uint32(header[4:8])
-		if length != 0 && length != riffSize64 {
+		if length != 0 && length != Size64 {
 			end = min(size, 8+int64(length))
 		}
 	}
-	budget := int64(MaxTagBytes)
+	budget := int64(iff.MaxTagBytes)
 	sizes := riffExtendedSizes{data: unknownDataSize}
-	pos := int64(fileHeader)
+	pos := int64(iff.FileHeaderSize)
 	for count := 0; pos < end; count++ {
-		if count == MaxChunks {
+		if count == iff.MaxChunks {
 			return result, ErrMetadataLimit
 		}
-		id, length, err := ReadHeader(source, pos, end, binary.LittleEndian)
+		id, length, err := iff.ReadHeader(source, pos, end, binary.LittleEndian)
 		if err != nil {
 			return result, err
 		}
-		start := pos + chunkHeader
-		if length == riffSize64 {
+		start := pos + iff.HeaderSize
+		if length == Size64 {
 			length, err = sizes.resolve(id)
 			if err != nil {
 				return result, err
@@ -69,13 +70,13 @@ func ReadTags(source io.ReaderAt, size int64) (tagdata.Result, error) {
 				return result, nil // Streaming data consumes the remaining input.
 			}
 		}
-		pos, err = End(start, length, end)
+		pos, err = iff.End(start, length, end)
 		if err != nil {
 			return result, err
 		}
 		block := io.NewSectionReader(source, start, length)
 		switch id {
-		case riffDS64:
+		case DS64Chunk:
 			if err := sizes.read(block, length); err != nil {
 				return result, err
 			}
@@ -83,7 +84,7 @@ func ReadTags(source io.ReaderAt, size int64) (tagdata.Result, error) {
 			if end < pos {
 				return result, ErrInvalidHeader
 			}
-		case riffList, riffID3, riffID3Lower:
+		case riffList, ID3Chunk, riffID3Lower:
 			if err := readTagChunk(&result, block, id, &budget); err != nil {
 				return result, err
 			}
@@ -105,11 +106,11 @@ func readStreamTags(r io.Reader, result *tagdata.Result, id string, size int64) 
 
 func readTagChunk(result *tagdata.Result, block *io.SectionReader, id string, budget *int64) error {
 	if id != riffList {
-		if err := Reserve(budget, block.Size()); err != nil {
+		if err := iff.Reserve(budget, block.Size()); err != nil {
 			return ErrMetadataLimit
 		}
 		tags, err := wire.ReadTags(block, block.Size())
-		if len(result.Texts)+len(result.Pictures)+len(tags.Texts)+len(tags.Pictures) > MaxChunks {
+		if len(result.Texts)+len(result.Pictures)+len(tags.Texts)+len(tags.Pictures) > iff.MaxChunks {
 			return ErrMetadataLimit
 		}
 		result.Texts = append(result.Texts, tags.Texts...)
@@ -125,19 +126,19 @@ func readTagChunk(result *tagdata.Result, block *io.SectionReader, id string, bu
 	}
 	pos := int64(len(form))
 	for count := 0; pos < block.Size(); count++ {
-		if count == MaxChunks || len(result.Texts)+len(result.Pictures) == MaxChunks {
+		if count == iff.MaxChunks || len(result.Texts)+len(result.Pictures) == iff.MaxChunks {
 			return ErrMetadataLimit
 		}
-		field, size, err := ReadHeader(block, pos, block.Size(), binary.LittleEndian)
+		field, size, err := iff.ReadHeader(block, pos, block.Size(), binary.LittleEndian)
 		if err != nil {
 			return err
 		}
-		start := pos + chunkHeader
-		pos, err = End(start, size, block.Size())
+		start := pos + iff.HeaderSize
+		pos, err = iff.End(start, size, block.Size())
 		if err != nil {
 			return err
 		}
-		if size > MaxTextBytes || Reserve(budget, chunkHeader+size) != nil {
+		if size > iff.MaxTextBytes || iff.Reserve(budget, iff.HeaderSize+size) != nil {
 			return ErrMetadataLimit
 		}
 		data := make([]byte, int(size))
@@ -182,8 +183,8 @@ type riffExtendedSizes struct {
 }
 
 func (s *riffExtendedSizes) read(source io.Reader, length int64) error {
-	var header [ds64Size]byte
-	if s.end != 0 || length < ds64Size {
+	var header [DS64Size]byte
+	if s.end != 0 || length < DS64Size {
 		return ErrInvalidHeader
 	}
 	if _, err := io.ReadFull(source, header[:]); err != nil {
@@ -192,8 +193,8 @@ func (s *riffExtendedSizes) read(source io.Reader, length int64) error {
 	riffSize := binary.LittleEndian.Uint64(header[:8])
 	dataSize := binary.LittleEndian.Uint64(header[8:16])
 	count := binary.LittleEndian.Uint32(header[24:28])
-	if riffSize > math.MaxInt64-8 || dataSize > maxDataSize ||
-		count > MaxChunks || int64(count)*12 > length-ds64Size {
+	if riffSize > math.MaxInt64-8 || dataSize > MaxDataSize ||
+		count > iff.MaxChunks || int64(count)*12 > length-DS64Size {
 		return ErrInvalidHeader
 	}
 	s.end, s.data = 8+int64(riffSize), int64(dataSize)

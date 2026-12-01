@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/BeatGlow/audio"
+	"github.com/BeatGlow/audio/codec/wave/header"
 	"github.com/BeatGlow/audio/internal/iffchunks"
 )
 
@@ -197,7 +198,7 @@ func TestBW64PrefersSizedDataAndResolvesExtendedChunks(t *testing.T) {
 	}
 
 	order.PutUint32(file[44:], 2)
-	if _, err := iffchunks.Open(t.Context(), bytes.NewReader(file)); !errors.Is(err, iffchunks.ErrInvalidHeader) {
+	if _, err := iffchunks.Open(t.Context(), bytes.NewReader(file)); !errors.Is(err, header.ErrInvalidHeader) {
 		t.Fatalf("ds64 with a missing table entry: %v", err)
 	}
 }

@@ -1,4 +1,4 @@
-package iffchunks
+package iff
 
 import (
 	"encoding/binary"

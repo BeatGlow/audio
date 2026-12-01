@@ -13,6 +13,7 @@ import (
 	"github.com/BeatGlow/audio"
 	"github.com/BeatGlow/audio/codec"
 	"github.com/BeatGlow/audio/codec/aiff"
+	"github.com/BeatGlow/audio/codec/wave/header"
 	"github.com/BeatGlow/audio/internal/iffchunks"
 )
 
@@ -51,9 +52,9 @@ func TestAIFCG711WritesITUCodewordsAndReadsLegacyIdentifiers(t *testing.T) {
 		wire        []byte
 		pcm         []int16
 	}{
-		{name: "A-law", compression: aiff.ALaw, codec: codec.CodecALaw,
+		{name: "A-law", compression: aiff.ALaw, codec: header.ALawIdentifier,
 			wire: []byte{0x2a, 0xd5, 0xaa}, pcm: []int16{-32256, 8, 32256}},
-		{name: "mu-law", compression: aiff.MuLaw, codec: codec.CodecMuLaw,
+		{name: "mu-law", compression: aiff.MuLaw, codec: header.MuLawIdentifier,
 			wire: []byte{0, 0xff, 0x80}, pcm: []int16{-32124, 0, 32124}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
