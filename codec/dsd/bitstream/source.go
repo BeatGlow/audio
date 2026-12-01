@@ -11,6 +11,7 @@ import (
 	"slices"
 
 	"github.com/BeatGlow/audio"
+	"github.com/BeatGlow/audio/codec/dsd/header"
 	"github.com/BeatGlow/audio/internal/dsd"
 	"github.com/BeatGlow/audio/tag"
 )
@@ -64,16 +65,19 @@ func OpenDSD(ctx context.Context, input io.Reader) (audio.DSDSource, error) {
 	switch string(prefix) {
 	case "wvpk":
 		return dsd.OpenWavPackDSD(ctx, stream)
-	case DSFSignature, "FRM8":
-		kind, err := StreamContainer(stream, prefix)
+	case header.DSFSignature, "FRM8":
+		kind, err := header.StreamContainer(stream, prefix)
+		if errors.Is(err, header.ErrUnsupported) {
+			return nil, fmt.Errorf("%w: %w", audio.ErrUnsupportedFormat, err)
+		}
 		if err != nil {
 			return nil, err
 		}
-		header, err := readDSDHeader(&dsdStreamHeader{input: stream}, math.MaxInt64, kind)
+		info, err := readDSDHeader(&dsdStreamHeader{input: stream}, math.MaxInt64, kind)
 		if err != nil {
 			return nil, err
 		}
-		return openPackedDSD(ctx, stream, header)
+		return openPackedDSD(ctx, stream, info)
 	default:
 		return nil, audio.ErrUnsupportedFormat
 	}
@@ -104,7 +108,8 @@ func dsdSourceBackend(ctx context.Context, source audio.DSDSource, rate int) (au
 		return audio.DecodeBackend{}, err
 	}
 	d, err := newDSDDecoder(ctx, source, dsdHeader{
-		layout: slices.Clone(format.Layout), rate: format.RateHz, samples: uint64(format.SampleCount),
+		Info:   header.Info{Rate: format.RateHz, Samples: uint64(format.SampleCount)},
+		layout: slices.Clone(format.Layout),
 	}, rate)
 	if err != nil {
 		return audio.DecodeBackend{}, err
@@ -121,8 +126,8 @@ func dsdSourceBackend(ctx context.Context, source audio.DSDSource, rate int) (au
 	return backend, nil
 }
 
-func openPackedDSDPCM(ctx context.Context, input io.Reader, header dsdHeader, rate int) (PCMDecoder, error) {
-	source, err := openPackedDSD(ctx, input, header)
+func openPackedDSDPCM(ctx context.Context, input io.Reader, info dsdHeader, rate int) (PCMDecoder, error) {
+	source, err := openPackedDSD(ctx, input, info)
 	if err != nil {
 		return nil, err
 	}
@@ -148,8 +153,8 @@ func (d *dsdPCMBackend) Close() error              { return d.backend.Close() }
 func dsdByteSize(format audio.DSDFormat) (int64, error) {
 	channels := len(format.Layout)
 	if format.RateHz <= 0 || uint64(format.RateHz) > math.MaxUint32 ||
-		!supportedDSDRate(uint32(format.RateHz)) || format.SampleCount < 0 ||
-		channels < 1 || channels > maxDSDChannels {
+		!header.SupportedRate(uint32(format.RateHz)) || format.SampleCount < 0 ||
+		channels < 1 || channels > header.MaxChannels {
 		return 0, fmt.Errorf("%w: invalid DSD format", audio.ErrFormat)
 	}
 	if err := audio.ValidateFormat[float64](audio.Format{
@@ -157,7 +162,7 @@ func dsdByteSize(format audio.DSDFormat) (int64, error) {
 	}); err != nil {
 		return 0, err
 	}
-	size := ceilDSD(uint64(format.SampleCount), 8)
+	size := header.CeilDiv(uint64(format.SampleCount), 8)
 	if size > uint64(math.MaxInt64)/uint64(channels) {
 		return 0, fmt.Errorf("%w: packed DSD size overflows", audio.ErrFormat)
 	}
@@ -222,25 +227,25 @@ func (s *packedDSDSource) Close() error {
 	return nil
 }
 
-func openPackedDSD(ctx context.Context, input io.Reader, header dsdHeader) (audio.DSDSource, error) {
-	if header.samples > math.MaxInt64 {
+func openPackedDSD(ctx context.Context, input io.Reader, info dsdHeader) (audio.DSDSource, error) {
+	if info.Samples > math.MaxInt64 {
 		return nil, fmt.Errorf("%w: DSD sample count overflows", audio.ErrFormat)
 	}
-	format := audio.DSDFormat{RateHz: header.rate, Layout: header.layout, SampleCount: int64(header.samples)}
+	format := audio.DSDFormat{RateHz: info.Rate, Layout: info.layout, SampleCount: int64(info.Samples)}
 	size, err := dsdByteSize(format)
 	if err != nil {
 		return nil, err
 	}
-	if header.dstEnd != 0 {
-		input, err = openDSTDSD(input, header)
+	if info.DSTEnd != 0 {
+		input, err = openDSTDSD(input, info)
 		if err != nil {
 			return nil, err
 		}
-	} else if header.blocked {
-		group := dsfBlockBytes * len(header.layout)
-		input = &dsfInterleaver{input: input, channels: len(header.layout), planar: make([]byte, group), packed: make([]byte, group)}
+	} else if info.Blocked {
+		group := header.DSFBlockBytes * len(info.layout)
+		input = &dsfInterleaver{input: input, channels: len(info.layout), planar: make([]byte, group), packed: make([]byte, group)}
 	}
-	return newDSDSource(ctx, input, format, size, header.lsbFirst, nil), nil
+	return newDSDSource(ctx, input, format, size, info.LSBFirst, nil), nil
 }
 
 type dsfInterleaver struct {
@@ -254,9 +259,9 @@ func (r *dsfInterleaver) Read(p []byte) (int, error) {
 		if _, err := io.ReadFull(r.input, r.planar); err != nil {
 			return 0, err
 		}
-		for i := range dsfBlockBytes {
+		for i := range header.DSFBlockBytes {
 			for ch := range r.channels {
-				r.packed[i*r.channels+ch] = r.planar[ch*dsfBlockBytes+i]
+				r.packed[i*r.channels+ch] = r.planar[ch*header.DSFBlockBytes+i]
 			}
 		}
 		r.pending = r.packed

@@ -7,28 +7,28 @@ import (
 
 	"github.com/BeatGlow/audio"
 	"github.com/BeatGlow/audio/codec/dsd/bitstream"
-	"github.com/BeatGlow/audio/internal/dsd"
+	"github.com/BeatGlow/audio/codec/dsd/header"
 	_ "github.com/BeatGlow/audio/tag/id3"
 )
 
 func init() {
 	audio.RegisterInputFormat(bitstream.SACDFormat, bitstream.IsSACDImage, bitstream.OpenSACDBackend)
 	audio.Register(audio.Registration{
-		Name: bitstream.Identifier,
-		Probe: audio.PrefixProbe(len(bitstream.DSFSignature), func(p []byte) bool {
-			return string(p) == bitstream.DSFSignature
+		Name: header.Identifier,
+		Probe: audio.PrefixProbe(len(header.DSFSignature), func(p []byte) bool {
+			return string(p) == header.DSFSignature
 		}),
-		OpenDecoder: openContainer(bitstream.Format),
+		OpenDecoder: openContainer(header.Format),
 	})
 	audio.Register(audio.Registration{
-		Name:        bitstream.Identifier,
-		Probe:       audio.PrefixProbe(bitstream.DSDIFFPrefixSize, bitstream.MatchDSDIFF),
-		OpenDecoder: openContainer(bitstream.DSDIFFFormat),
+		Name:        header.Identifier,
+		Probe:       audio.PrefixProbe(header.DSDIFFPrefixSize, header.MatchDSDIFF),
+		OpenDecoder: openContainer(header.DSDIFFFormat),
 	})
 	audio.Register(audio.Registration{
-		Name:        bitstream.Identifier,
-		Probe:       audio.PrefixProbe(dsd.WavPackHeaderSize, dsd.IsWavPackDSD),
-		OpenDecoder: openContainer(bitstream.WavPackFormat),
+		Name:        header.Identifier,
+		Probe:       audio.PrefixProbe(header.WavPackHeaderSize, header.IsWavPackDSD),
+		OpenDecoder: openContainer(header.WavPackFormat),
 	})
 }
 

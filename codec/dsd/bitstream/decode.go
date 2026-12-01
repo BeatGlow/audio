@@ -8,6 +8,7 @@ import (
 	"math/bits"
 
 	"github.com/BeatGlow/audio"
+	"github.com/BeatGlow/audio/codec/dsd/header"
 	"github.com/BeatGlow/audio/dsp"
 )
 
@@ -21,7 +22,7 @@ type dsdDecimator interface {
 type dsdDecoder struct {
 	ctx                                   context.Context
 	input                                 io.Reader
-	header                                dsdHeader
+	info                                  dsdHeader
 	format                                audio.Format
 	frames, position                      int64
 	byteCount, bytePosition, filterStart  uint64
@@ -44,20 +45,20 @@ type PCMDecoder interface {
 
 // OpenFile opens seekable DSD. The section starts at the container.
 func OpenFile(ctx context.Context, input *io.SectionReader, container string, rate int) (PCMDecoder, error) {
-	if container == WavPackFormat {
+	if container == header.WavPackFormat {
 		return openWavPackPCM(ctx, input, rate)
 	}
-	header, err := readDSDHeader(input, input.Size(), container)
+	info, err := readDSDHeader(input, input.Size(), container)
 	if err != nil {
 		return nil, err
 	}
-	if _, err := input.Seek(header.data, io.SeekStart); err != nil {
+	if _, err := input.Seek(info.Data, io.SeekStart); err != nil {
 		return nil, err
 	}
-	if header.compressed {
-		return openPackedDSDPCM(ctx, input, header, rate)
+	if info.Compressed {
+		return openPackedDSDPCM(ctx, input, info, rate)
 	}
-	decoder, err := newDSDDecoder(ctx, input, header, rate)
+	decoder, err := newDSDDecoder(ctx, input, info, rate)
 	if err != nil {
 		return nil, err
 	}
@@ -66,19 +67,19 @@ func OpenFile(ctx context.Context, input *io.SectionReader, container string, ra
 
 // OpenStream opens forward-only DSD.
 func OpenStream(ctx context.Context, input io.Reader, container string, rate int) (PCMDecoder, error) {
-	if container == WavPackFormat {
+	if container == header.WavPackFormat {
 		return openWavPackPCM(ctx, input, rate)
 	}
 	prefix := &dsdStreamHeader{input: input}
-	header, err := readDSDHeader(prefix, math.MaxInt64, container)
+	info, err := readDSDHeader(prefix, math.MaxInt64, container)
 	if err != nil {
 		return nil, err
 	}
 	// The prefix reader has consumed through the data chunk header.
-	if header.compressed {
-		return openPackedDSDPCM(ctx, input, header, rate)
+	if info.Compressed {
+		return openPackedDSDPCM(ctx, input, info, rate)
 	}
-	return newDSDDecoder(ctx, input, header, rate)
+	return newDSDDecoder(ctx, input, info, rate)
 }
 
 // The header parsers read in order and skip unknown chunks. Advance through
@@ -103,9 +104,9 @@ func (r *dsdStreamHeader) ReadAt(p []byte, offset int64) (int, error) {
 	return n, err
 }
 
-func newDSDDecoder(ctx context.Context, input io.Reader, header dsdHeader, rate int) (*dsdDecoder, error) {
+func newDSDDecoder(ctx context.Context, input io.Reader, info dsdHeader, rate int) (*dsdDecoder, error) {
 	familyRate := 88200
-	if header.rate%48000 == 0 {
+	if info.Rate%48000 == 0 {
 		familyRate = 96000
 	}
 	if rate == 0 {
@@ -114,35 +115,35 @@ func newDSDDecoder(ctx context.Context, input io.Reader, header dsdHeader, rate 
 	if rate > dsdMaxPCMRate {
 		return nil, fmt.Errorf("%w: DSD PCM output at %d Hz", audio.ErrUnsupportedSampleRate, rate)
 	}
-	channels := len(header.layout)
+	channels := len(info.layout)
 	const dsdPassband = 30000
-	decimator, err := newDSDDecimator(header.rate/8, familyRate, dsdPassband, channels)
+	decimator, err := newDSDDecimator(info.Rate/8, familyRate, dsdPassband, channels)
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", audio.ErrUnsupportedSampleRate, err)
 	}
 	// Calculate the extent once from the original one-bit sample count.
-	inputRate, outputRate := uint64(header.rate), uint64(rate)
-	frames := header.samples/inputRate*outputRate + ceilDSD(header.samples%inputRate*outputRate, inputRate)
+	inputRate, outputRate := uint64(info.Rate), uint64(rate)
+	frames := info.Samples/inputRate*outputRate + header.CeilDiv(info.Samples%inputRate*outputRate, inputRate)
 	decoder := &dsdDecoder{
-		ctx: ctx, input: input, header: header, frames: int64(frames),
+		ctx: ctx, input: input, info: info, frames: int64(frames),
 		format: audio.Format{
-			RateHz: rate, Layout: header.layout,
+			RateHz: rate, Layout: info.layout,
 			Encoding: audio.Encoding{Kind: audio.FloatPCM, Bits: 64},
 		},
-		byteCount:  ceilDSD(header.samples, 8),
-		raw:        make([]byte, dsfBlockBytes*channels),
+		byteCount:  header.CeilDiv(info.Samples, 8),
+		raw:        make([]byte, header.DSFBlockBytes*channels),
 		fir:        make([]dsdFIR, channels),
 		decimator:  decimator,
-		translated: newDSDPlanes(channels, dsfBlockBytes),
+		translated: newDSDPlanes(channels, header.DSFBlockBytes),
 		// At most one frame for every four translated bytes. Leave a
 		// spare slot so Process consumes every byte, even at a block edge.
-		filtered: newDSDPlanes(channels, dsfBlockBytes/4+1),
+		filtered: newDSDPlanes(channels, header.DSFBlockBytes/4+1),
 		view:     make(audio.Buffer[float64], channels),
 	}
 	// Reuse the boxed slice header as well as the borrowed planes.
 	decoder.borrowedBlock = decoder.view
 	for i := range decoder.fir {
-		decoder.fir[i].reset(header.lsbFirst)
+		decoder.fir[i].reset(info.LSBFirst)
 	}
 	if rate != familyRate {
 		// At lower output rates, preserve the same fraction of Nyquist
@@ -152,7 +153,7 @@ func newDSDDecoder(ctx context.Context, input io.Reader, header dsdHeader, rate 
 		if err != nil {
 			return nil, fmt.Errorf("%w: %w", audio.ErrUnsupportedSampleRate, err)
 		}
-		decoder.resampled = newDSDPlanes(channels, dsfBlockBytes/4)
+		decoder.resampled = newDSDPlanes(channels, header.DSFBlockBytes/4)
 	}
 	return decoder, nil
 }
@@ -166,8 +167,8 @@ func newDSDDecimator(inputRate, outputRate, passband, channels int) (dsdDecimato
 		if err == nil {
 			return &stereoDSDDecimator{
 				Decimator: filter,
-				input:     make([]dsp.Stereo, dsfBlockBytes),
-				output:    make([]dsp.Stereo, dsfBlockBytes/4+1),
+				input:     make([]dsp.Stereo, header.DSFBlockBytes),
+				output:    make([]dsp.Stereo, header.DSFBlockBytes/4+1),
 			}, nil
 		}
 	}
@@ -234,9 +235,9 @@ func (d *dsdDecoder) nextFiltered() (int, error) {
 		if err := d.ctx.Err(); err != nil {
 			return 0, err
 		}
-		count := int(min(dsfBlockBytes, d.byteCount-d.bytePosition))
+		count := int(min(header.DSFBlockBytes, d.byteCount-d.bytePosition))
 		size := count * len(d.fir)
-		if d.header.blocked {
+		if d.info.Blocked {
 			size = len(d.raw)
 		}
 		if _, err := io.ReadFull(d.input, d.raw[:size]); err != nil {
@@ -259,13 +260,13 @@ func (d *dsdDecoder) nextFiltered() (int, error) {
 
 func (d *dsdDecoder) translate(count, skip int) {
 	rawStride, channelStride := len(d.fir), 1
-	if d.header.blocked {
-		rawStride, channelStride = 1, dsfBlockBytes
+	if d.info.Blocked {
+		rawStride, channelStride = 1, header.DSFBlockBytes
 	}
-	partial := d.header.samples % 8
+	partial := d.info.Samples % 8
 	if d.bytePosition == d.byteCount && partial != 0 {
 		mask, silence := byte(0xff<<(8-partial)), byte(dsdSilence)
-		if d.header.lsbFirst {
+		if d.info.LSBFirst {
 			mask, silence = bits.Reverse8(mask), bits.Reverse8(silence)
 		}
 		for ch := range d.fir {
@@ -275,7 +276,7 @@ func (d *dsdDecoder) translate(count, skip int) {
 	}
 	for ch := range d.fir {
 		dst := d.translated[ch][:count]
-		d.fir[ch].translate(dst, d.raw[ch*channelStride:], rawStride, d.header.lsbFirst)
+		d.fir[ch].translate(dst, d.raw[ch*channelStride:], rawStride, d.info.LSBFirst)
 		d.view[ch] = dst[skip:]
 	}
 }
@@ -334,15 +335,15 @@ func (d *seekableDSD) seekFiltered(frame int64) error {
 
 func (d *seekableDSD) seekTranslated(frame int64) error {
 	start := max(frame-dsdFIRPreroll, 0)
-	if d.header.blocked {
-		start -= start % dsfBlockBytes
+	if d.info.Blocked {
+		start -= start % header.DSFBlockBytes
 	}
-	offset := d.header.data + start*int64(len(d.fir))
+	offset := d.info.Data + start*int64(len(d.fir))
 	if _, err := d.input.Seek(offset, io.SeekStart); err != nil {
 		return err
 	}
 	for i := range d.fir {
-		d.fir[i].reset(d.header.lsbFirst)
+		d.fir[i].reset(d.info.LSBFirst)
 	}
 	d.bytePosition, d.filterStart = uint64(start), uint64(frame)
 	return nil

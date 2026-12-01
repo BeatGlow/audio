@@ -5,6 +5,7 @@ import (
 	"io"
 
 	"github.com/BeatGlow/audio"
+	"github.com/BeatGlow/audio/codec/dsd/header"
 	"github.com/BeatGlow/audio/codec/pcm"
 	"github.com/BeatGlow/audio/internal/tagdata"
 )
@@ -15,9 +16,9 @@ func OpenDecoder(ctx context.Context, input io.Reader, cfg audio.DecodeConfig, c
 		if seeker, ok := input.(io.ReadSeeker); ok {
 			if start, err := seeker.Seek(0, io.SeekCurrent); err == nil {
 				var readTags func(io.ReaderAt, int64) (tagdata.Result, error)
-				if container != WavPackFormat {
+				if container != header.WavPackFormat {
 					readTags = func(file io.ReaderAt, size int64) (tagdata.Result, error) {
-						return ReadTags(file, size, container)
+						return header.ReadTags(file, size, container)
 					}
 				}
 				return pcm.OpenPCMFile(ctx, seeker, start, container, func(ctx context.Context, file *io.SectionReader) (PCMDecoder, error) {

@@ -9,7 +9,7 @@ import (
 	"github.com/BeatGlow/audio"
 	aiffHeader "github.com/BeatGlow/audio/codec/aiff/header"
 	apeHeader "github.com/BeatGlow/audio/codec/ape/header"
-	dsdBitstream "github.com/BeatGlow/audio/codec/dsd/bitstream"
+	dsdHeader "github.com/BeatGlow/audio/codec/dsd/header"
 	flacHeader "github.com/BeatGlow/audio/codec/flac/header"
 	matroskaBitstream "github.com/BeatGlow/audio/codec/matroska/bitstream"
 	"github.com/BeatGlow/audio/codec/mp4"
@@ -75,7 +75,7 @@ func readMetadata(ctx context.Context, src io.ReaderAt, size int64) (tagdata.Res
 			case audioFileWAV:
 				result, err = waveHeader.ReadTags(source, size)
 			case audioFileDSF, audioFileDFF:
-				result, err = dsdBitstream.ReadTags(source, size, format)
+				result, err = dsdHeader.ReadTags(source, size, format)
 			case audioFileAIFF, audioFileAIFC:
 				result, err = aiffHeader.ReadTags(source, size)
 			case audioFileMP4:

@@ -19,7 +19,8 @@ import (
 
 	"github.com/BeatGlow/audio"
 	"github.com/BeatGlow/audio/codec"
-	dsdstream "github.com/BeatGlow/audio/codec/dsd/bitstream"
+	"github.com/BeatGlow/audio/codec/dsd/bitstream"
+	"github.com/BeatGlow/audio/codec/dsd/header"
 	"github.com/BeatGlow/audio/tag"
 )
 
@@ -31,7 +32,7 @@ func TestRawDSDFeedsDoPAndThePCMDecoder(t *testing.T) {
 		lsb[i] = bits.Reverse8(lsb[i])
 	}
 	format := audio.DSDFormat{RateHz: 2822400, Layout: audio.StereoLayout, SampleCount: 19}
-	raw, err := dsdstream.OpenRawDSD(t.Context(), bytes.NewReader(lsb), format, dsdstream.DSDLSBFirst)
+	raw, err := bitstream.OpenRawDSD(t.Context(), bytes.NewReader(lsb), format, bitstream.DSDLSBFirst)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -58,11 +59,11 @@ func TestRawDSDFeedsDoPAndThePCMDecoder(t *testing.T) {
 	if !bytes.Equal(got, wantDoP) {
 		t.Fatalf("DoP words = %x, want %x", got, wantDoP)
 	}
-	raw, err = dsdstream.OpenRawDSD(t.Context(), bytes.NewReader(packed), format, dsdstream.DSDMSBFirst)
+	raw, err = bitstream.OpenRawDSD(t.Context(), bytes.NewReader(packed), format, bitstream.DSDMSBFirst)
 	if err != nil {
 		t.Fatal(err)
 	}
-	pcm, err := dsdstream.DecodeDSD[float64](t.Context(), raw, 768000)
+	pcm, err := bitstream.DecodeDSD[float64](t.Context(), raw, 768000)
 	if err != nil {
 		_ = raw.Close()
 		t.Fatal(err)
@@ -100,11 +101,11 @@ func TestWavPackDSDAndDSDIFFDSTPreserveTheOriginalBits(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			want := codec.SourceFormat{Codec: dsdstream.Identifier, SampleRateHz: 2822400}
+			want := codec.SourceFormat{Codec: header.Identifier, SampleRateHz: 2822400}
 			if got := codec.ReadSourceFormat(bytes.NewReader(data)); got != want {
 				t.Fatalf("source format = %+v, want %+v", got, want)
 			}
-			source, err := dsdstream.OpenDSD(t.Context(), bytes.NewBuffer(data))
+			source, err := bitstream.OpenDSD(t.Context(), bytes.NewBuffer(data))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -124,7 +125,7 @@ func TestOpenDSDUsesPureGoForMultichannelWavPack(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	source, err := dsdstream.OpenDSD(t.Context(), bytes.NewReader(data))
+	source, err := bitstream.OpenDSD(t.Context(), bytes.NewReader(data))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -146,19 +147,19 @@ func TestSACDReadsTheSelectedTrackAndArea(t *testing.T) {
 	image := readSACDTestImage(t)
 	for _, tc := range []struct {
 		name    string
-		options dsdstream.SACDOptions
+		options bitstream.SACDOptions
 		frames  int64
 		hashes  []string
 	}{
 		{
-			name: "stereo track 2", options: dsdstream.SACDOptions{Track: 2}, frames: 4,
+			name: "stereo track 2", options: bitstream.SACDOptions{Track: 2}, frames: 4,
 			hashes: []string{
 				"c4456dced78b7da9ea089173372eea42e4d7204ff9f87a5e94e39634ae5c39c4",
 				"047f747d322a53fe110033c618d08e555128744495b505a0977948cd51061359",
 			},
 		},
 		{
-			name: "multichannel area", options: dsdstream.SACDOptions{Multichannel: true}, frames: 4,
+			name: "multichannel area", options: bitstream.SACDOptions{Multichannel: true}, frames: 4,
 			hashes: []string{
 				"1bb78f914cd38cf17592224df4f65ad1ecfdfbd3b72eecb1f2563a003a210bfe",
 				"af451a7644a34db331b3bae03aa849ba7056d59c2c56e9eb1c6016f152a0a799",
@@ -169,7 +170,7 @@ func TestSACDReadsTheSelectedTrackAndArea(t *testing.T) {
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			source, err := dsdstream.OpenSACD(t.Context(), bytes.NewReader(image), int64(len(image)), tc.options)
+			source, err := bitstream.OpenSACD(t.Context(), bytes.NewReader(image), int64(len(image)), tc.options)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -238,12 +239,12 @@ func TestSACDTrackSelectionMatchesAudioCDSemantics(t *testing.T) {
 
 	t.Run("packed selection reaches PCM", func(t *testing.T) {
 		// The shared option overrides the former SACD-specific selector.
-		source, err := dsdstream.OpenSACD(t.Context(), bytes.NewReader(pregap), int64(len(pregap)),
-			dsdstream.SACDOptions{Track: 2}, audio.WithTrack(0))
+		source, err := bitstream.OpenSACD(t.Context(), bytes.NewReader(pregap), int64(len(pregap)),
+			bitstream.SACDOptions{Track: 2}, audio.WithTrack(0))
 		if err != nil {
 			t.Fatal(err)
 		}
-		dec, err := dsdstream.DecodeDSD[float64](t.Context(), source, 48000)
+		dec, err := bitstream.DecodeDSD[float64](t.Context(), source, 48000)
 		if err != nil {
 			_ = source.Close()
 			t.Fatal(err)
@@ -309,7 +310,7 @@ func TestSACDRemoteReadsPhysicalDiscProtocolWithShortSectorReplies(t *testing.T)
 		}
 		finished <- serveSACDTestDisc(conn, plain)
 	}()
-	source, err := dsdstream.OpenSACDRemote(t.Context(), server.Addr().String(), dsdstream.SACDOptions{}, audio.WithTrack(2))
+	source, err := bitstream.OpenSACDRemote(t.Context(), server.Addr().String(), bitstream.SACDOptions{}, audio.WithTrack(2))
 	if err != nil {
 		t.Fatal(err)
 	}

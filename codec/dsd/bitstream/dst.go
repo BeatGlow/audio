@@ -1,43 +1,17 @@
 package bitstream
 
 import (
-	"encoding/binary"
 	"fmt"
 	"io"
 
 	"github.com/BeatGlow/audio"
+	"github.com/BeatGlow/audio/codec/dsd/header"
 	"github.com/BeatGlow/audio/internal/dsd"
 )
 
 const (
-	sacdRate            = 2822400
-	sacdFramesPerSecond = 75
-	sacdFrameBytes      = sacdRate / sacdFramesPerSecond / 8
-	maxDSTFrameBytes    = 65536
+	maxDSTFrameBytes = 65536
 )
-
-func readDSTForm(file io.ReaderAt, chunk dffChunk, header dsdHeader) (dsdHeader, error) {
-	if !header.compressed || header.rate != sacdRate || len(header.layout) < 1 || len(header.layout) > 6 {
-		return dsdHeader{}, fmt.Errorf("%w: DST requires DSD64 and 1 to 6 channels", audio.ErrUnsupportedFormat)
-	}
-	info, err := readDFFChunk(file, chunk.start, chunk.end)
-	if err != nil {
-		return dsdHeader{}, err
-	}
-	var data [6]byte
-	if info.name != "FRTE" || info.end-info.start != int64(len(data)) {
-		return dsdHeader{}, fmt.Errorf("%w: invalid DSDIFF DST frame information", audio.ErrUnsupportedFormat)
-	}
-	if _, err := file.ReadAt(data[:], info.start); err != nil {
-		return dsdHeader{}, err
-	}
-	if binary.BigEndian.Uint16(data[4:]) != sacdFramesPerSecond {
-		return dsdHeader{}, fmt.Errorf("%w: unsupported DST frame rate", audio.ErrUnsupportedFormat)
-	}
-	header.samples = uint64(binary.BigEndian.Uint32(data[:])) * sacdFrameBytes * 8
-	header.data, header.dstEnd = info.next, chunk.end
-	return header, nil
-}
 
 type dstDSDReader struct {
 	input                    *dsdStreamHeader
@@ -46,13 +20,13 @@ type dstDSDReader struct {
 	compressed, raw, pending []byte
 }
 
-func openDSTDSD(input io.Reader, header dsdHeader) (io.Reader, error) {
-	channels := len(header.layout)
+func openDSTDSD(input io.Reader, info dsdHeader) (io.Reader, error) {
+	channels := len(info.layout)
 	return &dstDSDReader{
-		input:      &dsdStreamHeader{input: input, offset: header.data},
+		input:      &dsdStreamHeader{input: input, offset: info.Data},
 		channels:   channels,
-		end:        header.dstEnd,
-		compressed: make([]byte, maxDSTFrameBytes), raw: make([]byte, channels*sacdFrameBytes),
+		end:        info.DSTEnd,
+		compressed: make([]byte, maxDSTFrameBytes), raw: make([]byte, channels*header.DSTFrameBytes),
 	}, nil
 }
 
@@ -61,16 +35,16 @@ func (r *dstDSDReader) Read(p []byte) (int, error) {
 		if r.input.offset == r.end {
 			return 0, io.EOF
 		}
-		chunk, err := readDFFChunk(r.input, r.input.offset, r.end)
+		chunk, err := header.ReadChunk(r.input, r.input.offset, r.end)
 		if err != nil {
 			return 0, err
 		}
-		if chunk.name == "DSTF" {
-			size := chunk.end - chunk.start
+		if chunk.Name == "DSTF" {
+			size := chunk.End - chunk.Start
 			if size < 1 || size > int64(len(r.compressed)) {
 				return 0, fmt.Errorf("%w: invalid DST frame size %d", audio.ErrUnsupportedFormat, size)
 			}
-			if _, err := r.input.ReadAt(r.compressed[:size], chunk.start); err != nil {
+			if _, err := r.input.ReadAt(r.compressed[:size], chunk.Start); err != nil {
 				return 0, err
 			}
 			decoded, err := dsd.DecodeDSTFrame(r.compressed[:size], r.channels)
@@ -80,7 +54,7 @@ func (r *dstDSDReader) Read(p []byte) (int, error) {
 			copy(r.raw, decoded)
 			r.pending = r.raw
 		}
-		if _, err := r.input.ReadAt(nil, chunk.next); err != nil {
+		if _, err := r.input.ReadAt(nil, chunk.Next); err != nil {
 			return 0, err
 		}
 	}
