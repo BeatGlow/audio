@@ -8,8 +8,9 @@ import (
 	"math"
 
 	"github.com/BeatGlow/audio"
+	aiffHeader "github.com/BeatGlow/audio/codec/aiff/header"
 	"github.com/BeatGlow/audio/codec/iff"
-	"github.com/BeatGlow/audio/codec/wave/header"
+	waveHeader "github.com/BeatGlow/audio/codec/wave/header"
 	"github.com/BeatGlow/audio/internal/iffchunks"
 )
 
@@ -31,7 +32,7 @@ func Open(ctx context.Context, stream *io.SectionReader, compressed bool) (*Deco
 		return nil, io.ErrUnexpectedEOF
 	}
 	channels := int(binary.BigEndian.Uint16(common[:]))
-	rate := aiffSampleRate(common[:])
+	rate := aiffHeader.SampleRate(common[:])
 	if channels < 1 || channels > MaxChannels || rate == 0 {
 		return nil, audio.ErrUnsupportedFormat
 	}
@@ -86,37 +87,6 @@ func DefaultLayout(channels int) audio.Layout {
 		}
 	}
 	return audio.LayoutFromMask(channels, 0)
-}
-
-func aiffSampleRate(common []byte) int {
-	exponent := int(binary.BigEndian.Uint16(common[8:10]))
-	if exponent < 16_383 || exponent > 16_402 {
-		return 0
-	}
-	rate := math.Ldexp(float64(binary.BigEndian.Uint64(common[10:18])), exponent-16_383-63)
-	sampleRate := int(rate)
-	if sampleRate < 1 || sampleRate > maxSampleRate {
-		return 0
-	}
-	return sampleRate
-}
-
-// Inspect returns the encoded PCM mapping and on-disk sample rate.
-func Inspect(file io.ReaderAt, size int64, compressed bool) (string, int) {
-	var common [22]byte
-	n := iff.ReadChunk(file, size, "COMM", binary.BigEndian, common[:])
-	if n < 18 || compressed && n < len(common) {
-		return "", 0
-	}
-	var compression string
-	if compressed {
-		compression = string(common[18:])
-	}
-	pcm, ok := aiffSampleEncoding(compression, int(binary.BigEndian.Uint16(common[6:])))
-	if !ok {
-		return "", 0
-	}
-	return pcm.codec, aiffSampleRate(common[:])
 }
 
 func (d *Decoder) PCMFormat() audio.Format { return d.format.Clone() }
@@ -174,42 +144,32 @@ func (d *Decoder) NextBlock() (any, error) {
 }
 
 func aiffSampleEncoding(compression string, bits int) (planarPCM, bool) {
-	pcm := planarPCM{
-		encoding: audio.Encoding{Kind: audio.SignedPCM, Bits: bits},
-		order:    binary.BigEndian,
-		codec:    header.Identifier,
-	}
-	switch compression {
-	case "", "NONE", "twos":
-	case "sowt":
-		pcm.order = binary.LittleEndian
-	case "fl32", "FL32":
-		pcm.encoding = audio.Encoding{Kind: audio.FloatPCM, Bits: 32}
-	case "fl64", "FL64":
-		pcm.encoding = audio.Encoding{Kind: audio.FloatPCM, Bits: 64}
-	case "alaw", "ALAW":
-		pcm.codec = header.ALawIdentifier
-		pcm.compand = iffchunks.DecodeALaw
-		pcm.encoding.Bits = 16
-	case "ulaw", "ULAW":
-		pcm.codec = header.MuLawIdentifier
-		pcm.compand = iffchunks.DecodeMuLaw
-		pcm.encoding.Bits = 16
-	case "ima4":
-		pcm.codec = IMA4CodecName
-		pcm.ima4 = true
-		pcm.encoding.Bits = 16
-	default:
+	mapping, ok := aiffHeader.ParseSampleFormat(compression, bits)
+	if !ok {
 		return planarPCM{}, false
 	}
-	return pcm, pcm.encoding.Kind == audio.FloatPCM || pcm.encoding.Bits >= 1 && pcm.encoding.Bits <= 32
+	pcm := planarPCM{
+		encoding: audio.Encoding{Kind: audio.SignedPCM, Bits: mapping.Bits},
+		order:    mapping.Order,
+	}
+	if mapping.FloatingPoint {
+		pcm.encoding.Kind = audio.FloatPCM
+	}
+	switch mapping.Codec {
+	case waveHeader.ALawIdentifier:
+		pcm.compand = iffchunks.DecodeALaw
+	case waveHeader.MuLawIdentifier:
+		pcm.compand = iffchunks.DecodeMuLaw
+	case aiffHeader.Identifier:
+		pcm.ima4 = true
+	}
+	return pcm, true
 }
 
 type planarPCM struct {
 	channels int
 	encoding audio.Encoding
 	order    binary.ByteOrder
-	codec    string
 	compand  func(byte) int32
 	ima4     bool
 	block    any

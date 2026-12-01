@@ -11,6 +11,7 @@ import (
 
 	"github.com/BeatGlow/audio/codec/iff"
 	"github.com/BeatGlow/audio/internal/tagdata"
+	"github.com/BeatGlow/audio/tag/id3/wire"
 )
 
 // Identifier, ALawIdentifier, and MuLawIdentifier identify WAVE payloads.
@@ -208,7 +209,7 @@ func (h *waveHeaderReader) readChunk(id string, length int64) error {
 				return ErrInvalidHeader
 			}
 		}
-	case riffList, ID3Chunk, riffID3Lower:
+	case riffList, wire.ChunkName, riffID3Lower:
 		if h.tags != nil && iff.Reserve(&h.tagBytes, length) == nil {
 			if err := readStreamTags(payload, h.tags, id, length); err != nil {
 				return err

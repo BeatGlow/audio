@@ -1,5 +1,6 @@
 // Package aiff reads metadata from AIFF and AIFF-C containers.
-package aiff
+// Package header reads AIFF and AIFF-C container headers and tags.
+package header
 
 import (
 	"encoding/binary"
@@ -16,15 +17,13 @@ import (
 const (
 	namespace = "aiff"
 	form      = "FORM"
-	aiffForm  = "AIFF"
-	aifcForm  = "AIFC"
 	title     = "NAME"
 	author    = "AUTH"
 	copyright = "(c) "
 	note      = "ANNO"
 	comments  = "COMT"
-	id3       = "ID3 "
-	id3Lower  = "id3 "
+
+	id3Lower = "id3 "
 )
 
 // ReadTags scans AIFF text and ID3 chunks without reading sound data.
@@ -34,8 +33,7 @@ func ReadTags(source io.ReaderAt, size int64) (tagdata.Result, error) {
 	if _, err := source.ReadAt(header[:], 0); err != nil {
 		return result, err
 	}
-	formType := string(header[8:])
-	if string(header[:4]) != form || (formType != aiffForm && formType != aifcForm) {
+	if !MatchPrefix(header[:], Format) && !MatchPrefix(header[:], AIFCFormat) {
 		return result, fmt.Errorf("invalid AIFF form")
 	}
 	end := min(size, 8+int64(binary.BigEndian.Uint32(header[4:8])))
@@ -55,7 +53,7 @@ func ReadTags(source io.ReaderAt, size int64) (tagdata.Result, error) {
 			return result, err
 		}
 		switch id {
-		case title, author, copyright, note, comments, id3, id3Lower:
+		case title, author, copyright, note, comments, wire.ChunkName, id3Lower:
 			if err := iff.Reserve(&budget, length); err != nil {
 				return result, err
 			}
@@ -69,7 +67,7 @@ func ReadTags(source io.ReaderAt, size int64) (tagdata.Result, error) {
 
 func readTagChunk(result *tagdata.Result, block *io.SectionReader, id string) error {
 	switch id {
-	case id3, id3Lower:
+	case wire.ChunkName, id3Lower:
 		tags, err := wire.ReadTags(block, block.Size())
 		if len(result.Texts)+len(result.Pictures)+len(tags.Texts)+len(tags.Pictures) > iff.MaxChunks {
 			return fmt.Errorf("AIFF metadata field limit exceeded")

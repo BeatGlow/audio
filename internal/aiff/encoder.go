@@ -9,18 +9,18 @@ import (
 	"math/bits"
 
 	"github.com/BeatGlow/audio"
+	"github.com/BeatGlow/audio/codec/aiff/header"
 	"github.com/BeatGlow/audio/codec/iff"
 	"github.com/BeatGlow/audio/internal/iffchunks"
 	"github.com/BeatGlow/audio/tag/id3/encode"
+	"github.com/BeatGlow/audio/tag/id3/wire"
 )
-
-const maxSampleRate = 1_048_575
 
 // OpenPCMEncoder opens an AIFF or AIFF-C stream from PCM input.
 func OpenPCMEncoder(ctx context.Context, w io.Writer, config audio.EncodeConfig, aifc bool, compression string) (audio.EncodeBackend, error) {
 	pcm := config.PCMFormat()
 	if len(pcm.Layout) == 0 || len(pcm.Layout) > MaxChannels ||
-		pcm.RateHz <= 0 || pcm.RateHz > maxSampleRate {
+		pcm.RateHz <= 0 || pcm.RateHz > header.MaxSampleRate {
 		return nil, fmt.Errorf("%w: AIFF channel count or sample rate out of range", audio.ErrFormat)
 	}
 	if aifc && compression == "" {
@@ -55,10 +55,10 @@ func OpenPCMEncoder(ctx context.Context, w io.Writer, config audio.EncodeConfig,
 	order.PutUint16(common[8:], uint16(16383+width-1))
 	order.PutUint64(common[10:], rate<<(64-width))
 
-	header := []byte("FORM\x00\x00\x00\x00AIFF")
+	encodedHeader := []byte("FORM\x00\x00\x00\x00AIFF")
 	if aifc {
-		copy(header[8:], aifcForm)
-		header = iffchunks.AppendChunk(header, order, "FVER", order.AppendUint32(nil, 0xa2805140))
+		copy(encodedHeader[8:], header.AIFCFormat)
+		encodedHeader = iffchunks.AppendChunk(encodedHeader, order, "FVER", order.AppendUint32(nil, 0xa2805140))
 		common = append(common, compression...)
 		common = append(common, byte(len(name)))
 		common = append(common, name...)
@@ -67,19 +67,19 @@ func OpenPCMEncoder(ctx context.Context, w io.Writer, config audio.EncodeConfig,
 			common = append(common, 0)
 		}
 	}
-	frameCountAt := len(header) + iff.HeaderSize + 2
-	header = iffchunks.AppendChunk(header, order, "COMM", common)
+	frameCountAt := len(encodedHeader) + iff.HeaderSize + 2
+	encodedHeader = iffchunks.AppendChunk(encodedHeader, order, "COMM", common)
 	if len(layout) != 0 {
-		header = iffchunks.AppendChunk(header, order, ChannelChunk, layout)
+		encodedHeader = iffchunks.AppendChunk(encodedHeader, order, ChannelChunk, layout)
 	}
 	if len(metadata) != 0 {
-		header = iffchunks.AppendChunk(header, order, id3, metadata)
+		encodedHeader = iffchunks.AppendChunk(encodedHeader, order, wire.ChunkName, metadata)
 	}
-	dataSizeAt := len(header) + 4
-	header = append(header, "SSND\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00"...)
+	dataSizeAt := len(encodedHeader) + 4
+	encodedHeader = append(encodedHeader, "SSND\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00"...)
 	packets := compression == "ima4"
 	container := iffchunks.PCMHeader{
-		Bytes:       header,
+		Bytes:       encodedHeader,
 		MaxFileSize: math.MaxInt32 + 8,
 		SetSizes: func(b []byte, fileSize, dataSize, frames int64) {
 			if packets {

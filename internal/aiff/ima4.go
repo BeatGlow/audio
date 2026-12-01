@@ -9,8 +9,6 @@ import (
 )
 
 const (
-	// IMA4CodecName identifies Apple IMA 4:1 ADPCM.
-	IMA4CodecName = "IMA4"
 	// IMA4Frames is the number of PCM frames in one group of IMA4 packets.
 	IMA4Frames = 64
 	// IMA4Bytes is the size of one channel's IMA4 packet.

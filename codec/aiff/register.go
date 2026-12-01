@@ -6,31 +6,27 @@ import (
 	"io"
 
 	"github.com/BeatGlow/audio"
+	"github.com/BeatGlow/audio/codec/aiff/header"
+	"github.com/BeatGlow/audio/codec/iff"
 	"github.com/BeatGlow/audio/codec/pcm"
 	"github.com/BeatGlow/audio/internal/aiff"
 )
 
-// Format and AIFCFormat identify the AIFF and AIFF-C containers.
-const (
-	Format     = "AIFF"
-	AIFCFormat = "AIFC"
-)
-
 func init() {
-	register(Format, false)
-	register(AIFCFormat, true)
+	register(header.Format, false)
+	register(header.AIFCFormat, true)
 }
 
 func register(form string, compressed bool) {
 	audio.Register(audio.Registration{
-		Name: Format,
-		Probe: audio.PrefixProbe(12, func(p []byte) bool {
-			return len(p) == 12 && string(p[:4]) == "FORM" && string(p[8:]) == form
+		Name: header.Format,
+		Probe: audio.PrefixProbe(iff.FileHeaderSize, func(p []byte) bool {
+			return header.MatchPrefix(p, form)
 		}),
 		OpenDecoder: func(ctx context.Context, input io.Reader, cfg audio.DecodeConfig) (audio.DecodeBackend, error) {
 			return pcm.OpenSeekablePCM(ctx, input, cfg, form, func(ctx context.Context, file *io.SectionReader) (*aiff.Decoder, error) {
 				return aiff.Open(ctx, file, compressed)
-			}, aiff.ReadTags)
+			}, header.ReadTags)
 		},
 	})
 }

@@ -26,9 +26,9 @@ const (
 	riffInfo         = "INFO"
 	riffData         = "data"
 	DS64Chunk        = "ds64"
-	ID3Chunk         = "ID3 "
-	riffID3Lower     = "id3 "
-	Size64           = math.MaxUint32
+
+	riffID3Lower = "id3 "
+	Size64       = math.MaxUint32
 )
 
 // ReadTags scans RIFF INFO and ID3 chunks, including tags after the audio.
@@ -84,7 +84,7 @@ func ReadTags(source io.ReaderAt, size int64) (tagdata.Result, error) {
 			if end < pos {
 				return result, ErrInvalidHeader
 			}
-		case riffList, ID3Chunk, riffID3Lower:
+		case riffList, wire.ChunkName, riffID3Lower:
 			if err := readTagChunk(&result, block, id, &budget); err != nil {
 				return result, err
 			}

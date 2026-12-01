@@ -1,6 +1,9 @@
 // Package wire reads and writes ID3v2 tags independently of codec registration.
 package wire
 
+// ChunkName is the ID3 tag chunk identifier used by IFF audio containers.
+const ChunkName = "ID3 "
+
 // Signature identifies a leading ID3v2 tag.
 const Signature = "ID3"
 

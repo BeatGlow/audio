@@ -8,6 +8,7 @@ import (
 	"github.com/Eyevinn/mp4ff/aac"
 
 	"github.com/BeatGlow/audio/codec/aac/adts"
+	aiffHeader "github.com/BeatGlow/audio/codec/aiff/header"
 	apeHeader "github.com/BeatGlow/audio/codec/ape/header"
 	dsdBitstream "github.com/BeatGlow/audio/codec/dsd/bitstream"
 	flacHeader "github.com/BeatGlow/audio/codec/flac/header"
@@ -18,7 +19,6 @@ import (
 	"github.com/BeatGlow/audio/codec/ogg/inspect"
 	waveHeader "github.com/BeatGlow/audio/codec/wave/header"
 	"github.com/BeatGlow/audio/codec/wma/asf"
-	"github.com/BeatGlow/audio/internal/aiff"
 	"github.com/BeatGlow/audio/internal/alac/mp4"
 	"github.com/BeatGlow/audio/internal/dsd"
 	"github.com/BeatGlow/audio/internal/truehd"
@@ -30,8 +30,6 @@ type SourceFormat struct {
 	Codec        string
 	SampleRateHz int
 }
-
-const CodecIMA4 = aiff.IMA4CodecName // Apple IMA 4:1 ADPCM.
 
 type audioFileFormat uint8
 
@@ -74,9 +72,9 @@ func (h audioFileHeader) formatName() string {
 	case audioFileWAV:
 		return waveHeader.Format
 	case audioFileAIFF:
-		return "AIFF"
+		return aiffHeader.Format
 	case audioFileAIFC:
-		return "AIFC"
+		return aiffHeader.AIFCFormat
 	case audioFileMP3:
 		return mp3Header.Identifier
 	case audioFileADTS:
@@ -267,12 +265,12 @@ func detectAudioFile(file io.ReaderAt, size int64) (audioFileHeader, error) {
 			kind:   audioFileWAV,
 			format: inspectWAV(file, size),
 		}, nil
-	case string(filePrefix[:4]) == "FORM" && string(filePrefix[8:]) == "AIFF":
+	case aiffHeader.MatchPrefix(filePrefix[:], aiffHeader.Format):
 		return audioFileHeader{
 			kind:   audioFileAIFF,
 			format: inspectAIFF(file, size, false),
 		}, nil
-	case string(filePrefix[:4]) == "FORM" && string(filePrefix[8:]) == "AIFC":
+	case aiffHeader.MatchPrefix(filePrefix[:], aiffHeader.AIFCFormat):
 		return audioFileHeader{
 			kind:   audioFileAIFC,
 			format: inspectAIFF(file, size, true),
@@ -358,7 +356,7 @@ func inspectWAV(file io.ReaderAt, size int64) SourceFormat {
 }
 
 func inspectAIFF(file io.ReaderAt, size int64, compressed bool) SourceFormat {
-	name, rate := aiff.Inspect(file, size, compressed)
+	name, rate := aiffHeader.Inspect(file, size, compressed)
 	return sourceFormat(name, rate)
 }
 

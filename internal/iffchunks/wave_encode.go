@@ -12,6 +12,7 @@ import (
 	"github.com/BeatGlow/audio/codec/iff"
 	"github.com/BeatGlow/audio/codec/wave/header"
 	"github.com/BeatGlow/audio/tag/id3/encode"
+	"github.com/BeatGlow/audio/tag/id3/wire"
 )
 
 // WAVEOptions selects the container, PCM width, or companding law.
@@ -86,7 +87,7 @@ func OpenWAVEEncoder(ctx context.Context, w io.Writer, config audio.EncodeConfig
 		return nil, err
 	}
 	if len(metadata) != 0 {
-		chunks = AppendChunk(chunks, order, header.ID3Chunk, metadata)
+		chunks = AppendChunk(chunks, order, wire.ChunkName, metadata)
 	}
 	frames, known := config.FrameCount()
 	header := waveFileHeader(chunks, factAt, int64(frameBytes), frames, known, options.Container)
