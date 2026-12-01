@@ -1,6 +1,6 @@
-// BeatGlow port from truehdd's truehd crate. See LICENSE.md and UPSTREAM.md.
+// BeatGlow port from truehdd's truehd crate. See internal/truehd/LICENSE.md and internal/truehd/UPSTREAM.md.
 
-package truehd
+package header
 
 func xorBytes(data []byte) byte {
 	var parity byte

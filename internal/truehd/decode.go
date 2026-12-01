@@ -7,6 +7,7 @@ import (
 	"math/bits"
 
 	"github.com/BeatGlow/audio"
+	"github.com/BeatGlow/audio/codec/truehd/header"
 )
 
 const (
@@ -20,8 +21,8 @@ const (
 // It reconstructs restart syntax A and B. Its zero value starts at a major
 // sync.
 type Decoder struct {
-	parser Parser
-	layers [maxSubstreams]channelLayer
+	parser header.Parser
+	layers [header.MaxSubstreams]channelLayer
 	output [matrixSlots][maxSamples]int32
 	planes [matrixSlots][]int32
 	format audio.Format
@@ -62,7 +63,7 @@ func (d *Decoder) decode(data []byte) (audio.Buffer[int32], error) {
 			Bits: 24,
 		}
 		if d.format.RateHz != 0 && !d.format.Equal(format) {
-			return nil, fmt.Errorf("%w: PCM format changed", ErrUnsupported)
+			return nil, fmt.Errorf("%w: PCM format changed", header.ErrUnsupported)
 		}
 	}
 	top := bits.Len8(mask) - 1
@@ -73,7 +74,7 @@ func (d *Decoder) decode(data []byte) (audio.Buffer[int32], error) {
 		}
 		substream := unit.Substreams[i]
 		if substream.HasRestart && !unit.MajorSync {
-			return nil, fmt.Errorf("%w: restart outside a major sync", ErrUnsupported)
+			return nil, fmt.Errorf("%w: restart outside a major sync", header.ErrUnsupported)
 		}
 		if err := d.decodeLayer(i, mask, top, substream, frames); err != nil {
 			return nil, fmt.Errorf("TrueHD substream %d: %w", i, err)
@@ -89,7 +90,7 @@ func (d *Decoder) decode(data []byte) (audio.Buffer[int32], error) {
 }
 
 type channelLayer struct {
-	restart     RestartHeader
+	restart     header.RestartHeader
 	guards      uint8
 	blockSize   int
 	matrices    [matrixSlots]matrix
@@ -104,7 +105,7 @@ type channelLayer struct {
 	zeroSamples int
 }
 
-func (s *channelLayer) begin(restart RestartHeader) {
+func (s *channelLayer) begin(restart header.RestartHeader) {
 	*s = channelLayer{
 		restart:   restart,
 		guards:    0xff,
@@ -116,20 +117,20 @@ func (s *channelLayer) begin(restart RestartHeader) {
 	}
 }
 
-func (d *Decoder) decodeLayer(index int, mask uint8, top int, stream Substream, frames int) error {
+func (d *Decoder) decodeLayer(index int, mask uint8, top int, stream header.Substream, frames int) error {
 	layer := &d.layers[index]
 	layer.zeroSamples = 0
-	r := bitReader{data: stream.Payload}
+	r := header.BitReader{Data: stream.Payload}
 	for decoded := 0; ; {
-		hasHeader := r.read(1) != 0
-		if hasHeader && r.read(1) != 0 {
+		hasHeader := r.Read(1) != 0
+		if hasHeader && r.Read(1) != 0 {
 			if decoded != 0 || !stream.HasRestart {
-				return fmt.Errorf("%w: restart inside an access unit", ErrUnsupported)
+				return fmt.Errorf("%w: restart inside an access unit", header.ErrUnsupported)
 			}
 			if stream.Restart.ErrorProtection {
-				return fmt.Errorf("%w: block-level error protection", ErrUnsupported)
+				return fmt.Errorf("%w: block-level error protection", header.ErrUnsupported)
 			}
-			r.pos = stream.Restart.BlockHeaderBit
+			r.Position = stream.Restart.BlockHeaderBit
 			layer.begin(stream.Restart)
 		}
 		if hasHeader {
@@ -138,38 +139,38 @@ func (d *Decoder) decodeLayer(index int, mask uint8, top int, stream Substream, 
 			}
 		}
 		end := decoded + layer.blockSize
-		if r.short || layer.blockSize == 0 || end > frames {
-			return fmt.Errorf("%w: block does not fit its access unit", ErrMalformed)
+		if r.Short || layer.blockSize == 0 || end > frames {
+			return fmt.Errorf("%w: block does not fit its access unit", header.ErrMalformed)
 		}
-		if decoded == 0 && index == top && layer.restart.SyncWord == restartSyncB {
+		if decoded == 0 && index == top && layer.restart.SyncWord == header.RestartSyncB {
 			layer.prepareDither(frames)
 		}
 		if err := d.decodeBlock(&r, index, mask, top, decoded, end); err != nil {
 			return err
 		}
 		decoded = end
-		last := r.read(1) != 0
-		if r.short || last != (decoded == frames) {
-			return fmt.Errorf("%w: substream block count does not match the access unit", ErrMalformed)
+		last := r.Read(1) != 0
+		if r.Short || last != (decoded == frames) {
+			return fmt.Errorf("%w: substream block count does not match the access unit", header.ErrMalformed)
 		}
 		if last {
 			break
 		}
 	}
-	r.pos = (r.pos + 15) &^ 15
-	if r.pos == len(r.data)*8 {
+	r.Position = (r.Position + 15) &^ 15
+	if r.Position == len(r.Data)*8 {
 		return nil
 	}
-	if len(r.data)*8-r.pos != 32 || r.read(18) != 0x348d3 {
-		return fmt.Errorf("%w: invalid substream terminator", ErrMalformed)
+	if len(r.Data)*8-r.Position != 32 || r.Read(18) != 0x348d3 {
+		return fmt.Errorf("%w: invalid substream terminator", header.ErrMalformed)
 	}
-	if r.read(1) != 0 {
-		layer.zeroSamples = int(r.read(13))
+	if r.Read(1) != 0 {
+		layer.zeroSamples = int(r.Read(13))
 		if layer.zeroSamples >= frames {
-			return fmt.Errorf("%w: terminator padding exceeds the access unit", ErrMalformed)
+			return fmt.Errorf("%w: terminator padding exceeds the access unit", header.ErrMalformed)
 		}
-	} else if r.read(13) != 0x1234 {
-		return fmt.Errorf("%w: invalid substream terminator", ErrMalformed)
+	} else if r.Read(13) != 0x1234 {
+		return fmt.Errorf("%w: invalid substream terminator", header.ErrMalformed)
 	}
 	return nil
 }

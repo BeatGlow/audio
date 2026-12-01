@@ -17,7 +17,7 @@ import (
 	_ "github.com/BeatGlow/audio/codec/all"
 	"github.com/BeatGlow/audio/codec/dolby/ac3"
 	"github.com/BeatGlow/audio/codec/dolby/eac3"
-	truehdstream "github.com/BeatGlow/audio/codec/truehd/bitstream"
+	"github.com/BeatGlow/audio/codec/truehd/header"
 	"github.com/BeatGlow/audio/waveform"
 )
 
@@ -46,9 +46,9 @@ func TestStandaloneDolbyPlaybackAndWaveforms(t *testing.T) {
 		{name: "EAC3 mono", fixture: "../../internal/dolby/testdata/tone-mono.eac3", codec: eac3.Identifier, rate: 48000, frames: 3072, layout: audio.Layout{audio.Mono}},
 		{name: "EAC3 7.1 additive", fixture: "../../internal/dolby/testdata/tones-7.1-additive.eac3", codec: eac3.Identifier, rate: 48000, frames: 4608, layout: seven},
 		{name: "EAC3 7.1 replacement", fixture: eac3Fixture, codec: eac3.Identifier, matroska: "../../testdata/matroska-eac3-71.mka", rate: 48000, frames: 4608, layout: seven},
-		{name: "TrueHD 5.1", fixture: trueHDFixture, codec: truehdstream.Identifier, matroska: "../../testdata/matroska-truehd-51.mka", rate: 48000, frames: 2880, layout: surround},
-		{name: "TrueHD 96 kHz with timestamp", fixture: "../../internal/truehd/testdata/96000-stereo.thd", codec: truehdstream.Identifier, rate: 96000, frames: 2016, layout: audio.Layout{audio.FrontLeft, audio.FrontRight}, timestamp: true},
-		{name: "TrueHD channel presentation with objects", fixture: "../../internal/truehd/testdata/48000-71-objects.thd", codec: truehdstream.Identifier, rate: 48000, frames: 800, layout: append(surround[:6:6], audio.BackLeft, audio.BackRight)},
+		{name: "TrueHD 5.1", fixture: trueHDFixture, codec: header.Identifier, matroska: "../../testdata/matroska-truehd-51.mka", rate: 48000, frames: 2880, layout: surround},
+		{name: "TrueHD 96 kHz with timestamp", fixture: "../../internal/truehd/testdata/96000-stereo.thd", codec: header.Identifier, rate: 96000, frames: 2016, layout: audio.Layout{audio.FrontLeft, audio.FrontRight}, timestamp: true},
+		{name: "TrueHD channel presentation with objects", fixture: "../../internal/truehd/testdata/48000-71-objects.thd", codec: header.Identifier, rate: 48000, frames: 800, layout: append(surround[:6:6], audio.BackLeft, audio.BackRight)},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			data := readStandaloneDolbyFixture(t, tc.fixture)

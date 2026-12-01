@@ -8,9 +8,9 @@ import (
 	"github.com/BeatGlow/audio/codec/aac/adts"
 	"github.com/BeatGlow/audio/codec/dolby/ac3"
 	"github.com/BeatGlow/audio/codec/dolby/eac3"
-	opusheader "github.com/BeatGlow/audio/codec/opus/header"
-	truehdstream "github.com/BeatGlow/audio/codec/truehd/bitstream"
-	vorbisheader "github.com/BeatGlow/audio/codec/vorbis/header"
+	opusHeader "github.com/BeatGlow/audio/codec/opus/header"
+	truehdHeader "github.com/BeatGlow/audio/codec/truehd/header"
+	vorbisHeader "github.com/BeatGlow/audio/codec/vorbis/header"
 	waveHeader "github.com/BeatGlow/audio/codec/wave/header"
 )
 
@@ -92,15 +92,15 @@ func matroskaTrackSourceFormat(file io.ReaderAt, table matroskaElement, budget *
 	case track.codecID == matroskaPCMLittle || track.codecID == matroskaPCMBig || track.codecID == matroskaPCMFloat:
 		codec = waveHeader.Identifier
 	case track.codecID == matroskaOpus:
-		codec = opusheader.Identifier
+		codec = opusHeader.Identifier
 	case track.codecID == matroskaVorbis:
-		codec = vorbisheader.Identifier
+		codec = vorbisHeader.Identifier
 	case track.codecID == matroskaAC3:
 		codec = ac3.Identifier
 	case track.codecID == matroskaEAC3:
 		codec = eac3.Identifier
 	case track.codecID == matroskaTrueHD:
-		codec = truehdstream.Identifier
+		codec = truehdHeader.Identifier
 	}
 	return codec, track.rate
 }

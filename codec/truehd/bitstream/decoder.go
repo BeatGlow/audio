@@ -10,26 +10,9 @@ import (
 
 	"github.com/BeatGlow/audio"
 	"github.com/BeatGlow/audio/codec/pcm"
+	"github.com/BeatGlow/audio/codec/truehd/header"
 	"github.com/BeatGlow/audio/internal/truehd"
 )
-
-// Identifier is the registered TrueHD codec name.
-const Identifier = "TrueHD"
-
-// SampleRate reads the first access unit, beginning after any timestamp.
-func SampleRate(input io.Reader) int {
-	var storage [truehd.MaxAccessUnitSize]byte
-	unit, err := readUnit(input, storage[:])
-	if err != nil {
-		return 0
-	}
-	var parser truehd.Parser
-	parsed, err := parser.Parse(unit)
-	if err != nil {
-		return 0
-	}
-	return parsed.Format.SampleRate
-}
 
 // Decoder reads native PCM from a standalone TrueHD stream.
 type Decoder struct {
@@ -48,13 +31,13 @@ func Open(ctx context.Context, input io.Reader) (*Decoder, error) {
 		return nil, err
 	}
 	d := &Decoder{
-		ctx: ctx, input: bufio.NewReader(input), packet: make([]byte, truehd.MaxAccessUnitSize),
+		ctx: ctx, input: bufio.NewReader(input), packet: make([]byte, header.MaxAccessUnitSize),
 	}
-	prefix, err := d.input.Peek(truehd.StreamPrefixSize)
+	prefix, err := d.input.Peek(header.StreamPrefixSize)
 	if err != nil && err != io.EOF {
 		return nil, err
 	}
-	offset, ok := truehd.StreamOffset(prefix)
+	offset, ok := header.StreamOffset(prefix)
 	if !ok {
 		return nil, audio.ErrUnsupportedFormat
 	}
@@ -70,7 +53,7 @@ func Open(ctx context.Context, input io.Reader) (*Decoder, error) {
 
 // OpenDecoder opens a standalone TrueHD stream with playback metadata.
 func OpenDecoder(ctx context.Context, input io.Reader, cfg audio.DecodeConfig) (audio.DecodeBackend, error) {
-	return pcm.OpenPCM(ctx, input, cfg, Identifier, Open, nil, nil)
+	return pcm.OpenPCM(ctx, input, cfg, header.Identifier, Open, nil, nil)
 }
 
 // PCMFormat returns the native PCM format.
@@ -103,32 +86,14 @@ func (d *Decoder) NextBlock() (audio.Buffer[int32], error) {
 }
 
 func (d *Decoder) next() (audio.Buffer[int32], error) {
-	packet, err := readUnit(d.input, d.packet)
+	packet, err := header.ReadUnit(d.input, d.packet)
 	if err != nil {
 		return nil, err
 	}
 	d.primedBytes = len(packet)
 	block, err := d.decoder.Decode(packet)
-	if errors.Is(err, truehd.ErrUnsupported) {
+	if errors.Is(err, header.ErrUnsupported) {
 		return nil, fmt.Errorf("%w: %w", audio.ErrUnsupportedFormat, err)
 	}
 	return block, err
-}
-
-func readUnit(input io.Reader, dst []byte) ([]byte, error) {
-	const prefixSize = 2
-	if _, err := io.ReadFull(input, dst[:prefixSize]); err != nil {
-		return nil, err
-	}
-	size, err := truehd.AccessUnitSize(dst[:prefixSize])
-	if err != nil {
-		return nil, err
-	}
-	if _, err := io.ReadFull(input, dst[prefixSize:size]); err != nil {
-		if err == io.EOF {
-			err = io.ErrUnexpectedEOF
-		}
-		return nil, err
-	}
-	return dst[:size], nil
 }

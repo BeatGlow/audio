@@ -12,11 +12,12 @@ import (
 	"time"
 
 	"github.com/BeatGlow/audio"
-	aacstream "github.com/BeatGlow/audio/codec/aac/bitstream"
-	flacstream "github.com/BeatGlow/audio/codec/flac/bitstream"
-	flacheader "github.com/BeatGlow/audio/codec/flac/header"
+	aacBitstream "github.com/BeatGlow/audio/codec/aac/bitstream"
+	flacBitstream "github.com/BeatGlow/audio/codec/flac/bitstream"
+	flacHeader "github.com/BeatGlow/audio/codec/flac/header"
 	"github.com/BeatGlow/audio/codec/pcm"
-	"github.com/BeatGlow/audio/codec/vorbis/bitstream"
+	truehdHeader "github.com/BeatGlow/audio/codec/truehd/header"
+	vorbisBitstream "github.com/BeatGlow/audio/codec/vorbis/bitstream"
 	"github.com/BeatGlow/audio/internal/dolby"
 	"github.com/BeatGlow/audio/internal/dts"
 	"github.com/BeatGlow/audio/internal/flac"
@@ -71,7 +72,7 @@ func OpenTrack(ctx context.Context, input *io.SectionReader, source io.ReaderAt,
 			if err != nil {
 				return nil, format, err
 			}
-			if flacDecoder, ok := d.(*flacstream.PacketDecoder); ok && flacDecoder.TotalSamples != 0 {
+			if flacDecoder, ok := d.(*flacBitstream.PacketDecoder); ok && flacDecoder.TotalSamples != 0 {
 				return nil, format, io.ErrUnexpectedEOF
 			}
 			return &TrackDecoder{ctx: ctx, packets: packets, decoder: d, format: d.PCMFormat()}, format, nil
@@ -135,7 +136,7 @@ func newMatroskaNativeDecoder(track matroskaPacketTrack, firstPacket []byte) (pa
 	case track.codecID == matroskaOpus:
 		return opus.NewDecoder(track.codecPrivate)
 	case track.codecID == matroskaVorbis:
-		return bitstream.OpenMatroska(track.codecPrivate)
+		return vorbisBitstream.OpenMatroska(track.codecPrivate)
 	case track.codecID == matroskaAAC || strings.HasPrefix(track.codecID, matroskaAAC+"/"):
 		return newMatroskaAACDecoder(track)
 	default:
@@ -253,7 +254,7 @@ func trimPacketPlanes[T audio.Sample](block audio.Buffer[T], start, end int64) {
 }
 
 func classifyPacketPCMError(err error) error {
-	if errors.Is(err, dolby.ErrUnsupported) || errors.Is(err, truehd.ErrUnsupported) || errors.Is(err, dts.ErrUnsupported) || errors.Is(err, opus.ErrUnsupported) {
+	if errors.Is(err, dolby.ErrUnsupported) || errors.Is(err, truehdHeader.ErrUnsupported) || errors.Is(err, dts.ErrUnsupported) || errors.Is(err, opus.ErrUnsupported) {
 		return fmt.Errorf("%w: %w", audio.ErrUnsupportedFormat, err)
 	}
 	return err
@@ -262,21 +263,21 @@ func classifyPacketPCMError(err error) error {
 func newMatroskaAACDecoder(track matroskaPacketTrack) (packetPCMDecoder, error) {
 	config, err := heaac.ParseASC(track.codecPrivate)
 	if err != nil {
-		return nil, aacstream.FormatError(err)
+		return nil, aacBitstream.FormatError(err)
 	}
 	if config.SBR != 1 {
 		decoder, err := config.NewCoreDecoder()
 		if err != nil {
-			return nil, aacstream.FormatError(err)
+			return nil, aacBitstream.FormatError(err)
 		}
-		return &aacstream.LCDecoder{Decoder: decoder}, nil
+		return &aacBitstream.LCDecoder{Decoder: decoder}, nil
 	}
 	// When the ASC leaves PS unspecified, Matroska's channel count declares
 	// the presentation width. The PS tool may first appear after the lead-in.
 	if config.AllowsImplicitPS() && track.channels == 2 {
 		config.PS = 1
 	}
-	return aacstream.NewPacketDecoder(config, nil)
+	return aacBitstream.NewPacketDecoder(config, nil)
 }
 
 const (
@@ -469,30 +470,30 @@ func unpackMatroskaStereo24(left, right []int32, src []byte) {
 	}
 }
 
-func newMatroskaFLACDecoder(private []byte) (*flacstream.PacketDecoder, error) {
+func newMatroskaFLACDecoder(private []byte) (*flacBitstream.PacketDecoder, error) {
 	// RFC 9639 section 10.2 stores the FLAC marker and metadata in CodecPrivate.
 	// Older muxers also wrote just the first metadata block or its body.
-	metadata, _ := bytes.CutPrefix(private, []byte(flacheader.Signature))
-	if len(metadata) != flacheader.StreamInfoSize {
-		if len(metadata) < 4+flacheader.StreamInfoSize {
+	metadata, _ := bytes.CutPrefix(private, []byte(flacHeader.Signature))
+	if len(metadata) != flacHeader.StreamInfoSize {
+		if len(metadata) < 4+flacHeader.StreamInfoSize {
 			return nil, fmt.Errorf("matroska FLAC CodecPrivate: %w", io.ErrUnexpectedEOF)
 		}
-		if binary.BigEndian.Uint32(metadata[:4])&0x7fffffff != flacheader.StreamInfoSize {
+		if binary.BigEndian.Uint32(metadata[:4])&0x7fffffff != flacHeader.StreamInfoSize {
 			return nil, errors.New("matroska FLAC CodecPrivate must start with STREAMINFO")
 		}
-		metadata = metadata[4 : 4+flacheader.StreamInfoSize]
+		metadata = metadata[4 : 4+flacHeader.StreamInfoSize]
 	}
-	header, err := flacheader.ParseStreamInfo(metadata)
+	header, err := flacHeader.ParseStreamInfo(metadata)
 	if err != nil {
 		return nil, err
 	}
-	d, err := flacstream.NewPacketDecoder(header.StreamInfo)
+	d, err := flacBitstream.NewPacketDecoder(header.StreamInfo)
 	if err != nil {
 		return nil, err
 	}
 	d.TotalSamples = header.TotalSamples
-	if bytes.HasPrefix(private, []byte(flacheader.Signature)) && len(private) > 8+flacheader.StreamInfoSize {
-		tags, err := flacheader.ReadTags(bytes.NewReader(private), int64(len(private)))
+	if bytes.HasPrefix(private, []byte(flacHeader.Signature)) && len(private) > 8+flacHeader.StreamInfoSize {
+		tags, err := flacHeader.ReadTags(bytes.NewReader(private), int64(len(private)))
 		if err == nil {
 			d.SetChannelLayout(flac.ChannelLayoutFromTags(header.Channels, tags))
 		}

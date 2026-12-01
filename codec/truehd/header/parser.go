@@ -1,11 +1,7 @@
-// BeatGlow port from truehdd's truehd crate. See LICENSE.md and UPSTREAM.md.
+// BeatGlow port from truehdd's truehd crate. See internal/truehd/LICENSE.md and internal/truehd/UPSTREAM.md.
 
-// Package truehd parses framed TrueHD (FBA) access units and reconstructs
-// channel-based PCM for the supported restart syntax and layouts.
-//
-// The parser and decoder are adapted from truehdd's Apache-2.0 truehd crate. See
-// UPSTREAM.md for the pinned source and LICENSE and NOTICE for attribution.
-package truehd
+// Package header parses TrueHD access units without reconstructing PCM.
+package header
 
 import (
 	"encoding/binary"
@@ -17,8 +13,8 @@ import (
 const (
 	// MaxAccessUnitSize follows from the 12-bit length in 16-bit words.
 	MaxAccessUnitSize = 2 * 0xfff
-	maxSubstreams     = 4
-	objectSubstream   = 3
+	MaxSubstreams     = 4
+	ObjectSubstream   = 3
 	majorSyncFBA      = 0xf8726fba
 	majorSyncFBB      = 0xf8726fbb
 )
@@ -37,7 +33,7 @@ type Format struct {
 	SubstreamCount         int
 	SixChannelAssignment   uint8
 	EightChannelAssignment uint16
-	PresentationMasks      [maxSubstreams]uint8
+	PresentationMasks      [MaxSubstreams]uint8
 }
 
 // AccessUnit holds validated framing and borrowed slices of one input unit.
@@ -46,7 +42,7 @@ type AccessUnit struct {
 	Format      Format
 	MajorSync   bool
 	InputTiming uint16
-	Substreams  [maxSubstreams]Substream
+	Substreams  [MaxSubstreams]Substream
 	Auxiliary   []byte
 }
 
@@ -147,13 +143,13 @@ func parseMajorSync(data []byte) (Format, int, error) {
 		return Format{}, 0, fmt.Errorf("%w: sample rate code %d", ErrUnsupported, rateCode)
 	}
 	count := int(data[20] >> 4)
-	if count < 1 || count > maxSubstreams {
+	if count < 1 || count > MaxSubstreams {
 		return Format{}, 0, fmt.Errorf("%w: substream count %d", ErrMalformed, count)
 	}
 	info := data[21]
-	masks := [maxSubstreams]uint8{1, info >> 2 & 3, info >> 4 & 7}
+	masks := [MaxSubstreams]uint8{1, info >> 2 & 3, info >> 4 & 7}
 	if info&0x80 != 0 {
-		masks[objectSubstream] = (1 << objectSubstream) | (7 ^ (7 >> (data[20] & 3)))
+		masks[ObjectSubstream] = (1 << ObjectSubstream) | (7 ^ (7 >> (data[20] & 3)))
 	}
 	for _, mask := range masks {
 		if mask>>count != 0 {
@@ -172,7 +168,7 @@ func parseMajorSync(data []byte) (Format, int, error) {
 }
 
 func (unit *AccessUnit) parseSubstreams(data []byte, directoryStart int) error {
-	var directory [maxSubstreams]uint16
+	var directory [MaxSubstreams]uint16
 	headers := directory[:unit.Format.SubstreamCount]
 	base := directoryStart
 	for i := range headers {
@@ -209,11 +205,11 @@ func (unit *AccessUnit) parseSubstreams(data []byte, directoryStart int) error {
 		if unit.MajorSync && !substream.HasRestart {
 			return fmt.Errorf("%w: substream %d has no major sync restart header", ErrMalformed, i)
 		}
-		if i == 0 && substream.HasRestart && substream.Restart.SyncWord == restartSyncB {
+		if i == 0 && substream.HasRestart && substream.Restart.SyncWord == RestartSyncB {
 			return fmt.Errorf("%w: substream 0 uses restart syntax B", ErrMalformed)
 		}
-		if substream.HasRestart && substream.Restart.SyncWord == restartSyncC &&
-			(i != objectSubstream || unit.Format.PresentationMasks[objectSubstream]&(1<<objectSubstream) == 0) {
+		if substream.HasRestart && substream.Restart.SyncWord == RestartSyncC &&
+			(i != ObjectSubstream || unit.Format.PresentationMasks[ObjectSubstream]&(1<<ObjectSubstream) == 0) {
 			return fmt.Errorf("%w: restart syntax C outside the object substream", ErrMalformed)
 		}
 		unit.Substreams[i] = substream

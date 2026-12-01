@@ -17,11 +17,11 @@ import (
 	mp4container "github.com/BeatGlow/audio/codec/mp4"
 	"github.com/BeatGlow/audio/codec/ogg"
 	"github.com/BeatGlow/audio/codec/ogg/inspect"
+	truehdHeader "github.com/BeatGlow/audio/codec/truehd/header"
 	waveHeader "github.com/BeatGlow/audio/codec/wave/header"
 	"github.com/BeatGlow/audio/codec/wma/asf"
 	"github.com/BeatGlow/audio/internal/alac/mp4"
 	"github.com/BeatGlow/audio/internal/dsd"
-	"github.com/BeatGlow/audio/internal/truehd"
 	"github.com/BeatGlow/audio/tag/id3/wire"
 )
 
@@ -277,8 +277,8 @@ func detectAudioFile(file io.ReaderAt, size int64) (audioFileHeader, error) {
 		}, nil
 	}
 
-	if binary.BigEndian.Uint16(filePrefix[:]) == truehd.TimestampSync && size >= truehd.StreamPrefixSize {
-		var prefix [truehd.StreamPrefixSize]byte
+	if binary.BigEndian.Uint16(filePrefix[:]) == truehdHeader.TimestampSync && size >= truehdHeader.StreamPrefixSize {
+		var prefix [truehdHeader.StreamPrefixSize]byte
 		if _, err := file.ReadAt(prefix[:], 0); err != nil {
 			return audioFileHeader{}, err
 		}
