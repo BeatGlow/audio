@@ -1,30 +1,54 @@
-package codec
+// Package mp4 inspects the MP4 container.
+package mp4
 
 import (
 	"bytes"
 	"encoding/binary"
 	"io"
 
-	"github.com/BeatGlow/audio/codec/aac/adts"
-
-	opusstream "github.com/BeatGlow/audio/codec/opus/bitstream"
-
 	"github.com/Eyevinn/mp4ff/aac"
 
-	"github.com/BeatGlow/audio/internal/alac"
+	"github.com/BeatGlow/audio/codec/aac/adts"
+	alacstream "github.com/BeatGlow/audio/codec/alac/bitstream"
+	opusstream "github.com/BeatGlow/audio/codec/opus/bitstream"
+	mp4parser "github.com/BeatGlow/audio/internal/alac/mp4"
 	"github.com/BeatGlow/audio/internal/heaac"
 	"github.com/BeatGlow/audio/internal/m4a/box"
+	"github.com/BeatGlow/audio/internal/tagdata"
 )
+
+// Format identifies the MP4 container.
+const Format = "MP4"
+
+// MatchPrefix reports whether the prefix identifies an MP4 container.
+func MatchPrefix(prefix []byte) bool { return mp4parser.Sniff(prefix) }
+
+// ReadTrackMetadata reads metadata for the selected track without opening PCM.
+func ReadTrackMetadata(file io.ReaderAt, size, trackOffset int64) (tagdata.Result, error) {
+	return box.ReadTags(file, size, trackOffset)
+}
+
+type streamFormat struct {
+	codec  string
+	rateHz int
+}
+
+func sourceFormat(codec string, rate int) streamFormat {
+	if rate < 1 || rate > 1_048_575 {
+		return streamFormat{}
+	}
+	return streamFormat{codec: codec, rateHz: rate}
+}
 
 type mediaAtom struct {
 	name             string
 	start, body, end int64
 }
 
-// inspectMP4Audio seeks across atom headers, including a potentially large mdat.
+// Inspect seeks across atom headers, including a potentially large mdat.
 // The only payload decoded is one bounded audio configuration box.
-func inspectMP4Audio(file io.ReaderAt, size int64) (SourceFormat, int64) {
-	var format SourceFormat
+func Inspect(file io.ReaderAt, size int64) (codec string, sampleRateHz int, trackOffset int64) {
+	var format streamFormat
 	var selectedTrack int64
 	budget := 256
 	path := [...]string{"moov", "trak", "mdia", "minf", "stbl", "stsd"}
@@ -48,21 +72,21 @@ func inspectMP4Audio(file io.ReaderAt, size int64) (SourceFormat, int64) {
 					return false
 				}
 				format = inspectMP4AudioEntry(file, entry, &budget)
-				return format.Codec != ""
+				return format.codec != ""
 			})
 		})
 	}
 	visit(0, size, 0)
-	return format, selectedTrack
+	return format.codec, format.rateHz, selectedTrack
 }
 
-func inspectMP4AudioEntry(file io.ReaderAt, entry mediaAtom, budget *int) SourceFormat {
+func inspectMP4AudioEntry(file io.ReaderAt, entry mediaAtom, budget *int) streamFormat {
 	var header [28]byte
 	if entry.body+int64(len(header)) > entry.end {
-		return SourceFormat{}
+		return streamFormat{}
 	}
 	if _, err := file.ReadAt(header[:], entry.body); err != nil {
-		return SourceFormat{}
+		return streamFormat{}
 	}
 	version := binary.BigEndian.Uint16(header[8:10])
 	if entry.name == "alac" {
@@ -71,26 +95,22 @@ func inspectMP4AudioEntry(file io.ReaderAt, entry mediaAtom, budget *int) Source
 			offset += 16 // QuickTime sound sample description extension.
 		}
 		if version > 1 || offset >= entry.end || entry.end-offset > 4096 {
-			return SourceFormat{}
+			return streamFormat{}
 		}
 		cookie := make([]byte, entry.end-offset)
 		if _, err := file.ReadAt(cookie, offset); err != nil {
-			return SourceFormat{}
+			return streamFormat{}
 		}
-		config, err := alac.ParseMagicCookie(cookie)
-		if err != nil {
-			return SourceFormat{}
-		}
-		return sourceFormat(CodecALAC, int(config.SampleRate))
+		return sourceFormat(alacstream.Identifier, alacstream.SampleRate(cookie))
 	}
 	if version != 0 {
-		return SourceFormat{}
+		return streamFormat{}
 	}
 	configBox := "esds"
 	if entry.name == "Opus" {
 		configBox = "dOps"
 	}
-	var format SourceFormat
+	var format streamFormat
 	walkMediaAtoms(file, entry.body+int64(len(header)), entry.end, budget, func(atom mediaAtom) bool {
 		if atom.name != configBox || atom.end-atom.start > 4096 {
 			return false
@@ -106,7 +126,7 @@ func inspectMP4AudioEntry(file io.ReaderAt, entry mediaAtom, budget *int) Source
 		} else {
 			format = sourceFormat(adts.Identifier, decodeAACDescriptor(data))
 		}
-		return format.Codec != ""
+		return format.codec != ""
 	})
 	return format
 }

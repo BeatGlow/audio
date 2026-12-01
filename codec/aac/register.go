@@ -6,10 +6,10 @@ import (
 	"io"
 
 	"github.com/BeatGlow/audio"
-	"github.com/BeatGlow/audio/codec"
 	"github.com/BeatGlow/audio/codec/aac/adts"
 	"github.com/BeatGlow/audio/codec/aac/bitstream"
-	"github.com/BeatGlow/audio/internal/alac/mp4"
+	"github.com/BeatGlow/audio/codec/mp4"
+	mp4decode "github.com/BeatGlow/audio/codec/mp4/decode"
 	"github.com/BeatGlow/audio/internal/tagdata"
 	_ "github.com/BeatGlow/audio/tag/id3"
 )
@@ -22,8 +22,8 @@ func init() {
 	})
 	audio.Register(audio.Registration{
 		Name:        adts.Identifier,
-		Probe:       audio.PrefixProbe(12, mp4.Sniff),
-		OpenDecoder: codec.OpenBackend,
+		Probe:       audio.PrefixProbe(12, mp4.MatchPrefix),
+		OpenDecoder: mp4decode.OpenDecoder,
 	})
 }
 

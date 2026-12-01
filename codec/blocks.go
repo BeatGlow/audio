@@ -6,27 +6,21 @@ import (
 	"errors"
 	"io"
 
-	aacstream "github.com/BeatGlow/audio/codec/aac/bitstream"
-
+	"github.com/BeatGlow/audio"
 	"github.com/BeatGlow/audio/codec/aac/adts"
-	mp3stream "github.com/BeatGlow/audio/codec/mp3/bitstream"
-
+	aacstream "github.com/BeatGlow/audio/codec/aac/bitstream"
+	alacstream "github.com/BeatGlow/audio/codec/alac/bitstream"
 	apestream "github.com/BeatGlow/audio/codec/ape/bitstream"
-
-	oggdecode "github.com/BeatGlow/audio/codec/ogg/decode"
-
 	flacstream "github.com/BeatGlow/audio/codec/flac/bitstream"
+	mp3stream "github.com/BeatGlow/audio/codec/mp3/bitstream"
+	mp4decode "github.com/BeatGlow/audio/codec/mp4/decode"
+	"github.com/BeatGlow/audio/codec/ogg"
+	oggdecode "github.com/BeatGlow/audio/codec/ogg/decode"
 	opusstream "github.com/BeatGlow/audio/codec/opus/bitstream"
 	vorbisstream "github.com/BeatGlow/audio/codec/vorbis/bitstream"
-
-	"github.com/BeatGlow/audio/codec/ogg"
-
-	"github.com/BeatGlow/audio"
-
 	"github.com/BeatGlow/audio/internal/aiff"
 	"github.com/BeatGlow/audio/internal/alac/mp4"
 	wave "github.com/BeatGlow/audio/internal/iffchunks"
-	"github.com/BeatGlow/audio/internal/m4a"
 	"github.com/BeatGlow/audio/internal/mp3"
 )
 
@@ -174,38 +168,7 @@ func openSeekableBlocks(ctx context.Context, source io.ReadSeeker, start int64, 
 		}
 		return decoder, format, nil
 	case audioFileMP4:
-		if header.format.Codec == opusstream.Identifier {
-			decoder, err := openMP4Opus(ctx, input)
-			return decoder, "MP4/Opus", err
-		}
-		if header.format.Codec != adts.Identifier && (opts.registered == nil || opts.registered(CodecALAC)) {
-			decoder, err := openALAC(ctx, input)
-			if err == nil {
-				return decoder, "MP4/ALAC", nil
-			}
-			if !errors.Is(err, audio.ErrUnsupportedFormat) || header.format.Codec == CodecALAC {
-				return nil, "MP4/ALAC", err
-			}
-		}
-		if opts.registered != nil && !opts.registered(adts.Identifier) {
-			if header.format.Codec == "" && opts.registered(opusstream.Identifier) {
-				decoder, err := openMP4Opus(ctx, input)
-				return decoder, "MP4/Opus", err
-			}
-			return nil, format, audio.ErrUnsupportedFormat
-		}
-		decoder, err := aacstream.OpenMP4(ctx, input)
-		if err != nil && header.format.Codec == "" && (opts.registered == nil || opts.registered(opusstream.Identifier)) &&
-			errors.Is(err, m4a.ErrUnsupported) {
-			decoder, opusErr := openMP4Opus(ctx, input)
-			if !errors.Is(opusErr, audio.ErrUnsupportedFormat) {
-				return decoder, "MP4/Opus", opusErr
-			}
-		}
-		if err != nil {
-			return nil, "MP4/AAC", err
-		}
-		return decoder, "MP4/AAC", nil
+		return mp4decode.OpenTrack(ctx, input, header.format.Codec, opts.registered)
 	case audioFileMatroska:
 		input = matroskaFileReadWindow(ctx, input, reader)
 		return openMatroskaAudio(ctx, input, opts.matroskaPacketLimit)
@@ -248,14 +211,14 @@ func registeredFile(registered func(string) bool, header audioFileHeader) bool {
 		return registered(vorbisstream.Identifier) || registered(opusstream.Identifier) || registered(flacstream.Identifier)
 	case audioFileMP4:
 		switch header.format.Codec {
-		case CodecALAC:
-			return registered(CodecALAC)
+		case alacstream.Identifier:
+			return registered(alacstream.Identifier)
 		case adts.Identifier:
 			return registered(adts.Identifier)
 		case opusstream.Identifier:
 			return registered(opusstream.Identifier)
 		default:
-			return registered(adts.Identifier) || registered(CodecALAC) || registered(opusstream.Identifier)
+			return registered(adts.Identifier) || registered(alacstream.Identifier) || registered(opusstream.Identifier)
 		}
 	default:
 		return false

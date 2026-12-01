@@ -144,3 +144,32 @@ func (r *countedInput) Read(p []byte) (int, error) {
 	r.offset += int64(n)
 	return n, err
 }
+
+// NativePCMBackend adapts typed or mixed native PCM decoder blocks.
+func NativePCMBackend(decoder interface {
+	PCMFormat() audio.Format
+	Close() error
+}, format string, metadata *PlaybackMetadata) (audio.DecodeBackend, error) {
+	switch decoder := decoder.(type) {
+	case interface {
+		PCMFormat() audio.Format
+		Close() error
+		NextBlock() (audio.Buffer[int32], error)
+	}:
+		return PCMBackend(decoder, format, metadata), nil
+	case interface {
+		PCMFormat() audio.Format
+		Close() error
+		NextBlock() (audio.Buffer[float32], error)
+	}:
+		return PCMBackend(decoder, format, metadata), nil
+	case interface {
+		PCMFormat() audio.Format
+		Close() error
+		NextBlock() (any, error)
+	}:
+		return PCMBackend(decoder, format, metadata), nil
+	default:
+		return audio.DecodeBackend{}, errors.Join(audio.ErrUnsupportedFormat, decoder.Close())
+	}
+}

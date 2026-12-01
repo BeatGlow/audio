@@ -6,6 +6,7 @@ import (
 
 	"github.com/BeatGlow/audio"
 	"github.com/BeatGlow/audio/codec/aac/adts"
+	alacstream "github.com/BeatGlow/audio/codec/alac/bitstream"
 	apestream "github.com/BeatGlow/audio/codec/ape/bitstream"
 	flacstream "github.com/BeatGlow/audio/codec/flac/bitstream"
 	mp3stream "github.com/BeatGlow/audio/codec/mp3/bitstream"
@@ -76,7 +77,7 @@ func RegisterBuiltinFormat(name string) {
 		match(asfHeaderGUID)
 	case vorbisstream.Identifier:
 		match(oggSignature)
-	case CodecALAC:
+	case alacstream.Identifier:
 		register(12, mp4.Sniff)
 	case "Matroska":
 		match("\x1a\x45\xdf\xa3")

@@ -5,17 +5,14 @@ import (
 	"errors"
 	"io"
 
-	apestream "github.com/BeatGlow/audio/codec/ape/bitstream"
-
-	oggdecode "github.com/BeatGlow/audio/codec/ogg/decode"
-
-	flacstream "github.com/BeatGlow/audio/codec/flac/bitstream"
-
 	"github.com/BeatGlow/audio"
+	apestream "github.com/BeatGlow/audio/codec/ape/bitstream"
+	flacstream "github.com/BeatGlow/audio/codec/flac/bitstream"
+	"github.com/BeatGlow/audio/codec/mp4"
+	oggdecode "github.com/BeatGlow/audio/codec/ogg/decode"
 	"github.com/BeatGlow/audio/internal/aiff"
 	"github.com/BeatGlow/audio/internal/flac"
 	wave "github.com/BeatGlow/audio/internal/iffchunks"
-	"github.com/BeatGlow/audio/internal/m4a/box"
 	"github.com/BeatGlow/audio/internal/mp3"
 	"github.com/BeatGlow/audio/internal/tagdata"
 	"github.com/BeatGlow/audio/tag"
@@ -78,7 +75,7 @@ func readMetadata(ctx context.Context, src io.ReaderAt, size int64, selectedTrac
 			case audioFileAIFF, audioFileAIFC:
 				result, err = aiff.ReadTags(source, size)
 			case audioFileMP4:
-				result, err = box.ReadTags(source, size, header.trackOffset)
+				result, err = mp4.ReadTrackMetadata(source, size, header.trackOffset)
 			case audioFileOgg:
 				result, format, err = oggdecode.ReadMetadata(io.NewSectionReader(source, 0, size))
 			case audioFileASF:

@@ -3,11 +3,11 @@ package opus
 
 import (
 	"github.com/BeatGlow/audio"
-	"github.com/BeatGlow/audio/codec"
+	"github.com/BeatGlow/audio/codec/mp4"
+	mp4decode "github.com/BeatGlow/audio/codec/mp4/decode"
 	"github.com/BeatGlow/audio/codec/ogg"
 	oggdecode "github.com/BeatGlow/audio/codec/ogg/decode"
 	opusstream "github.com/BeatGlow/audio/codec/opus/bitstream"
-	"github.com/BeatGlow/audio/internal/alac/mp4"
 )
 
 func init() {
@@ -18,7 +18,7 @@ func init() {
 	})
 	audio.Register(audio.Registration{
 		Name:        opusstream.Identifier,
-		Probe:       audio.PrefixProbe(12, mp4.Sniff),
-		OpenDecoder: codec.OpenBackend,
+		Probe:       audio.PrefixProbe(12, mp4.MatchPrefix),
+		OpenDecoder: mp4decode.OpenDecoder,
 	})
 }

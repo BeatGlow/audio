@@ -1,4 +1,4 @@
-package codec
+package bitstream
 
 import (
 	"context"
@@ -12,7 +12,8 @@ import (
 	"github.com/BeatGlow/audio/internal/opus"
 )
 
-type mp4OpusDecoder struct {
+// MP4Decoder decodes an Opus track from MP4.
+type MP4Decoder struct {
 	ctx       context.Context
 	media     *m4a.Reader
 	input     *m4a.BoundedInput
@@ -26,11 +27,12 @@ type mp4OpusDecoder struct {
 	terminal  error
 }
 
-func openMP4Opus(ctx context.Context, source *io.SectionReader) (*mp4OpusDecoder, error) {
+// OpenMP4 opens the Opus track in a seekable MP4 source.
+func OpenMP4(ctx context.Context, source *io.SectionReader) (*MP4Decoder, error) {
 	input := &m4a.BoundedInput{SectionReader: source, Remaining: m4a.MetadataReadLimit}
 	media, err := m4a.NewReader(input, m4a.WithOpus(), m4a.WithMaxBoxBuffer(m4a.MetadataReadLimit), m4a.WithMaxSamples(m4a.SampleLimit))
 	if errors.Is(err, m4a.ErrSampleLimit) {
-		return nil, fmt.Errorf("%w: %w", errPacketLimit, err)
+		return nil, fmt.Errorf("audio exceeds the compressed packet limit: %w", err)
 	}
 	if errors.Is(err, m4a.ErrUnsupported) {
 		return nil, fmt.Errorf("%w: %w", audio.ErrUnsupportedFormat, err)
@@ -56,18 +58,18 @@ func openMP4Opus(ctx context.Context, source *io.SectionReader) (*mp4OpusDecoder
 		start = min(decoder.PreSkip(), count)
 		count -= start
 	}
-	return &mp4OpusDecoder{
+	return &MP4Decoder{
 		ctx: ctx, input: input, media: media, decoder: decoder,
 		head: info.OpusHead, start: start, block: make([]byte, 4096),
 		skip: start, remaining: count, count: count,
 	}, nil
 }
 
-func (d *mp4OpusDecoder) PCMFormat() audio.Format { return d.decoder.PCMFormat() }
+func (d *MP4Decoder) PCMFormat() audio.Format { return d.decoder.PCMFormat() }
 
-func (d *mp4OpusDecoder) FrameCount() (int64, bool) { return d.count, true }
+func (d *MP4Decoder) FrameCount() (int64, bool) { return d.count, true }
 
-func (d *mp4OpusDecoder) SeekFrame(frame int64) error {
+func (d *MP4Decoder) SeekFrame(frame int64) error {
 	if d.terminal == io.ErrClosedPipe {
 		return d.terminal
 	}
@@ -95,12 +97,12 @@ func (d *mp4OpusDecoder) SeekFrame(frame int64) error {
 	return nil
 }
 
-func (d *mp4OpusDecoder) Close() error {
+func (d *MP4Decoder) Close() error {
 	d.terminal = io.ErrClosedPipe
 	return nil
 }
 
-func (d *mp4OpusDecoder) NextBlock() (audio.Buffer[float32], error) {
+func (d *MP4Decoder) NextBlock() (audio.Buffer[float32], error) {
 	if d.terminal != nil {
 		return nil, d.terminal
 	}
@@ -135,7 +137,10 @@ func (d *mp4OpusDecoder) NextBlock() (audio.Buffer[float32], error) {
 		keep := min(d.remaining, frames-start)
 		if keep > 0 {
 			d.remaining -= keep
-			trimPacketPlanes(block, start, start+keep)
+			for ch := range block {
+				end := start + keep
+				block[ch] = block[ch][start:end:end]
+			}
 			return block, nil
 		}
 	}

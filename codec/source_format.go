@@ -5,25 +5,19 @@ import (
 	"io"
 	"math"
 
-	mp3stream "github.com/BeatGlow/audio/codec/mp3/bitstream"
-
-	apestream "github.com/BeatGlow/audio/codec/ape/bitstream"
-
-	oggdecode "github.com/BeatGlow/audio/codec/ogg/decode"
-
-	flacstream "github.com/BeatGlow/audio/codec/flac/bitstream"
-
-	"github.com/BeatGlow/audio/codec/ogg"
-
-	"github.com/BeatGlow/audio/internal/dsd"
-
 	"github.com/Eyevinn/mp4ff/aac"
 
 	"github.com/BeatGlow/audio/codec/aac/adts"
+	apestream "github.com/BeatGlow/audio/codec/ape/bitstream"
+	flacstream "github.com/BeatGlow/audio/codec/flac/bitstream"
+	mp3stream "github.com/BeatGlow/audio/codec/mp3/bitstream"
+	mp4container "github.com/BeatGlow/audio/codec/mp4"
+	"github.com/BeatGlow/audio/codec/ogg"
+	oggdecode "github.com/BeatGlow/audio/codec/ogg/decode"
 	"github.com/BeatGlow/audio/internal/aiff"
-	"github.com/BeatGlow/audio/internal/alac"
 	"github.com/BeatGlow/audio/internal/alac/mp4"
 	"github.com/BeatGlow/audio/internal/dolby"
+	"github.com/BeatGlow/audio/internal/dsd"
 	"github.com/BeatGlow/audio/internal/flac"
 	wave "github.com/BeatGlow/audio/internal/iffchunks"
 	"github.com/BeatGlow/audio/internal/mp3"
@@ -47,8 +41,6 @@ const (
 	CodecALaw  = wave.ALawCodecName  // G.711 A-law.
 	CodecMuLaw = wave.MuLawCodecName // G.711 mu-law.
 	CodecIMA4  = aiff.IMA4CodecName  // Apple IMA 4:1 ADPCM.
-
-	CodecALAC = alac.CodecName // Apple Lossless Audio Codec.
 
 	CodecWMA = wma.CodecName // Windows Media Audio.
 )
@@ -316,10 +308,10 @@ func detectAudioFile(file io.ReaderAt, size int64) (audioFileHeader, error) {
 		// The metadata probe scans a bounded run of boxes. The decoder
 		// checks the actual track codec, including in fragmented files.
 		kind = audioFileMP4
-		if format, trackOffset := inspectMP4Audio(file, size); format.Codec != "" {
+		if codecID, rate, trackOffset := mp4container.Inspect(file, size); codecID != "" {
 			return audioFileHeader{
 				kind:        kind,
-				format:      format,
+				format:      sourceFormat(codecID, rate),
 				trackOffset: trackOffset,
 			}, nil
 		}

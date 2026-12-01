@@ -4,12 +4,11 @@ import (
 	"bufio"
 	"context"
 	"errors"
-	"fmt"
 	"io"
 	"math"
 
 	"github.com/BeatGlow/audio"
-	"github.com/BeatGlow/audio/internal/alac"
+	alacstream "github.com/BeatGlow/audio/codec/alac/bitstream"
 	"github.com/BeatGlow/audio/internal/alac/mp4"
 	"github.com/BeatGlow/audio/internal/flac"
 	wave "github.com/BeatGlow/audio/internal/iffchunks"
@@ -52,7 +51,7 @@ func openNative(ctx context.Context, r io.Reader) (nativeBlockDecoder, error) {
 		case peekErr != nil && !errors.Is(peekErr, io.EOF):
 			return nil, peekErr
 		case mp4.Sniff(prefix):
-			decoder, err = openALAC(ctx, r)
+			decoder, err = alacstream.OpenMP4(ctx, r)
 		default:
 			return nil, audio.ErrUnsupportedFormat
 		}
@@ -61,15 +60,6 @@ func openNative(ctx context.Context, r io.Reader) (nativeBlockDecoder, error) {
 		return nil, err
 	}
 	return decoder, nil
-}
-
-func openALAC(ctx context.Context, input io.Reader) (*alac.Decoder, error) {
-	// Pass the original reader so ALAC can seek from the start of the MP4.
-	decoder, err := alac.Open(ctx, input)
-	if errors.Is(err, mp4.ErrNoALACTrack) {
-		return nil, fmt.Errorf("%w: %w", audio.ErrUnsupportedFormat, err)
-	}
-	return decoder, err
 }
 
 func openWave(ctx context.Context, stream *bufio.Reader) (*wave.Decoder, error) {
