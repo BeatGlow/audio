@@ -5,12 +5,12 @@ import (
 	"github.com/BeatGlow/audio"
 	"github.com/BeatGlow/audio/codec/ogg"
 	oggdecode "github.com/BeatGlow/audio/codec/ogg/decode"
-	vorbisstream "github.com/BeatGlow/audio/codec/vorbis/bitstream"
+	vorbisheader "github.com/BeatGlow/audio/codec/vorbis/header"
 )
 
 func init() {
 	audio.Register(audio.Registration{
-		Name:        vorbisstream.Identifier,
+		Name:        vorbisheader.Identifier,
 		Probe:       audio.PrefixProbe(len(ogg.Signature), ogg.MatchPrefix),
 		OpenDecoder: oggdecode.OpenDecoder,
 	})

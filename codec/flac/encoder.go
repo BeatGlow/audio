@@ -13,6 +13,7 @@ import (
 	"slices"
 
 	"github.com/BeatGlow/audio"
+	flacheader "github.com/BeatGlow/audio/codec/flac/header"
 	flacformat "github.com/BeatGlow/audio/internal/flac"
 	"github.com/BeatGlow/audio/tag"
 )
@@ -21,7 +22,7 @@ const (
 	blockSize        = 4096
 	maxSamples       = 1<<36 - 1
 	streamInfoOffset = 8 // FLAC marker and STREAMINFO block header.
-	streamInfoSize   = flacformat.StreamInfoSize
+	streamInfoSize   = flacheader.StreamInfoSize
 	checksumBatch    = 128
 )
 
@@ -101,7 +102,7 @@ func openEncoder(ctx context.Context, w io.Writer, config audio.EncodeConfig, co
 		return nil, err
 	}
 
-	e.info = flacformat.StreamInfo{SampleRate: rate, Channels: channels, BitDepth: bits}
+	e.info = flacheader.StreamInfo{SampleRate: rate, Channels: channels, BitDepth: bits}
 	header := encodeStreamHeader(e.info, uint64(samples), len(blocks) == 0)
 	switch container {
 	case containerOgg:
@@ -138,7 +139,7 @@ type encoder struct {
 	matroska           *matroskaOutput
 	seeker             io.WriteSeeker
 	origin             int64
-	info               flacformat.StreamInfo
+	info               flacheader.StreamInfo
 	checksum           hash.Hash
 	checksumBytes      []byte
 	pcm                audio.Buffer[int32]

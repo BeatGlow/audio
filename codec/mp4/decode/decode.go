@@ -13,6 +13,7 @@ import (
 	alacstream "github.com/BeatGlow/audio/codec/alac/bitstream"
 	"github.com/BeatGlow/audio/codec/mp4"
 	opusstream "github.com/BeatGlow/audio/codec/opus/bitstream"
+	opusheader "github.com/BeatGlow/audio/codec/opus/header"
 	"github.com/BeatGlow/audio/codec/pcm"
 	"github.com/BeatGlow/audio/internal/m4a"
 	"github.com/BeatGlow/audio/internal/tagdata"
@@ -30,9 +31,9 @@ func OpenTrack(ctx context.Context, input *io.SectionReader, codecID string, reg
 	if registered != nil && codecID != "" && !registered(codecID) {
 		return nil, mp4.Format + "/" + codecID, audio.ErrUnsupportedFormat
 	}
-	if codecID == opusstream.Identifier {
+	if codecID == opusheader.Identifier {
 		decoder, err := opusstream.OpenMP4(ctx, input)
-		return decoder, mp4.Format + "/" + opusstream.Identifier, err
+		return decoder, mp4.Format + "/" + opusheader.Identifier, err
 	}
 	if codecID != adts.Identifier && (registered == nil || registered(alacstream.Identifier)) {
 		decoder, err := alacstream.OpenMP4(ctx, input)
@@ -44,18 +45,18 @@ func OpenTrack(ctx context.Context, input *io.SectionReader, codecID string, reg
 		}
 	}
 	if registered != nil && !registered(adts.Identifier) {
-		if codecID == "" && registered(opusstream.Identifier) {
+		if codecID == "" && registered(opusheader.Identifier) {
 			decoder, err := opusstream.OpenMP4(ctx, input)
-			return decoder, mp4.Format + "/" + opusstream.Identifier, err
+			return decoder, mp4.Format + "/" + opusheader.Identifier, err
 		}
 		return nil, mp4.Format, audio.ErrUnsupportedFormat
 	}
 	decoder, err := aacstream.OpenMP4(ctx, input)
-	if err != nil && codecID == "" && (registered == nil || registered(opusstream.Identifier)) &&
+	if err != nil && codecID == "" && (registered == nil || registered(opusheader.Identifier)) &&
 		errors.Is(err, m4a.ErrUnsupported) {
 		decoder, opusErr := opusstream.OpenMP4(ctx, input)
 		if !errors.Is(opusErr, audio.ErrUnsupportedFormat) {
-			return decoder, mp4.Format + "/" + opusstream.Identifier, opusErr
+			return decoder, mp4.Format + "/" + opusheader.Identifier, opusErr
 		}
 	}
 	if err != nil {

@@ -14,6 +14,7 @@ import (
 	"github.com/BeatGlow/audio"
 	aacstream "github.com/BeatGlow/audio/codec/aac/bitstream"
 	flacstream "github.com/BeatGlow/audio/codec/flac/bitstream"
+	flacheader "github.com/BeatGlow/audio/codec/flac/header"
 	"github.com/BeatGlow/audio/codec/pcm"
 	"github.com/BeatGlow/audio/codec/vorbis/bitstream"
 	"github.com/BeatGlow/audio/internal/dolby"
@@ -471,17 +472,17 @@ func unpackMatroskaStereo24(left, right []int32, src []byte) {
 func newMatroskaFLACDecoder(private []byte) (*flacstream.PacketDecoder, error) {
 	// RFC 9639 section 10.2 stores the FLAC marker and metadata in CodecPrivate.
 	// Older muxers also wrote just the first metadata block or its body.
-	metadata, _ := bytes.CutPrefix(private, []byte(flac.Signature))
-	if len(metadata) != flac.StreamInfoSize {
-		if len(metadata) < 4+flac.StreamInfoSize {
+	metadata, _ := bytes.CutPrefix(private, []byte(flacheader.Signature))
+	if len(metadata) != flacheader.StreamInfoSize {
+		if len(metadata) < 4+flacheader.StreamInfoSize {
 			return nil, fmt.Errorf("matroska FLAC CodecPrivate: %w", io.ErrUnexpectedEOF)
 		}
-		if binary.BigEndian.Uint32(metadata[:4])&0x7fffffff != flac.StreamInfoSize {
+		if binary.BigEndian.Uint32(metadata[:4])&0x7fffffff != flacheader.StreamInfoSize {
 			return nil, errors.New("matroska FLAC CodecPrivate must start with STREAMINFO")
 		}
-		metadata = metadata[4 : 4+flac.StreamInfoSize]
+		metadata = metadata[4 : 4+flacheader.StreamInfoSize]
 	}
-	header, err := flac.ParseStreamInfo(metadata)
+	header, err := flacheader.ParseStreamInfo(metadata)
 	if err != nil {
 		return nil, err
 	}
@@ -490,8 +491,8 @@ func newMatroskaFLACDecoder(private []byte) (*flacstream.PacketDecoder, error) {
 		return nil, err
 	}
 	d.TotalSamples = header.TotalSamples
-	if bytes.HasPrefix(private, []byte(flac.Signature)) && len(private) > 8+flac.StreamInfoSize {
-		tags, err := flac.ReadTags(bytes.NewReader(private), int64(len(private)))
+	if bytes.HasPrefix(private, []byte(flacheader.Signature)) && len(private) > 8+flacheader.StreamInfoSize {
+		tags, err := flacheader.ReadTags(bytes.NewReader(private), int64(len(private)))
 		if err == nil {
 			d.SetChannelLayout(flac.ChannelLayoutFromTags(header.Channels, tags))
 		}

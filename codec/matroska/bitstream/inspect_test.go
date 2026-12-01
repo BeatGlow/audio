@@ -9,7 +9,7 @@ import (
 	"testing"
 
 	"github.com/BeatGlow/audio/codec/aac/adts"
-	flacstream "github.com/BeatGlow/audio/codec/flac/bitstream"
+	flacheader "github.com/BeatGlow/audio/codec/flac/header"
 	wave "github.com/BeatGlow/audio/internal/iffchunks"
 )
 
@@ -106,7 +106,7 @@ func TestInspectRejectsUnusableMatroskaHeaders(t *testing.T) {
 
 	t.Run("tracks beyond the nonseekable prefix", func(t *testing.T) {
 		data := matroskaProbeTestFile("matroska", matroskaPacketTestElement(0xec, make([]byte, 64<<10)), good)
-		if got, want := inspectSeekable(data), (inspectedFormat{Codec: flacstream.Identifier, SampleRateHz: 44100}); got != want {
+		if got, want := inspectSeekable(data), (inspectedFormat{Codec: flacheader.Identifier, SampleRateHz: 44100}); got != want {
 			t.Errorf("seekable probe = %+v, want %+v", got, want)
 		}
 		got, inspected := inspectPrefix(data)

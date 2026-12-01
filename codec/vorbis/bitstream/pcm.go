@@ -2,16 +2,13 @@
 package bitstream
 
 import (
-	"encoding/binary"
 	"fmt"
 
 	"github.com/stubbedev/lys-lib/media/vorbis"
 
 	"github.com/BeatGlow/audio"
+	vorbisheader "github.com/BeatGlow/audio/codec/vorbis/header"
 )
-
-// Identifier is the canonical name for Vorbis audio.
-const Identifier = "Vorbis"
 
 // PacketDecoder decodes Vorbis packets to planar PCM.
 type PacketDecoder struct {
@@ -22,7 +19,7 @@ type PacketDecoder struct {
 }
 
 func newPacketDecoder(headers [3][]byte) (*PacketDecoder, error) {
-	if InspectOgg(headers[0]) == 0 {
+	if vorbisheader.InspectOgg(headers[0]) == 0 {
 		return nil, audio.ErrUnsupportedFormat
 	}
 	decoder, err := vorbis.NewDecoder(headers[0], headers[1], headers[2])
@@ -37,24 +34,6 @@ func newPacketDecoder(headers [3][]byte) (*PacketDecoder, error) {
 			Encoding: audio.Encoding{Kind: audio.SignedPCM, Bits: 16},
 		},
 	}, nil
-}
-
-// InspectOgg reads the rate from a Vorbis identification packet.
-func InspectOgg(packet []byte) int {
-	if len(packet) != 30 || string(packet[:7]) != "\x01vorbis" ||
-		binary.LittleEndian.Uint32(packet[7:11]) != 0 || packet[11] == 0 || packet[29]&1 == 0 {
-		return 0
-	}
-	shortBlock := packet[28] & 15
-	longBlock := packet[28] >> 4
-	if shortBlock < 6 || longBlock > 13 || shortBlock > longBlock {
-		return 0
-	}
-	rate := binary.LittleEndian.Uint32(packet[12:16])
-	if rate > 1_048_575 {
-		return 0
-	}
-	return int(rate)
 }
 
 // OpenMatroska initializes Vorbis from Xiph-laced CodecPrivate headers.

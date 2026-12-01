@@ -10,7 +10,7 @@ import (
 
 	"github.com/BeatGlow/audio/codec/aac/adts"
 	alacstream "github.com/BeatGlow/audio/codec/alac/bitstream"
-	opusstream "github.com/BeatGlow/audio/codec/opus/bitstream"
+	opusheader "github.com/BeatGlow/audio/codec/opus/header"
 	mp4parser "github.com/BeatGlow/audio/internal/alac/mp4"
 	"github.com/BeatGlow/audio/internal/heaac"
 	"github.com/BeatGlow/audio/internal/m4a/box"
@@ -121,7 +121,7 @@ func inspectMP4AudioEntry(file io.ReaderAt, entry mediaAtom, budget *int) stream
 		}
 		if entry.name == "Opus" {
 			if _, err := box.ParseDOps(data); err == nil {
-				format = sourceFormat(opusstream.Identifier, 48000)
+				format = sourceFormat(opusheader.Identifier, 48000)
 			}
 		} else {
 			format = sourceFormat(adts.Identifier, decodeAACDescriptor(data))

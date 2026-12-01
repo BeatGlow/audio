@@ -9,13 +9,13 @@ import (
 	"github.com/BeatGlow/audio"
 	apestream "github.com/BeatGlow/audio/codec/ape/bitstream"
 	dsdstream "github.com/BeatGlow/audio/codec/dsd/bitstream"
-	flacstream "github.com/BeatGlow/audio/codec/flac/bitstream"
+	flacheader "github.com/BeatGlow/audio/codec/flac/header"
 	matroskastream "github.com/BeatGlow/audio/codec/matroska/bitstream"
 	"github.com/BeatGlow/audio/codec/mp4"
-	oggdecode "github.com/BeatGlow/audio/codec/ogg/decode"
+	"github.com/BeatGlow/audio/codec/ogg"
+	ogginspect "github.com/BeatGlow/audio/codec/ogg/inspect"
 	"github.com/BeatGlow/audio/codec/wma/asf"
 	"github.com/BeatGlow/audio/internal/aiff"
-	"github.com/BeatGlow/audio/internal/flac"
 	wave "github.com/BeatGlow/audio/internal/iffchunks"
 	"github.com/BeatGlow/audio/internal/mp3"
 	"github.com/BeatGlow/audio/internal/tagdata"
@@ -51,9 +51,9 @@ func readMetadata(ctx context.Context, src io.ReaderAt, size int64) (tagdata.Res
 	var err error
 	var format string
 	switch {
-	case string(prefix[:]) == flac.Signature:
-		format = flacstream.Identifier
-		result, err = flac.ReadTags(source, size)
+	case string(prefix[:]) == flacheader.Signature:
+		format = flacheader.Identifier
+		result, err = flacheader.ReadTags(source, size)
 	case string(prefix[:len(mp3.ID3Signature)]) == mp3.ID3Signature:
 		format = "ID3"
 		result, err = mp3.ReadTags(source, size)
@@ -81,7 +81,10 @@ func readMetadata(ctx context.Context, src io.ReaderAt, size int64) (tagdata.Res
 			case audioFileMP4:
 				result, err = mp4.ReadTrackMetadata(source, size, header.trackOffset)
 			case audioFileOgg:
-				result, format, err = oggdecode.ReadMetadata(io.NewSectionReader(source, 0, size))
+				result, format, err = ogginspect.ReadMetadata(io.NewSectionReader(source, 0, size))
+				if errors.Is(err, ogg.ErrNoMatchingStream) {
+					err = audio.ErrUnsupportedFormat
+				}
 			case audioFileASF:
 				result, err = asf.ReadTags(source, size)
 			case audioFileMatroska:

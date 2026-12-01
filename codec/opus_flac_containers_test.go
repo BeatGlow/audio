@@ -10,12 +10,11 @@ import (
 	"os"
 	"testing"
 
-	flacstream "github.com/BeatGlow/audio/codec/flac/bitstream"
-	opusstream "github.com/BeatGlow/audio/codec/opus/bitstream"
-
 	"github.com/BeatGlow/audio"
 	"github.com/BeatGlow/audio/codec"
 	_ "github.com/BeatGlow/audio/codec/all"
+	flacheader "github.com/BeatGlow/audio/codec/flac/header"
+	opusheader "github.com/BeatGlow/audio/codec/opus/header"
 	"github.com/BeatGlow/audio/waveform"
 )
 
@@ -34,7 +33,7 @@ func TestOpusContainersPreserveThePresentedPCM(t *testing.T) {
 		t.Run(tc.file, func(t *testing.T) {
 			raw := containerFixture(t, tc.file)
 			reader := bytes.NewReader(raw)
-			checkContainerIdentification(t, reader, opusstream.Identifier, 48000, "Opus tones")
+			checkContainerIdentification(t, reader, opusheader.Identifier, 48000, "Opus tones")
 			var input io.Reader = reader
 			if tc.stream {
 				input = bytes.NewBuffer(raw)
@@ -98,7 +97,7 @@ func TestOpusContainersPreserveThePresentedPCM(t *testing.T) {
 func TestOggFLACPreserves24BitPCMOnForwardOnlyInput(t *testing.T) {
 	raw := containerFixture(t, "flac-stereo-24.oga")
 	reader := bytes.NewReader(raw)
-	checkContainerIdentification(t, reader, flacstream.Identifier, 44100, "FLAC tones")
+	checkContainerIdentification(t, reader, flacheader.Identifier, 44100, "FLAC tones")
 	decoder, err := audio.NewDecoder[int32](t.Context(), bytes.NewBuffer(raw))
 	if err != nil {
 		t.Fatal(err)

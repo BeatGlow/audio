@@ -5,31 +5,29 @@ import (
 	"context"
 	"io"
 
+	"github.com/BeatGlow/audio"
+	flacheader "github.com/BeatGlow/audio/codec/flac/header"
 	"github.com/BeatGlow/audio/codec/ogg"
 	oggdecode "github.com/BeatGlow/audio/codec/ogg/decode"
-
-	flacstream "github.com/BeatGlow/audio/codec/flac/bitstream"
-
-	"github.com/BeatGlow/audio"
 	"github.com/BeatGlow/audio/codec/pcm"
 	"github.com/BeatGlow/audio/internal/flac"
 )
 
 func init() {
 	audio.Register(audio.Registration{
-		Name: flacstream.Identifier,
+		Name: flacheader.Identifier,
 		Probe: audio.PrefixProbe(4, func(p []byte) bool {
-			return string(p) == flac.Signature
+			return string(p) == flacheader.Signature
 		}),
 		OpenDecoder: openNativeDecoder,
 	})
 	audio.Register(audio.Registration{
-		Name:        flacstream.Identifier,
+		Name:        flacheader.Identifier,
 		Probe:       audio.PrefixProbe(len(ogg.Signature), ogg.MatchPrefix),
 		OpenDecoder: oggdecode.OpenDecoder,
 	})
 }
 
 func openNativeDecoder(ctx context.Context, input io.Reader, cfg audio.DecodeConfig) (audio.DecodeBackend, error) {
-	return pcm.OpenPCM(ctx, input, cfg, flacstream.Identifier, flac.Open, flac.OpenWithTags, flac.ReadTags)
+	return pcm.OpenPCM(ctx, input, cfg, flacheader.Identifier, flac.Open, flac.OpenWithTags, flacheader.ReadTags)
 }

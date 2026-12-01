@@ -1,10 +1,26 @@
-package flac
+// Package header reads FLAC stream headers and metadata.
+package header
 
 import (
 	"encoding/binary"
 	"errors"
 	"io"
 )
+
+// Identifier identifies FLAC audio.
+const Identifier = "FLAC"
+
+// Signature marks the start of a native FLAC stream.
+const Signature = "fLaC"
+
+// ErrUnsupported indicates an unsupported or reserved FLAC bitstream value.
+var ErrUnsupported = errors.New("FLAC: unsupported or reserved bitstream value")
+
+type StreamInfo struct {
+	SampleRate int
+	Channels   int
+	BitDepth   int
+}
 
 // StreamInfoSize is the size of the STREAMINFO metadata body.
 const StreamInfoSize = 34

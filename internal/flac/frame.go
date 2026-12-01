@@ -4,6 +4,8 @@ import (
 	"errors"
 	"io"
 	"slices"
+
+	flacheader "github.com/BeatGlow/audio/codec/flac/header"
 )
 
 // Only a 32-bit stereo frame can need a 33-bit side plane.
@@ -25,7 +27,7 @@ type Frame struct {
 
 // Decode reads one RFC 9639 frame and publishes its samples after both checksums
 // have been verified. EOF reports the end of input between frames.
-func Decode(r *Reader, info StreamInfo, output *Frame) error {
+func Decode(r *Reader, info flacheader.StreamInfo, output *Frame) error {
 	r.beginFrame()
 	defer func() { r.inFrame = false }()
 
@@ -65,7 +67,7 @@ func Decode(r *Reader, info StreamInfo, output *Frame) error {
 		return ErrCRCMismatch
 	}
 	if padding != 0 {
-		return ErrUnsupported
+		return flacheader.ErrUnsupported
 	}
 	if invalidSample {
 		return ErrSampleOutOfRange

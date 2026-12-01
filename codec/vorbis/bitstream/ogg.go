@@ -1,14 +1,13 @@
 package bitstream
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"io"
 
-	"github.com/BeatGlow/audio/codec/ogg"
-
 	"github.com/BeatGlow/audio"
+	"github.com/BeatGlow/audio/codec/ogg"
+	vorbisheader "github.com/BeatGlow/audio/codec/vorbis/header"
 	"github.com/BeatGlow/audio/internal/tagdata"
 )
 
@@ -25,7 +24,7 @@ type OggDecoder struct {
 
 // OpenOgg reads the headers of a selected Vorbis stream.
 func OpenOgg(ctx context.Context, packets *ogg.Reader) (*OggDecoder, error) {
-	headers, err := readOggVorbisHeaders(packets, 3)
+	headers, err := vorbisheader.ReadOggHeaders(packets, 3)
 	if err != nil {
 		return nil, err
 	}
@@ -33,41 +32,11 @@ func OpenOgg(ctx context.Context, packets *ogg.Reader) (*OggDecoder, error) {
 	if err != nil {
 		return nil, err
 	}
-	tags, _ := readVorbisCommentPacket(headers[1])
+	tags, _ := vorbisheader.ParseCommentPacket(headers[1])
 	return &OggDecoder{
 		ctx: ctx, packets: packets, tags: tags,
 		PacketDecoder: pcm,
 	}, nil
-}
-
-func readOggVorbisHeaders(packets *ogg.Reader, count int) ([3][]byte, error) {
-	var headers [3][]byte
-	for i := range count {
-		packet, err := packets.NextHeader()
-		if err != nil {
-			return headers, err
-		}
-		headers[i] = bytes.Clone(packet)
-	}
-	return headers, nil
-}
-
-// ReadOggTags reads metadata headers of a selected Vorbis stream.
-func ReadOggTags(packets *ogg.Reader) (tagdata.Result, error) {
-	headers, err := readOggVorbisHeaders(packets, 2)
-	if err != nil {
-		return tagdata.Result{}, err
-	}
-	return readVorbisCommentPacket(headers[1])
-}
-
-func readVorbisCommentPacket(packet []byte) (tagdata.Result, error) {
-	if len(packet) < 8 || string(packet[:7]) != "\x03vorbis" || packet[len(packet)-1]&1 == 0 {
-		return tagdata.Result{}, errors.New("invalid Vorbis comment header")
-	}
-	var tags tagdata.Result
-	err := tagdata.ReadVorbisCommentBytes(packet[7:len(packet)-1], &tags)
-	return tags, err
 }
 
 func (d *OggDecoder) NextBlock() (audio.Buffer[int32], error) {

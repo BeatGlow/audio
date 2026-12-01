@@ -7,17 +7,17 @@ import (
 	mp4decode "github.com/BeatGlow/audio/codec/mp4/decode"
 	"github.com/BeatGlow/audio/codec/ogg"
 	oggdecode "github.com/BeatGlow/audio/codec/ogg/decode"
-	opusstream "github.com/BeatGlow/audio/codec/opus/bitstream"
+	opusheader "github.com/BeatGlow/audio/codec/opus/header"
 )
 
 func init() {
 	audio.Register(audio.Registration{
-		Name:        opusstream.Identifier,
+		Name:        opusheader.Identifier,
 		Probe:       audio.PrefixProbe(len(ogg.Signature), ogg.MatchPrefix),
 		OpenDecoder: oggdecode.OpenDecoder,
 	})
 	audio.Register(audio.Registration{
-		Name:        opusstream.Identifier,
+		Name:        opusheader.Identifier,
 		Probe:       audio.PrefixProbe(12, mp4.MatchPrefix),
 		OpenDecoder: mp4decode.OpenDecoder,
 	})

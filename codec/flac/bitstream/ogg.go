@@ -3,23 +3,17 @@ package bitstream
 
 import (
 	"context"
-	"encoding/binary"
 	"errors"
+	"fmt"
 	"io"
 	"slices"
 
-	"github.com/BeatGlow/audio/internal/flac"
-
-	"github.com/BeatGlow/audio/codec/ogg"
-
 	"github.com/BeatGlow/audio"
+	flacheader "github.com/BeatGlow/audio/codec/flac/header"
+	"github.com/BeatGlow/audio/codec/ogg"
+	"github.com/BeatGlow/audio/internal/flac"
 	"github.com/BeatGlow/audio/internal/tagdata"
 )
-
-// Identifier identifies FLAC audio.
-const Identifier = "FLAC"
-
-const oggFLACPrefix = "\x7fFLAC\x01\x00"
 
 // OggDecoder reads decoded audio from a selected Ogg logical stream.
 type OggDecoder struct {
@@ -35,83 +29,23 @@ type OggDecoder struct {
 	planes [8][]int32
 }
 
-func readOggFLACStreamInfo(packet []byte) (flac.StreamHeader, error) {
-	if len(packet) != 9+8+flac.StreamInfoSize || string(packet[:7]) != oggFLACPrefix {
-		return flac.StreamHeader{}, audio.ErrUnsupportedFormat
-	}
-	return flac.ParseStreamHeader(packet[9:])
-}
-
-type oggFLACHeaders struct {
-	stream flac.StreamHeader
-	tags   tagdata.Result
-	tagErr error
-}
-
-func readOggFLACHeaders(packets *ogg.Reader) (oggFLACHeaders, error) {
-	var headers oggFLACHeaders
-	first, err := packets.NextHeader()
-	if err != nil {
-		return headers, err
-	}
-	headers.stream, err = readOggFLACStreamInfo(first)
-	if err != nil {
-		return headers, err
-	}
-	count := int(binary.BigEndian.Uint16(first[7:9]))
-	totalBytes := len(first) - 9
-	last := headers.stream.LastMetadata
-	actual := 0
-	for ; !last && actual < 4096; actual++ {
-		packet, err := packets.Next()
-		if err != nil {
-			return headers, oggRequired(err)
-		}
-		data := packet.Data
-		if len(data) < 4 || int(binary.BigEndian.Uint32(data[:4])&0xffffff) != len(data)-4 {
-			return headers, errors.New("invalid Ogg FLAC metadata block length")
-		}
-		if len(data) > flac.MetadataByteLimit-totalBytes {
-			return headers, errors.New("metadata limit exceeded in Ogg FLAC headers")
-		}
-		totalBytes += len(data)
-		last = data[0]&0x80 != 0
-		if last && (!packet.PageEnd || packet.Granule != 0 || !packets.EndOfPage()) {
-			return headers, errors.New("invalid last Ogg FLAC metadata page")
-		}
-		if headers.tagErr == nil {
-			headers.tagErr = flac.ReadPacketTags(data, &headers.tags)
-		}
-	}
-	if !last || count != 0 && count != actual {
-		return headers, errors.New("invalid Ogg FLAC header packet count")
-	}
-	return headers, nil
-}
-
-// ReadOggTags reads metadata packets from a selected stream.
-func ReadOggTags(packets *ogg.Reader) (tagdata.Result, error) {
-	headers, err := readOggFLACHeaders(packets)
-	if err != nil {
-		return tagdata.Result{}, err
-	}
-	return headers.tags, headers.tagErr
-}
-
 // OpenOgg consumes the identification and metadata packets of a selected stream.
 func OpenOgg(ctx context.Context, packets *ogg.Reader) (*OggDecoder, error) {
-	headers, err := readOggFLACHeaders(packets)
+	headers, err := flacheader.ReadOggHeaders(packets)
+	if errors.Is(err, flacheader.ErrUnsupported) {
+		return nil, fmt.Errorf("%w: %w", audio.ErrUnsupportedFormat, err)
+	}
 	if err != nil {
 		return nil, err
 	}
-	decoder, err := NewPacketDecoder(headers.stream.StreamInfo)
+	decoder, err := NewPacketDecoder(headers.Stream.StreamInfo)
 	if err != nil {
 		return nil, err
 	}
-	layout, order := flac.ChannelLayoutFromTags(headers.stream.Channels, headers.tags)
+	layout, order := flac.ChannelLayoutFromTags(headers.Stream.Channels, headers.Tags)
 	return &OggDecoder{
-		ctx: ctx, packets: packets, tags: headers.tags,
-		PacketDecoder: decoder, total: headers.stream.TotalSamples,
+		ctx: ctx, packets: packets, tags: headers.Tags,
+		PacketDecoder: decoder, total: headers.Stream.TotalSamples,
 		layout: layout, order: order,
 	}, nil
 }
@@ -187,13 +121,4 @@ func oggRequired(err error) error {
 		return io.ErrUnexpectedEOF
 	}
 	return err
-}
-
-// InspectOgg reports the sample rate from a compatible identification packet.
-func InspectOgg(packet []byte) int {
-	header, err := readOggFLACStreamInfo(packet)
-	if err == nil && header.MinBlockSize >= 16 && header.MaxBlockSize >= 16 {
-		return header.SampleRate
-	}
-	return 0
 }

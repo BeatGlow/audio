@@ -8,9 +8,9 @@ import (
 	"github.com/BeatGlow/audio/codec/aac/adts"
 	"github.com/BeatGlow/audio/codec/dolby/ac3"
 	"github.com/BeatGlow/audio/codec/dolby/eac3"
-	opusstream "github.com/BeatGlow/audio/codec/opus/bitstream"
+	opusheader "github.com/BeatGlow/audio/codec/opus/header"
 	truehdstream "github.com/BeatGlow/audio/codec/truehd/bitstream"
-	vorbisstream "github.com/BeatGlow/audio/codec/vorbis/bitstream"
+	vorbisheader "github.com/BeatGlow/audio/codec/vorbis/header"
 	wave "github.com/BeatGlow/audio/internal/iffchunks"
 )
 
@@ -92,9 +92,9 @@ func matroskaTrackSourceFormat(file io.ReaderAt, table matroskaElement, budget *
 	case track.codecID == matroskaPCMLittle || track.codecID == matroskaPCMBig || track.codecID == matroskaPCMFloat:
 		codec = wave.PCMCodecName
 	case track.codecID == matroskaOpus:
-		codec = opusstream.Identifier
+		codec = opusheader.Identifier
 	case track.codecID == matroskaVorbis:
-		codec = vorbisstream.Identifier
+		codec = vorbisheader.Identifier
 	case track.codecID == matroskaAC3:
 		codec = ac3.Identifier
 	case track.codecID == matroskaEAC3:

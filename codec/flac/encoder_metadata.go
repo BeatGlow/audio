@@ -15,6 +15,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/BeatGlow/audio"
+	flacheader "github.com/BeatGlow/audio/codec/flac/header"
 	"github.com/BeatGlow/audio/codec/vorbis/comment"
 	flacformat "github.com/BeatGlow/audio/internal/flac"
 	"github.com/BeatGlow/audio/tag"
@@ -49,9 +50,9 @@ func (b metadataBlock) setBodyLength() {
 	b[1], b[2], b[3] = byte(size>>16), byte(size>>8), byte(size)
 }
 
-func encodeStreamHeader(info flacformat.StreamInfo, samples uint64, last bool) [streamInfoOffset + streamInfoSize]byte {
+func encodeStreamHeader(info flacheader.StreamInfo, samples uint64, last bool) [streamInfoOffset + streamInfoSize]byte {
 	var header [streamInfoOffset + streamInfoSize]byte
-	copy(header[:4], flacformat.Signature)
+	copy(header[:4], flacheader.Signature)
 	header[4], header[7] = streamInfoMetadata, streamInfoSize
 	if last {
 		header[4] |= 0x80
@@ -65,7 +66,7 @@ func encodeStreamHeader(info flacformat.StreamInfo, samples uint64, last bool) [
 
 // putStreamInfoTail writes the STREAMINFO fields after the block-size bounds.
 // The caller supplies the optional MD5 checksum separately.
-func putStreamInfoTail(body []byte, info flacformat.StreamInfo, samples uint64, minFrame, maxFrame uint32) {
+func putStreamInfoTail(body []byte, info flacheader.StreamInfo, samples uint64, minFrame, maxFrame uint32) {
 	body[0], body[1], body[2] = byte(minFrame>>16), byte(minFrame>>8), byte(minFrame)
 	body[3], body[4], body[5] = byte(maxFrame>>16), byte(maxFrame>>8), byte(maxFrame)
 	format := uint64(info.SampleRate)<<44 | uint64(info.Channels-1)<<41 | uint64(info.BitDepth-1)<<36 | samples

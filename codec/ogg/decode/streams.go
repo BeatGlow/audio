@@ -8,13 +8,15 @@ import (
 
 	"github.com/BeatGlow/audio"
 	flacstream "github.com/BeatGlow/audio/codec/flac/bitstream"
+	flacheader "github.com/BeatGlow/audio/codec/flac/header"
 	"github.com/BeatGlow/audio/codec/ogg"
+	"github.com/BeatGlow/audio/codec/ogg/inspect"
 	opusstream "github.com/BeatGlow/audio/codec/opus/bitstream"
+	opusheader "github.com/BeatGlow/audio/codec/opus/header"
 	vorbisstream "github.com/BeatGlow/audio/codec/vorbis/bitstream"
+	vorbisheader "github.com/BeatGlow/audio/codec/vorbis/header"
 	"github.com/BeatGlow/audio/internal/tagdata"
 )
-
-const maxHeaderBytes = 8 << 20
 
 // Decoder exposes the PCM and metadata capabilities shared by Ogg audio codecs.
 type Decoder interface {
@@ -24,30 +26,23 @@ type Decoder interface {
 	BufferedInput() int
 }
 
-// Inspect reads identification packets to find the first supported audio stream.
-func Inspect(source io.Reader) (codec string, sampleRateHz int) {
-	codec, sampleRateHz, _ = selectAudio(ogg.NewReader(source), nil)
-	return codec, sampleRateHz
-}
-
-func newPacketReader(source io.Reader) *ogg.Reader {
-	return ogg.NewReader(&io.LimitedReader{R: source, N: maxHeaderBytes})
-}
-
 // Open selects an enabled audio payload and opens its decoder.
 func Open(ctx context.Context, source io.Reader, registered func(string) bool) (Decoder, string, error) {
-	packets := newPacketReader(source)
-	codecID, _, err := selectAudio(packets, registered)
+	packets := inspect.NewHeaderReader(source)
+	codecID, _, err := inspect.SelectAudio(packets, registered)
+	if errors.Is(err, ogg.ErrNoMatchingStream) {
+		err = audio.ErrUnsupportedFormat
+	}
 	if err != nil {
 		return nil, ogg.Format, err
 	}
 	var decoder Decoder
 	switch codecID {
-	case opusstream.Identifier:
+	case opusheader.Identifier:
 		decoder, err = opusstream.OpenOgg(ctx, packets)
-	case flacstream.Identifier:
+	case flacheader.Identifier:
 		decoder, err = flacstream.OpenOgg(ctx, packets)
-	case vorbisstream.Identifier:
+	case vorbisheader.Identifier:
 		decoder, err = vorbisstream.OpenOgg(ctx, packets)
 	}
 	name := ogg.Format + "/" + codecID
@@ -64,53 +59,4 @@ func Open(ctx context.Context, source io.Reader, registered func(string) bool) (
 		}
 	}
 	return decoder, name, nil
-}
-
-// ReadMetadata reads tags from the first supported audio stream.
-func ReadMetadata(source io.Reader) (tagdata.Result, string, error) {
-	packets := newPacketReader(source)
-	codecID, _, err := selectAudio(packets, nil)
-	if err != nil {
-		return tagdata.Result{}, ogg.Format, err
-	}
-	var tags tagdata.Result
-	switch codecID {
-	case opusstream.Identifier:
-		tags, err = opusstream.ReadOggTags(packets)
-	case flacstream.Identifier:
-		tags, err = flacstream.ReadOggTags(packets)
-	case vorbisstream.Identifier:
-		tags, err = vorbisstream.ReadOggTags(packets)
-	}
-	return tags, ogg.Format + "/" + codecID, err
-}
-
-func selectAudio(packets *ogg.Reader, enabled func(string) bool) (string, int, error) {
-	var selected string
-	var rateHz int
-	err := packets.SelectStream(func(packet []byte) bool {
-		name, rate := inspectIdentification(packet)
-		if name == "" || enabled != nil && !enabled(name) {
-			return false
-		}
-		selected, rateHz = name, rate
-		return true
-	})
-	if errors.Is(err, ogg.ErrNoMatchingStream) {
-		err = audio.ErrUnsupportedFormat
-	}
-	return selected, rateHz, err
-}
-
-func inspectIdentification(packet []byte) (string, int) {
-	if rate := opusstream.InspectOgg(packet); rate != 0 {
-		return opusstream.Identifier, rate
-	}
-	if rate := flacstream.InspectOgg(packet); rate != 0 {
-		return flacstream.Identifier, rate
-	}
-	if rate := vorbisstream.InspectOgg(packet); rate != 0 {
-		return vorbisstream.Identifier, rate
-	}
-	return "", 0
 }

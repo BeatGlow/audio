@@ -7,16 +7,12 @@ import (
 	"errors"
 	"io"
 
-	"github.com/BeatGlow/audio/internal/opus"
-
-	"github.com/BeatGlow/audio/codec/ogg"
-
 	"github.com/BeatGlow/audio"
+	"github.com/BeatGlow/audio/codec/ogg"
+	opusheader "github.com/BeatGlow/audio/codec/opus/header"
+	"github.com/BeatGlow/audio/internal/opus"
 	"github.com/BeatGlow/audio/internal/tagdata"
 )
-
-// Identifier identifies OPUS audio.
-const Identifier = "Opus"
 
 // OggDecoder reads decoded audio from a selected Ogg logical stream.
 type OggDecoder struct {
@@ -44,39 +40,16 @@ func OpenOgg(ctx context.Context, packets *ogg.Reader) (*OggDecoder, error) {
 		return nil, opus.FormatError(err)
 	}
 	head = bytes.Clone(head)
-	payload, err := readOpusCommentPacket(packets)
+	payload, err := opusheader.ReadCommentPacket(packets)
 	if err != nil {
 		return nil, err
 	}
-	tags, _ := readOggComments(payload)
+	tags, _ := opusheader.ParseComments(payload)
 	return &OggDecoder{
 		ctx: ctx, packets: packets, tags: tags,
 		decoder: decoder, pcm: make(audio.Buffer[float32], len(decoder.PCMFormat().Layout)),
 		head: head, skip: decoder.PreSkip(),
 	}, nil
-}
-
-// ReadOggTags reads metadata packets from a selected stream.
-func ReadOggTags(packets *ogg.Reader) (tagdata.Result, error) {
-	if _, err := packets.NextHeader(); err != nil {
-		return tagdata.Result{}, err
-	}
-	payload, err := readOpusCommentPacket(packets)
-	if err != nil {
-		return tagdata.Result{}, err
-	}
-	return readOggComments(payload)
-}
-
-func readOpusCommentPacket(packets *ogg.Reader) ([]byte, error) {
-	packet, err := packets.Next()
-	if err != nil {
-		return nil, oggRequired(err)
-	}
-	if len(packet.Data) < 8 || string(packet.Data[:8]) != "OpusTags" || !packet.PageEnd || packet.Granule != 0 || !packets.EndOfPage() {
-		return nil, errors.New("invalid OpusTags header")
-	}
-	return packet.Data[8:], nil
 }
 
 func (d *OggDecoder) PCMFormat() audio.Format { return d.decoder.PCMFormat() }
@@ -167,18 +140,4 @@ func oggRequired(err error) error {
 		return io.ErrUnexpectedEOF
 	}
 	return err
-}
-
-// InspectOgg reports the sample rate from a compatible identification packet.
-func InspectOgg(packet []byte) int {
-	if len(packet) >= 19 && string(packet[:8]) == "OpusHead" && packet[8]&0xf0 == 0 && packet[9] != 0 {
-		return 48000
-	}
-	return 0
-}
-
-func readOggComments(payload []byte) (tagdata.Result, error) {
-	var tags tagdata.Result
-	err := tagdata.ReadVorbisCommentBytes(payload, &tags)
-	return tags, err
 }

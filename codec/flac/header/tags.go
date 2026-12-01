@@ -1,6 +1,7 @@
-package flac
+package header
 
 import (
+	"bufio"
 	"bytes"
 	"encoding/binary"
 	"errors"
@@ -203,4 +204,45 @@ func readPictureText(r *io.SectionReader) (string, error) {
 		return "", metadataEOF(err)
 	}
 	return string(buf), nil
+}
+
+// ReadStreamTags walks metadata after STREAMINFO and leaves r at the first audio frame.
+func ReadStreamTags(r *bufio.Reader, last, pictures bool, tags *tagdata.Result) error {
+	remaining := MetadataByteLimit - streamHeaderSize
+	var raw [metadataHeaderSize]byte
+	for count := 1; !last; count++ {
+		if count == maxMetadataBlocks {
+			return errMetadataLimit
+		}
+		if _, err := io.ReadFull(r, raw[:]); err != nil {
+			return metadataEOF(err)
+		}
+		block, err := parseMetadataHeader(raw[:])
+		if err != nil {
+			return err
+		}
+		if block.kind == streamInfoBlock {
+			return errors.New("duplicate FLAC STREAMINFO block")
+		}
+		if block.size > remaining-metadataHeaderSize {
+			return errMetadataLimit
+		}
+		remaining -= metadataHeaderSize + block.size
+		last = block.last
+		keep := block.kind == vorbisCommentBlock && block.size <= maxCommentBytes ||
+			block.kind == pictureBlock && pictures
+		if !keep {
+			if _, err := r.Discard(block.size); err != nil {
+				return metadataEOF(err)
+			}
+			continue
+		}
+		body := make([]byte, block.size)
+		if _, err := io.ReadFull(r, body); err != nil {
+			return metadataEOF(err)
+		}
+		// Metadata content errors do not prevent sequential audio decoding.
+		_ = readMemoryTags(body, block.kind, false, tags)
+	}
+	return nil
 }

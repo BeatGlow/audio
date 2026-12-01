@@ -10,17 +10,16 @@ import (
 	"github.com/BeatGlow/audio/codec/aac/adts"
 	apestream "github.com/BeatGlow/audio/codec/ape/bitstream"
 	dsdstream "github.com/BeatGlow/audio/codec/dsd/bitstream"
-	flacstream "github.com/BeatGlow/audio/codec/flac/bitstream"
+	flacheader "github.com/BeatGlow/audio/codec/flac/header"
 	matroskastream "github.com/BeatGlow/audio/codec/matroska/bitstream"
 	mp3stream "github.com/BeatGlow/audio/codec/mp3/bitstream"
 	mp4container "github.com/BeatGlow/audio/codec/mp4"
 	"github.com/BeatGlow/audio/codec/ogg"
-	oggdecode "github.com/BeatGlow/audio/codec/ogg/decode"
+	ogginspect "github.com/BeatGlow/audio/codec/ogg/inspect"
 	"github.com/BeatGlow/audio/codec/wma/asf"
 	"github.com/BeatGlow/audio/internal/aiff"
 	"github.com/BeatGlow/audio/internal/alac/mp4"
 	"github.com/BeatGlow/audio/internal/dsd"
-	"github.com/BeatGlow/audio/internal/flac"
 	wave "github.com/BeatGlow/audio/internal/iffchunks"
 	"github.com/BeatGlow/audio/internal/mp3"
 	"github.com/BeatGlow/audio/internal/truehd"
@@ -74,7 +73,7 @@ func (h audioFileHeader) formatName() string {
 	case audioFileAC3, audioFileEAC3, audioFileTrueHD:
 		return h.format.Codec
 	case audioFileFLAC:
-		return flacstream.Identifier
+		return flacheader.Identifier
 	case audioFileAPE:
 		return apestream.Identifier
 	case audioFileWAV:
@@ -200,7 +199,7 @@ func inspectAudioHeader(file io.ReaderAt, size int64) SourceFormat {
 	case audioFileASF:
 		return sourceFormat(asf.Identifier, asf.SampleRate(file, size))
 	case audioFileOgg:
-		codecID, rate := oggdecode.Inspect(io.NewSectionReader(file, 0, min(size, maxSourceFormatPrefix)))
+		codecID, rate := ogginspect.Inspect(io.NewSectionReader(file, 0, min(size, maxSourceFormatPrefix)))
 		return sourceFormat(codecID, rate)
 	}
 	return header.format
@@ -259,11 +258,11 @@ func detectAudioFile(file io.ReaderAt, size int64) (audioFileHeader, error) {
 	switch {
 	case apestream.MatchPrefix(header[:]):
 		return inspectAPE(file, size, 0), nil
-	case string(header[:4]) == flac.Signature:
+	case string(header[:4]) == flacheader.Signature:
 		result := audioFileHeader{kind: audioFileFLAC}
-		info, err := flac.ReadStreamHeader(io.NewSectionReader(file, 0, size))
+		info, err := flacheader.ReadStreamHeader(io.NewSectionReader(file, 0, size))
 		if err == nil && info.MinBlockSize >= 16 && info.MaxBlockSize >= 16 {
-			result.format = sourceFormat(flacstream.Identifier, info.SampleRate)
+			result.format = sourceFormat(flacheader.Identifier, info.SampleRate)
 		}
 		return result, nil
 	case string(header[:4]) == ogg.Signature:
