@@ -8,6 +8,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
+	"slices"
+	"strings"
 	"sync"
 
 	"github.com/BeatGlow/audio/tag"
@@ -43,7 +46,7 @@ func (c DecodeConfig) MatroskaPacketLimit() int {
 // shared container or transport handled by the decoder.
 func (c DecodeConfig) FormatRegistered(name string) bool {
 	for _, format := range c.registered {
-		if format.name == name {
+		if format.OpenDecoder != nil && format.Name == name {
 			return true
 		}
 	}
@@ -71,17 +74,71 @@ type DecodeBackend struct {
 // The caller owns the input. Return a backend that releases its own resources.
 type OpenDecoderFunc func(context.Context, io.Reader, DecodeConfig) (DecodeBackend, error)
 
+// DecoderProbe reports whether a decoder recognizes input. Offsets are relative
+// to the starting position. A probe may inspect up to 64 KiB and may return
+// false with io.EOF if the input is too short. Do not retain input after return.
+type DecoderProbe func(context.Context, io.ReaderAt) (bool, error)
+
+// Registration describes a decoder, an encoder, or both. Extensions lists
+// known output suffixes, including the leading dot.
+type Registration struct {
+	Name        string
+	Probe       DecoderProbe
+	OpenDecoder OpenDecoderFunc
+	OpenEncoder OpenEncoderFunc
+	Extensions  []string
+}
+
+const decoderProbeLimit = 64 << 10
+
 type registeredFormat struct {
-	name  string
+	Registration
 	size  int
 	match func([]byte) bool
 	input func(io.Reader) bool
-	open  OpenDecoderFunc
 }
 
 var formatRegistry struct {
 	sync.RWMutex
 	formats []registeredFormat
+}
+
+// Register adds a decoder, an encoder, or both. It panics if the name is
+// empty, the probe and decoder opener are unpaired, or both openers are nil.
+// Decoder names may repeat. Encoder names must be unique ignoring case.
+// An output suffix may belong to more than one encoder.
+func Register(reg Registration) {
+	if reg.Name == "" || (reg.Probe == nil) != (reg.OpenDecoder == nil) ||
+		(reg.OpenDecoder == nil && reg.OpenEncoder == nil) {
+		panic("audio: invalid format registration")
+	}
+	reg.Extensions = slices.Clone(reg.Extensions)
+	formatRegistry.Lock()
+	defer formatRegistry.Unlock()
+	if reg.OpenEncoder != nil {
+		for _, existing := range formatRegistry.formats {
+			if existing.OpenEncoder != nil && strings.EqualFold(existing.Name, reg.Name) {
+				panic("audio: duplicate encoder name: " + reg.Name)
+			}
+		}
+	}
+	formatRegistry.formats = append(formatRegistry.formats, registeredFormat{Registration: reg})
+}
+
+// RegisteredEncoders returns a snapshot of entries with an encoder opener,
+// in registration order. Each Extensions slice is independent.
+func RegisteredEncoders() []Registration {
+	formatRegistry.RLock()
+	defer formatRegistry.RUnlock()
+	var encoders []Registration
+	for _, entry := range formatRegistry.formats {
+		if entry.OpenEncoder != nil {
+			reg := entry.Registration
+			reg.Extensions = slices.Clone(reg.Extensions)
+			encoders = append(encoders, reg)
+		}
+	}
+	return encoders
 }
 
 // RegisterFormat registers a decoder for magic at the start of an input.
@@ -112,10 +169,9 @@ func RegisterFormatProbe(name string, size int, probe func([]byte) bool, open Op
 	formatRegistry.Lock()
 	defer formatRegistry.Unlock()
 	formatRegistry.formats = append(formatRegistry.formats, registeredFormat{
-		name:  name,
-		size:  size,
-		match: probe,
-		open:  open,
+		Registration: Registration{Name: name, OpenDecoder: open},
+		size:         size,
+		match:        probe,
 	})
 }
 
@@ -129,34 +185,83 @@ func RegisterInputFormat(name string, match func(io.Reader) bool, open OpenDecod
 	formatRegistry.Lock()
 	defer formatRegistry.Unlock()
 	formatRegistry.formats = append(formatRegistry.formats, registeredFormat{
-		name:  name,
-		input: match,
-		open:  open,
+		Registration: Registration{Name: name, OpenDecoder: open},
+		input:        match,
 	})
 }
 
-func detectRegisteredFormat(ctx context.Context, r *bufio.Reader, formats []registeredFormat) (registeredFormat, error) {
-	short := false
+// decoderProbeInput shares the legacy prefix buffer with ReaderAt probes.
+type decoderProbeInput struct {
+	ctx    context.Context
+	reader *bufio.Reader
+	source *io.LimitedReader
+	short  bool
+}
+
+func (r *decoderProbeInput) peek(size int) ([]byte, error) {
+	if err := r.ctx.Err(); err != nil {
+		return nil, err
+	}
+	r.source.N = int64(max(0, size-r.reader.Buffered()))
+	prefix, err := r.reader.Peek(size)
+	if errors.Is(err, io.EOF) && len(prefix) > 0 && len(prefix) < 4 {
+		r.short = true
+	}
+	if canceled := r.ctx.Err(); canceled != nil {
+		err = canceled
+	}
+	return prefix, err
+}
+
+func (r *decoderProbeInput) ReadAt(p []byte, off int64) (int, error) {
+	if off < 0 {
+		return 0, errors.New("audio: negative probe offset")
+	}
+	if len(p) == 0 {
+		return 0, nil
+	}
+	if off > int64(decoderProbeLimit-len(p)) {
+		return 0, bufio.ErrBufferFull
+	}
+	prefix, err := r.peek(int(off) + len(p))
+	if len(prefix) <= int(off) {
+		return 0, err
+	}
+	return copy(p, prefix[int(off):]), err
+}
+
+func detectRegisteredFormat(ctx context.Context, r *decoderProbeInput, formats []registeredFormat) (registeredFormat, error) {
 	for _, format := range formats {
-		if format.match == nil {
-			continue
-		}
 		if err := ctx.Err(); err != nil {
 			return registeredFormat{}, err
 		}
-		prefix, err := r.Peek(format.size)
+		var matched bool
+		var err error
+		switch {
+		case format.Probe != nil:
+			matched, err = format.Probe(ctx, r)
+		case format.match != nil:
+			var prefix []byte
+			prefix, err = r.peek(format.size)
+			if err == nil || errors.Is(err, io.EOF) {
+				matched = format.match(prefix)
+				err = nil
+			}
+		}
 		if canceled := ctx.Err(); canceled != nil {
 			return registeredFormat{}, canceled
 		}
-		if err != nil && !errors.Is(err, io.EOF) {
+		if err != nil {
+			if errors.Is(err, io.EOF) {
+				continue
+			}
 			return registeredFormat{}, err
 		}
-		if format.match(prefix) {
+		if matched {
 			return format, nil
 		}
-		short = short || err == io.EOF && len(prefix) > 0 && len(prefix) < 4
 	}
-	if short {
+	if r.short {
 		return registeredFormat{}, io.ErrUnexpectedEOF
 	}
 	return registeredFormat{}, ErrUnsupportedFormat
@@ -179,6 +284,9 @@ func openRegisteredDecoder(ctx context.Context, input io.Reader, config DecodeCo
 			return f.openDecoder(ctx, input, config)
 		}
 		maxSize = max(maxSize, f.size)
+		if f.Probe != nil {
+			maxSize = max(maxSize, decoderProbeLimit)
+		}
 	}
 	if maxSize == 0 {
 		return nil, ErrUnsupportedFormat
@@ -203,8 +311,10 @@ func openRegisteredDecoder(ctx context.Context, input io.Reader, config DecodeCo
 			remaining: config.ICYInterval,
 		}
 	}
-	reader := bufio.NewReaderSize(probeInput, maxSize)
-	format, err := detectRegisteredFormat(ctx, reader, formats)
+	source := &io.LimitedReader{R: probeInput}
+	reader := bufio.NewReaderSize(source, maxSize)
+	format, err := detectRegisteredFormat(ctx, &decoderProbeInput{ctx: ctx, reader: reader, source: source}, formats)
+	source.N = math.MaxInt64
 	if seekable {
 		_, restoreErr := seeker.Seek(start, io.SeekStart)
 		err = errors.Join(err, restoreErr)
@@ -217,7 +327,7 @@ func openRegisteredDecoder(ctx context.Context, input io.Reader, config DecodeCo
 		return nil, err
 	}
 	if config.selectTrack {
-		return nil, fmt.Errorf("%w: %s", ErrTrackSelectionUnsupported, format.name)
+		return nil, fmt.Errorf("%w: %s", ErrTrackSelectionUnsupported, format.Name)
 	}
 	return format.openDecoder(ctx, input, config)
 }
@@ -226,7 +336,7 @@ func (f registeredFormat) openDecoder(ctx context.Context, input io.Reader, conf
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	backend, err := f.open(ctx, input, config)
+	backend, err := f.OpenDecoder(ctx, input, config)
 	if err != nil {
 		return nil, err
 	}
@@ -241,7 +351,7 @@ func (f registeredFormat) openDecoder(ctx context.Context, input io.Reader, conf
 		return nil, errors.Join(err, backend.Close())
 	}
 	return &registeredDecoder{
-		name:    f.name,
+		name:    f.Name,
 		backend: backend,
 	}, nil
 }
