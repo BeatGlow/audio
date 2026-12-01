@@ -2,6 +2,8 @@ package dolby
 
 import (
 	"fmt"
+
+	"github.com/BeatGlow/audio/codec/dolby/header"
 )
 
 // The channels of a stream's state, by their index in it: its
@@ -55,8 +57,8 @@ type channel struct {
 
 // coreDecoder decodes an AC-3 stream. It is not safe for concurrent use.
 type coreDecoder struct {
-	r  bitReader
-	h  header
+	r  header.Bits
+	h  header.Frame
 	ch [maxStates]channel
 
 	// The dynamic range gains of the block: of the program, and of Ch2 of
@@ -121,14 +123,14 @@ func newCoreDecoder() *coreDecoder {
 // last, into pcm.
 func (d *coreDecoder) decodeFrame(pcm []float32, programGain *[6]float32) error {
 	h := &d.h
-	if h.eac3 {
+	if h.Enhanced {
 		if err := d.parseAudioFrame(); err != nil {
 			return err
 		}
 		d.cplbndstrc = defaultCplBands
 		d.spx.bndstrc = defaultSpxBands
 		f := &d.frm
-		for c := range h.nfchans {
+		for c := range h.FullChannels {
 			d.ch[c].aht = f.chahtinu[c]
 		}
 		d.ch[cplIndex].aht = f.cplahtinu
@@ -142,7 +144,7 @@ func (d *coreDecoder) decodeFrame(pcm []float32, programGain *[6]float32) error 
 			d.ch[c].aht = false
 		}
 	}
-	for blk := range h.numblks {
+	for blk := range h.Blocks {
 		if err := d.parseBlock(blk); err != nil {
 			return fmt.Errorf("block %d: %w", blk, err)
 		}
@@ -176,12 +178,12 @@ var outputOf = [8][maxFull]int{
 func (d *coreDecoder) decodeBlock(pcm []float32) {
 	pcm = pcm[:MaxChannels*BlockLength]
 	clear(pcm)
-	for c := range d.h.nfchans {
+	for c := range d.h.FullChannels {
 		ch := &d.ch[c]
 		d.tf.inverse(&ch.coef, &ch.overlap, ch.blksw, &d.out)
-		d.put(pcm, outputOf[d.h.acmod][c])
+		d.put(pcm, outputOf[d.h.Mode][c])
 	}
-	if d.h.lfeon {
+	if d.h.LFE {
 		ch := &d.ch[lfeIndex]
 		d.tf.inverse(&ch.coef, &ch.overlap, false, &d.out)
 		d.put(pcm, LFE)

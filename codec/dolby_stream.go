@@ -4,14 +4,14 @@ import (
 	"io"
 
 	"github.com/BeatGlow/audio/codec/dolby/ac3"
-	"github.com/BeatGlow/audio/codec/dolby/bitstream"
 	"github.com/BeatGlow/audio/codec/dolby/eac3"
-	"github.com/BeatGlow/audio/codec/truehd/header"
+	dolbyHeader "github.com/BeatGlow/audio/codec/dolby/header"
+	truehdHeader "github.com/BeatGlow/audio/codec/truehd/header"
 )
 
 func dolbyStreamHeader(prefix []byte) audioFileHeader {
-	if offset, ok := header.StreamOffset(prefix); ok {
-		return audioFileHeader{kind: audioFileTrueHD, format: SourceFormat{Codec: header.Identifier}, offset: int64(offset)}
+	if offset, ok := truehdHeader.StreamOffset(prefix); ok {
+		return audioFileHeader{kind: audioFileTrueHD, format: SourceFormat{Codec: truehdHeader.Identifier}, offset: int64(offset)}
 	}
 	switch {
 	case eac3.MatchPrefix(prefix):
@@ -23,9 +23,9 @@ func dolbyStreamHeader(prefix []byte) audioFileHeader {
 }
 
 func inspectDolbyStream(file io.ReaderAt, detected audioFileHeader) SourceFormat {
-	input := io.NewSectionReader(file, detected.offset, header.MaxAccessUnitSize)
+	input := io.NewSectionReader(file, detected.offset, truehdHeader.MaxAccessUnitSize)
 	if detected.kind == audioFileTrueHD {
-		return sourceFormat(header.Identifier, header.SampleRate(input))
+		return sourceFormat(truehdHeader.Identifier, truehdHeader.SampleRate(input))
 	}
-	return sourceFormat(detected.format.Codec, bitstream.SampleRate(input))
+	return sourceFormat(detected.format.Codec, dolbyHeader.SampleRate(input))
 }

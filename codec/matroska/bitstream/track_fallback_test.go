@@ -10,7 +10,7 @@ import (
 	"testing"
 
 	"github.com/BeatGlow/audio"
-	"github.com/BeatGlow/audio/internal/dolby"
+	"github.com/BeatGlow/audio/codec/dolby/header"
 	"github.com/BeatGlow/audio/internal/dts"
 )
 
@@ -137,7 +137,7 @@ func TestOpenMatroskaDoesNotHideDemuxOrMidstreamErrors(t *testing.T) {
 			file := matroskaPacketTestFile(tracks, tc.blocks...)
 			decoder, err := audio.NewDecoder[int32](t.Context(), bytes.NewReader(file))
 			if !tc.open {
-				if decoder != nil || !errors.Is(err, tc.want) || errors.Is(err, dolby.ErrFormat) ||
+				if decoder != nil || !errors.Is(err, tc.want) || errors.Is(err, header.ErrFormat) ||
 					!strings.HasPrefix(err.Error(), "codec: open Matroska/DTS: ") {
 					t.Fatalf("open returned %v, want %v with no decoder", err, tc.want)
 				}

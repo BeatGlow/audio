@@ -10,7 +10,7 @@ import (
 	"testing"
 
 	"github.com/BeatGlow/audio"
-
+	"github.com/BeatGlow/audio/codec/dolby/header"
 	"github.com/BeatGlow/audio/internal/dolby"
 )
 
@@ -126,12 +126,12 @@ func TestEAC3IncompleteProgramReturnsNoPCM(t *testing.T) {
 		{
 			"corrupt trailing dependent syncframe",
 			corrupt,
-			dolby.ErrFormat,
+			header.ErrFormat,
 		},
 		{
 			"dependent syncframe without an independent syncframe",
 			basePacket[independentBytes:],
-			dolby.ErrUnsupported,
+			header.ErrUnsupported,
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

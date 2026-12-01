@@ -13,6 +13,7 @@ import (
 
 	"github.com/BeatGlow/audio"
 	aacBitstream "github.com/BeatGlow/audio/codec/aac/bitstream"
+	dolbyHeader "github.com/BeatGlow/audio/codec/dolby/header"
 	flacBitstream "github.com/BeatGlow/audio/codec/flac/bitstream"
 	flacHeader "github.com/BeatGlow/audio/codec/flac/header"
 	"github.com/BeatGlow/audio/codec/pcm"
@@ -254,7 +255,7 @@ func trimPacketPlanes[T audio.Sample](block audio.Buffer[T], start, end int64) {
 }
 
 func classifyPacketPCMError(err error) error {
-	if errors.Is(err, dolby.ErrUnsupported) || errors.Is(err, truehdHeader.ErrUnsupported) || errors.Is(err, dts.ErrUnsupported) || errors.Is(err, opus.ErrUnsupported) {
+	if errors.Is(err, dolbyHeader.ErrUnsupported) || errors.Is(err, truehdHeader.ErrUnsupported) || errors.Is(err, dts.ErrUnsupported) || errors.Is(err, opus.ErrUnsupported) {
 		return fmt.Errorf("%w: %w", audio.ErrUnsupportedFormat, err)
 	}
 	return err

@@ -9,32 +9,10 @@ import (
 	"io"
 
 	"github.com/BeatGlow/audio"
+	"github.com/BeatGlow/audio/codec/dolby/header"
 	"github.com/BeatGlow/audio/codec/pcm"
 	"github.com/BeatGlow/audio/internal/dolby"
 )
-
-// PrefixSize is the size of the AC-3 and E-AC-3 syncframe prefix.
-const PrefixSize = 6
-
-// E-AC-3 has an 11-bit count of 16-bit words minus one.
-const maxDolbySyncframe = 4096
-
-// MatchPrefix identifies the requested standalone Dolby Digital stream type.
-func MatchPrefix(prefix []byte, enhanced bool) bool {
-	return len(prefix) >= PrefixSize && prefix[0] == 0x0b && prefix[1] == 0x77 &&
-		dolby.IsEnhanced(prefix) == enhanced
-}
-
-// SampleRate reads the first syncframe and returns its encoded sample rate.
-func SampleRate(input io.Reader) int {
-	var storage [maxDolbySyncframe]byte
-	unit, err := readSyncframe(input, storage[:])
-	if err != nil {
-		return 0
-	}
-	rate, _ := dolby.SyncframeRate(unit)
-	return rate
-}
 
 // Decoder reads native PCM from a standalone Dolby Digital stream.
 type Decoder struct {
@@ -54,7 +32,7 @@ func Open(ctx context.Context, input io.Reader, enhanced bool) (*Decoder, error)
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	size := maxDolbySyncframe
+	size := header.MaxSyncframeSize
 	if enhanced {
 		size *= 2
 	}
@@ -119,45 +97,28 @@ func (d *Decoder) readPacket() ([]byte, error) {
 	if d.lookaheadErr != nil {
 		return nil, d.lookaheadErr
 	}
-	packet, err := readSyncframe(d.input, d.packet[:maxDolbySyncframe])
-	if err != nil || !d.enhanced || !dolby.IsEnhanced(packet) || dolby.IsDependent(packet) {
+	packet, err := header.ReadSyncframe(d.input, d.packet[:header.MaxSyncframeSize])
+	if err != nil || !d.enhanced || !header.IsEnhanced(packet) || header.IsDependent(packet) {
 		return packet, err
 	}
 	// A dependent syncframe belongs to the preceding independent substream.
 	// Leave other prefixes buffered for the next read.
-	next, err := d.input.Peek(PrefixSize)
+	next, err := d.input.Peek(header.PrefixSize)
 	if err != nil && !errors.Is(err, io.EOF) {
 		d.lookaheadErr = err
 	}
-	if !dolby.IsDependent(next) {
+	if !header.IsDependent(next) {
 		return packet, nil
 	}
-	dependent, err := readSyncframe(d.input, d.packet[len(packet):])
+	dependent, err := header.ReadSyncframe(d.input, d.packet[len(packet):])
 	if err != nil {
 		return nil, err
 	}
 	return d.packet[:len(packet)+len(dependent)], nil
 }
 
-func readSyncframe(input io.Reader, dst []byte) ([]byte, error) {
-	if _, err := io.ReadFull(input, dst[:PrefixSize]); err != nil {
-		return nil, err
-	}
-	size, err := dolby.SyncframeSize(dst[:PrefixSize])
-	if err != nil {
-		return nil, err
-	}
-	if _, err := io.ReadFull(input, dst[PrefixSize:size]); err != nil {
-		if err == io.EOF {
-			err = io.ErrUnexpectedEOF
-		}
-		return nil, err
-	}
-	return dst[:size], nil
-}
-
 func codecError(err error) error {
-	if errors.Is(err, dolby.ErrUnsupported) {
+	if errors.Is(err, header.ErrUnsupported) {
 		return fmt.Errorf("%w: %w", audio.ErrUnsupportedFormat, err)
 	}
 	return err

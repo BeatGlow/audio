@@ -1,154 +1,10 @@
 package dolby
 
 import (
-	"errors"
 	"fmt"
+
+	"github.com/BeatGlow/audio/codec/dolby/header"
 )
-
-// E-AC-3, of Annex E of A/52 and of ETSI TS 102 366: its bsi, and its
-// audfrm, which tells the strategies of the blocks of a frame.
-
-// Stream types, of strmtyp.
-const (
-	streamIndependent = 0
-	streamDependent   = 1
-	streamConverted   = 2 // independent, converted from AC-3
-)
-
-// blocksOf are the blocks of a frame of each numblkscod.
-var blocksOf = [4]int{1, 2, 3, 6}
-
-// parseEAC3 reads the bsi of an E-AC-3 syncframe, after its syncword.
-func (h *header) parseEAC3(r *bitReader) error {
-	*h = header{
-		bsid: h.bsid,
-		eac3: true,
-	}
-	h.strmtyp = r.read(2)
-	h.substreamid = r.read(3)
-	h.size = 2 * (r.read(11) + 1)
-	h.fscod = r.read(2)
-	numblkscod := r.read(2)
-	if h.fscod == 3 {
-		// The reduced sample rates of fscod2: the standard doesn't say
-		// which hearing threshold their bit allocation takes.
-		if numblkscod == 3 {
-			return fmt.Errorf("%w: reserved E-AC-3 reduced sample rate code", ErrFormat)
-		}
-		return fmt.Errorf(
-			"ac3: E-AC-3 at %d Hz: %w",
-			[3]int{24000, 22050, 16000}[numblkscod],
-			errors.ErrUnsupported,
-		)
-	}
-	h.rate = sampleRates[h.fscod]
-	h.numblks = blocksOf[numblkscod]
-	h.acmod = r.read(3)
-	h.nfchans = modeChannels[h.acmod]
-	h.lfeon = r.flag()
-	r.skip(5) // bsid
-	if h.strmtyp == 3 {
-		return fmt.Errorf("%w: strmtyp 3", ErrFormat)
-	}
-	r.skip(5)     // dialnorm
-	if r.flag() { // compre
-		r.skip(8)
-	}
-	if h.acmod == ModeDualMono {
-		r.skip(5) // dialnorm2
-		if r.flag() {
-			r.skip(8) // compr2
-		}
-	}
-	if h.strmtyp == streamDependent && r.flag() { // chanmape
-		h.chanmap = uint16(r.read(16))
-	}
-	if r.flag() { // mixmdate
-		if h.acmod > ModeStereo {
-			r.skip(2) // dmixmod
-		}
-		if h.acmod&1 != 0 && h.acmod > ModeStereo {
-			r.skip(6) // ltrtcmixlev and lorocmixlev
-		}
-		if h.acmod&4 != 0 {
-			r.skip(6) // ltrtsurmixlev and lorosurmixlev
-		}
-		if h.lfeon && r.flag() { // lfemixlevcode
-			r.skip(5)
-		}
-		if h.strmtyp == streamIndependent {
-			if r.flag() { // pgmscle
-				r.skip(6)
-			}
-			if h.acmod == ModeDualMono && r.flag() { // pgmscl2e
-				r.skip(6)
-			}
-			if r.flag() { // extpgmscle
-				r.skip(6)
-			}
-			switch r.read(2) { // mixdef
-			case 1:
-				r.skip(5) // premixcmpsel, drcsrc, premixcmpscl
-			case 2:
-				r.skip(12) // mixdata
-			case 3:
-				r.skip(8 * (r.read(5) + 2)) // mixdeflen, then mixdata
-			}
-			if h.acmod < ModeStereo {
-				if r.flag() { // paninfoe
-					r.skip(8 + 6)
-				}
-				if h.acmod == ModeDualMono && r.flag() { // paninfo2e
-					r.skip(8 + 6)
-				}
-			}
-			if r.flag() { // frmmixcfginfoe
-				if h.numblks == 1 {
-					r.skip(5)
-				} else {
-					for range h.numblks {
-						if r.flag() { // blkmixcfginfoe
-							r.skip(5)
-						}
-					}
-				}
-			}
-		}
-	}
-	if r.flag() { // infomdate
-		r.skip(3 + 1 + 1) // bsmod, copyrightb, origbs
-		if h.acmod == ModeStereo {
-			r.skip(2 + 2) // dsurmod, dheadphonmod
-		}
-		if h.acmod >= Mode22 {
-			r.skip(2) // dsurexmod
-		}
-		if r.flag() { // audprodie
-			r.skip(5 + 2 + 1)
-		}
-		if h.acmod == ModeDualMono && r.flag() { // audprodi2e
-			r.skip(5 + 2 + 1)
-		}
-		r.skip(1) // sourcefscod, as fscod < 3
-	}
-	if h.strmtyp == streamIndependent && h.numblks != 6 {
-		r.skip(1) // convsync
-	}
-	if h.strmtyp == streamConverted {
-		blkid := h.numblks == 6 || r.flag()
-		if blkid {
-			r.skip(6) // frmsizecod
-		}
-	}
-	if r.flag() { // addbsie
-		r.skip((r.read(6) + 1) * 8)
-	}
-	if r.over() {
-		return fmt.Errorf("%w: syncframe too short", ErrFormat)
-	}
-	h.end = r.pos
-	return nil
-}
 
 // audioFrame is what the audfrm of an E-AC-3 syncframe tells of its
 // blocks.
@@ -192,35 +48,35 @@ func (d *coreDecoder) parseAudioFrame() error {
 	r := &d.r
 	h := &d.h
 	f := &d.frm
-	nf := h.nfchans
-	nb := h.numblks
+	nf := h.FullChannels
+	nb := h.Blocks
 	f.expstre, f.ahte = true, false
 	if nb == 6 {
-		f.expstre = r.flag()
-		f.ahte = r.flag()
+		f.expstre = r.Flag()
+		f.ahte = r.Flag()
 	}
-	f.snroffststr = r.read(2)
+	f.snroffststr = r.Read(2)
 	if f.snroffststr == 3 {
-		return fmt.Errorf("%w: snroffststr 3", ErrFormat)
+		return fmt.Errorf("%w: snroffststr 3", header.ErrFormat)
 	}
-	f.transproce = r.flag()
-	f.blkswe = r.flag()
-	f.dithflage = r.flag()
-	f.bamode = r.flag()
-	f.frmfgaincode = r.flag()
-	f.dbaflde = r.flag()
-	f.skipflde = r.flag()
-	f.spxattene = r.flag()
+	f.transproce = r.Flag()
+	f.blkswe = r.Flag()
+	f.dithflage = r.Flag()
+	f.bamode = r.Flag()
+	f.frmfgaincode = r.Flag()
+	f.dbaflde = r.Flag()
+	f.skipflde = r.Flag()
+	f.spxattene = r.Flag()
 
 	f.cplstre, f.cplinu = [6]bool{}, [6]bool{}
 	ncplblks := 0
-	if h.acmod > ModeMono {
+	if h.Mode > header.ModeMono {
 		f.cplstre[0] = true
-		f.cplinu[0] = r.flag()
+		f.cplinu[0] = r.Flag()
 		for blk := 1; blk < nb; blk++ {
-			f.cplstre[blk] = r.flag()
+			f.cplstre[blk] = r.Flag()
 			if f.cplstre[blk] {
-				f.cplinu[blk] = r.flag()
+				f.cplinu[blk] = r.Flag()
 			} else {
 				f.cplinu[blk] = f.cplinu[blk-1]
 			}
@@ -236,35 +92,35 @@ func (d *coreDecoder) parseAudioFrame() error {
 	if f.expstre {
 		for blk := range nb {
 			if f.cplinu[blk] {
-				f.cplexpstr[blk] = r.read(2)
+				f.cplexpstr[blk] = r.Read(2)
 			}
 			for c := range nf {
-				f.chexpstr[blk][c] = r.read(2)
+				f.chexpstr[blk][c] = r.Read(2)
 			}
 		}
 	} else {
-		if h.acmod > ModeMono && ncplblks > 0 {
-			s := r.read(5)
+		if h.Mode > header.ModeMono && ncplblks > 0 {
+			s := r.Read(5)
 			for blk := range 6 {
 				f.cplexpstr[blk] = int(frameStrategies[s][blk])
 			}
 		}
 		for c := range nf {
-			s := r.read(5)
+			s := r.Read(5)
 			for blk := range 6 {
 				f.chexpstr[blk][c] = int(frameStrategies[s][blk])
 			}
 		}
 	}
-	if h.lfeon {
+	if h.LFE {
 		for blk := range nb {
-			f.lfeexpstr[blk] = r.read(1)
+			f.lfeexpstr[blk] = r.Read(1)
 		}
 	}
-	if h.strmtyp == streamIndependent {
-		convexpstre := nb == 6 || r.flag()
+	if h.StreamType == header.StreamIndependent {
+		convexpstre := nb == 6 || r.Flag()
 		if convexpstre {
-			r.skip(5 * nf) // convexpstr
+			r.Skip(5 * nf) // convexpstr
 		}
 	}
 
@@ -279,7 +135,7 @@ func (d *coreDecoder) parseAudioFrame() error {
 			}
 		}
 		if ncplblks == 6 && ncplregs == 1 {
-			f.cplahtinu = r.flag()
+			f.cplahtinu = r.Flag()
 		}
 		for c := range nf {
 			n := 0
@@ -289,10 +145,10 @@ func (d *coreDecoder) parseAudioFrame() error {
 				}
 			}
 			if n == 1 {
-				f.chahtinu[c] = r.flag()
+				f.chahtinu[c] = r.Flag()
 			}
 		}
-		if h.lfeon {
+		if h.LFE {
 			n := 0
 			for blk := range 6 {
 				if f.lfeexpstr[blk] != expReuse {
@@ -300,45 +156,45 @@ func (d *coreDecoder) parseAudioFrame() error {
 				}
 			}
 			if n == 1 {
-				f.lfeahtinu = r.flag()
+				f.lfeahtinu = r.Flag()
 			}
 		}
 	}
 
 	if f.snroffststr == 0 {
-		f.frmcsnroffst = r.read(6)
-		f.frmfsnroffst = r.read(4)
+		f.frmcsnroffst = r.Read(6)
+		f.frmfsnroffst = r.Read(4)
 	}
 	if f.transproce {
 		// Transient pre-noise processing, which this decoder leaves
 		// out: the standard's decoder may improve transients with it.
 		for range nf {
-			if r.flag() { // chintransproc
-				r.skip(10 + 8) // transprocloc, transproclen
+			if r.Flag() { // chintransproc
+				r.Skip(10 + 8) // transprocloc, transproclen
 			}
 		}
 	}
 	for c := range nf {
 		f.spxattencod[c] = -1
-		if f.spxattene && r.flag() { // chinspxatten
-			f.spxattencod[c] = r.read(5)
+		if f.spxattene && r.Flag() { // chinspxatten
+			f.spxattencod[c] = r.Read(5)
 		}
 	}
-	if nb > 1 && r.flag() { // blkstrtinfoe
-		words := h.size / 2
+	if nb > 1 && r.Flag() { // blkstrtinfoe
+		words := h.Size / 2
 		bits := 0
 		for 1<<bits < words {
 			bits++
 		}
-		r.skip((nb - 1) * (4 + bits))
+		r.Skip((nb - 1) * (4 + bits))
 	}
 	for c := range nf {
 		f.firstspxcos[c] = true
 		f.firstcplcos[c] = true
 	}
 	f.firstcplleak = true
-	if r.over() {
-		return fmt.Errorf("%w: syncframe too short", ErrFormat)
+	if r.Over() {
+		return fmt.Errorf("%w: syncframe too short", header.ErrFormat)
 	}
 	return nil
 }
