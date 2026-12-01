@@ -1,7 +1,7 @@
 # Shared audio test fixtures
 
-Install Git LFS and run `git lfs pull` after checkout to download the WMA
-fixtures and their reference PCM before running the tests.
+Fixtures here are regular Git files. Put a fixture over 1 MB under
+`testdata/heavy/`, as described in [AGENTS.md](../AGENTS.md#test-fixtures).
 
 The decoder and waveform suites share these fixtures generated from synthetic
 samples:
