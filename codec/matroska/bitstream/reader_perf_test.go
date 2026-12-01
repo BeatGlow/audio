@@ -6,6 +6,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/BeatGlow/audio/codec/matroska/ebml"
 )
 
 func BenchmarkMatroskaPacketReader(b *testing.B) {
@@ -33,15 +35,15 @@ func BenchmarkMatroskaPacketReader(b *testing.B) {
 			if payloadSize == 0 {
 				payloadSize = 240
 			}
-			audio := matroskaPacketTestTrack(1, 2, matroskaPCMLittle, nil)
+			audio := matroskaPacketTestTrack(1, 2, ebml.CodecPCMLittle, nil)
 			body := append([]byte{0x81, 0, 0, 0x80 | test.mode}, test.lace...)
 			body = append(body, bytes.Repeat([]byte{0x21}, payloadSize*test.frames)...)
-			packet := matroskaPacketTestElement(matroskaSimpleBlock, body)
+			packet := matroskaPacketTestElement(ebml.IDSimpleBlock, body)
 			var blocks [][]byte
 			if test.videoSize != 0 {
 				audio = append(audio, matroskaPacketTestTrack(2, 1, "V_VP8", nil)...)
 				body := append([]byte{0x82, 0, 0, 0x80}, make([]byte, test.videoSize)...)
-				video := matroskaPacketTestElement(matroskaSimpleBlock, body)
+				video := matroskaPacketTestElement(ebml.IDSimpleBlock, body)
 				for range test.blocks {
 					blocks = append(blocks, video, packet)
 				}
@@ -69,12 +71,12 @@ func BenchmarkMatroskaPacketReader(b *testing.B) {
 			b.SetBytes(int64(payloadSize * test.blocks * test.frames))
 			for b.Loop() {
 				section := io.NewSectionReader(source, 0, int64(len(data)))
-				section = matroskaFileReadWindow(ctx, section, source)
-				input, tracks, err := openMatroskaPacketTracks(ctx, section, matroskaPCMLittle)
+				section = ebml.FileReadWindow(ctx, section, source)
+				input, tracks, err := ebml.OpenPacketTracks(ctx, section, ebml.CodecPCMLittle)
 				if err != nil {
 					b.Fatal(err)
 				}
-				cursor, err := newMatroskaPacketCursor(input, tracks[0])
+				cursor, err := ebml.NewPacketCursor(input, tracks[0])
 				if err != nil {
 					b.Fatal(err)
 				}
@@ -88,7 +90,7 @@ func BenchmarkMatroskaPacketReader(b *testing.B) {
 						b.Fatal(err)
 					}
 					packets++
-					total += len(packet.data)
+					total += len(packet.Data)
 				}
 				if want := test.frames * test.blocks; packets != want || total != want*payloadSize {
 					b.Fatalf("read %d packets and %d bytes, want %d and %d", packets, total, want, want*payloadSize)

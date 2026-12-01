@@ -9,8 +9,9 @@ import (
 	"testing"
 
 	"github.com/BeatGlow/audio/codec/aac/adts"
-	flacheader "github.com/BeatGlow/audio/codec/flac/header"
-	"github.com/BeatGlow/audio/codec/wave/header"
+	flacHeader "github.com/BeatGlow/audio/codec/flac/header"
+	"github.com/BeatGlow/audio/codec/matroska/ebml"
+	waveHeader "github.com/BeatGlow/audio/codec/wave/header"
 )
 
 func TestInspectMatroskaAndWebM(t *testing.T) {
@@ -19,14 +20,14 @@ func TestInspectMatroskaAndWebM(t *testing.T) {
 		t.Fatal(err)
 	}
 	baseRate := matroskaProbeSampleRate(24000)
-	outputRate := matroskaPacketTestElement(matroskaOutputSamplingFrequency, binary.BigEndian.AppendUint64(nil, math.Float64bits(48000)))
-	webmTracks := matroskaPacketTestElement(matroskaTracks, matroskaProbeTrack(1, matroskaOpus, true, matroskaProbeSampleRate(48000)))
-	media := matroskaPacketTestElement(matroskaCluster, make([]byte, 80<<10))
-	manyTracks := matroskaPacketTestElement(matroskaTracks, bytes.Join([][]byte{
-		matroskaProbeTrack(1, matroskaPCMLittle, false),
-		matroskaProbeTrack(2, matroskaAC3, true),
-		matroskaProbeTrack(3, matroskaAAC+"/MPEG4/LC", true, baseRate, outputRate),
-		matroskaProbeTrack(4, matroskaFLAC, true, outputRate),
+	outputRate := matroskaPacketTestElement(ebml.IDOutputSamplingFrequency, binary.BigEndian.AppendUint64(nil, math.Float64bits(48000)))
+	webmTracks := matroskaPacketTestElement(ebml.IDTracks, matroskaProbeTrack(1, ebml.CodecOpus, true, matroskaProbeSampleRate(48000)))
+	media := matroskaPacketTestElement(ebml.IDCluster, make([]byte, 80<<10))
+	manyTracks := matroskaPacketTestElement(ebml.IDTracks, bytes.Join([][]byte{
+		matroskaProbeTrack(1, ebml.CodecPCMLittle, false),
+		matroskaProbeTrack(2, ebml.CodecAC3, true),
+		matroskaProbeTrack(3, ebml.CodecAAC+"/MPEG4/LC", true, baseRate, outputRate),
+		matroskaProbeTrack(4, ebml.CodecFLAC, true, outputRate),
 	}, nil))
 	for _, tc := range []struct {
 		name       string
@@ -37,7 +38,7 @@ func TestInspectMatroskaAndWebM(t *testing.T) {
 		{
 			name: "Matroska PCM fixture",
 			data: pcm,
-			want: inspectedFormat{Codec: header.Identifier, SampleRateHz: 48000},
+			want: inspectedFormat{Codec: waveHeader.Identifier, SampleRateHz: 48000},
 		},
 		{
 			name:       "WebM Opus before large media payload",
@@ -69,7 +70,7 @@ func TestInspectMatroskaAndWebM(t *testing.T) {
 
 func TestInspectRejectsUnusableMatroskaHeaders(t *testing.T) {
 	rate := matroskaProbeSampleRate(44100)
-	good := matroskaPacketTestElement(matroskaTracks, matroskaProbeTrack(1, matroskaFLAC, true, rate))
+	good := matroskaPacketTestElement(ebml.IDTracks, matroskaProbeTrack(1, ebml.CodecFLAC, true, rate))
 	complete := matroskaProbeTestFile("matroska", good)
 	for _, tc := range []struct {
 		name string
@@ -85,12 +86,12 @@ func TestInspectRejectsUnusableMatroskaHeaders(t *testing.T) {
 		},
 		{
 			name: "unknown codec",
-			data: matroskaProbeTestFile("matroska", matroskaPacketTestElement(matroskaTracks, matroskaProbeTrack(1, "A_UNKNOWN", true, rate))),
+			data: matroskaProbeTestFile("matroska", matroskaPacketTestElement(ebml.IDTracks, matroskaProbeTrack(1, "A_UNKNOWN", true, rate))),
 		},
 		{
 			name: "invalid rate",
-			data: matroskaProbeTestFile("matroska", matroskaPacketTestElement(matroskaTracks, matroskaProbeTrack(
-				1, matroskaFLAC, true, matroskaPacketTestElement(matroskaSamplingFrequency, []byte{1, 2}),
+			data: matroskaProbeTestFile("matroska", matroskaPacketTestElement(ebml.IDTracks, matroskaProbeTrack(
+				1, ebml.CodecFLAC, true, matroskaPacketTestElement(ebml.IDSamplingFrequency, []byte{1, 2}),
 			))),
 		},
 	} {
@@ -106,7 +107,7 @@ func TestInspectRejectsUnusableMatroskaHeaders(t *testing.T) {
 
 	t.Run("tracks beyond the nonseekable prefix", func(t *testing.T) {
 		data := matroskaProbeTestFile("matroska", matroskaPacketTestElement(0xec, make([]byte, 64<<10)), good)
-		if got, want := inspectSeekable(data), (inspectedFormat{Codec: flacheader.Identifier, SampleRateHz: 44100}); got != want {
+		if got, want := inspectSeekable(data), (inspectedFormat{Codec: flacHeader.Identifier, SampleRateHz: 44100}); got != want {
 			t.Errorf("seekable probe = %+v, want %+v", got, want)
 		}
 		got, inspected := inspectPrefix(data)
@@ -120,21 +121,21 @@ func TestInspectRejectsUnusableMatroskaHeaders(t *testing.T) {
 }
 
 func matroskaProbeSampleRate(rate float32) []byte {
-	return matroskaPacketTestElement(matroskaSamplingFrequency, binary.BigEndian.AppendUint32(nil, math.Float32bits(rate)))
+	return matroskaPacketTestElement(ebml.IDSamplingFrequency, binary.BigEndian.AppendUint32(nil, math.Float32bits(rate)))
 }
 
 func matroskaProbeTrack(id byte, codecID string, defaultTrack bool, rates ...[]byte) []byte {
-	flags := matroskaPacketTestElement(matroskaFlagDefault, []byte{0})
+	flags := matroskaPacketTestElement(ebml.IDFlagDefault, []byte{0})
 	if defaultTrack {
 		flags[len(flags)-1] = 1
 	}
-	audio := matroskaPacketTestElement(matroskaAudio, bytes.Join(rates, nil))
+	audio := matroskaPacketTestElement(ebml.IDAudio, bytes.Join(rates, nil))
 	return matroskaPacketTestTrack(id, 2, codecID, append(flags, audio...))
 }
 
 func matroskaProbeTestFile(docType string, children ...[]byte) []byte {
-	header := matroskaPacketTestElement(matroskaEBML, matroskaPacketTestElement(matroskaDocType, []byte(docType)))
-	return append(header, matroskaPacketTestElement(matroskaSegment, bytes.Join(children, nil))...)
+	header := matroskaPacketTestElement(ebml.IDEBML, matroskaPacketTestElement(ebml.IDDocType, []byte(docType)))
+	return append(header, matroskaPacketTestElement(ebml.IDSegment, bytes.Join(children, nil))...)
 }
 
 type inspectedFormat struct {
@@ -144,7 +145,7 @@ type inspectedFormat struct {
 
 func inspectSeekable(data []byte) inspectedFormat {
 	r := bytes.NewReader(data)
-	codec, rate := Inspect(r, r.Size(), 0)
+	codec, rate := ebml.Inspect(r, r.Size(), 0)
 	return inspectedFormat{codec, rate}
 }
 
@@ -163,6 +164,6 @@ func inspectPrefix(data []byte) (inspectedFormat, int64) {
 	const limit = 64 << 10
 	prefix := data[:min(len(data), limit)]
 	r := &inspectedPrefix{ReaderAt: bytes.NewReader(prefix)}
-	codec, rate := Inspect(r, int64(len(prefix)), limit)
+	codec, rate := ebml.Inspect(r, int64(len(prefix)), limit)
 	return inspectedFormat{codec, rate}, r.end
 }

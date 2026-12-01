@@ -11,7 +11,7 @@ import (
 	apeHeader "github.com/BeatGlow/audio/codec/ape/header"
 	dsdHeader "github.com/BeatGlow/audio/codec/dsd/header"
 	flacHeader "github.com/BeatGlow/audio/codec/flac/header"
-	matroskaBitstream "github.com/BeatGlow/audio/codec/matroska/bitstream"
+	"github.com/BeatGlow/audio/codec/matroska/ebml"
 	"github.com/BeatGlow/audio/codec/mp4"
 	"github.com/BeatGlow/audio/codec/ogg"
 	"github.com/BeatGlow/audio/codec/ogg/inspect"
@@ -88,7 +88,14 @@ func readMetadata(ctx context.Context, src io.ReaderAt, size int64) (tagdata.Res
 			case audioFileASF:
 				result, err = asf.ReadTags(source, size)
 			case audioFileMatroska:
-				result, err = matroskaBitstream.ReadTags(ctx, source, size, 0)
+				result, err = ebml.ReadTags(ctx, source, size, 0)
+				if errors.Is(err, ebml.ErrUnsupported) {
+					if err == ebml.ErrUnsupported {
+						err = audio.ErrUnsupportedFormat
+					} else {
+						err = fmt.Errorf("%w: %w", audio.ErrUnsupportedFormat, err)
+					}
+				}
 			case audioFileUnknown:
 				err = audio.ErrUnsupportedFormat
 			}

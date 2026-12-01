@@ -1,4 +1,4 @@
-package bitstream
+package ebml
 
 import (
 	"context"
@@ -9,60 +9,59 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/BeatGlow/audio"
 	"github.com/BeatGlow/audio/internal/tagdata"
 	"github.com/BeatGlow/audio/tag"
 )
 
 const (
-	matroskaTrackUID         = 0x73C5
-	matroskaInfo             = 0x1549A966
+	IDTrackUID               = 0x73C5
+	IDInfo                   = 0x1549A966
 	matroskaTitle            = 0x7BA9
-	matroskaSeekHead         = 0x114D9B74
-	matroskaSeek             = 0x4DBB
-	matroskaSeekID           = 0x53AB
-	matroskaSeekPosition     = 0x53AC
+	IDSeekHead               = 0x114D9B74
+	IDSeek                   = 0x4DBB
+	IDSeekID                 = 0x53AB
+	IDSeekPosition           = 0x53AC
 	matroskaCues             = 0x1C53BB6B
 	matroskaChapters         = 0x1043A770
-	matroskaTags             = 0x1254C367
-	matroskaTag              = 0x7373
-	matroskaTargets          = 0x63C0
-	matroskaTargetType       = 0x68CA
-	matroskaTagTrackUID      = 0x63C5
+	IDTags                   = 0x1254C367
+	IDTag                    = 0x7373
+	IDTargets                = 0x63C0
+	IDTargetType             = 0x68CA
+	IDTagTrackUID            = 0x63C5
 	matroskaTagEditionUID    = 0x63C9
 	matroskaTagChapterUID    = 0x63C4
 	matroskaTagAttachmentUID = 0x63C6
-	matroskaSimpleTag        = 0x67C8
-	matroskaTagName          = 0x45A3
-	matroskaTagString        = 0x4487
-	matroskaTagLanguage      = 0x447A
-	matroskaTagLanguageBCP47 = 0x447B
+	IDSimpleTag              = 0x67C8
+	IDTagName                = 0x45A3
+	IDTagString              = 0x4487
+	IDTagLanguage            = 0x447A
+	IDTagLanguageBCP47       = 0x447B
 
-	matroskaAttachments     = 0x1941A469
-	matroskaAttachedFile    = 0x61A7
-	matroskaFileDescription = 0x467E
-	matroskaFileName        = 0x466E
-	matroskaFileMediaType   = 0x4660
-	matroskaFileData        = 0x465C
+	IDAttachments     = 0x1941A469
+	IDAttachedFile    = 0x61A7
+	IDFileDescription = 0x467E
+	IDFileName        = 0x466E
+	IDFileMediaType   = 0x4660
+	IDFileData        = 0x465C
 )
 
 const (
 	matroskaTagNamespace                = "matroska"
 	matroskaInfoNamespace               = "matroska:info"
-	matroskaTagTitle                    = "TITLE"
-	matroskaTagArtist                   = "ARTIST"
-	matroskaTagAlbum                    = "ALBUM"
-	matroskaTagAlbumArtist              = "ALBUMARTIST"
+	TagTitle                            = "TITLE"
+	TagArtist                           = "ARTIST"
+	TagAlbum                            = "ALBUM"
+	TagAlbumArtist                      = "ALBUMARTIST"
 	matroskaTagAlbumArtistSpaced        = "ALBUM ARTIST"
-	matroskaTagGenre                    = "GENRE"
-	matroskaTagReleaseDate              = "DATE_RELEASED"
+	TagGenre                            = "GENRE"
+	TagReleaseDate                      = "DATE_RELEASED"
 	matroskaTagRecordingDate            = "DATE_RECORDED"
-	matroskaTagTrackNumber              = "TRACKNUMBER"
-	matroskaTagDiscNumber               = "DISCNUMBER"
+	TagTrackNumber                      = "TRACKNUMBER"
+	TagDiscNumber                       = "DISCNUMBER"
 	matroskaTagPartNumber               = "PART_NUMBER"
 	matroskaDiscTarget                  = 40
 	matroskaAlbumTarget                 = 50
-	matroskaTrackTarget                 = 30
+	TrackTarget                         = 30
 	matroskaImagePrefix                 = "image/"
 	matroskaCoverName                   = "cover"
 	matroskaSmallCoverName              = "small_cover"
@@ -74,7 +73,7 @@ const (
 	matroskaSmallRearLandscapeCoverName = "small_back_land"
 
 	maxMatroskaTagElements = 65536
-	maxMatroskaTagText     = 1 << 20
+	MaxTagText             = 1 << 20
 	maxMatroskaTagDepth    = 8
 )
 
@@ -90,14 +89,14 @@ type matroskaTagReader struct {
 func ReadTags(ctx context.Context, source io.ReaderAt, size int64, selected uint64) (tagdata.Result, error) {
 	source = tagdata.WithReadContext(ctx, source)
 	if selected == 0 {
-		_, tracks, err := matroskaAudioTracks(ctx, io.NewSectionReader(source, 0, size))
+		_, tracks, err := OpenAudioTracks(ctx, io.NewSectionReader(source, 0, size))
 		if err != nil {
 			return tagdata.Result{}, err
 		}
-		selected = tracks[0].id
+		selected = tracks[0].Number
 	}
 	r := matroskaTagReader{source: source}
-	sections := make(map[int64]matroskaElement)
+	sections := make(map[int64]Element)
 	scanErr := r.scan(size, selected, sections)
 	// The file index and the metadata payloads have separate element budgets.
 	r.elements = 0
@@ -114,7 +113,7 @@ func ReadTags(ctx context.Context, source io.ReaderAt, size int64, selected uint
 	return r.result, scanErr
 }
 
-func (r *matroskaTagReader) scan(size int64, selected uint64, sections map[int64]matroskaElement) error {
+func (r *matroskaTagReader) scan(size int64, selected uint64, sections map[int64]Element) error {
 	header, err := r.element(0, size)
 	if err != nil {
 		return err
@@ -123,8 +122,8 @@ func (r *matroskaTagReader) scan(size int64, selected uint64, sections map[int64
 	if err != nil {
 		return err
 	}
-	if header.id != matroskaEBML || header.unknown || segment.id != matroskaSegment {
-		return audio.ErrUnsupportedFormat
+	if header.id != IDEBML || header.unknown || segment.id != IDSegment {
+		return ErrUnsupported
 	}
 	for pos := segment.body; pos < segment.end; {
 		el, err := r.element(pos, segment.end)
@@ -134,24 +133,24 @@ func (r *matroskaTagReader) scan(size int64, selected uint64, sections map[int64
 		switch {
 		case segment.unknown && matroskaRootElement(el.id):
 			return nil
-		case el.id == matroskaCluster && el.unknown:
+		case el.id == IDCluster && el.unknown:
 			pos, err = r.skipCluster(el)
 			if err != nil {
 				return err
 			}
 			continue
 		case el.unknown:
-			return audio.ErrUnsupportedFormat
-		case el.id == matroskaTracks:
+			return ErrUnsupported
+		case el.id == IDTracks:
 			if err := r.readTrackUID(el, selected); err != nil {
 				return err
 			}
-		case el.id == matroskaSeekHead:
+		case el.id == IDSeekHead:
 			// An index is optional. Ignore stale offsets and keep scanning.
 			if err := r.readSeekHead(segment, el, sections); err != nil {
 				return err
 			}
-		case el.id == matroskaTags || el.id == matroskaAttachments || el.id == matroskaInfo:
+		case el.id == IDTags || el.id == IDAttachments || el.id == IDInfo:
 			sections[pos] = el
 		}
 		pos = el.end
@@ -159,19 +158,19 @@ func (r *matroskaTagReader) scan(size int64, selected uint64, sections map[int64
 	return nil
 }
 
-func (r *matroskaTagReader) readTrackUID(table matroskaElement, selected uint64) error {
-	return r.children(table, func(entry matroskaElement) error {
-		if entry.id != matroskaTrack || r.trackUID != 0 {
+func (r *matroskaTagReader) readTrackUID(table Element, selected uint64) error {
+	return r.children(table, func(entry Element) error {
+		if entry.id != IDTrack || r.trackUID != 0 {
 			return nil
 		}
 		var number uint64
-		var uid matroskaElement
-		if err := r.children(entry, func(field matroskaElement) error {
+		var uid Element
+		if err := r.children(entry, func(field Element) error {
 			var err error
 			switch field.id {
-			case matroskaTrackNumber:
+			case IDTrackNumber:
 				number, err = readMatroskaPacketUint(r.source, field)
-			case matroskaTrackUID:
+			case IDTrackUID:
 				uid = field
 			}
 			return err
@@ -187,7 +186,7 @@ func (r *matroskaTagReader) readTrackUID(table matroskaElement, selected uint64)
 	})
 }
 
-func (r *matroskaTagReader) skipCluster(cluster matroskaElement) (int64, error) {
+func (r *matroskaTagReader) skipCluster(cluster Element) (int64, error) {
 	pos := cluster.body
 	for pos < cluster.end {
 		el, err := r.clusterElement(pos, cluster.end)
@@ -198,32 +197,32 @@ func (r *matroskaTagReader) skipCluster(cluster matroskaElement) (int64, error) 
 			return pos, nil
 		}
 		if el.unknown {
-			return 0, audio.ErrUnsupportedFormat
+			return 0, ErrUnsupported
 		}
 		pos = el.end
 	}
 	return pos, nil
 }
 
-func (r *matroskaTagReader) readSeekHead(segment, head matroskaElement, sections map[int64]matroskaElement) error {
-	return r.children(head, func(el matroskaElement) error {
-		if el.id != matroskaSeek {
+func (r *matroskaTagReader) readSeekHead(segment, head Element, sections map[int64]Element) error {
+	return r.children(head, func(el Element) error {
+		if el.id != IDSeek {
 			return nil
 		}
 		var id, position uint64
-		if err := r.children(el, func(field matroskaElement) error {
+		if err := r.children(el, func(field Element) error {
 			var err error
 			switch field.id {
-			case matroskaSeekID:
+			case IDSeekID:
 				id, err = readMatroskaPacketUint(r.source, field)
-			case matroskaSeekPosition:
+			case IDSeekPosition:
 				position, err = readMatroskaPacketUint(r.source, field)
 			}
 			return err
 		}); err != nil {
 			return err
 		}
-		if position >= uint64(segment.end-segment.body) || (id != matroskaTags && id != matroskaAttachments) {
+		if position >= uint64(segment.end-segment.body) || (id != IDTags && id != IDAttachments) {
 			return nil
 		}
 		offset := segment.body + int64(position)
@@ -238,14 +237,14 @@ func (r *matroskaTagReader) readSeekHead(segment, head matroskaElement, sections
 	})
 }
 
-func (r *matroskaTagReader) readSection(el matroskaElement) error {
+func (r *matroskaTagReader) readSection(el Element) error {
 	switch el.id {
-	case matroskaTags:
+	case IDTags:
 		return r.children(el, r.readTag)
-	case matroskaAttachments:
+	case IDAttachments:
 		return r.children(el, r.readAttachment)
-	case matroskaInfo:
-		return r.children(el, func(field matroskaElement) error {
+	case IDInfo:
+		return r.children(el, func(field Element) error {
 			if field.id != matroskaTitle {
 				return nil
 			}
@@ -257,7 +256,7 @@ func (r *matroskaTagReader) readSection(el matroskaElement) error {
 				Key: tag.Title,
 				SourceTag: tagdata.SourceTag{
 					Namespace: matroskaInfoNamespace,
-					Name:      matroskaTagTitle,
+					Name:      TagTitle,
 					Values:    []string{value},
 					Scope:     tagdata.File,
 				},
@@ -274,17 +273,17 @@ type matroskaTagTarget struct {
 	track, matched, other bool
 }
 
-func (r *matroskaTagReader) readTag(el matroskaElement) error {
-	if el.id != matroskaTag {
+func (r *matroskaTagReader) readTag(el Element) error {
+	if el.id != IDTag {
 		return nil
 	}
 	target := matroskaTagTarget{level: matroskaAlbumTarget}
-	var simple []matroskaElement
-	if err := r.children(el, func(field matroskaElement) error {
+	var simple []Element
+	if err := r.children(el, func(field Element) error {
 		switch field.id {
-		case matroskaTargets:
+		case IDTargets:
 			return r.readTagTarget(field, &target)
-		case matroskaSimpleTag:
+		case IDSimpleTag:
 			simple = append(simple, field)
 		}
 		return nil
@@ -298,7 +297,7 @@ func (r *matroskaTagReader) readTag(el matroskaElement) error {
 	switch {
 	case target.level == matroskaAlbumTarget:
 		scope = tagdata.AlbumScope
-	case target.track || target.level == matroskaTrackTarget:
+	case target.track || target.level == TrackTarget:
 		scope = tagdata.SelectedTrack
 	}
 	for _, field := range simple {
@@ -309,15 +308,15 @@ func (r *matroskaTagReader) readTag(el matroskaElement) error {
 	return nil
 }
 
-func (r *matroskaTagReader) readTagTarget(el matroskaElement, target *matroskaTagTarget) error {
-	return r.children(el, func(field matroskaElement) error {
+func (r *matroskaTagReader) readTagTarget(el Element, target *matroskaTagTarget) error {
+	return r.children(el, func(field Element) error {
 		switch field.id {
-		case matroskaTargetType, matroskaTagTrackUID:
+		case IDTargetType, IDTagTrackUID:
 			value, err := readMatroskaPacketUint(r.source, field)
 			if err != nil {
 				return err
 			}
-			if field.id == matroskaTargetType {
+			if field.id == IDTargetType {
 				target.level = value
 			} else {
 				target.track = true
@@ -330,26 +329,26 @@ func (r *matroskaTagReader) readTagTarget(el matroskaElement, target *matroskaTa
 	})
 }
 
-func (r *matroskaTagReader) readSimpleTag(el matroskaElement, scope tagdata.Scope, level uint64, parent string, depth int) error {
+func (r *matroskaTagReader) readSimpleTag(el Element, scope tagdata.Scope, level uint64, parent string, depth int) error {
 	if depth == maxMatroskaTagDepth {
-		return errPacketLimit
+		return ErrReadLimit
 	}
 	var name, value, language, bcp47 string
 	var hasValue bool
-	var nested []matroskaElement
-	if err := r.children(el, func(field matroskaElement) error {
+	var nested []Element
+	if err := r.children(el, func(field Element) error {
 		var err error
 		switch field.id {
-		case matroskaTagName:
+		case IDTagName:
 			name, err = r.text(field)
-		case matroskaTagString:
+		case IDTagString:
 			hasValue = true
 			value, err = r.text(field)
-		case matroskaTagLanguage:
+		case IDTagLanguage:
 			language, err = r.text(field)
-		case matroskaTagLanguageBCP47:
+		case IDTagLanguageBCP47:
 			bcp47, err = r.text(field)
-		case matroskaSimpleTag:
+		case IDSimpleTag:
 			nested = append(nested, field)
 		}
 		return err
@@ -392,57 +391,57 @@ func (r *matroskaTagReader) readSimpleTag(el matroskaElement, scope tagdata.Scop
 
 func matroskaCanonicalTag(name string, scope tagdata.Scope, level uint64) tag.Key {
 	switch strings.ToUpper(name) {
-	case matroskaTagGenre:
+	case TagGenre:
 		return tag.Genres
-	case matroskaTagReleaseDate, matroskaTagRecordingDate:
+	case TagReleaseDate, matroskaTagRecordingDate:
 		return tag.Date
-	case matroskaTagTrackNumber:
+	case TagTrackNumber:
 		return tag.TrackNumber
-	case matroskaTagDiscNumber:
+	case TagDiscNumber:
 		return tag.DiscNumber
 	case matroskaTagPartNumber:
 		switch level {
-		case matroskaTrackTarget:
+		case TrackTarget:
 			return tag.TrackNumber
 		case matroskaDiscTarget:
 			return tag.DiscNumber
 		}
 		return tag.Unknown
-	case matroskaTagTitle:
+	case TagTitle:
 		if scope == tagdata.AlbumScope {
 			return tag.Album
 		}
 		return tag.Title
-	case matroskaTagArtist:
+	case TagArtist:
 		if scope == tagdata.AlbumScope {
 			return tag.AlbumArtists
 		}
 		return tag.Artists
-	case matroskaTagAlbum:
+	case TagAlbum:
 		return tag.Album
-	case matroskaTagAlbumArtist, matroskaTagAlbumArtistSpaced:
+	case TagAlbumArtist, matroskaTagAlbumArtistSpaced:
 		return tag.AlbumArtists
 	default:
 		return tag.Unknown
 	}
 }
 
-func (r *matroskaTagReader) readAttachment(el matroskaElement) error {
-	if el.id != matroskaAttachedFile {
+func (r *matroskaTagReader) readAttachment(el Element) error {
+	if el.id != IDAttachedFile {
 		return nil
 	}
-	var fileData matroskaElement
+	var fileData Element
 	var name, mimeType, description string
-	if err := r.children(el, func(field matroskaElement) error {
+	if err := r.children(el, func(field Element) error {
 		var err error
 		switch field.id {
-		case matroskaFileName:
+		case IDFileName:
 			name, err = r.text(field)
-		case matroskaFileMediaType:
+		case IDFileMediaType:
 			mimeType, err = r.text(field)
-		case matroskaFileDescription:
+		case IDFileDescription:
 			description, err = r.text(field)
-		case matroskaFileData:
+		case IDFileData:
 			fileData = field
 		}
 		return err
@@ -465,14 +464,14 @@ func (r *matroskaTagReader) readAttachment(el matroskaElement) error {
 	return nil
 }
 
-func (r *matroskaTagReader) children(parent matroskaElement, consume func(matroskaElement) error) error {
+func (r *matroskaTagReader) children(parent Element, consume func(Element) error) error {
 	for pos := parent.body; pos < parent.end; {
 		el, err := r.element(pos, parent.end)
 		if err != nil {
 			return err
 		}
 		if el.unknown {
-			return audio.ErrUnsupportedFormat
+			return ErrUnsupported
 		}
 		if err := consume(el); err != nil {
 			return err
@@ -482,10 +481,10 @@ func (r *matroskaTagReader) children(parent matroskaElement, consume func(matros
 	return nil
 }
 
-func (r *matroskaTagReader) text(el matroskaElement) (string, error) {
+func (r *matroskaTagReader) text(el Element) (string, error) {
 	size := el.end - el.body
-	if size > int64(maxMatroskaTagText-r.textBytes) {
-		return "", errPacketLimit
+	if size > int64(MaxTagText-r.textBytes) {
+		return "", ErrReadLimit
 	}
 	r.textBytes += int(size)
 	if size == 0 {
@@ -500,13 +499,13 @@ func (r *matroskaTagReader) text(el matroskaElement) (string, error) {
 
 // Five bytes cover common Block headers. When the cluster ends, the
 // segment-level element uses a four-byte ID, so the read ends at its size.
-func (r *matroskaTagReader) clusterElement(offset, limit int64) (matroskaElement, error) {
+func (r *matroskaTagReader) clusterElement(offset, limit int64) (Element, error) {
 	header := r.header[:5]
 	if limit-offset < int64(len(header)) || r.elements == maxMatroskaTagElements {
 		return r.element(offset, limit)
 	}
 	if _, err := r.source.ReadAt(header, offset); err != nil {
-		return matroskaElement{}, err
+		return Element{}, err
 	}
 	el, err := parseMatroskaElement(header, offset, limit)
 	if err != nil {
@@ -518,35 +517,35 @@ func (r *matroskaTagReader) clusterElement(offset, limit int64) (matroskaElement
 }
 
 // element reads only the EBML header so an attachment's payload stays lazy.
-func (r *matroskaTagReader) element(offset, limit int64) (matroskaElement, error) {
+func (r *matroskaTagReader) element(offset, limit int64) (Element, error) {
 	if r.elements == maxMatroskaTagElements {
-		return matroskaElement{}, errPacketLimit
+		return Element{}, ErrReadLimit
 	}
 	r.elements++
 	if offset < 0 || limit-offset < 2 {
-		return matroskaElement{}, io.ErrUnexpectedEOF
+		return Element{}, io.ErrUnexpectedEOF
 	}
 	header := r.header[:]
 	if _, err := r.source.ReadAt(header[:2], offset); err != nil {
-		return matroskaElement{}, err
+		return Element{}, err
 	}
 	idWidth := 1 + bits.LeadingZeros8(header[0])
 	if idWidth > 4 || int64(idWidth+1) > limit-offset {
-		return matroskaElement{}, io.ErrUnexpectedEOF
+		return Element{}, io.ErrUnexpectedEOF
 	}
 	if idWidth > 1 {
 		if _, err := r.source.ReadAt(header[2:idWidth+1], offset+2); err != nil {
-			return matroskaElement{}, err
+			return Element{}, err
 		}
 	}
 	sizeWidth := 1 + bits.LeadingZeros8(header[idWidth])
 	width := idWidth + sizeWidth
 	if sizeWidth > 8 || int64(width) > limit-offset {
-		return matroskaElement{}, io.ErrUnexpectedEOF
+		return Element{}, io.ErrUnexpectedEOF
 	}
 	if sizeWidth > 1 {
 		if _, err := r.source.ReadAt(header[idWidth+1:width], offset+int64(idWidth+1)); err != nil {
-			return matroskaElement{}, err
+			return Element{}, err
 		}
 	}
 	return parseMatroskaElement(header[:width], offset, limit)

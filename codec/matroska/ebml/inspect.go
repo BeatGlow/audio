@@ -1,4 +1,4 @@
-package bitstream
+package ebml
 
 import (
 	"io"
@@ -8,6 +8,7 @@ import (
 	"github.com/BeatGlow/audio/codec/aac/adts"
 	"github.com/BeatGlow/audio/codec/dolby/ac3"
 	"github.com/BeatGlow/audio/codec/dolby/eac3"
+	flacHeader "github.com/BeatGlow/audio/codec/flac/header"
 	opusHeader "github.com/BeatGlow/audio/codec/opus/header"
 	truehdHeader "github.com/BeatGlow/audio/codec/truehd/header"
 	vorbisHeader "github.com/BeatGlow/audio/codec/vorbis/header"
@@ -18,30 +19,30 @@ import (
 // It reads track headers only. For a bounded prefix, pass its byte limit
 // as prefixLimit. For a complete file, pass zero.
 func Inspect(file io.ReaderAt, size, prefixLimit int64) (codec string, sampleRateHz int) {
-	bound := int64(maxMatroskaHeader)
+	bound := int64(MaxHeader)
 	if prefixLimit > 0 {
 		// The prefix cap is not the file size. A finite Segment can describe
 		// the whole file while its Tracks element fits within the prefix.
 		size, bound = math.MaxInt64, prefixLimit
 	}
-	header, err := readMatroskaElement(file, 0, size)
-	if err != nil || header.id != matroskaEBML || header.unknown || header.end >= bound {
+	header, err := ReadElement(file, 0, size)
+	if err != nil || header.id != IDEBML || header.unknown || header.end >= bound {
 		return "", 0
 	}
-	budget := maxMatroskaElements
+	budget := MaxElements
 	if !isMatroskaDocType(file, header, &budget) {
 		return "", 0
 	}
-	segment, err := readMatroskaElement(file, header.end, size)
-	if err != nil || segment.id != matroskaSegment {
+	segment, err := ReadElement(file, header.end, size)
+	if err != nil || segment.id != IDSegment {
 		return "", 0
 	}
 	for pos := segment.body; pos < min(bound, segment.end); {
 		element, err := readMatroskaTrackElement(file, pos, segment.end, &budget)
-		if err != nil || element.id == matroskaCluster {
+		if err != nil || element.id == IDCluster {
 			break
 		}
-		if element.id == matroskaTracks && element.end <= bound {
+		if element.id == IDTracks && element.end <= bound {
 			return matroskaTrackSourceFormat(file, element, &budget)
 		}
 		pos = element.end
@@ -49,7 +50,7 @@ func Inspect(file io.ReaderAt, size, prefixLimit int64) (codec string, sampleRat
 	return "", 0
 }
 
-func isMatroskaDocType(file io.ReaderAt, header matroskaElement, budget *int) bool {
+func isMatroskaDocType(file io.ReaderAt, header Element, budget *int) bool {
 	var docType string
 	for pos := header.body; pos < header.end; {
 		field, err := readMatroskaTrackElement(file, pos, header.end, budget)
@@ -57,7 +58,7 @@ func isMatroskaDocType(file io.ReaderAt, header matroskaElement, budget *int) bo
 			return false
 		}
 		pos = field.end
-		if field.id != matroskaDocType {
+		if field.id != IDDocType {
 			continue
 		}
 		size := field.end - field.body
@@ -76,8 +77,8 @@ func isMatroskaDocType(file io.ReaderAt, header matroskaElement, budget *int) bo
 	return docType == "matroska" || docType == "webm"
 }
 
-func matroskaTrackSourceFormat(file io.ReaderAt, table matroskaElement, budget *int) (string, int) {
-	tracks, err := readMatroskaTrackTables(file, []matroskaElement{table}, matroskaAudioCodecs(), budget)
+func matroskaTrackSourceFormat(file io.ReaderAt, table Element, budget *int) (string, int) {
+	tracks, err := readMatroskaTrackTables(file, []Element{table}, AudioCodecs(), budget)
 	if err != nil {
 		return "", 0
 	}
@@ -85,22 +86,24 @@ func matroskaTrackSourceFormat(file io.ReaderAt, table matroskaElement, budget *
 	if track.audio.end == 0 || track.readAudioMetadata(file, budget) != nil {
 		return "", 0
 	}
-	codec := strings.TrimPrefix(track.codecID, "A_")
+	codec := strings.TrimPrefix(track.CodecID, "A_")
 	switch {
-	case strings.HasPrefix(track.codecID, matroskaAAC):
+	case strings.HasPrefix(track.CodecID, CodecAAC):
 		codec = adts.Identifier
-	case track.codecID == matroskaPCMLittle || track.codecID == matroskaPCMBig || track.codecID == matroskaPCMFloat:
+	case track.CodecID == CodecPCMLittle || track.CodecID == CodecPCMBig || track.CodecID == CodecPCMFloat:
 		codec = waveHeader.Identifier
-	case track.codecID == matroskaOpus:
+	case track.CodecID == CodecFLAC:
+		codec = flacHeader.Identifier
+	case track.CodecID == CodecOpus:
 		codec = opusHeader.Identifier
-	case track.codecID == matroskaVorbis:
+	case track.CodecID == CodecVorbis:
 		codec = vorbisHeader.Identifier
-	case track.codecID == matroskaAC3:
+	case track.CodecID == CodecAC3:
 		codec = ac3.Identifier
-	case track.codecID == matroskaEAC3:
+	case track.CodecID == CodecEAC3:
 		codec = eac3.Identifier
-	case track.codecID == matroskaTrueHD:
+	case track.CodecID == CodecTrueHD:
 		codec = truehdHeader.Identifier
 	}
-	return codec, track.rate
+	return codec, track.RateHz
 }

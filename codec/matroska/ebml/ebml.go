@@ -1,5 +1,5 @@
-// Package bitstream reads and writes Matroska and WebM audio containers.
-package bitstream
+// Package ebml reads Matroska and WebM headers, tags, and audio packets.
+package ebml
 
 import (
 	"context"
@@ -8,7 +8,6 @@ import (
 	"math/bits"
 	"os"
 
-	"github.com/BeatGlow/audio"
 	"github.com/BeatGlow/audio/internal/tagdata"
 )
 
@@ -18,82 +17,94 @@ const Format = "Matroska"
 // Signature is the leading EBML element ID used by Matroska and WebM.
 const Signature = "\x1a\x45\xdf\xa3"
 
-// errPacketLimit also covers bounded container indexes and metadata.
-var errPacketLimit = errors.New("audio exceeds the compressed packet limit")
+// MatchPrefix reports whether the prefix begins with the EBML header ID.
+func MatchPrefix(prefix []byte) bool {
+	return len(prefix) >= len(Signature) && string(prefix[:len(Signature)]) == Signature
+}
+
+// ErrUnsupported is returned when the container uses unsupported elements or audio tracks.
+var ErrUnsupported = errors.New("matroska: unsupported container structure or audio track")
+
+// ErrPacketCount indicates that the caller-defined limit on selected packets was reached.
+var ErrPacketCount = errors.New("matroska: selected packet limit exceeded")
+
+// ErrReadLimit also covers bounded container indexes and metadata.
+var ErrReadLimit = errors.New("audio exceeds the compressed packet limit")
 
 const (
-	matroskaEBML    = 0x1a45dfa3
-	matroskaSegment = 0x18538067
-	matroskaCluster = 0x1f43b675
-	matroskaTracks  = 0x1654ae6b
-	matroskaTrack   = 0xae
-	matroskaCodecID = 0x86
+	IDEBML    = 0x1a45dfa3
+	IDSegment = 0x18538067
+	IDCluster = 0x1f43b675
+	IDTracks  = 0x1654ae6b
+	IDTrack   = 0xae
+	IDCodecID = 0x86
 
 	// EBML and Matroska element IDs (RFC 8794 and RFC 9559).
-	matroskaDocType                 = 0x4282
-	matroskaTrackNumber             = 0xd7
-	matroskaTrackType               = 0x83
-	matroskaFlagEnabled             = 0xb9
-	matroskaFlagDefault             = 0x88
-	matroskaCodecPrivate            = 0x63a2
-	matroskaCodecDelay              = 0x56aa
-	matroskaContentEncodings        = 0x6d80
-	matroskaAudio                   = 0xe1
-	matroskaSamplingFrequency       = 0xb5
-	matroskaOutputSamplingFrequency = 0x78b5
-	matroskaChannels                = 0x9f
-	matroskaBitDepth                = 0x6264
-	matroskaSimpleBlock             = 0xa3
-	matroskaBlockGroup              = 0xa0
-	matroskaBlock                   = 0xa1
-	matroskaDiscardPadding          = 0x75a2
+	IDDocType                 = 0x4282
+	IDTrackNumber             = 0xd7
+	IDTrackType               = 0x83
+	matroskaFlagEnabled       = 0xb9
+	IDFlagDefault             = 0x88
+	IDCodecPrivate            = 0x63a2
+	IDCodecDelay              = 0x56aa
+	matroskaContentEncodings  = 0x6d80
+	IDAudio                   = 0xe1
+	IDSamplingFrequency       = 0xb5
+	IDOutputSamplingFrequency = 0x78b5
+	IDChannels                = 0x9f
+	IDBitDepth                = 0x6264
+	IDSimpleBlock             = 0xa3
+	IDBlockGroup              = 0xa0
+	IDBlock                   = 0xa1
+	IDDiscardPadding          = 0x75a2
 
-	maxMatroskaHeader   = 4 << 20
-	maxMatroskaElements = 8192
+	MaxHeader   = 4 << 20
+	MaxElements = 8192
 )
 
-type matroskaElement struct {
+// Element describes the byte span of an EBML element.
+type Element struct {
 	id        uint64
 	body, end int64
 	unknown   bool
 }
 
-func readMatroskaTrackElement(source io.ReaderAt, offset, end int64, budget *int) (matroskaElement, error) {
+func readMatroskaTrackElement(source io.ReaderAt, offset, end int64, budget *int) (Element, error) {
 	if *budget <= 0 {
-		return matroskaElement{}, errPacketLimit
+		return Element{}, ErrReadLimit
 	}
 	(*budget)--
-	element, err := readMatroskaElement(source, offset, end)
+	element, err := ReadElement(source, offset, end)
 	if err != nil {
-		return matroskaElement{}, err
+		return Element{}, err
 	}
 	if element.unknown {
-		return matroskaElement{}, audio.ErrUnsupportedFormat
+		return Element{}, ErrUnsupported
 	}
 	return element, nil
 }
 
-func findMatroskaTracks(source io.ReaderAt, size int64) (matroskaElement, int64, []matroskaElement, error) {
-	header, err := readMatroskaElement(source, 0, size)
-	if err != nil || header.id != matroskaEBML || header.unknown || header.end > maxMatroskaHeader {
-		return matroskaElement{}, 0, nil, audio.ErrUnsupportedFormat
+func findMatroskaTracks(source io.ReaderAt, size int64) (Element, int64, []Element, error) {
+	header, err := ReadElement(source, 0, size)
+	if err != nil || header.id != IDEBML || header.unknown || header.end > MaxHeader {
+		return Element{}, 0, nil, ErrUnsupported
 	}
-	budget := maxMatroskaElements
+	budget := MaxElements
 	if !isMatroskaDocType(source, header, &budget) {
-		return matroskaElement{}, 0, nil, audio.ErrUnsupportedFormat
+		return Element{}, 0, nil, ErrUnsupported
 	}
-	segment, err := readMatroskaElement(source, header.end, size)
-	if err != nil || segment.id != matroskaSegment {
-		return matroskaElement{}, 0, nil, audio.ErrUnsupportedFormat
+	segment, err := ReadElement(source, header.end, size)
+	if err != nil || segment.id != IDSegment {
+		return Element{}, 0, nil, ErrUnsupported
 	}
-	var tables []matroskaElement
-	for offset := segment.body; offset < segment.end && offset < maxMatroskaHeader && budget > 0; budget-- {
-		element, err := readMatroskaElement(source, offset, segment.end)
+	var tables []Element
+	for offset := segment.body; offset < segment.end && offset < MaxHeader && budget > 0; budget-- {
+		element, err := ReadElement(source, offset, segment.end)
 		if err != nil {
-			return matroskaElement{}, 0, nil, err
+			return Element{}, 0, nil, err
 		}
-		if element.id == matroskaCluster {
-			if len(tables) != 0 && element.body <= maxMatroskaHeader {
+		if element.id == IDCluster {
+			if len(tables) != 0 && element.body <= MaxHeader {
 				return segment, offset, tables, nil
 			}
 			break
@@ -101,63 +112,64 @@ func findMatroskaTracks(source io.ReaderAt, size int64) (matroskaElement, int64,
 		if element.unknown {
 			break
 		}
-		if element.id == matroskaTracks && element.end <= maxMatroskaHeader {
+		if element.id == IDTracks && element.end <= MaxHeader {
 			tables = append(tables, element)
 		}
 		offset = element.end
 	}
-	return matroskaElement{}, 0, nil, errors.New("matroska tracks must precede the first cluster within the header limit")
+	return Element{}, 0, nil, errors.New("matroska tracks must precede the first cluster within the header limit")
 }
 
 func matroskaRootElement(id uint64) bool {
-	return id == matroskaEBML || id == matroskaSegment
+	return id == IDEBML || id == IDSegment
 }
 
 // A segment-level element terminates an unknown-sized Cluster (RFC 8794).
 // Global elements such as Void and CRC-32 do not terminate it.
 func matroskaSegmentChild(id uint64) bool {
 	switch id {
-	case matroskaCluster, matroskaInfo, matroskaTracks, matroskaSeekHead, matroskaCues,
-		matroskaTags, matroskaAttachments, matroskaChapters:
+	case IDCluster, IDInfo, IDTracks, IDSeekHead, matroskaCues,
+		IDTags, IDAttachments, matroskaChapters:
 		return true
 	default:
 		return false
 	}
 }
 
-func readMatroskaElement(source io.ReaderAt, offset, limit int64) (matroskaElement, error) {
+// ReadElement reads the element header at offset within the supplied limit.
+func ReadElement(source io.ReaderAt, offset, limit int64) (Element, error) {
 	var header [12]byte
 	return readMatroskaElementWithHeader(source, header[:], offset, limit)
 }
 
-func readMatroskaElementWithHeader(source io.ReaderAt, header []byte, offset, limit int64) (matroskaElement, error) {
+func readMatroskaElementWithHeader(source io.ReaderAt, header []byte, offset, limit int64) (Element, error) {
 	if offset < 0 || offset > limit || limit-offset < 2 {
-		return matroskaElement{}, io.ErrUnexpectedEOF
+		return Element{}, io.ErrUnexpectedEOF
 	}
 	n, err := source.ReadAt(header[:min(int64(len(header)), limit-offset)], offset)
 	if err != nil && !errors.Is(err, io.EOF) {
-		return matroskaElement{}, err
+		return Element{}, err
 	}
 	return parseMatroskaElement(header[:n], offset, limit)
 }
 
-func parseMatroskaElement(data []byte, offset, limit int64) (matroskaElement, error) {
+func parseMatroskaElement(data []byte, offset, limit int64) (Element, error) {
 	id, idWidth := matroskaVINT(data, false)
 	if idWidth == 0 || idWidth > 4 {
-		return matroskaElement{}, io.ErrUnexpectedEOF
+		return Element{}, io.ErrUnexpectedEOF
 	}
 	length, sizeWidth := matroskaVINT(data[idWidth:], true)
 	if sizeWidth == 0 {
-		return matroskaElement{}, io.ErrUnexpectedEOF
+		return Element{}, io.ErrUnexpectedEOF
 	}
 	width := int64(idWidth + sizeWidth)
 	if offset < 0 || offset > limit || width > limit-offset {
-		return matroskaElement{}, io.ErrUnexpectedEOF
+		return Element{}, io.ErrUnexpectedEOF
 	}
 	body := offset + width
 	unknown := length == uint64(1)<<(7*sizeWidth)-1
 	if unknown {
-		return matroskaElement{
+		return Element{
 			id:      id,
 			body:    body,
 			end:     limit,
@@ -165,9 +177,9 @@ func parseMatroskaElement(data []byte, offset, limit int64) (matroskaElement, er
 		}, nil
 	}
 	if length > uint64(limit-body) {
-		return matroskaElement{}, io.ErrUnexpectedEOF
+		return Element{}, io.ErrUnexpectedEOF
 	}
-	return matroskaElement{
+	return Element{
 		id:   id,
 		body: body,
 		end:  body + int64(length),
@@ -193,8 +205,8 @@ func matroskaVINT(data []byte, size bool) (uint64, int) {
 }
 
 const (
-	maxMatroskaRead   = 16 << 20
-	maxMatroskaPacket = 1 << 20
+	maxMatroskaRead = 16 << 20
+	MaxPacket       = 1 << 20
 	// Cover a small audio packet and the next element header after a sparse seek.
 	minMatroskaReadWindow = 512
 	maxMatroskaReadWindow = 16 << 10
@@ -202,7 +214,8 @@ const (
 
 // Local regular files can serve adjacent EBML headers and audio payloads
 // from one read. Keep custom ReaderAt sources on their exact-read path.
-func matroskaFileReadWindow(ctx context.Context, input *io.SectionReader, source io.ReaderAt) *io.SectionReader {
+// FileReadWindow adds read-ahead for file-backed playback within the section.
+func FileReadWindow(ctx context.Context, input *io.SectionReader, source io.ReaderAt) *io.SectionReader {
 	for {
 		section, ok := source.(*io.SectionReader)
 		if !ok {
@@ -256,3 +269,9 @@ func (r *matroskaReadWindow) ReadAt(dst []byte, offset int64) (int, error) {
 	}
 	return copy(dst, r.data[:r.size]), nil
 }
+
+// BodyOffset returns the offset at which the element payload begins.
+func (e Element) BodyOffset() int64 { return e.body }
+
+// EndOffset returns the first offset after the element.
+func (e Element) EndOffset() int64 { return e.end }

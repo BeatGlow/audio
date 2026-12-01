@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/BeatGlow/audio"
+	"github.com/BeatGlow/audio/codec/matroska/ebml"
 	"github.com/BeatGlow/audio/tag"
 )
 
@@ -19,8 +20,8 @@ func TestMatroskaMetadataSelectedTrackAndLazyArtwork(t *testing.T) {
 	bad := bytes.Clone(packets[:len(packets)/2])
 	bad[len(bad)-1] ^= 1
 	tracks := append(
-		matroskaPacketTestTrack(1, 2, matroskaAC3, matroskaPacketTestElement(matroskaTrackUID, []byte{71})),
-		matroskaPacketTestTrack(2, 2, matroskaAC3, []byte{0x88, 0x81, 0, 0x73, 0xc5, 0x81, 72})...,
+		matroskaPacketTestTrack(1, 2, ebml.CodecAC3, matroskaPacketTestElement(ebml.IDTrackUID, []byte{71})),
+		matroskaPacketTestTrack(2, 2, ebml.CodecAC3, []byte{0x88, 0x81, 0, 0x73, 0xc5, 0x81, 72})...,
 	)
 	pcmFile := matroskaPacketTestFile(
 		tracks,
@@ -42,24 +43,24 @@ func TestMatroskaMetadataSelectedTrackAndLazyArtwork(t *testing.T) {
 		matroskaMetadataTestText("DATE_RELEASED", "2020"),
 		matroskaMetadataTestText("ARTIST", "Second"),
 		matroskaMetadataTestText("PRODUCER", "",
-			matroskaPacketTestElement(matroskaTagLanguage, []byte("eng")),
-			matroskaPacketTestElement(matroskaTagLanguageBCP47, []byte("en-GB")),
+			matroskaPacketTestElement(ebml.IDTagLanguage, []byte("eng")),
+			matroskaPacketTestElement(ebml.IDTagLanguageBCP47, []byte("en-GB")),
 			matroskaMetadataTestText("SORT_WITH", "Example")),
 	)
 	disc := matroskaMetadataTestTag(40, 0, matroskaMetadataTestText("PART_NUMBER", "2"))
-	tags := matroskaPacketTestElement(matroskaTags, bytes.Join([][]byte{album, disc, primary, alternate}, nil))
+	tags := matroskaPacketTestElement(ebml.IDTags, bytes.Join([][]byte{album, disc, primary, alternate}, nil))
 	var picture bytes.Buffer
 	if err := png.Encode(&picture, image.NewRGBA(image.Rect(0, 0, 2, 2))); err != nil {
 		t.Fatal(err)
 	}
-	attachment := matroskaPacketTestElement(matroskaAttachedFile, bytes.Join([][]byte{
-		matroskaPacketTestElement(matroskaFileData, picture.Bytes()),
-		matroskaPacketTestElement(matroskaFileName, []byte("cover.png")),
-		matroskaPacketTestElement(matroskaFileMediaType, []byte("image/png")),
-		matroskaPacketTestElement(matroskaFileDescription, []byte("Sleeve")),
+	attachment := matroskaPacketTestElement(ebml.IDAttachedFile, bytes.Join([][]byte{
+		matroskaPacketTestElement(ebml.IDFileData, picture.Bytes()),
+		matroskaPacketTestElement(ebml.IDFileName, []byte("cover.png")),
+		matroskaPacketTestElement(ebml.IDFileMediaType, []byte("image/png")),
+		matroskaPacketTestElement(ebml.IDFileDescription, []byte("Sleeve")),
 		matroskaPacketTestElement(0x46ae, []byte{1}),
 	}, nil))
-	attachments := matroskaPacketTestElement(matroskaAttachments, attachment)
+	attachments := matroskaPacketTestElement(ebml.IDAttachments, attachment)
 	data := matroskaMetadataTestFile(t, pcmFile, bytes.Join([][]byte{tags, attachments}, nil), true)
 	offset := int64(bytes.Index(data, picture.Bytes()))
 	reader := &matroskaArtworkReadCounter{
@@ -70,7 +71,7 @@ func TestMatroskaMetadataSelectedTrackAndLazyArtwork(t *testing.T) {
 	if _, err := reader.Seek(6, io.SeekStart); err != nil {
 		t.Fatal(err)
 	}
-	result, err := ReadTags(t.Context(), reader, int64(len(data)), 0)
+	result, err := ebml.ReadTags(t.Context(), reader, int64(len(data)), 0)
 	meta := result.Metadata()
 	if err != nil {
 		t.Fatal(err)
@@ -130,16 +131,16 @@ func TestMatroskaMetadataSelectedTrackAndLazyArtwork(t *testing.T) {
 func TestMatroskaMalformedOptionalTagsLeavePCMAvailable(t *testing.T) {
 	packets := matroskaFallbackFixture(t, "../../../internal/dolby/testdata/tones-5.1.ac3")
 	source := matroskaPacketTestFile(
-		matroskaPacketTestTrack(1, 2, matroskaAC3, nil),
+		matroskaPacketTestTrack(1, 2, ebml.CodecAC3, nil),
 		matroskaFallbackBlock(1, packets[:len(packets)/2]),
 	)
 	data := matroskaMetadataTestFile(
 		t,
 		source,
-		matroskaPacketTestElement(matroskaTags, []byte{0x73, 0x73, 0x85}),
+		matroskaPacketTestElement(ebml.IDTags, []byte{0x73, 0x73, 0x85}),
 		false,
 	)
-	if _, err := ReadTags(t.Context(), bytes.NewReader(data), int64(len(data)), 0); !errors.Is(err, io.ErrUnexpectedEOF) {
+	if _, err := ebml.ReadTags(t.Context(), bytes.NewReader(data), int64(len(data)), 0); !errors.Is(err, io.ErrUnexpectedEOF) {
 		t.Fatalf("malformed tags error = %v, want unexpected EOF", err)
 	}
 	registerMatroskaForTest()
@@ -156,59 +157,59 @@ func TestMatroskaMalformedOptionalTagsLeavePCMAvailable(t *testing.T) {
 func matroskaMetadataTestFile(t testing.TB, source, tail []byte, indexed bool) []byte {
 	t.Helper()
 	reader := bytes.NewReader(source)
-	header, err := readMatroskaElement(reader, 0, int64(len(source)))
+	header, err := ebml.ReadElement(reader, 0, int64(len(source)))
 	if err != nil {
 		t.Fatal(err)
 	}
-	segment, err := readMatroskaElement(reader, header.end, int64(len(source)))
+	segment, err := ebml.ReadElement(reader, header.EndOffset(), int64(len(source)))
 	if err != nil {
 		t.Fatal(err)
 	}
-	body := source[segment.body:segment.end]
+	body := source[segment.BodyOffset():segment.EndOffset()]
 	if indexed {
-		tracks, err := readMatroskaElement(reader, segment.body, segment.end)
+		tracks, err := ebml.ReadElement(reader, segment.BodyOffset(), segment.EndOffset())
 		if err != nil {
 			t.Fatal(err)
 		}
-		cluster, err := readMatroskaElement(reader, tracks.end, segment.end)
+		cluster, err := ebml.ReadElement(reader, tracks.EndOffset(), segment.EndOffset())
 		if err != nil {
 			t.Fatal(err)
 		}
 		// An unknown-sized Cluster ends when the segment-level Tags begin.
 		body = bytes.Join(
-			[][]byte{source[segment.body:tracks.end], {0x1f, 0x43, 0xb6, 0x75, 0xff}, source[cluster.body:cluster.end]},
+			[][]byte{source[segment.BodyOffset():tracks.EndOffset()], {0x1f, 0x43, 0xb6, 0x75, 0xff}, source[cluster.BodyOffset():cluster.EndOffset()]},
 			nil,
 		)
 		entry := func(offset uint32) []byte {
-			seek := append(matroskaPacketTestElement(matroskaSeekID, binary.BigEndian.AppendUint32(nil, matroskaTags)),
-				matroskaPacketTestElement(matroskaSeekPosition, binary.BigEndian.AppendUint32(nil, offset))...)
-			return matroskaPacketTestElement(matroskaSeekHead, matroskaPacketTestElement(matroskaSeek, seek))
+			seek := append(matroskaPacketTestElement(ebml.IDSeekID, binary.BigEndian.AppendUint32(nil, ebml.IDTags)),
+				matroskaPacketTestElement(ebml.IDSeekPosition, binary.BigEndian.AppendUint32(nil, offset))...)
+			return matroskaPacketTestElement(ebml.IDSeekHead, matroskaPacketTestElement(ebml.IDSeek, seek))
 		}
 		body = append(entry(uint32(len(entry(0))+len(body))), body...)
 	}
 	return append(
-		bytes.Clone(source[:header.end]),
-		matroskaPacketTestElement(matroskaSegment, bytes.Join([][]byte{body, tail}, nil))...,
+		bytes.Clone(source[:header.EndOffset()]),
+		matroskaPacketTestElement(ebml.IDSegment, bytes.Join([][]byte{body, tail}, nil))...,
 	)
 }
 
 func matroskaMetadataTestTag(level, uid byte, fields ...[]byte) []byte {
-	target := matroskaPacketTestElement(matroskaTargetType, []byte{level})
+	target := matroskaPacketTestElement(ebml.IDTargetType, []byte{level})
 	if uid != 0 {
-		target = append(target, matroskaPacketTestElement(matroskaTagTrackUID, []byte{uid})...)
+		target = append(target, matroskaPacketTestElement(ebml.IDTagTrackUID, []byte{uid})...)
 	}
 	return matroskaPacketTestElement(
-		matroskaTag,
-		append(matroskaPacketTestElement(matroskaTargets, target), bytes.Join(fields, nil)...),
+		ebml.IDTag,
+		append(matroskaPacketTestElement(ebml.IDTargets, target), bytes.Join(fields, nil)...),
 	)
 }
 
 func matroskaMetadataTestText(name, value string, fields ...[]byte) []byte {
 	data := append(
-		matroskaPacketTestElement(matroskaTagName, []byte(name)),
-		matroskaPacketTestElement(matroskaTagString, []byte(value))...,
+		matroskaPacketTestElement(ebml.IDTagName, []byte(name)),
+		matroskaPacketTestElement(ebml.IDTagString, []byte(value))...,
 	)
-	return matroskaPacketTestElement(matroskaSimpleTag, append(data, bytes.Join(fields, nil)...))
+	return matroskaPacketTestElement(ebml.IDSimpleTag, append(data, bytes.Join(fields, nil)...))
 }
 
 type matroskaArtworkReadCounter struct {

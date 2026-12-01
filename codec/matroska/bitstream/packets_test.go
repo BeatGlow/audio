@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/BeatGlow/audio"
+	"github.com/BeatGlow/audio/codec/matroska/ebml"
 )
 
 func TestMatroskaPacketCursorSelectsAudioAndPreservesLaces(t *testing.T) {
@@ -31,8 +32,8 @@ func TestMatroskaPacketCursorSelectsAudioAndPreservesLaces(t *testing.T) {
 		"A_EAC3",
 		"A_AC3",
 	)
-	if cursor.track.codecID != "A_AC3" || cursor.track.codecDelayNs != 1000 {
-		t.Fatalf("selected track = %+v, want default A_AC3 with 1000 ns delay", cursor.track)
+	if cursor.Track().CodecID != "A_AC3" || cursor.Track().CodecDelayNS != 1000 {
+		t.Fatalf("selected track = %+v, want default A_AC3 with 1000 ns delay", cursor.Track())
 	}
 	wantPadding := []int64{-5, 0, 0, 5}
 	var lastBlock int64
@@ -41,20 +42,20 @@ func TestMatroskaPacketCursorSelectsAudioAndPreservesLaces(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if !bytes.Equal(packet.data, want) || packet.discardPaddingNs != wantPadding[i] {
+		if !bytes.Equal(packet.Data, want) || packet.DiscardPaddingNS != wantPadding[i] {
 			t.Fatalf(
 				"packet %d = %v, padding %d ns, want %v and %d ns",
 				i,
-				packet.data,
-				packet.discardPaddingNs,
+				packet.Data,
+				packet.DiscardPaddingNS,
 				want,
 				wantPadding[i],
 			)
 		}
-		if sameBlock := packet.blockOffset == lastBlock; sameBlock != (i%2 == 1) {
+		if sameBlock := packet.BlockOffset == lastBlock; sameBlock != (i%2 == 1) {
 			t.Fatalf("packet %d shares block with the previous packet = %v", i, sameBlock)
 		}
-		lastBlock = packet.blockOffset
+		lastBlock = packet.BlockOffset
 	}
 	if _, err := cursor.NextPacket(); err != io.EOF {
 		t.Fatalf("end of packets = %v, want EOF", err)
@@ -72,8 +73,8 @@ func TestMatroskaPacketCursorStopsOnInvalidInput(t *testing.T) {
 	}{
 		{
 			name:  "packet over the limit",
-			block: append([]byte{0x81, 0, 0, 0x80}, make([]byte, maxMatroskaPacket+1)...),
-			want:  errPacketLimit,
+			block: append([]byte{0x81, 0, 0, 0x80}, make([]byte, ebml.MaxPacket+1)...),
+			want:  ebml.ErrReadLimit,
 		},
 		{
 			name:  "short fixed lace",
@@ -109,21 +110,21 @@ func TestMatroskaPacketCursorStopsOnInvalidInput(t *testing.T) {
 			}
 			for range 2 {
 				packet, err := cursor.NextPacket()
-				if len(packet.data) != 0 || err == nil || errors.Is(err, io.EOF) || test.want != nil && !errors.Is(err, test.want) {
-					t.Fatalf("packet = %v, error = %v, want failure matching %v", packet.data, err, test.want)
+				if len(packet.Data) != 0 || err == nil || errors.Is(err, io.EOF) || test.want != nil && !errors.Is(err, test.want) {
+					t.Fatalf("packet = %v, error = %v, want failure matching %v", packet.Data, err, test.want)
 				}
 			}
 		})
 	}
 }
 
-func matroskaPacketTestOpenCursor(t *testing.T, ctx context.Context, stream *io.SectionReader, codecs ...string) *matroskaPacketCursor {
+func matroskaPacketTestOpenCursor(t *testing.T, ctx context.Context, stream *io.SectionReader, codecs ...string) *ebml.PacketCursor {
 	t.Helper()
-	input, tracks, err := openMatroskaPacketTracks(ctx, stream, codecs...)
+	input, tracks, err := ebml.OpenPacketTracks(ctx, stream, codecs...)
 	if err != nil {
 		t.Fatal(err)
 	}
-	cursor, err := newMatroskaPacketCursor(input, tracks[0])
+	cursor, err := ebml.NewPacketCursor(input, tracks[0])
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -158,13 +159,13 @@ func matroskaPacketTestGroup(track byte, payload []byte, padding byte) []byte {
 
 func matroskaPacketTestFile(tracks []byte, blocks ...[]byte) []byte {
 	cluster := append([]byte{0xe7, 0x81, 0}, bytes.Join(blocks, nil)...)
-	body := matroskaPacketTestElement(matroskaTracks, tracks)
-	body = append(body, matroskaPacketTestElement(matroskaCluster, cluster)...)
+	body := matroskaPacketTestElement(ebml.IDTracks, tracks)
+	body = append(body, matroskaPacketTestElement(ebml.IDCluster, cluster)...)
 	header := matroskaPacketTestElement(
-		matroskaEBML,
+		ebml.IDEBML,
 		[]byte{0x42, 0x82, 0x88, 'm', 'a', 't', 'r', 'o', 's', 'k', 'a'},
 	)
-	return append(header, matroskaPacketTestElement(matroskaSegment, body)...)
+	return append(header, matroskaPacketTestElement(ebml.IDSegment, body)...)
 }
 
 func matroskaPacketTestElement(id uint32, payload []byte) []byte {
@@ -184,8 +185,8 @@ func matroskaPacketTestElement(id uint32, payload []byte) []byte {
 
 func TestMatroskaPCMLacingPreservesEveryFrame(t *testing.T) {
 	registerMatroskaForTest()
-	pcm := matroskaPacketTestTrack(1, 2, matroskaPCMLittle,
-		matroskaPacketTestElement(matroskaAudio, matroskaPacketTestElement(matroskaBitDepth, []byte{8})))
+	pcm := matroskaPacketTestTrack(1, 2, ebml.CodecPCMLittle,
+		matroskaPacketTestElement(ebml.IDAudio, matroskaPacketTestElement(ebml.IDBitDepth, []byte{8})))
 	for _, test := range []struct {
 		name   string
 		flags  byte
@@ -202,7 +203,7 @@ func TestMatroskaPCMLacingPreservesEveryFrame(t *testing.T) {
 			for i, size := range test.frames {
 				want = append(want, bytes.Repeat([]byte{uint8(i + 1)}, size)...)
 			}
-			data := matroskaPacketTestFile(pcm, matroskaPacketTestElement(matroskaSimpleBlock, append(body, want...)))
+			data := matroskaPacketTestFile(pcm, matroskaPacketTestElement(ebml.IDSimpleBlock, append(body, want...)))
 			decoder, err := audio.NewDecoder[uint8](t.Context(), bytes.NewReader(data))
 			if err != nil {
 				t.Fatal(err)
@@ -228,8 +229,8 @@ func TestMatroskaPCMLacingPreservesEveryFrame(t *testing.T) {
 
 func registerMatroskaForTest() {
 	audio.Register(audio.Registration{
-		Name:        Format,
-		Probe:       audio.PrefixProbe(len(Signature), func(p []byte) bool { return string(p) == Signature }),
+		Name:        ebml.Format,
+		Probe:       audio.PrefixProbe(len(ebml.Signature), ebml.MatchPrefix),
 		OpenDecoder: OpenDecoder,
 	})
 }

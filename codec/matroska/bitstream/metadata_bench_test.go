@@ -5,6 +5,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/BeatGlow/audio/codec/matroska/ebml"
 )
 
 func BenchmarkMatroskaMetadata(b *testing.B) {
@@ -33,9 +35,9 @@ func BenchmarkMatroskaMetadata(b *testing.B) {
 
 func benchmarkMatroskaLiveMetadata(packetSize int, title string) []byte {
 	const packets = 6000
-	block := matroskaPacketTestElement(matroskaSimpleBlock, append([]byte{0x81, 0, 0, 0x80}, make([]byte, packetSize)...))
-	tracks := matroskaPacketTestElement(matroskaTracks, matroskaPacketTestTrack(1, 2, matroskaOpus, nil))
-	tags := matroskaPacketTestElement(matroskaTags, matroskaMetadataTestTag(
+	block := matroskaPacketTestElement(ebml.IDSimpleBlock, append([]byte{0x81, 0, 0, 0x80}, make([]byte, packetSize)...))
+	tracks := matroskaPacketTestElement(ebml.IDTracks, matroskaPacketTestTrack(1, 2, ebml.CodecOpus, nil))
+	tags := matroskaPacketTestElement(ebml.IDTags, matroskaMetadataTestTag(
 		30, 0, matroskaMetadataTestText("TITLE", title),
 	))
 	data := append(tracks, 0x1f, 0x43, 0xb6, 0x75, 0xff, 0xe7, 0x81, 0)
@@ -57,7 +59,7 @@ func benchmarkMatroskaMetadataFile(b *testing.B, data []byte, title string) {
 	b.Cleanup(func() { _ = file.Close() })
 	b.ReportAllocs()
 	for b.Loop() {
-		tags, err := ReadTags(b.Context(), file, int64(len(data)), 0)
+		tags, err := ebml.ReadTags(b.Context(), file, int64(len(data)), 0)
 		if err != nil || tags.Metadata().Title() != title {
 			b.Fatalf("metadata title = %q, error = %v", tags.Metadata().Title(), err)
 		}
@@ -69,7 +71,7 @@ func benchmarkMatroskaMetadataBytes(b *testing.B, data []byte, title string) {
 	input := bytes.NewReader(data)
 	b.ReportAllocs()
 	for b.Loop() {
-		tags, err := ReadTags(b.Context(), input, input.Size(), 0)
+		tags, err := ebml.ReadTags(b.Context(), input, input.Size(), 0)
 		if err != nil || tags.Metadata().Title() != title {
 			b.Fatalf("metadata title = %q, error = %v", tags.Metadata().Title(), err)
 		}

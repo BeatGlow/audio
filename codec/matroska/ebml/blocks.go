@@ -1,4 +1,4 @@
-package bitstream
+package ebml
 
 import (
 	"bufio"
@@ -6,8 +6,6 @@ import (
 	"fmt"
 	"io"
 	"math/bits"
-
-	"github.com/BeatGlow/audio"
 )
 
 // Matroska block lacing describes up to 256 frames without copying payloads.
@@ -26,7 +24,7 @@ type matroskaLaceReader struct {
 	buffer *bufio.Reader
 }
 
-func (c *matroskaPacketCursor) nextBlock() error {
+func (c *PacketCursor) nextBlock() error {
 	for c.pos < c.segment.end {
 		if c.cluster.end == 0 || c.pos == c.cluster.end {
 			el, err := c.readElement(c.pos, c.segment.end)
@@ -36,14 +34,14 @@ func (c *matroskaPacketCursor) nextBlock() error {
 			if c.segment.unknown && matroskaRootElement(el.id) {
 				return io.EOF
 			}
-			if el.id == matroskaCluster {
+			if el.id == IDCluster {
 				c.cluster, c.pos = el, el.body
 				continue
 			}
 			if el.unknown {
-				return audio.ErrUnsupportedFormat
+				return ErrUnsupported
 			}
-			c.cluster, c.pos = matroskaElement{}, el.end
+			c.cluster, c.pos = Element{}, el.end
 			continue
 		}
 		el, err := c.readElement(c.pos, c.cluster.end)
@@ -51,18 +49,18 @@ func (c *matroskaPacketCursor) nextBlock() error {
 			return err
 		}
 		if c.cluster.unknown && (matroskaSegmentChild(el.id) || matroskaRootElement(el.id)) {
-			c.cluster = matroskaElement{}
+			c.cluster = Element{}
 			continue
 		}
 		if el.unknown {
-			return audio.ErrUnsupportedFormat
+			return ErrUnsupported
 		}
 		offset := c.pos
 		c.pos = el.end
 		switch el.id {
-		case matroskaSimpleBlock:
-			err = c.readBlock(el, matroskaElement{})
-		case matroskaBlockGroup:
+		case IDSimpleBlock:
+			err = c.readBlock(el, Element{})
+		case IDBlockGroup:
 			err = c.readBlockGroup(el)
 		}
 		if err != nil {
@@ -76,27 +74,27 @@ func (c *matroskaPacketCursor) nextBlock() error {
 	return io.EOF
 }
 
-func (c *matroskaPacketCursor) readElement(offset, limit int64) (matroskaElement, error) {
+func (c *PacketCursor) readElement(offset, limit int64) (Element, error) {
 	return readMatroskaElementWithHeader(c.input, c.header[:], offset, limit)
 }
 
-func (c *matroskaPacketCursor) readBlockGroup(group matroskaElement) error {
-	var block, padding matroskaElement
+func (c *PacketCursor) readBlockGroup(group Element) error {
+	var block, padding Element
 	for pos := group.body; pos < group.end; {
 		el, err := c.readElement(pos, group.end)
 		if err != nil {
 			return err
 		}
 		if el.unknown {
-			return audio.ErrUnsupportedFormat
+			return ErrUnsupported
 		}
 		switch el.id {
-		case matroskaBlock:
+		case IDBlock:
 			if block.id != 0 {
 				return errors.New("matroska BlockGroup has multiple Blocks")
 			}
 			block = el
-		case matroskaDiscardPadding:
+		case IDDiscardPadding:
 			if padding.id != 0 {
 				return errors.New("matroska BlockGroup has multiple DiscardPadding elements")
 			}
@@ -110,7 +108,7 @@ func (c *matroskaPacketCursor) readBlockGroup(group matroskaElement) error {
 	return c.readBlock(block, padding)
 }
 
-func (c *matroskaPacketCursor) readBlock(block matroskaElement, padding matroskaElement) error {
+func (c *PacketCursor) readBlock(block Element, padding Element) error {
 	header := c.header[:] // TrackNumber VINT, signed relative timestamp, flags.
 	length := block.end - block.body
 	if length < 4 {
@@ -119,7 +117,7 @@ func (c *matroskaPacketCursor) readBlock(block matroskaElement, padding matroska
 	// Most TrackNumbers occupy one byte. Skip other tracks after reading
 	// only the block prefix, regardless of lacing or media payload size.
 	if _, err := c.input.ReadAt(header[:4], block.body); err != nil {
-		return matroskaShortRead(err)
+		return shortRead(err)
 	}
 	width := bits.LeadingZeros8(header[0]) + 1
 	if width > 8 || int64(width+3) > length {
@@ -127,14 +125,14 @@ func (c *matroskaPacketCursor) readBlock(block matroskaElement, padding matroska
 	}
 	if width > 1 {
 		if _, err := c.input.ReadAt(header[4:width+3], block.body+4); err != nil {
-			return matroskaShortRead(err)
+			return shortRead(err)
 		}
 	}
 	track, _ := matroskaVINT(header[:width], true)
 	if track == 0 {
 		return errors.New("matroska block has track number zero")
 	}
-	if track != c.track.id {
+	if track != c.track.Number {
 		return nil
 	}
 
@@ -145,7 +143,7 @@ func (c *matroskaPacketCursor) readBlock(block matroskaElement, padding matroska
 	if padding.id != 0 {
 		raw, err := readMatroskaPacketUint(c.input, padding)
 		if err != nil {
-			return matroskaShortRead(err)
+			return shortRead(err)
 		}
 		shift := 64 - 8*(padding.end-padding.body)
 		frames.padding = int64(raw<<shift) >> shift
@@ -168,7 +166,7 @@ func (f *matroskaBlockFrames) readLace(source io.ReaderAt, end int64, mode byte,
 	if mode == 4 {
 		// Fixed lacing needs only the frame count. Leave the payload unread.
 		if _, err := source.ReadAt(scratch, f.pos); err != nil {
-			return matroskaShortRead(err)
+			return shortRead(err)
 		}
 		count = scratch[0]
 	} else {
@@ -182,7 +180,7 @@ func (f *matroskaBlockFrames) readLace(source io.ReaderAt, end int64, mode byte,
 		r.Reset(input)
 		value, err := r.ReadByte()
 		if err != nil {
-			return matroskaShortRead(err)
+			return shortRead(err)
 		}
 		count = value
 	}
@@ -214,11 +212,11 @@ func (f *matroskaBlockFrames) readLace(source io.ReaderAt, end int64, mode byte,
 			for {
 				value, err := r.ReadByte()
 				if err != nil {
-					return matroskaShortRead(err)
+					return shortRead(err)
 				}
 				size += int64(value)
-				if size > maxMatroskaPacket {
-					return errPacketLimit
+				if size > MaxPacket {
+					return ErrReadLimit
 				}
 				if value != 255 {
 					break
@@ -253,7 +251,7 @@ func (f *matroskaBlockFrames) readLace(source io.ReaderAt, end int64, mode byte,
 func readMatroskaLaceVINT(r *bufio.Reader) (int64, int, error) {
 	first, err := r.ReadByte()
 	if err != nil {
-		return 0, 0, matroskaShortRead(err)
+		return 0, 0, shortRead(err)
 	}
 	width := bits.LeadingZeros8(first) + 1
 	if width > 8 {
@@ -263,7 +261,7 @@ func readMatroskaLaceVINT(r *bufio.Reader) (int64, int, error) {
 	for range width - 1 {
 		next, err := r.ReadByte()
 		if err != nil {
-			return 0, 0, matroskaShortRead(err)
+			return 0, 0, shortRead(err)
 		}
 		value = value<<8 | int64(next)
 	}
@@ -274,13 +272,13 @@ func matroskaFrameSize(size int64) error {
 	if size <= 0 {
 		return fmt.Errorf("invalid Matroska frame size %d: %w", size, io.ErrUnexpectedEOF)
 	}
-	if size > maxMatroskaPacket {
-		return errPacketLimit
+	if size > MaxPacket {
+		return ErrReadLimit
 	}
 	return nil
 }
 
-func matroskaShortRead(err error) error {
+func shortRead(err error) error {
 	if errors.Is(err, io.EOF) {
 		return io.ErrUnexpectedEOF
 	}

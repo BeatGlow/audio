@@ -17,6 +17,7 @@ import (
 	dolbyHeader "github.com/BeatGlow/audio/codec/dolby/header"
 	flacBitstream "github.com/BeatGlow/audio/codec/flac/bitstream"
 	flacHeader "github.com/BeatGlow/audio/codec/flac/header"
+	"github.com/BeatGlow/audio/codec/matroska/ebml"
 	"github.com/BeatGlow/audio/codec/pcm"
 	truehdHeader "github.com/BeatGlow/audio/codec/truehd/header"
 	vorbisBitstream "github.com/BeatGlow/audio/codec/vorbis/bitstream"
@@ -28,49 +29,28 @@ import (
 	"github.com/BeatGlow/audio/internal/truehd"
 )
 
-const (
-	matroskaAC3    = "A_AC3"
-	matroskaEAC3   = "A_EAC3"
-	matroskaTrueHD = "A_TRUEHD"
-	matroskaDTS    = "A_DTS"
-	matroskaAAC    = "A_AAC"
-	matroskaOpus   = "A_OPUS"
-	matroskaVorbis = "A_VORBIS"
-)
-
-func matroskaAudioTracks(ctx context.Context, input *io.SectionReader) (*matroskaPacketInput, []matroskaPacketTrack, error) {
-	return openMatroskaPacketTracks(ctx, input, matroskaAudioCodecs()...)
-}
-
-func matroskaAudioCodecs() []string {
-	return []string{
-		matroskaFLAC, matroskaPCMLittle, matroskaPCMBig, matroskaPCMFloat, matroskaAAC, matroskaOpus, matroskaVorbis,
-		matroskaAC3, matroskaEAC3, matroskaTrueHD, matroskaDTS,
-	}
-}
-
 // OpenTrack selects a playable track and primes its PCM decoder.
 func OpenTrack(ctx context.Context, input *io.SectionReader, source io.ReaderAt, packetLimit int) (*TrackDecoder, string, error) {
-	input = matroskaFileReadWindow(ctx, input, source)
-	packetInput, tracks, err := matroskaAudioTracks(ctx, input)
+	input = ebml.FileReadWindow(ctx, input, source)
+	packetInput, tracks, err := ebml.OpenAudioTracks(ctx, input)
 	if err != nil {
-		return nil, Format, err
+		return nil, ebml.Format, packetReadError(err)
 	}
-	packetInput.packetLimit = packetLimit
+	packetInput.SetPacketLimit(packetLimit)
 	var firstCodecErr error
 	var firstCodecFormat string
 	for _, track := range tracks {
-		format := Format + "/" + strings.TrimPrefix(track.codecID, "A_")
-		if strings.HasPrefix(track.codecID, matroskaAAC+"/") {
-			format = Format + "/AAC"
+		format := ebml.Format + "/" + strings.TrimPrefix(track.CodecID, "A_")
+		if strings.HasPrefix(track.CodecID, ebml.CodecAAC+"/") {
+			format = ebml.Format + "/AAC"
 		}
-		packets, err := newMatroskaPacketCursor(packetInput, track)
+		packets, err := ebml.NewPacketCursor(packetInput, track)
 		if err != nil {
-			return nil, format, err
+			return nil, format, packetReadError(err)
 		}
-		packet, err := packets.nextPacket()
-		if err == io.EOF && len(tracks) == 1 && matroskaEmptyLossless(track.codecID) {
-			d, err := newMatroskaLosslessDecoder(packets.track)
+		packet, err := packets.InitialPacket()
+		if err == io.EOF && len(tracks) == 1 && matroskaEmptyLossless(track.CodecID) {
+			d, err := newMatroskaLosslessDecoder(packets.Track())
 			if err != nil {
 				return nil, format, err
 			}
@@ -83,7 +63,7 @@ func OpenTrack(ctx context.Context, input *io.SectionReader, source io.ReaderAt,
 			return nil, format, io.ErrUnexpectedEOF
 		}
 		if err != nil {
-			return nil, format, err
+			return nil, format, packetReadError(err)
 		}
 		decoder, err := openMatroskaPacketPCM(ctx, packets, packet)
 		if ctxErr := ctx.Err(); ctxErr != nil {
@@ -101,18 +81,18 @@ func OpenTrack(ctx context.Context, input *io.SectionReader, source io.ReaderAt,
 
 // openMatroskaPacketPCM primes a decoder from a packet already read from the
 // container. Its errors describe the packet's codec data.
-func openMatroskaPacketPCM(ctx context.Context, packets *matroskaPacketCursor, packet matroskaPacket) (*TrackDecoder, error) {
-	d, err := newMatroskaNativeDecoder(packets.track, packet.data)
+func openMatroskaPacketPCM(ctx context.Context, packets *ebml.PacketCursor, packet ebml.Packet) (*TrackDecoder, error) {
+	d, err := newMatroskaNativeDecoder(packets.Track(), packet.Data)
 	if err != nil {
 		return nil, classifyPacketPCMError(err)
 	}
-	first, err := pcm.DecodePacket(d, packet.data)
+	first, err := pcm.DecodePacket(d, packet.Data)
 	if err != nil {
 		return nil, classifyPacketPCMError(err)
 	}
 	format := d.PCMFormat()
-	skip := durationSamples(time.Duration(packets.track.codecDelayNs), format.RateHz)
-	if d, ok := d.(*opus.Decoder); ok && packets.track.codecDelayNs == 0 {
+	skip := durationSamples(time.Duration(packets.Track().CodecDelayNS), format.RateHz)
+	if d, ok := d.(*opus.Decoder); ok && packets.Track().CodecDelayNS == 0 {
 		skip = d.PreSkip()
 	}
 	return &TrackDecoder{
@@ -121,25 +101,25 @@ func openMatroskaPacketPCM(ctx context.Context, packets *matroskaPacketCursor, p
 		decoder:      d,
 		format:       format,
 		first:        first,
-		firstPadding: packet.discardPaddingNs,
+		firstPadding: packet.DiscardPaddingNS,
 		skip:         skip,
 	}, nil
 }
 
-func newMatroskaNativeDecoder(track matroskaPacketTrack, firstPacket []byte) (packetPCMDecoder, error) {
+func newMatroskaNativeDecoder(track ebml.PacketTrack, firstPacket []byte) (packetPCMDecoder, error) {
 	switch {
-	case track.codecID == matroskaTrueHD:
+	case track.CodecID == ebml.CodecTrueHD:
 		// Each Matroska packet is one TrueHD access unit.
 		return new(truehd.Decoder), nil
-	case track.codecID == matroskaDTS:
+	case track.CodecID == ebml.CodecDTS:
 		return dts.NewDecoder(firstPacket)
-	case track.codecID == matroskaAC3 || track.codecID == matroskaEAC3:
-		return dolby.NewDecoder(firstPacket, track.codecID == matroskaEAC3)
-	case track.codecID == matroskaOpus:
-		return opus.NewDecoder(track.codecPrivate)
-	case track.codecID == matroskaVorbis:
-		return vorbisBitstream.OpenMatroska(track.codecPrivate)
-	case track.codecID == matroskaAAC || strings.HasPrefix(track.codecID, matroskaAAC+"/"):
+	case track.CodecID == ebml.CodecAC3 || track.CodecID == ebml.CodecEAC3:
+		return dolby.NewDecoder(firstPacket, track.CodecID == ebml.CodecEAC3)
+	case track.CodecID == ebml.CodecOpus:
+		return opus.NewDecoder(track.CodecPrivate)
+	case track.CodecID == ebml.CodecVorbis:
+		return vorbisBitstream.OpenMatroska(track.CodecPrivate)
+	case track.CodecID == ebml.CodecAAC || strings.HasPrefix(track.CodecID, ebml.CodecAAC+"/"):
 		return newMatroskaAACDecoder(track)
 	default:
 		return newMatroskaLosslessDecoder(track)
@@ -153,7 +133,7 @@ type packetPCMDecoder interface {
 // TrackDecoder decodes native PCM from one Matroska audio track.
 type TrackDecoder struct {
 	ctx          context.Context
-	packets      *matroskaPacketCursor
+	packets      *ebml.PacketCursor
 	decoder      packetPCMDecoder
 	format       audio.Format
 	first        any
@@ -163,7 +143,7 @@ type TrackDecoder struct {
 }
 
 // TrackNumber identifies the selected audio track for metadata lookup.
-func (d *TrackDecoder) TrackNumber() uint64 { return d.packets.track.id }
+func (d *TrackDecoder) TrackNumber() uint64 { return d.packets.Track().Number }
 
 // PCMFormat returns the native PCM format.
 func (d *TrackDecoder) PCMFormat() audio.Format { return d.format.Clone() }
@@ -206,10 +186,10 @@ func (d *TrackDecoder) readBlock() (any, int64, error) {
 	}
 	packet, err := d.packets.NextPacket()
 	if err != nil {
-		return nil, 0, err
+		return nil, 0, packetReadError(err)
 	}
-	block, err := pcm.DecodePacket(d.decoder, packet.data)
-	return block, packet.discardPaddingNs, classifyPacketPCMError(err)
+	block, err := pcm.DecodePacket(d.decoder, packet.Data)
+	return block, packet.DiscardPaddingNS, classifyPacketPCMError(err)
 }
 
 func (d *TrackDecoder) trim(block any, discardNS int64) (any, error) {
@@ -262,8 +242,8 @@ func classifyPacketPCMError(err error) error {
 	return err
 }
 
-func newMatroskaAACDecoder(track matroskaPacketTrack) (packetPCMDecoder, error) {
-	config, err := config.ParseASC(track.codecPrivate)
+func newMatroskaAACDecoder(track ebml.PacketTrack) (packetPCMDecoder, error) {
+	config, err := config.ParseASC(track.CodecPrivate)
 	if err != nil {
 		return nil, aacBitstream.FormatError(err)
 	}
@@ -276,78 +256,71 @@ func newMatroskaAACDecoder(track matroskaPacketTrack) (packetPCMDecoder, error) 
 	}
 	// When the ASC leaves PS unspecified, Matroska's channel count declares
 	// the presentation width. The PS tool may first appear after the lead-in.
-	if config.AllowsImplicitPS() && track.channels == 2 {
+	if config.AllowsImplicitPS() && track.Channels == 2 {
 		config.PS = 1
 	}
 	return aacBitstream.NewPacketDecoder(config, nil)
 }
 
-const (
-	matroskaFLAC      = "A_FLAC"
-	matroskaPCMLittle = "A_PCM/INT/LIT"
-	matroskaPCMBig    = "A_PCM/INT/BIG"
-	matroskaPCMFloat  = "A_PCM/FLOAT/IEEE"
-)
-
 func matroskaEmptyLossless(codecID string) bool {
 	switch codecID {
-	case matroskaFLAC, matroskaPCMLittle, matroskaPCMBig, matroskaPCMFloat:
+	case ebml.CodecFLAC, ebml.CodecPCMLittle, ebml.CodecPCMBig, ebml.CodecPCMFloat:
 		return true
 	default:
 		return false
 	}
 }
 
-func newMatroskaLosslessDecoder(track matroskaPacketTrack) (packetPCMDecoder, error) {
-	if track.codecID == matroskaFLAC {
-		d, err := newMatroskaFLACDecoder(track.codecPrivate)
+func newMatroskaLosslessDecoder(track ebml.PacketTrack) (packetPCMDecoder, error) {
+	if track.CodecID == ebml.CodecFLAC {
+		d, err := newMatroskaFLACDecoder(track.CodecPrivate)
 		if err != nil {
 			return nil, err
 		}
 		return d, nil
 	}
-	if track.rate < 1 || track.channels < 1 || track.channels > 8 {
+	if track.RateHz < 1 || track.Channels < 1 || track.Channels > 8 {
 		return nil, fmt.Errorf("%w: invalid Matroska PCM rate or channel count", audio.ErrUnsupportedFormat)
 	}
 	encoding := audio.Encoding{
 		Kind: audio.SignedPCM,
-		Bits: track.bits,
+		Bits: track.BitDepth,
 	}
-	switch track.codecID {
-	case matroskaPCMFloat:
-		if track.bits != 32 && track.bits != 64 {
-			return nil, fmt.Errorf("%w: Matroska float PCM bit depth %d", audio.ErrUnsupportedFormat, track.bits)
+	switch track.CodecID {
+	case ebml.CodecPCMFloat:
+		if track.BitDepth != 32 && track.BitDepth != 64 {
+			return nil, fmt.Errorf("%w: Matroska float PCM bit depth %d", audio.ErrUnsupportedFormat, track.BitDepth)
 		}
 		encoding.Kind = audio.FloatPCM
-	case matroskaPCMLittle, matroskaPCMBig:
-		switch track.bits {
+	case ebml.CodecPCMLittle, ebml.CodecPCMBig:
+		switch track.BitDepth {
 		case 8:
 			// The Matroska PCM mappings use unsigned sample codes at 8 bits.
 			encoding.Kind = audio.UnsignedPCM
 		case 16, 24, 32:
 		default:
-			return nil, fmt.Errorf("%w: Matroska integer PCM bit depth %d", audio.ErrUnsupportedFormat, track.bits)
+			return nil, fmt.Errorf("%w: Matroska integer PCM bit depth %d", audio.ErrUnsupportedFormat, track.BitDepth)
 		}
 	default:
 		return nil, audio.ErrUnsupportedFormat
 	}
 	format := audio.Format{
-		RateHz:   track.rate,
-		Layout:   audio.LayoutFromMask(track.channels, 0),
+		RateHz:   track.RateHz,
+		Layout:   audio.LayoutFromMask(track.Channels, 0),
 		Encoding: encoding,
 	}
 	if encoding.Kind == audio.FloatPCM {
-		if track.bits == 32 {
+		if track.BitDepth == 32 {
 			return &matroskaRawPCM[float32]{format: format, unpack: unpackMatroskaFloat32}, nil
 		}
 		return &matroskaRawPCM[float64]{format: format, unpack: unpackMatroskaFloat64}, nil
 	}
 	d := &matroskaRawPCM[int32]{
 		format: format,
-		unpack: unpackMatroskaInteger(track.bits/8, track.codecID == matroskaPCMBig),
+		unpack: unpackMatroskaInteger(track.BitDepth/8, track.CodecID == ebml.CodecPCMBig),
 	}
-	if track.channels == 2 && track.codecID == matroskaPCMLittle {
-		switch track.bits {
+	if track.Channels == 2 && track.CodecID == ebml.CodecPCMLittle {
+		switch track.BitDepth {
 		case 16:
 			d.unpackStereo = unpackMatroskaStereo16
 		case 24:
@@ -508,4 +481,15 @@ func blockFrames(block any) int {
 		return block.Frames()
 	}
 	return 0
+}
+
+func packetReadError(err error) error {
+	switch err {
+	case ebml.ErrUnsupported:
+		return audio.ErrUnsupportedFormat
+	case ebml.ErrPacketCount:
+		return audio.ErrMatroskaPacketLimit
+	default:
+		return err
+	}
 }

@@ -11,6 +11,7 @@ import (
 
 	"github.com/BeatGlow/audio"
 	"github.com/BeatGlow/audio/codec/dolby/header"
+	"github.com/BeatGlow/audio/codec/matroska/ebml"
 	"github.com/BeatGlow/audio/internal/dts"
 )
 
@@ -21,7 +22,7 @@ func TestOpenMatroskaUsesPlayableTrackWhenDefaultCodecFails(t *testing.T) {
 	badAC3 := bytes.Clone(ac3[:len(ac3)/2])
 	badAC3[len(badAC3)-1] ^= 1 // The header opens, but decoding fails the CRC.
 	defaultTrack := func(codecID string) []byte { return matroskaPacketTestTrack(1, 2, codecID, nil) }
-	alternate := matroskaPacketTestTrack(2, 2, matroskaAC3, []byte{0x88, 0x81, 0})
+	alternate := matroskaPacketTestTrack(2, 2, ebml.CodecAC3, []byte{0x88, 0x81, 0})
 	first := matroskaFallbackBlock(2, ac3[:len(ac3)/2])
 	second := matroskaFallbackBlock(2, ac3[len(ac3)/2:])
 	baseline, _, err := openTestTrack(t, matroskaPacketTestFile(alternate, first, second))
@@ -51,17 +52,17 @@ func TestOpenMatroskaUsesPlayableTrackWhenDefaultCodecFails(t *testing.T) {
 	}{
 		{
 			"default DTS before AC-3",
-			bytes.Join([][]byte{defaultTrack(matroskaDTS), alternate}, nil),
+			bytes.Join([][]byte{defaultTrack(ebml.CodecDTS), alternate}, nil),
 			[][]byte{matroskaFallbackBlock(1, dtsPacket), first, second},
 		},
 		{
 			"default DTS after AC-3",
-			bytes.Join([][]byte{alternate, defaultTrack(matroskaDTS)}, nil),
+			bytes.Join([][]byte{alternate, defaultTrack(ebml.CodecDTS)}, nil),
 			[][]byte{first, matroskaFallbackBlock(1, dtsPacket), second},
 		},
 		{
 			"default AC-3 fails after opening its header",
-			bytes.Join([][]byte{defaultTrack(matroskaAC3), alternate}, nil),
+			bytes.Join([][]byte{defaultTrack(ebml.CodecAC3), alternate}, nil),
 			[][]byte{matroskaFallbackBlock(1, badAC3), first, second},
 		},
 	} {
@@ -105,8 +106,8 @@ func TestOpenMatroskaDoesNotHideDemuxOrMidstreamErrors(t *testing.T) {
 	badAC3 := bytes.Clone(ac3)
 	badAC3[len(badAC3)-1] ^= 1
 	tracks := bytes.Join([][]byte{
-		matroskaPacketTestTrack(2, 2, matroskaAC3, []byte{0x88, 0x81, 0}),
-		matroskaPacketTestTrack(1, 2, matroskaDTS, nil),
+		matroskaPacketTestTrack(2, 2, ebml.CodecAC3, []byte{0x88, 0x81, 0}),
+		matroskaPacketTestTrack(1, 2, ebml.CodecDTS, nil),
 	}, nil)
 	for _, tc := range []struct {
 		name   string
@@ -122,9 +123,9 @@ func TestOpenMatroskaDoesNotHideDemuxOrMidstreamErrors(t *testing.T) {
 		},
 		{
 			"default packet exceeds the demux read limit",
-			[][]byte{matroskaFallbackBlock(1, make([]byte, maxMatroskaPacket+1)), matroskaFallbackBlock(2, ac3)},
+			[][]byte{matroskaFallbackBlock(1, make([]byte, ebml.MaxPacket+1)), matroskaFallbackBlock(2, ac3)},
 			false,
-			errPacketLimit,
+			ebml.ErrReadLimit,
 		},
 		{
 			"selected default codec fails after opening",

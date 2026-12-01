@@ -12,6 +12,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/BeatGlow/audio"
+	"github.com/BeatGlow/audio/codec/matroska/ebml"
 	"github.com/BeatGlow/audio/tag"
 )
 
@@ -121,7 +122,7 @@ func NewWriter(
 	}
 	w := &Writer{out: out, delay: track.CodecDelay}
 	switch track.CodecID {
-	case matroskaPCMLittle, matroskaPCMBig, matroskaPCMFloat:
+	case ebml.CodecPCMLittle, ebml.CodecPCMBig, ebml.CodecPCMFloat:
 		w.pcmFrameBytes = track.Channels * (track.BitDepth / 8)
 	}
 	if seeker, ok := out.(io.WriteSeeker); ok {
@@ -135,15 +136,15 @@ func NewWriter(
 	// Assemble adjacent elements into the same buffers to avoid allocating
 	// each scalar separately. Only the complete header is passed to Write.
 	var fields [64]byte
-	ebml := matroskaWriteUint(fields[:0], matroskaEBMLVersion, 1)
-	ebml = matroskaWriteUint(ebml, matroskaEBMLReadVersion, 1)
-	ebml = matroskaWriteUint(ebml, matroskaEBMLMaxID, 4)
-	ebml = matroskaWriteUint(ebml, matroskaEBMLMaxSize, 8)
-	ebml = matroskaWriteElement(ebml, matroskaDocType, []byte(docType))
-	ebml = matroskaWriteUint(ebml, matroskaDocVersion, 4)
-	ebml = matroskaWriteUint(ebml, matroskaDocReadVersion, 2)
-	header := matroskaWriteElement(make([]byte, 0, 256+len(track.CodecPrivate)+len(metadata)), matroskaEBML, ebml)
-	header = binary.BigEndian.AppendUint32(header, matroskaSegment)
+	ebmlFields := matroskaWriteUint(fields[:0], matroskaEBMLVersion, 1)
+	ebmlFields = matroskaWriteUint(ebmlFields, matroskaEBMLReadVersion, 1)
+	ebmlFields = matroskaWriteUint(ebmlFields, matroskaEBMLMaxID, 4)
+	ebmlFields = matroskaWriteUint(ebmlFields, matroskaEBMLMaxSize, 8)
+	ebmlFields = matroskaWriteElement(ebmlFields, ebml.IDDocType, []byte(docType))
+	ebmlFields = matroskaWriteUint(ebmlFields, matroskaDocVersion, 4)
+	ebmlFields = matroskaWriteUint(ebmlFields, matroskaDocReadVersion, 2)
+	header := matroskaWriteElement(make([]byte, 0, 256+len(track.CodecPrivate)+len(metadata)), ebml.IDEBML, ebmlFields)
+	header = binary.BigEndian.AppendUint32(header, ebml.IDSegment)
 	w.segmentSize = int64(len(header))
 	header = binary.BigEndian.AppendUint64(header, (1<<57)-1) // Eight-byte unknown size.
 
@@ -154,14 +155,14 @@ func NewWriter(
 		// Duration is the last child of Info, with a fixed-width float body.
 		info = matroskaWriteFloat(info, matroskaDuration, 0)
 	}
-	header = matroskaWriteElement(header, matroskaInfo, info)
+	header = matroskaWriteElement(header, ebml.IDInfo, info)
 	if w.seeker != nil {
 		w.durationOffset = int64(len(header) - 8)
 	}
 	header = matroskaWriteTrack(header, track)
 	header = append(header, metadata...)
-	if len(header) > maxMatroskaHeader-12 {
-		return nil, errPacketLimit
+	if len(header) > ebml.MaxHeader-12 {
+		return nil, ebml.ErrReadLimit
 	}
 	if err := w.write(header); err != nil {
 		return nil, err
@@ -171,33 +172,33 @@ func NewWriter(
 
 func validateMatroskaWriteTrack(t Track, webm bool) error {
 	supported := false
-	for _, id := range matroskaAudioCodecs() {
-		if t.CodecID == id || id == matroskaAAC && strings.HasPrefix(t.CodecID, id+"/") {
+	for _, id := range ebml.AudioCodecs() {
+		if t.CodecID == id || id == ebml.CodecAAC && strings.HasPrefix(t.CodecID, id+"/") {
 			supported = true
 			break
 		}
 	}
-	if !supported || webm && t.CodecID != matroskaOpus && t.CodecID != matroskaVorbis {
+	if !supported || webm && t.CodecID != ebml.CodecOpus && t.CodecID != ebml.CodecVorbis {
 		return fmt.Errorf("%w: unsupported audio mapping %q for the selected container", audio.ErrFormat, t.CodecID)
 	}
 	if len(t.CodecID) > 64 || t.SampleRate < 1 || t.SampleRate > math.MaxInt32 ||
 		t.OutputSampleRate < 0 || t.OutputSampleRate > math.MaxInt32 ||
 		t.Channels < 1 || t.Channels > 255 || t.BitDepth < 0 || t.BitDepth > 64 ||
-		t.CodecDelay < 0 || t.SeekPreRoll < 0 || len(t.CodecPrivate) > maxMatroskaHeader {
+		t.CodecDelay < 0 || t.SeekPreRoll < 0 || len(t.CodecPrivate) > ebml.MaxHeader {
 		return fmt.Errorf("%w: invalid Matroska audio track", audio.ErrFormat)
 	}
 	switch t.CodecID {
-	case matroskaPCMFloat, matroskaPCMLittle, matroskaPCMBig:
+	case ebml.CodecPCMFloat, ebml.CodecPCMLittle, ebml.CodecPCMBig:
 		if len(t.CodecPrivate) != 0 {
 			return fmt.Errorf("%w: Matroska PCM has no CodecPrivate", audio.ErrFormat)
 		}
-		_, err := newMatroskaLosslessDecoder(matroskaPacketTrack{
-			codecID: t.CodecID, rate: t.SampleRate, channels: t.Channels, bits: t.BitDepth,
+		_, err := newMatroskaLosslessDecoder(ebml.PacketTrack{
+			CodecID: t.CodecID, RateHz: t.SampleRate, Channels: t.Channels, BitDepth: t.BitDepth,
 		})
 		if err != nil {
 			return fmt.Errorf("%w: %v", audio.ErrFormat, err)
 		}
-	case matroskaOpus:
+	case ebml.CodecOpus:
 		if len(t.CodecPrivate) < 19 || string(t.CodecPrivate[:8]) != "OpusHead" {
 			return fmt.Errorf("%w: invalid Matroska OpusHead", audio.ErrFormat)
 		}
@@ -208,12 +209,12 @@ func validateMatroskaWriteTrack(t Track, webm bool) error {
 		if t.Channels != int(t.CodecPrivate[9]) || rate != 0 && uint32(t.SampleRate) != rate || t.CodecDelay != delay {
 			return fmt.Errorf("%w: Matroska Opus track parameters disagree with OpusHead", audio.ErrFormat)
 		}
-	case matroskaVorbis, matroskaFLAC:
+	case ebml.CodecVorbis, ebml.CodecFLAC:
 		if len(t.CodecPrivate) == 0 {
 			return fmt.Errorf("%w: %s requires CodecPrivate", audio.ErrFormat, t.CodecID)
 		}
 	default:
-		if strings.HasPrefix(t.CodecID, matroskaAAC) && len(t.CodecPrivate) == 0 {
+		if strings.HasPrefix(t.CodecID, ebml.CodecAAC) && len(t.CodecPrivate) == 0 {
 			return fmt.Errorf("%w: %s requires CodecPrivate", audio.ErrFormat, t.CodecID)
 		}
 	}
@@ -222,33 +223,33 @@ func validateMatroskaWriteTrack(t Track, webm bool) error {
 
 func matroskaWriteTrack(dst []byte, t Track) []byte {
 	var entryFields [128]byte
-	track := matroskaWriteUint(entryFields[:0], matroskaTrackNumber, matroskaTrackUIDValue)
-	track = matroskaWriteUint(track, matroskaTrackUID, matroskaTrackUIDValue)
-	track = matroskaWriteUint(track, matroskaTrackType, 2)
+	track := matroskaWriteUint(entryFields[:0], ebml.IDTrackNumber, matroskaTrackUIDValue)
+	track = matroskaWriteUint(track, ebml.IDTrackUID, matroskaTrackUIDValue)
+	track = matroskaWriteUint(track, ebml.IDTrackType, 2)
 	track = matroskaWriteUint(track, matroskaFlagLacing, 0)
-	track = matroskaWriteElement(track, matroskaCodecID, []byte(t.CodecID))
+	track = matroskaWriteElement(track, ebml.IDCodecID, []byte(t.CodecID))
 	if len(t.CodecPrivate) != 0 {
-		track = matroskaWriteElement(track, matroskaCodecPrivate, t.CodecPrivate)
+		track = matroskaWriteElement(track, ebml.IDCodecPrivate, t.CodecPrivate)
 	}
-	if t.CodecDelay != 0 || t.CodecID == matroskaOpus {
-		track = matroskaWriteUint(track, matroskaCodecDelay, uint64(t.CodecDelay))
+	if t.CodecDelay != 0 || t.CodecID == ebml.CodecOpus {
+		track = matroskaWriteUint(track, ebml.IDCodecDelay, uint64(t.CodecDelay))
 	}
 	if t.SeekPreRoll != 0 {
 		track = matroskaWriteUint(track, matroskaSeekPreRoll, uint64(t.SeekPreRoll))
 	}
 	var audioFields [32]byte
-	params := matroskaWriteFloat(audioFields[:0], matroskaSamplingFrequency, float64(t.SampleRate))
-	params = matroskaWriteUint(params, matroskaChannels, uint64(t.Channels))
+	params := matroskaWriteFloat(audioFields[:0], ebml.IDSamplingFrequency, float64(t.SampleRate))
+	params = matroskaWriteUint(params, ebml.IDChannels, uint64(t.Channels))
 	if t.OutputSampleRate != 0 {
-		params = matroskaWriteFloat(params, matroskaOutputSamplingFrequency, float64(t.OutputSampleRate))
+		params = matroskaWriteFloat(params, ebml.IDOutputSamplingFrequency, float64(t.OutputSampleRate))
 	}
 	if t.BitDepth != 0 {
-		params = matroskaWriteUint(params, matroskaBitDepth, uint64(t.BitDepth))
+		params = matroskaWriteUint(params, ebml.IDBitDepth, uint64(t.BitDepth))
 	}
-	track = matroskaWriteElement(track, matroskaAudio, params)
+	track = matroskaWriteElement(track, ebml.IDAudio, params)
 	entrySize := 1 + matroskaSizeWidth(uint64(len(track))) + len(track)
-	dst = matroskaWriteHeader(dst, matroskaTracks, entrySize)
-	return matroskaWriteElement(dst, matroskaTrack, track)
+	dst = matroskaWriteHeader(dst, ebml.IDTracks, entrySize)
+	return matroskaWriteElement(dst, ebml.IDTrack, track)
 }
 
 // WritePacket appends one complete audio packet. Timestamps must be
@@ -260,7 +261,7 @@ func (w *Writer) WritePacket(packet AudioPacket) error {
 	if w.finished {
 		return io.ErrClosedPipe
 	}
-	if len(packet.Data) == 0 || len(packet.Data) > maxMatroskaPacket {
+	if len(packet.Data) == 0 || len(packet.Data) > ebml.MaxPacket {
 		return fmt.Errorf("%w: invalid Matroska packet size %d", audio.ErrFormat, len(packet.Data))
 	}
 	if w.pcmFrameBytes != 0 && len(packet.Data)%w.pcmFrameBytes != 0 {
@@ -290,19 +291,19 @@ func (w *Writer) WritePacket(packet AudioPacket) error {
 		if !packet.Dependent {
 			header[3] = 0x80
 		}
-		w.cluster = matroskaAppendBlock(w.cluster, matroskaSimpleBlock, header[:], packet.Data)
+		w.cluster = matroskaAppendBlock(w.cluster, ebml.IDSimpleBlock, header[:], packet.Data)
 	} else {
 		var raw [8]byte
 		binary.BigEndian.PutUint64(raw[:], uint64(packet.DiscardPadding))
-		fields := matroskaWriteElement(nil, matroskaDiscardPadding, raw[:])
+		fields := matroskaWriteElement(nil, ebml.IDDiscardPadding, raw[:])
 		if packet.Dependent {
 			// RFC 9559 permits a self-reference when the dependencies are unknown.
 			fields = matroskaWriteElement(fields, matroskaReferenceBlock, []byte{0})
 		}
 		blockSize := len(header) + len(packet.Data)
 		groupSize := 1 + matroskaSizeWidth(uint64(blockSize)) + blockSize + len(fields)
-		w.cluster = matroskaWriteHeader(w.cluster, matroskaBlockGroup, groupSize)
-		w.cluster = matroskaAppendBlock(w.cluster, matroskaBlock, header[:], packet.Data)
+		w.cluster = matroskaWriteHeader(w.cluster, ebml.IDBlockGroup, groupSize)
+		w.cluster = matroskaAppendBlock(w.cluster, ebml.IDBlock, header[:], packet.Data)
 		w.cluster = append(w.cluster, fields...)
 	}
 	w.lastTimestamp = packet.Timestamp
@@ -370,7 +371,7 @@ func (w *Writer) flushCluster() error {
 	// emits the entire cluster with the same minimal EBML size width.
 	bodyLen := len(w.cluster) - matroskaClusterHeaderBytes
 	start := matroskaClusterHeaderBytes - (4 + matroskaSizeWidth(uint64(bodyLen)))
-	matroskaWriteHeader(w.cluster[start:start], matroskaCluster, bodyLen)
+	matroskaWriteHeader(w.cluster[start:start], ebml.IDCluster, bodyLen)
 	err := w.write(w.cluster[start:])
 	w.cluster = w.cluster[:0]
 	return err
@@ -472,10 +473,10 @@ var matroskaWriteTagNames = []struct {
 	key  tag.Key
 	name string
 }{
-	{tag.Title, matroskaTagTitle}, {tag.Artists, matroskaTagArtist},
-	{tag.Album, matroskaTagAlbum}, {tag.AlbumArtists, matroskaTagAlbumArtist},
-	{tag.Genres, matroskaTagGenre}, {tag.Date, matroskaTagReleaseDate},
-	{tag.TrackNumber, matroskaTagTrackNumber}, {tag.DiscNumber, matroskaTagDiscNumber},
+	{tag.Title, ebml.TagTitle}, {tag.Artists, ebml.TagArtist},
+	{tag.Album, ebml.TagAlbum}, {tag.AlbumArtists, ebml.TagAlbumArtist},
+	{tag.Genres, ebml.TagGenre}, {tag.Date, ebml.TagReleaseDate},
+	{tag.TrackNumber, ebml.TagTrackNumber}, {tag.DiscNumber, ebml.TagDiscNumber},
 }
 
 func matroskaWriteTags(options WriteOptions) ([]byte, error) {
@@ -520,19 +521,19 @@ func matroskaWriteTags(options WriteOptions) ([]byte, error) {
 				}
 				continue
 			}
-			if len(value) > maxMatroskaTagText-len(data) {
-				return nil, errPacketLimit
+			if len(value) > ebml.MaxTagText-len(data) {
+				return nil, ebml.ErrReadLimit
 			}
-			simple := matroskaWriteElement(nil, matroskaTagName, []byte(field.name))
-			simple = matroskaWriteElement(simple, matroskaTagString, []byte(value))
-			data = matroskaWriteElement(data, matroskaSimpleTag, simple)
+			simple := matroskaWriteElement(nil, ebml.IDTagName, []byte(field.name))
+			simple = matroskaWriteElement(simple, ebml.IDTagString, []byte(value))
+			data = matroskaWriteElement(data, ebml.IDSimpleTag, simple)
 		}
 	}
 	if len(data) == 0 {
 		return nil, nil
 	}
-	target := matroskaWriteUint(nil, matroskaTargetType, matroskaTrackTarget)
-	target = matroskaWriteUint(target, matroskaTagTrackUID, matroskaTrackUIDValue)
-	entry := matroskaWriteMaster(matroskaTag, matroskaWriteElement(nil, matroskaTargets, target), data)
-	return matroskaWriteElement(nil, matroskaTags, entry), nil
+	target := matroskaWriteUint(nil, ebml.IDTargetType, ebml.TrackTarget)
+	target = matroskaWriteUint(target, ebml.IDTagTrackUID, matroskaTrackUIDValue)
+	entry := matroskaWriteMaster(ebml.IDTag, matroskaWriteElement(nil, ebml.IDTargets, target), data)
+	return matroskaWriteElement(nil, ebml.IDTags, entry), nil
 }

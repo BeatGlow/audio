@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/BeatGlow/audio"
+	"github.com/BeatGlow/audio/codec/matroska/ebml"
 )
 
 func TestMatroskaWriterRemuxesAudioWithoutAnEncoder(t *testing.T) {
@@ -26,23 +27,23 @@ func TestMatroskaWriterRemuxesAudioWithoutAnEncoder(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			input, tracks, err := matroskaAudioTracks(t.Context(), io.NewSectionReader(bytes.NewReader(data), 0, int64(len(data))))
+			input, tracks, err := ebml.OpenAudioTracks(t.Context(), io.NewSectionReader(bytes.NewReader(data), 0, int64(len(data))))
 			if err != nil {
 				t.Fatal(err)
 			}
 			track := tracks[0]
-			budget := maxMatroskaElements
-			if err := track.readMetadata(input, &budget); err != nil {
+			budget := ebml.MaxElements
+			if err := track.ReadMetadata(input, &budget); err != nil {
 				t.Fatal(err)
 			}
-			packets, err := newMatroskaPacketCursor(input, track)
+			packets, err := ebml.NewPacketCursor(input, track)
 			if err != nil {
 				t.Fatal(err)
 			}
 			var dst bytes.Buffer
 			out, err := NewWriter(&dst, Track{
-				CodecID: track.codecID, CodecPrivate: track.codecPrivate, SampleRate: track.rate,
-				Channels: track.channels, BitDepth: track.bits, CodecDelay: time.Duration(track.codecDelayNs),
+				CodecID: track.CodecID, CodecPrivate: track.CodecPrivate, SampleRate: track.RateHz,
+				Channels: track.Channels, BitDepth: track.BitDepth, CodecDelay: time.Duration(track.CodecDelayNS),
 			}, WriteOptions{})
 			if err != nil {
 				t.Fatal(err)
@@ -59,8 +60,8 @@ func TestMatroskaWriterRemuxesAudioWithoutAnEncoder(t *testing.T) {
 					t.Fatal(err)
 				}
 				if err := out.WritePacket(AudioPacket{
-					Data: packet.data, Timestamp: at, Duration: duration,
-					DiscardPadding: time.Duration(packet.discardPaddingNs),
+					Data: packet.Data, Timestamp: at, Duration: duration,
+					DiscardPadding: time.Duration(packet.DiscardPaddingNS),
 				}); err != nil {
 					t.Fatal(err)
 				}
