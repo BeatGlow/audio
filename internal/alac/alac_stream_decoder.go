@@ -12,6 +12,9 @@ import (
 	"github.com/BeatGlow/audio/internal/alac/mp4"
 )
 
+// CodecName is the canonical name for ALAC audio.
+const CodecName = "ALAC"
+
 // MaxPacketSize is the maximum compressed packet size accepted for waveform decoding.
 const MaxPacketSize = mp4.MaxPacketSize
 

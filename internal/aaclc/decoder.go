@@ -9,6 +9,9 @@ import (
 	"github.com/BeatGlow/audio"
 )
 
+// CodecName is the canonical name for AAC audio.
+const CodecName = "AAC"
+
 const (
 	singleChannel = iota
 	channelPair

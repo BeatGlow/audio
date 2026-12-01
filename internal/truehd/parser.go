@@ -14,6 +14,9 @@ import (
 	"io"
 )
 
+// CodecName is the canonical name for TrueHD audio.
+const CodecName = "TrueHD"
+
 const (
 	// MaxAccessUnitSize follows from the 12-bit length in 16-bit words.
 	MaxAccessUnitSize = 2 * 0xfff

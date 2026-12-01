@@ -9,12 +9,18 @@ import (
 
 	"github.com/Eyevinn/mp4ff/aac"
 
+	"github.com/BeatGlow/audio/internal/aaclc"
 	"github.com/BeatGlow/audio/internal/aiff"
+	"github.com/BeatGlow/audio/internal/alac"
 	"github.com/BeatGlow/audio/internal/alac/mp4"
+	"github.com/BeatGlow/audio/internal/dolby"
 	"github.com/BeatGlow/audio/internal/flac"
 	"github.com/BeatGlow/audio/internal/heaac/adts"
 	wave "github.com/BeatGlow/audio/internal/iffchunks"
 	"github.com/BeatGlow/audio/internal/mp3"
+	"github.com/BeatGlow/audio/internal/opus"
+	"github.com/BeatGlow/audio/internal/truehd"
+	"github.com/BeatGlow/audio/internal/wma"
 )
 
 // SourceFormat describes the codec and sample rate found in an audio header.
@@ -24,22 +30,22 @@ type SourceFormat struct {
 }
 
 const (
-	CodecAC3    = "AC-3"              // Dolby Digital.
-	CodecEAC3   = "E-AC-3"            // Dolby Digital Plus.
-	CodecTrueHD = "TrueHD"            // Dolby TrueHD.
-	CodecDSD    = "DSD"               // Direct Stream Digital.
-	CodecFLAC   = "FLAC"              // Free Lossless Audio Codec.
+	CodecAC3    = dolby.AC3CodecName  // Dolby Digital.
+	CodecEAC3   = dolby.EAC3CodecName // Dolby Digital Plus.
+	CodecTrueHD = truehd.CodecName    // Dolby TrueHD.
+	CodecDSD    = dsd.CodecName       // Direct Stream Digital.
+	CodecFLAC   = flac.CodecName      // Free Lossless Audio Codec.
 	CodecPCM    = wave.PCMCodecName   // Uncompressed pulse-code modulation.
 	CodecALaw   = wave.ALawCodecName  // G.711 A-law.
 	CodecMuLaw  = wave.MuLawCodecName // G.711 mu-law.
 	CodecIMA4   = aiff.IMA4CodecName  // Apple IMA 4:1 ADPCM.
 	CodecMP3    = mp3.CodecName       // MPEG Audio Layer III.
-	CodecAAC    = "AAC"               // Advanced Audio Coding.
+	CodecAAC    = aaclc.CodecName     // Advanced Audio Coding.
 	CodecAPE    = "APE"               // Monkey's Audio.
-	CodecALAC   = "ALAC"              // Apple Lossless Audio Codec.
-	CodecOpus   = "Opus"              // Opus audio.
+	CodecALAC   = alac.CodecName      // Apple Lossless Audio Codec.
+	CodecOpus   = opus.CodecName      // Opus audio.
 	CodecVorbis = "Vorbis"            // Vorbis audio.
-	CodecWMA    = "WMA"               // Windows Media Audio.
+	CodecWMA    = wma.CodecName       // Windows Media Audio.
 )
 
 type audioFileFormat uint8

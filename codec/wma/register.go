@@ -7,9 +7,12 @@ import (
 	"github.com/BeatGlow/audio/internal/wma"
 )
 
+// CodecName identifies WMA audio.
+const CodecName = wma.CodecName
+
 func init() {
 	audio.Register(audio.Registration{
-		Name: codec.CodecWMA,
+		Name: CodecName,
 		Probe: audio.PrefixProbe(len(wma.ASFHeaderGUID), func(p []byte) bool {
 			return string(p) == wma.ASFHeaderGUID
 		}),

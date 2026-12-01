@@ -7,6 +7,11 @@ standalone AC-3, E-AC-3, TrueHD, ASF/WMA, Monkey's Audio (APE), and
 Matroska/WebM. AIFF, APE, ASF, MP4, and Matroska use a seekable input. All decoding runs on the caller's goroutine.
 Import an individual format package, `codec/all`, or `tracker/all` to register
 the formats the application uses.
+
+Single-codec packages expose a `CodecName` constant, such as
+`mp3.CodecName`. Dolby exposes `AC3CodecName` and `EAC3CodecName`.
+Container registrations use `FormatName`, such as `wave.FormatName`.
+
 AAC-LC reads 1024-sample access units in ADTS, MP4, and Matroska.
 It supports standard channel configurations from mono through 5.1
 at the thirteen indexed AAC sample rates. ADTS and MP4 return signed

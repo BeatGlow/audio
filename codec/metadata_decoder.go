@@ -237,7 +237,7 @@ func openMetadataStreamAudio(ctx context.Context, input *countedAudio, header []
 	}
 	if rate, _ := adtsFrame(header); rate != 0 {
 		const format = "ADTS/AAC"
-		if opts.registered != nil && !opts.registered("AAC") {
+		if opts.registered != nil && !opts.registered(CodecAAC) {
 			return streamAudio{format: format}, audio.ErrUnsupportedFormat
 		}
 		decoder, err := openADTS(ctx, input)
@@ -246,7 +246,7 @@ func openMetadataStreamAudio(ctx context.Context, input *countedAudio, header []
 		}
 		return streamAudio{decoder: decoder, buffered: decoder.adtsBuffer.Buffered, format: format}, nil
 	}
-	if opts.registered != nil && !opts.registered("MP3") {
+	if opts.registered != nil && !opts.registered(CodecMP3) {
 		return streamAudio{}, audio.ErrUnsupportedFormat
 	}
 	var frameStart int64

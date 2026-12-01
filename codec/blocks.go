@@ -159,7 +159,7 @@ func openSeekableBlocks(ctx context.Context, source io.ReadSeeker, start int64, 
 			decoder, err := openMP4Opus(ctx, input)
 			return decoder, "MP4/Opus", err
 		}
-		if header.format.Codec != CodecAAC && (opts.registered == nil || opts.registered("ALAC")) {
+		if header.format.Codec != CodecAAC && (opts.registered == nil || opts.registered(CodecALAC)) {
 			decoder, err := openALAC(ctx, input)
 			if err == nil {
 				return decoder, "MP4/ALAC", nil
@@ -210,17 +210,17 @@ func registeredFile(registered func(string) bool, header audioFileHeader) bool {
 	case audioFileDSF, audioFileDFF, audioFileWavPackDSD:
 		return registered(CodecDSD)
 	case audioFileFLAC:
-		return registered("FLAC")
+		return registered(CodecFLAC)
 	case audioFileAPE:
 		return registered(CodecAPE)
 	case audioFileWAV:
 		return registered("WAVE")
 	case audioFileMP3:
-		return registered("MP3")
+		return registered(CodecMP3)
 	case audioFileAIFF, audioFileAIFC:
 		return registered("AIFF")
 	case audioFileADTS:
-		return registered("AAC")
+		return registered(CodecAAC)
 	case audioFileMatroska:
 		return registered("Matroska")
 	case audioFileASF:
@@ -230,7 +230,7 @@ func registeredFile(registered func(string) bool, header audioFileHeader) bool {
 	case audioFileMP4:
 		switch header.format.Codec {
 		case CodecALAC:
-			return registered("ALAC")
+			return registered(CodecALAC)
 		case CodecAAC:
 			return registered(CodecAAC)
 		case CodecOpus:

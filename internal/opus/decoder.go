@@ -12,6 +12,9 @@ import (
 	pion "github.com/BeatGlow/audio/internal/opus/pion"
 )
 
+// CodecName is the canonical name for Opus audio.
+const CodecName = "Opus"
+
 const (
 	sampleRate      = 48000
 	maxPacketFrames = sampleRate * 120 / 1000

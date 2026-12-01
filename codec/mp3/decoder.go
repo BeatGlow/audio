@@ -14,12 +14,15 @@ import (
 	_ "github.com/BeatGlow/audio/tag/id3"
 )
 
+// CodecName identifies MPEG Audio Layer III.
+const CodecName = mp3.CodecName
+
 // ErrCorruptStream indicates invalid or incomplete MP3 audio data.
 var ErrCorruptStream = mp3.ErrCorruptStream
 
 func init() {
 	audio.Register(audio.Registration{
-		Name:        mp3.CodecName,
+		Name:        CodecName,
 		Probe:       audio.PrefixProbe(4, mp3.IsLayerIIIHeader),
 		OpenDecoder: openDecoder,
 	})
@@ -31,7 +34,7 @@ func openDecoder(ctx context.Context, input io.Reader, cfg audio.DecodeConfig) (
 	if cfg.ICYInterval == 0 {
 		if seeker, ok := input.(io.ReadSeeker); ok {
 			if start, err := seeker.Seek(0, io.SeekCurrent); err == nil {
-				return tagdata.OpenPCMFile(ctx, seeker, start, mp3.CodecName, openFile, mp3.ReadTags)
+				return tagdata.OpenPCMFile(ctx, seeker, start, CodecName, openFile, mp3.ReadTags)
 			}
 		}
 	}
@@ -47,13 +50,13 @@ func openDecoder(ctx context.Context, input io.Reader, cfg audio.DecodeConfig) (
 	counted := &countedInput{Reader: stream, offset: start}
 	decoder, err := mp3.Open(ctx, counted)
 	if err != nil {
-		return audio.DecodeBackend{}, fmt.Errorf("codec: open %s: %w", mp3.CodecName, err)
+		return audio.DecodeBackend{}, fmt.Errorf("codec: open %s: %w", CodecName, err)
 	}
 	// Open primes a block. Start metadata publication at the byte boundary
 	// before that block, since the caller has yet to receive it.
 	metadata := tagdata.NewPlaybackMetadata(tagdata.Result{}, cfg.ICYStationName, icy,
 		func() int64 { return counted.offset }, decoder.BufferedInput, start)
-	return tagdata.PCMBackend(decoder, mp3.CodecName, metadata), nil
+	return tagdata.PCMBackend(decoder, CodecName, metadata), nil
 }
 
 func openFile(ctx context.Context, file *io.SectionReader) (*mp3.StreamDecoder, error) {

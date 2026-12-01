@@ -11,16 +11,19 @@ import (
 	"github.com/BeatGlow/audio/internal/tagdata"
 )
 
+// CodecName identifies FLAC audio.
+const CodecName = flac.CodecName
+
 func init() {
 	audio.Register(audio.Registration{
-		Name: codec.CodecFLAC,
+		Name: CodecName,
 		Probe: audio.PrefixProbe(4, func(p []byte) bool {
 			return string(p) == flac.Signature
 		}),
 		OpenDecoder: openNativeDecoder,
 	})
 	audio.Register(audio.Registration{
-		Name: codec.CodecFLAC,
+		Name: CodecName,
 		Probe: audio.PrefixProbe(4, func(p []byte) bool {
 			return string(p) == "OggS"
 		}),
@@ -29,5 +32,5 @@ func init() {
 }
 
 func openNativeDecoder(ctx context.Context, input io.Reader, cfg audio.DecodeConfig) (audio.DecodeBackend, error) {
-	return tagdata.OpenPCM(ctx, input, cfg, codec.CodecFLAC, flac.Open, flac.OpenWithTags, flac.ReadTags)
+	return tagdata.OpenPCM(ctx, input, cfg, CodecName, flac.Open, flac.OpenWithTags, flac.ReadTags)
 }
