@@ -9,13 +9,12 @@ import (
 	"io"
 
 	"github.com/BeatGlow/audio"
+	"github.com/BeatGlow/audio/codec/mp3/header"
 	"github.com/BeatGlow/audio/codec/pcm"
 	"github.com/BeatGlow/audio/internal/mp3"
 	"github.com/BeatGlow/audio/internal/tagdata"
+	"github.com/BeatGlow/audio/tag/id3/wire"
 )
-
-// Identifier identifies MPEG Audio Layer III.
-const Identifier = "MP3"
 
 const probeWindow = 64 << 10
 
@@ -24,7 +23,7 @@ func OpenDecoder(ctx context.Context, input io.Reader, cfg audio.DecodeConfig) (
 	if cfg.ICYInterval == 0 {
 		if seeker, ok := input.(io.ReadSeeker); ok {
 			if start, err := seeker.Seek(0, io.SeekCurrent); err == nil {
-				return pcm.OpenPCMFile(ctx, seeker, start, Identifier, openFile, mp3.ReadTags)
+				return pcm.OpenPCMFile(ctx, seeker, start, header.Identifier, openFile, wire.ReadTags)
 			}
 		}
 	}
@@ -40,13 +39,13 @@ func OpenDecoder(ctx context.Context, input io.Reader, cfg audio.DecodeConfig) (
 	counted := &countedInput{Reader: stream, offset: start}
 	decoder, err := mp3.Open(ctx, counted)
 	if err != nil {
-		return audio.DecodeBackend{}, fmt.Errorf("codec: open %s: %w", Identifier, err)
+		return audio.DecodeBackend{}, fmt.Errorf("codec: open %s: %w", header.Identifier, err)
 	}
 	// Open primes a block. Start metadata publication at the byte boundary
 	// before that block, since the caller has yet to receive it.
 	metadata := tagdata.NewPlaybackMetadata(tagdata.Result{}, cfg.ICYStationName, icy,
 		func() int64 { return counted.offset }, decoder.BufferedInput, start)
-	return pcm.PCMBackend(decoder, Identifier, metadata), nil
+	return pcm.PCMBackend(decoder, header.Identifier, metadata), nil
 }
 
 func openFile(ctx context.Context, file *io.SectionReader) (*mp3.StreamDecoder, error) {
@@ -57,7 +56,7 @@ func openFile(ctx context.Context, file *io.SectionReader) (*mp3.StreamDecoder, 
 }
 
 func probe(ctx context.Context, input io.ReaderAt, size int64) error {
-	rate, err := mp3.Probe(input, size, 0)
+	rate, err := header.Probe(input, size, 0)
 	if canceled := ctx.Err(); canceled != nil {
 		return canceled
 	}

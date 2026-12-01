@@ -8,12 +8,11 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/BeatGlow/audio/codec/aac/adts"
-	"github.com/BeatGlow/audio/codec/mp3/bitstream"
-
 	"github.com/BeatGlow/audio"
 	"github.com/BeatGlow/audio/codec"
+	"github.com/BeatGlow/audio/codec/aac/adts"
 	_ "github.com/BeatGlow/audio/codec/all"
+	"github.com/BeatGlow/audio/codec/mp3/header"
 )
 
 func TestCodecOpenKeepsTaggedMP3GaplessAndDistinguishesTaggedAAC(t *testing.T) {
@@ -25,7 +24,7 @@ func TestCodecOpenKeepsTaggedMP3GaplessAndDistinguishesTaggedAAC(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got := decoder.(audio.RegisteredFormatSource).RegisteredFormat(); got != bitstream.Identifier {
+		if got := decoder.(audio.RegisteredFormatSource).RegisteredFormat(); got != header.Identifier {
 			t.Fatalf("registered format = %q, want MP3", got)
 		}
 		if channels, depth := len(decoder.PCMFormat().Layout), decoder.PCMFormat().Encoding.Bits; channels != 1 || depth != 32 {

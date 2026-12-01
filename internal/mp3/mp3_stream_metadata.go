@@ -7,12 +7,15 @@ import (
 	"errors"
 	"fmt"
 	"io"
+
+	"github.com/BeatGlow/audio/codec/mp3/header"
+	"github.com/BeatGlow/audio/tag/id3/wire"
 )
 
 // Bound leading tag traversal even when the reader cannot seek.
 const (
 	maxLeadingTags     = 8
-	maxLeadingTagBytes = (1 << 28) + 2*ID3HeaderSize
+	maxLeadingTagBytes = (1 << 28) + 2*wire.HeaderSize
 	id3v1Size          = 128
 	lameDecoderDelay   = 529
 )
@@ -26,10 +29,10 @@ func trailerPrefixSize(input []byte) int {
 	switch input[0] {
 	case 0:
 		size := len(input) - len(bytes.TrimLeft(input, "\x00"))
-		if size >= HeaderSize || size == len(input) {
+		if size >= header.HeaderSize || size == len(input) {
 			return size
 		}
-		if IsLayerIIIHeader(input[size:]) {
+		if header.IsLayerIIIHeader(input[size:]) {
 			return size
 		}
 	case 'T':
@@ -37,7 +40,7 @@ func trailerPrefixSize(input []byte) int {
 			return id3v1Size
 		}
 	case 'I':
-		if size, ok := ID3v2Size(input); ok {
+		if size, ok := wire.TagSize(input); ok {
 			return int(size)
 		}
 	case 'A':
@@ -69,14 +72,14 @@ func apeTrailerSize(input []byte) int {
 func skipID3(source *bufio.Reader) error {
 	var total int64
 	for range maxLeadingTags {
-		header, err := source.Peek(ID3HeaderSize)
+		header, err := source.Peek(wire.HeaderSize)
 		if err != nil && !errors.Is(err, io.EOF) {
 			return err
 		}
 		if len(header) < 3 || string(header[:3]) != "ID3" {
 			return nil
 		}
-		size, ok := ID3v2Size(header)
+		size, ok := wire.TagSize(header)
 		if !ok || total+size > maxLeadingTagBytes {
 			return fmt.Errorf("%w: invalid leading ID3 tag", ErrCorruptStream)
 		}
@@ -121,10 +124,10 @@ func (d *StreamDecoder) applyMetadata(data []byte, rate, channels int) bool {
 // Xing and Info tags follow the header, optional CRC and side information.
 // Only the audio frame count and position of the LAME extension are needed.
 func parseXing(frame []byte, sampleRate, channels int) (frames uint32, lameOffset int, ok bool) {
-	if len(frame) < HeaderSize {
+	if len(frame) < header.HeaderSize {
 		return 0, 0, false
 	}
-	offset := HeaderSize + sideInfoSize(sampleRate, channels)
+	offset := header.HeaderSize + sideInfoSize(sampleRate, channels)
 	if frame[1]&1 == 0 {
 		offset += 2
 	}
@@ -188,7 +191,7 @@ func parseLAME(frame []byte, offset int) (delay, padding int, ok bool) {
 }
 
 func parseVBRI(frame []byte) (frames uint32, ok bool) {
-	const offset = HeaderSize + 32
+	const offset = header.HeaderSize + 32
 	if len(frame) < offset+26 || string(frame[offset:offset+4]) != "VBRI" {
 		return 0, false
 	}

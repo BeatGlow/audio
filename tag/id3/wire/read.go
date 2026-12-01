@@ -1,4 +1,4 @@
-package mp3
+package wire
 
 import (
 	"bytes"
@@ -60,29 +60,29 @@ const (
 // reference to the input so callers can load the encoded image on demand.
 func ReadTags(source io.ReaderAt, size int64) (tagdata.Result, error) {
 	var result tagdata.Result
-	var header [ID3HeaderSize]byte
-	if size < int64(len(ID3Signature)) {
+	var header [HeaderSize]byte
+	if size < int64(len(Signature)) {
 		return result, nil
 	}
-	if _, err := source.ReadAt(header[:len(ID3Signature)], 0); err != nil {
+	if _, err := source.ReadAt(header[:len(Signature)], 0); err != nil {
 		return result, err
 	}
-	if string(header[:len(ID3Signature)]) != ID3Signature {
+	if string(header[:len(Signature)]) != Signature {
 		return result, nil
 	}
-	if _, err := source.ReadAt(header[len(ID3Signature):], int64(len(ID3Signature))); err != nil {
+	if _, err := source.ReadAt(header[len(Signature):], int64(len(Signature))); err != nil {
 		return result, err
 	}
-	tagSize, valid := ID3v2Size(header[:])
+	tagSize, valid := TagSize(header[:])
 	version := header[3]
 	if !valid || version < 2 || version > 4 || tagSize > size || tagSize > maxID3Tag {
 		return result, fmt.Errorf("invalid ID3 tag extent or version")
 	}
 	end := tagSize
 	if version == 4 && header[5]&0x10 != 0 {
-		end -= ID3HeaderSize
+		end -= HeaderSize
 	}
-	body := io.NewSectionReader(source, ID3HeaderSize, end-ID3HeaderSize)
+	body := io.NewSectionReader(source, HeaderSize, end-HeaderSize)
 	if version == 2 && header[5]&0x40 != 0 {
 		return result, fmt.Errorf("compressed ID3v2.2 tags are unsupported")
 	}

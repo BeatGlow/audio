@@ -88,6 +88,7 @@ genres, date, and track and disc numbers and totals. They also write
 original encoded artwork with an `image/*` MIME type and front cover,
 back cover, or other role. The ID3 block can hold up to 16 MiB of text and
 images combined. Strict metadata rejects unsupported fields and artwork.
+The shared ID3 writer in `tag/id3/encode` uses these same encoder options.
 
 With an exact `WithEncodeFrameCount`, these encoders write to any
 `io.Writer`. The frame count is the length of one plane. With an unknown

@@ -7,19 +7,19 @@ import (
 	"io"
 
 	"github.com/BeatGlow/audio"
-	"github.com/BeatGlow/audio/codec/ape/bitstream"
-	dsdstream "github.com/BeatGlow/audio/codec/dsd/bitstream"
+	apeBitstream "github.com/BeatGlow/audio/codec/ape/bitstream"
+	dsdBitstream "github.com/BeatGlow/audio/codec/dsd/bitstream"
 	"github.com/BeatGlow/audio/codec/flac/header"
-	matroskastream "github.com/BeatGlow/audio/codec/matroska/bitstream"
+	matroskaBitstream "github.com/BeatGlow/audio/codec/matroska/bitstream"
 	"github.com/BeatGlow/audio/codec/mp4"
 	"github.com/BeatGlow/audio/codec/ogg"
 	"github.com/BeatGlow/audio/codec/ogg/inspect"
 	"github.com/BeatGlow/audio/codec/wma/asf"
 	"github.com/BeatGlow/audio/internal/aiff"
 	"github.com/BeatGlow/audio/internal/iffchunks"
-	"github.com/BeatGlow/audio/internal/mp3"
 	"github.com/BeatGlow/audio/internal/tagdata"
 	"github.com/BeatGlow/audio/tag"
+	"github.com/BeatGlow/audio/tag/id3/wire"
 )
 
 // ReadMetadata reads tags and artwork descriptors without decoding PCM or
@@ -54,12 +54,12 @@ func readMetadata(ctx context.Context, src io.ReaderAt, size int64) (tagdata.Res
 	case string(prefix[:]) == header.Signature:
 		format = header.Identifier
 		result, err = header.ReadTags(source, size)
-	case string(prefix[:len(mp3.ID3Signature)]) == mp3.ID3Signature:
+	case string(prefix[:len(wire.Signature)]) == wire.Signature:
 		format = "ID3"
-		result, err = mp3.ReadTags(source, size)
-		if _, ok := bitstream.PayloadAfterID3(source, size); ok {
-			format = bitstream.Identifier
-			trailing, tagErr := bitstream.ReadTags(source, size)
+		result, err = wire.ReadTags(source, size)
+		if _, ok := apeBitstream.PayloadAfterID3(source, size); ok {
+			format = apeBitstream.Identifier
+			trailing, tagErr := apeBitstream.ReadTags(source, size)
 			trailing.Texts = append(trailing.Texts, result.Texts...)
 			trailing.Pictures = append(trailing.Pictures, result.Pictures...)
 			result, err = trailing, errors.Join(err, tagErr)
@@ -71,11 +71,11 @@ func readMetadata(ctx context.Context, src io.ReaderAt, size int64) (tagdata.Res
 			format = header.formatName()
 			switch header.kind {
 			case audioFileAPE:
-				result, err = bitstream.ReadTags(source, size)
+				result, err = apeBitstream.ReadTags(source, size)
 			case audioFileWAV:
 				result, err = iffchunks.ReadTags(source, size)
 			case audioFileDSF, audioFileDFF:
-				result, err = dsdstream.ReadTags(source, size, format)
+				result, err = dsdBitstream.ReadTags(source, size, format)
 			case audioFileAIFF, audioFileAIFC:
 				result, err = aiff.ReadTags(source, size)
 			case audioFileMP4:
@@ -88,7 +88,7 @@ func readMetadata(ctx context.Context, src io.ReaderAt, size int64) (tagdata.Res
 			case audioFileASF:
 				result, err = asf.ReadTags(source, size)
 			case audioFileMatroska:
-				result, err = matroskastream.ReadTags(ctx, source, size, 0)
+				result, err = matroskaBitstream.ReadTags(ctx, source, size, 0)
 			case audioFileUnknown:
 				err = audio.ErrUnsupportedFormat
 			}

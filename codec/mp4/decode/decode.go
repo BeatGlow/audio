@@ -9,10 +9,10 @@ import (
 
 	"github.com/BeatGlow/audio"
 	"github.com/BeatGlow/audio/codec/aac/adts"
-	"github.com/BeatGlow/audio/codec/aac/bitstream"
-	alacstream "github.com/BeatGlow/audio/codec/alac/bitstream"
+	aacBitstream "github.com/BeatGlow/audio/codec/aac/bitstream"
+	alacBitstream "github.com/BeatGlow/audio/codec/alac/bitstream"
 	"github.com/BeatGlow/audio/codec/mp4"
-	opusstream "github.com/BeatGlow/audio/codec/opus/bitstream"
+	opusBitstream "github.com/BeatGlow/audio/codec/opus/bitstream"
 	"github.com/BeatGlow/audio/codec/opus/header"
 	"github.com/BeatGlow/audio/codec/pcm"
 	"github.com/BeatGlow/audio/internal/m4a"
@@ -32,29 +32,29 @@ func OpenTrack(ctx context.Context, input *io.SectionReader, codecID string, reg
 		return nil, mp4.Format + "/" + codecID, audio.ErrUnsupportedFormat
 	}
 	if codecID == header.Identifier {
-		decoder, err := opusstream.OpenMP4(ctx, input)
+		decoder, err := opusBitstream.OpenMP4(ctx, input)
 		return decoder, mp4.Format + "/" + header.Identifier, err
 	}
-	if codecID != adts.Identifier && (registered == nil || registered(alacstream.Identifier)) {
-		decoder, err := alacstream.OpenMP4(ctx, input)
+	if codecID != adts.Identifier && (registered == nil || registered(alacBitstream.Identifier)) {
+		decoder, err := alacBitstream.OpenMP4(ctx, input)
 		if err == nil {
-			return decoder, mp4.Format + "/" + alacstream.Identifier, nil
+			return decoder, mp4.Format + "/" + alacBitstream.Identifier, nil
 		}
-		if !errors.Is(err, audio.ErrUnsupportedFormat) || codecID == alacstream.Identifier {
-			return nil, mp4.Format + "/" + alacstream.Identifier, err
+		if !errors.Is(err, audio.ErrUnsupportedFormat) || codecID == alacBitstream.Identifier {
+			return nil, mp4.Format + "/" + alacBitstream.Identifier, err
 		}
 	}
 	if registered != nil && !registered(adts.Identifier) {
 		if codecID == "" && registered(header.Identifier) {
-			decoder, err := opusstream.OpenMP4(ctx, input)
+			decoder, err := opusBitstream.OpenMP4(ctx, input)
 			return decoder, mp4.Format + "/" + header.Identifier, err
 		}
 		return nil, mp4.Format, audio.ErrUnsupportedFormat
 	}
-	decoder, err := bitstream.OpenMP4(ctx, input)
+	decoder, err := aacBitstream.OpenMP4(ctx, input)
 	if err != nil && codecID == "" && (registered == nil || registered(header.Identifier)) &&
 		errors.Is(err, m4a.ErrUnsupported) {
-		decoder, opusErr := opusstream.OpenMP4(ctx, input)
+		decoder, opusErr := opusBitstream.OpenMP4(ctx, input)
 		if !errors.Is(opusErr, audio.ErrUnsupportedFormat) {
 			return decoder, mp4.Format + "/" + header.Identifier, opusErr
 		}

@@ -1,4 +1,4 @@
-package mp3
+package wire
 
 import (
 	"context"
@@ -10,9 +10,11 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/BeatGlow/audio"
 	"github.com/BeatGlow/audio/tag"
 )
+
+// ErrUnsupportedMetadata indicates a field or picture that cannot be represented in ID3.
+var ErrUnsupportedMetadata = errors.New("unsupported ID3 metadata")
 
 const (
 	id3TrackTotal = "TRACKTOTAL"
@@ -31,12 +33,11 @@ var id3EncodeText = [...]struct {
 	{key: tag.Date, id: id3RecordingDate},
 }
 
-// EncodeID3 builds a bounded ID3v2.4 block, opening and closing selected
+// Encode builds a bounded ID3v2.4 block, opening and closing selected
 // artwork before the caller writes its container header.
-func EncodeID3(ctx context.Context, config audio.EncodeConfig) ([]byte, error) {
-	metadata := config.Metadata()
+func Encode(ctx context.Context, metadata tag.Metadata, strict bool) ([]byte, error) {
 	sourceTags := metadata.SourceTags()
-	if config.StrictMetadata() {
+	if strict {
 		if err := validateID3Text(metadata, sourceTags); err != nil {
 			return nil, err
 		}
@@ -61,13 +62,13 @@ func EncodeID3(ctx context.Context, config audio.EncodeConfig) ([]byte, error) {
 		return nil, err
 	}
 
-	if err := builder.addPictures(ctx, metadata.Artwork(), config.StrictMetadata()); err != nil {
+	if err := builder.addPictures(ctx, metadata.Artwork(), strict); err != nil {
 		return nil, err
 	}
 	if builder.frames == 0 {
 		return nil, nil
 	}
-	putID3Size(builder.data[6:], len(builder.data)-ID3HeaderSize)
+	putID3Size(builder.data[6:], len(builder.data)-HeaderSize)
 	return builder.data, nil
 }
 
@@ -159,14 +160,14 @@ func validateID3Text(metadata tag.Metadata, fields []tag.SourceTag) error {
 			if value != "" {
 				switch field.Key {
 				case tag.NowPlaying:
-					return fmt.Errorf("%w: ID3 metadata key NowPlaying", audio.ErrUnsupportedEncodeOption)
+					return fmt.Errorf("%w: ID3 metadata key NowPlaying", ErrUnsupportedMetadata)
 				case tag.Station:
-					return fmt.Errorf("%w: ID3 metadata key Station", audio.ErrUnsupportedEncodeOption)
+					return fmt.Errorf("%w: ID3 metadata key Station", ErrUnsupportedMetadata)
 				case tag.Unknown:
 					return fmt.Errorf("%w: ID3 field %q in namespace %q",
-						audio.ErrUnsupportedEncodeOption, field.Name, field.Namespace)
+						ErrUnsupportedMetadata, field.Name, field.Namespace)
 				default:
-					return fmt.Errorf("%w: ID3 metadata key %d", audio.ErrUnsupportedEncodeOption, field.Key)
+					return fmt.Errorf("%w: ID3 metadata key %d", ErrUnsupportedMetadata, field.Key)
 				}
 			}
 		}
@@ -226,7 +227,7 @@ func (b *id3Builder) addText(id id3FrameID, values []string) error {
 	payload := []byte{3} // UTF-8
 	for i, value := range values {
 		if !validID3String(value) {
-			return fmt.Errorf("%w: ID3 frame %s requires UTF-8 text without NUL", audio.ErrUnsupportedEncodeOption, id)
+			return fmt.Errorf("%w: ID3 frame %s requires UTF-8 text without NUL", ErrUnsupportedMetadata, id)
 		}
 		if len(value) > maxID3Text-len(payload)-min(i, 1) {
 			return fmt.Errorf("ID3 text frame %s exceeds metadata limit", id)
@@ -251,7 +252,7 @@ func (b *id3Builder) addPictures(ctx context.Context, artwork []tag.Artwork, str
 		if !ok {
 			if strict {
 				return fmt.Errorf("%w: ID3 artwork MIME type %q, role %d or description",
-					audio.ErrUnsupportedEncodeOption, item.MIMEType, item.Role)
+					ErrUnsupportedMetadata, item.MIMEType, item.Role)
 			}
 			continue
 		}

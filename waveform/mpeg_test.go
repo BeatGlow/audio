@@ -8,11 +8,10 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/BeatGlow/audio/codec/mp3/bitstream"
-
 	"github.com/BeatGlow/audio/codec"
 	"github.com/BeatGlow/audio/codec/aac/adts"
 	_ "github.com/BeatGlow/audio/codec/all"
+	"github.com/BeatGlow/audio/codec/mp3/header"
 	"github.com/BeatGlow/audio/internal/m4a"
 	"github.com/BeatGlow/audio/waveform"
 )
@@ -39,7 +38,7 @@ func TestWaveFormDecodesCompressedLibraryTracks(t *testing.T) {
 	}{
 		{
 			"stereo MP3",
-			bitstream.Identifier,
+			header.Identifier,
 			44_100,
 			readMediaFixture(t, "mp3-left-44100.mp3"),
 		},
@@ -87,7 +86,7 @@ func TestWaveFormDecodesCompressedLibraryTracks(t *testing.T) {
 				maxLeft = max(maxLeft, peak[0])
 				maxRight = max(maxRight, peak[1])
 			}
-			if tc.codec == bitstream.Identifier {
+			if tc.codec == header.Identifier {
 				if maxLeft < 0.35 || maxRight > 0.05 {
 					t.Fatalf("left-only MP3 decoded to peaks %g and %g", maxLeft, maxRight)
 				}

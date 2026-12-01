@@ -5,18 +5,18 @@ import (
 	"errors"
 	"fmt"
 	"io"
+
+	"github.com/BeatGlow/audio/codec/mp3/header"
 )
 
 const (
-	layerIIIDecodeHeaderBytes = 4
-	layerIIIReservoirBytes    = 511 // The largest 9-bit main_data_begin value.
-	layerIIIMPEG1             = 3
+	layerIIIReservoirBytes = 511 // The largest 9-bit main_data_begin value.
+	layerIIIMPEG1          = 3
 )
 
 var (
-	// ErrLayerIIIFrameProfile identifies a frame outside the native parser's
-	// Layer III profile or a free-format frame without an inferred size.
-	ErrLayerIIIFrameProfile = errors.New("unsupported MPEG Layer III frame profile")
+	// ErrLayerIIIFrameProfile indicates an unsupported Layer III frame.
+	ErrLayerIIIFrameProfile = header.ErrLayerIIIFrameProfile
 
 	// ErrLayerIIIReservoir identifies a frame that refers to unavailable history.
 	ErrLayerIIIReservoir = errors.New("MPEG Layer III main data precedes available history")
@@ -26,18 +26,11 @@ var (
 // decode one MPEG Layer III frame. Its granules are indexed by time, then
 // channel. MainData starts at the first granule's first scalefactor bit.
 type LayerIIIFrame struct {
-	Bytes         int
-	Samples       int // Per channel.
-	SampleRate    int
-	Bitrate       int   // Bits per second.
-	Version       uint8 // Header version ID: 3 for MPEG-1, 2 for MPEG-2, 0 for MPEG-2.5.
-	Channels      int
-	ChannelMode   uint8
-	ModeExtension uint8
-	SCFSI         [2]uint8 // Four reuse flags per channel, in bitstream order.
-	Granules      [2][2]LayerIIIGranule
-	MainData      []byte
-	MainDataBits  int // Valid bits in MainData, excluding byte alignment padding.
+	header.Frame
+	SCFSI        [2]uint8 // Four reuse flags per channel, in bitstream order.
+	Granules     [2][2]LayerIIIGranule
+	MainData     []byte
+	MainDataBits int // Valid bits in MainData, excluding byte alignment padding.
 }
 
 // LayerIIIGranule describes one 576-sample interval in one channel.
@@ -76,19 +69,20 @@ func (p *LayerIIIFrameParser) Parse(input []byte) (LayerIIIFrame, error) {
 // ParseSized takes the inferred unpadded frame length for a free-format
 // stream. A zero length requires the frame header to specify a bitrate.
 func (p *LayerIIIFrameParser) ParseSized(input []byte, unpaddedBytes int) (LayerIIIFrame, error) {
-	frame, sideStart, err := layerIIIDecodeHeader(input, unpaddedBytes)
+	info, sideStart, err := header.Parse(input, unpaddedBytes)
 	if err != nil {
 		return LayerIIIFrame{}, err
 	}
+	frame := LayerIIIFrame{Frame: info}
 	if len(input) < frame.Bytes {
 		return LayerIIIFrame{}, io.ErrUnexpectedEOF
 	}
-	sideEnd := sideStart + frame.sideInfoBytes()
+	sideEnd := sideStart + frame.SideInfoBytes()
 	if sideEnd > frame.Bytes {
 		return LayerIIIFrame{}, fmt.Errorf("%w: frame too short for side information", ErrCorruptStream)
 	}
 	side := input[sideStart:sideEnd]
-	if sideStart != layerIIIDecodeHeaderBytes &&
+	if sideStart != header.HeaderSize &&
 		layerIIIDecodeCRC(input[2:4], side) != binary.BigEndian.Uint16(input[4:6]) {
 		return LayerIIIFrame{}, fmt.Errorf("%w: MPEG audio CRC mismatch", ErrCorruptStream)
 	}
@@ -114,19 +108,6 @@ func (p *LayerIIIFrameParser) ParseSized(input []byte, unpaddedBytes int) (Layer
 	return frame, nil
 }
 
-func (f LayerIIIFrame) sideInfoBytes() int {
-	if f.Version == layerIIIMPEG1 {
-		if f.Channels == 1 {
-			return 17
-		}
-		return 32
-	}
-	if f.Channels == 1 {
-		return 9
-	}
-	return 17
-}
-
 // Reset discards history after a seek or other discontinuity.
 func (p *LayerIIIFrameParser) Reset() {
 	p.length = 0
@@ -139,75 +120,6 @@ func (p *LayerIIIFrameParser) saveSlots(slots []byte) {
 	copy(p.history[:keep], p.history[p.length-keep:p.length])
 	copy(p.history[keep:], slots)
 	p.length = keep + len(slots)
-}
-
-// Header layout, rates, and frame length follow ISO/IEC 11172-3 and
-// ISO/IEC 13818-3 sections 2.4.1.3 and 2.4.2.3. MPEG-2.5 uses the MPEG-2
-// syntax at half its sample rate.
-func layerIIIDecodeHeader(input []byte, unpaddedBytes int) (LayerIIIFrame, int, error) {
-	if len(input) < layerIIIDecodeHeaderBytes {
-		return LayerIIIFrame{}, 0, io.ErrUnexpectedEOF
-	}
-	if input[0] != 0xff || input[1]&0xe0 != 0xe0 {
-		return LayerIIIFrame{}, 0, fmt.Errorf("%w: invalid frame sync", ErrCorruptStream)
-	}
-	version := (input[1] >> 3) & 3
-	layer := (input[1] >> 1) & 3
-	if version == 1 || layer == 0 {
-		return LayerIIIFrame{}, 0, fmt.Errorf("%w: reserved version or layer", ErrCorruptStream)
-	}
-	if layer != 1 {
-		return LayerIIIFrame{}, 0, ErrLayerIIIFrameProfile
-	}
-	bitrateIndex := input[2] >> 4
-	rateIndex := (input[2] >> 2) & 3
-	if bitrateIndex == 15 || rateIndex == 3 {
-		return LayerIIIFrame{}, 0, fmt.Errorf("%w: reserved bitrate or sample rate", ErrCorruptStream)
-	}
-	if bitrateIndex == 0 && unpaddedBytes <= 0 {
-		return LayerIIIFrame{}, 0, ErrLayerIIIFrameProfile
-	}
-
-	rates := [...]int{44_100, 48_000, 32_000}
-	bitrates := [...]int{0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320}
-	rate := rates[rateIndex]
-	samples := 1152
-	if version != layerIIIMPEG1 {
-		bitrates = [...]int{0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160}
-		samples = 576
-		rate /= 2
-		if version == 0 {
-			rate /= 2
-		}
-	}
-	bitrate := bitrates[bitrateIndex] * 1_000
-	frameBytes := samples / 8 * bitrate / rate
-	if bitrateIndex == 0 {
-		if unpaddedBytes > maxFreeFrameBytes {
-			return LayerIIIFrame{}, 0, ErrLayerIIIFrameProfile
-		}
-		frameBytes = unpaddedBytes
-		bitrate = frameBytes * rate / (samples / 8)
-	}
-	mode := input[3] >> 6
-	frame := LayerIIIFrame{
-		Bytes:         frameBytes + int((input[2]>>1)&1),
-		Samples:       samples,
-		SampleRate:    rate,
-		Bitrate:       bitrate,
-		Version:       version,
-		Channels:      2,
-		ChannelMode:   mode,
-		ModeExtension: (input[3] >> 4) & 3,
-	}
-	if mode == 3 {
-		frame.Channels = 1
-	}
-	sideStart := layerIIIDecodeHeaderBytes
-	if input[1]&1 == 0 {
-		sideStart += 2
-	}
-	return frame, sideStart, nil
 }
 
 // ISO/IEC 11172-3 section 2.4.3.1 and Table B.5 specify an MSB-first CRC

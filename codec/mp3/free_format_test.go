@@ -7,11 +7,10 @@ import (
 	"io"
 	"testing"
 
-	"github.com/BeatGlow/audio/codec/mp3/bitstream"
-
 	"github.com/BeatGlow/audio"
 	"github.com/BeatGlow/audio/codec"
 	"github.com/BeatGlow/audio/codec/mp3"
+	"github.com/BeatGlow/audio/codec/mp3/header"
 	"github.com/BeatGlow/audio/waveform"
 )
 
@@ -36,7 +35,7 @@ func TestFreeFormatMP3PlaysWithAlternatingFramePadding(t *testing.T) {
 	} {
 		t.Run(makeReader.name, func(t *testing.T) {
 			got := codec.ReadSourceFormat(makeReader.open())
-			if got.Codec != bitstream.Identifier || got.SampleRateHz != 44_100 {
+			if got.Codec != header.Identifier || got.SampleRateHz != 44_100 {
 				t.Fatalf("source format = %+v, want 44.1 kHz MP3", got)
 			}
 			decoder, err := audio.NewDecoder[float32](t.Context(), makeReader.open())
@@ -89,7 +88,7 @@ func TestMP3ReportsCorruptionAfterTheValidAudioPrefix(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			input := untaggedMP3(7)
 			tc.corrupt(input[prefixFrames*frameSize:])
-			if format := codec.ReadSourceFormat(bytes.NewReader(input)); format.Codec != bitstream.Identifier {
+			if format := codec.ReadSourceFormat(bytes.NewReader(input)); format.Codec != header.Identifier {
 				t.Fatalf("source format = %+v, want MP3", format)
 			}
 			decoder, err := audio.NewDecoder[float32](t.Context(), bytes.NewReader(input))

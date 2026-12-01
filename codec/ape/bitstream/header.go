@@ -11,7 +11,7 @@ import (
 	"github.com/BeatGlow/audio"
 	"github.com/BeatGlow/audio/internal/aiff"
 	"github.com/BeatGlow/audio/internal/iffchunks"
-	"github.com/BeatGlow/audio/internal/mp3"
+	"github.com/BeatGlow/audio/tag/id3/wire"
 )
 
 const (
@@ -65,7 +65,7 @@ func MatchPrefix(prefix []byte) bool {
 // PayloadAfterID3 finds APE following a bounded sequence of ID3v2 tags.
 func PayloadAfterID3(file io.ReaderAt, size int64) (int64, bool) {
 	var offset int64
-	var prefix [mp3.ID3HeaderSize]byte
+	var prefix [wire.HeaderSize]byte
 	const maxLeadingID3Tags = 8
 	for range maxLeadingID3Tags + 1 {
 		if size-offset < int64(len(prefix)) {
@@ -77,7 +77,7 @@ func PayloadAfterID3(file io.ReaderAt, size int64) (int64, bool) {
 		if offset != 0 && MatchPrefix(prefix[:]) {
 			return offset, true
 		}
-		bytes, valid := mp3.LeadingID3v2Size(prefix[:])
+		bytes, valid := wire.LeadingSize(prefix[:])
 		if !valid || bytes > size-offset {
 			break
 		}

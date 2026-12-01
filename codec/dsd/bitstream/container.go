@@ -11,8 +11,8 @@ import (
 	"slices"
 
 	"github.com/BeatGlow/audio"
-	"github.com/BeatGlow/audio/internal/mp3"
 	"github.com/BeatGlow/audio/internal/tagdata"
+	"github.com/BeatGlow/audio/tag/id3/wire"
 )
 
 // Identifier is the registered DSD codec name.
@@ -368,7 +368,7 @@ func ReadTags(file io.ReaderAt, size int64, container string) (tagdata.Result, e
 		if length <= 0 {
 			return tagdata.Result{}, io.ErrUnexpectedEOF
 		}
-		return mp3.ReadTags(io.NewSectionReader(file, tags, length), length)
+		return wire.ReadTags(io.NewSectionReader(file, tags, length), length)
 	}
 	end, err := dffFormEnd(file, size)
 	if err != nil {
@@ -381,7 +381,7 @@ func ReadTags(file io.ReaderAt, size int64, container string) (tagdata.Result, e
 		}
 		if chunk.name == "ID3 " {
 			length := chunk.end - chunk.start
-			return mp3.ReadTags(io.NewSectionReader(file, chunk.start, length), length)
+			return wire.ReadTags(io.NewSectionReader(file, chunk.start, length), length)
 		}
 		offset = chunk.next
 	}

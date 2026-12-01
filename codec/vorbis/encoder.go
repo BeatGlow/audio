@@ -8,9 +8,9 @@ import (
 	"slices"
 
 	"github.com/BeatGlow/audio"
-	matroskastream "github.com/BeatGlow/audio/codec/matroska/bitstream"
+	matroskaBitstream "github.com/BeatGlow/audio/codec/matroska/bitstream"
 	"github.com/BeatGlow/audio/codec/ogg"
-	"github.com/BeatGlow/audio/codec/vorbis/bitstream"
+	vorbisBitstream "github.com/BeatGlow/audio/codec/vorbis/bitstream"
 	"github.com/BeatGlow/audio/codec/vorbis/comment"
 	"github.com/BeatGlow/audio/tag"
 )
@@ -77,9 +77,9 @@ func (m Matroska) OpenEncoder(ctx context.Context, w io.Writer, config audio.Enc
 	for _, header := range headers {
 		private = append(private, header...)
 	}
-	e.matroska, err = matroskastream.NewWriter(w, matroskastream.Track{
+	e.matroska, err = matroskaBitstream.NewWriter(w, matroskaBitstream.Track{
 		CodecID: "A_VORBIS", CodecPrivate: private, SampleRate: e.rate, Channels: len(e.order),
-	}, matroskastream.WriteOptions{
+	}, matroskaBitstream.WriteOptions{
 		WebM: m.WebM, Metadata: config.Metadata(), StrictMetadata: config.StrictMetadata(),
 	})
 	if err != nil {
@@ -142,7 +142,7 @@ func newEncoder(config audio.EncodeConfig, quality float64) (*encoder, error) {
 		return nil, fmt.Errorf("%w: Vorbis encoder requires 1 to 8 channels", audio.ErrFormat)
 	}
 	order := make([]int, channels)
-	for i, speaker := range bitstream.Layout(channels) {
+	for i, speaker := range vorbisBitstream.Layout(channels) {
 		order[i] = slices.Index(pcm.Layout, speaker)
 		if order[i] < 0 {
 			return nil, fmt.Errorf("%w: unsupported Vorbis speaker layout %v", audio.ErrFormat, pcm.Layout)
@@ -167,7 +167,7 @@ func newEncoder(config audio.EncodeConfig, quality float64) (*encoder, error) {
 
 type encoder struct {
 	out      *ogg.Writer
-	matroska *matroskastream.Writer
+	matroska *matroskaBitstream.Writer
 	rate     int
 	order    []int
 	pcm      [][blockSize]float32
@@ -273,7 +273,7 @@ func (e *encoder) writePacket(granule int64) error {
 }
 
 func (e *encoder) writeMatroskaPacket(data []byte, granule int64) error {
-	packet := matroskastream.AudioPacket{Data: data}
+	packet := matroskaBitstream.AudioPacket{Data: data}
 	if e.primed {
 		if e.granule > math.MaxInt64-blockHop {
 			return audio.ErrEncodeFrameCount

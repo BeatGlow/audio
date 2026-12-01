@@ -8,9 +8,9 @@ import (
 	"strings"
 
 	"github.com/BeatGlow/audio/internal/iffchunks"
-	"github.com/BeatGlow/audio/internal/mp3"
 	"github.com/BeatGlow/audio/internal/tagdata"
 	"github.com/BeatGlow/audio/tag"
+	"github.com/BeatGlow/audio/tag/id3/wire"
 )
 
 const (
@@ -70,7 +70,7 @@ func ReadTags(source io.ReaderAt, size int64) (tagdata.Result, error) {
 func readTagChunk(result *tagdata.Result, block *io.SectionReader, id string) error {
 	switch id {
 	case id3, id3Lower:
-		tags, err := mp3.ReadTags(block, block.Size())
+		tags, err := wire.ReadTags(block, block.Size())
 		if len(result.Texts)+len(result.Pictures)+len(tags.Texts)+len(tags.Pictures) > iffchunks.MaxChunks {
 			return fmt.Errorf("AIFF metadata field limit exceeded")
 		}

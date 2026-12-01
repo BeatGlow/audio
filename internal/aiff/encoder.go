@@ -10,7 +10,7 @@ import (
 
 	"github.com/BeatGlow/audio"
 	"github.com/BeatGlow/audio/internal/iffchunks"
-	"github.com/BeatGlow/audio/internal/mp3"
+	"github.com/BeatGlow/audio/tag/id3/encode"
 )
 
 const maxSampleRate = 1_048_575
@@ -39,7 +39,7 @@ func OpenPCMEncoder(ctx context.Context, w io.Writer, config audio.EncodeConfig,
 	if err != nil {
 		return nil, err
 	}
-	metadata, err := mp3.EncodeID3(ctx, config)
+	metadata, err := encode.Build(ctx, config)
 	if err != nil {
 		return nil, err
 	}

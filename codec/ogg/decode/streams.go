@@ -7,14 +7,14 @@ import (
 	"io"
 
 	"github.com/BeatGlow/audio"
-	"github.com/BeatGlow/audio/codec/flac/bitstream"
-	"github.com/BeatGlow/audio/codec/flac/header"
+	flacBitstream "github.com/BeatGlow/audio/codec/flac/bitstream"
+	flacHeader "github.com/BeatGlow/audio/codec/flac/header"
 	"github.com/BeatGlow/audio/codec/ogg"
 	"github.com/BeatGlow/audio/codec/ogg/inspect"
-	opusstream "github.com/BeatGlow/audio/codec/opus/bitstream"
-	opusheader "github.com/BeatGlow/audio/codec/opus/header"
-	vorbisstream "github.com/BeatGlow/audio/codec/vorbis/bitstream"
-	vorbisheader "github.com/BeatGlow/audio/codec/vorbis/header"
+	opusBitstream "github.com/BeatGlow/audio/codec/opus/bitstream"
+	opusHeader "github.com/BeatGlow/audio/codec/opus/header"
+	vorbisBitstream "github.com/BeatGlow/audio/codec/vorbis/bitstream"
+	vorbisHeader "github.com/BeatGlow/audio/codec/vorbis/header"
 	"github.com/BeatGlow/audio/internal/tagdata"
 )
 
@@ -38,12 +38,12 @@ func Open(ctx context.Context, source io.Reader, registered func(string) bool) (
 	}
 	var decoder Decoder
 	switch codecID {
-	case opusheader.Identifier:
-		decoder, err = opusstream.OpenOgg(ctx, packets)
-	case header.Identifier:
-		decoder, err = bitstream.OpenOgg(ctx, packets)
-	case vorbisheader.Identifier:
-		decoder, err = vorbisstream.OpenOgg(ctx, packets)
+	case opusHeader.Identifier:
+		decoder, err = opusBitstream.OpenOgg(ctx, packets)
+	case flacHeader.Identifier:
+		decoder, err = flacBitstream.OpenOgg(ctx, packets)
+	case vorbisHeader.Identifier:
+		decoder, err = vorbisBitstream.OpenOgg(ctx, packets)
 	}
 	name := ogg.Format + "/" + codecID
 	if err != nil {
@@ -52,9 +52,9 @@ func Open(ctx context.Context, source io.Reader, registered func(string) bool) (
 	packets.SetSource(source)
 	if file, ok := source.(*io.SectionReader); ok {
 		switch d := decoder.(type) {
-		case *opusstream.OggDecoder:
+		case *opusBitstream.OggDecoder:
 			decoder = d.WithOggSeeking(file)
-		case *bitstream.OggDecoder:
+		case *flacBitstream.OggDecoder:
 			decoder = d.WithOggSeeking(file)
 		}
 	}
