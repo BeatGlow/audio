@@ -6,6 +6,8 @@ import (
 	"errors"
 	"io"
 
+	"github.com/BeatGlow/audio/codec/ogg"
+
 	"github.com/BeatGlow/audio"
 
 	"github.com/BeatGlow/audio/internal/aiff"
@@ -264,7 +266,7 @@ func openSequentialBlocks(ctx context.Context, r io.Reader, fallback fallback) (
 		return openDSDStream(ctx, stream, kind, 0)
 	case apeSignature(prefix), string(prefix[:4]) == "FORM", string(prefix[:4]) == "\x1a\x45\xdf\xa3", mp4.Sniff(prefix), string(prefix) == asfHeaderGUID:
 		return nil, audio.ErrSeekRequired
-	case string(prefix[:4]) == oggSignature:
+	case string(prefix[:4]) == ogg.Signature:
 		opened, err := openOggAudio(ctx, stream, nil)
 		return opened.decoder, err
 	case string(prefix[:4]) == "fLaC", wave.Sniff(prefix):

@@ -5,32 +5,34 @@ import (
 	"context"
 	"io"
 
+	"github.com/BeatGlow/audio/codec/ogg"
+
 	"github.com/BeatGlow/audio/internal/tagdata"
 )
 
 type oggAudioState struct {
 	ctx      context.Context
-	packets  *oggPackets
+	packets  *ogg.Reader
 	tags     tagdata.Result
 	terminal error
 }
 
 func (d *oggAudioState) MetadataTags() tagdata.Result { return d.tags }
 
-func (d *oggAudioState) BufferedInput() int { return len(d.packets.page.body) - d.packets.offset }
+func (d *oggAudioState) BufferedInput() int { return d.packets.Buffered() }
 
 func (d *oggAudioState) Close() error {
 	d.terminal = io.ErrClosedPipe
 	return nil
 }
 
-func newOggPackets(source io.Reader) *oggPackets {
-	return &oggPackets{source: &io.LimitedReader{R: source, N: oggMaxHeaderBytes}}
+func newOggPackets(source io.Reader) *ogg.Reader {
+	return ogg.NewReader(&io.LimitedReader{R: source, N: oggMaxHeaderBytes})
 }
 
 func openOggAudio(ctx context.Context, source io.Reader, registered func(string) bool) (streamAudio, error) {
 	packets := newOggPackets(source)
-	format, err := packets.selectAudio(registered)
+	format, err := selectOggAudio(packets, registered)
 	if err != nil {
 		return streamAudio{format: "Ogg"}, err
 	}
@@ -51,13 +53,13 @@ func openOggAudio(ctx context.Context, source io.Reader, registered func(string)
 	if err != nil {
 		return streamAudio{format: name}, err
 	}
-	packets.source = source
+	packets.SetSource(source)
 	if file, ok := source.(*io.SectionReader); ok {
 		switch d := decoder.(type) {
 		case *oggOpusDecoder:
-			decoder = &seekableOggOpus{oggOpusDecoder: d, index: newOggSeekIndex(file, packets)}
+			decoder = &seekableOggOpus{oggOpusDecoder: d, index: ogg.NewSeekIndex(file, packets)}
 		case *oggFLACDecoder:
-			decoder = &seekableOggFLAC{oggFLACDecoder: d, index: newOggSeekIndex(file, packets)}
+			decoder = &seekableOggFLAC{oggFLACDecoder: d, index: ogg.NewSeekIndex(file, packets)}
 		}
 	}
 	return streamAudio{decoder: decoder, tags: decoder.MetadataTags(), buffered: decoder.BufferedInput, format: name}, nil
@@ -65,7 +67,7 @@ func openOggAudio(ctx context.Context, source io.Reader, registered func(string)
 
 func readOggAudioTags(source io.Reader) (tagdata.Result, string, error) {
 	packets := newOggPackets(source)
-	format, err := packets.selectAudio(nil)
+	format, err := selectOggAudio(packets, nil)
 	if err != nil {
 		return tagdata.Result{}, "Ogg", err
 	}
@@ -81,12 +83,12 @@ func readOggAudioTags(source io.Reader) (tagdata.Result, string, error) {
 	return tags, "Ogg/" + format.Codec, err
 }
 
-func readOggHeaderPacket(packets *oggPackets) ([]byte, error) {
-	packet, err := packets.next()
+func readOggHeaderPacket(packets *ogg.Reader) ([]byte, error) {
+	packet, err := packets.Next()
 	if err != nil {
 		return nil, oggRequired(err)
 	}
-	return packet.data, nil
+	return packet.Data, nil
 }
 
 func readOggComments(payload []byte) (tagdata.Result, error) {

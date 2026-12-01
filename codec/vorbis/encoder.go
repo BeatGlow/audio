@@ -7,6 +7,8 @@ import (
 	"math"
 	"slices"
 
+	"github.com/BeatGlow/audio/codec/ogg"
+
 	"github.com/BeatGlow/audio"
 	"github.com/BeatGlow/audio/codec"
 	"github.com/BeatGlow/audio/internal/tagdata"
@@ -107,7 +109,7 @@ func (o Ogg) OpenEncoder(ctx context.Context, w io.Writer, config audio.EncodeCo
 		return nil, err
 	}
 
-	e.out = codec.NewOggWriter(w)
+	e.out = ogg.NewWriter(w)
 	for _, packet := range vorbisWriteHeaders(e.rate, len(e.order), comments) {
 		if err := e.out.WriteHeaderPacket(packet); err != nil {
 			return nil, err
@@ -164,7 +166,7 @@ func newEncoder(config audio.EncodeConfig, quality float64) (*encoder, error) {
 }
 
 type encoder struct {
-	out      *codec.OggWriter
+	out      *ogg.Writer
 	matroska *codec.MatroskaWriter
 	rate     int
 	order    []int

@@ -6,6 +6,8 @@ import (
 	"errors"
 	"io"
 
+	"github.com/BeatGlow/audio/codec/ogg"
+
 	"github.com/BeatGlow/audio"
 	"github.com/BeatGlow/audio/internal/opus"
 	"github.com/BeatGlow/audio/internal/tagdata"
@@ -22,7 +24,7 @@ type oggOpusDecoder struct {
 	started bool
 }
 
-func openOggOpus(ctx context.Context, packets *oggPackets) (*oggOpusDecoder, error) {
+func openOggOpus(ctx context.Context, packets *ogg.Reader) (*oggOpusDecoder, error) {
 	head, err := readOggHeaderPacket(packets)
 	if err != nil {
 		return nil, err
@@ -44,7 +46,7 @@ func openOggOpus(ctx context.Context, packets *oggPackets) (*oggOpusDecoder, err
 	}, nil
 }
 
-func readOggOpusTags(packets *oggPackets) (tagdata.Result, error) {
+func readOggOpusTags(packets *ogg.Reader) (tagdata.Result, error) {
 	if _, err := readOggHeaderPacket(packets); err != nil {
 		return tagdata.Result{}, err
 	}
@@ -55,15 +57,15 @@ func readOggOpusTags(packets *oggPackets) (tagdata.Result, error) {
 	return readOggComments(payload)
 }
 
-func readOpusCommentPacket(packets *oggPackets) ([]byte, error) {
-	packet, err := packets.next()
+func readOpusCommentPacket(packets *ogg.Reader) ([]byte, error) {
+	packet, err := packets.Next()
 	if err != nil {
 		return nil, oggRequired(err)
 	}
-	if len(packet.data) < 8 || string(packet.data[:8]) != "OpusTags" || !packet.pageEnd || packet.granule != 0 || packets.segment != len(packets.page.laces) {
+	if len(packet.Data) < 8 || string(packet.Data[:8]) != "OpusTags" || !packet.PageEnd || packet.Granule != 0 || !packets.EndOfPage() {
 		return nil, errors.New("invalid OpusTags header")
 	}
-	return packet.data[8:], nil
+	return packet.Data[8:], nil
 }
 
 func (d *oggOpusDecoder) PCMFormat() audio.Format { return d.decoder.PCMFormat() }
@@ -90,11 +92,11 @@ func (d *oggOpusDecoder) decodePage() error {
 		if err := d.ctx.Err(); err != nil {
 			return err
 		}
-		packet, err := d.packets.next()
+		packet, err := d.packets.Next()
 		if err != nil {
 			return err
 		}
-		block, err := d.decoder.Decode(packet.data)
+		block, err := d.decoder.Decode(packet.Data)
 		if err != nil {
 			return err
 		}
@@ -105,30 +107,30 @@ func (d *oggOpusDecoder) decodePage() error {
 		for ch, plane := range block {
 			d.pcm[ch] = append(d.pcm[ch], plane...)
 		}
-		if packet.pageEnd {
+		if packet.PageEnd {
 			return d.trimPage(packet, frames)
 		}
 	}
 }
 
-func (d *oggOpusDecoder) trimPage(packet oggPacket, frames int64) error {
-	if packet.granule < 0 || packet.granule < d.granule {
+func (d *oggOpusDecoder) trimPage(packet ogg.Packet, frames int64) error {
+	if packet.Granule < 0 || packet.Granule < d.granule {
 		return errors.New("invalid Opus audio page granule")
 	}
 	if !d.started {
 		// An initial positive origin can occur in cropped and live streams.
-		d.origin = max(0, packet.granule-frames)
+		d.origin = max(0, packet.Granule-frames)
 		d.granule = d.origin
 		d.started = true
 	}
-	keep := packet.granule - d.granule
-	if !packet.streamEnd && keep != frames || keep > frames || packet.streamEnd && keep < d.skip {
+	keep := packet.Granule - d.granule
+	if !packet.StreamEnd && keep != frames || keep > frames || packet.StreamEnd && keep < d.skip {
 		return errors.New("decoded duration disagrees with Opus granule")
 	}
 	start := min(d.skip, keep)
 	d.skip -= start
-	d.granule = packet.granule
-	if packet.streamEnd {
+	d.granule = packet.Granule
+	if packet.StreamEnd {
 		d.terminal = io.EOF
 	}
 	trimPacketPlanes(d.pcm, start, keep)

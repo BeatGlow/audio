@@ -5,6 +5,8 @@ import (
 	"io"
 	"math"
 
+	"github.com/BeatGlow/audio/codec/ogg"
+
 	"github.com/BeatGlow/audio/internal/dsd"
 
 	"github.com/Eyevinn/mp4ff/aac"
@@ -208,8 +210,8 @@ func inspectAudioHeader(file io.ReaderAt, size int64) SourceFormat {
 		}
 		return SourceFormat{}
 	case audioFileOgg:
-		packets := oggPackets{source: io.NewSectionReader(file, 0, min(size, maxSourceFormatPrefix))}
-		format, _ := packets.selectAudio(nil)
+		packets := ogg.NewReader(io.NewSectionReader(file, 0, min(size, maxSourceFormatPrefix)))
+		format, _ := selectOggAudio(packets, nil)
 		return format
 	}
 	return header.format
@@ -271,7 +273,7 @@ func detectAudioFile(file io.ReaderAt, size int64) (audioFileHeader, error) {
 			result.format = sourceFormat(CodecFLAC, info.SampleRate)
 		}
 		return result, nil
-	case string(header[:4]) == oggSignature:
+	case string(header[:4]) == ogg.Signature:
 		return audioFileHeader{kind: audioFileOgg}, nil
 	case wave.Sniff(header[:]):
 		return audioFileHeader{

@@ -7,6 +7,8 @@ import (
 	"errors"
 	"io"
 
+	"github.com/BeatGlow/audio/codec/ogg"
+
 	"github.com/BeatGlow/audio"
 	"github.com/BeatGlow/audio/internal/alac/mp4"
 	"github.com/BeatGlow/audio/internal/flac"
@@ -199,7 +201,7 @@ func openMetadataStreamAudio(ctx context.Context, input *countedAudio, header []
 			return streamAudio{format: CodecFLAC}, err
 		}
 		return streamAudio{decoder: decoder, buffered: decoder.BufferedInput, tags: tags, format: CodecFLAC}, nil
-	case string(header[:4]) == oggSignature:
+	case string(header[:4]) == ogg.Signature:
 		return openOggAudio(ctx, input, opts.registered)
 	case wave.Sniff(header):
 		decoder, tags, err := wave.OpenWithTags(ctx, input)

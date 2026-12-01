@@ -9,6 +9,8 @@ import (
 	"slices"
 	"time"
 
+	"github.com/BeatGlow/audio/codec/ogg"
+
 	"github.com/thesyncim/gopus"
 	"github.com/thesyncim/gopus/multistream"
 
@@ -93,7 +95,7 @@ func (Ogg) OpenEncoder(ctx context.Context, w io.Writer, config audio.EncodeConf
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	e.out = codec.NewOggWriter(w)
+	e.out = ogg.NewWriter(w)
 	tags := make([]byte, 0, len("OpusTags")+comments.Size)
 	tags = comments.AppendTo(append(tags, "OpusTags"...))
 	if err := e.writeHeaders(head, tags); err != nil {
@@ -133,7 +135,7 @@ func openEncoder(ctx context.Context, config audio.EncodeConfig) (*encoder, []by
 
 type encoder struct {
 	codec     *gopus.MultistreamEncoder
-	out       *codec.OggWriter
+	out       *ogg.Writer
 	matroska  *codec.MatroskaWriter
 	pcm       []float32
 	order     []int

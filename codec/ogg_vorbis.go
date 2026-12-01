@@ -6,6 +6,8 @@ import (
 	"errors"
 	"io"
 
+	"github.com/BeatGlow/audio/codec/ogg"
+
 	"github.com/BeatGlow/audio/internal/tagdata"
 )
 
@@ -19,7 +21,7 @@ type oggVorbisDecoder struct {
 	haveStart bool
 }
 
-func openOggVorbis(ctx context.Context, packets *oggPackets) (*oggVorbisDecoder, error) {
+func openOggVorbis(ctx context.Context, packets *ogg.Reader) (*oggVorbisDecoder, error) {
 	headers, err := readOggVorbisHeaders(packets, 3)
 	if err != nil {
 		return nil, err
@@ -35,7 +37,7 @@ func openOggVorbis(ctx context.Context, packets *oggPackets) (*oggVorbisDecoder,
 	}, nil
 }
 
-func readOggVorbisHeaders(packets *oggPackets, count int) ([3][]byte, error) {
+func readOggVorbisHeaders(packets *ogg.Reader, count int) ([3][]byte, error) {
 	var headers [3][]byte
 	for i := range count {
 		packet, err := readOggHeaderPacket(packets)
@@ -47,7 +49,7 @@ func readOggVorbisHeaders(packets *oggPackets, count int) ([3][]byte, error) {
 	return headers, nil
 }
 
-func readOggVorbisTags(packets *oggPackets) (tagdata.Result, error) {
+func readOggVorbisTags(packets *ogg.Reader) (tagdata.Result, error) {
 	headers, err := readOggVorbisHeaders(packets, 2)
 	if err != nil {
 		return tagdata.Result{}, err
@@ -86,26 +88,26 @@ func (d *oggVorbisDecoder) decodePage() error {
 		if err := d.ctx.Err(); err != nil {
 			return err
 		}
-		packet, err := d.packets.next()
+		packet, err := d.packets.Next()
 		if err != nil {
 			return err
 		}
-		d.samples, err = d.decoder.Decode(d.samples, packet.data)
+		d.samples, err = d.decoder.Decode(d.samples, packet.Data)
 		if err != nil {
 			return err
 		}
 		if len(d.samples) > maxOggPageSamples {
 			return errors.New("decoded samples exceed the Ogg page limit")
 		}
-		if !packet.pageEnd {
+		if !packet.PageEnd {
 			continue
 		}
 		frames := int64(len(d.samples) / channels)
-		if packet.granule < 0 {
+		if packet.Granule < 0 {
 			return errors.New("invalid Vorbis audio page granule")
 		}
-		if packet.streamEnd {
-			keep := packet.granule - d.position
+		if packet.StreamEnd {
+			keep := packet.Granule - d.position
 			if keep < 0 || keep > frames {
 				return errors.New("invalid final Vorbis granule")
 			}
@@ -114,11 +116,11 @@ func (d *oggVorbisDecoder) decodePage() error {
 			if keep == 0 {
 				return io.EOF
 			}
-		} else if !d.haveStart && packet.granule < frames {
-			d.samples = d.samples[int(frames-packet.granule)*channels:]
+		} else if !d.haveStart && packet.Granule < frames {
+			d.samples = d.samples[int(frames-packet.Granule)*channels:]
 		}
 		d.haveStart = true
-		d.position = packet.granule
+		d.position = packet.Granule
 		return d.ctx.Err()
 	}
 }

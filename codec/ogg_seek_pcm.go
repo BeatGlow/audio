@@ -4,17 +4,19 @@ import (
 	"fmt"
 	"io"
 
+	"github.com/BeatGlow/audio/codec/ogg"
+
 	"github.com/BeatGlow/audio"
 	"github.com/BeatGlow/audio/internal/opus"
 )
 
 type seekableOggOpus struct {
 	*oggOpusDecoder
-	index   *oggSeekIndex
+	index   *ogg.SeekIndex
 	pending audio.Buffer[float32]
 }
 
-func (d *seekableOggOpus) newDecoder(packets *oggPackets) (*oggOpusDecoder, error) {
+func (d *seekableOggOpus) newDecoder(packets *ogg.Reader) (*oggOpusDecoder, error) {
 	decoder, err := opus.NewDecoder(d.head)
 	if err != nil {
 		return nil, err
@@ -29,7 +31,7 @@ func (d *seekableOggOpus) newDecoder(packets *oggPackets) (*oggOpusDecoder, erro
 }
 
 func (d *seekableOggOpus) loadIndex() error {
-	return d.index.load(d.ctx, func(packets *oggPackets) (int64, error) {
+	return d.index.Load(d.ctx, func(packets *ogg.Reader) (int64, error) {
 		first, err := d.newDecoder(packets)
 		if err != nil {
 			return 0, err
@@ -45,7 +47,7 @@ func (d *seekableOggOpus) FrameCount() (int64, bool) {
 	if err := d.loadIndex(); err != nil {
 		return 0, false
 	}
-	return max(0, d.index.end-d.index.initial.granule-d.decoder.PreSkip()), true
+	return max(0, d.index.EndGranule()-d.index.StartGranule()-d.decoder.PreSkip()), true
 }
 
 func (d *seekableOggOpus) SeekFrame(frame int64) error {
@@ -55,7 +57,7 @@ func (d *seekableOggOpus) SeekFrame(frame int64) error {
 	if err := d.loadIndex(); err != nil {
 		return err
 	}
-	count := max(0, d.index.end-d.index.initial.granule-d.decoder.PreSkip())
+	count := max(0, d.index.EndGranule()-d.index.StartGranule()-d.decoder.PreSkip())
 	if frame < 0 || frame > count {
 		return fmt.Errorf("invalid Ogg Opus seek frame %d", frame)
 	}
@@ -63,14 +65,14 @@ func (d *seekableOggOpus) SeekFrame(frame int64) error {
 		d.pending, d.terminal = nil, io.EOF
 		return nil
 	}
-	target := d.index.initial.granule + d.decoder.PreSkip() + frame
-	point := d.index.before(target - opusSeekPreRoll)
-	next, err := d.newDecoder(d.index.packets(point))
+	target := d.index.StartGranule() + d.decoder.PreSkip() + frame
+	packets, granule := d.index.ReaderAt(target - opusSeekPreRoll)
+	next, err := d.newDecoder(packets)
 	if err != nil {
 		return err
 	}
-	next.granule, next.started = point.granule, true
-	next.skip = target - point.granule
+	next.granule, next.started = granule, true
+	next.skip = target - granule
 	block, err := next.NextBlock()
 	if err != nil {
 		return oggRequired(err)
@@ -90,12 +92,12 @@ func (d *seekableOggOpus) NextBlock() (audio.Buffer[float32], error) {
 
 type seekableOggFLAC struct {
 	*oggFLACDecoder
-	index   *oggSeekIndex
+	index   *ogg.SeekIndex
 	pending audio.Buffer[int32]
 }
 
 func (d *seekableOggFLAC) loadIndex() error {
-	return d.index.load(d.ctx, func(packets *oggPackets) (int64, error) {
+	return d.index.Load(d.ctx, func(packets *ogg.Reader) (int64, error) {
 		decoder, err := newFLACPacketDecoder(d.info)
 		if err != nil {
 			return 0, err
@@ -105,22 +107,22 @@ func (d *seekableOggFLAC) loadIndex() error {
 			if err := d.ctx.Err(); err != nil {
 				return 0, err
 			}
-			packet, err := packets.next()
+			packet, err := packets.Next()
 			if err != nil {
 				return 0, err
 			}
-			if len(packet.data) != 0 || !packet.streamEnd {
-				block, err := decoder.Decode(packet.data)
+			if len(packet.Data) != 0 || !packet.StreamEnd {
+				block, err := decoder.Decode(packet.Data)
 				if err != nil {
 					return 0, err
 				}
 				frames += int64(block.Frames())
 			}
-			if packet.pageEnd {
-				if packet.granule < frames {
+			if packet.PageEnd {
+				if packet.Granule < frames {
 					return 0, fmt.Errorf("invalid initial Ogg FLAC granule")
 				}
-				return packet.granule - frames, nil
+				return packet.Granule - frames, nil
 			}
 		}
 	})
@@ -130,7 +132,7 @@ func (d *seekableOggFLAC) FrameCount() (int64, bool) {
 	if err := d.loadIndex(); err != nil {
 		return d.oggFLACDecoder.FrameCount()
 	}
-	return d.index.end - d.index.initial.granule, true
+	return d.index.EndGranule() - d.index.StartGranule(), true
 }
 
 func (d *seekableOggFLAC) SeekFrame(frame int64) error {
@@ -140,7 +142,7 @@ func (d *seekableOggFLAC) SeekFrame(frame int64) error {
 	if err := d.loadIndex(); err != nil {
 		return err
 	}
-	count := d.index.end - d.index.initial.granule
+	count := d.index.EndGranule() - d.index.StartGranule()
 	if frame < 0 || frame > count {
 		return fmt.Errorf("invalid Ogg FLAC seek frame %d", frame)
 	}
@@ -148,17 +150,17 @@ func (d *seekableOggFLAC) SeekFrame(frame int64) error {
 		d.pending, d.terminal = nil, io.EOF
 		return nil
 	}
-	target := d.index.initial.granule + frame
-	point := d.index.before(target)
+	target := d.index.StartGranule() + frame
+	packets, granule := d.index.ReaderAt(target)
 	decoder, err := newFLACPacketDecoder(d.info)
 	if err != nil {
 		return err
 	}
 	next := *d.oggFLACDecoder
-	next.packets, next.terminal = d.index.packets(point), nil
+	next.packets, next.terminal = packets, nil
 	next.flacPacketDecoder = decoder
-	next.read, next.total = uint64(point.granule-d.index.initial.granule), uint64(count)
-	for skip := target - point.granule; ; {
+	next.read, next.total = uint64(granule-d.index.StartGranule()), uint64(count)
+	for skip := target - granule; ; {
 		block, err := next.NextBlock()
 		if err != nil {
 			return oggRequired(err)

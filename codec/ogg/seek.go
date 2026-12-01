@@ -1,4 +1,4 @@
-package codec
+package ogg
 
 import (
 	"context"
@@ -13,7 +13,8 @@ type oggSeekPoint struct {
 	granule  int64  // decoded samples before the page
 }
 
-type oggSeekIndex struct {
+// SeekIndex locates page boundaries in a selected logical stream.
+type SeekIndex struct {
 	source  *io.SectionReader
 	serial  uint32
 	initial oggSeekPoint
@@ -23,25 +24,27 @@ type oggSeekIndex struct {
 	err     error
 }
 
-func newOggSeekIndex(source *io.SectionReader, packets *oggPackets) *oggSeekIndex {
+// NewSeekIndex starts an index from the current source and packet position.
+func NewSeekIndex(source *io.SectionReader, packets *Reader) *SeekIndex {
 	offset, _ := source.Seek(0, io.SeekCurrent)
-	return &oggSeekIndex{
+	return &SeekIndex{
 		source: source, serial: packets.serial,
 		initial: oggSeekPoint{offset: offset, previous: packets.seq},
 	}
 }
 
-func (s *oggSeekIndex) packets(point oggSeekPoint) *oggPackets {
-	return &oggPackets{
+func (s *SeekIndex) packets(point oggSeekPoint) *Reader {
+	return &Reader{
 		source: io.NewSectionReader(s.source, point.offset, s.source.Size()-point.offset),
 		serial: s.serial,
 		seq:    point.previous,
 	}
 }
 
-// After resolving the first granule, the index reads only headers and lacing
+// Load builds the seek index. It calls origin to resolve the first granule.
+// The remaining scan reads only headers and lacing
 // tables. An anchor never starts with a continued packet. Playback verifies CRCs.
-func (s *oggSeekIndex) load(ctx context.Context, origin func(*oggPackets) (int64, error)) error {
+func (s *SeekIndex) Load(ctx context.Context, origin func(*Reader) (int64, error)) error {
 	if !s.loaded {
 		s.loaded = true
 		s.err = s.build(ctx, origin)
@@ -49,7 +52,7 @@ func (s *oggSeekIndex) load(ctx context.Context, origin func(*oggPackets) (int64
 	return s.err
 }
 
-func (s *oggSeekIndex) build(ctx context.Context, origin func(*oggPackets) (int64, error)) error {
+func (s *SeekIndex) build(ctx context.Context, origin func(*Reader) (int64, error)) error {
 	base, err := origin(s.packets(s.initial))
 	if err != nil {
 		return err
@@ -72,7 +75,7 @@ func (s *oggSeekIndex) build(ctx context.Context, origin func(*oggPackets) (int6
 			return err
 		}
 		if _, err := page.readHeader(scan); err != nil {
-			return oggRequired(err)
+			return required(err)
 		}
 		size := int64(oggHeaderSize + len(page.laces) + len(page.body))
 		if size > scan.Size()-pos {
@@ -109,7 +112,22 @@ func (s *oggSeekIndex) build(ctx context.Context, origin func(*oggPackets) (int6
 	return nil
 }
 
-func (s *oggSeekIndex) before(granule int64) oggSeekPoint {
+// StartGranule returns the decoded sample position at the first audio page.
+func (s *SeekIndex) StartGranule() int64 { return s.initial.granule }
+
+// EndGranule returns the decoded sample position at the last indexed page.
+func (s *SeekIndex) EndGranule() int64 { return s.end }
+
+// ReaderAt starts a packet reader at the last indexed page at or before granule.
+func (s *SeekIndex) ReaderAt(granule int64) (*Reader, int64) {
+	if len(s.points) == 0 {
+		return s.packets(s.initial), s.initial.granule
+	}
+	point := s.before(granule)
+	return s.packets(point), point.granule
+}
+
+func (s *SeekIndex) before(granule int64) oggSeekPoint {
 	i := sort.Search(len(s.points), func(i int) bool { return s.points[i].granule > granule })
 	return s.points[max(0, i-1)]
 }

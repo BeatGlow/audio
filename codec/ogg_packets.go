@@ -1,96 +1,32 @@
 package codec
 
 import (
-	"encoding/binary"
 	"errors"
 	"io"
 
 	"github.com/BeatGlow/audio"
-	"github.com/BeatGlow/audio/internal/crc"
+	"github.com/BeatGlow/audio/codec/ogg"
 )
 
 const (
-	oggSignature      = "OggS"
-	oggHeaderSize     = 27
-	oggContinued      = 0x01
-	oggBOS            = 0x02
-	oggEOS            = 0x04
-	oggMaxPacket      = 4 << 20
+	oggSignature      = ogg.Signature // Used by the v1 adapter until its removal.
 	oggMaxHeaderBytes = 8 << 20
 )
 
-var errOggPacketLimit = errors.New("packet exceeds Ogg decode limit")
-
-type oggPage struct {
-	data    [oggPageBodyStart + oggMaxSegments*oggSegmentBytes]byte
-	laces   []byte
-	body    []byte
-	lastEnd int
-	flags   byte
-	serial  uint32
-	seq     uint32
-	granule int64
-}
-
-func (p *oggPage) readHeader(r io.Reader) (uint32, error) {
-	header := p.data[:oggHeaderSize]
-	if _, err := io.ReadFull(r, header); err != nil {
-		return 0, err
-	}
-	if string(header[:4]) != oggSignature || header[4] != 0 || header[5]&^byte(7) != 0 {
-		return 0, errors.New("invalid Ogg page header")
-	}
-	p.flags = header[5]
-	p.granule = int64(binary.LittleEndian.Uint64(header[6:14]))
-	p.serial = binary.LittleEndian.Uint32(header[14:18])
-	p.seq = binary.LittleEndian.Uint32(header[18:22])
-	wantCRC := binary.LittleEndian.Uint32(header[22:26])
-	clear(header[22:26])
-	bodyStart := oggHeaderSize + int(header[26])
-	p.laces = p.data[oggHeaderSize:bodyStart]
-	if _, err := io.ReadFull(r, p.laces); err != nil {
-		return 0, oggRequired(err)
-	}
-	size := 0
-	p.lastEnd = -1
-	for i, lace := range p.laces {
-		size += int(lace)
-		if lace < 255 {
-			p.lastEnd = i
-		}
-	}
-	if p.flags&oggEOS != 0 && p.lastEnd != len(p.laces)-1 {
-		return 0, io.ErrUnexpectedEOF
-	}
-	p.body = p.data[bodyStart : bodyStart+size]
-	return wantCRC, nil
-}
-
-func (p *oggPage) read(r io.Reader) error {
-	wantCRC, err := p.readHeader(r)
-	if err != nil {
-		return err
-	}
-	if _, err := io.ReadFull(r, p.body); err != nil {
-		return oggRequired(err)
-	}
-	if crc.ChecksumOgg(p.data[:oggHeaderSize+len(p.laces)+len(p.body)]) != wantCRC {
-		return errors.New("invalid Ogg page checksum")
-	}
-	return nil
-}
-
-// Each supported Ogg mapping places its identification packet alone on its BOS page.
-func (p *oggPage) identificationPacket() bool {
-	if p.flags&oggContinued != 0 || p.lastEnd < 0 || p.lastEnd != len(p.laces)-1 {
-		return false
-	}
-	for _, lace := range p.laces[:p.lastEnd] {
-		if lace != 255 {
+func selectOggAudio(packets *ogg.Reader, enabled func(string) bool) (SourceFormat, error) {
+	var selected SourceFormat
+	err := packets.SelectStream(func(packet []byte) bool {
+		format := inspectOggIdentification(packet)
+		if format.Codec == "" || enabled != nil && !enabled(format.Codec) {
 			return false
 		}
+		selected = format
+		return true
+	})
+	if errors.Is(err, ogg.ErrNoMatchingStream) {
+		err = audio.ErrUnsupportedFormat
 	}
-	return true
+	return selected, err
 }
 
 func inspectOggIdentification(packet []byte) SourceFormat {
@@ -105,105 +41,6 @@ func inspectOggIdentification(packet []byte) SourceFormat {
 		return SourceFormat{}
 	default:
 		return inspectVorbisIdentification(packet)
-	}
-}
-
-type oggPacket struct {
-	data      []byte
-	granule   int64
-	pageEnd   bool
-	streamEnd bool
-}
-
-type oggPackets struct {
-	source  io.Reader
-	page    oggPage
-	serial  uint32
-	seq     uint32
-	segment int
-	offset  int
-	pending []byte
-}
-
-func (r *oggPackets) selectAudio(registered func(string) bool) (SourceFormat, error) {
-	for {
-		if err := r.page.read(r.source); err != nil {
-			return SourceFormat{}, oggRequired(err)
-		}
-		if r.page.flags&oggBOS == 0 {
-			return SourceFormat{}, audio.ErrUnsupportedFormat
-		}
-		if !r.page.identificationPacket() {
-			continue
-		}
-		if format := inspectOggIdentification(r.page.body); format.Codec != "" && (registered == nil || registered(format.Codec)) {
-			r.serial, r.seq = r.page.serial, r.page.seq
-			return format, nil
-		}
-	}
-}
-
-func (r *oggPackets) next() (oggPacket, error) {
-	for {
-		start := r.offset
-		for r.segment < len(r.page.laces) {
-			lace := r.page.laces[r.segment]
-			r.segment++
-			r.offset += int(lace)
-			if lace == 255 {
-				continue
-			}
-			data := r.page.body[start:r.offset]
-			if len(r.pending) != 0 {
-				if len(data) > oggMaxPacket-len(r.pending) {
-					return oggPacket{}, errOggPacketLimit
-				}
-				r.pending = append(r.pending, data...)
-				data = r.pending
-				r.pending = r.pending[:0]
-			}
-			packet := oggPacket{data: data, granule: -1, pageEnd: r.segment-1 == r.page.lastEnd}
-			if packet.pageEnd {
-				packet.granule = r.page.granule
-				packet.streamEnd = r.page.flags&oggEOS != 0
-			}
-			return packet, nil
-		}
-		rest := r.page.body[start:r.offset]
-		if len(rest) > oggMaxPacket-len(r.pending) {
-			return oggPacket{}, errOggPacketLimit
-		}
-		r.pending = append(r.pending, rest...)
-		if r.page.flags&oggEOS != 0 {
-			if len(r.pending) != 0 {
-				return oggPacket{}, io.ErrUnexpectedEOF
-			}
-			return oggPacket{}, io.EOF
-		}
-		if err := r.nextPage(); err != nil {
-			if len(r.pending) != 0 {
-				err = oggRequired(err)
-			}
-			return oggPacket{}, err
-		}
-	}
-}
-
-func (r *oggPackets) nextPage() error {
-	for {
-		if err := r.page.read(r.source); err != nil {
-			return err
-		}
-		if r.page.serial != r.serial {
-			continue
-		}
-		if r.page.seq != r.seq+1 || r.page.flags&oggBOS != 0 ||
-			(r.page.flags&oggContinued != 0) != (len(r.pending) != 0) {
-			return errors.New("invalid Ogg page sequence or packet continuation")
-		}
-		r.seq = r.page.seq
-		r.segment, r.offset = 0, 0
-		return nil
 	}
 }
 

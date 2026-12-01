@@ -11,8 +11,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/BeatGlow/audio/codec/ogg"
+
 	"github.com/BeatGlow/audio"
-	"github.com/BeatGlow/audio/codec"
 	"github.com/BeatGlow/audio/codec/flac"
 	"github.com/BeatGlow/audio/codec/opus"
 	"github.com/BeatGlow/audio/tag"
@@ -208,7 +209,7 @@ func TestOggFLACPreservesPCMAndMetadataAcrossPages(t *testing.T) {
 func TestOggWriterTerminatesPacketThatExactlyFillsAPage(t *testing.T) {
 	t.Parallel()
 	var output bytes.Buffer
-	writer := codec.NewOggWriter(&output)
+	writer := ogg.NewWriter(&output)
 	if err := writer.WritePacket([]byte("identification"), 0); err != nil {
 		t.Fatal(err)
 	}

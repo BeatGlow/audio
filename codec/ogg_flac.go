@@ -7,6 +7,8 @@ import (
 	"io"
 	"slices"
 
+	"github.com/BeatGlow/audio/codec/ogg"
+
 	"github.com/BeatGlow/audio"
 	"github.com/BeatGlow/audio/internal/flac"
 	"github.com/BeatGlow/audio/internal/tagdata"
@@ -37,7 +39,7 @@ type oggFLACHeaders struct {
 	tagErr error
 }
 
-func readOggFLACHeaders(packets *oggPackets) (oggFLACHeaders, error) {
+func readOggFLACHeaders(packets *ogg.Reader) (oggFLACHeaders, error) {
 	var headers oggFLACHeaders
 	first, err := readOggHeaderPacket(packets)
 	if err != nil {
@@ -52,11 +54,11 @@ func readOggFLACHeaders(packets *oggPackets) (oggFLACHeaders, error) {
 	last := headers.stream.LastMetadata
 	actual := 0
 	for ; !last && actual < 4096; actual++ {
-		packet, err := packets.next()
+		packet, err := packets.Next()
 		if err != nil {
 			return headers, oggRequired(err)
 		}
-		data := packet.data
+		data := packet.Data
 		if len(data) < 4 || int(binary.BigEndian.Uint32(data[:4])&0xffffff) != len(data)-4 {
 			return headers, errors.New("invalid Ogg FLAC metadata block length")
 		}
@@ -65,7 +67,7 @@ func readOggFLACHeaders(packets *oggPackets) (oggFLACHeaders, error) {
 		}
 		totalBytes += len(data)
 		last = data[0]&0x80 != 0
-		if last && (!packet.pageEnd || packet.granule != 0 || packets.segment != len(packets.page.laces)) {
+		if last && (!packet.PageEnd || packet.Granule != 0 || !packets.EndOfPage()) {
 			return headers, errors.New("invalid last Ogg FLAC metadata page")
 		}
 		if headers.tagErr == nil {
@@ -78,7 +80,7 @@ func readOggFLACHeaders(packets *oggPackets) (oggFLACHeaders, error) {
 	return headers, nil
 }
 
-func readOggFLACTags(packets *oggPackets) (tagdata.Result, error) {
+func readOggFLACTags(packets *ogg.Reader) (tagdata.Result, error) {
 	headers, err := readOggFLACHeaders(packets)
 	if err != nil {
 		return tagdata.Result{}, err
@@ -86,7 +88,7 @@ func readOggFLACTags(packets *oggPackets) (tagdata.Result, error) {
 	return headers.tags, headers.tagErr
 }
 
-func openOggFLAC(ctx context.Context, packets *oggPackets) (*oggFLACDecoder, error) {
+func openOggFLAC(ctx context.Context, packets *ogg.Reader) (*oggFLACDecoder, error) {
 	headers, err := readOggFLACHeaders(packets)
 	if err != nil {
 		return nil, err
@@ -126,9 +128,9 @@ func (d *oggFLACDecoder) readBlock() (audio.Buffer[int32], error) {
 	if err := d.ctx.Err(); err != nil {
 		return nil, err
 	}
-	packet, err := d.packets.next()
+	packet, err := d.packets.Next()
 	// Some muxers emit a zero-byte EOS packet after the last FLAC frame.
-	if err == io.EOF || err == nil && packet.streamEnd && len(packet.data) == 0 {
+	if err == io.EOF || err == nil && packet.StreamEnd && len(packet.Data) == 0 {
 		if d.total != 0 && d.read != d.total {
 			return nil, io.ErrUnexpectedEOF
 		}
@@ -137,7 +139,7 @@ func (d *oggFLACDecoder) readBlock() (audio.Buffer[int32], error) {
 	if err != nil {
 		return nil, err
 	}
-	block, err := d.Decode(packet.data)
+	block, err := d.Decode(packet.Data)
 	if err != nil {
 		return nil, err
 	}
@@ -145,7 +147,7 @@ func (d *oggFLACDecoder) readBlock() (audio.Buffer[int32], error) {
 		return nil, err
 	}
 	d.read += uint64(block.Frames())
-	if d.total != 0 && (d.read > d.total || packet.streamEnd && d.read != d.total) {
+	if d.total != 0 && (d.read > d.total || packet.StreamEnd && d.read != d.total) {
 		return nil, io.ErrUnexpectedEOF
 	}
 	if d.order == nil {

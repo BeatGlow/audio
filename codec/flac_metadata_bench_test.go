@@ -11,6 +11,7 @@ import (
 	"github.com/BeatGlow/audio"
 	"github.com/BeatGlow/audio/codec"
 	_ "github.com/BeatGlow/audio/codec/all"
+	"github.com/BeatGlow/audio/codec/ogg"
 )
 
 const flacMetadataTitle = "FLAC metadata"
@@ -95,7 +96,7 @@ func TestFLACMetadataKeepsArtworkAcrossSubsequentBlocks(t *testing.T) {
 
 // Construct RFC 9639 metadata independently of the encoders so both revisions
 // see identical blocks. The picture payload is opaque to the metadata reader.
-func flacMetadataFixture(t testing.TB, ogg, illustrated bool) (data, art []byte) {
+func flacMetadataFixture(t testing.TB, inOgg, illustrated bool) (data, art []byte) {
 	t.Helper()
 	le, be := binary.LittleEndian, binary.BigEndian
 	prefix := []byte("fLaC\x00\x00\x00\x22")
@@ -132,14 +133,14 @@ func flacMetadataFixture(t testing.TB, ogg, illustrated bool) (data, art []byte)
 		blocks = append(blocks, makeFLACMetadataBlock(6, picture), makeFLACMetadataBlock(1, make([]byte, 512<<10)))
 	}
 	blocks[len(blocks)-1][0] |= 0x80
-	if !ogg {
+	if !inOgg {
 		for _, block := range blocks {
 			prefix = append(prefix, block...)
 		}
 		return prefix, art
 	}
 	var out bytes.Buffer
-	writer := codec.NewOggWriter(&out)
+	writer := ogg.NewWriter(&out)
 	first := be.AppendUint16([]byte("\x7fFLAC\x01\x00"), uint16(len(blocks)))
 	if err := writer.WriteHeaderPacket(append(first, prefix...)); err != nil {
 		t.Fatal(err)
