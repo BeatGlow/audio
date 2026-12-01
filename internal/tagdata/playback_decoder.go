@@ -21,6 +21,7 @@ type streamingPCMDecoder[T any] interface {
 }
 
 // OpenPCM prepares a direct PCM-producing decoder with file or stream metadata.
+// Pass a nil openWithTags for streams without embedded tags.
 func OpenPCM[T any, D streamingPCMDecoder[T]](ctx context.Context, input io.Reader, cfg audio.DecodeConfig, name string,
 	open func(context.Context, io.Reader) (D, error),
 	openWithTags func(context.Context, io.Reader) (D, Result, error),
@@ -40,8 +41,15 @@ func OpenPCM[T any, D streamingPCMDecoder[T]](ctx context.Context, input io.Read
 		icy = NewICYReader(ctx, input, cfg.ICYInterval)
 		input = icy
 	}
-	counter := &countedInput{Reader: input, offset: offset}
-	d, tags, err := openWithTags(ctx, counter)
+	counter := &countedInput{ctx: ctx, Reader: input, offset: offset}
+	var tags Result
+	var d D
+	var err error
+	if openWithTags == nil {
+		d, err = open(ctx, counter)
+	} else {
+		d, tags, err = openWithTags(ctx, counter)
+	}
 	if err != nil {
 		return audio.DecodeBackend{}, PCMError("open", name, err)
 	}
@@ -136,11 +144,15 @@ func PCMError(operation, name string, err error) error {
 }
 
 type countedInput struct {
+	ctx context.Context
 	io.Reader
 	offset int64
 }
 
 func (r *countedInput) Read(p []byte) (int, error) {
+	if err := r.ctx.Err(); err != nil {
+		return 0, err
+	}
 	n, err := r.Reader.Read(p)
 	r.offset += int64(n)
 	return n, err

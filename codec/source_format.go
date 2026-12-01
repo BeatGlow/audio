@@ -18,7 +18,6 @@ import (
 	"github.com/BeatGlow/audio/codec/wma/asf"
 	"github.com/BeatGlow/audio/internal/aiff"
 	"github.com/BeatGlow/audio/internal/alac/mp4"
-	"github.com/BeatGlow/audio/internal/dolby"
 	"github.com/BeatGlow/audio/internal/dsd"
 	"github.com/BeatGlow/audio/internal/flac"
 	wave "github.com/BeatGlow/audio/internal/iffchunks"
@@ -33,10 +32,7 @@ type SourceFormat struct {
 }
 
 const (
-	CodecAC3    = dolby.AC3CodecName  // Dolby Digital.
-	CodecEAC3   = dolby.EAC3CodecName // Dolby Digital Plus.
-	CodecTrueHD = truehd.CodecName    // Dolby TrueHD.
-	CodecDSD    = dsd.CodecName       // Direct Stream Digital.
+	CodecDSD = dsd.CodecName // Direct Stream Digital.
 
 	CodecPCM   = wave.PCMCodecName   // Uncompressed pulse-code modulation.
 	CodecALaw  = wave.ALawCodecName  // G.711 A-law.
@@ -289,8 +285,8 @@ func detectAudioFile(file io.ReaderAt, size int64) (audioFileHeader, error) {
 		}, nil
 	}
 
-	if binary.BigEndian.Uint16(header[:]) == trueHDTimestampSync && size >= trueHDPrefixSize {
-		var prefix [trueHDPrefixSize]byte
+	if binary.BigEndian.Uint16(header[:]) == truehd.TimestampSync && size >= truehd.StreamPrefixSize {
+		var prefix [truehd.StreamPrefixSize]byte
 		if _, err := file.ReadAt(prefix[:], 0); err != nil {
 			return audioFileHeader{}, err
 		}

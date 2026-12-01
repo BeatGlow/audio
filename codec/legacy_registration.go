@@ -8,16 +8,21 @@ import (
 	"github.com/BeatGlow/audio/codec/aac/adts"
 	alacstream "github.com/BeatGlow/audio/codec/alac/bitstream"
 	apestream "github.com/BeatGlow/audio/codec/ape/bitstream"
+	"github.com/BeatGlow/audio/codec/dolby/ac3"
+	dolbystream "github.com/BeatGlow/audio/codec/dolby/bitstream"
+	"github.com/BeatGlow/audio/codec/dolby/eac3"
 	flacstream "github.com/BeatGlow/audio/codec/flac/bitstream"
 	matroskastream "github.com/BeatGlow/audio/codec/matroska/bitstream"
 	mp3stream "github.com/BeatGlow/audio/codec/mp3/bitstream"
 	opusstream "github.com/BeatGlow/audio/codec/opus/bitstream"
+	truehdstream "github.com/BeatGlow/audio/codec/truehd/bitstream"
 	vorbisstream "github.com/BeatGlow/audio/codec/vorbis/bitstream"
 	"github.com/BeatGlow/audio/codec/wma/asf"
 	"github.com/BeatGlow/audio/internal/alac/mp4"
 	"github.com/BeatGlow/audio/internal/dsd"
 	"github.com/BeatGlow/audio/internal/iffchunks"
 	"github.com/BeatGlow/audio/internal/mp3"
+	"github.com/BeatGlow/audio/internal/truehd"
 )
 
 // The name-based adapter exists for v1 callers. Built-ins register from their
@@ -59,14 +64,12 @@ func RegisterBuiltinFormat(name string) {
 			return string(prefix[:3]) == mp3.ID3Signature || mp3.IsLayerIIIHeader(prefix)
 		})
 
-	case CodecAC3, CodecEAC3, CodecTrueHD:
-		size := dolbyPrefixSize
-		if name == CodecTrueHD {
-			size = trueHDPrefixSize
-		}
-		register(size, func(prefix []byte) bool {
-			return dolbyStreamHeader(prefix).format.Codec == name
-		})
+	case ac3.Identifier:
+		register(dolbystream.PrefixSize, ac3.MatchPrefix)
+	case eac3.Identifier:
+		register(dolbystream.PrefixSize, eac3.MatchPrefix)
+	case truehdstream.Identifier:
+		register(truehd.StreamPrefixSize, truehd.MatchPrefix)
 	case adts.Identifier:
 		register(12, func(prefix []byte) bool {
 			return len(prefix) >= 7 && (string(prefix[:3]) == "ID3" ||

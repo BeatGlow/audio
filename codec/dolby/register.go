@@ -3,29 +3,21 @@ package dolby
 
 import (
 	"github.com/BeatGlow/audio"
-	"github.com/BeatGlow/audio/codec"
-	"github.com/BeatGlow/audio/internal/dolby"
-)
-
-// AC3CodecName and EAC3CodecName identify the Dolby Digital codecs.
-const (
-	AC3CodecName  = dolby.AC3CodecName
-	EAC3CodecName = dolby.EAC3CodecName
+	"github.com/BeatGlow/audio/codec/dolby/ac3"
+	"github.com/BeatGlow/audio/codec/dolby/bitstream"
+	"github.com/BeatGlow/audio/codec/dolby/eac3"
+	_ "github.com/BeatGlow/audio/tag/id3"
 )
 
 func init() {
 	audio.Register(audio.Registration{
-		Name: AC3CodecName,
-		Probe: audio.PrefixProbe(6, func(p []byte) bool {
-			return len(p) == 6 && p[0] == 0x0b && p[1] == 0x77 && !dolby.IsEnhanced(p)
-		}),
-		OpenDecoder: codec.OpenBackend,
+		Name:        ac3.Identifier,
+		Probe:       audio.PrefixProbe(bitstream.PrefixSize, ac3.MatchPrefix),
+		OpenDecoder: ac3.OpenDecoder,
 	})
 	audio.Register(audio.Registration{
-		Name: EAC3CodecName,
-		Probe: audio.PrefixProbe(6, func(p []byte) bool {
-			return len(p) == 6 && p[0] == 0x0b && p[1] == 0x77 && dolby.IsEnhanced(p)
-		}),
-		OpenDecoder: codec.OpenBackend,
+		Name:        eac3.Identifier,
+		Probe:       audio.PrefixProbe(bitstream.PrefixSize, eac3.MatchPrefix),
+		OpenDecoder: eac3.OpenDecoder,
 	})
 }

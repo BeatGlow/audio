@@ -246,7 +246,7 @@ func openMetadataStreamAudio(ctx context.Context, input *countedAudio, header []
 		if err != nil {
 			return streamAudio{format: format}, err
 		}
-		return streamAudio{decoder: decoder, buffered: decoder.Buffered, format: format}, nil
+		return streamAudio{decoder: decoder, buffered: decoder.BufferedInput, format: format}, nil
 	}
 	if rate, _ := adtsFrame(header); rate != 0 {
 		const format = "ADTS/AAC"

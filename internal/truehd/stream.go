@@ -23,3 +23,9 @@ func StreamOffset(prefix []byte) (int, bool) {
 	}
 	return 0, false
 }
+
+// MatchPrefix reports whether prefix is the start of a standalone TrueHD stream.
+func MatchPrefix(prefix []byte) bool {
+	_, ok := StreamOffset(prefix)
+	return ok
+}

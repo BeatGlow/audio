@@ -7,12 +7,6 @@ import (
 	"github.com/BeatGlow/audio/internal/crc"
 )
 
-// AC3CodecName and EAC3CodecName identify the Dolby Digital codecs.
-const (
-	AC3CodecName  = "AC-3"
-	EAC3CodecName = "E-AC-3"
-)
-
 // syncWord starts every syncframe.
 const syncWord = 0x0B77
 

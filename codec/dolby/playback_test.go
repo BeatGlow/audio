@@ -1,4 +1,4 @@
-package codec_test
+package dolby_test
 
 import (
 	"bytes"
@@ -15,13 +15,16 @@ import (
 	"github.com/BeatGlow/audio"
 	"github.com/BeatGlow/audio/codec"
 	_ "github.com/BeatGlow/audio/codec/all"
+	"github.com/BeatGlow/audio/codec/dolby/ac3"
+	"github.com/BeatGlow/audio/codec/dolby/eac3"
+	truehdstream "github.com/BeatGlow/audio/codec/truehd/bitstream"
 	"github.com/BeatGlow/audio/waveform"
 )
 
 const (
-	ac3Fixture    = "../internal/dolby/testdata/tones-5.1.ac3"
-	eac3Fixture   = "../internal/dolby/testdata/tones-7.1-replacement.eac3"
-	trueHDFixture = "../internal/truehd/testdata/48000-51.thd"
+	ac3Fixture    = "../../internal/dolby/testdata/tones-5.1.ac3"
+	eac3Fixture   = "../../internal/dolby/testdata/tones-7.1-replacement.eac3"
+	trueHDFixture = "../../internal/truehd/testdata/48000-51.thd"
 )
 
 func TestStandaloneDolbyPlaybackAndWaveforms(t *testing.T) {
@@ -39,13 +42,13 @@ func TestStandaloneDolbyPlaybackAndWaveforms(t *testing.T) {
 		layout                         audio.Layout
 		timestamp                      bool
 	}{
-		{name: "AC3 5.1", fixture: ac3Fixture, codec: codec.CodecAC3, rate: 48000, frames: 3072, layout: surround},
-		{name: "EAC3 mono", fixture: "../internal/dolby/testdata/tone-mono.eac3", codec: codec.CodecEAC3, rate: 48000, frames: 3072, layout: audio.Layout{audio.Mono}},
-		{name: "EAC3 7.1 additive", fixture: "../internal/dolby/testdata/tones-7.1-additive.eac3", codec: codec.CodecEAC3, rate: 48000, frames: 4608, layout: seven},
-		{name: "EAC3 7.1 replacement", fixture: eac3Fixture, codec: codec.CodecEAC3, matroska: "../testdata/matroska-eac3-71.mka", rate: 48000, frames: 4608, layout: seven},
-		{name: "TrueHD 5.1", fixture: trueHDFixture, codec: codec.CodecTrueHD, matroska: "../testdata/matroska-truehd-51.mka", rate: 48000, frames: 2880, layout: surround},
-		{name: "TrueHD 96 kHz with timestamp", fixture: "../internal/truehd/testdata/96000-stereo.thd", codec: codec.CodecTrueHD, rate: 96000, frames: 2016, layout: audio.Layout{audio.FrontLeft, audio.FrontRight}, timestamp: true},
-		{name: "TrueHD channel presentation with objects", fixture: "../internal/truehd/testdata/48000-71-objects.thd", codec: codec.CodecTrueHD, rate: 48000, frames: 800, layout: append(surround[:6:6], audio.BackLeft, audio.BackRight)},
+		{name: "AC3 5.1", fixture: ac3Fixture, codec: ac3.Identifier, rate: 48000, frames: 3072, layout: surround},
+		{name: "EAC3 mono", fixture: "../../internal/dolby/testdata/tone-mono.eac3", codec: eac3.Identifier, rate: 48000, frames: 3072, layout: audio.Layout{audio.Mono}},
+		{name: "EAC3 7.1 additive", fixture: "../../internal/dolby/testdata/tones-7.1-additive.eac3", codec: eac3.Identifier, rate: 48000, frames: 4608, layout: seven},
+		{name: "EAC3 7.1 replacement", fixture: eac3Fixture, codec: eac3.Identifier, matroska: "../../testdata/matroska-eac3-71.mka", rate: 48000, frames: 4608, layout: seven},
+		{name: "TrueHD 5.1", fixture: trueHDFixture, codec: truehdstream.Identifier, matroska: "../../testdata/matroska-truehd-51.mka", rate: 48000, frames: 2880, layout: surround},
+		{name: "TrueHD 96 kHz with timestamp", fixture: "../../internal/truehd/testdata/96000-stereo.thd", codec: truehdstream.Identifier, rate: 96000, frames: 2016, layout: audio.Layout{audio.FrontLeft, audio.FrontRight}, timestamp: true},
+		{name: "TrueHD channel presentation with objects", fixture: "../../internal/truehd/testdata/48000-71-objects.thd", codec: truehdstream.Identifier, rate: 48000, frames: 800, layout: append(surround[:6:6], audio.BackLeft, audio.BackRight)},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			data := readStandaloneDolbyFixture(t, tc.fixture)

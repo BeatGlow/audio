@@ -3,20 +3,15 @@ package truehd
 
 import (
 	"github.com/BeatGlow/audio"
-	"github.com/BeatGlow/audio/codec"
+	"github.com/BeatGlow/audio/codec/truehd/bitstream"
 	"github.com/BeatGlow/audio/internal/truehd"
+	_ "github.com/BeatGlow/audio/tag/id3"
 )
-
-// CodecName identifies TrueHD audio.
-const CodecName = truehd.CodecName
 
 func init() {
 	audio.Register(audio.Registration{
-		Name: CodecName,
-		Probe: audio.PrefixProbe(truehd.StreamPrefixSize, func(p []byte) bool {
-			_, ok := truehd.StreamOffset(p)
-			return ok
-		}),
-		OpenDecoder: codec.OpenBackend,
+		Name:        bitstream.Identifier,
+		Probe:       audio.PrefixProbe(truehd.StreamPrefixSize, truehd.MatchPrefix),
+		OpenDecoder: bitstream.OpenDecoder,
 	})
 }
