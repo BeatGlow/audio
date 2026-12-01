@@ -1,4 +1,5 @@
-package codec
+// Package bitstream handles FLAC container mappings.
+package bitstream
 
 import (
 	"context"
@@ -7,18 +8,26 @@ import (
 	"io"
 	"slices"
 
+	"github.com/BeatGlow/audio/internal/flac"
+
 	"github.com/BeatGlow/audio/codec/ogg"
 
 	"github.com/BeatGlow/audio"
-	"github.com/BeatGlow/audio/internal/flac"
 	"github.com/BeatGlow/audio/internal/tagdata"
 )
 
+// Identifier identifies FLAC audio.
+const Identifier = "FLAC"
+
 const oggFLACPrefix = "\x7fFLAC\x01\x00"
 
-type oggFLACDecoder struct {
-	oggAudioState
-	*flacPacketDecoder
+// OggDecoder reads decoded audio from a selected Ogg logical stream.
+type OggDecoder struct {
+	ctx      context.Context
+	packets  *ogg.Reader
+	tags     tagdata.Result
+	terminal error
+	*PacketDecoder
 	total  uint64
 	read   uint64
 	layout audio.Layout
@@ -41,7 +50,7 @@ type oggFLACHeaders struct {
 
 func readOggFLACHeaders(packets *ogg.Reader) (oggFLACHeaders, error) {
 	var headers oggFLACHeaders
-	first, err := readOggHeaderPacket(packets)
+	first, err := packets.NextHeader()
 	if err != nil {
 		return headers, err
 	}
@@ -80,7 +89,8 @@ func readOggFLACHeaders(packets *ogg.Reader) (oggFLACHeaders, error) {
 	return headers, nil
 }
 
-func readOggFLACTags(packets *ogg.Reader) (tagdata.Result, error) {
+// ReadOggTags reads metadata packets from a selected stream.
+func ReadOggTags(packets *ogg.Reader) (tagdata.Result, error) {
 	headers, err := readOggFLACHeaders(packets)
 	if err != nil {
 		return tagdata.Result{}, err
@@ -88,32 +98,33 @@ func readOggFLACTags(packets *ogg.Reader) (tagdata.Result, error) {
 	return headers.tags, headers.tagErr
 }
 
-func openOggFLAC(ctx context.Context, packets *ogg.Reader) (*oggFLACDecoder, error) {
+// OpenOgg consumes the identification and metadata packets of a selected stream.
+func OpenOgg(ctx context.Context, packets *ogg.Reader) (*OggDecoder, error) {
 	headers, err := readOggFLACHeaders(packets)
 	if err != nil {
 		return nil, err
 	}
-	decoder, err := newFLACPacketDecoder(headers.stream.StreamInfo)
+	decoder, err := NewPacketDecoder(headers.stream.StreamInfo)
 	if err != nil {
 		return nil, err
 	}
 	layout, order := flac.ChannelLayoutFromTags(headers.stream.Channels, headers.tags)
-	return &oggFLACDecoder{
-		oggAudioState:     oggAudioState{ctx: ctx, packets: packets, tags: headers.tags},
-		flacPacketDecoder: decoder, total: headers.stream.TotalSamples,
+	return &OggDecoder{
+		ctx: ctx, packets: packets, tags: headers.tags,
+		PacketDecoder: decoder, total: headers.stream.TotalSamples,
 		layout: layout, order: order,
 	}, nil
 }
 
-func (d *oggFLACDecoder) PCMFormat() audio.Format {
-	format := d.flacPacketDecoder.PCMFormat()
+func (d *OggDecoder) PCMFormat() audio.Format {
+	format := d.PacketDecoder.PCMFormat()
 	format.Layout = slices.Clone(d.layout)
 	return format
 }
 
-func (d *oggFLACDecoder) FrameCount() (int64, bool) { return int64(d.total), d.total != 0 }
+func (d *OggDecoder) FrameCount() (int64, bool) { return int64(d.total), d.total != 0 }
 
-func (d *oggFLACDecoder) NextBlock() (audio.Buffer[int32], error) {
+func (d *OggDecoder) NextBlock() (audio.Buffer[int32], error) {
 	if d.terminal != nil {
 		return nil, d.terminal
 	}
@@ -124,7 +135,7 @@ func (d *oggFLACDecoder) NextBlock() (audio.Buffer[int32], error) {
 	return block, err
 }
 
-func (d *oggFLACDecoder) readBlock() (audio.Buffer[int32], error) {
+func (d *OggDecoder) readBlock() (audio.Buffer[int32], error) {
 	if err := d.ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -157,4 +168,32 @@ func (d *oggFLACDecoder) readBlock() (audio.Buffer[int32], error) {
 		d.planes[ch] = block[filePlane]
 	}
 	return audio.Buffer[int32](d.planes[:len(d.order)]), nil
+}
+
+// MetadataTags returns the tags from the Ogg headers.
+func (d *OggDecoder) MetadataTags() tagdata.Result { return d.tags }
+
+// BufferedInput reports bytes remaining in the current Ogg page.
+func (d *OggDecoder) BufferedInput() int { return d.packets.Buffered() }
+
+// Close releases playback state. The caller owns the source.
+func (d *OggDecoder) Close() error {
+	d.terminal = io.ErrClosedPipe
+	return nil
+}
+
+func oggRequired(err error) error {
+	if err == io.EOF {
+		return io.ErrUnexpectedEOF
+	}
+	return err
+}
+
+// InspectOgg reports the sample rate from a compatible identification packet.
+func InspectOgg(packet []byte) int {
+	header, err := readOggFLACStreamInfo(packet)
+	if err == nil && header.MinBlockSize >= 16 && header.MaxBlockSize >= 16 {
+		return header.SampleRate
+	}
+	return 0
 }

@@ -2,6 +2,9 @@ package codec
 
 import (
 	"github.com/BeatGlow/audio"
+	flacstream "github.com/BeatGlow/audio/codec/flac/bitstream"
+	opusstream "github.com/BeatGlow/audio/codec/opus/bitstream"
+	vorbisstream "github.com/BeatGlow/audio/codec/vorbis/bitstream"
 	"github.com/BeatGlow/audio/internal/alac/mp4"
 	"github.com/BeatGlow/audio/internal/dsd"
 	"github.com/BeatGlow/audio/internal/iffchunks"
@@ -33,7 +36,7 @@ func RegisterBuiltinFormat(name string) {
 		match("DSD ")
 		register(16, func(p []byte) bool { return len(p) == 16 && string(p[:4]) == "FRM8" && string(p[12:]) == "DSD " })
 		register(dsd.WavPackHeaderSize, dsd.IsWavPackDSD)
-	case CodecFLAC:
+	case flacstream.Identifier:
 		match("fLaC")
 		match(oggSignature)
 	case CodecAPE:
@@ -60,12 +63,12 @@ func RegisterBuiltinFormat(name string) {
 			return len(prefix) >= 7 && (string(prefix[:3]) == "ID3" ||
 				prefix[0] == 0xff && prefix[1]&0xf6 == 0xf0 || mp4.Sniff(prefix))
 		})
-	case CodecOpus:
+	case opusstream.Identifier:
 		match(oggSignature)
 		register(12, mp4.Sniff)
 	case CodecWMA:
 		match(asfHeaderGUID)
-	case CodecVorbis:
+	case vorbisstream.Identifier:
 		match(oggSignature)
 	case CodecALAC:
 		register(12, mp4.Sniff)

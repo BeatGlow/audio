@@ -11,6 +11,10 @@ import (
 	"strings"
 	"testing"
 
+	flacstream "github.com/BeatGlow/audio/codec/flac/bitstream"
+	opusstream "github.com/BeatGlow/audio/codec/opus/bitstream"
+	vorbisstream "github.com/BeatGlow/audio/codec/vorbis/bitstream"
+
 	"github.com/urfave/cli/v3"
 
 	"github.com/BeatGlow/audio"
@@ -22,25 +26,25 @@ func TestTranscodeWritesAndDecodesNewTargets(t *testing.T) {
 		name, ext, format, magic, marker, codecName string
 		rate                                        int
 	}{
-		{name: "native FLAC", ext: ".FLAC", magic: "fLaC", codecName: codec.CodecFLAC, rate: 44100},
+		{name: "native FLAC", ext: ".FLAC", magic: "fLaC", codecName: flacstream.Identifier, rate: 44100},
 		{name: "ALAC from M4A extension", ext: ".M4A", marker: "ftypM4A ", codecName: codec.CodecALAC, rate: 44100},
 		{name: "ALAC explicit", ext: ".audio", format: "alac", marker: "ftypM4A ", codecName: codec.CodecALAC, rate: 44100},
 		{name: "AAC-LC from ADTS extension", ext: ".AAC", magic: "ID3", codecName: codec.CodecAAC, rate: 44100},
 		{name: "AAC-LC in MP4 explicit", ext: ".m4a", format: "aac-mp4", marker: "ftypM4A ", codecName: codec.CodecAAC, rate: 44100},
 		{name: "MP3", ext: ".MP3", magic: "ID3", codecName: codec.CodecMP3, rate: 44100},
-		{name: "Ogg Vorbis default", ext: ".OGG", magic: "OggS", codecName: codec.CodecVorbis, rate: 44100},
-		{name: "Ogg Vorbis explicit", ext: ".audio", format: "ogg-vorbis", magic: "OggS", codecName: codec.CodecVorbis, rate: 44100},
-		{name: "Ogg FLAC", ext: ".ogg", format: "ogg-flac", magic: "OggS", codecName: codec.CodecFLAC, rate: 44100},
-		{name: "Ogg Opus", ext: ".opus", magic: "OggS", codecName: codec.CodecOpus, rate: 48000},
-		{name: "Opus with .ogg", ext: ".ogg", format: "opus", magic: "OggS", codecName: codec.CodecOpus, rate: 48000},
+		{name: "Ogg Vorbis default", ext: ".OGG", magic: "OggS", codecName: vorbisstream.Identifier, rate: 44100},
+		{name: "Ogg Vorbis explicit", ext: ".audio", format: "ogg-vorbis", magic: "OggS", codecName: vorbisstream.Identifier, rate: 44100},
+		{name: "Ogg FLAC", ext: ".ogg", format: "ogg-flac", magic: "OggS", codecName: flacstream.Identifier, rate: 44100},
+		{name: "Ogg Opus", ext: ".opus", magic: "OggS", codecName: opusstream.Identifier, rate: 48000},
+		{name: "Opus with .ogg", ext: ".ogg", format: "opus", magic: "OggS", codecName: opusstream.Identifier, rate: 48000},
 		{name: "Matroska PCM from MKA extension", ext: ".MKA", magic: "\x1a\x45\xdf\xa3", codecName: codec.CodecPCM, rate: 44100},
 		{name: "Matroska PCM float64", ext: ".mka", format: "matroska-float64", codecName: codec.CodecPCM, rate: 44100},
-		{name: "Matroska FLAC", ext: ".mka", format: "matroska-flac", codecName: codec.CodecFLAC, rate: 44100},
+		{name: "Matroska FLAC", ext: ".mka", format: "matroska-flac", codecName: flacstream.Identifier, rate: 44100},
 		{name: "Matroska AAC-LC", ext: ".mka", format: "matroska-aac", codecName: codec.CodecAAC, rate: 44100},
-		{name: "Matroska Opus", ext: ".mka", format: "matroska-opus", codecName: codec.CodecOpus, rate: 48000},
-		{name: "Matroska Vorbis", ext: ".mka", format: "matroska-vorbis", codecName: codec.CodecVorbis, rate: 44100},
-		{name: "WebM Opus from extension", ext: ".WEBM", magic: "\x1a\x45\xdf\xa3", marker: "webm", codecName: codec.CodecOpus, rate: 48000},
-		{name: "WebM Vorbis", ext: ".webm", format: "webm-vorbis", marker: "webm", codecName: codec.CodecVorbis, rate: 44100},
+		{name: "Matroska Opus", ext: ".mka", format: "matroska-opus", codecName: opusstream.Identifier, rate: 48000},
+		{name: "Matroska Vorbis", ext: ".mka", format: "matroska-vorbis", codecName: vorbisstream.Identifier, rate: 44100},
+		{name: "WebM Opus from extension", ext: ".WEBM", magic: "\x1a\x45\xdf\xa3", marker: "webm", codecName: opusstream.Identifier, rate: 48000},
+		{name: "WebM Vorbis", ext: ".webm", format: "webm-vorbis", marker: "webm", codecName: vorbisstream.Identifier, rate: 44100},
 		{name: "RF64", ext: ".rf64", magic: "RF64", rate: 44100},
 		{name: "BW64", ext: ".bw64", magic: "BW64", rate: 44100},
 		{name: "AIFF-C", ext: ".aifc", magic: "FORM", marker: "NONE", rate: 44100},
@@ -124,7 +128,7 @@ func TestTranscodeReadsAPEFromStandardInput(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = file.Close() })
-	if got := codec.ReadSourceFormat(file); got.Codec != codec.CodecFLAC {
+	if got := codec.ReadSourceFormat(file); got.Codec != flacstream.Identifier {
 		t.Fatalf("output format = %+v, want FLAC", got)
 	}
 	decoder, err := audio.NewDecoder[int32](t.Context(), file)

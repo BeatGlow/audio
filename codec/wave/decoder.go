@@ -10,17 +10,17 @@ import (
 	"github.com/BeatGlow/audio/internal/tagdata"
 )
 
-// FormatName identifies the WAVE container.
-const FormatName = "WAVE"
+// Format identifies the WAVE container.
+const Format = "WAVE"
 
 func init() {
 	audio.Register(audio.Registration{
-		Name:        FormatName,
+		Name:        Format,
 		Probe:       audio.PrefixProbe(12, iffchunks.Sniff),
 		OpenDecoder: openDecoder,
 	})
 }
 
 func openDecoder(ctx context.Context, input io.Reader, cfg audio.DecodeConfig) (audio.DecodeBackend, error) {
-	return tagdata.OpenPCM(ctx, input, cfg, FormatName, iffchunks.Open, iffchunks.OpenWithTags, iffchunks.ReadTags)
+	return tagdata.OpenPCM(ctx, input, cfg, Format, iffchunks.Open, iffchunks.OpenWithTags, iffchunks.ReadTags)
 }

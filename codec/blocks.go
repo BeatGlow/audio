@@ -6,6 +6,12 @@ import (
 	"errors"
 	"io"
 
+	oggdecode "github.com/BeatGlow/audio/codec/ogg/decode"
+
+	flacstream "github.com/BeatGlow/audio/codec/flac/bitstream"
+	opusstream "github.com/BeatGlow/audio/codec/opus/bitstream"
+	vorbisstream "github.com/BeatGlow/audio/codec/vorbis/bitstream"
+
 	"github.com/BeatGlow/audio/codec/ogg"
 
 	"github.com/BeatGlow/audio"
@@ -16,6 +22,8 @@ import (
 	"github.com/BeatGlow/audio/internal/m4a"
 	"github.com/BeatGlow/audio/internal/mp3"
 )
+
+const oggSignature = ogg.Signature // Used by the v1 adapter until its removal.
 
 // nativeBlockDecoder pulls native PCM synchronously, on one goroutine at a time.
 type nativeBlockDecoder interface {
@@ -138,8 +146,7 @@ func openSeekableBlocks(ctx context.Context, source io.ReadSeeker, start int64, 
 		decoder, err := openASFWMA(ctx, input)
 		return decoder, format, err
 	case audioFileOgg:
-		opened, err := openOggAudio(ctx, input, opts.registered)
-		return opened.decoder, opened.format, err
+		return oggdecode.Open(ctx, input, opts.registered)
 	case audioFileAIFF, audioFileAIFC:
 		decoder, err := aiff.Open(ctx, input, header.kind == audioFileAIFC)
 		if err != nil {
@@ -157,7 +164,7 @@ func openSeekableBlocks(ctx context.Context, source io.ReadSeeker, start int64, 
 		}
 		return decoder, format, nil
 	case audioFileMP4:
-		if header.format.Codec == CodecOpus {
+		if header.format.Codec == opusstream.Identifier {
 			decoder, err := openMP4Opus(ctx, input)
 			return decoder, "MP4/Opus", err
 		}
@@ -171,14 +178,14 @@ func openSeekableBlocks(ctx context.Context, source io.ReadSeeker, start int64, 
 			}
 		}
 		if opts.registered != nil && !opts.registered(CodecAAC) {
-			if header.format.Codec == "" && opts.registered(CodecOpus) {
+			if header.format.Codec == "" && opts.registered(opusstream.Identifier) {
 				decoder, err := openMP4Opus(ctx, input)
 				return decoder, "MP4/Opus", err
 			}
 			return nil, format, audio.ErrUnsupportedFormat
 		}
 		decoder, err := openMP4AAC(ctx, input)
-		if err != nil && header.format.Codec == "" && (opts.registered == nil || opts.registered(CodecOpus)) &&
+		if err != nil && header.format.Codec == "" && (opts.registered == nil || opts.registered(opusstream.Identifier)) &&
 			errors.Is(err, m4a.ErrUnsupported) {
 			decoder, opusErr := openMP4Opus(ctx, input)
 			if !errors.Is(opusErr, audio.ErrUnsupportedFormat) {
@@ -212,7 +219,7 @@ func registeredFile(registered func(string) bool, header audioFileHeader) bool {
 	case audioFileDSF, audioFileDFF, audioFileWavPackDSD:
 		return registered(CodecDSD)
 	case audioFileFLAC:
-		return registered(CodecFLAC)
+		return registered(flacstream.Identifier)
 	case audioFileAPE:
 		return registered(CodecAPE)
 	case audioFileWAV:
@@ -228,17 +235,17 @@ func registeredFile(registered func(string) bool, header audioFileHeader) bool {
 	case audioFileASF:
 		return registered(CodecWMA)
 	case audioFileOgg:
-		return registered(CodecVorbis) || registered(CodecOpus) || registered(CodecFLAC)
+		return registered(vorbisstream.Identifier) || registered(opusstream.Identifier) || registered(flacstream.Identifier)
 	case audioFileMP4:
 		switch header.format.Codec {
 		case CodecALAC:
 			return registered(CodecALAC)
 		case CodecAAC:
 			return registered(CodecAAC)
-		case CodecOpus:
-			return registered(CodecOpus)
+		case opusstream.Identifier:
+			return registered(opusstream.Identifier)
 		default:
-			return registered(CodecAAC) || registered(CodecALAC) || registered(CodecOpus)
+			return registered(CodecAAC) || registered(CodecALAC) || registered(opusstream.Identifier)
 		}
 	default:
 		return false
@@ -267,8 +274,8 @@ func openSequentialBlocks(ctx context.Context, r io.Reader, fallback fallback) (
 	case apeSignature(prefix), string(prefix[:4]) == "FORM", string(prefix[:4]) == "\x1a\x45\xdf\xa3", mp4.Sniff(prefix), string(prefix) == asfHeaderGUID:
 		return nil, audio.ErrSeekRequired
 	case string(prefix[:4]) == ogg.Signature:
-		opened, err := openOggAudio(ctx, stream, nil)
-		return opened.decoder, err
+		decoder, _, err := oggdecode.Open(ctx, stream, nil)
+		return decoder, err
 	case string(prefix[:4]) == "fLaC", wave.Sniff(prefix):
 		return openNativeBlocks(ctx, stream)
 	}

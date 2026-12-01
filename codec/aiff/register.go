@@ -10,20 +10,20 @@ import (
 	"github.com/BeatGlow/audio/internal/tagdata"
 )
 
-// FormatName and AIFCFormatName identify the AIFF and AIFF-C containers.
+// Format and AIFCFormat identify the AIFF and AIFF-C containers.
 const (
-	FormatName     = "AIFF"
-	AIFCFormatName = "AIFC"
+	Format     = "AIFF"
+	AIFCFormat = "AIFC"
 )
 
 func init() {
-	register(FormatName, false)
-	register(AIFCFormatName, true)
+	register(Format, false)
+	register(AIFCFormat, true)
 }
 
 func register(form string, compressed bool) {
 	audio.Register(audio.Registration{
-		Name: FormatName,
+		Name: Format,
 		Probe: audio.PrefixProbe(12, func(p []byte) bool {
 			return len(p) == 12 && string(p[:4]) == "FORM" && string(p[8:]) == form
 		}),

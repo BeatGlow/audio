@@ -3,18 +3,15 @@ package vorbis
 
 import (
 	"github.com/BeatGlow/audio"
-	"github.com/BeatGlow/audio/codec"
+	"github.com/BeatGlow/audio/codec/ogg"
+	oggdecode "github.com/BeatGlow/audio/codec/ogg/decode"
+	vorbisstream "github.com/BeatGlow/audio/codec/vorbis/bitstream"
 )
-
-// CodecName identifies Vorbis audio.
-const CodecName = codec.CodecVorbis
 
 func init() {
 	audio.Register(audio.Registration{
-		Name: CodecName,
-		Probe: audio.PrefixProbe(4, func(p []byte) bool {
-			return string(p) == "OggS"
-		}),
-		OpenDecoder: codec.OpenBackend,
+		Name:        vorbisstream.Identifier,
+		Probe:       audio.PrefixProbe(len(ogg.Signature), ogg.MatchPrefix),
+		OpenDecoder: oggdecode.OpenDecoder,
 	})
 }

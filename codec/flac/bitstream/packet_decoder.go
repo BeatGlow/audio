@@ -1,4 +1,4 @@
-package codec
+package bitstream
 
 import (
 	"bytes"
@@ -7,11 +7,13 @@ import (
 	"io"
 	"slices"
 
-	"github.com/BeatGlow/audio"
 	"github.com/BeatGlow/audio/internal/flac"
+
+	"github.com/BeatGlow/audio"
 )
 
-type flacPacketDecoder struct {
+// PacketDecoder decodes FLAC frames stored in container packets.
+type PacketDecoder struct {
 	info         flac.StreamInfo
 	input        bytes.Reader
 	reader       *flac.Reader
@@ -19,19 +21,20 @@ type flacPacketDecoder struct {
 	planes       [8][]int32
 	layout       audio.Layout
 	order        []int
-	totalSamples uint64 // STREAMINFO sample count when known.
+	TotalSamples uint64 // STREAMINFO sample count when known.
 }
 
-func newFLACPacketDecoder(info flac.StreamInfo) (*flacPacketDecoder, error) {
+// NewPacketDecoder initializes packet decoding from STREAMINFO.
+func NewPacketDecoder(info flac.StreamInfo) (*PacketDecoder, error) {
 	if info.SampleRate == 0 || info.BitDepth < 4 {
 		return nil, fmt.Errorf("%w: invalid FLAC STREAMINFO rate or bit depth", audio.ErrUnsupportedFormat)
 	}
-	d := &flacPacketDecoder{info: info}
+	d := &PacketDecoder{info: info}
 	d.reader = flac.NewReaderSize(&d.input, 4<<10)
 	return d, nil
 }
 
-func (d *flacPacketDecoder) PCMFormat() audio.Format {
+func (d *PacketDecoder) PCMFormat() audio.Format {
 	layout := slices.Clone(d.layout)
 	if layout == nil {
 		layout = audio.LayoutFromMask(d.info.Channels, 0)
@@ -46,7 +49,7 @@ func (d *flacPacketDecoder) PCMFormat() audio.Format {
 	}
 }
 
-func (d *flacPacketDecoder) Decode(packet []byte) (audio.Buffer[int32], error) {
+func (d *PacketDecoder) Decode(packet []byte) (audio.Buffer[int32], error) {
 	d.input.Reset(packet)
 	defer d.input.Reset(nil)
 	d.reader.Reset(&d.input)
@@ -75,4 +78,9 @@ func (d *flacPacketDecoder) Decode(packet []byte) (audio.Buffer[int32], error) {
 		}
 	}
 	return audio.Buffer[int32](d.planes[:d.info.Channels]), nil
+}
+
+// SetChannelLayout sets the output layout and channel reordering.
+func (d *PacketDecoder) SetChannelLayout(layout audio.Layout, order []int) {
+	d.layout, d.order = layout, order
 }

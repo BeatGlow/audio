@@ -7,6 +7,8 @@ import (
 	"math"
 	"slices"
 
+	"github.com/BeatGlow/audio/codec/vorbis/bitstream"
+
 	"github.com/BeatGlow/audio/codec/ogg"
 
 	"github.com/BeatGlow/audio"
@@ -142,7 +144,7 @@ func newEncoder(config audio.EncodeConfig, quality float64) (*encoder, error) {
 		return nil, fmt.Errorf("%w: Vorbis encoder requires 1 to 8 channels", audio.ErrFormat)
 	}
 	order := make([]int, channels)
-	for i, speaker := range codec.VorbisLayout(channels) {
+	for i, speaker := range bitstream.Layout(channels) {
 		order[i] = slices.Index(pcm.Layout, speaker)
 		if order[i] < 0 {
 			return nil, fmt.Errorf("%w: unsupported Vorbis speaker layout %v", audio.ErrFormat, pcm.Layout)

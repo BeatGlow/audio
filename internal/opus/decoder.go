@@ -12,8 +12,8 @@ import (
 	pion "github.com/BeatGlow/audio/internal/opus/pion"
 )
 
-// CodecName is the canonical name for Opus audio.
-const CodecName = "Opus"
+// SeekPreRoll is the number of decoded frames needed before an Opus seek target.
+const SeekPreRoll = 7680
 
 const (
 	sampleRate      = 48000

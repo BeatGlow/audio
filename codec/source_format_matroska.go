@@ -4,6 +4,9 @@ import (
 	"io"
 	"math"
 	"strings"
+
+	opusstream "github.com/BeatGlow/audio/codec/opus/bitstream"
+	vorbisstream "github.com/BeatGlow/audio/codec/vorbis/bitstream"
 )
 
 // inspectMatroskaAudio stops at the first track table or the first cluster.
@@ -83,9 +86,9 @@ func matroskaTrackSourceFormat(file io.ReaderAt, table matroskaElement, budget *
 	case track.codecID == matroskaPCMLittle || track.codecID == matroskaPCMBig || track.codecID == matroskaPCMFloat:
 		codec = CodecPCM
 	case track.codecID == matroskaOpus:
-		codec = CodecOpus
+		codec = opusstream.Identifier
 	case track.codecID == matroskaVorbis:
-		codec = CodecVorbis
+		codec = vorbisstream.Identifier
 	case track.codecID == matroskaAC3:
 		codec = "AC-3"
 	case track.codecID == matroskaEAC3:

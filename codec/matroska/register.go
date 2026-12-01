@@ -6,12 +6,12 @@ import (
 	"github.com/BeatGlow/audio/codec"
 )
 
-// FormatName identifies the Matroska container.
-const FormatName = "Matroska"
+// Format identifies the Matroska container.
+const Format = "Matroska"
 
 func init() {
 	audio.Register(audio.Registration{
-		Name: FormatName,
+		Name: Format,
 		Probe: audio.PrefixProbe(4, func(p []byte) bool {
 			return string(p) == "\x1a\x45\xdf\xa3"
 		}),

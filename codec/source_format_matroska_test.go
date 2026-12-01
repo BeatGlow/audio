@@ -7,6 +7,8 @@ import (
 	"math"
 	"os"
 	"testing"
+
+	flacstream "github.com/BeatGlow/audio/codec/flac/bitstream"
 )
 
 func TestReadSourceFormatMatroskaAndWebM(t *testing.T) {
@@ -111,7 +113,7 @@ func TestReadSourceFormatRejectsUnusableMatroskaHeaders(t *testing.T) {
 
 	t.Run("tracks beyond the nonseekable prefix", func(t *testing.T) {
 		data := matroskaProbeTestFile("matroska", matroskaPacketTestElement(0xec, make([]byte, 64<<10)), good)
-		if got, want := ReadSourceFormat(bytes.NewReader(data)), (SourceFormat{Codec: CodecFLAC, SampleRateHz: 44100}); got != want {
+		if got, want := ReadSourceFormat(bytes.NewReader(data)), (SourceFormat{Codec: flacstream.Identifier, SampleRateHz: 44100}); got != want {
 			t.Errorf("seekable probe = %+v, want %+v", got, want)
 		}
 		stream := bytes.NewBuffer(data)

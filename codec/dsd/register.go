@@ -7,14 +7,14 @@ import (
 	"github.com/BeatGlow/audio/internal/dsd"
 )
 
-// SACDFormatName identifies the SACD image route.
-const SACDFormatName = "SACD"
+// SACDFormat identifies the SACD image route.
+const SACDFormat = "SACD"
 
 // CodecName identifies DSD audio.
 const CodecName = dsd.CodecName
 
 func init() {
-	audio.RegisterInputFormat(SACDFormatName, codec.IsSACDImage, codec.OpenSACDBackend)
+	audio.RegisterInputFormat(SACDFormat, codec.IsSACDImage, codec.OpenSACDBackend)
 	audio.Register(audio.Registration{
 		Name: CodecName,
 		Probe: audio.PrefixProbe(4, func(p []byte) bool {

@@ -11,6 +11,10 @@ import (
 	"strings"
 	"time"
 
+	flacstream "github.com/BeatGlow/audio/codec/flac/bitstream"
+
+	"github.com/BeatGlow/audio/codec/vorbis/bitstream"
+
 	"github.com/BeatGlow/audio"
 	"github.com/BeatGlow/audio/internal/dolby"
 	"github.com/BeatGlow/audio/internal/dts"
@@ -64,7 +68,7 @@ func openMatroskaAudio(ctx context.Context, input *io.SectionReader, packetLimit
 			if err != nil {
 				return nil, format, err
 			}
-			if flacDecoder, ok := d.(*flacPacketDecoder); ok && flacDecoder.totalSamples != 0 {
+			if flacDecoder, ok := d.(*flacstream.PacketDecoder); ok && flacDecoder.TotalSamples != 0 {
 				return nil, format, io.ErrUnexpectedEOF
 			}
 			return &matroskaPacketPCM{ctx: ctx, packets: packets, decoder: d, format: d.PCMFormat()}, format, nil
@@ -128,7 +132,7 @@ func newMatroskaNativeDecoder(track matroskaPacketTrack, firstPacket []byte) (pa
 	case track.codecID == matroskaOpus:
 		return opus.NewDecoder(track.codecPrivate)
 	case track.codecID == matroskaVorbis:
-		return newMatroskaVorbis(track.codecPrivate)
+		return bitstream.OpenMatroska(track.codecPrivate)
 	case track.codecID == matroskaAAC || strings.HasPrefix(track.codecID, matroskaAAC+"/"):
 		return newMatroskaAACDecoder(track)
 	default:
@@ -472,7 +476,7 @@ func unpackMatroskaStereo24(left, right []int32, src []byte) {
 	}
 }
 
-func newMatroskaFLACDecoder(private []byte) (*flacPacketDecoder, error) {
+func newMatroskaFLACDecoder(private []byte) (*flacstream.PacketDecoder, error) {
 	// RFC 9639 section 10.2 stores the FLAC marker and metadata in CodecPrivate.
 	// Older muxers also wrote just the first metadata block or its body.
 	metadata, _ := bytes.CutPrefix(private, []byte(flac.Signature))
@@ -489,15 +493,15 @@ func newMatroskaFLACDecoder(private []byte) (*flacPacketDecoder, error) {
 	if err != nil {
 		return nil, err
 	}
-	d, err := newFLACPacketDecoder(header.StreamInfo)
+	d, err := flacstream.NewPacketDecoder(header.StreamInfo)
 	if err != nil {
 		return nil, err
 	}
-	d.totalSamples = header.TotalSamples
+	d.TotalSamples = header.TotalSamples
 	if bytes.HasPrefix(private, []byte(flac.Signature)) && len(private) > 8+flac.StreamInfoSize {
 		tags, err := flac.ReadTags(bytes.NewReader(private), int64(len(private)))
 		if err == nil {
-			d.layout, d.order = flac.ChannelLayoutFromTags(header.Channels, tags)
+			d.SetChannelLayout(flac.ChannelLayoutFromTags(header.Channels, tags))
 		}
 	}
 	return d, nil

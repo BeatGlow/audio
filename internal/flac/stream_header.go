@@ -6,9 +6,6 @@ import (
 	"io"
 )
 
-// CodecName is the canonical name for FLAC audio.
-const CodecName = "FLAC"
-
 // StreamInfoSize is the size of the STREAMINFO metadata body.
 const StreamInfoSize = 34
 

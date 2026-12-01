@@ -5,6 +5,10 @@ import (
 	"errors"
 	"io"
 
+	oggdecode "github.com/BeatGlow/audio/codec/ogg/decode"
+
+	flacstream "github.com/BeatGlow/audio/codec/flac/bitstream"
+
 	"github.com/BeatGlow/audio"
 	"github.com/BeatGlow/audio/internal/aiff"
 	"github.com/BeatGlow/audio/internal/flac"
@@ -45,7 +49,7 @@ func readMetadata(ctx context.Context, src io.ReaderAt, size int64, selectedTrac
 	var format string
 	switch {
 	case string(prefix[:]) == flac.Signature:
-		format = CodecFLAC
+		format = flacstream.Identifier
 		result, err = flac.ReadTags(source, size)
 	case string(prefix[:len(mp3.ID3Signature)]) == mp3.ID3Signature:
 		format = "ID3"
@@ -74,7 +78,7 @@ func readMetadata(ctx context.Context, src io.ReaderAt, size int64, selectedTrac
 			case audioFileMP4:
 				result, err = box.ReadTags(source, size, header.trackOffset)
 			case audioFileOgg:
-				result, format, err = readOggAudioTags(io.NewSectionReader(source, 0, size))
+				result, format, err = oggdecode.ReadMetadata(io.NewSectionReader(source, 0, size))
 			case audioFileASF:
 				var info asfInfo
 				info, err = readASFHeader(source, size, true)

@@ -8,9 +8,8 @@ Matroska/WebM. AIFF, APE, ASF, MP4, and Matroska use a seekable input. All decod
 Import an individual format package, `codec/all`, or `tracker/all` to register
 the formats the application uses.
 
-Single-codec packages expose a `CodecName` constant, such as
-`mp3.CodecName`. Dolby exposes `AC3CodecName` and `EAC3CodecName`.
-Container registrations use `FormatName`, such as `wave.FormatName`.
+Codec subpackages define their payload identifiers as `Identifier`.
+Container registrations use `Format`, such as `wave.Format`.
 Use `ogg.NewWriter` from `codec/ogg` to mux Ogg packets.
 
 AAC-LC reads 1024-sample access units in ADTS, MP4, and Matroska.

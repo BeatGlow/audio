@@ -1,4 +1,4 @@
-package codec
+package bitstream
 
 import (
 	"bytes"
@@ -8,39 +8,42 @@ import (
 
 	"github.com/BeatGlow/audio/codec/ogg"
 
+	"github.com/BeatGlow/audio"
 	"github.com/BeatGlow/audio/internal/tagdata"
 )
 
-// The cap covers the PCM from a single page at typical channel counts.
-const maxOggPageSamples = 8 << 20
-
-type oggVorbisDecoder struct {
-	oggAudioState
-	*vorbisPCM
+// OggDecoder decodes a selected Vorbis logical stream.
+type OggDecoder struct {
+	ctx      context.Context
+	packets  *ogg.Reader
+	tags     tagdata.Result
+	terminal error
+	*PacketDecoder
 	position  int64
 	haveStart bool
 }
 
-func openOggVorbis(ctx context.Context, packets *ogg.Reader) (*oggVorbisDecoder, error) {
+// OpenOgg reads the headers of a selected Vorbis stream.
+func OpenOgg(ctx context.Context, packets *ogg.Reader) (*OggDecoder, error) {
 	headers, err := readOggVorbisHeaders(packets, 3)
 	if err != nil {
 		return nil, err
 	}
-	pcm, err := newVorbisPCM(headers)
+	pcm, err := newPacketDecoder(headers)
 	if err != nil {
 		return nil, err
 	}
 	tags, _ := readVorbisCommentPacket(headers[1])
-	return &oggVorbisDecoder{
-		oggAudioState: oggAudioState{ctx: ctx, packets: packets, tags: tags},
-		vorbisPCM:     pcm,
+	return &OggDecoder{
+		ctx: ctx, packets: packets, tags: tags,
+		PacketDecoder: pcm,
 	}, nil
 }
 
 func readOggVorbisHeaders(packets *ogg.Reader, count int) ([3][]byte, error) {
 	var headers [3][]byte
 	for i := range count {
-		packet, err := readOggHeaderPacket(packets)
+		packet, err := packets.NextHeader()
 		if err != nil {
 			return headers, err
 		}
@@ -49,7 +52,8 @@ func readOggVorbisHeaders(packets *ogg.Reader, count int) ([3][]byte, error) {
 	return headers, nil
 }
 
-func readOggVorbisTags(packets *ogg.Reader) (tagdata.Result, error) {
+// ReadOggTags reads metadata headers of a selected Vorbis stream.
+func ReadOggTags(packets *ogg.Reader) (tagdata.Result, error) {
 	headers, err := readOggVorbisHeaders(packets, 2)
 	if err != nil {
 		return tagdata.Result{}, err
@@ -61,10 +65,12 @@ func readVorbisCommentPacket(packet []byte) (tagdata.Result, error) {
 	if len(packet) < 8 || string(packet[:7]) != "\x03vorbis" || packet[len(packet)-1]&1 == 0 {
 		return tagdata.Result{}, errors.New("invalid Vorbis comment header")
 	}
-	return readOggComments(packet[7 : len(packet)-1])
+	var tags tagdata.Result
+	err := tagdata.ReadVorbisCommentBytes(packet[7:len(packet)-1], &tags)
+	return tags, err
 }
 
-func (d *oggVorbisDecoder) NextBlock() (any, error) {
+func (d *OggDecoder) NextBlock() (audio.Buffer[int32], error) {
 	if d.terminal != nil {
 		return nil, d.terminal
 	}
@@ -82,7 +88,7 @@ func (d *oggVorbisDecoder) NextBlock() (any, error) {
 
 // Decode a page before publishing its PCM so its granule position can trim
 // the start or end, including padding that spans multiple packets.
-func (d *oggVorbisDecoder) decodePage() error {
+func (d *OggDecoder) decodePage() error {
 	channels := len(d.format.Layout)
 	for {
 		if err := d.ctx.Err(); err != nil {
@@ -96,7 +102,7 @@ func (d *oggVorbisDecoder) decodePage() error {
 		if err != nil {
 			return err
 		}
-		if len(d.samples) > maxOggPageSamples {
+		if len(d.samples) > ogg.MaxDecodedPageSamples {
 			return errors.New("decoded samples exceed the Ogg page limit")
 		}
 		if !packet.PageEnd {
@@ -123,4 +129,16 @@ func (d *oggVorbisDecoder) decodePage() error {
 		d.position = packet.Granule
 		return d.ctx.Err()
 	}
+}
+
+// MetadataTags returns the tags from the Vorbis headers.
+func (d *OggDecoder) MetadataTags() tagdata.Result { return d.tags }
+
+// BufferedInput reports bytes remaining in the current Ogg page.
+func (d *OggDecoder) BufferedInput() int { return d.packets.Buffered() }
+
+// Close releases playback state. The caller owns the source.
+func (d *OggDecoder) Close() error {
+	d.terminal = io.ErrClosedPipe
+	return nil
 }

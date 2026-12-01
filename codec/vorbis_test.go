@@ -9,6 +9,8 @@ import (
 	"slices"
 	"testing"
 
+	vorbisstream "github.com/BeatGlow/audio/codec/vorbis/bitstream"
+
 	"github.com/BeatGlow/audio"
 	"github.com/BeatGlow/audio/codec"
 	_ "github.com/BeatGlow/audio/codec/all"
@@ -38,7 +40,7 @@ func TestVorbisDecodesWithCorrectTimingAndSpeakerOrder(t *testing.T) {
 			if tc.stream {
 				probe, decode = bytes.NewBuffer(data), bytes.NewBuffer(data)
 			}
-			wantSource := codec.SourceFormat{Codec: codec.CodecVorbis, SampleRateHz: 48000}
+			wantSource := codec.SourceFormat{Codec: vorbisstream.Identifier, SampleRateHz: 48000}
 			if got := codec.ReadSourceFormat(probe); got != wantSource {
 				t.Fatalf("source format = %+v, want %+v", got, wantSource)
 			}

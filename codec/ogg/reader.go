@@ -8,11 +8,17 @@ import (
 	"github.com/BeatGlow/audio/internal/crc"
 )
 
-// FormatName identifies the Ogg container.
-const FormatName = "Ogg"
+// Format identifies the Ogg container.
+const Format = "Ogg"
 
 // Signature identifies Ogg page headers.
 const Signature = "OggS"
+
+// MatchPrefix reports whether the prefix identifies an Ogg page.
+func MatchPrefix(prefix []byte) bool { return string(prefix) == Signature }
+
+// MaxDecodedPageSamples bounds the decoded sample count across all channels.
+const MaxDecodedPageSamples = 8 << 20
 
 const (
 	oggHeaderSize = 27
@@ -192,6 +198,15 @@ func (r *Reader) Next() (Packet, error) {
 			return Packet{}, err
 		}
 	}
+}
+
+// NextHeader reads a required header packet from the selected stream.
+func (r *Reader) NextHeader() ([]byte, error) {
+	packet, err := r.Next()
+	if err != nil {
+		return nil, required(err)
+	}
+	return packet.Data, nil
 }
 
 func (r *Reader) nextPage() error {

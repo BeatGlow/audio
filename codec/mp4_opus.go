@@ -14,7 +14,6 @@ import (
 
 // Give decoder history 160 ms to settle after a jump. RFC 7845 recommends
 // at least 80 ms of pre-roll at 48 kHz.
-const opusSeekPreRoll = 7680
 
 type mp4OpusDecoder struct {
 	ctx       context.Context
@@ -45,7 +44,7 @@ func openMP4Opus(ctx context.Context, source *io.SectionReader) (*mp4OpusDecoder
 	info := media.Info()
 	decoder, err := opus.NewDecoder(info.OpusHead)
 	if err != nil {
-		return nil, opusFormatError(err)
+		return nil, opus.FormatError(err)
 	}
 	// When present, the edit list is authoritative.
 	start, count, err := media.PresentationFrames()
@@ -90,7 +89,7 @@ func (d *mp4OpusDecoder) SeekFrame(frame int64) error {
 		return err
 	}
 	target := d.start + frame
-	anchor, err := d.media.SeekMediaFrame(max(0, target-opusSeekPreRoll))
+	anchor, err := d.media.SeekMediaFrame(max(0, target-opus.SeekPreRoll))
 	if err != nil {
 		return err
 	}
@@ -144,11 +143,4 @@ func (d *mp4OpusDecoder) NextBlock() (audio.Buffer[float32], error) {
 		}
 	}
 	return nil, io.EOF
-}
-
-func opusFormatError(err error) error {
-	if errors.Is(err, opus.ErrUnsupported) {
-		return fmt.Errorf("%w: %w", audio.ErrUnsupportedFormat, err)
-	}
-	return err
 }

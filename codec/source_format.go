@@ -5,6 +5,10 @@ import (
 	"io"
 	"math"
 
+	oggdecode "github.com/BeatGlow/audio/codec/ogg/decode"
+
+	flacstream "github.com/BeatGlow/audio/codec/flac/bitstream"
+
 	"github.com/BeatGlow/audio/codec/ogg"
 
 	"github.com/BeatGlow/audio/internal/dsd"
@@ -20,7 +24,6 @@ import (
 	"github.com/BeatGlow/audio/internal/heaac/adts"
 	wave "github.com/BeatGlow/audio/internal/iffchunks"
 	"github.com/BeatGlow/audio/internal/mp3"
-	"github.com/BeatGlow/audio/internal/opus"
 	"github.com/BeatGlow/audio/internal/truehd"
 	"github.com/BeatGlow/audio/internal/wma"
 )
@@ -36,18 +39,17 @@ const (
 	CodecEAC3   = dolby.EAC3CodecName // Dolby Digital Plus.
 	CodecTrueHD = truehd.CodecName    // Dolby TrueHD.
 	CodecDSD    = dsd.CodecName       // Direct Stream Digital.
-	CodecFLAC   = flac.CodecName      // Free Lossless Audio Codec.
-	CodecPCM    = wave.PCMCodecName   // Uncompressed pulse-code modulation.
-	CodecALaw   = wave.ALawCodecName  // G.711 A-law.
-	CodecMuLaw  = wave.MuLawCodecName // G.711 mu-law.
-	CodecIMA4   = aiff.IMA4CodecName  // Apple IMA 4:1 ADPCM.
-	CodecMP3    = mp3.CodecName       // MPEG Audio Layer III.
-	CodecAAC    = aaclc.CodecName     // Advanced Audio Coding.
-	CodecAPE    = "APE"               // Monkey's Audio.
-	CodecALAC   = alac.CodecName      // Apple Lossless Audio Codec.
-	CodecOpus   = opus.CodecName      // Opus audio.
-	CodecVorbis = "Vorbis"            // Vorbis audio.
-	CodecWMA    = wma.CodecName       // Windows Media Audio.
+
+	CodecPCM   = wave.PCMCodecName   // Uncompressed pulse-code modulation.
+	CodecALaw  = wave.ALawCodecName  // G.711 A-law.
+	CodecMuLaw = wave.MuLawCodecName // G.711 mu-law.
+	CodecIMA4  = aiff.IMA4CodecName  // Apple IMA 4:1 ADPCM.
+	CodecMP3   = mp3.CodecName       // MPEG Audio Layer III.
+	CodecAAC   = aaclc.CodecName     // Advanced Audio Coding.
+	CodecAPE   = "APE"               // Monkey's Audio.
+	CodecALAC  = alac.CodecName      // Apple Lossless Audio Codec.
+
+	CodecWMA = wma.CodecName // Windows Media Audio.
 )
 
 type audioFileFormat uint8
@@ -85,7 +87,7 @@ func (h audioFileHeader) formatName() string {
 	case audioFileAC3, audioFileEAC3, audioFileTrueHD:
 		return h.format.Codec
 	case audioFileFLAC:
-		return CodecFLAC
+		return flacstream.Identifier
 	case audioFileAPE:
 		return CodecAPE
 	case audioFileWAV:
@@ -210,9 +212,8 @@ func inspectAudioHeader(file io.ReaderAt, size int64) SourceFormat {
 		}
 		return SourceFormat{}
 	case audioFileOgg:
-		packets := ogg.NewReader(io.NewSectionReader(file, 0, min(size, maxSourceFormatPrefix)))
-		format, _ := selectOggAudio(packets, nil)
-		return format
+		codecID, rate := oggdecode.Inspect(io.NewSectionReader(file, 0, min(size, maxSourceFormatPrefix)))
+		return sourceFormat(codecID, rate)
 	}
 	return header.format
 }
@@ -270,7 +271,7 @@ func detectAudioFile(file io.ReaderAt, size int64) (audioFileHeader, error) {
 		result := audioFileHeader{kind: audioFileFLAC}
 		info, err := flac.ReadStreamHeader(io.NewSectionReader(file, 0, size))
 		if err == nil && info.MinBlockSize >= 16 && info.MaxBlockSize >= 16 {
-			result.format = sourceFormat(CodecFLAC, info.SampleRate)
+			result.format = sourceFormat(flacstream.Identifier, info.SampleRate)
 		}
 		return result, nil
 	case string(header[:4]) == ogg.Signature:

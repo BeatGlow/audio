@@ -4,23 +4,20 @@ package opus
 import (
 	"github.com/BeatGlow/audio"
 	"github.com/BeatGlow/audio/codec"
+	"github.com/BeatGlow/audio/codec/ogg"
+	oggdecode "github.com/BeatGlow/audio/codec/ogg/decode"
+	opusstream "github.com/BeatGlow/audio/codec/opus/bitstream"
 	"github.com/BeatGlow/audio/internal/alac/mp4"
-	"github.com/BeatGlow/audio/internal/opus"
 )
-
-// CodecName identifies Opus audio.
-const CodecName = opus.CodecName
 
 func init() {
 	audio.Register(audio.Registration{
-		Name: CodecName,
-		Probe: audio.PrefixProbe(4, func(p []byte) bool {
-			return string(p) == "OggS"
-		}),
-		OpenDecoder: codec.OpenBackend,
+		Name:        opusstream.Identifier,
+		Probe:       audio.PrefixProbe(len(ogg.Signature), ogg.MatchPrefix),
+		OpenDecoder: oggdecode.OpenDecoder,
 	})
 	audio.Register(audio.Registration{
-		Name:        CodecName,
+		Name:        opusstream.Identifier,
 		Probe:       audio.PrefixProbe(12, mp4.Sniff),
 		OpenDecoder: codec.OpenBackend,
 	})

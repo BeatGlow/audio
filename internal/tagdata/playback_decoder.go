@@ -13,17 +13,11 @@ type pcmDecoder[T any] interface {
 	PCMFormat() audio.Format
 	Close() error
 	NextBlock() (T, error)
-	FrameCount() (int64, bool)
 }
 
 type streamingPCMDecoder[T any] interface {
 	pcmDecoder[T]
 	BufferedInput() int
-}
-
-type seekablePCM interface {
-	audio.FrameSeeker
-	CanSeek() bool
 }
 
 // OpenPCM prepares a direct PCM-producing decoder with file or stream metadata.
@@ -103,7 +97,6 @@ func PCMBackend[T any](d pcmDecoder[T], name string, metadata *PlaybackMetadata)
 		Format:              d.PCMFormat(),
 		Close:               d.Close,
 		Metadata:            metadata.Metadata,
-		FrameCount:          d.FrameCount,
 		TakeMetadataUpdates: metadata.TakeUpdates,
 		Read: func() (any, error) {
 			block, err := d.NextBlock()
@@ -111,7 +104,13 @@ func PCMBackend[T any](d pcmDecoder[T], name string, metadata *PlaybackMetadata)
 			return block, pcmError("decode", name, err)
 		},
 	}
-	if seeker, ok := any(d).(seekablePCM); ok && seeker.CanSeek() {
+	if counter, ok := any(d).(audio.FrameCounter); ok {
+		backend.FrameCount = counter.FrameCount
+	}
+	if capability, ok := any(d).(interface{ CanSeek() bool }); ok && !capability.CanSeek() {
+		return backend
+	}
+	if seeker, ok := any(d).(audio.FrameSeeker); ok {
 		backend.SeekFrame = func(frame int64) error {
 			if err := seeker.SeekFrame(frame); err != nil {
 				return pcmError("seek", name, err)
