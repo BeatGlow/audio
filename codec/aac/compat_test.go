@@ -14,8 +14,8 @@ import (
 
 	"github.com/BeatGlow/audio"
 	_ "github.com/BeatGlow/audio/codec/aac"
+	"github.com/BeatGlow/audio/codec/aac/adts"
 	"github.com/BeatGlow/audio/internal/alac/mp4"
-	"github.com/BeatGlow/audio/internal/heaac/adts"
 	"github.com/BeatGlow/audio/internal/m4a"
 )
 

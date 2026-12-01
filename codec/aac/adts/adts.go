@@ -7,6 +7,17 @@ import (
 	"fmt"
 )
 
+// Identifier identifies AAC payloads.
+const Identifier = "AAC"
+
+// Format identifies the ADTS transport.
+const Format = "ADTS"
+
+// MatchPrefix reports whether the prefix contains an ADTS sync word and header.
+func MatchPrefix(prefix []byte) bool {
+	return len(prefix) >= HeaderSize && prefix[0] == 0xff && prefix[1]&0xf6 == 0xf0
+}
+
 const (
 	HeaderSize                    = 7
 	CRCSize                       = 2

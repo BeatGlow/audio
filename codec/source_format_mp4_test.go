@@ -5,6 +5,8 @@ import (
 	"os"
 	"testing"
 
+	"github.com/BeatGlow/audio/codec/aac/adts"
+
 	"github.com/BeatGlow/audio/codec"
 )
 
@@ -59,7 +61,7 @@ func TestReadSourceFormatRequiresBoundedAACDescriptorLengths(t *testing.T) {
 			name: "four-byte length",
 			size: []byte{0x80, 0x80, 0x80, byte(len(descriptor))},
 			want: codec.SourceFormat{
-				Codec:        codec.CodecAAC,
+				Codec:        adts.Identifier,
 				SampleRateHz: 48_000,
 			},
 		},
@@ -67,7 +69,7 @@ func TestReadSourceFormatRequiresBoundedAACDescriptorLengths(t *testing.T) {
 			name: "five-byte length with zero padding",
 			size: []byte{0x80, 0x80, 0x80, 0x80, byte(len(descriptor))},
 			want: codec.SourceFormat{
-				Codec:        codec.CodecAAC,
+				Codec:        adts.Identifier,
 				SampleRateHz: 48_000,
 			},
 		},

@@ -1,4 +1,4 @@
-package codec
+package bitstream
 
 import (
 	"errors"
@@ -9,12 +9,14 @@ import (
 	"github.com/BeatGlow/audio/internal/heaac"
 )
 
-type aacPacketDecoder struct {
+// PacketDecoder decodes AAC access units to planar PCM.
+type PacketDecoder struct {
 	decoder *heaac.Decoder
 	err     error
 }
 
-func newAACPacketDecoder(config *heaac.ASC, core *aaclc.Decoder) (*aacPacketDecoder, error) {
+// NewPacketDecoder initializes an AAC packet decoder.
+func NewPacketDecoder(config *heaac.ASC, core *aaclc.Decoder) (*PacketDecoder, error) {
 	var decoder *heaac.Decoder
 	var err error
 	if core == nil {
@@ -23,25 +25,26 @@ func newAACPacketDecoder(config *heaac.ASC, core *aaclc.Decoder) (*aacPacketDeco
 		decoder, err = heaac.NewDecoderWithCore(config, core)
 	}
 	if err != nil {
-		return nil, aacFormatError(err)
+		return nil, FormatError(err)
 	}
-	return &aacPacketDecoder{decoder: decoder}, nil
+	return &PacketDecoder{decoder: decoder}, nil
 }
 
-func aacFormatError(err error) error {
+// FormatError classifies unsupported AAC features as audio format errors.
+func FormatError(err error) error {
 	if errors.Is(err, errors.ErrUnsupported) && !errors.Is(err, audio.ErrUnsupportedFormat) {
 		return fmt.Errorf("%w: %w", audio.ErrUnsupportedFormat, err)
 	}
 	return err
 }
 
-func (d *aacPacketDecoder) PCMFormat() audio.Format { return d.decoder.PCMFormat() }
+func (d *PacketDecoder) PCMFormat() audio.Format { return d.decoder.PCMFormat() }
 
-func (d *aacPacketDecoder) Decode(packet []byte) (audio.Buffer[float32], error) {
+func (d *PacketDecoder) Decode(packet []byte) (audio.Buffer[float32], error) {
 	if d.err != nil {
 		return nil, d.err
 	}
 	samples, err := d.decoder.Decode(packet)
-	d.err = aacFormatError(err)
+	d.err = FormatError(err)
 	return samples, d.err
 }

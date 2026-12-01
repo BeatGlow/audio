@@ -6,6 +6,13 @@ import (
 	"errors"
 	"io"
 
+	aacstream "github.com/BeatGlow/audio/codec/aac/bitstream"
+
+	"github.com/BeatGlow/audio/codec/aac/adts"
+	mp3stream "github.com/BeatGlow/audio/codec/mp3/bitstream"
+
+	apestream "github.com/BeatGlow/audio/codec/ape/bitstream"
+
 	oggdecode "github.com/BeatGlow/audio/codec/ogg/decode"
 
 	flacstream "github.com/BeatGlow/audio/codec/flac/bitstream"
@@ -22,6 +29,9 @@ import (
 	"github.com/BeatGlow/audio/internal/m4a"
 	"github.com/BeatGlow/audio/internal/mp3"
 )
+
+// errPacketLimit also covers bounded container indexes and metadata.
+var errPacketLimit = errors.New("audio exceeds the compressed packet limit")
 
 const oggSignature = ogg.Signature // Used by the v1 adapter until its removal.
 
@@ -140,7 +150,7 @@ func openSeekableBlocks(ctx context.Context, source io.ReadSeeker, start int64, 
 		decoder, err := openNativeBlocks(ctx, input)
 		return decoder, format, err
 	case audioFileAPE:
-		decoder, err := openAPE(ctx, io.NewSectionReader(input, header.offset, input.Size()-header.offset))
+		decoder, err := apestream.Open(ctx, io.NewSectionReader(input, header.offset, input.Size()-header.offset))
 		return decoder, format, err
 	case audioFileASF:
 		decoder, err := openASFWMA(ctx, input)
@@ -158,7 +168,7 @@ func openSeekableBlocks(ctx context.Context, source io.ReadSeeker, start int64, 
 		decoder, err := openDolbyStream(ctx, input, header)
 		return decoder, format, err
 	case audioFileADTS:
-		decoder, err := openADTS(ctx, io.NewSectionReader(input, header.offset, input.Size()-header.offset))
+		decoder, err := aacstream.OpenADTS(ctx, io.NewSectionReader(input, header.offset, input.Size()-header.offset))
 		if err != nil {
 			return nil, format, err
 		}
@@ -168,7 +178,7 @@ func openSeekableBlocks(ctx context.Context, source io.ReadSeeker, start int64, 
 			decoder, err := openMP4Opus(ctx, input)
 			return decoder, "MP4/Opus", err
 		}
-		if header.format.Codec != CodecAAC && (opts.registered == nil || opts.registered(CodecALAC)) {
+		if header.format.Codec != adts.Identifier && (opts.registered == nil || opts.registered(CodecALAC)) {
 			decoder, err := openALAC(ctx, input)
 			if err == nil {
 				return decoder, "MP4/ALAC", nil
@@ -177,14 +187,14 @@ func openSeekableBlocks(ctx context.Context, source io.ReadSeeker, start int64, 
 				return nil, "MP4/ALAC", err
 			}
 		}
-		if opts.registered != nil && !opts.registered(CodecAAC) {
+		if opts.registered != nil && !opts.registered(adts.Identifier) {
 			if header.format.Codec == "" && opts.registered(opusstream.Identifier) {
 				decoder, err := openMP4Opus(ctx, input)
 				return decoder, "MP4/Opus", err
 			}
 			return nil, format, audio.ErrUnsupportedFormat
 		}
-		decoder, err := openMP4AAC(ctx, input)
+		decoder, err := aacstream.OpenMP4(ctx, input)
 		if err != nil && header.format.Codec == "" && (opts.registered == nil || opts.registered(opusstream.Identifier)) &&
 			errors.Is(err, m4a.ErrUnsupported) {
 			decoder, opusErr := openMP4Opus(ctx, input)
@@ -221,15 +231,15 @@ func registeredFile(registered func(string) bool, header audioFileHeader) bool {
 	case audioFileFLAC:
 		return registered(flacstream.Identifier)
 	case audioFileAPE:
-		return registered(CodecAPE)
+		return registered(apestream.Identifier)
 	case audioFileWAV:
 		return registered("WAVE")
 	case audioFileMP3:
-		return registered(CodecMP3)
+		return registered(mp3stream.Identifier)
 	case audioFileAIFF, audioFileAIFC:
 		return registered("AIFF")
 	case audioFileADTS:
-		return registered(CodecAAC)
+		return registered(adts.Identifier)
 	case audioFileMatroska:
 		return registered("Matroska")
 	case audioFileASF:
@@ -240,12 +250,12 @@ func registeredFile(registered func(string) bool, header audioFileHeader) bool {
 		switch header.format.Codec {
 		case CodecALAC:
 			return registered(CodecALAC)
-		case CodecAAC:
-			return registered(CodecAAC)
+		case adts.Identifier:
+			return registered(adts.Identifier)
 		case opusstream.Identifier:
 			return registered(opusstream.Identifier)
 		default:
-			return registered(CodecAAC) || registered(CodecALAC) || registered(opusstream.Identifier)
+			return registered(adts.Identifier) || registered(CodecALAC) || registered(opusstream.Identifier)
 		}
 	default:
 		return false
@@ -271,7 +281,7 @@ func openSequentialBlocks(ctx context.Context, r io.Reader, fallback fallback) (
 			return nil, err
 		}
 		return openDSDStream(ctx, stream, kind, 0)
-	case apeSignature(prefix), string(prefix[:4]) == "FORM", string(prefix[:4]) == "\x1a\x45\xdf\xa3", mp4.Sniff(prefix), string(prefix) == asfHeaderGUID:
+	case apestream.MatchPrefix(prefix), string(prefix[:4]) == "FORM", string(prefix[:4]) == "\x1a\x45\xdf\xa3", mp4.Sniff(prefix), string(prefix) == asfHeaderGUID:
 		return nil, audio.ErrSeekRequired
 	case string(prefix[:4]) == ogg.Signature:
 		decoder, _, err := oggdecode.Open(ctx, stream, nil)
@@ -300,7 +310,7 @@ func openSequentialBlocks(ctx context.Context, r io.Reader, fallback fallback) (
 			if _, err := stream.Discard(int(offset)); err != nil {
 				return nil, err
 			}
-			return openADTS(ctx, stream)
+			return aacstream.OpenADTS(ctx, stream)
 		}
 	}
 	if !tagged && !mp3.IsLayerIIIHeader(prefix) && fallback != nil {

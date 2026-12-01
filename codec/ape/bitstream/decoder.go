@@ -1,4 +1,5 @@
-package codec
+// Package bitstream decodes and inspects Monkey's Audio files.
+package bitstream
 
 import (
 	"context"
@@ -30,7 +31,11 @@ func apeReadAt(file io.ReaderAt, dst []byte, offset int64) error {
 	return err
 }
 
-type apeDecoder struct {
+// Identifier identifies Monkey's Audio.
+const Identifier = "APE"
+
+// Decoder pulls PCM from a seekable APE input.
+type Decoder struct {
 	ctx        context.Context
 	input      *io.SectionReader
 	header     apeHeader
@@ -45,7 +50,8 @@ type apeDecoder struct {
 	wraps      []int64
 }
 
-func openAPE(ctx context.Context, input *io.SectionReader) (*apeDecoder, error) {
+// Open prepares decoding from a bounded source positioned at the APE header.
+func Open(ctx context.Context, input *io.SectionReader) (*Decoder, error) {
 	header, err := readAPEHeader(input, input.Size())
 	if err != nil {
 		return nil, err
@@ -58,7 +64,7 @@ func openAPE(ctx context.Context, input *io.SectionReader) (*apeDecoder, error) 
 	if header.flags&apeFloatPCM != 0 {
 		kind = audio.FloatPCM
 	}
-	return &apeDecoder{
+	return &Decoder{
 		ctx:    ctx,
 		input:  input,
 		header: header,
@@ -71,15 +77,15 @@ func openAPE(ctx context.Context, input *io.SectionReader) (*apeDecoder, error) 
 	}, nil
 }
 
-func (d *apeDecoder) PCMFormat() audio.Format { return d.format.Clone() }
-func (d *apeDecoder) Close() error            { return nil }
+func (d *Decoder) PCMFormat() audio.Format { return d.format.Clone() }
+func (d *Decoder) Close() error            { return nil }
 
-func (d *apeDecoder) FrameCount() (int64, bool) {
+func (d *Decoder) FrameCount() (int64, bool) {
 	h := d.header
 	return (h.frames-1)*h.frameBlocks + h.finalBlocks, true
 }
 
-func (d *apeDecoder) SeekFrame(frame int64) error {
+func (d *Decoder) SeekFrame(frame int64) error {
 	if err := d.ctx.Err(); err != nil {
 		return err
 	}
@@ -96,7 +102,7 @@ func (d *apeDecoder) SeekFrame(frame int64) error {
 	return nil
 }
 
-func (d *apeDecoder) NextBlock() (any, error) {
+func (d *Decoder) NextBlock() (any, error) {
 	if err := d.ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -185,12 +191,12 @@ func readAPESeekWraps(file io.ReaderAt, h apeHeader) ([]int64, error) {
 	return wraps, nil
 }
 
-func (d *apeDecoder) seekOffset(frame int64, low uint32) int64 {
+func (d *Decoder) seekOffset(frame int64, low uint32) int64 {
 	wraps := sort.Search(len(d.wraps), func(i int) bool { return d.wraps[i] > frame })
 	return (d.header.audioStart &^ (1<<32 - 1)) + int64(wraps)<<32 + int64(low)
 }
 
-func (d *apeDecoder) frameInput() (apeBytes, int, int, error) {
+func (d *Decoder) frameInput() (apeBytes, int, int, error) {
 	h := d.header
 	end, blocks := h.audioEnd, h.finalBlocks
 	var entries [8]byte
@@ -272,7 +278,7 @@ func (d *apeDecoder) frameInput() (apeBytes, int, int, error) {
 	return apeBytes{data: d.data, pos: pos}, int(blocks), 0, nil
 }
 
-func (d *apeDecoder) decodeFrame() error {
+func (d *Decoder) decodeFrame() error {
 	input, blocks, bitOffset, err := d.frameInput()
 	if err != nil {
 		return err
@@ -338,7 +344,7 @@ func (d *apeDecoder) decodeFrame() error {
 	return d.verifyFrame(checksum)
 }
 
-func (d *apeDecoder) reconstructArchive(input *apeBytes, bitOffset int, pseudoStereo bool) error {
+func (d *Decoder) reconstructArchive(input *apeBytes, bitOffset int, pseudoStereo bool) error {
 	x := d.block[0]
 	var y []int32
 	if len(d.block) == 2 && !pseudoStereo {
@@ -360,7 +366,7 @@ func (d *apeDecoder) reconstructArchive(input *apeBytes, bitOffset int, pseudoSt
 	return nil
 }
 
-func (d *apeDecoder) reconstruct(input *apeBytes, pseudoStereo bool) error {
+func (d *Decoder) reconstruct(input *apeBytes, pseudoStereo bool) error {
 	coder := startAPERange(input)
 	h := d.header
 	channels := h.channels
@@ -441,7 +447,7 @@ func apeChannelPairs(channels, depth int) []int {
 	}
 }
 
-func (d *apeDecoder) verifyFrame(checksum uint32) error {
+func (d *Decoder) verifyFrame(checksum uint32) error {
 	width := d.header.depth / 8
 	limit := int64(1) << (d.header.depth - 1)
 	var raw [4096]byte
@@ -491,4 +497,18 @@ func (d *apeDecoder) verifyFrame(checksum uint32) error {
 		return fmt.Errorf("%w: PCM checksum mismatch", errAPEFrame)
 	}
 	return nil
+}
+
+func resizePlanes[T int32 | float32 | float64](planes [][]T, channels, frames int) [][]T {
+	if len(planes) == 0 {
+		planes = make([][]T, channels)
+	}
+	for ch := range planes {
+		if cap(planes[ch]) < frames {
+			planes[ch] = make([]T, frames)
+		} else {
+			planes[ch] = planes[ch][:frames]
+		}
+	}
+	return planes
 }

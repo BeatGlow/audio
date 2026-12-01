@@ -1,4 +1,4 @@
-package codec
+package bitstream
 
 import (
 	"context"
@@ -7,14 +7,14 @@ import (
 	"io"
 
 	"github.com/BeatGlow/audio"
+	"github.com/BeatGlow/audio/codec/aac/adts"
 	"github.com/BeatGlow/audio/internal/aaclc"
 	"github.com/BeatGlow/audio/internal/alac/mp4"
 	"github.com/BeatGlow/audio/internal/heaac"
-	"github.com/BeatGlow/audio/internal/heaac/adts"
 	"github.com/BeatGlow/audio/internal/m4a"
 )
 
-func openProgressiveAAC(ctx context.Context, stream *io.SectionReader) (*aacDecoder, error) {
+func openProgressiveAAC(ctx context.Context, stream *io.SectionReader) (*Decoder, error) {
 	track, err := mp4.FindAACTrack(ctx, stream)
 	if errors.Is(err, mp4.ErrSampleLimit) {
 		return nil, fmt.Errorf("%w: %w: %w", errPacketLimit, m4a.ErrSampleLimit, err)
@@ -24,13 +24,13 @@ func openProgressiveAAC(ctx context.Context, stream *io.SectionReader) (*aacDeco
 	}
 	config, err := heaac.ParseASC(track.Config)
 	if err != nil {
-		return nil, aacFormatError(err)
+		return nil, FormatError(err)
 	}
 	var core *aaclc.Decoder
 	if config.SBR != 1 {
 		core, err = config.NewCoreDecoder()
 		if err != nil {
-			return nil, aacFormatError(err)
+			return nil, FormatError(err)
 		}
 	}
 	var cursor int
@@ -57,7 +57,7 @@ func openProgressiveAAC(ctx context.Context, stream *io.SectionReader) (*aacDeco
 		cursor = 0
 	}
 
-	var d *aacDecoder
+	var d *Decoder
 	framesPerPacket := aaclc.SamplesPerFrame
 	if config.SBR == 1 {
 		d, err = newMP4HEAAC(ctx, config, core)

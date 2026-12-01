@@ -5,6 +5,8 @@ import (
 	"encoding/binary"
 	"io"
 
+	"github.com/BeatGlow/audio/codec/aac/adts"
+
 	opusstream "github.com/BeatGlow/audio/codec/opus/bitstream"
 
 	"github.com/Eyevinn/mp4ff/aac"
@@ -102,7 +104,7 @@ func inspectMP4AudioEntry(file io.ReaderAt, entry mediaAtom, budget *int) Source
 				format = sourceFormat(opusstream.Identifier, 48000)
 			}
 		} else {
-			format = sourceFormat(CodecAAC, decodeAACDescriptor(data))
+			format = sourceFormat(adts.Identifier, decodeAACDescriptor(data))
 		}
 		return format.Codec != ""
 	})

@@ -8,6 +8,9 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/BeatGlow/audio/codec/aac/adts"
+	mp3stream "github.com/BeatGlow/audio/codec/mp3/bitstream"
+
 	"github.com/BeatGlow/audio"
 	"github.com/BeatGlow/audio/codec"
 	_ "github.com/BeatGlow/audio/codec/all"
@@ -22,7 +25,7 @@ func TestCodecOpenKeepsTaggedMP3GaplessAndDistinguishesTaggedAAC(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got := decoder.(audio.RegisteredFormatSource).RegisteredFormat(); got != codec.CodecMP3 {
+		if got := decoder.(audio.RegisteredFormatSource).RegisteredFormat(); got != mp3stream.Identifier {
 			t.Fatalf("registered format = %q, want MP3", got)
 		}
 		if channels, depth := len(decoder.PCMFormat().Layout), decoder.PCMFormat().Encoding.Bits; channels != 1 || depth != 32 {
@@ -41,13 +44,13 @@ func TestCodecOpenKeepsTaggedMP3GaplessAndDistinguishesTaggedAAC(t *testing.T) {
 			t.Fatal(err)
 		}
 		t.Cleanup(func() { _ = decoder.Close() })
-		if got := decoder.(audio.RegisteredFormatSource).RegisteredFormat(); got != codec.CodecAAC || decoder.Metadata().Title() != "Station" {
+		if got := decoder.(audio.RegisteredFormatSource).RegisteredFormat(); got != adts.Identifier || decoder.Metadata().Title() != "Station" {
 			t.Fatalf("registered format = %q, title = %q", got, decoder.Metadata().Title())
 		}
 		if block, err := decoder.NextBlock(); err != nil || block.Frames() == 0 {
 			t.Fatalf("tagged AAC produced %d frames with %v", block.Frames(), err)
 		}
-		if got := codec.ReadSourceFormat(bytes.NewReader(data)); got.Codec != codec.CodecAAC || got.SampleRateHz != 48_000 {
+		if got := codec.ReadSourceFormat(bytes.NewReader(data)); got.Codec != adts.Identifier || got.SampleRateHz != 48_000 {
 			t.Fatalf("tagged AAC source format = %+v", got)
 		}
 	})

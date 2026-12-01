@@ -1,8 +1,14 @@
 package codec
 
 import (
+	"io"
+	"math"
+
 	"github.com/BeatGlow/audio"
+	"github.com/BeatGlow/audio/codec/aac/adts"
+	apestream "github.com/BeatGlow/audio/codec/ape/bitstream"
 	flacstream "github.com/BeatGlow/audio/codec/flac/bitstream"
+	mp3stream "github.com/BeatGlow/audio/codec/mp3/bitstream"
 	opusstream "github.com/BeatGlow/audio/codec/opus/bitstream"
 	vorbisstream "github.com/BeatGlow/audio/codec/vorbis/bitstream"
 	"github.com/BeatGlow/audio/internal/alac/mp4"
@@ -39,10 +45,10 @@ func RegisterBuiltinFormat(name string) {
 	case flacstream.Identifier:
 		match("fLaC")
 		match(oggSignature)
-	case CodecAPE:
-		register(4, apeSignature)
+	case apestream.Identifier:
+		register(4, apestream.MatchPrefix)
 		audio.RegisterInputFormat(name, isLeadingID3APE, OpenBackend)
-	case CodecMP3:
+	case mp3stream.Identifier:
 		register(4, func(prefix []byte) bool {
 			if len(prefix) < 4 {
 				return false
@@ -58,7 +64,7 @@ func RegisterBuiltinFormat(name string) {
 		register(size, func(prefix []byte) bool {
 			return dolbyStreamHeader(prefix).format.Codec == name
 		})
-	case CodecAAC:
+	case adts.Identifier:
 		register(12, func(prefix []byte) bool {
 			return len(prefix) >= 7 && (string(prefix[:3]) == "ID3" ||
 				prefix[0] == 0xff && prefix[1]&0xf6 == 0xf0 || mp4.Sniff(prefix))
@@ -77,4 +83,23 @@ func RegisterBuiltinFormat(name string) {
 	default:
 		panic("codec: unknown built-in format " + name)
 	}
+}
+
+// isLeadingID3APE preserves the direct legacy registration's precedence.
+func isLeadingID3APE(source io.Reader) bool {
+	seeker, ok := source.(io.ReadSeeker)
+	if !ok {
+		return false
+	}
+	start, err := seeker.Seek(0, io.SeekCurrent)
+	if err != nil || start < 0 {
+		return false
+	}
+	reader, ok := source.(io.ReaderAt)
+	if !ok {
+		defer func() { _, _ = seeker.Seek(start, io.SeekStart) }()
+		reader = seekerAt{seeker}
+	}
+	_, ok = apestream.PayloadAfterID3(io.NewSectionReader(reader, start, math.MaxInt64-start), math.MaxInt64-start)
+	return ok
 }

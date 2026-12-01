@@ -8,9 +8,11 @@ import (
 	"slices"
 	"testing"
 
+	mp3stream "github.com/BeatGlow/audio/codec/mp3/bitstream"
+
 	"github.com/BeatGlow/audio/codec"
+	"github.com/BeatGlow/audio/codec/aac/adts"
 	_ "github.com/BeatGlow/audio/codec/all"
-	"github.com/BeatGlow/audio/internal/heaac/adts"
 	"github.com/BeatGlow/audio/internal/m4a"
 	"github.com/BeatGlow/audio/waveform"
 )
@@ -37,31 +39,31 @@ func TestWaveFormDecodesCompressedLibraryTracks(t *testing.T) {
 	}{
 		{
 			"stereo MP3",
-			codec.CodecMP3,
+			mp3stream.Identifier,
 			44_100,
 			readMediaFixture(t, "mp3-left-44100.mp3"),
 		},
 		{
 			"fragmented M4A",
-			codec.CodecAAC,
+			adts.Identifier,
 			48_000,
 			m4a,
 		},
 		{
 			"progressive M4A",
-			codec.CodecAAC,
+			adts.Identifier,
 			48_000,
 			progressive,
 		},
 		{
 			"raw ADTS AAC",
-			codec.CodecAAC,
+			adts.Identifier,
 			48_000,
 			rawADTS,
 		},
 		{
 			"single ADTS frame",
-			codec.CodecAAC,
+			adts.Identifier,
 			48_000,
 			rawADTS[:first.FrameLength],
 		},
@@ -85,7 +87,7 @@ func TestWaveFormDecodesCompressedLibraryTracks(t *testing.T) {
 				maxLeft = max(maxLeft, peak[0])
 				maxRight = max(maxRight, peak[1])
 			}
-			if tc.codec == codec.CodecMP3 {
+			if tc.codec == mp3stream.Identifier {
 				if maxLeft < 0.35 || maxRight > 0.05 {
 					t.Fatalf("left-only MP3 decoded to peaks %g and %g", maxLeft, maxRight)
 				}

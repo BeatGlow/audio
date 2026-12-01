@@ -5,6 +5,8 @@ import (
 	"math"
 	"strings"
 
+	"github.com/BeatGlow/audio/codec/aac/adts"
+
 	opusstream "github.com/BeatGlow/audio/codec/opus/bitstream"
 	vorbisstream "github.com/BeatGlow/audio/codec/vorbis/bitstream"
 )
@@ -82,7 +84,7 @@ func matroskaTrackSourceFormat(file io.ReaderAt, table matroskaElement, budget *
 	codec := strings.TrimPrefix(track.codecID, "A_")
 	switch {
 	case strings.HasPrefix(track.codecID, matroskaAAC):
-		codec = CodecAAC
+		codec = adts.Identifier
 	case track.codecID == matroskaPCMLittle || track.codecID == matroskaPCMBig || track.codecID == matroskaPCMFloat:
 		codec = CodecPCM
 	case track.codecID == matroskaOpus:

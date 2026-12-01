@@ -5,6 +5,10 @@ import (
 	"io"
 	"math"
 
+	mp3stream "github.com/BeatGlow/audio/codec/mp3/bitstream"
+
+	apestream "github.com/BeatGlow/audio/codec/ape/bitstream"
+
 	oggdecode "github.com/BeatGlow/audio/codec/ogg/decode"
 
 	flacstream "github.com/BeatGlow/audio/codec/flac/bitstream"
@@ -15,13 +19,12 @@ import (
 
 	"github.com/Eyevinn/mp4ff/aac"
 
-	"github.com/BeatGlow/audio/internal/aaclc"
+	"github.com/BeatGlow/audio/codec/aac/adts"
 	"github.com/BeatGlow/audio/internal/aiff"
 	"github.com/BeatGlow/audio/internal/alac"
 	"github.com/BeatGlow/audio/internal/alac/mp4"
 	"github.com/BeatGlow/audio/internal/dolby"
 	"github.com/BeatGlow/audio/internal/flac"
-	"github.com/BeatGlow/audio/internal/heaac/adts"
 	wave "github.com/BeatGlow/audio/internal/iffchunks"
 	"github.com/BeatGlow/audio/internal/mp3"
 	"github.com/BeatGlow/audio/internal/truehd"
@@ -44,10 +47,8 @@ const (
 	CodecALaw  = wave.ALawCodecName  // G.711 A-law.
 	CodecMuLaw = wave.MuLawCodecName // G.711 mu-law.
 	CodecIMA4  = aiff.IMA4CodecName  // Apple IMA 4:1 ADPCM.
-	CodecMP3   = mp3.CodecName       // MPEG Audio Layer III.
-	CodecAAC   = aaclc.CodecName     // Advanced Audio Coding.
-	CodecAPE   = "APE"               // Monkey's Audio.
-	CodecALAC  = alac.CodecName      // Apple Lossless Audio Codec.
+
+	CodecALAC = alac.CodecName // Apple Lossless Audio Codec.
 
 	CodecWMA = wma.CodecName // Windows Media Audio.
 )
@@ -89,7 +90,7 @@ func (h audioFileHeader) formatName() string {
 	case audioFileFLAC:
 		return flacstream.Identifier
 	case audioFileAPE:
-		return CodecAPE
+		return apestream.Identifier
 	case audioFileWAV:
 		return "WAVE"
 	case audioFileAIFF:
@@ -97,7 +98,7 @@ func (h audioFileHeader) formatName() string {
 	case audioFileAIFC:
 		return "AIFC"
 	case audioFileMP3:
-		return CodecMP3
+		return mp3stream.Identifier
 	case audioFileADTS:
 		return "ADTS/AAC"
 	case audioFileMP4:
@@ -265,7 +266,7 @@ func detectAudioFile(file io.ReaderAt, size int64) (audioFileHeader, error) {
 		return result, nil
 	}
 	switch {
-	case apeSignature(header[:]):
+	case apestream.MatchPrefix(header[:]):
 		return inspectAPE(file, size, 0), nil
 	case string(header[:4]) == flac.Signature:
 		result := audioFileHeader{kind: audioFileFLAC}
@@ -326,7 +327,7 @@ func detectAudioFile(file io.ReaderAt, size int64) (audioFileHeader, error) {
 	offset := int64(0)
 	if string(header[:3]) == "ID3" {
 		var ok bool
-		if apeOffset, found := apeAfterID3(file, size); found {
+		if apeOffset, found := apestream.PayloadAfterID3(file, size); found {
 			return inspectAPE(file, size, apeOffset), nil
 		}
 		offset, ok = mp3.LeadingID3v2Size(header[:])
@@ -350,7 +351,7 @@ func detectAudioFile(file io.ReaderAt, size int64) (audioFileHeader, error) {
 	if rate != 0 {
 		return audioFileHeader{
 			kind:   audioFileMP3,
-			format: sourceFormat(CodecMP3, rate),
+			format: sourceFormat(mp3stream.Identifier, rate),
 		}, nil
 	}
 	return audioFileHeader{kind: kind}, nil
@@ -391,7 +392,7 @@ func inspectADTS(file io.ReaderAt, size, offset int64) SourceFormat {
 	}
 	remaining := size - offset - int64(length)
 	if remaining == 0 {
-		return sourceFormat(CodecAAC, rate)
+		return sourceFormat(adts.Identifier, rate)
 	}
 	if remaining < adts.HeaderSize {
 		return SourceFormat{}
@@ -400,7 +401,7 @@ func inspectADTS(file io.ReaderAt, size, offset int64) SourceFormat {
 		return SourceFormat{}
 	}
 	if nextRate, _ := adtsFrame(header[:]); rate == nextRate {
-		return sourceFormat(CodecAAC, rate)
+		return sourceFormat(adts.Identifier, rate)
 	}
 	return SourceFormat{}
 }
@@ -411,4 +412,14 @@ func adtsFrame(header []byte) (int, int) {
 		return 0, 0
 	}
 	return aac.FrequencyTable[frame.SamplingFrequencyIndex], frame.FrameLength
+}
+
+func inspectAPE(file io.ReaderAt, size, offset int64) audioFileHeader {
+	if offset != 0 {
+		file = io.NewSectionReader(file, offset, size-offset)
+	}
+	return audioFileHeader{
+		kind: audioFileAPE, offset: offset,
+		format: SourceFormat{Codec: apestream.Identifier, SampleRateHz: apestream.SampleRate(file)},
+	}
 }

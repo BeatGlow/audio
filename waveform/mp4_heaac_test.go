@@ -9,6 +9,8 @@ import (
 	"os"
 	"testing"
 
+	"github.com/BeatGlow/audio/codec/aac/adts"
+
 	"github.com/BeatGlow/audio"
 	"github.com/BeatGlow/audio/codec"
 	"github.com/BeatGlow/audio/waveform"
@@ -50,7 +52,7 @@ func TestMP4HEAACProducesNativePCMAndWaveforms(t *testing.T) {
 			}
 
 			probe := codec.ReadSourceFormat(bytes.NewReader(data))
-			if probe.Codec != codec.CodecAAC || probe.SampleRateHz != tc.signaledRate {
+			if probe.Codec != adts.Identifier || probe.SampleRateHz != tc.signaledRate {
 				t.Fatalf("source format = %+v, want AAC at %d Hz", probe, tc.signaledRate)
 			}
 			layout := audio.Layout{audio.FrontLeft, audio.FrontRight}

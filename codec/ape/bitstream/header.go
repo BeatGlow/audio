@@ -1,4 +1,4 @@
-package codec
+package bitstream
 
 import (
 	"context"
@@ -57,32 +57,16 @@ type apeHeader struct {
 	audioEnd    int64
 }
 
-func apeSignature(prefix []byte) bool {
+// MatchPrefix identifies an APE stream header.
+func MatchPrefix(prefix []byte) bool {
 	return len(prefix) >= 4 && (string(prefix[:4]) == apeMagic || string(prefix[:4]) == apeFloatMagic)
 }
 
-// isLeadingID3APE preserves the direct legacy registration's precedence.
-func isLeadingID3APE(source io.Reader) bool {
-	seeker, ok := source.(io.ReadSeeker)
-	if !ok {
-		return false
-	}
-	start, err := seeker.Seek(0, io.SeekCurrent)
-	if err != nil || start < 0 {
-		return false
-	}
-	reader, ok := source.(io.ReaderAt)
-	if !ok {
-		defer func() { _, _ = seeker.Seek(start, io.SeekStart) }()
-		reader = seekerAt{seeker}
-	}
-	_, ok = apeAfterID3(io.NewSectionReader(reader, start, math.MaxInt64-start), math.MaxInt64-start)
-	return ok
-}
-
-func apeAfterID3(file io.ReaderAt, size int64) (int64, bool) {
+// PayloadAfterID3 finds APE following a bounded sequence of ID3v2 tags.
+func PayloadAfterID3(file io.ReaderAt, size int64) (int64, bool) {
 	var offset int64
 	var prefix [mp3.ID3HeaderSize]byte
+	const maxLeadingID3Tags = 8
 	for range maxLeadingID3Tags + 1 {
 		if size-offset < int64(len(prefix)) {
 			break
@@ -90,7 +74,7 @@ func apeAfterID3(file io.ReaderAt, size int64) (int64, bool) {
 		if err := apeReadAt(file, prefix[:], offset); err != nil {
 			break
 		}
-		if offset != 0 && apeSignature(prefix[:]) {
+		if offset != 0 && MatchPrefix(prefix[:]) {
 			return offset, true
 		}
 		bytes, valid := mp3.LeadingID3v2Size(prefix[:])
@@ -102,15 +86,12 @@ func apeAfterID3(file io.ReaderAt, size int64) (int64, bool) {
 	return 0, false
 }
 
-func inspectAPE(file io.ReaderAt, size, offset int64) audioFileHeader {
-	result := audioFileHeader{kind: audioFileAPE, format: SourceFormat{Codec: CodecAPE}, offset: offset}
-	if offset != 0 {
-		file = io.NewSectionReader(file, offset, size-offset)
-	}
+// SampleRate reads the source rate from an APE header. A malformed header returns zero.
+func SampleRate(file io.ReaderAt) int {
 	if info, err := readAPEHeader(file, math.MaxInt64); err == nil {
-		result.format.SampleRateHz = info.rate
+		return info.rate
 	}
-	return result
+	return 0
 }
 
 func readAPEHeader(file io.ReaderAt, size int64) (apeHeader, error) {
@@ -118,7 +99,7 @@ func readAPEHeader(file io.ReaderAt, size int64) (apeHeader, error) {
 	if err := apeReadAt(file, prefix[:], 0); err != nil {
 		return apeHeader{}, err
 	}
-	if !apeSignature(prefix[:]) {
+	if !MatchPrefix(prefix[:]) {
 		return apeHeader{}, audio.ErrUnsupportedFormat
 	}
 	version := int(binary.LittleEndian.Uint16(prefix[4:]))

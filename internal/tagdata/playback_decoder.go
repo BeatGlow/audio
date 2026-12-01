@@ -83,8 +83,11 @@ func OpenPCMFile[T any, D pcmDecoder[T]](ctx context.Context, input io.ReadSeeke
 	if err != nil {
 		return audio.DecodeBackend{}, pcmError("open", name, err)
 	}
-	// Optional malformed tags do not prevent audio playback.
-	tags, _ := readTags(file, file.Size())
+	var tags Result
+	if readTags != nil {
+		// Optional malformed tags do not prevent audio playback.
+		tags, _ = readTags(file, file.Size())
+	}
 	if err := ctx.Err(); err != nil {
 		return audio.DecodeBackend{}, errors.Join(err, d.Close())
 	}

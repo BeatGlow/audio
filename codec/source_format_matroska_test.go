@@ -8,6 +8,8 @@ import (
 	"os"
 	"testing"
 
+	"github.com/BeatGlow/audio/codec/aac/adts"
+
 	flacstream "github.com/BeatGlow/audio/codec/flac/bitstream"
 )
 
@@ -46,7 +48,7 @@ func TestReadSourceFormatMatroskaAndWebM(t *testing.T) {
 		{
 			name: "preferred default AAC uses the encoded rate and table order",
 			data: matroskaProbeTestFile("matroska", manyTracks),
-			want: SourceFormat{Codec: CodecAAC, SampleRateHz: 24000},
+			want: SourceFormat{Codec: adts.Identifier, SampleRateHz: 24000},
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

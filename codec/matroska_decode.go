@@ -11,6 +11,8 @@ import (
 	"strings"
 	"time"
 
+	aacstream "github.com/BeatGlow/audio/codec/aac/bitstream"
+
 	flacstream "github.com/BeatGlow/audio/codec/flac/bitstream"
 
 	"github.com/BeatGlow/audio/codec/vorbis/bitstream"
@@ -269,21 +271,21 @@ func classifyPacketPCMError(err error) error {
 func newMatroskaAACDecoder(track matroskaPacketTrack) (packetPCMDecoder, error) {
 	config, err := heaac.ParseASC(track.codecPrivate)
 	if err != nil {
-		return nil, aacFormatError(err)
+		return nil, aacstream.FormatError(err)
 	}
 	if config.SBR != 1 {
 		decoder, err := config.NewCoreDecoder()
 		if err != nil {
-			return nil, aacFormatError(err)
+			return nil, aacstream.FormatError(err)
 		}
-		return &aacLCDecoder{Decoder: decoder}, nil
+		return &aacstream.LCDecoder{Decoder: decoder}, nil
 	}
 	// When the ASC leaves PS unspecified, Matroska's channel count declares
 	// the presentation width. The PS tool may first appear after the lead-in.
 	if config.AllowsImplicitPS() && track.channels == 2 {
 		config.PS = 1
 	}
-	return newAACPacketDecoder(config, nil)
+	return aacstream.NewPacketDecoder(config, nil)
 }
 
 const (

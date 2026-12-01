@@ -7,6 +7,13 @@ import (
 	"errors"
 	"io"
 
+	aacstream "github.com/BeatGlow/audio/codec/aac/bitstream"
+
+	"github.com/BeatGlow/audio/codec/aac/adts"
+	mp3stream "github.com/BeatGlow/audio/codec/mp3/bitstream"
+
+	apestream "github.com/BeatGlow/audio/codec/ape/bitstream"
+
 	oggdecode "github.com/BeatGlow/audio/codec/ogg/decode"
 
 	flacstream "github.com/BeatGlow/audio/codec/flac/bitstream"
@@ -197,8 +204,8 @@ func openMetadataStreamAudio(ctx context.Context, input *countedAudio, header []
 			return streamAudio{format: format}, err
 		}
 		return streamAudio{decoder: decoder, buffered: func() int { return 0 }, format: format}, nil
-	case apeSignature(header):
-		return streamAudio{format: CodecAPE}, audio.ErrSeekRequired
+	case apestream.MatchPrefix(header):
+		return streamAudio{format: apestream.Identifier}, audio.ErrSeekRequired
 	case string(header[:4]) == flac.Signature:
 		decoder, tags, err := flac.OpenWithTags(ctx, input)
 		if err != nil {
@@ -247,16 +254,16 @@ func openMetadataStreamAudio(ctx context.Context, input *countedAudio, header []
 	}
 	if rate, _ := adtsFrame(header); rate != 0 {
 		const format = "ADTS/AAC"
-		if opts.registered != nil && !opts.registered(CodecAAC) {
+		if opts.registered != nil && !opts.registered(adts.Identifier) {
 			return streamAudio{format: format}, audio.ErrUnsupportedFormat
 		}
-		decoder, err := openADTS(ctx, input)
+		decoder, err := aacstream.OpenADTS(ctx, input)
 		if err != nil {
 			return streamAudio{format: format}, err
 		}
-		return streamAudio{decoder: decoder, buffered: decoder.adtsBuffer.Buffered, format: format}, nil
+		return streamAudio{decoder: decoder, buffered: decoder.BufferedInput, format: format}, nil
 	}
-	if opts.registered != nil && !opts.registered(CodecMP3) {
+	if opts.registered != nil && !opts.registered(mp3stream.Identifier) {
 		return streamAudio{}, audio.ErrUnsupportedFormat
 	}
 	var frameStart int64
@@ -279,14 +286,14 @@ func openMetadataStreamAudio(ctx context.Context, input *countedAudio, header []
 	}
 	if frameStart != 0 {
 		if _, err := io.CopyN(io.Discard, input, frameStart); err != nil {
-			return streamAudio{format: CodecMP3}, err
+			return streamAudio{format: mp3stream.Identifier}, err
 		}
 	}
 	decoder, err := mp3.Open(ctx, input)
 	if err != nil {
-		return streamAudio{format: CodecMP3}, err
+		return streamAudio{format: mp3stream.Identifier}, err
 	}
-	return streamAudio{decoder: decoder, buffered: decoder.BufferedInput, format: CodecMP3}, nil
+	return streamAudio{decoder: decoder, buffered: decoder.BufferedInput, format: mp3stream.Identifier}, nil
 }
 
 const (

@@ -5,6 +5,8 @@ import (
 	"errors"
 	"io"
 
+	apestream "github.com/BeatGlow/audio/codec/ape/bitstream"
+
 	oggdecode "github.com/BeatGlow/audio/codec/ogg/decode"
 
 	flacstream "github.com/BeatGlow/audio/codec/flac/bitstream"
@@ -54,9 +56,9 @@ func readMetadata(ctx context.Context, src io.ReaderAt, size int64, selectedTrac
 	case string(prefix[:len(mp3.ID3Signature)]) == mp3.ID3Signature:
 		format = "ID3"
 		result, err = mp3.ReadTags(source, size)
-		if _, ok := apeAfterID3(source, size); ok {
-			format = CodecAPE
-			trailing, tagErr := readAPETags(source, size)
+		if _, ok := apestream.PayloadAfterID3(source, size); ok {
+			format = apestream.Identifier
+			trailing, tagErr := apestream.ReadTags(source, size)
 			trailing.Texts = append(trailing.Texts, result.Texts...)
 			trailing.Pictures = append(trailing.Pictures, result.Pictures...)
 			result, err = trailing, errors.Join(err, tagErr)
@@ -68,7 +70,7 @@ func readMetadata(ctx context.Context, src io.ReaderAt, size int64, selectedTrac
 			format = header.formatName()
 			switch header.kind {
 			case audioFileAPE:
-				result, err = readAPETags(source, size)
+				result, err = apestream.ReadTags(source, size)
 			case audioFileWAV:
 				result, err = wave.ReadTags(source, size)
 			case audioFileDSF, audioFileDFF:

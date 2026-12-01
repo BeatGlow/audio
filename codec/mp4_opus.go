@@ -12,13 +12,10 @@ import (
 	"github.com/BeatGlow/audio/internal/opus"
 )
 
-// Give decoder history 160 ms to settle after a jump. RFC 7845 recommends
-// at least 80 ms of pre-roll at 48 kHz.
-
 type mp4OpusDecoder struct {
 	ctx       context.Context
 	media     *m4a.Reader
-	input     *mp4Input
+	input     *m4a.BoundedInput
 	decoder   *opus.Decoder
 	head      []byte
 	start     int64
@@ -30,8 +27,8 @@ type mp4OpusDecoder struct {
 }
 
 func openMP4Opus(ctx context.Context, source *io.SectionReader) (*mp4OpusDecoder, error) {
-	input := &mp4Input{SectionReader: source, remaining: maxMP4Metadata}
-	media, err := m4a.NewReader(input, m4a.WithOpus(), m4a.WithMaxBoxBuffer(maxMP4Metadata), m4a.WithMaxSamples(maxPackets))
+	input := &m4a.BoundedInput{SectionReader: source, Remaining: m4a.MetadataReadLimit}
+	media, err := m4a.NewReader(input, m4a.WithOpus(), m4a.WithMaxBoxBuffer(m4a.MetadataReadLimit), m4a.WithMaxSamples(m4a.SampleLimit))
 	if errors.Is(err, m4a.ErrSampleLimit) {
 		return nil, fmt.Errorf("%w: %w", errPacketLimit, err)
 	}
@@ -111,9 +108,9 @@ func (d *mp4OpusDecoder) NextBlock() (audio.Buffer[float32], error) {
 		if err := d.ctx.Err(); err != nil {
 			return nil, err
 		}
-		d.input.remaining = maxMP4PacketRead
+		d.input.Remaining = m4a.PacketReadLimit
 		size, err := d.media.ReadFrameInto(d.block)
-		if errors.Is(err, io.ErrShortBuffer) && size <= maxMP4PacketRead {
+		if errors.Is(err, io.ErrShortBuffer) && size <= m4a.PacketReadLimit {
 			d.block = slices.Grow(d.block[:0], size)[:size]
 			size, err = d.media.ReadFrameInto(d.block)
 		}

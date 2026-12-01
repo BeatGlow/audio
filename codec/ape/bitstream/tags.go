@@ -1,4 +1,4 @@
-package codec
+package bitstream
 
 import (
 	"bytes"
@@ -91,7 +91,8 @@ func findAPETrailer(file io.ReaderAt, size int64) (apeTrailer, error) {
 	return trailer, nil
 }
 
-func readAPETags(file io.ReaderAt, size int64) (tagdata.Result, error) {
+// ReadTags scans the APE and ID3v1 trailers without decoding PCM.
+func ReadTags(file io.ReaderAt, size int64) (tagdata.Result, error) {
 	var result tagdata.Result
 	trailer, err := findAPETrailer(file, size)
 	if err != nil {
