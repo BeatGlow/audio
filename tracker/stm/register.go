@@ -1,14 +1,15 @@
 package stm
 
 import (
+	"github.com/BeatGlow/audio"
 	"github.com/BeatGlow/audio/tag"
 	"github.com/BeatGlow/audio/tracker"
 )
 
 func init() {
-	tracker.RegisterFormat("STM", 32, func(p []byte) bool {
+	audio.Register(tracker.DecoderRegistration("STM", 32, func(p []byte) bool {
 		return len(p) >= 32 && isRegisteredSTM(p)
-	}, Load, NewReplay[int32], (*Module).Metadata)
+	}, Load, NewReplay[int32], (*Module).Metadata))
 }
 
 // Metadata returns the tags parsed from the STM module.

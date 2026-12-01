@@ -209,21 +209,25 @@ func TestConvertSourceRoundsAndSaturatesAtEveryEvenDepth(t *testing.T) {
 
 func TestRegisteredDecoderKeepsUnsigned32BitCodesAcrossReads(t *testing.T) {
 	const magic = "TEST-U32-PCM"
-	audio.RegisterFormat(magic, magic, func(_ context.Context, r io.Reader, _ audio.DecodeConfig) (audio.DecodeBackend, error) {
-		if _, err := io.CopyN(io.Discard, r, int64(len(magic))); err != nil {
-			return audio.DecodeBackend{}, err
-		}
-		return audio.DecodeBackend{
-			Format: monoPCM(pcmU32),
-			Read: func() (any, error) {
-				var codes [3]int32
-				if err := binary.Read(r, binary.LittleEndian, &codes); err != nil {
-					return nil, err
-				}
-				return audio.Buffer[int32]{codes[:]}, io.EOF
-			},
-			Close: func() error { return nil },
-		}, nil
+	audio.Register(audio.Registration{
+		Name:  magic,
+		Probe: audio.PrefixProbe(len(magic), func(p []byte) bool { return string(p) == magic }),
+		OpenDecoder: func(_ context.Context, r io.Reader, _ audio.DecodeConfig) (audio.DecodeBackend, error) {
+			if _, err := io.CopyN(io.Discard, r, int64(len(magic))); err != nil {
+				return audio.DecodeBackend{}, err
+			}
+			return audio.DecodeBackend{
+				Format: monoPCM(pcmU32),
+				Read: func() (any, error) {
+					var codes [3]int32
+					if err := binary.Read(r, binary.LittleEndian, &codes); err != nil {
+						return nil, err
+					}
+					return audio.Buffer[int32]{codes[:]}, io.EOF
+				},
+				Close: func() error { return nil },
+			}, nil
+		},
 	})
 	input := []byte(magic)
 	for _, value := range []uint32{0, 1 << 31, math.MaxUint32} {

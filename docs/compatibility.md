@@ -133,6 +133,14 @@ an older NoiseTracker song carrying `M.K.`, or select `mod.PALVBlank` or
   through `io.ReaderAt`. An encoder registration supplies an
   `audio.OpenEncoderFunc` and can list output extensions. Pass the opener
   from `audio.RegisteredEncoders()` to `audio.NewEncoder`.
+- Use only `audio.Register` and `audio.RegisterInputFormat` to publish
+  codecs and trackers. The latter is for routes that need the original
+  input handle, such as optical discs. For tracker modules, pass the
+  result of `tracker.DecoderRegistration` to `audio.Register`.
+- Leading ID3v2 tags are registered by `tag/id3`. The ID3 opener uses
+  `audio.OpenDecoder` to select the payload decoder with the same registry
+  snapshot. Payload metadata takes precedence at the same scope, and the
+  original tags and artwork from both sources remain available.
 - Use `audio.NewRawSource` for raw frame pipelines. Seek capability comes
   from the underlying input. The sample-word `audio.Reader` and
   `audio.Writer` remain available for existing code such as `filter.Delay`.

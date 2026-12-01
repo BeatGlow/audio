@@ -14,23 +14,14 @@ import (
 
 const (
 	dolbyPrefixSize     = 6
-	trueHDSyncSize      = 8
-	trueHDTimestampSync = 0x0110
-	trueHDTimestampSize = 16
-	trueHDPrefixSize    = trueHDTimestampSize + trueHDSyncSize
+	trueHDTimestampSync = truehd.TimestampSync
+	trueHDPrefixSize    = truehd.StreamPrefixSize
 	maxDolbySyncframe   = 4096 // E-AC-3 has an 11-bit count of 16-bit words minus one.
 )
 
 func dolbyStreamHeader(prefix []byte) audioFileHeader {
-	const majorSync = 0xf8726fba
-	if len(prefix) >= trueHDSyncSize && binary.BigEndian.Uint32(prefix[4:8]) == majorSync {
-		return audioFileHeader{kind: audioFileTrueHD, format: SourceFormat{Codec: CodecTrueHD}}
-	}
-	// Dolby's TrueHD bitstream description, section 5, allows a timestamp
-	// immediately before the first access unit.
-	if len(prefix) >= trueHDPrefixSize && binary.BigEndian.Uint16(prefix) == trueHDTimestampSync &&
-		binary.BigEndian.Uint32(prefix[20:24]) == majorSync {
-		return audioFileHeader{kind: audioFileTrueHD, format: SourceFormat{Codec: CodecTrueHD}, offset: trueHDTimestampSize}
+	if offset, ok := truehd.StreamOffset(prefix); ok {
+		return audioFileHeader{kind: audioFileTrueHD, format: SourceFormat{Codec: CodecTrueHD}, offset: int64(offset)}
 	}
 	if len(prefix) >= dolbyPrefixSize && prefix[0] == 0x0b && prefix[1] == 0x77 {
 		if dolby.IsEnhanced(prefix) {

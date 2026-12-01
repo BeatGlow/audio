@@ -61,8 +61,7 @@ func apeSignature(prefix []byte) bool {
 	return len(prefix) >= 4 && (string(prefix[:4]) == apeMagic || string(prefix[:4]) == apeFloatMagic)
 }
 
-// A seekable ID3-prefixed APE must win over the generic AAC and MP3 ID3
-// probes so its registered format is still reported as APE.
+// isLeadingID3APE preserves the direct legacy registration's precedence.
 func isLeadingID3APE(source io.Reader) bool {
 	seeker, ok := source.(io.ReadSeeker)
 	if !ok {

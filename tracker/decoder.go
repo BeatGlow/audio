@@ -10,7 +10,7 @@ import (
 	"github.com/BeatGlow/audio"
 )
 
-// RegisterFormat enables a native module format in audio.NewDecoder.
+// DecoderRegistration builds an audio registration for a tracker module.
 // probe inspects up to size bytes. load reads the module from its beginning,
 // newReplay supplies its player configuration, and metadata reads tags from
 // the loaded module. Pass nil for metadata if the format supplies no tags.
@@ -18,17 +18,16 @@ import (
 // by default.
 // Loading observes the decoder context between reads. The caller must
 // interrupt any underlying read that remains blocked after cancellation.
-func RegisterFormat[M any, R Replay](
+func DecoderRegistration[M any, R Replay](
 	name string, size int, probe func([]byte) bool,
 	load func(io.Reader) (*M, error),
 	newReplay func(*M) (R, ReplayConfig[int32], error),
 	metadata func(*M) tag.Metadata,
-) {
-	audio.RegisterFormatProbe(
-		name,
-		size,
-		probe,
-		func(ctx context.Context, input io.Reader, config audio.DecodeConfig) (audio.DecodeBackend, error) {
+) audio.Registration {
+	return audio.Registration{
+		Name:  name,
+		Probe: audio.PrefixProbe(size, probe),
+		OpenDecoder: func(ctx context.Context, input io.Reader, config audio.DecodeConfig) (audio.DecodeBackend, error) {
 			const defaultRate = 48000
 			if config.ICYInterval != 0 {
 				return audio.DecodeBackend{}, fmt.Errorf("tracker: open %s: ICY metadata is unavailable for tracker modules", name)
@@ -104,7 +103,19 @@ func RegisterFormat[M any, R Replay](
 				},
 			}, nil
 		},
-	)
+	}
+}
+
+// RegisterFormat enables a native module format in audio.NewDecoder.
+//
+// Deprecated: Pass the result of [DecoderRegistration] to [audio.Register].
+func RegisterFormat[M any, R Replay](
+	name string, size int, probe func([]byte) bool,
+	load func(io.Reader) (*M, error),
+	newReplay func(*M) (R, ReplayConfig[int32], error),
+	metadata func(*M) tag.Metadata,
+) {
+	audio.Register(DecoderRegistration(name, size, probe, load, newReplay, metadata))
 }
 
 type moduleReader struct {

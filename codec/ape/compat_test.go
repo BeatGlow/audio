@@ -254,6 +254,9 @@ func TestAPEReadsArtworkAndLegacyTagsAfterAnID3Prefix(t *testing.T) {
 				t.Fatalf("format = %+v, want APE", got)
 			}
 			decoder := newDecoder(t, source)
+			if got := decoder.(audio.RegisteredFormatSource).RegisteredFormat(); got != codec.CodecAPE {
+				t.Fatalf("registered format = %q, want APE", got)
+			}
 			if _, err := decoder.NextBlock(); err != nil {
 				t.Fatal(err)
 			}

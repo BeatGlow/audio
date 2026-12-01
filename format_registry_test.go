@@ -15,10 +15,10 @@ import (
 
 func TestApplicationCanRegisterItsOwnDecoder(t *testing.T) {
 	const magic = "BG-CUSTOM-PCM"
-	audio.RegisterFormat(
-		"custom PCM",
-		magic,
-		func(_ context.Context, r io.Reader, cfg audio.DecodeConfig) (audio.DecodeBackend, error) {
+	audio.Register(audio.Registration{
+		Name:  "custom PCM",
+		Probe: audio.PrefixProbe(len(magic), func(p []byte) bool { return string(p) == magic }),
+		OpenDecoder: func(_ context.Context, r io.Reader, cfg audio.DecodeConfig) (audio.DecodeBackend, error) {
 			if _, err := io.ReadFull(r, make([]byte, len(magic))); err != nil {
 				return audio.DecodeBackend{}, err
 			}
@@ -41,7 +41,7 @@ func TestApplicationCanRegisterItsOwnDecoder(t *testing.T) {
 				Close: func() error { return nil },
 			}, nil
 		},
-	)
+	})
 
 	input := append([]byte(magic), 0x00, 0x10, 0x00, 0xc0)
 	d, err := audio.NewDecoder[int32](

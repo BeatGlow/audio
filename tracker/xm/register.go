@@ -1,14 +1,15 @@
 package xm
 
 import (
+	"github.com/BeatGlow/audio"
 	"github.com/BeatGlow/audio/tag"
 	"github.com/BeatGlow/audio/tracker"
 )
 
 func init() {
-	tracker.RegisterFormat("XM", 17, func(p []byte) bool {
+	audio.Register(tracker.DecoderRegistration("XM", 17, func(p []byte) bool {
 		return len(p) >= 17 && string(p[:17]) == "Extended Module: "
-	}, Load, NewReplay[int32], (*Module).Metadata)
+	}, Load, NewReplay[int32], (*Module).Metadata))
 }
 
 // Metadata returns the tags parsed from the XM module.
