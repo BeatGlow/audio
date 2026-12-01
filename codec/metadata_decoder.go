@@ -6,7 +6,6 @@ import (
 	"context"
 	"errors"
 	"io"
-	"slices"
 
 	"github.com/BeatGlow/audio"
 	"github.com/BeatGlow/audio/internal/alac/mp4"
@@ -18,10 +17,9 @@ import (
 )
 
 const (
-	maxMetadataUpdates = 64
-	maxStreamID3Bytes  = 16 << 20
-	maxStreamID3Scan   = (1 << 28) + 2*mp3.ID3HeaderSize
-	maxLeadingID3Tags  = 8
+	maxStreamID3Bytes = 16 << 20
+	maxStreamID3Scan  = (1 << 28) + 2*mp3.ID3HeaderSize
+	maxLeadingID3Tags = 8
 )
 
 // metadataOptions controls file and stream opening with metadata.
@@ -103,7 +101,7 @@ func openMetadataFile(ctx context.Context, source io.ReadSeeker, start int64, fa
 	}
 	return metadataCapabilities(&metadataDecoder{
 		nativeBlockDecoder: decoder,
-		metadata:           metadata,
+		PlaybackMetadata:   tagdata.NewPlaybackMetadata(metadata, "", nil, nil, nil, 0),
 	}), format, nil
 }
 
@@ -152,24 +150,10 @@ func openMetadataStream(ctx context.Context, source io.Reader, opts metadataOpti
 	}
 	opened.tags.Texts = append(leading.Texts, opened.tags.Texts...)
 	opened.tags.Pictures = append(leading.Pictures, opened.tags.Pictures...)
-	if opts.ICYStationName != "" {
-		opened.tags.Texts = append(opened.tags.Texts, tagdata.Text{
-			Key: tag.Station,
-			SourceTag: tagdata.SourceTag{
-				Namespace: icyNamespace,
-				Name:      icyStationName,
-				Values:    []string{opts.ICYStationName},
-				Scope:     tagdata.Stream,
-			},
-		})
-	}
 	return metadataCapabilities(&metadataDecoder{
 		nativeBlockDecoder: opened.decoder,
-		metadata:           opened.tags,
-		icy:                icy,
-		audio:              input,
-		buffered:           opened.buffered,
-		consumed:           initialOffset,
+		PlaybackMetadata: tagdata.NewPlaybackMetadata(opened.tags, opts.ICYStationName, icy,
+			func() int64 { return input.offset }, opened.buffered, initialOffset),
 	}), opened.format, nil
 }
 
@@ -337,73 +321,15 @@ func readLeadingID3(stream *bufio.Reader, input *countedAudio) (tagdata.Result, 
 
 type metadataDecoder struct {
 	nativeBlockDecoder
-	metadata tagdata.Result
-	updates  []tag.Update
-	icy      *tagdata.ICYReader
-	audio    *countedAudio
-	buffered func() int
-	consumed int64
-	frames   int64
-	icySeen  bool
+	*tagdata.PlaybackMetadata
 }
 
-func (d *metadataDecoder) Metadata() tag.Metadata { return metadataSnapshot(d.metadata) }
-
-func (d *metadataDecoder) TakeMetadataUpdates() []tag.Update {
-	updates := d.updates
-	d.updates = nil
-	return updates
-}
+func (d *metadataDecoder) TakeMetadataUpdates() []tag.Update { return d.TakeUpdates() }
 
 func (d *metadataDecoder) NextBlock() (any, error) {
 	block, err := readNativeBlock(d.nativeBlockDecoder)
-	if d.icy != nil {
-		boundary := d.consumed
-		d.consumed = d.audio.offset - int64(d.buffered())
-		if err == io.EOF {
-			boundary = d.consumed
-		}
-		d.publishICY(boundary)
-	}
-	d.frames += int64(blockFrames(block))
+	d.AfterRead(block, err)
 	return block, err
-}
-
-func (d *metadataDecoder) publishICY(boundary int64) {
-	for {
-		title, ok := d.icy.NextTitle(boundary)
-		if !ok {
-			return
-		}
-		if d.icySeen && title == d.Metadata().First(tag.NowPlaying) {
-			continue
-		}
-		d.icySeen = true
-		texts := slices.DeleteFunc(slices.Clone(d.metadata.Texts), func(field tagdata.Text) bool {
-			return field.Key == tag.NowPlaying && field.Namespace == icyNamespace
-		})
-		texts = append(texts, tagdata.Text{
-			Key: tag.NowPlaying,
-			SourceTag: tagdata.SourceTag{
-				Namespace: icyNamespace,
-				Name:      icyStreamTitle,
-				Values:    []string{title},
-				Scope:     tagdata.Stream,
-			},
-		})
-		d.metadata.Texts = texts
-		d.addUpdate(tag.Update{
-			Frame:    d.frames,
-			Metadata: d.Metadata(),
-		})
-	}
-}
-
-func (d *metadataDecoder) addUpdate(update tag.Update) {
-	if len(d.updates) == maxMetadataUpdates {
-		d.updates = d.updates[:0]
-	}
-	d.updates = append(d.updates, update)
 }
 
 type metadataSeeker struct {
@@ -415,13 +341,7 @@ func (s metadataSeeker) SeekFrame(frame int64) error {
 	if err := s.source.SeekFrame(frame); err != nil {
 		return err
 	}
-	s.decoder.frames = frame
-	s.decoder.updates = nil
-	s.decoder.addUpdate(tag.Update{
-		Frame:    frame,
-		Exact:    true,
-		Metadata: s.decoder.Metadata(),
-	})
+	s.decoder.AfterSeek(frame)
 	return nil
 }
 
@@ -465,9 +385,3 @@ func metadataCapabilities(decoder *metadataDecoder) nativeMetadataDecoder {
 		return decoder
 	}
 }
-
-const (
-	icyStreamTitle = "StreamTitle"
-	icyStationName = "icy-name"
-	icyNamespace   = "icy"
-)

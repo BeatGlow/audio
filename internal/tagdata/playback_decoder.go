@@ -1,0 +1,122 @@
+package tagdata
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+
+	"github.com/BeatGlow/audio"
+)
+
+type pcmDecoder[T any] interface {
+	PCMFormat() audio.Format
+	Close() error
+	NextBlock() (T, error)
+	FrameCount() (int64, bool)
+	BufferedInput() int
+}
+
+type seekablePCM interface {
+	audio.FrameSeeker
+	CanSeek() bool
+}
+
+// OpenPCM prepares a direct PCM-producing decoder with file or stream metadata.
+func OpenPCM[T any, D pcmDecoder[T]](ctx context.Context, input io.Reader, cfg audio.DecodeConfig, name string,
+	open func(context.Context, io.Reader) (D, error),
+	openWithTags func(context.Context, io.Reader) (D, Result, error),
+	readTags func(io.ReaderAt, int64) (Result, error),
+) (audio.DecodeBackend, error) {
+	if cfg.ICYInterval == 0 {
+		if seeker, ok := input.(io.ReadSeeker); ok {
+			if start, err := seeker.Seek(0, io.SeekCurrent); err == nil {
+				return openPCMFile(ctx, seeker, start, name, open, readTags)
+			}
+		}
+	}
+	icy, offset := ICYContinuation(ctx)
+	if icy == nil && cfg.ICYInterval > 0 {
+		icy = NewICYReader(ctx, input, cfg.ICYInterval)
+		input = icy
+	}
+	counter := &countedInput{Reader: input, offset: offset}
+	d, tags, err := openWithTags(ctx, counter)
+	if err != nil {
+		return audio.DecodeBackend{}, pcmError("open", name, err)
+	}
+	state := NewPlaybackMetadata(tags, cfg.ICYStationName, icy,
+		func() int64 { return counter.offset }, d.BufferedInput, counter.offset-int64(d.BufferedInput()))
+	return pcmBackend(d, name, state), nil
+}
+
+func openPCMFile[T any, D pcmDecoder[T]](ctx context.Context, input io.ReadSeeker, start int64, name string,
+	open func(context.Context, io.Reader) (D, error), readTags func(io.ReaderAt, int64) (Result, error),
+) (audio.DecodeBackend, error) {
+	end, err := input.Seek(0, io.SeekEnd)
+	if err != nil {
+		return audio.DecodeBackend{}, err
+	}
+	if _, err := input.Seek(start, io.SeekStart); err != nil {
+		return audio.DecodeBackend{}, err
+	}
+	if start < 0 || end < start {
+		return audio.DecodeBackend{}, io.ErrUnexpectedEOF
+	}
+	file := io.NewSectionReader(WithReadContext(ctx, ReaderAt(input)), start, end-start)
+	d, err := open(ctx, file)
+	if err != nil {
+		return audio.DecodeBackend{}, pcmError("open", name, err)
+	}
+	// Optional malformed tags do not prevent audio playback.
+	tags, _ := readTags(file, file.Size())
+	if err := ctx.Err(); err != nil {
+		return audio.DecodeBackend{}, errors.Join(err, d.Close())
+	}
+	return pcmBackend(d, name, NewPlaybackMetadata(tags, "", nil, nil, nil, 0)), nil
+}
+
+func pcmBackend[T any](d pcmDecoder[T], name string, metadata *PlaybackMetadata) audio.DecodeBackend {
+	backend := audio.DecodeBackend{
+		Format:              d.PCMFormat(),
+		Close:               d.Close,
+		Metadata:            metadata.Metadata,
+		FrameCount:          d.FrameCount,
+		TakeMetadataUpdates: metadata.TakeUpdates,
+		Read: func() (any, error) {
+			block, err := d.NextBlock()
+			metadata.AfterRead(block, err)
+			return block, pcmError("decode", name, err)
+		},
+	}
+	if seeker, ok := any(d).(seekablePCM); ok && seeker.CanSeek() {
+		backend.SeekFrame = func(frame int64) error {
+			if err := seeker.SeekFrame(frame); err != nil {
+				return pcmError("seek", name, err)
+			}
+			metadata.AfterSeek(frame)
+			return nil
+		}
+	}
+	return backend
+}
+
+func pcmError(operation, name string, err error) error {
+	switch err {
+	case nil, io.EOF, io.ErrClosedPipe, context.Canceled, context.DeadlineExceeded:
+		return err
+	default:
+		return fmt.Errorf("codec: %s %s: %w", operation, name, err)
+	}
+}
+
+type countedInput struct {
+	io.Reader
+	offset int64
+}
+
+func (r *countedInput) Read(p []byte) (int, error) {
+	n, err := r.Reader.Read(p)
+	r.offset += int64(n)
+	return n, err
+}
