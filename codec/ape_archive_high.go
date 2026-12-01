@@ -12,6 +12,12 @@ func reconstructAPEArchiveHigh(ctx context.Context, samples []int32, version int
 	if version < 3600 {
 		return reconstructAPEArchiveHighEarly(ctx, samples)
 	}
+	if version < 3700 {
+		return reconstructAPEArchiveHigh3600(ctx, samples)
+	}
+	if version < 3800 {
+		return reconstructAPEArchiveHigh3700(ctx, samples)
+	}
 	const order = 16
 	if len(samples) < 20 {
 		return nil
@@ -65,4 +71,38 @@ func reconstructAPEArchiveHighEarly(ctx context.Context, samples []int32) error 
 		}
 	}
 	return applyAPEArchiveOldCascade(ctx, samples, 5)
+}
+
+// Version 3700 adapts the delay filter using the coded value before
+// feedback. Zero history entries alternate in sign across the taps.
+func reconstructAPEArchiveHigh3700(ctx context.Context, samples []int32) error {
+	const order = 16
+	if len(samples) < 20 {
+		return nil
+	}
+
+	var weights [order]int32
+	for i := order; i < len(samples); i++ {
+		if i%1024 == 0 {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+		}
+
+		coded := samples[i] - 1
+		direction := apeArchiveSign(coded)
+		var prediction int32
+		for tap, past := range samples[i-order : i] {
+			prediction += weights[tap] * past
+			if coded != 0 {
+				sign := apeArchiveSign(past)
+				if past == 0 && tap%2 != 0 {
+					sign = -1
+				}
+				weights[tap] -= direction * sign
+			}
+		}
+		samples[i] = coded - (prediction >> 8)
+	}
+	return applyAPEArchiveTwoStage(ctx, samples, order, 10, true)
 }

@@ -123,17 +123,17 @@ and [MTM generator](../internal/test/tracker/mtm-verification/reference/generate
 Import `codec/ape` or `codec/all` to decode seekable APE files. APE 3.99
 supports up to 32 channels at all five compression levels, with 8-, 16-,
 24-, and 32-bit integer PCM or 32-bit IEEE float. The decoder also reads
-mono and stereo files from 3.80 through 3.92 at the four archival
-compression levels and from 3.93 through 3.98. Fast and Normal cover the
-older predictor families too. The early High and Extra High families
-cover stream markers below 3600. Early files may use the `.mac`
-extension. The vendor also accepts marker 4110 on 3.99 payloads, which
-this decoder supports.
+earlier mono and stereo bitstreams, including original 2.10 files and
+all of the legacy Fast, Normal, High, and Extra High predictor families.
+Early files may use the `.mac` extension.
 
-High and Extra High from 3600 through 3799 remain unsupported.
+The vendor accepts marker 4110 on 3.99 payloads, which this decoder
+supports. Tests of that marker used 3.99 vendor-encoded files rewritten
+with the alternate marker. The original reported 4110 files remain
+unavailable for comparison.
 
-The decoder checks the frame's PCM CRC or legacy sample sum before
-returning samples. It supports sample-exact seeking, including across 4 GiB seek-table
+The decoder checks each frame's PCM CRC or legacy sample sum when
+present. It supports sample-exact seeking, including across 4 GiB seek-table
 rollovers. It recognizes leading ID3v2 tags and reads APEv1 and APEv2
 text tags, APEv2 cover art, and trailing ID3v1 tags. Channel positions
 come from stored WAVE masks and AIFF channel descriptions when present.

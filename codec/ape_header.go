@@ -148,10 +148,6 @@ func readAPEHeader(file io.ReaderAt, size int64) (apeHeader, error) {
 		return apeHeader{}, fmt.Errorf("%w: Monkey's Audio compression level %d", audio.ErrUnsupportedFormat, header.level)
 	}
 	header.level = header.level/1000 - 1
-	if version < apePredictorVersion && !apeArchiveSupported(version, header.level) {
-		return apeHeader{}, fmt.Errorf("%w: Monkey's Audio version %d compression level %d",
-			audio.ErrUnsupportedFormat, version, (header.level+1)*1000)
-	}
 	validDepth := header.depth == 8 || header.depth == 16 || header.depth == 24 || header.depth == 32
 	if header.channels < 1 || header.channels > apeMaxChannels || !validDepth ||
 		header.flags&apeFloatPCM != 0 && header.depth != 32 ||
@@ -184,17 +180,6 @@ func (h apeHeader) minimumFrameBytes() int64 {
 		return 4
 	}
 	return 6
-}
-
-func apeArchiveSupported(version, level int) bool {
-	switch level {
-	case 0, 1:
-		return true
-	case 2, 3:
-		return version < 3600 || version >= 3800
-	default:
-		return false
-	}
 }
 
 // The descriptor and audio header can acquire additional fields without

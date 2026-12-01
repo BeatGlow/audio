@@ -61,38 +61,43 @@ func TestAPESeekMatchesVendorAcrossPCMProfiles(t *testing.T) {
 }
 
 func TestAPEFloatPreservesIEEEBitsThroughSeeking(t *testing.T) {
-	fixture := readAPEFixture(t, "float-stereo")
-	decoder, err := audio.NewDecoder[float32](t.Context(), bytes.NewReader(fixture))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = decoder.Close() })
-	if got := decoder.PCMFormat().Encoding; got != (audio.Encoding{Kind: audio.FloatPCM, Bits: 32}) {
-		t.Fatalf("encoding = %+v, want float32", got)
-	}
-	block, err := decoder.NextBlock()
-	if err != nil {
-		t.Fatal(err)
-	}
-	var raw []byte
-	for i := range block.Frames() {
-		for _, plane := range block {
-			raw = binary.LittleEndian.AppendUint32(raw, math.Float32bits(plane[i]))
-		}
-	}
-	const want = "f1d9196299206afbc45d3a594bc9ce1185e9c2fb93d0e3af2deb2d8e635d47a9"
-	if got := fmt.Sprintf("%x", sha256.Sum256(raw)); got != want {
-		t.Fatalf("float PCM SHA-256 = %s, want %s", got, want)
-	}
-	if err := decoder.(audio.FrameSeeker).SeekFrame(7); err != nil {
-		t.Fatal(err)
-	}
-	block, err = decoder.NextBlock()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if left, right := math.Float32bits(block[0][0]), math.Float32bits(block[1][0]); left != 0x00800000 || right != 0x007fffff {
-		t.Fatalf("frame 7 bits = (%08x, %08x), want minimum normal and maximum subnormal", left, right)
+	for _, version := range []uint16{3990, 4110} {
+		t.Run(fmt.Sprint(version), func(t *testing.T) {
+			fixture := readAPEFixture(t, "float-stereo")
+			binary.LittleEndian.PutUint16(fixture[4:], version)
+			decoder, err := audio.NewDecoder[float32](t.Context(), bytes.NewReader(fixture))
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = decoder.Close() })
+			if got := decoder.PCMFormat().Encoding; got != (audio.Encoding{Kind: audio.FloatPCM, Bits: 32}) {
+				t.Fatalf("encoding = %+v, want float32", got)
+			}
+			block, err := decoder.NextBlock()
+			if err != nil {
+				t.Fatal(err)
+			}
+			var raw []byte
+			for i := range block.Frames() {
+				for _, plane := range block {
+					raw = binary.LittleEndian.AppendUint32(raw, math.Float32bits(plane[i]))
+				}
+			}
+			const want = "f1d9196299206afbc45d3a594bc9ce1185e9c2fb93d0e3af2deb2d8e635d47a9"
+			if got := fmt.Sprintf("%x", sha256.Sum256(raw)); got != want {
+				t.Fatalf("float PCM SHA-256 = %s, want %s", got, want)
+			}
+			if err := decoder.(audio.FrameSeeker).SeekFrame(7); err != nil {
+				t.Fatal(err)
+			}
+			block, err = decoder.NextBlock()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if left, right := math.Float32bits(block[0][0]), math.Float32bits(block[1][0]); left != 0x00800000 || right != 0x007fffff {
+				t.Fatalf("frame 7 bits = (%08x, %08x), want minimum normal and maximum subnormal", left, right)
+			}
+		})
 	}
 }
 
@@ -119,10 +124,10 @@ func TestAPELegacyVersionsRestoreTheOriginalPCM(t *testing.T) {
 }
 
 func TestAPESeekIntoBitAlignedFrame(t *testing.T) {
-	// Both fixtures have the same PCM. Their second compressed frame
-	// starts at bit 14 with a CRC and at bit 25 with a sample sum.
+	// The fixtures share PCM. Their second compressed frames start
+	// partway through a word, using either a CRC or a legacy sample sum.
 	want := []int32{1, 0, -1, 1, 31, -17, 0, 15, 0, -12, 1, 1, 5, 0, 0, 4}
-	for _, name := range []string{"archive3800-fast-seek", "archive2100-fast-seek"} {
+	for _, name := range []string{"archive3800-fast-seek", "archive2100-fast-seek", "synthetic3700-high-seek"} {
 		t.Run(name, func(t *testing.T) {
 			decoder := newDecoder(t, bytes.NewReader(readAPEFixture(t, name)))
 			seeker := decoder.(audio.FrameSeeker)

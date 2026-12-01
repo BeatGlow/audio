@@ -52,7 +52,7 @@ func decodeAPEArchiveResiduals(ctx context.Context, h apeHeader, input *apeBytes
 			continue
 		}
 		var err error
-		if h.level == 3 && h.version < 3600 {
+		if h.level == 3 && h.version < 3800 {
 			err = decodeAPEArchiveExtraWindow(ctx, h.version, input, &bitOffset, plane)
 		} else if h.version < 3860 {
 			err = decodeAPEArchiveWindow(ctx, input, &bitOffset, plane)
@@ -242,7 +242,10 @@ func unfoldAPEArchiveRice(value uint64) int32 {
 func decodeAPEArchiveExtraWindow(ctx context.Context, version int, input *apeBytes, bitOffset *int, plane []int32) error {
 	countBits, lagBits, warmup := uint(3), uint(5), 32
 	adaptive := version >= apeArchiveEarlyPredictorVersion
-	if !adaptive {
+	switch {
+	case version >= 3600:
+		lagBits = 6
+	case !adaptive:
 		countBits, lagBits, warmup = 4, 6, 64
 	}
 	var pairs [16]struct{ add, subtract int }
@@ -256,6 +259,12 @@ func decodeAPEArchiveExtraWindow(ctx context.Context, version int, input *apeByt
 	}
 	for i := count - 1; i >= 0; i-- {
 		pair := pairs[i]
+		if version >= 3600 {
+			if err := filterAPEArchiveExtraPair(ctx, plane, pair.add, pair.subtract); err != nil {
+				return err
+			}
+			continue
+		}
 		if err := filterAPEArchiveExtraOffset(ctx, plane, pair.subtract, warmup, -1, adaptive); err != nil {
 			return err
 		}

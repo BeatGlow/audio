@@ -133,7 +133,12 @@ func reconstructAPEArchiveEarliestNormal(ctx context.Context, samples []int32) e
 }
 
 func applyAPEArchiveCascade(ctx context.Context, samples []int32, warmup int, secondShift uint) error {
+	return applyAPEArchiveTwoStage(ctx, samples, warmup, secondShift, false)
+}
+
+func applyAPEArchiveTwoStage(ctx context.Context, samples []int32, warmup int, secondShift uint, high3700 bool) error {
 	predictor := newAPEArchiveCascade()
+	predictor.high3700 = high3700
 	var output int32
 	for i, difference := range samples[:warmup] {
 		predictor.seed(difference)
@@ -160,6 +165,7 @@ type apeArchiveCascade struct {
 	secondHistory [2]int32
 	firstWeights  [3]int32
 	secondWeights [2]int32
+	high3700      bool
 }
 
 func newAPEArchiveCascade() apeArchiveCascade {
@@ -186,14 +192,14 @@ func (p *apeArchiveCascade) predict(residual int32, secondShift uint) int32 {
 
 	if residual != 0 {
 		direction := apeArchiveSign(residual)
-		direct := 4 * direction * apeArchiveSign(a)
-		slope := 8 * direction * apeArchiveSign(a-b)
-		curve := direction * apeArchiveSign(a-8*(b-c))
+		direct := 4 * direction * p.firstSign(a)
+		slope := 8 * direction * p.firstSign(a-b)
+		curve := direction * p.firstSign(a-8*(b-c))
 		p.firstWeights[0] += direct + slope + curve
 		p.firstWeights[1] -= slope + 8*curve
 		p.firstWeights[2] += 8 * curve
 	}
-	if first != 0 {
+	if first != 0 || p.high3700 {
 		direction := apeArchiveSign(first)
 		direct := direction * apeArchiveSign(u)
 		slope := 2 * direction * apeArchiveSign(2*u-v)
@@ -202,6 +208,13 @@ func (p *apeArchiveCascade) predict(residual int32, secondShift uint) int32 {
 	}
 	p.advance(first, second)
 	return second
+}
+
+func (p *apeArchiveCascade) firstSign(value int32) int32 {
+	if value == 0 && p.high3700 {
+		return -1
+	}
+	return apeArchiveSign(value)
 }
 
 func apeArchiveSign(value int32) int32 {

@@ -46,7 +46,12 @@ func TestAPERecoversVendorEncodedPCM(t *testing.T) {
 		{name: "archive3920-extra16", depth: 16, channels: 1, frames: 512, digest: "70bbc331dd488aacae6896481ad606818dc23baa4b249081f84556a3fcb26932"},
 		{name: "synthetic0000-fast16", depth: 16, channels: 1, frames: 96, digest: "161526cb5d7c3442ecaeae0562f326765542a020ed997d1544b3015a37a07b3a"},
 		{name: "synthetic2700-extra16", depth: 16, channels: 1, frames: 113, digest: "55343c93fea754db8b097f6f7f1b00f51c14be26f3c99e130ff60787fa7b5335"},
+		{name: "synthetic3600-high16", depth: 16, channels: 1, frames: 96, digest: "fdf1ca67e23d3d78ca6b3629c532f1dafc8b3a7a36da62f2d1e60415ab766ea5"},
+		{name: "synthetic3600-extra16", depth: 16, channels: 1, frames: 113, digest: "9f888fd41951bc4c88743a8394e79bc1119a7e02fb8ac1d0fe43379a31ce3a03"},
+		{name: "synthetic3700-high-seek", depth: 16, channels: 1, frames: 9228, digest: "ae5a8ffaa235d54f3c7748d227edb9437afeabca22580123aaadfd07710cb35f"},
+		{name: "synthetic3700-extra16", depth: 16, channels: 1, frames: 113, digest: "2762ae1f397b6a312acce79ae70f09013dac9b1747e950531021498542f30fcd"},
 		{name: "synthetic3821-unsigned-zero", depth: 8, channels: 1, frames: 19, digest: "d6fd62f5ce537d90ea3ea45841b17f34d727bcbc4128748cba14fb87c0ffd9d1"},
+		{name: "synthetic3900-normal24", depth: 24, channels: 1, frames: 96, digest: "38804999827387ad1fa7c2bfd455892468d75cb3ff026a86f422e054132a0c40"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			data := readAPEFixture(t, tc.name)

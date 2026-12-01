@@ -49,7 +49,11 @@ exercises the short-frame path.
 
 The vendor SDK directly verified the synthetic marker cases. Marker
 0000 is the earliest Fast predictor applied to 96 samples. The 2700
-Extra High fixture tests three delay pairs with nonzero offsets. The 3821
+Extra High fixture tests three delay pairs with nonzero offsets. The
+3600 and 3700 High and Extra High fixtures cover both intermediate
+predictor families. The 3700 High fixture crosses a bit-aligned frame
+boundary. The 3900 fixture exercises a wide range-coded remainder.
+The 3821
 flagged-silence fixture decodes to unsigned 8-bit zero. The 3891 fixture
 uses two contiguous four-byte CRC words and decodes to 10000 silent
 mono samples. The 3920 fixture omits the CRC flag and has no frame data,

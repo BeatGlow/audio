@@ -9,6 +9,9 @@ func reconstructAPEArchiveExtra(ctx context.Context, samples []int32, version in
 		}
 		return reconstructAPEArchiveEarliestNormal(ctx, samples)
 	}
+	if version < 3800 {
+		return reconstructAPEArchiveHigh(ctx, samples, version)
+	}
 
 	order, shift, secondShift := 128, uint(11), uint(10)
 	if version >= 3830 {
@@ -106,6 +109,38 @@ func filterAPEArchiveExtraOffset(ctx context.Context, samples []int32, lag, warm
 			}
 		}
 		samples[i] = residual + direction*prediction
+	}
+	return nil
+}
+
+// Starting in 3.60, both delays of a pair share one pass and each
+// prediction rounds before the two terms are combined.
+func filterAPEArchiveExtraPair(ctx context.Context, samples []int32, positiveLag, negativeLag int) error {
+	if positiveLag == 0 || negativeLag == 0 {
+		return nil
+	}
+
+	positiveGain, negativeGain := int32(64), int32(64)
+	for i := 64; i < len(samples); i++ {
+		if i%1024 == 0 {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+		}
+
+		residual := samples[i]
+		positive, negative := samples[i-positiveLag], samples[i-negativeLag]
+		samples[i] = residual + ((positiveGain * positive) >> 9) - ((negativeGain * negative) >> 9)
+		if residual^positive > 0 {
+			positiveGain++
+		} else {
+			positiveGain--
+		}
+		if residual^negative > 0 {
+			negativeGain--
+		} else {
+			negativeGain++
+		}
 	}
 	return nil
 }
