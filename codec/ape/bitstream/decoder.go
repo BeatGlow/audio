@@ -13,6 +13,7 @@ import (
 	"sort"
 
 	"github.com/BeatGlow/audio"
+	"github.com/BeatGlow/audio/codec/ape/header"
 )
 
 const (
@@ -23,22 +24,11 @@ const (
 
 var errAPEFrame = errors.New("invalid Monkey's Audio frame")
 
-func apeReadAt(file io.ReaderAt, dst []byte, offset int64) error {
-	_, err := file.ReadAt(dst, offset)
-	if err == io.EOF {
-		return io.ErrUnexpectedEOF
-	}
-	return err
-}
-
-// Identifier identifies Monkey's Audio.
-const Identifier = "APE"
-
 // Decoder pulls PCM from a seekable APE input.
 type Decoder struct {
 	ctx        context.Context
 	input      *io.SectionReader
-	header     apeHeader
+	header     header.Header
 	format     audio.Format
 	frame      int64
 	skip       int
@@ -52,27 +42,30 @@ type Decoder struct {
 
 // Open prepares decoding from a bounded source positioned at the APE header.
 func Open(ctx context.Context, input *io.SectionReader) (*Decoder, error) {
-	header, err := readAPEHeader(input, input.Size())
+	info, err := header.Read(input, input.Size())
+	if errors.Is(err, header.ErrUnsupported) {
+		return nil, fmt.Errorf("%w: %w", audio.ErrUnsupportedFormat, err)
+	}
 	if err != nil {
 		return nil, err
 	}
-	wraps, err := readAPESeekWraps(input, header)
+	wraps, err := readAPESeekWraps(input, info)
 	if err != nil {
 		return nil, err
 	}
 	kind := audio.SignedPCM
-	if header.flags&apeFloatPCM != 0 {
+	if info.FloatingPoint() {
 		kind = audio.FloatPCM
 	}
 	return &Decoder{
 		ctx:    ctx,
 		input:  input,
-		header: header,
+		header: info,
 		wraps:  wraps,
 		format: audio.Format{
-			RateHz:   header.rate,
-			Layout:   header.layout(ctx, input),
-			Encoding: audio.Encoding{Kind: kind, Bits: header.depth},
+			RateHz:   info.Rate,
+			Layout:   playbackLayout(ctx, info, input),
+			Encoding: audio.Encoding{Kind: kind, Bits: info.Depth},
 		},
 	}, nil
 }
@@ -82,7 +75,7 @@ func (d *Decoder) Close() error            { return nil }
 
 func (d *Decoder) FrameCount() (int64, bool) {
 	h := d.header
-	return (h.frames-1)*h.frameBlocks + h.finalBlocks, true
+	return (h.Frames-1)*h.FrameBlocks + h.FinalBlocks, true
 }
 
 func (d *Decoder) SeekFrame(frame int64) error {
@@ -94,10 +87,10 @@ func (d *Decoder) SeekFrame(frame int64) error {
 		return errors.New("frame seek outside Monkey's Audio source")
 	}
 	if frame == count {
-		d.frame, d.skip = d.header.frames, 0
+		d.frame, d.skip = d.header.Frames, 0
 	} else {
-		d.frame = frame / d.header.frameBlocks
-		d.skip = int(frame % d.header.frameBlocks)
+		d.frame = frame / d.header.FrameBlocks
+		d.skip = int(frame % d.header.FrameBlocks)
 	}
 	return nil
 }
@@ -106,7 +99,7 @@ func (d *Decoder) NextBlock() (any, error) {
 	if err := d.ctx.Err(); err != nil {
 		return nil, err
 	}
-	if d.frame == d.header.frames {
+	if d.frame == d.header.Frames {
 		return nil, io.EOF
 	}
 	if err := d.decodeFrame(); err != nil {
@@ -150,38 +143,38 @@ func apeFloat(value int32) float32 {
 	return math.Float32frombits(bits ^ 0x3c000000)
 }
 
-func readAPESeekWraps(file io.ReaderAt, h apeHeader) ([]int64, error) {
+func readAPESeekWraps(file io.ReaderAt, h header.Header) ([]int64, error) {
 	var raw [4096]byte
-	if err := apeReadAt(file, raw[:4], h.seekTable); err != nil {
+	if err := header.ReadAt(file, raw[:4], h.SeekTable); err != nil {
 		return nil, err
 	}
 	prev := binary.LittleEndian.Uint32(raw[:])
-	if prev != uint32(h.audioStart) {
+	if prev != uint32(h.AudioStart) {
 		return nil, errors.New("invalid first Monkey's Audio seek entry")
 	}
-	if h.audioEnd <= 1<<32 {
+	if h.AudioEnd <= 1<<32 {
 		return nil, nil
 	}
 
 	// Large APE files retain 32-bit seek entries. Count each rollover
 	// once, then use the wrap positions for both reading and random seeks.
 	var wraps []int64
-	high := h.audioStart &^ (1<<32 - 1)
-	for frame := int64(1); frame < h.frames; {
-		count := min(h.frames-frame, int64(len(raw)/4))
-		if err := apeReadAt(file, raw[:count*4], h.seekTable+4*frame); err != nil {
+	high := h.AudioStart &^ (1<<32 - 1)
+	for frame := int64(1); frame < h.Frames; {
+		count := min(h.Frames-frame, int64(len(raw)/4))
+		if err := header.ReadAt(file, raw[:count*4], h.SeekTable+4*frame); err != nil {
 			return nil, err
 		}
 		for i := range count {
 			low := binary.LittleEndian.Uint32(raw[i*4:])
 			if low < prev {
-				if h.audioEnd-high < 1<<32 {
+				if h.AudioEnd-high < 1<<32 {
 					return nil, errAPEFrame
 				}
 				high += 1 << 32
 				wraps = append(wraps, frame+i)
 			}
-			if int64(low) >= h.audioEnd-high {
+			if int64(low) >= h.AudioEnd-high {
 				return nil, errAPEFrame
 			}
 			prev = low
@@ -193,19 +186,19 @@ func readAPESeekWraps(file io.ReaderAt, h apeHeader) ([]int64, error) {
 
 func (d *Decoder) seekOffset(frame int64, low uint32) int64 {
 	wraps := sort.Search(len(d.wraps), func(i int) bool { return d.wraps[i] > frame })
-	return (d.header.audioStart &^ (1<<32 - 1)) + int64(wraps)<<32 + int64(low)
+	return (d.header.AudioStart &^ (1<<32 - 1)) + int64(wraps)<<32 + int64(low)
 }
 
 func (d *Decoder) frameInput() (apeBytes, int, int, error) {
 	h := d.header
-	end, blocks := h.audioEnd, h.finalBlocks
+	end, blocks := h.AudioEnd, h.FinalBlocks
 	var entries [8]byte
 	count := 4
-	if d.frame+1 < h.frames {
+	if d.frame+1 < h.Frames {
 		count = 8
-		blocks = h.frameBlocks
+		blocks = h.FrameBlocks
 	}
-	if err := apeReadAt(d.input, entries[:count], h.seekTable+4*d.frame); err != nil {
+	if err := header.ReadAt(d.input, entries[:count], h.SeekTable+4*d.frame); err != nil {
 		return apeBytes{}, 0, 0, err
 	}
 	start := d.seekOffset(d.frame, binary.LittleEndian.Uint32(entries[:]))
@@ -213,10 +206,10 @@ func (d *Decoder) frameInput() (apeBytes, int, int, error) {
 		end = d.seekOffset(d.frame+1, binary.LittleEndian.Uint32(entries[4:]))
 	}
 	var seekBit byte
-	if h.seekBits != 0 {
+	if h.SeekBits != 0 {
 		var bits [2]byte
 		entries := count / 4
-		if err := apeReadAt(d.input, bits[:entries], h.seekBits+d.frame); err != nil {
+		if err := header.ReadAt(d.input, bits[:entries], h.SeekBits+d.frame); err != nil {
 			return apeBytes{}, 0, 0, err
 		}
 		if bits[0] >= 32 || bits[1] >= 32 {
@@ -226,16 +219,16 @@ func (d *Decoder) frameInput() (apeBytes, int, int, error) {
 		// The next frame may start partway through the final word.
 		end += int64((bits[1] + 7) / 8)
 	}
-	if start < h.audioStart || end > h.audioEnd || end-start < h.minimumFrameBytes() {
+	if start < h.AudioStart || end > h.AudioEnd || end-start < h.MinimumFrameBytes() {
 		return apeBytes{}, 0, 0, errors.New("invalid Monkey's Audio frame extent")
 	}
 
 	// The words are aligned once for the whole audio region.
-	startByte := int((start - h.audioStart) & 3)
+	startByte := int((start - h.AudioStart) & 3)
 	alignedStart := start - int64(startByte)
 	length := end - alignedStart
 	pos := startByte + int(seekBit)/8
-	archive := h.version < apePredictorVersion
+	archive := h.Version < header.PredictorVersion
 	if archive {
 		// Rice coding can expand a frame well beyond its uncompressed
 		// size. Read bounded windows on demand.
@@ -243,7 +236,7 @@ func (d *Decoder) frameInput() (apeBytes, int, int, error) {
 			return apeBytes{}, 0, 0, errors.New("invalid Monkey's Audio frame size")
 		}
 		padded := (length + 3) &^ 3
-		if h.version >= apeArchiveRangeVersion {
+		if h.Version >= header.ArchiveRangeVersion {
 			// Range normalization may look into the next word. An
 			// unavailable terminal word is implicitly zero.
 			padded += 4
@@ -257,7 +250,7 @@ func (d *Decoder) frameInput() (apeBytes, int, int, error) {
 			window: apeByteWindow{
 				source:  d.input,
 				base:    alignedStart,
-				end:     min(padded, h.audioEnd-alignedStart),
+				end:     min(padded, h.AudioEnd-alignedStart),
 				padded:  int(padded),
 				current: -window,
 			},
@@ -265,13 +258,13 @@ func (d *Decoder) frameInput() (apeBytes, int, int, error) {
 		return input, int(blocks), int(seekBit) % 8, nil
 	}
 
-	if end-start > 16*int64(h.channels)*blocks+16 {
+	if end-start > 16*int64(h.Channels)*blocks+16 {
 		return apeBytes{}, 0, 0, errors.New("invalid Monkey's Audio frame extent")
 	}
 	size := int((length + 3) &^ 3)
 	d.data = slices.Grow(d.data[:0], size)[:size]
-	readSize := min(int64(size), h.audioEnd-alignedStart)
-	if err := apeReadAt(d.input, d.data[:readSize], alignedStart); err != nil {
+	readSize := min(int64(size), h.AudioEnd-alignedStart)
+	if err := header.ReadAt(d.input, d.data[:readSize], alignedStart); err != nil {
 		return apeBytes{}, 0, 0, err
 	}
 	clear(d.data[readSize:])
@@ -283,17 +276,17 @@ func (d *Decoder) decodeFrame() error {
 	if err != nil {
 		return err
 	}
-	archive := d.header.version < apePredictorVersion
+	archive := d.header.Version < header.PredictorVersion
 	readWord := input.word
 	if archive {
 		readWord = func() uint32 { return readAPEArchiveBits(&input, &bitOffset, 32) }
 	}
-	usesSampleSum := d.header.usesArchiveSampleSum()
+	usesSampleSum := d.header.UsesArchiveSampleSum()
 	var checksum, flags uint32
 	if usesSampleSum {
 		// The range-coded versions have no sample sum reader. A missing
 		// CRC flag selects implicit silence in the vendor decoder.
-		if d.header.version < apeArchiveRangeVersion {
+		if d.header.Version < header.ArchiveRangeVersion {
 			quotient := apeArchiveUnary(&input, &bitOffset)
 			value, err := apeArchiveRiceValue(&input, &bitOffset, quotient, 30)
 			if err != nil {
@@ -303,7 +296,7 @@ func (d *Decoder) decodeFrame() error {
 		}
 	} else {
 		checksum = readWord()
-		if d.header.version > apeLastFullCRCVersion && checksum>>31 != 0 {
+		if d.header.Version > header.LastFullCRCVersion && checksum>>31 != 0 {
 			checksum &^= 1 << 31
 			flags = readWord()
 			if flags&^(apeLeftSilence|apeRightSilence|apePseudoStereo) != 0 {
@@ -311,7 +304,7 @@ func (d *Decoder) decodeFrame() error {
 			}
 		}
 	}
-	channels := d.header.channels
+	channels := d.header.Channels
 	silent := usesSampleSum && checksum == 0 || flags&apeLeftSilence != 0 && (channels == 1 ||
 		channels == 2 && flags&apeRightSilence != 0)
 	d.block = resizePlanes(d.block, channels, blocks)
@@ -333,7 +326,7 @@ func (d *Decoder) decodeFrame() error {
 	if input.err != nil {
 		return input.err
 	}
-	if d.header.depth == 8 && d.header.version <= apeLastUnsignedVersion {
+	if d.header.Depth == 8 && d.header.Version <= header.LastUnsignedVersion {
 		// Early 8-bit streams predict unsigned WAVE samples.
 		for _, plane := range d.block {
 			for i := range plane {
@@ -369,24 +362,24 @@ func (d *Decoder) reconstructArchive(input *apeBytes, bitOffset int, pseudoStere
 func (d *Decoder) reconstruct(input *apeBytes, pseudoStereo bool) error {
 	coder := startAPERange(input)
 	h := d.header
-	channels := h.channels
+	channels := h.Channels
 	if pseudoStereo {
 		channels = 1
 	}
-	var predictors [apeMaxChannels]apePredictor
-	var states [apeMaxChannels]apeEntropy
+	var predictors [header.MaxChannels]apePredictor
+	var states [header.MaxChannels]apeEntropy
 	for ch := range channels {
-		predictors[ch] = newAPEPredictor(h.level, h.version)
+		predictors[ch] = newAPEPredictor(h.Level, h.Version)
 		states[ch] = apeEntropy{average: 16384, bits: 10}
 	}
-	wide := h.depth == 32
+	wide := h.Depth == 32
 	next := func(ch int, cross int64) int64 {
-		residual := coder.residual(&states[ch], h.version, wide)
+		residual := coder.residual(&states[ch], h.Version, wide)
 		return predictors[ch].decode(residual, cross, wide)
 	}
 
 	var mid int64
-	pairs := apeChannelPairs(channels, h.depth)
+	pairs := apeChannelPairs(channels, h.Depth)
 	for i := range d.block[0] {
 		if i%1024 == 0 {
 			if err := d.ctx.Err(); err != nil {
@@ -396,12 +389,12 @@ func (d *Decoder) reconstruct(input *apeBytes, pseudoStereo bool) error {
 		switch channels {
 		case 1:
 			d.block[0][i] = int32(next(0, 0))
-			if pseudoStereo && h.channels == 2 {
+			if pseudoStereo && h.Channels == 2 {
 				d.block[1][i] = d.block[0][i]
 			}
 		case 2:
 			var side int64
-			if h.version < 3950 {
+			if h.Version < 3950 {
 				mid = next(0, 0)
 				side = next(1, 0)
 			} else {
@@ -448,11 +441,11 @@ func apeChannelPairs(channels, depth int) []int {
 }
 
 func (d *Decoder) verifyFrame(checksum uint32) error {
-	width := d.header.depth / 8
-	limit := int64(1) << (d.header.depth - 1)
+	width := d.header.Depth / 8
+	limit := int64(1) << (d.header.Depth - 1)
 	var raw [4096]byte
 	var crc, sum uint32
-	usesSampleSum := d.header.usesArchiveSampleSum()
+	usesSampleSum := d.header.UsesArchiveSampleSum()
 	pos := 0
 	for i := range d.block[0] {
 		for _, plane := range d.block {
@@ -463,7 +456,7 @@ func (d *Decoder) verifyFrame(checksum uint32) error {
 			if usesSampleSum {
 				// Old checksums sum the magnitudes in the predictor's PCM
 				// representation, which was originally unsigned at 8 bits.
-				if width == 1 && d.header.version <= apeLastUnsignedVersion {
+				if width == 1 && d.header.Version <= header.LastUnsignedVersion {
 					sample += 128
 				}
 				if sample < 0 {
@@ -480,7 +473,7 @@ func (d *Decoder) verifyFrame(checksum uint32) error {
 				pos++
 			}
 		}
-		if pos > len(raw)-d.header.channels*width {
+		if pos > len(raw)-d.header.Channels*width {
 			crc = crc32.Update(crc, crc32.IEEETable, raw[:pos])
 			pos = 0
 		}
@@ -489,7 +482,7 @@ func (d *Decoder) verifyFrame(checksum uint32) error {
 		crc = sum
 	} else {
 		crc = crc32.Update(crc, crc32.IEEETable, raw[:pos])
-		if d.header.version > apeLastFullCRCVersion {
+		if d.header.Version > header.LastFullCRCVersion {
 			crc >>= 1 // The high stored bit identifies the frame flags.
 		}
 	}

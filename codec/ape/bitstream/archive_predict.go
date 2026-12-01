@@ -3,16 +3,18 @@ package bitstream
 import (
 	"context"
 	"fmt"
+
+	"github.com/BeatGlow/audio/codec/ape/header"
 )
 
 const apeArchiveEarlyPredictorVersion = 3320
 const apeArchiveEarlyWarmup = 8
 
-func reconstructAPEArchive(ctx context.Context, h apeHeader, x, y []int32) error {
-	switch h.level {
+func reconstructAPEArchive(ctx context.Context, h header.Header, x, y []int32) error {
+	switch h.Level {
 	case 0:
 		predict := reconstructAPEArchiveFast
-		if h.version < apeArchiveEarlyPredictorVersion {
+		if h.Version < apeArchiveEarlyPredictorVersion {
 			predict = reconstructAPEArchiveOldFast
 		}
 		if err := predict(ctx, x); err != nil {
@@ -20,22 +22,22 @@ func reconstructAPEArchive(ctx context.Context, h apeHeader, x, y []int32) error
 		}
 		return predict(ctx, y)
 	case 1:
-		if err := reconstructAPEArchiveNormal(ctx, x, h.version); err != nil {
+		if err := reconstructAPEArchiveNormal(ctx, x, h.Version); err != nil {
 			return err
 		}
-		return reconstructAPEArchiveNormal(ctx, y, h.version)
+		return reconstructAPEArchiveNormal(ctx, y, h.Version)
 	case 2:
-		if err := reconstructAPEArchiveHigh(ctx, x, h.version); err != nil {
+		if err := reconstructAPEArchiveHigh(ctx, x, h.Version); err != nil {
 			return err
 		}
-		return reconstructAPEArchiveHigh(ctx, y, h.version)
+		return reconstructAPEArchiveHigh(ctx, y, h.Version)
 	case 3:
-		if err := reconstructAPEArchiveExtra(ctx, x, h.version); err != nil {
+		if err := reconstructAPEArchiveExtra(ctx, x, h.Version); err != nil {
 			return err
 		}
-		return reconstructAPEArchiveExtra(ctx, y, h.version)
+		return reconstructAPEArchiveExtra(ctx, y, h.Version)
 	default:
-		return fmt.Errorf("ape: unsupported predictor for version %d and compression level %d", h.version, (h.level+1)*1000)
+		return fmt.Errorf("ape: unsupported predictor for version %d and compression level %d", h.Version, (h.Level+1)*1000)
 	}
 }
 

@@ -1,4 +1,4 @@
-package bitstream
+package header
 
 import (
 	"bytes"
@@ -36,25 +36,25 @@ func findAPETrailer(file io.ReaderAt, size int64) (apeTrailer, error) {
 		return trailer, nil
 	}
 	end := size
-	if err := apeReadAt(file, footer[:], end-apeFooterBytes); err != nil {
+	if err := ReadAt(file, footer[:], end-apeFooterBytes); err != nil {
 		return trailer, err
 	}
 	if string(footer[:8]) != "APETAGEX" && size >= apeID3v1Bytes {
 		var signature [3]byte
-		if err := apeReadAt(file, signature[:], end-apeID3v1Bytes); err != nil {
+		if err := ReadAt(file, signature[:], end-apeID3v1Bytes); err != nil {
 			return trailer, err
 		}
 		if string(signature[:]) == "TAG" {
 			end -= apeID3v1Bytes
 			trailer.start = end
 			trailer.id3v1 = make([]byte, apeID3v1Bytes)
-			if err := apeReadAt(file, trailer.id3v1, end); err != nil {
+			if err := ReadAt(file, trailer.id3v1, end); err != nil {
 				return trailer, err
 			}
 			if end < apeFooterBytes {
 				return trailer, nil
 			}
-			if err := apeReadAt(file, footer[:], end-apeFooterBytes); err != nil {
+			if err := ReadAt(file, footer[:], end-apeFooterBytes); err != nil {
 				return trailer, err
 			}
 		}
@@ -81,7 +81,7 @@ func findAPETrailer(file io.ReaderAt, size int64) (apeTrailer, error) {
 	trailer.version = version
 	if version == 2000 && flags>>31 != 0 && trailer.start >= apeFooterBytes {
 		var signature [8]byte
-		if err := apeReadAt(file, signature[:], trailer.start-apeFooterBytes); err != nil {
+		if err := ReadAt(file, signature[:], trailer.start-apeFooterBytes); err != nil {
 			return trailer, err
 		}
 		if string(signature[:]) == "APETAGEX" {
@@ -103,7 +103,7 @@ func ReadTags(file io.ReaderAt, size int64) (tagdata.Result, error) {
 		return result, nil
 	}
 	data := make([]byte, trailer.itemsBytes)
-	if err := apeReadAt(file, data, trailer.itemsOffset); err != nil {
+	if err := ReadAt(file, data, trailer.itemsOffset); err != nil {
 		return result, err
 	}
 

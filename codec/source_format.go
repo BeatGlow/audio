@@ -8,7 +8,7 @@ import (
 	"github.com/Eyevinn/mp4ff/aac"
 
 	"github.com/BeatGlow/audio/codec/aac/adts"
-	apeBitstream "github.com/BeatGlow/audio/codec/ape/bitstream"
+	apeHeader "github.com/BeatGlow/audio/codec/ape/header"
 	dsdBitstream "github.com/BeatGlow/audio/codec/dsd/bitstream"
 	flacHeader "github.com/BeatGlow/audio/codec/flac/header"
 	matroskaBitstream "github.com/BeatGlow/audio/codec/matroska/bitstream"
@@ -75,7 +75,7 @@ func (h audioFileHeader) formatName() string {
 	case audioFileFLAC:
 		return flacHeader.Identifier
 	case audioFileAPE:
-		return apeBitstream.Identifier
+		return apeHeader.Identifier
 	case audioFileWAV:
 		return "WAVE"
 	case audioFileAIFF:
@@ -256,7 +256,7 @@ func detectAudioFile(file io.ReaderAt, size int64) (audioFileHeader, error) {
 		return result, nil
 	}
 	switch {
-	case apeBitstream.MatchPrefix(filePrefix[:]):
+	case apeHeader.MatchPrefix(filePrefix[:]):
 		return inspectAPE(file, size, 0), nil
 	case string(filePrefix[:4]) == flacHeader.Signature:
 		result := audioFileHeader{kind: audioFileFLAC}
@@ -317,7 +317,7 @@ func detectAudioFile(file io.ReaderAt, size int64) (audioFileHeader, error) {
 	offset := int64(0)
 	if string(filePrefix[:3]) == "ID3" {
 		var ok bool
-		if apeOffset, found := apeBitstream.PayloadAfterID3(file, size); found {
+		if apeOffset, found := apeHeader.PayloadAfterID3(file, size); found {
 			return inspectAPE(file, size, apeOffset), nil
 		}
 		offset, ok = wire.LeadingSize(filePrefix[:])
@@ -410,6 +410,6 @@ func inspectAPE(file io.ReaderAt, size, offset int64) audioFileHeader {
 	}
 	return audioFileHeader{
 		kind: audioFileAPE, offset: offset,
-		format: SourceFormat{Codec: apeBitstream.Identifier, SampleRateHz: apeBitstream.SampleRate(file)},
+		format: SourceFormat{Codec: apeHeader.Identifier, SampleRateHz: apeHeader.SampleRate(file)},
 	}
 }

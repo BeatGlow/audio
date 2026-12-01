@@ -5,6 +5,8 @@ import (
 	"math"
 	"math/bits"
 	"sort"
+
+	"github.com/BeatGlow/audio/codec/ape/header"
 )
 
 // APE stores the entropy stream most-significant byte first in little-endian
@@ -55,7 +57,7 @@ func (b *apeBytes) peek() uint32 {
 		start := index / len(b.data) * len(b.data)
 		readSize := int(min(int64(len(b.data)), max(0, b.window.end-int64(start))))
 		if readSize != 0 {
-			b.err = apeReadAt(b.window.source, b.data[:readSize], b.window.base+int64(start))
+			b.err = header.ReadAt(b.window.source, b.data[:readSize], b.window.base+int64(start))
 			if b.err != nil {
 				return 0
 			}
@@ -160,7 +162,7 @@ type apeEntropy struct {
 }
 
 func (r *apeRange) residual(state *apeEntropy, version int, wide bool) int64 {
-	if version < apeModernVersion {
+	if version < header.ModernVersion {
 		return r.legacyResidual(state)
 	}
 	pivot := max(state.average>>5, 1)

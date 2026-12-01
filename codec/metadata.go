@@ -7,9 +7,9 @@ import (
 	"io"
 
 	"github.com/BeatGlow/audio"
-	apeBitstream "github.com/BeatGlow/audio/codec/ape/bitstream"
+	apeHeader "github.com/BeatGlow/audio/codec/ape/header"
 	dsdBitstream "github.com/BeatGlow/audio/codec/dsd/bitstream"
-	"github.com/BeatGlow/audio/codec/flac/header"
+	flacHeader "github.com/BeatGlow/audio/codec/flac/header"
 	matroskaBitstream "github.com/BeatGlow/audio/codec/matroska/bitstream"
 	"github.com/BeatGlow/audio/codec/mp4"
 	"github.com/BeatGlow/audio/codec/ogg"
@@ -51,15 +51,15 @@ func readMetadata(ctx context.Context, src io.ReaderAt, size int64) (tagdata.Res
 	var err error
 	var format string
 	switch {
-	case string(prefix[:]) == header.Signature:
-		format = header.Identifier
-		result, err = header.ReadTags(source, size)
+	case string(prefix[:]) == flacHeader.Signature:
+		format = flacHeader.Identifier
+		result, err = flacHeader.ReadTags(source, size)
 	case string(prefix[:len(wire.Signature)]) == wire.Signature:
 		format = "ID3"
 		result, err = wire.ReadTags(source, size)
-		if _, ok := apeBitstream.PayloadAfterID3(source, size); ok {
-			format = apeBitstream.Identifier
-			trailing, tagErr := apeBitstream.ReadTags(source, size)
+		if _, ok := apeHeader.PayloadAfterID3(source, size); ok {
+			format = apeHeader.Identifier
+			trailing, tagErr := apeHeader.ReadTags(source, size)
 			trailing.Texts = append(trailing.Texts, result.Texts...)
 			trailing.Pictures = append(trailing.Pictures, result.Pictures...)
 			result, err = trailing, errors.Join(err, tagErr)
@@ -71,7 +71,7 @@ func readMetadata(ctx context.Context, src io.ReaderAt, size int64) (tagdata.Res
 			format = header.formatName()
 			switch header.kind {
 			case audioFileAPE:
-				result, err = apeBitstream.ReadTags(source, size)
+				result, err = apeHeader.ReadTags(source, size)
 			case audioFileWAV:
 				result, err = iffchunks.ReadTags(source, size)
 			case audioFileDSF, audioFileDFF:

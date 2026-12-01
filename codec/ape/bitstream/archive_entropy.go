@@ -4,6 +4,8 @@ import (
 	"context"
 	"math"
 	"math/bits"
+
+	"github.com/BeatGlow/audio/codec/ape/header"
 )
 
 // readAPEArchiveBits consumes bits within the logical byte order used by
@@ -28,18 +30,14 @@ func advanceAPEArchiveBits(input *apeBytes, offset *int, count int) {
 	*offset = next % 8
 }
 
-func apeArchiveImplicitZero(version int) bool {
-	return version > 3890 && version < apeArchiveRangeVersion
-}
-
 // The older encoder completes one residual plane before starting the next.
 // Rice-coded planes share the current bit offset. Range-coded planes each
 // start a fresh byte-oriented coder.
-func decodeAPEArchiveResiduals(ctx context.Context, h apeHeader, input *apeBytes, bitOffset int, x, y []int32) error {
-	if h.version >= apeArchiveRangeVersion {
-		return decodeAPEArchiveRange(ctx, h.version, input, bitOffset, x, y)
+func decodeAPEArchiveResiduals(ctx context.Context, h header.Header, input *apeBytes, bitOffset int, x, y []int32) error {
+	if h.Version >= header.ArchiveRangeVersion {
+		return decodeAPEArchiveRange(ctx, h.Version, input, bitOffset, x, y)
 	}
-	if apeArchiveImplicitZero(h.version) {
+	if header.ArchiveImplicitZero(h.Version) {
 		// These markers leave the residual planes empty in the vendor
 		// decoder. Their frames still have to pass the PCM checksum.
 		clear(x)
@@ -52,12 +50,12 @@ func decodeAPEArchiveResiduals(ctx context.Context, h apeHeader, input *apeBytes
 			continue
 		}
 		var err error
-		if h.level == 3 && h.version < 3800 {
-			err = decodeAPEArchiveExtraWindow(ctx, h.version, input, &bitOffset, plane)
-		} else if h.version < 3860 {
+		if h.Level == 3 && h.Version < 3800 {
+			err = decodeAPEArchiveExtraWindow(ctx, h.Version, input, &bitOffset, plane)
+		} else if h.Version < 3860 {
 			err = decodeAPEArchiveWindow(ctx, input, &bitOffset, plane)
 		} else {
-			err = decodeAPEArchiveRice(ctx, h.version, input, &bitOffset, plane)
+			err = decodeAPEArchiveRice(ctx, h.Version, input, &bitOffset, plane)
 		}
 		if err != nil {
 			return err
