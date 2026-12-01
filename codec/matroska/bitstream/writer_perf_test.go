@@ -6,7 +6,7 @@ import (
 	"time"
 
 	"github.com/BeatGlow/audio"
-	bitstream "github.com/BeatGlow/audio/codec/matroska/bitstream"
+	"github.com/BeatGlow/audio/codec/matroska/bitstream"
 )
 
 func BenchmarkMatroskaMuxWriter(b *testing.B) {

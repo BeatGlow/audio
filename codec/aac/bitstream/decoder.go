@@ -10,7 +10,7 @@ import (
 	"math"
 	"time"
 
-	mp4aac "github.com/Eyevinn/mp4ff/aac"
+	"github.com/Eyevinn/mp4ff/aac"
 
 	"github.com/BeatGlow/audio"
 	"github.com/BeatGlow/audio/codec/aac/adts"
@@ -26,7 +26,7 @@ const (
 
 	// Bound the work and the size of the compressed packet indexes.
 
-	aacLCADTSProfile = mp4aac.AAClc - 1
+	aacLCADTSProfile = aac.AAClc - 1
 	aac51Config      = 6
 )
 
@@ -97,7 +97,7 @@ func OpenADTS(ctx context.Context, stream io.Reader) (*Decoder, error) {
 	if err != nil {
 		return nil, err
 	}
-	rate := mp4aac.FrequencyTable[header.SamplingFrequencyIndex]
+	rate := aac.FrequencyTable[header.SamplingFrequencyIndex]
 	core, err := aaclc.NewDecoder(rate, int(header.ChannelConfiguration))
 	if err != nil {
 		return nil, err

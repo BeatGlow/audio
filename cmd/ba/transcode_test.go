@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/urfave/cli/v3"
@@ -20,16 +21,27 @@ import (
 	mp3Header "github.com/BeatGlow/audio/codec/mp3/header"
 	opusHeader "github.com/BeatGlow/audio/codec/opus/header"
 	vorbisHeader "github.com/BeatGlow/audio/codec/vorbis/header"
+	"github.com/BeatGlow/audio/codec/wave"
 	waveHeader "github.com/BeatGlow/audio/codec/wave/header"
 )
 
+var registerTestEncoder = sync.OnceFunc(func() {
+	audio.Register(audio.Registration{
+		Name:        "test-wave",
+		OpenEncoder: (wave.PCM{Container: wave.RIFF}).OpenEncoder,
+		Extensions:  []string{".test-wave"},
+	})
+})
+
 func TestTranscodeWritesAndDecodesNewTargets(t *testing.T) {
+	registerTestEncoder()
 	tests := []struct {
 		name, ext, format, magic, marker, codecName string
 		rate                                        int
 	}{
 		{name: "native FLAC", ext: ".FLAC", magic: "fLaC", codecName: flacHeader.Identifier, rate: 44100},
 		{name: "ALAC from M4A extension", ext: ".M4A", marker: "ftypM4A ", codecName: alacHeader.Identifier, rate: 44100},
+		{name: "ALAC from MP4 extension", ext: ".mp4", marker: "ftypM4A ", codecName: alacHeader.Identifier, rate: 44100},
 		{name: "ALAC explicit", ext: ".audio", format: "alac", marker: "ftypM4A ", codecName: alacHeader.Identifier, rate: 44100},
 		{name: "AAC-LC from ADTS extension", ext: ".AAC", magic: "ID3", codecName: adts.Identifier, rate: 44100},
 		{name: "AAC-LC in MP4 explicit", ext: ".m4a", format: "aac-mp4", marker: "ftypM4A ", codecName: adts.Identifier, rate: 44100},
@@ -37,6 +49,7 @@ func TestTranscodeWritesAndDecodesNewTargets(t *testing.T) {
 		{name: "Ogg Vorbis default", ext: ".OGG", magic: "OggS", codecName: vorbisHeader.Identifier, rate: 44100},
 		{name: "Ogg Vorbis explicit", ext: ".audio", format: "ogg-vorbis", magic: "OggS", codecName: vorbisHeader.Identifier, rate: 44100},
 		{name: "Ogg FLAC", ext: ".ogg", format: "ogg-flac", magic: "OggS", codecName: flacHeader.Identifier, rate: 44100},
+		{name: "Ogg FLAC with .oga", ext: ".oga", format: "ogg-flac", magic: "OggS", codecName: flacHeader.Identifier, rate: 44100},
 		{name: "Ogg Opus", ext: ".opus", magic: "OggS", codecName: opusHeader.Identifier, rate: 48000},
 		{name: "Opus with .ogg", ext: ".ogg", format: "opus", magic: "OggS", codecName: opusHeader.Identifier, rate: 48000},
 		{name: "Matroska PCM from MKA extension", ext: ".MKA", magic: "\x1a\x45\xdf\xa3", codecName: waveHeader.Identifier, rate: 44100},
@@ -54,6 +67,8 @@ func TestTranscodeWritesAndDecodesNewTargets(t *testing.T) {
 		{name: "AIFF-C", ext: ".aifc", magic: "FORM", marker: "NONE", rate: 44100},
 		{name: "AIFF-C IMA4", ext: ".aifc", format: "aifc-ima4", magic: "FORM", marker: "ima4", rate: 44100},
 		{name: "AIFF-C float64", ext: ".aifc", format: "aifc-float64", magic: "FORM", marker: "fl64", rate: 44100},
+		{name: "registered encoder inferred from suffix", ext: ".test-wave", magic: "RIFF", rate: 44100},
+		{name: "registered encoder selected by name", ext: ".audio", format: "TEST-WAVE", magic: "RIFF", rate: 44100},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {

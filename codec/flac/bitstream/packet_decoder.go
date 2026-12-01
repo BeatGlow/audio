@@ -8,13 +8,13 @@ import (
 	"slices"
 
 	"github.com/BeatGlow/audio"
-	flacheader "github.com/BeatGlow/audio/codec/flac/header"
+	"github.com/BeatGlow/audio/codec/flac/header"
 	"github.com/BeatGlow/audio/internal/flac"
 )
 
 // PacketDecoder decodes FLAC frames stored in container packets.
 type PacketDecoder struct {
-	info         flacheader.StreamInfo
+	info         header.StreamInfo
 	input        bytes.Reader
 	reader       *flac.Reader
 	frame        flac.Frame
@@ -25,7 +25,7 @@ type PacketDecoder struct {
 }
 
 // NewPacketDecoder initializes packet decoding from STREAMINFO.
-func NewPacketDecoder(info flacheader.StreamInfo) (*PacketDecoder, error) {
+func NewPacketDecoder(info header.StreamInfo) (*PacketDecoder, error) {
 	if info.SampleRate == 0 || info.BitDepth < 4 {
 		return nil, fmt.Errorf("%w: invalid FLAC STREAMINFO rate or bit depth", audio.ErrUnsupportedFormat)
 	}
@@ -57,7 +57,7 @@ func (d *PacketDecoder) Decode(packet []byte) (audio.Buffer[int32], error) {
 		switch {
 		case errors.Is(err, io.EOF):
 			return nil, io.ErrUnexpectedEOF
-		case errors.Is(err, flacheader.ErrUnsupported):
+		case errors.Is(err, header.ErrUnsupported):
 			return nil, fmt.Errorf("%w: %w", audio.ErrUnsupportedFormat, err)
 		default:
 			return nil, err

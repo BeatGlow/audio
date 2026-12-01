@@ -7,7 +7,7 @@ import (
 	"github.com/stubbedev/lys-lib/media/vorbis"
 
 	"github.com/BeatGlow/audio"
-	vorbisheader "github.com/BeatGlow/audio/codec/vorbis/header"
+	"github.com/BeatGlow/audio/codec/vorbis/header"
 )
 
 // PacketDecoder decodes Vorbis packets to planar PCM.
@@ -19,7 +19,7 @@ type PacketDecoder struct {
 }
 
 func newPacketDecoder(headers [3][]byte) (*PacketDecoder, error) {
-	if vorbisheader.InspectOgg(headers[0]) == 0 {
+	if header.InspectOgg(headers[0]) == 0 {
 		return nil, audio.ErrUnsupportedFormat
 	}
 	decoder, err := vorbis.NewDecoder(headers[0], headers[1], headers[2])
