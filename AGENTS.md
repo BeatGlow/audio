@@ -21,6 +21,14 @@ shared primitive belongs in a public package. For an import cycle, explain
 the viable dependency directions and their public API tradeoffs before
 asking for approval.
 
+## Test fixtures
+
+Commit fixtures of 1 MB or less as regular Git files. Put a larger fixture
+under a `testdata/heavy/` directory that has its own `go.mod`, where Git LFS
+tracks it. The nested module keeps it out of the published module, so tests
+that read it must skip when it is missing or is still an LFS pointer. Release
+check examples use only regular files.
+
 ## Codec support
 
 Do not use `purego` library loaders for codec support.
