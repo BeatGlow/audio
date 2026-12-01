@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io"
 	"math"
-	"os"
 	"slices"
 	"strings"
 	"text/tabwriter"
@@ -32,7 +31,7 @@ func play(ctx context.Context, cmd *cli.Command) (err error) {
 	if err := fileArgs(cmd, 1); err != nil {
 		return err
 	}
-	file, err := os.Open(cmd.Args().First())
+	file, err := openAudioInput(ctx, cmd.Root().Reader, cmd.Args().First())
 	if err != nil {
 		return err
 	}

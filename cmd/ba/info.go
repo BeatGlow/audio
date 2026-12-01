@@ -22,11 +22,11 @@ func inspect(ctx context.Context, cmd *cli.Command) error {
 	if asJSON && asYAML {
 		return cli.Exit("choose one of --json or --yaml", 2)
 	}
-	return inspectFile(ctx, cmd.Root().Writer, cmd.Args().First(), asJSON, asYAML)
+	return inspectFile(ctx, cmd.Root().Reader, cmd.Root().Writer, cmd.Args().First(), asJSON, asYAML)
 }
 
-func inspectFile(ctx context.Context, out io.Writer, filename string, asJSON, asYAML bool) error {
-	file, err := os.Open(filename)
+func inspectFile(ctx context.Context, stdin io.Reader, out io.Writer, filename string, asJSON, asYAML bool) error {
+	file, err := openAudioInput(ctx, stdin, filename)
 	if err != nil {
 		return err
 	}
@@ -41,7 +41,7 @@ func inspectFile(ctx context.Context, out io.Writer, filename string, asJSON, as
 		defer func() { _ = decoder.Close() }()
 	}
 
-	metadata, err := inspectMetadata(ctx, file, decoder)
+	metadata, err := inspectMetadata(ctx, file.File, decoder)
 	report := infoReport{
 		Codec:        header.Codec,
 		SampleRateHz: header.SampleRateHz,

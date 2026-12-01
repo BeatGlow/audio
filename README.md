@@ -39,6 +39,7 @@ A warning means partial support. Green field marks code written from scratch.
 | IMA4 (AIFF-C)[^aiff] | ✅ | ✅ | Green field, [Apple TN1081](https://developer.apple.com/library/archive/technotes/tn/tn1081.html) |
 | FLAC (native, Ogg, Matroska)[^flac] | ✅ | ✅ | Green field, [RFC 9639](https://www.rfc-editor.org/rfc/rfc9639.html) and [Ogg mapping 1.0](https://xiph.org/flac/ogg_mapping.html) |
 | ALAC (M4A/MP4)[^alac] | ✅ | ✅ | Green field, [Apple ALAC format](https://github.com/macosforge/alac/blob/master/ALACMagicCookieDescription.txt) |
+| Monkey's Audio (APE)[^ape] | ❌ | ✅ | Green field, [Monkey's Audio format](https://www.monkeysaudio.com/developers.html) |
 | MP3[^mp3] | ⚠️ | ✅ | Green field, [ISO/IEC 11172-3](https://www.iso.org/standard/22412.html), [ISO/IEC 13818-3](https://www.iso.org/standard/26797.html) |
 | AAC-LC (ADTS, MP4, Matroska)[^aac-lc] | ⚠️ | ⚠️ | Green field codec, [ISO/IEC 14496-3](https://www.iso.org/standard/76383.html), [ISO/IEC 13818-7](https://www.iso.org/standard/43345.html) |
 | HE-AAC v1/v2 (MP4, Matroska)[^mp4-aac] | ❌ | ⚠️ | Green field codec, [ISO/IEC 14496-3](https://www.iso.org/standard/76383.html) |
@@ -71,6 +72,8 @@ A warning means partial support. Green field marks code written from scratch.
 [^matroska]: The green field Matroska and WebM audio container follows [RFC 9559](https://www.rfc-editor.org/rfc/rfc9559.html) and the [Matroska codec mappings](https://www.matroska.org/technical/codec_specs.html). Matroska PCM supports unsigned 8-bit, signed 16-, 24-, and 32-bit integer in either byte order, and IEEE float32 and float64. See [Matroska and WebM encoding](codec/README.md#matroska-and-webm-encoding).
 
 [^alac]: ALAC reads and writes progressive MP4 with signed 16-, 20-, 24-, and 32-bit PCM in the standard layouts for one to eight channels. See [ALAC encoding](codec/README.md#alac-encoding).
+
+[^ape]: APE 3.99 reads up to 32 channels of 8-, 16-, 24-, or 32-bit integer PCM or 32-bit IEEE float. The decoder also reads the earlier mono and stereo bitstream families, including the original 2.10 files and all four archival compression modes. See [APE decoding and conversion](codec/README.md#monkeys-audio-decoding).
 
 [^aac-lc]: AAC-LC writes mono or stereo in ADTS, progressive MP4, and Matroska. It reads standard 1024-sample configurations from mono through 5.1 in ADTS, MP4, and Matroska. MP4 and Matroska also read mono and stereo program configurations. See [AAC-LC encoding](codec/README.md#aac-lc-encoding).
 

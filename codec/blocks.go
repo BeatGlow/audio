@@ -128,6 +128,9 @@ func openSeekableBlocks(ctx context.Context, source io.ReadSeeker, start int64, 
 	case audioFileFLAC, audioFileMP3:
 		decoder, err := openNativeBlocks(ctx, input)
 		return decoder, format, err
+	case audioFileAPE:
+		decoder, err := openAPE(ctx, io.NewSectionReader(input, header.offset, input.Size()-header.offset))
+		return decoder, format, err
 	case audioFileASF:
 		decoder, err := openASFWMA(ctx, input)
 		return decoder, format, err
@@ -207,6 +210,8 @@ func registeredFile(registered func(string) bool, header audioFileHeader) bool {
 		return registered(CodecDSD)
 	case audioFileFLAC:
 		return registered("FLAC")
+	case audioFileAPE:
+		return registered(CodecAPE)
 	case audioFileWAV:
 		return registered("WAVE")
 	case audioFileMP3:
@@ -256,7 +261,7 @@ func openSequentialBlocks(ctx context.Context, r io.Reader, fallback fallback) (
 			return nil, err
 		}
 		return openDSDStream(ctx, stream, kind, 0)
-	case string(prefix[:4]) == "FORM", string(prefix[:4]) == "\x1a\x45\xdf\xa3", mp4.Sniff(prefix), string(prefix) == asfHeaderGUID:
+	case apeSignature(prefix), string(prefix[:4]) == "FORM", string(prefix[:4]) == "\x1a\x45\xdf\xa3", mp4.Sniff(prefix), string(prefix) == asfHeaderGUID:
 		return nil, audio.ErrSeekRequired
 	case string(prefix[:4]) == oggSignature:
 		opened, err := openOggAudio(ctx, stream, nil)

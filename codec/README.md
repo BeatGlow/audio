@@ -3,8 +3,8 @@
 `audio.NewDecoder[T]` pulls typed planar PCM from FLAC, MP3, RIFF/RF64/BW64 WAVE,
 AIFF/AIFC, DSF, DSDIFF, DSD in WavPack, ADTS AAC-LC, progressive or fragmented
 AAC and Opus MP4, progressive ALAC MP4, Ogg Vorbis, Ogg Opus, Ogg FLAC,
-standalone AC-3, E-AC-3, TrueHD, ASF/WMA, and Matroska/WebM. AIFF, ASF, MP4, and
-Matroska use a seekable input. All decoding runs on the caller's goroutine.
+standalone AC-3, E-AC-3, TrueHD, ASF/WMA, Monkey's Audio (APE), and
+Matroska/WebM. AIFF, APE, ASF, MP4, and Matroska use a seekable input. All decoding runs on the caller's goroutine.
 Import an individual format package, `codec/all`, or `tracker/all` to register
 the formats the application uses.
 AAC-LC reads 1024-sample access units in ADTS, MP4, and Matroska.
@@ -117,6 +117,42 @@ inputs remain forward-only.
 The STM and MTM integration fixtures in `testdata` come from the
 [STM generator](../internal/test/tracker/stm-verification/reference/generate-fixtures.py)
 and [MTM generator](../internal/test/tracker/mtm-verification/reference/generate-fixtures.py).
+
+## Monkey's Audio decoding
+
+Import `codec/ape` or `codec/all` to decode seekable APE files. APE 3.99
+supports up to 32 channels at all five compression levels, with 8-, 16-,
+24-, and 32-bit integer PCM or 32-bit IEEE float. The decoder also reads
+earlier mono and stereo bitstreams, including original 2.10 files and
+all of the legacy Fast, Normal, High, and Extra High predictor families.
+Early files may use the `.mac` extension.
+
+The vendor accepts marker 4110 on 3.99 payloads, which this decoder
+supports. Tests of that marker used 3.99 vendor-encoded files rewritten
+with the alternate marker. The original reported 4110 files remain
+unavailable for comparison.
+
+The decoder checks each frame's PCM CRC or legacy sample sum when
+present. It supports sample-exact seeking, including across 4 GiB seek-table
+rollovers. It recognizes leading ID3v2 tags and reads APEv1 and APEv2
+text tags, APEv2 cover art, and trailing ID3v1 tags. Channel positions
+come from stored WAVE masks and AIFF channel descriptions when present.
+See the [Monkey's Audio theory notes](https://www.monkeysaudio.com/theory.html)
+and the [documented APE bitstream behavior](https://github.com/OxideAV/oxideav-ape#building-blocks).
+See the [archival predictor notes](https://codecs.multimedia.cx/2013/03/more-about-monkeys-audio-filter-changes/)
+for the older filter families.
+
+```sh
+ba info album.ape
+ba transcode album.ape album.flac
+ba transcode - album.m4a < album.ape
+ba transcode --format wav-float32 float.ape float.wav
+ba transcode wide.ape wide.rf64
+```
+
+With `-`, the CLI stages standard input in a temporary file for seeking.
+Use float WAVE for bit-preserving float conversion and WAVE or RF64 for
+integer files with more than eight channels.
 
 ## DSD decoding and playback
 
