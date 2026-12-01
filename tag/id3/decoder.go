@@ -9,22 +9,23 @@ import (
 	"io"
 
 	"github.com/BeatGlow/audio"
-	"github.com/BeatGlow/audio/internal/mp3"
+	"github.com/BeatGlow/audio/codec/mp3/header"
 	"github.com/BeatGlow/audio/internal/tagdata"
+	"github.com/BeatGlow/audio/tag/id3/wire"
 )
 
 const (
 	maxLeadingTags = 8
 	maxStreamTags  = 16 << 20
-	maxStreamScan  = 1<<28 + 2*mp3.ID3HeaderSize
+	maxStreamScan  = 1<<28 + 2*wire.HeaderSize
 	mp3Lookahead   = 64 << 10
 )
 
 func init() {
 	audio.Register(audio.Registration{
 		Name: "ID3",
-		Probe: audio.PrefixProbe(len(mp3.ID3Signature), func(prefix []byte) bool {
-			return string(prefix) == mp3.ID3Signature
+		Probe: audio.PrefixProbe(len(wire.Signature), func(prefix []byte) bool {
+			return string(prefix) == wire.Signature
 		}),
 		OpenDecoder: open,
 	})
@@ -54,22 +55,22 @@ func openFile(ctx context.Context, input io.ReadSeeker, start int64, cfg audio.D
 	file := tagdata.WithReadContext(ctx, io.NewSectionReader(source, start, end-start))
 	var tags tagdata.Result
 	var offset int64
-	var header [mp3.ID3HeaderSize]byte
+	var tagHeader [wire.HeaderSize]byte
 	for count := 0; ; count++ {
-		n, err := file.ReadAt(header[:len(mp3.ID3Signature)], offset)
+		n, err := file.ReadAt(tagHeader[:len(wire.Signature)], offset)
 		if err != nil && !errors.Is(err, io.EOF) {
 			return audio.DecodeBackend{}, err
 		}
-		if string(header[:n]) != mp3.ID3Signature {
+		if string(tagHeader[:n]) != wire.Signature {
 			break
 		}
 		if count == maxLeadingTags {
 			return audio.DecodeBackend{}, audio.ErrUnsupportedFormat
 		}
-		if _, err := file.ReadAt(header[:], offset); err != nil {
+		if _, err := file.ReadAt(tagHeader[:], offset); err != nil {
 			return audio.DecodeBackend{}, tagEOF(err)
 		}
-		size, ok := mp3.LeadingID3v2Size(header[:])
+		size, ok := wire.LeadingSize(tagHeader[:])
 		if !ok {
 			return audio.DecodeBackend{}, audio.ErrUnsupportedFormat
 		}
@@ -82,10 +83,10 @@ func openFile(ctx context.Context, input io.ReadSeeker, start int64, cfg audio.D
 	leading := tags.Metadata()
 	payload := io.NewSectionReader(source, start+offset, end-start-offset)
 	backend, err := audio.OpenDecoder(ctx, payload, cfg, leading)
-	if err != audio.ErrUnsupportedFormat || !cfg.FormatRegistered("MP3") {
+	if err != audio.ErrUnsupportedFormat || !cfg.FormatRegistered(header.Identifier) {
 		return backend, err
 	}
-	pos, rate, scanErr := mp3.ProbeAfterID3(tagdata.WithReadContext(ctx, payload), payload.Size(), 0)
+	pos, rate, scanErr := header.ProbeAfterID3(tagdata.WithReadContext(ctx, payload), payload.Size(), 0)
 	if scanErr != nil || rate == 0 {
 		return audio.DecodeBackend{}, mp3FallbackError(ctx, scanErr)
 	}
@@ -106,21 +107,21 @@ func openStream(ctx context.Context, input io.Reader, cfg audio.DecodeConfig) (a
 	var tags tagdata.Result
 	var offset int64
 	for count := 0; ; count++ {
-		prefix, err := stream.Peek(len(mp3.ID3Signature))
+		prefix, err := stream.Peek(len(wire.Signature))
 		if err != nil && !errors.Is(err, io.EOF) {
 			return audio.DecodeBackend{}, err
 		}
-		if string(prefix) != mp3.ID3Signature {
+		if string(prefix) != wire.Signature {
 			break
 		}
 		if count == maxLeadingTags {
 			return audio.DecodeBackend{}, audio.ErrUnsupportedFormat
 		}
-		header, err := stream.Peek(mp3.ID3HeaderSize)
+		tagHeader, err := stream.Peek(wire.HeaderSize)
 		if err != nil {
 			return audio.DecodeBackend{}, tagEOF(err)
 		}
-		size, ok := mp3.LeadingID3v2Size(header)
+		size, ok := wire.LeadingSize(tagHeader)
 		if !ok || size > maxStreamScan-offset {
 			return audio.DecodeBackend{}, audio.ErrUnsupportedFormat
 		}
@@ -139,7 +140,7 @@ func openStream(ctx context.Context, input io.Reader, cfg audio.DecodeConfig) (a
 		ctx = tagdata.WithICYContinuation(ctx, icy, offset)
 	}
 	leading := tags.Metadata()
-	if !cfg.FormatRegistered("MP3") {
+	if !cfg.FormatRegistered(header.Identifier) {
 		return audio.OpenDecoder(ctx, stream, cfg, leading)
 	}
 	var captured replayPrefix
@@ -150,7 +151,7 @@ func openStream(ctx context.Context, input io.Reader, cfg audio.DecodeConfig) (a
 		return backend, err
 	}
 	replayed := bufio.NewReaderSize(io.MultiReader(bytes.NewReader(captured.data), stream), mp3Lookahead)
-	pos, rate, scanErr := mp3.ProbeAfterID3(prefixReaderAt{replayed}, mp3Lookahead, 0)
+	pos, rate, scanErr := header.ProbeAfterID3(tagdata.PeekReaderAt{Reader: replayed}, mp3Lookahead, 0)
 	if scanErr != nil || rate == 0 {
 		return audio.DecodeBackend{}, mp3FallbackError(ctx, scanErr)
 	}
@@ -165,7 +166,7 @@ func openStream(ctx context.Context, input io.Reader, cfg audio.DecodeConfig) (a
 
 func readTags(out *tagdata.Result, source io.ReaderAt, size int64) {
 	// A malformed optional frame can leave usable fields from earlier frames.
-	fields, _ := mp3.ReadTags(source, size)
+	fields, _ := wire.ReadTags(source, size)
 	out.Texts = append(out.Texts, fields.Texts...)
 	out.Pictures = append(out.Pictures, fields.Pictures...)
 }
@@ -212,14 +213,4 @@ func (r *replayPrefix) Write(p []byte) (int, error) {
 	r.data = append(r.data, p[:n]...)
 	r.overflow = r.overflow || n < len(p)
 	return len(p), nil
-}
-
-type prefixReaderAt struct{ *bufio.Reader }
-
-func (r prefixReaderAt) ReadAt(p []byte, offset int64) (int, error) {
-	data, err := r.Peek(int(offset) + len(p))
-	if int64(len(data)) <= offset {
-		return 0, err
-	}
-	return copy(p, data[offset:]), err
 }

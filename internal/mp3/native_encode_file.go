@@ -9,6 +9,8 @@ import (
 	"math"
 
 	"github.com/BeatGlow/audio"
+	"github.com/BeatGlow/audio/codec/mp3/header"
+	"github.com/BeatGlow/audio/tag/id3/encode"
 )
 
 const (
@@ -50,7 +52,7 @@ func NewMPEG1FileEncoder(
 			return nil, err
 		}
 	}
-	e.id3, err = EncodeID3(ctx, config)
+	e.id3, err = encode.Build(ctx, config)
 	if err != nil {
 		return nil, err
 	}
@@ -60,7 +62,7 @@ func NewMPEG1FileEncoder(
 	if err != nil {
 		return nil, err
 	}
-	clear(e.info[HeaderSize:])
+	clear(e.info[header.HeaderSize:])
 	if e.seeker != nil {
 		if e.infoOffset > math.MaxInt64-int64(len(e.id3)+len(e.info)) {
 			return nil, fmt.Errorf("%w: MP3 stream position exceeds 63 bits", audio.ErrEncodeSeekRequired)
@@ -160,7 +162,7 @@ func (e *mpeg1FileEncoder) Write(frame []byte) (int, error) {
 
 func (e *mpeg1FileEncoder) fillInfo(inputFrames int64) {
 	spectrum := e.pcm.spectrum
-	info := e.info[HeaderSize+sideInfoSize(spectrum.sampleRate, spectrum.channels):]
+	info := e.info[header.HeaderSize+sideInfoSize(spectrum.sampleRate, spectrum.channels):]
 	copy(info, "Info")
 	const hasFramesAndBytes = 3
 	binary.BigEndian.PutUint32(info[4:], hasFramesAndBytes)

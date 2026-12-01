@@ -14,7 +14,6 @@ import (
 	"github.com/mewkiz/flac/meta"
 
 	"github.com/BeatGlow/audio"
-	"github.com/BeatGlow/audio/codec"
 	"github.com/BeatGlow/audio/codec/flac"
 	"github.com/BeatGlow/audio/tag"
 )
@@ -172,7 +171,7 @@ func TestNativePreservesNumberCommentsAndReadsTotals(t *testing.T) {
 			checkTags := func(data []byte) tag.Metadata {
 				t.Helper()
 				reader := bytes.NewReader(data)
-				tags, err := codec.ReadMetadata(t.Context(), reader, reader.Size())
+				tags, err := audio.ReadMetadata(t.Context(), reader, reader.Size())
 				if err != nil {
 					t.Fatal(err)
 				}

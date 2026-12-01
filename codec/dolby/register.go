@@ -2,12 +2,32 @@
 package dolby
 
 import (
+	"context"
+	"io"
+
 	"github.com/BeatGlow/audio"
-	"github.com/BeatGlow/audio/codec"
-	"github.com/BeatGlow/audio/internal/dolby"
+	"github.com/BeatGlow/audio/codec/dolby/ac3"
+	"github.com/BeatGlow/audio/codec/dolby/bitstream"
+	"github.com/BeatGlow/audio/codec/dolby/eac3"
+	"github.com/BeatGlow/audio/codec/dolby/header"
+	_ "github.com/BeatGlow/audio/tag/id3"
 )
 
 func init() {
-	audio.Register(audio.Registration{Name: codec.CodecAC3, Probe: audio.PrefixProbe(6, func(p []byte) bool { return len(p) == 6 && p[0] == 0x0b && p[1] == 0x77 && !dolby.IsEnhanced(p) }), OpenDecoder: codec.OpenBackend})
-	audio.Register(audio.Registration{Name: codec.CodecEAC3, Probe: audio.PrefixProbe(6, func(p []byte) bool { return len(p) == 6 && p[0] == 0x0b && p[1] == 0x77 && dolby.IsEnhanced(p) }), OpenDecoder: codec.OpenBackend})
+	audio.Register(audio.Registration{
+		Name:        ac3.Identifier,
+		Probe:       audio.PrefixProbe(header.PrefixSize, ac3.MatchPrefix),
+		OpenDecoder: openDecoder(ac3.Identifier, false),
+	})
+	audio.Register(audio.Registration{
+		Name:        eac3.Identifier,
+		Probe:       audio.PrefixProbe(header.PrefixSize, eac3.MatchPrefix),
+		OpenDecoder: openDecoder(eac3.Identifier, true),
+	})
+}
+
+func openDecoder(name string, enhanced bool) audio.OpenDecoderFunc {
+	return func(ctx context.Context, input io.Reader, cfg audio.DecodeConfig) (audio.DecodeBackend, error) {
+		return bitstream.OpenDecoder(ctx, input, cfg, name, enhanced)
+	}
 }

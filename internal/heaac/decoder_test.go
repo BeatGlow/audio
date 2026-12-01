@@ -5,11 +5,12 @@ import (
 	"math"
 	"testing"
 
+	"github.com/BeatGlow/audio/codec/aac/config"
 	"github.com/BeatGlow/audio/internal/heaac"
 )
 
 func TestHEAACDetectsCorruptExtensionCRC(t *testing.T) {
-	asc := &heaac.ASC{
+	asc := &config.ASC{
 		ObjectType:                 2,
 		SamplingFrequency:          24000,
 		ChannelConfiguration:       1,
@@ -37,7 +38,7 @@ func TestHEAACDetectsCorruptExtensionCRC(t *testing.T) {
 
 func FuzzDecodeAACAccessUnitReturnsFinitePCMOrError(f *testing.F) {
 	// ASC and an access unit from the synthetic 44.1 kHz stereo PS fixture.
-	config, err := hex.DecodeString("138856e5a54880")
+	rawConfig, err := hex.DecodeString("138856e5a54880")
 	if err != nil {
 		f.Fatal(err)
 	}
@@ -45,7 +46,7 @@ func FuzzDecodeAACAccessUnitReturnsFinitePCMOrError(f *testing.F) {
 	if err != nil {
 		f.Fatal(err)
 	}
-	asc, err := heaac.ParseASC(config)
+	asc, err := config.ParseASC(rawConfig)
 	if err != nil {
 		f.Fatal(err)
 	}
@@ -59,10 +60,10 @@ func FuzzDecodeAACAccessUnitReturnsFinitePCMOrError(f *testing.F) {
 	if _, err := d.Decode(packet[:len(packet)/2]); err == nil {
 		f.Fatal("decoded a truncated PS access unit")
 	}
-	f.Add(config, packet)
-	f.Add(config, packet[:len(packet)/2])
-	f.Fuzz(func(t *testing.T, config, packet []byte) {
-		asc, err := heaac.ParseASC(config)
+	f.Add(rawConfig, packet)
+	f.Add(rawConfig, packet[:len(packet)/2])
+	f.Fuzz(func(t *testing.T, rawConfig, packet []byte) {
+		asc, err := config.ParseASC(rawConfig)
 		if err != nil {
 			return
 		}

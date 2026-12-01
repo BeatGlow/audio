@@ -3,6 +3,8 @@ package dolby
 import (
 	"fmt"
 	"math"
+
+	"github.com/BeatGlow/audio/codec/dolby/header"
 )
 
 // The adaptive hybrid transform of E-AC-3, AHT: section E3.4 of A/52,
@@ -59,8 +61,8 @@ var (
 func q15(v uint16) float32 { return float32(int16(v)) / 32768 }
 
 // fraction reads a mantissa of bits bits, a two's complement fraction.
-func (r *bitReader) fraction(bits int) float32 {
-	return float32(r.signed(bits)) * expScale[bits-1]
+func fraction(r *header.Bits, bits int) float32 {
+	return float32(r.Signed(bits)) * expScale[bits-1]
 }
 
 // ahtMantissas reads the mantissas of the six blocks of a channel of AHT,
@@ -69,7 +71,7 @@ func (r *bitReader) fraction(bits int) float32 {
 // with the IDCT, into ch.aht6.
 func (d *coreDecoder) ahtMantissas(ch *channel) error {
 	r := &d.r
-	gaqmod := r.read(2)
+	gaqmod := r.Read(2)
 	endbap := uint8(12)
 	if gaqmod >= 2 {
 		endbap = 17
@@ -87,16 +89,16 @@ func (d *coreDecoder) ahtMantissas(ch *channel) error {
 		big := uint8(2 * gaqmod) // 2, or 4
 		for range active {
 			g := uint8(1)
-			if r.flag() {
+			if r.Flag() {
 				g = big
 			}
 			gains = append(gains, g)
 		}
 	case 3:
 		for range (active + 2) / 3 {
-			code := r.read(5)
+			code := r.Read(5)
 			if code > 26 {
-				return fmt.Errorf("%w: GAQ gains %d", ErrFormat, code)
+				return fmt.Errorf("%w: GAQ gains %d", header.ErrFormat, code)
 			}
 			for _, m := range [3]int{code / 9, code % 9 / 3, code % 3} {
 				gains = append(gains, uint8(1)<<m)
@@ -112,9 +114,9 @@ func (d *coreDecoder) ahtMantissas(ch *channel) error {
 		case b == 0:
 			x = [6]float32{}
 		case b <= 7:
-			idx := r.read(ahtBits[b])
+			idx := r.Read(ahtBits[b])
 			if idx >= len(vqTables[b]) {
-				return fmt.Errorf("%w: VQ index %d of hebap %d", ErrFormat, idx, b)
+				return fmt.Errorf("%w: VQ index %d of hebap %d", header.ErrFormat, idx, b)
 			}
 			for j, v := range vqTables[b][idx] {
 				x[j] = float32(v) / 32768
@@ -152,7 +154,7 @@ func (d *coreDecoder) ahtMantissas(ch *channel) error {
 func (d *coreDecoder) gaqMantissa(b uint8, m int, g uint8) (float32, error) {
 	r := &d.r
 	if g == 1 {
-		x := r.fraction(m)
+		x := fraction(r, m)
 		return x + x*q15(uint16(gaqA1[b-8])), nil
 	}
 	small := m - 1
@@ -161,13 +163,13 @@ func (d *coreDecoder) gaqMantissa(b uint8, m int, g uint8) (float32, error) {
 		small, large = m-2, m
 	}
 	if small < 1 || b > 16 {
-		return 0, fmt.Errorf("%w: GAQ gain %d of hebap %d", ErrFormat, g, b)
+		return 0, fmt.Errorf("%w: GAQ gain %d of hebap %d", header.ErrFormat, g, b)
 	}
-	code := r.read(small)
+	code := r.Read(small)
 	if code != 1<<(small-1) {
-		return float32(signExtend(code, small)) * expScale[small-1] / float32(g), nil
+		return float32(header.SignExtend(code, small)) * expScale[small-1] / float32(g), nil
 	}
-	x := r.fraction(large)
+	x := fraction(r, large)
 	a, bn, bp := gaqA2[b-8], gaqB2[b-8], uint16(gaqB2Plus)
 	if g == 4 {
 		a, bn, bp = gaqA4[b-8], gaqB4[b-8], uint16(gaqB4Plus)

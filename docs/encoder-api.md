@@ -33,6 +33,12 @@ and `opus.Ogg`. The concrete value carries codec settings and opens a fresh
 encoder for the destination. `audio.NewEncoder` calls it directly and
 provides the typed PCM sink and stream lifecycle.
 
+Import the codec packages to discover their default encoder profiles through
+`audio.RegisteredEncoders()`. Each registration has a name, an
+`OpenEncoder` that implements `audio.EncoderSpec`, and the profile's known
+output extensions. Applications choose how to resolve extensions shared by
+multiple profiles. Register a profile with `audio.Register`.
+
 ## PCM buffers
 
 `Encoder[T]` satisfies `Sink[T]` and `io.Closer`. `T` selects the PCM storage
@@ -88,6 +94,7 @@ genres, date, and track and disc numbers and totals. They also write
 original encoded artwork with an `image/*` MIME type and front cover,
 back cover, or other role. The ID3 block can hold up to 16 MiB of text and
 images combined. Strict metadata rejects unsupported fields and artwork.
+The shared ID3 writer in `tag/id3/encode` uses these same encoder options.
 
 With an exact `WithEncodeFrameCount`, these encoders write to any
 `io.Writer`. The frame count is the length of one plane. With an unknown
@@ -295,6 +302,12 @@ embeds the supplied image bytes as-is.
 For a transcode, pass `audio.WithEncodeMetadata(decoder.Metadata())`. The
 encoder copies the tags and artwork its output format can represent. Keep
 the decoder's input open through `NewEncoder` for file-backed images.
+
+MP3 and AAC/ADTS write ID3v2.4 before the audio frames. WAVE and AIFF embed
+the same tag in a container chunk. These encoders prepare the tag and close
+any artwork readers during `NewEncoder`, before writing any output. The
+encoder omits an empty tag. `NewEncoder` reports preparation errors. The
+call that writes the data reports destination errors.
 
 ### Unsupported metadata
 

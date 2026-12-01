@@ -10,7 +10,6 @@ import (
 	"github.com/urfave/cli/v3"
 
 	"github.com/BeatGlow/audio"
-	"github.com/BeatGlow/audio/codec"
 	"github.com/BeatGlow/audio/tag"
 )
 
@@ -32,9 +31,9 @@ func inspectFile(ctx context.Context, stdin io.Reader, out io.Writer, filename s
 	}
 	defer func() { _ = file.Close() }()
 
-	header := codec.ReadSourceFormat(file)
+	codecName, sampleRateHz := audio.ReadSourceFormat(file)
 	decoder, decodeErr := audio.NewDecoder[int32](ctx, file)
-	if decodeErr != nil && header.Codec == "" {
+	if decodeErr != nil && codecName == "" {
 		return fmt.Errorf("inspect %q: %w", file.Name(), decodeErr)
 	}
 	if decoder != nil {
@@ -43,8 +42,8 @@ func inspectFile(ctx context.Context, stdin io.Reader, out io.Writer, filename s
 
 	metadata, err := inspectMetadata(ctx, file.File, decoder)
 	report := infoReport{
-		Codec:        header.Codec,
-		SampleRateHz: header.SampleRateHz,
+		Codec:        codecName,
+		SampleRateHz: sampleRateHz,
 	}
 	report.addMetadata(metadata)
 	if decoder != nil {
@@ -71,7 +70,7 @@ func inspectMetadata(ctx context.Context, file *os.File, decoder audio.Decoder[i
 	if err != nil {
 		return tag.Metadata{}, err
 	}
-	metadata, err := codec.ReadMetadata(ctx, file, stat.Size())
+	metadata, err := audio.ReadMetadata(ctx, file, stat.Size())
 	if errors.Is(err, audio.ErrUnsupportedFormat) {
 		return metadata, nil
 	}

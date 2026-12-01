@@ -3,7 +3,8 @@ package mp3
 
 import (
 	"github.com/BeatGlow/audio"
-	"github.com/BeatGlow/audio/codec"
+	"github.com/BeatGlow/audio/codec/mp3/bitstream"
+	"github.com/BeatGlow/audio/codec/mp3/header"
 	"github.com/BeatGlow/audio/internal/mp3"
 	_ "github.com/BeatGlow/audio/tag/id3"
 )
@@ -13,6 +14,8 @@ var ErrCorruptStream = mp3.ErrCorruptStream
 
 func init() {
 	audio.Register(audio.Registration{
-		Name: codec.CodecMP3, Probe: audio.PrefixProbe(4, mp3.IsLayerIIIHeader), OpenDecoder: codec.OpenBackend,
+		Name:        header.Identifier,
+		Probe:       audio.PrefixProbe(4, header.IsLayerIIIHeader),
+		OpenDecoder: bitstream.OpenDecoder,
 	})
 }

@@ -12,6 +12,9 @@ import (
 	pion "github.com/BeatGlow/audio/internal/opus/pion"
 )
 
+// SeekPreRoll is the number of decoded frames needed before an Opus seek target.
+const SeekPreRoll = 7680
+
 const (
 	sampleRate      = 48000
 	maxPacketFrames = sampleRate * 120 / 1000

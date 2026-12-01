@@ -13,9 +13,10 @@ import (
 	"github.com/thesyncim/gopus/multistream"
 
 	"github.com/BeatGlow/audio"
-	"github.com/BeatGlow/audio/codec"
+	"github.com/BeatGlow/audio/codec/matroska/bitstream"
+	"github.com/BeatGlow/audio/codec/ogg"
+	"github.com/BeatGlow/audio/codec/vorbis/comment"
 	"github.com/BeatGlow/audio/internal/opus"
-	"github.com/BeatGlow/audio/internal/tagdata"
 )
 
 const (
@@ -58,14 +59,14 @@ func (m Matroska) OpenEncoder(ctx context.Context, w io.Writer, config audio.Enc
 			return nil, audio.ErrEncodeFrameCount
 		}
 	}
-	e.matroska, err = codec.NewMatroskaWriter(w, codec.MatroskaTrack{
+	e.matroska, err = bitstream.NewWriter(w, bitstream.Track{
 		CodecID:      "A_OPUS",
 		CodecPrivate: head,
 		SampleRate:   granuleRate / int(e.scale),
 		Channels:     e.channels,
 		CodecDelay:   delay,
 		SeekPreRoll:  80 * time.Millisecond,
-	}, codec.MatroskaWriteOptions{
+	}, bitstream.WriteOptions{
 		WebM: m.WebM, Metadata: config.Metadata(), StrictMetadata: config.StrictMetadata(),
 	})
 	if err != nil {
@@ -83,9 +84,9 @@ func (Ogg) OpenEncoder(ctx context.Context, w io.Writer, config audio.EncodeConf
 	if config.StrictMetadata() && len(config.Metadata().Artwork()) != 0 {
 		return nil, fmt.Errorf("%w: Opus artwork", audio.ErrUnsupportedEncodeOption)
 	}
-	comments, err := tagdata.BuildVorbisComments(config.Metadata(), tagdata.VorbisCommentOptions{
+	comments, err := comment.Build(config.Metadata(), comment.Options{
 		Strict:   config.StrictMetadata(),
-		Reserved: []tagdata.ReservedVorbisField{{Name: "METADATA_BLOCK_PICTURE"}},
+		Reserved: []comment.ReservedField{{Name: "METADATA_BLOCK_PICTURE"}},
 	})
 	if err != nil {
 		return nil, err
@@ -93,7 +94,7 @@ func (Ogg) OpenEncoder(ctx context.Context, w io.Writer, config audio.EncodeConf
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	e.out = codec.NewOggWriter(w)
+	e.out = ogg.NewWriter(w)
 	tags := make([]byte, 0, len("OpusTags")+comments.Size)
 	tags = comments.AppendTo(append(tags, "OpusTags"...))
 	if err := e.writeHeaders(head, tags); err != nil {
@@ -133,8 +134,8 @@ func openEncoder(ctx context.Context, config audio.EncodeConfig) (*encoder, []by
 
 type encoder struct {
 	codec     *gopus.MultistreamEncoder
-	out       *codec.OggWriter
-	matroska  *codec.MatroskaWriter
+	out       *ogg.Writer
+	matroska  *bitstream.Writer
 	pcm       []float32
 	order     []int
 	packet    [maxPacketBytes]byte
@@ -280,7 +281,7 @@ func (e *encoder) writePacket(granule int64) error {
 		return audio.ErrEncodeFrameCount
 	}
 	presentedEnd, _ := audio.TimeAtFrame(granule, granuleRate)
-	return e.matroska.WritePacket(codec.MatroskaAudioPacket{
+	return e.matroska.WritePacket(bitstream.AudioPacket{
 		Data: e.packet[:n], Timestamp: start, Duration: end - start,
 		DiscardPadding: end - presentedEnd,
 	})

@@ -12,8 +12,8 @@ import (
 	"testing"
 
 	"github.com/BeatGlow/audio"
-	"github.com/BeatGlow/audio/codec"
 	"github.com/BeatGlow/audio/codec/dsd"
+	"github.com/BeatGlow/audio/codec/dsd/bitstream"
 )
 
 func TestDSFEncoderRatesAndExactBitCounts(t *testing.T) {
@@ -113,7 +113,7 @@ func TestDSFEncoderPartialBlockAndChannelOrder(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	source, err := codec.OpenDSD(context.Background(), bytes.NewReader(output.Bytes()))
+	source, err := bitstream.OpenDSD(context.Background(), bytes.NewReader(output.Bytes()))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -159,7 +159,7 @@ func TestDSFEncoderPatchesUnknownLength(t *testing.T) {
 	if got := binary.LittleEndian.Uint64(output.data[64:]); got != 128 {
 		t.Fatalf("patched DSF sample count = %d, want 128", got)
 	}
-	source, err := codec.OpenDSD(context.Background(), bytes.NewReader(output.data))
+	source, err := bitstream.OpenDSD(context.Background(), bytes.NewReader(output.data))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -195,11 +195,11 @@ func TestDSFEncoderPreservesPCMLevel(t *testing.T) {
 	if err := enc.Close(); err != nil {
 		t.Fatal(err)
 	}
-	source, err := codec.OpenDSD(context.Background(), bytes.NewReader(output.Bytes()))
+	source, err := bitstream.OpenDSD(context.Background(), bytes.NewReader(output.Bytes()))
 	if err != nil {
 		t.Fatal(err)
 	}
-	decoder, err := codec.DecodeDSD[float32](context.Background(), source, 44100)
+	decoder, err := bitstream.DecodeDSD[float32](context.Background(), source, 44100)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -248,11 +248,11 @@ func TestDSFEncoderPreservesToneEnergy(t *testing.T) {
 	if err := enc.Close(); err != nil {
 		t.Fatal(err)
 	}
-	source, err := codec.OpenDSD(context.Background(), bytes.NewReader(output.Bytes()))
+	source, err := bitstream.OpenDSD(context.Background(), bytes.NewReader(output.Bytes()))
 	if err != nil {
 		t.Fatal(err)
 	}
-	decoder, err := codec.DecodeDSD[float32](context.Background(), source, 44100)
+	decoder, err := bitstream.DecodeDSD[float32](context.Background(), source, 44100)
 	if err != nil {
 		t.Fatal(err)
 	}

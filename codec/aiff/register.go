@@ -2,11 +2,31 @@
 package aiff
 
 import (
+	"context"
+	"io"
+
 	"github.com/BeatGlow/audio"
-	"github.com/BeatGlow/audio/codec"
+	"github.com/BeatGlow/audio/codec/aiff/header"
+	"github.com/BeatGlow/audio/codec/iff"
+	"github.com/BeatGlow/audio/codec/pcm"
+	"github.com/BeatGlow/audio/internal/aiff"
 )
 
 func init() {
-	audio.Register(audio.Registration{Name: "AIFF", Probe: audio.PrefixProbe(12, func(p []byte) bool { return len(p) == 12 && string(p[:4]) == "FORM" && string(p[8:]) == "AIFF" }), OpenDecoder: codec.OpenBackend})
-	audio.Register(audio.Registration{Name: "AIFF", Probe: audio.PrefixProbe(12, func(p []byte) bool { return len(p) == 12 && string(p[:4]) == "FORM" && string(p[8:]) == "AIFC" }), OpenDecoder: codec.OpenBackend})
+	register(header.Format, false)
+	register(header.AIFCFormat, true)
+}
+
+func register(form string, compressed bool) {
+	audio.Register(audio.Registration{
+		Name: header.Format,
+		Probe: audio.PrefixProbe(iff.FileHeaderSize, func(p []byte) bool {
+			return header.MatchPrefix(p, form)
+		}),
+		OpenDecoder: func(ctx context.Context, input io.Reader, cfg audio.DecodeConfig) (audio.DecodeBackend, error) {
+			return pcm.OpenSeekablePCM(ctx, input, cfg, form, func(ctx context.Context, file *io.SectionReader) (*aiff.Decoder, error) {
+				return aiff.Open(ctx, file, compressed)
+			}, header.ReadTags)
+		},
+	})
 }

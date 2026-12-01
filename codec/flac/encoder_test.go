@@ -18,6 +18,7 @@ import (
 
 	"github.com/BeatGlow/audio"
 	"github.com/BeatGlow/audio/codec/flac"
+	"github.com/BeatGlow/audio/codec/flac/header"
 	flacformat "github.com/BeatGlow/audio/internal/flac"
 )
 
@@ -358,7 +359,7 @@ func checkFinalStreamInfo(t *testing.T, data []byte, info *meta.StreamInfo, pcm 
 	bytesLeft := reader.Len
 	if bits == 32 {
 		wire := flacformat.NewReaderSize(reader, 4096)
-		si := flacformat.StreamInfo{Channels: len(pcm), SampleRate: int(info.SampleRate), BitDepth: bits}
+		si := header.StreamInfo{Channels: len(pcm), SampleRate: int(info.SampleRate), BitDepth: bits}
 		var decoded flacformat.Frame
 		bytesLeft = func() int { return reader.Len() + wire.BufferedInput() }
 		readBlockSize = func(_ int) int {

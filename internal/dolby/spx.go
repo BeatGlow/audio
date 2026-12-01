@@ -3,6 +3,8 @@ package dolby
 import (
 	"fmt"
 	"math"
+
+	"github.com/BeatGlow/audio/codec/dolby/header"
 )
 
 // Spectral extension, of E-AC-3: section E3.6 of A/52, E.2.6 of ETSI TS
@@ -68,16 +70,16 @@ func (d *coreDecoder) parseSpectralExtension(blk int) error {
 	h := &d.h
 	f := &d.frm
 	x := &d.spx
-	nf := h.nfchans
-	if blk == 0 || r.flag() { // spxstre
-		x.inu = r.flag()
+	nf := h.FullChannels
+	if blk == 0 || r.Flag() { // spxstre
+		x.inu = r.Flag()
 		if x.inu {
 			for c := range nf {
-				x.in[c] = h.acmod == ModeMono || r.flag()
+				x.in[c] = h.Mode == header.ModeMono || r.Flag()
 			}
-			x.strtf = r.read(2)
-			x.begf = r.read(3)
-			endf := r.read(3)
+			x.strtf = r.Read(2)
+			x.begf = r.Read(3)
+			endf := r.Read(3)
 			if x.begf < 6 {
 				x.begin = x.begf + 2
 			} else {
@@ -91,15 +93,15 @@ func (d *coreDecoder) parseSpectralExtension(blk int) error {
 			if x.begin >= x.end || x.strtf >= x.begin {
 				return fmt.Errorf(
 					"%w: spectral extension of sub-bands %d to %d, copied from %d",
-					ErrFormat,
+					header.ErrFormat,
 					x.begin,
 					x.end,
 					x.strtf,
 				)
 			}
-			if r.flag() { // spxbndstrce
+			if r.Flag() { // spxbndstrce
 				for s := x.begin + 1; s < x.end; s++ {
-					x.bndstrc[s] = r.flag()
+					x.bndstrc[s] = r.Flag()
 				}
 			}
 			x.nbands = 0
@@ -134,14 +136,14 @@ func (d *coreDecoder) parseSpectralExtension(blk int) error {
 		}
 		spxcoe := f.firstspxcos[c]
 		f.firstspxcos[c] = false
-		if !spxcoe && !r.flag() { // spxcoe
+		if !spxcoe && !r.Flag() { // spxcoe
 			continue
 		}
-		noffset := float64(r.read(5)) / 32 // spxblnd
-		mstr := 3 * r.read(2)              // mstrspxco
+		noffset := float64(r.Read(5)) / 32 // spxblnd
+		mstr := 3 * r.Read(2)              // mstrspxco
 		mant := spxBand(x.begin)
 		for b := range x.nbands {
-			exp, m := r.read(4), r.read(2)
+			exp, m := r.Read(4), r.Read(2)
 			var co float32
 			if exp == 15 {
 				co = float32(m) / 4
@@ -168,7 +170,7 @@ func (d *coreDecoder) extend() {
 	x := &d.spx
 	f := &d.frm
 	copyStart, copyEnd := spxBand(x.strtf), spxBand(x.begin)
-	for c := range d.h.nfchans {
+	for c := range d.h.FullChannels {
 		if !x.in[c] {
 			continue
 		}

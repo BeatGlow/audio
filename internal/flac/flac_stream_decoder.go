@@ -8,7 +8,7 @@ import (
 	"slices"
 
 	"github.com/BeatGlow/audio"
-
+	"github.com/BeatGlow/audio/codec/flac/header"
 	"github.com/BeatGlow/audio/internal/tagdata"
 )
 
@@ -22,7 +22,7 @@ const (
 type Decoder struct {
 	source  *input
 	reader  *Reader
-	info    StreamInfo
+	info    header.StreamInfo
 	layout  audio.Layout
 	order   []int
 	planes  [8][]int32
@@ -49,74 +49,36 @@ func open(ctx context.Context, r io.Reader, tags *tagdata.Result) (*Decoder, err
 	source := &input{
 		ctx:       ctx,
 		reader:    r,
-		remaining: MetadataByteLimit,
+		remaining: header.MetadataByteLimit,
 	}
 	buffered := bufio.NewReaderSize(source, readSize)
 
-	header, err := ReadStreamHeader(buffered)
+	info, err := header.ReadStreamHeader(buffered)
 	if err != nil {
 		return nil, err
 	}
-	if header.SampleRate == 0 || header.BitDepth < 4 {
-		return nil, ErrUnsupported
+	if info.SampleRate == 0 || info.BitDepth < 4 {
+		return nil, header.ErrUnsupported
 	}
 
 	wantPictures := tags != nil
 	if tags == nil {
 		tags = new(tagdata.Result)
 	}
-	if err := readStreamTags(buffered, source, header.LastMetadata, wantPictures, tags); err != nil {
+	if err := header.ReadStreamTags(buffered, info.LastMetadata, wantPictures, tags); err != nil {
 		return nil, err
 	}
 
 	source.remaining = frameLimit
-	layout, order := ChannelLayoutFromTags(header.Channels, *tags)
+	layout, order := ChannelLayoutFromTags(info.Channels, *tags)
 	return &Decoder{
 		source:  source,
 		reader:  NewReaderSize(buffered, readSize+8), // Room for one read and a partial word.
-		info:    header.StreamInfo,
+		info:    info.StreamInfo,
 		layout:  layout,
 		order:   order,
-		samples: header.TotalSamples,
+		samples: info.TotalSamples,
 	}, nil
-}
-
-func readStreamTags(r *bufio.Reader, source *input, last, pictures bool, tags *tagdata.Result) error {
-	var raw [metadataHeaderSize]byte
-	for count := 1; !last; count++ {
-		if count == maxMetadataBlocks {
-			return errMetadataLimit
-		}
-		if _, err := io.ReadFull(r, raw[:]); err != nil {
-			return metadataEOF(err)
-		}
-		block, err := parseMetadataHeader(raw[:])
-		if err != nil {
-			return err
-		}
-		if block.kind == streamInfoBlock {
-			return errors.New("duplicate FLAC STREAMINFO block")
-		}
-		if block.size > source.remaining+r.Buffered() {
-			return errMetadataLimit
-		}
-		last = block.last
-		keep := block.kind == vorbisCommentBlock && block.size <= maxCommentBytes ||
-			block.kind == pictureBlock && pictures
-		if !keep {
-			if _, err := r.Discard(block.size); err != nil {
-				return metadataEOF(err)
-			}
-			continue
-		}
-		body := make([]byte, block.size)
-		if _, err := io.ReadFull(r, body); err != nil {
-			return metadataEOF(err)
-		}
-		// Metadata content errors do not prevent sequential audio decoding.
-		_ = readMemoryTags(body, block.kind, false, tags)
-	}
-	return nil
 }
 
 // Format reports the number of channels and the native sample depth.

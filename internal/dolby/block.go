@@ -4,6 +4,8 @@ import (
 	"errors"
 	"fmt"
 	"math"
+
+	"github.com/BeatGlow/audio/codec/dolby/header"
 )
 
 // Exponent strategies, of Table 7.4.
@@ -27,22 +29,22 @@ func (d *coreDecoder) parseBlock(blk int) error {
 	r := &d.r
 	h := &d.h
 	f := &d.frm
-	eac3 := h.eac3
-	nf := h.nfchans
+	eac3 := h.Enhanced
+	nf := h.FullChannels
 	for c := range nf {
-		d.ch[c].blksw = (!eac3 || f.blkswe) && r.flag()
+		d.ch[c].blksw = (!eac3 || f.blkswe) && r.Flag()
 	}
 	for c := range nf {
-		d.ch[c].dithflag = eac3 && !f.dithflage || r.flag()
+		d.ch[c].dithflag = eac3 && !f.dithflage || r.Flag()
 	}
-	if r.flag() { // dynrnge
-		d.dynrng = dynamicRange(r.read(8))
+	if r.Flag() { // dynrnge
+		d.dynrng = dynamicRange(r.Read(8))
 	} else if blk == 0 {
 		d.dynrng = 1
 	}
-	if h.acmod == ModeDualMono {
-		if r.flag() { // dynrng2e
-			d.dynrng2 = dynamicRange(r.read(8))
+	if h.Mode == header.ModeDualMono {
+		if r.Flag() { // dynrng2e
+			d.dynrng2 = dynamicRange(r.Read(8))
 		} else if blk == 0 {
 			d.dynrng2 = 1
 		}
@@ -64,7 +66,7 @@ func (d *coreDecoder) parseBlock(blk int) error {
 	newBands := false    // whether its bands did
 	cplstre := f.cplstre[blk]
 	if !eac3 {
-		cplstre = r.flag()
+		cplstre = r.Flag()
 	}
 	if cplstre {
 		m, b, err := d.parseCouplingStrategy(blk)
@@ -78,7 +80,7 @@ func (d *coreDecoder) parseBlock(blk int) error {
 		d.cplinu = false
 		d.chincpl = [maxFull]bool{}
 	} else if blk == 0 {
-		return fmt.Errorf("%w: no coupling strategy in block 0", ErrFormat)
+		return fmt.Errorf("%w: no coupling strategy in block 0", header.ErrFormat)
 	}
 	if d.cplinu {
 		var fresh [maxFull]bool
@@ -91,13 +93,13 @@ func (d *coreDecoder) parseBlock(blk int) error {
 	}
 
 	// Rematrixing.
-	if h.acmod == ModeStereo {
-		if (eac3 && blk == 0) || r.flag() { // rematstr
+	if h.Mode == header.ModeStereo {
+		if (eac3 && blk == 0) || r.Flag() { // rematstr
 			for i := range d.rematBands() {
-				d.rematflg[i] = r.flag()
+				d.rematflg[i] = r.Flag()
 			}
 		} else if blk == 0 {
-			return fmt.Errorf("%w: no rematrixing strategy in block 0", ErrFormat)
+			return fmt.Errorf("%w: no rematrixing strategy in block 0", header.ErrFormat)
 		}
 	}
 
@@ -111,23 +113,23 @@ func (d *coreDecoder) parseBlock(blk int) error {
 			cplexpstr = f.cplexpstr[blk]
 		}
 		chexpstr = f.chexpstr[blk]
-		if h.lfeon {
+		if h.LFE {
 			lfeexpstr = f.lfeexpstr[blk]
 		}
 	} else {
 		if d.cplinu {
-			cplexpstr = r.read(2)
+			cplexpstr = r.Read(2)
 		}
 		for c := range nf {
-			chexpstr[c] = r.read(2)
+			chexpstr[c] = r.Read(2)
 		}
-		if h.lfeon {
-			lfeexpstr = r.read(1)
+		if h.LFE {
+			lfeexpstr = r.Read(1)
 		}
 	}
 	if d.cplinu {
 		if cplexpstr == expReuse && moved {
-			return fmt.Errorf("%w: coupling exponents reused", ErrFormat)
+			return fmt.Errorf("%w: coupling exponents reused", header.ErrFormat)
 		}
 		cpl.start = 37 + 12*d.cplbegf
 		cpl.end = 37 + 12*(d.cplendf+3)
@@ -141,27 +143,27 @@ func (d *coreDecoder) parseBlock(blk int) error {
 		case d.chinspx[c]:
 			end = spxBand(d.spxBegin)
 		case chexpstr[c] != expReuse:
-			chbwcod := r.read(6)
+			chbwcod := r.Read(6)
 			if chbwcod > 60 {
-				return fmt.Errorf("%w: chbwcod %d", ErrFormat, chbwcod)
+				return fmt.Errorf("%w: chbwcod %d", header.ErrFormat, chbwcod)
 			}
 			end = 37 + 3*(chbwcod+12)
 		}
 		if chexpstr[c] == expReuse && (blk == 0 || end != ch.end) {
-			return fmt.Errorf("%w: exponents of channel %d reused", ErrFormat, c)
+			return fmt.Errorf("%w: exponents of channel %d reused", header.ErrFormat, c)
 		}
 		ch.start, ch.end = 0, end
 	}
-	if h.lfeon {
+	if h.LFE {
 		if lfeexpstr == expReuse && blk == 0 {
-			return fmt.Errorf("%w: LFE exponents reused", ErrFormat)
+			return fmt.Errorf("%w: LFE exponents reused", header.ErrFormat)
 		}
 		d.ch[lfeIndex].start, d.ch[lfeIndex].end = 0, 7
 	}
 
 	// The exponents.
 	if d.cplinu && cplexpstr != expReuse {
-		absexp := r.read(4) << 1
+		absexp := r.Read(4) << 1
 		groups := (cpl.end - cpl.start) / (3 << (cplexpstr - 1))
 		if err := d.exponents(cpl, absexp, groups, cplexpstr, cpl.start); err != nil {
 			return err
@@ -172,7 +174,7 @@ func (d *coreDecoder) parseBlock(blk int) error {
 			continue
 		}
 		ch := &d.ch[c]
-		absexp := r.read(4)
+		absexp := r.Read(4)
 		ch.exp[0] = uint8(absexp)
 		var groups int
 		switch chexpstr[c] {
@@ -186,11 +188,11 @@ func (d *coreDecoder) parseBlock(blk int) error {
 		if err := d.exponents(ch, absexp, groups, chexpstr[c], 1); err != nil {
 			return err
 		}
-		r.skip(2) // gainrng
+		r.Skip(2) // gainrng
 	}
-	if h.lfeon && lfeexpstr != expReuse {
+	if h.LFE && lfeexpstr != expReuse {
 		lfe := &d.ch[lfeIndex]
-		absexp := r.read(4)
+		absexp := r.Read(4)
 		lfe.exp[0] = uint8(absexp)
 		if err := d.exponents(lfe, absexp, 2, expD15, 1); err != nil {
 			return err
@@ -201,29 +203,29 @@ func (d *coreDecoder) parseBlock(blk int) error {
 	switch {
 	case eac3 && !f.bamode:
 		d.sdcycod, d.fdcycod, d.sgaincod, d.dbpbcod, d.floorcod = 2, 1, 1, 2, 7
-	case r.flag(): // baie
-		d.sdcycod = r.read(2)
-		d.fdcycod = r.read(2)
-		d.sgaincod = r.read(2)
-		d.dbpbcod = r.read(2)
-		d.floorcod = r.read(3)
+	case r.Flag(): // baie
+		d.sdcycod = r.Read(2)
+		d.fdcycod = r.Read(2)
+		d.sgaincod = r.Read(2)
+		d.dbpbcod = r.Read(2)
+		d.floorcod = r.Read(3)
 	case blk == 0:
-		return fmt.Errorf("%w: no bit allocation parameters in block 0", ErrFormat)
+		return fmt.Errorf("%w: no bit allocation parameters in block 0", header.ErrFormat)
 	}
 	if err := d.parseOffsets(blk); err != nil {
 		return err
 	}
-	if eac3 && h.strmtyp == streamIndependent && r.flag() { // convsnroffste
-		r.skip(10)
+	if eac3 && h.StreamType == header.StreamIndependent && r.Flag() { // convsnroffste
+		r.Skip(10)
 	}
 	if d.cplinu {
 		cplleake := eac3 && f.firstcplleak
 		f.firstcplleak = false
-		if cplleake || r.flag() {
-			d.cplfleak = r.read(3)
-			d.cplsleak = r.read(3)
+		if cplleake || r.Flag() {
+			d.cplfleak = r.Read(3)
+			d.cplsleak = r.Read(3)
 		} else if !wasCoupled {
-			return fmt.Errorf("%w: no coupling leak", ErrFormat)
+			return fmt.Errorf("%w: no coupling leak", header.ErrFormat)
 		}
 	}
 	if d.cplinu && !wasCoupled {
@@ -235,12 +237,12 @@ func (d *coreDecoder) parseBlock(blk int) error {
 		for c := range nf {
 			d.ch[c].delta = false
 		}
-	case r.flag(): // deltbaie
+	case r.Flag(): // deltbaie
 		if d.cplinu {
-			cpl.deltbae = r.read(2)
+			cpl.deltbae = r.Read(2)
 		}
 		for c := range nf {
-			d.ch[c].deltbae = r.read(2)
+			d.ch[c].deltbae = r.Read(2)
 		}
 		if d.cplinu {
 			if err := d.parseDelta(cpl, blk, moved); err != nil {
@@ -258,17 +260,17 @@ func (d *coreDecoder) parseBlock(blk int) error {
 			d.ch[c].delta = false
 		}
 	case d.cplinu && moved && cpl.delta:
-		return fmt.Errorf("%w: no coupling delta bit allocation", ErrFormat)
+		return fmt.Errorf("%w: no coupling delta bit allocation", header.ErrFormat)
 	}
-	if (!eac3 || f.skipflde) && r.flag() { // skiple
-		r.skip(8 * r.read(9))
+	if (!eac3 || f.skipflde) && r.Flag() { // skiple
+		r.Skip(8 * r.Read(9))
 	}
-	if r.over() {
-		return fmt.Errorf("%w: syncframe too short", ErrFormat)
+	if r.Over() {
+		return fmt.Errorf("%w: syncframe too short", header.ErrFormat)
 	}
 
 	// The bit allocation, and the mantissas.
-	zero := d.csnroffst == 0 && (!d.cplinu || cpl.fsnroffst == 0) && (!h.lfeon || d.ch[lfeIndex].fsnroffst == 0)
+	zero := d.csnroffst == 0 && (!d.cplinu || cpl.fsnroffst == 0) && (!h.LFE || d.ch[lfeIndex].fsnroffst == 0)
 	for c := range nf {
 		zero = zero && d.ch[c].fsnroffst == 0
 	}
@@ -286,19 +288,19 @@ func (d *coreDecoder) parseBlock(blk int) error {
 			gotCpl = true
 		}
 	}
-	if h.lfeon {
+	if h.LFE {
 		if err := d.channelMantissas(&g, &d.ch[lfeIndex], blk, zero, false); err != nil {
 			return err
 		}
 	}
-	if r.over() {
-		return fmt.Errorf("%w: syncframe too short", ErrFormat)
+	if r.Over() {
+		return fmt.Errorf("%w: syncframe too short", header.ErrFormat)
 	}
 
 	if d.cplinu {
 		d.decouple()
 	}
-	if h.acmod == ModeStereo {
+	if h.Mode == header.ModeStereo {
 		d.rematrix()
 	}
 	if d.spxinu {
@@ -313,28 +315,28 @@ func (d *coreDecoder) parseOffsets(blk int) error {
 	r := &d.r
 	h := &d.h
 	f := &d.frm
-	nf := h.nfchans
+	nf := h.FullChannels
 	cpl := &d.ch[cplIndex]
 	lfe := &d.ch[lfeIndex]
-	if !h.eac3 {
-		if !r.flag() { // snroffste
+	if !h.Enhanced {
+		if !r.Flag() { // snroffste
 			if blk == 0 {
-				return fmt.Errorf("%w: no SNR offsets in block 0", ErrFormat)
+				return fmt.Errorf("%w: no SNR offsets in block 0", header.ErrFormat)
 			}
 			return nil
 		}
-		d.csnroffst = r.read(6)
+		d.csnroffst = r.Read(6)
 		if d.cplinu {
-			cpl.fsnroffst = r.read(4)
-			cpl.fgaincod = r.read(3)
+			cpl.fsnroffst = r.Read(4)
+			cpl.fgaincod = r.Read(3)
 		}
 		for c := range nf {
-			d.ch[c].fsnroffst = r.read(4)
-			d.ch[c].fgaincod = r.read(3)
+			d.ch[c].fsnroffst = r.Read(4)
+			d.ch[c].fgaincod = r.Read(3)
 		}
-		if h.lfeon {
-			lfe.fsnroffst = r.read(4)
-			lfe.fgaincod = r.read(3)
+		if h.LFE {
+			lfe.fsnroffst = r.Read(4)
+			lfe.fgaincod = r.Read(3)
 		}
 		return nil
 	}
@@ -348,31 +350,31 @@ func (d *coreDecoder) parseOffsets(blk int) error {
 	case f.snroffststr == 0:
 		d.csnroffst = f.frmcsnroffst
 		setFine(f.frmfsnroffst)
-	case blk == 0 || r.flag(): // snroffste
-		d.csnroffst = r.read(6)
+	case blk == 0 || r.Flag(): // snroffste
+		d.csnroffst = r.Read(6)
 		if f.snroffststr == 1 {
-			setFine(r.read(4)) // blkfsnroffst
+			setFine(r.Read(4)) // blkfsnroffst
 		} else {
 			if d.cplinu {
-				cpl.fsnroffst = r.read(4)
+				cpl.fsnroffst = r.Read(4)
 			}
 			for c := range nf {
-				d.ch[c].fsnroffst = r.read(4)
+				d.ch[c].fsnroffst = r.Read(4)
 			}
-			if h.lfeon {
-				lfe.fsnroffst = r.read(4)
+			if h.LFE {
+				lfe.fsnroffst = r.Read(4)
 			}
 		}
 	}
-	if f.frmfgaincode && r.flag() { // fgaincode
+	if f.frmfgaincode && r.Flag() { // fgaincode
 		if d.cplinu {
-			cpl.fgaincod = r.read(3)
+			cpl.fgaincod = r.Read(3)
 		}
 		for c := range nf {
-			d.ch[c].fgaincod = r.read(3)
+			d.ch[c].fgaincod = r.Read(3)
 		}
-		if h.lfeon {
-			lfe.fgaincod = r.read(3)
+		if h.LFE {
+			lfe.fgaincod = r.Read(3)
 		}
 	} else {
 		cpl.fgaincod, lfe.fgaincod = 4, 4
@@ -434,15 +436,15 @@ func (d *coreDecoder) parseCouplingStrategy(blk int) (moved, newBands bool, err 
 	r := &d.r
 	h := &d.h
 	f := &d.frm
-	if h.eac3 {
+	if h.Enhanced {
 		d.cplinu = f.cplinu[blk]
 	} else {
-		d.cplinu = r.flag()
+		d.cplinu = r.Flag()
 	}
 	if !d.cplinu {
 		d.chincpl = [maxFull]bool{}
-		if h.eac3 {
-			for c := range h.nfchans {
+		if h.Enhanced {
+			for c := range h.FullChannels {
 				f.firstcplcos[c] = true
 			}
 			f.firstcplleak = true
@@ -450,47 +452,47 @@ func (d *coreDecoder) parseCouplingStrategy(blk int) (moved, newBands bool, err 
 		}
 		return false, false, nil
 	}
-	if h.acmod < ModeStereo {
-		return false, false, fmt.Errorf("%w: coupling in audio coding mode %d", ErrFormat, h.acmod)
+	if h.Mode < header.ModeStereo {
+		return false, false, fmt.Errorf("%w: coupling in audio coding mode %d", header.ErrFormat, h.Mode)
 	}
-	if h.eac3 && r.flag() { // ecplinu
+	if h.Enhanced && r.Flag() { // ecplinu
 		return false, false, fmt.Errorf("ac3: enhanced coupling: %w", errors.ErrUnsupported)
 	}
 	coupled := 0
-	for c := range h.nfchans {
-		d.chincpl[c] = h.eac3 && h.acmod == ModeStereo || r.flag()
+	for c := range h.FullChannels {
+		d.chincpl[c] = h.Enhanced && h.Mode == header.ModeStereo || r.Flag()
 		if d.chincpl[c] {
 			coupled++
 		}
 	}
 	if coupled < 2 {
-		return false, false, fmt.Errorf("%w: %d channels in coupling", ErrFormat, coupled)
+		return false, false, fmt.Errorf("%w: %d channels in coupling", header.ErrFormat, coupled)
 	}
 	d.phsflginu = false
-	if h.acmod == ModeStereo {
-		d.phsflginu = r.flag()
+	if h.Mode == header.ModeStereo {
+		d.phsflginu = r.Flag()
 	}
-	begf := r.read(4)
+	begf := r.Read(4)
 	var endf int
 	switch {
-	case !h.eac3 || !d.spxinu:
-		endf = r.read(4)
+	case !h.Enhanced || !d.spxinu:
+		endf = r.Read(4)
 	case d.spxbegf < 6:
 		endf = d.spxbegf - 2 // the coupling ends where spectral extension starts
 	default:
 		endf = d.spxbegf*2 - 7
 	}
 	if begf > endf+2 {
-		return false, false, fmt.Errorf("%w: coupling from sub-band %d to %d", ErrFormat, begf, endf+2)
+		return false, false, fmt.Errorf("%w: coupling from sub-band %d to %d", header.ErrFormat, begf, endf+2)
 	}
 	moved = begf != d.cplbegf || endf != d.cplendf
 	d.cplbegf, d.cplendf = begf, endf
 	// E-AC-3 may leave out the band structure: the structure of the
 	// block before then holds, or the default one, which the frame starts
 	// with.
-	if !h.eac3 || r.flag() {
+	if !h.Enhanced || r.Flag() {
 		for s := begf; s < endf+3; s++ {
-			strc := s > begf && r.flag()
+			strc := s > begf && r.Flag()
 			newBands = newBands || strc != d.cplbndstrc[s]
 			d.cplbndstrc[s] = strc
 		}
@@ -506,27 +508,27 @@ func (d *coreDecoder) parseCouplingCoordinates(fresh *[maxFull]bool) error {
 	h := &d.h
 	f := &d.frm
 	any := false
-	for c := range h.nfchans {
+	for c := range h.FullChannels {
 		if !d.chincpl[c] {
 			f.firstcplcos[c] = true
 			continue
 		}
 		// E-AC-3's first block of coupling of a channel has its
 		// coordinates, without cplcoe.
-		cplcoe := h.eac3 && f.firstcplcos[c]
+		cplcoe := h.Enhanced && f.firstcplcos[c]
 		f.firstcplcos[c] = false
-		if !cplcoe && !r.flag() { // cplcoe
+		if !cplcoe && !r.Flag() { // cplcoe
 			if fresh[c] {
-				return fmt.Errorf("%w: coupling coordinates of channel %d reused", ErrFormat, c)
+				return fmt.Errorf("%w: coupling coordinates of channel %d reused", header.ErrFormat, c)
 			}
 			continue
 		}
 		any = true
-		mstr := 3 * r.read(2)
+		mstr := 3 * r.Read(2)
 		var co float32
 		for s := d.cplbegf; s < d.cplendf+3; s++ {
 			if s == d.cplbegf || !d.cplbndstrc[s] {
-				exp, mant := r.read(4), r.read(4)
+				exp, mant := r.Read(4), r.Read(4)
 				if exp == 15 {
 					co = float32(mant) / 16
 				} else {
@@ -543,7 +545,7 @@ func (d *coreDecoder) parseCouplingCoordinates(fresh *[maxFull]bool) error {
 		var flag bool
 		for s := d.cplbegf; s < d.cplendf+3; s++ {
 			if s == d.cplbegf || !d.cplbndstrc[s] {
-				flag = r.flag()
+				flag = r.Flag()
 			}
 			d.phsflg[s] = flag
 		}
@@ -577,20 +579,20 @@ func (d *coreDecoder) parseDelta(ch *channel, blk int, moved bool) error {
 	switch ch.deltbae {
 	case deltaReuse:
 		if blk == 0 || (moved && ch.delta) {
-			return fmt.Errorf("%w: delta bit allocation reused", ErrFormat)
+			return fmt.Errorf("%w: delta bit allocation reused", header.ErrFormat)
 		}
 	case deltaNew:
 		ch.delta = true
-		ch.deltnseg = r.read(3)
+		ch.deltnseg = r.Read(3)
 		for s := range ch.deltnseg + 1 {
-			ch.deltoffst[s] = r.read(5)
-			ch.deltlen[s] = r.read(4)
-			ch.deltba[s] = r.read(3)
+			ch.deltoffst[s] = r.Read(5)
+			ch.deltlen[s] = r.Read(4)
+			ch.deltba[s] = r.Read(3)
 		}
 	case deltaNone:
 		ch.delta = false
 	default:
-		return fmt.Errorf("%w: deltbae 3", ErrFormat)
+		return fmt.Errorf("%w: deltbae 3", header.ErrFormat)
 	}
 	return nil
 }

@@ -13,7 +13,8 @@ import (
 	"slices"
 
 	"github.com/BeatGlow/audio"
-	flacformat "github.com/BeatGlow/audio/internal/flac"
+	"github.com/BeatGlow/audio/codec/flac/header"
+	"github.com/BeatGlow/audio/internal/flac"
 	"github.com/BeatGlow/audio/tag"
 )
 
@@ -21,7 +22,7 @@ const (
 	blockSize        = 4096
 	maxSamples       = 1<<36 - 1
 	streamInfoOffset = 8 // FLAC marker and STREAMINFO block header.
-	streamInfoSize   = flacformat.StreamInfoSize
+	streamInfoSize   = header.StreamInfoSize
 	checksumBatch    = 128
 )
 
@@ -55,7 +56,7 @@ func openEncoder(ctx context.Context, w io.Writer, config audio.EncodeConfig, co
 		return nil, fmt.Errorf("%w: FLAC encoder requires signed PCM with 8 to 32 bits per sample", audio.ErrFormat)
 	}
 	channels := len(pcm.Layout)
-	fileLayout, mask, err := flacformat.FileChannelLayout(pcm.Layout)
+	fileLayout, mask, err := flac.FileChannelLayout(pcm.Layout)
 	if err != nil {
 		return nil, err
 	}
@@ -101,7 +102,7 @@ func openEncoder(ctx context.Context, w io.Writer, config audio.EncodeConfig, co
 		return nil, err
 	}
 
-	e.info = flacformat.StreamInfo{SampleRate: rate, Channels: channels, BitDepth: bits}
+	e.info = header.StreamInfo{SampleRate: rate, Channels: channels, BitDepth: bits}
 	header := encodeStreamHeader(e.info, uint64(samples), len(blocks) == 0)
 	switch container {
 	case containerOgg:
@@ -138,12 +139,12 @@ type encoder struct {
 	matroska           *matroskaOutput
 	seeker             io.WriteSeeker
 	origin             int64
-	info               flacformat.StreamInfo
+	info               header.StreamInfo
 	checksum           hash.Hash
 	checksumBytes      []byte
 	pcm                audio.Buffer[int32]
 	inputPlane         [8]int
-	nativeFrames       flacformat.FrameEncoder
+	nativeFrames       flac.FrameEncoder
 	encodedFrame       []byte
 	frameNumber        uint32
 	pending            int

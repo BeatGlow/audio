@@ -3,10 +3,16 @@ package wma
 
 import (
 	"github.com/BeatGlow/audio"
-	"github.com/BeatGlow/audio/codec"
-	"github.com/BeatGlow/audio/internal/wma"
+	"github.com/BeatGlow/audio/codec/wma/asf"
+	"github.com/BeatGlow/audio/codec/wma/asf/decode"
 )
 
 func init() {
-	audio.Register(audio.Registration{Name: codec.CodecWMA, Probe: audio.PrefixProbe(len(wma.ASFHeaderGUID), func(p []byte) bool { return string(p) == wma.ASFHeaderGUID }), OpenDecoder: codec.OpenBackend})
+	audio.Register(audio.Registration{
+		Name: asf.Identifier,
+		Probe: audio.PrefixProbe(len(asf.Signature), func(p []byte) bool {
+			return string(p) == asf.Signature
+		}),
+		OpenDecoder: decode.OpenDecoder,
+	})
 }

@@ -26,6 +26,10 @@ registration bundles enable the built-in formats.
 The AAC, MP3, and APE packages enable leading ID3v2 tags. Decoder metadata
 includes those tags and artwork alongside metadata from the audio payload.
 
+`ba transcode` uses the output extension to select a registered encoder.
+For example, `ba transcode input.flac output.m4a` writes ALAC. Add
+`--format aac-mp4` to write AAC-LC. For `.oga`, specify `--format`.
+
 ## Codec support
 
 A warning means partial support. Green field marks code written from scratch.

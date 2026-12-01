@@ -1,6 +1,8 @@
-// Package codec provides shared file-decoder support and reads tags and artwork.
+// Package codec contains the audio codec subpackages.
 //
-// Import the individual format packages to register native decoders with
+// Import individual codec packages to register formats with
 // [github.com/BeatGlow/audio], or import [github.com/BeatGlow/audio/codec/all]
-// to register all built-in file codecs.
+// to register the built-in codecs. For encoded format and tag inspection,
+// use [github.com/BeatGlow/audio.ReadSourceFormat] and
+// [github.com/BeatGlow/audio.ReadMetadata].
 package codec

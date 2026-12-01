@@ -53,7 +53,7 @@ Player can adopt file waveforms, the now-playing codec and rate probe, and
 shared DSP while its existing playback remains on MPD. The runnable
 [Player waveform example](../waveform/example_test.go) imports `codec/all`,
 passes its `io.ReaderAt` and file size to `waveform.WaveForm`, and reads the
-encoded format with `codec.ReadSourceFormat`. The header probe also works
+encoded format with `audio.ReadSourceFormat`. The header probe also works
 without format registration. On seekable inputs it inspects from the
 current position and restores the original cursor.
 
@@ -125,7 +125,7 @@ an older NoiseTracker song carrying `M.K.`, or select `mod.PALVBlank` or
   Use `audio.Buffer[T]` for both read methods; the lifetime rules differ
   between caller-owned reads and borrowed blocks.
 - Import `github.com/BeatGlow/audio/tag` for metadata snapshots, updates,
-  original fields, and artwork. Read file tags with `codec.ReadMetadata`
+  original fields, and artwork. Read file tags with `audio.ReadMetadata`
   or use `Metadata()` on an open decoder.
 - Use `audio.Register` to install a decoder, an encoder, or both. A decoder
   registration supplies a cancellable `audio.DecoderProbe` and an
@@ -144,3 +144,52 @@ an older NoiseTracker song carrying `M.K.`, or select `mod.PALVBlank` or
 - Use `audio.NewRawSource` for raw frame pipelines. Seek capability comes
   from the underlying input. The sample-word `audio.Reader` and
   `audio.Writer` remain available for existing code such as `filter.Delay`.
+
+### Migrating decoder registration
+
+Publish codecs and trackers through `audio.Register`. Use
+`audio.RegisterInputFormat` when recognition requires access to the source
+itself, as with an optical device. Tracker helpers build a registration for
+the caller to pass to `audio.Register`.
+
+The old registration functions and their private compatibility helpers
+have been removed. This is a source compatibility break for callers of
+those functions.
+
+Replace `audio.RegisterFormat` with `audio.Register` and an explicit probe.
+For example, the following matcher preserves the four wildcard bytes in
+`FORM????DEMO`. Supply your format's `openDecoder` callback.
+
+```go
+audio.Register(audio.Registration{
+    Name: "Demo",
+    Probe: audio.PrefixProbe(12, func(p []byte) bool {
+        return len(p) == 12 && string(p[:4]) == "FORM" && string(p[8:]) == "DEMO"
+    }),
+    OpenDecoder: openDecoder,
+})
+```
+
+For `audio.RegisterFormatProbe`, pass the existing prefix length and matcher
+to `audio.PrefixProbe(size, match)` in the same registration.
+
+Replace `codec.RegisterBuiltinFormat` with a side-effect import of the
+package for the format you need. For example, importing
+`github.com/BeatGlow/audio/codec/wave` with the blank identifier enables WAVE.
+Use `codec/all` to enable all built-in codecs.
+
+Replace `tracker.RegisterFormat` with `audio.Register` around the existing
+loader, player configuration, and metadata callbacks.
+
+```go
+audio.Register(tracker.DecoderRegistration(
+    "Demo module", headerSize, match, loadModule, newReplay, readMetadata,
+))
+```
+
+### Migrating encoded format and metadata inspection
+
+Call `audio.ReadSourceFormat(r)` and assign the codec name and sample rate
+as separate return values. For decoded PCM geometry, use the decoder's
+`PCMFormat()`. Call `audio.ReadMetadata(ctx, source, size)` to read file tags
+and lazy artwork. Both inspection functions work without decoder imports.

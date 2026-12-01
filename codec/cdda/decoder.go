@@ -16,6 +16,12 @@ import (
 	"github.com/BeatGlow/audio/tag"
 )
 
+// Format and CUEFormat identify the registered CD-DA routes.
+const (
+	Format    = "CD-DA"
+	CUEFormat = "BIN/CUE"
+)
+
 const (
 	rate             = 44100
 	sectorsPerSecond = 75
@@ -26,8 +32,8 @@ const (
 )
 
 func init() {
-	audio.RegisterInputFormat("BIN/CUE", isCUEFile, openImage)
-	audio.RegisterInputFormat("CD-DA", isDevice, openDevice)
+	audio.RegisterInputFormat(CUEFormat, isCUEFile, openImage)
+	audio.RegisterInputFormat(Format, isDevice, openDevice)
 }
 
 func isDevice(input io.Reader) bool {

@@ -8,8 +8,10 @@ import (
 	"slices"
 
 	"github.com/BeatGlow/audio"
-	"github.com/BeatGlow/audio/codec"
-	"github.com/BeatGlow/audio/internal/tagdata"
+	matroskaBitstream "github.com/BeatGlow/audio/codec/matroska/bitstream"
+	"github.com/BeatGlow/audio/codec/ogg"
+	vorbisBitstream "github.com/BeatGlow/audio/codec/vorbis/bitstream"
+	"github.com/BeatGlow/audio/codec/vorbis/comment"
 	"github.com/BeatGlow/audio/tag"
 )
 
@@ -58,7 +60,7 @@ func (m Matroska) OpenEncoder(ctx context.Context, w io.Writer, config audio.Enc
 			return nil, audio.ErrEncodeFrameCount
 		}
 	}
-	comments, err := tagdata.BuildVorbisComments(tag.Metadata{}, tagdata.VorbisCommentOptions{})
+	comments, err := comment.Build(tag.Metadata{}, comment.Options{})
 	if err != nil {
 		return nil, err
 	}
@@ -75,9 +77,9 @@ func (m Matroska) OpenEncoder(ctx context.Context, w io.Writer, config audio.Enc
 	for _, header := range headers {
 		private = append(private, header...)
 	}
-	e.matroska, err = codec.NewMatroskaWriter(w, codec.MatroskaTrack{
+	e.matroska, err = matroskaBitstream.NewWriter(w, matroskaBitstream.Track{
 		CodecID: "A_VORBIS", CodecPrivate: private, SampleRate: e.rate, Channels: len(e.order),
-	}, codec.MatroskaWriteOptions{
+	}, matroskaBitstream.WriteOptions{
 		WebM: m.WebM, Metadata: config.Metadata(), StrictMetadata: config.StrictMetadata(),
 	})
 	if err != nil {
@@ -96,9 +98,9 @@ func (o Ogg) OpenEncoder(ctx context.Context, w io.Writer, config audio.EncodeCo
 	if config.StrictMetadata() && len(metadata.Artwork()) != 0 {
 		return nil, fmt.Errorf("%w: Vorbis artwork", audio.ErrUnsupportedEncodeOption)
 	}
-	comments, err := tagdata.BuildVorbisComments(metadata, tagdata.VorbisCommentOptions{
+	comments, err := comment.Build(metadata, comment.Options{
 		Strict:   config.StrictMetadata(),
-		Reserved: []tagdata.ReservedVorbisField{{Name: "METADATA_BLOCK_PICTURE"}},
+		Reserved: []comment.ReservedField{{Name: "METADATA_BLOCK_PICTURE"}},
 	})
 	if err != nil {
 		return nil, err
@@ -107,7 +109,7 @@ func (o Ogg) OpenEncoder(ctx context.Context, w io.Writer, config audio.EncodeCo
 		return nil, err
 	}
 
-	e.out = codec.NewOggWriter(w)
+	e.out = ogg.NewWriter(w)
 	for _, packet := range vorbisWriteHeaders(e.rate, len(e.order), comments) {
 		if err := e.out.WriteHeaderPacket(packet); err != nil {
 			return nil, err
@@ -119,7 +121,7 @@ func (o Ogg) OpenEncoder(ctx context.Context, w io.Writer, config audio.EncodeCo
 	return e, nil
 }
 
-func vorbisWriteHeaders(rate, channels int, comments tagdata.VorbisComments) [3][]byte {
+func vorbisWriteHeaders(rate, channels int, comments comment.Comments) [3][]byte {
 	const commentPrefix = "\x03vorbis"
 	comment := make([]byte, 0, len(commentPrefix)+comments.Size+1)
 	comment = comments.AppendTo(append(comment, commentPrefix...))
@@ -140,7 +142,7 @@ func newEncoder(config audio.EncodeConfig, quality float64) (*encoder, error) {
 		return nil, fmt.Errorf("%w: Vorbis encoder requires 1 to 8 channels", audio.ErrFormat)
 	}
 	order := make([]int, channels)
-	for i, speaker := range codec.VorbisLayout(channels) {
+	for i, speaker := range vorbisBitstream.Layout(channels) {
 		order[i] = slices.Index(pcm.Layout, speaker)
 		if order[i] < 0 {
 			return nil, fmt.Errorf("%w: unsupported Vorbis speaker layout %v", audio.ErrFormat, pcm.Layout)
@@ -164,8 +166,8 @@ func newEncoder(config audio.EncodeConfig, quality float64) (*encoder, error) {
 }
 
 type encoder struct {
-	out      *codec.OggWriter
-	matroska *codec.MatroskaWriter
+	out      *ogg.Writer
+	matroska *matroskaBitstream.Writer
 	rate     int
 	order    []int
 	pcm      [][blockSize]float32
@@ -271,7 +273,7 @@ func (e *encoder) writePacket(granule int64) error {
 }
 
 func (e *encoder) writeMatroskaPacket(data []byte, granule int64) error {
-	packet := codec.MatroskaAudioPacket{Data: data}
+	packet := matroskaBitstream.AudioPacket{Data: data}
 	if e.primed {
 		if e.granule > math.MaxInt64-blockHop {
 			return audio.ErrEncodeFrameCount

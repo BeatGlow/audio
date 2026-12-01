@@ -1,6 +1,10 @@
 package dolby
 
-import "fmt"
+import (
+	"fmt"
+
+	"github.com/BeatGlow/audio/codec/dolby/header"
+)
 
 // exponents reads groups of grouped exponents of a channel, of strategy
 // strategy, which follow the absolute exponent absexp, into ch.exp from
@@ -11,17 +15,17 @@ func (d *coreDecoder) exponents(ch *channel, absexp, groups, strategy, first int
 	prev := absexp
 	i := first
 	if i+3*size*groups > maxBins {
-		return fmt.Errorf("%w: %d exponent groups", ErrFormat, groups)
+		return fmt.Errorf("%w: %d exponent groups", header.ErrFormat, groups)
 	}
 	for range groups {
-		g := r.read(7)
+		g := r.Read(7)
 		if g > 124 {
-			return fmt.Errorf("%w: exponent group %d", ErrFormat, g)
+			return fmt.Errorf("%w: exponent group %d", header.ErrFormat, g)
 		}
 		for _, m := range [3]int{g / 25, g % 25 / 5, g % 5} {
 			prev += m - 2
 			if prev < 0 || prev > 24 {
-				return fmt.Errorf("%w: exponent %d", ErrFormat, prev)
+				return fmt.Errorf("%w: exponent %d", header.ErrFormat, prev)
 			}
 			for range size {
 				ch.exp[i] = uint8(prev)
@@ -38,7 +42,7 @@ func (d *coreDecoder) exponents(ch *channel, absexp, groups, strategy, first int
 func (d *coreDecoder) allocate(ch *channel, zero bool) error {
 	start, end := ch.start, ch.end
 	if start < 0 || start >= end || end > bandStart[len(bandStart)-1] {
-		return fmt.Errorf("%w: bit allocation bins %d to %d", ErrFormat, start, end)
+		return fmt.Errorf("%w: bit allocation bins %d to %d", header.ErrFormat, start, end)
 	}
 	if zero {
 		clear(ch.bap[start:end])
@@ -119,7 +123,7 @@ func (d *coreDecoder) allocate(ch *channel, zero bool) error {
 
 	// The masking curve.
 	mask := &d.mask
-	hth := &hearing[d.h.fscod]
+	hth := &hearing[d.h.FSCod]
 	for bin := bndstrt; bin < bndend; bin++ {
 		if bndpsd[bin] < dbknee {
 			excite[bin] += (dbknee - bndpsd[bin]) >> 2
@@ -140,7 +144,7 @@ func (d *coreDecoder) allocate(ch *channel, zero bool) error {
 				delta = (ch.deltba[s] - 3) << 7
 			}
 			if band+ch.deltlen[s] > 50 {
-				return fmt.Errorf("%w: delta bit allocation past band 50", ErrFormat)
+				return fmt.Errorf("%w: delta bit allocation past band 50", header.ErrFormat)
 			}
 			for range ch.deltlen[s] {
 				mask[band] += delta

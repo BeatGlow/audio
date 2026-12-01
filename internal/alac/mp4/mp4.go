@@ -29,17 +29,6 @@ type SampleInfo struct {
 	Size   uint32
 }
 
-// Sniff reports whether the prefix starts with a recognized top-level MP4 box.
-func Sniff(prefix []byte) bool {
-	if len(prefix) >= 8 {
-		switch string(prefix[4:8]) {
-		case boxFileType, boxMovie, boxMediaData, boxFree, boxSkip, boxWide, boxProgressiveInfo, boxUserType:
-			return true
-		}
-	}
-	return false
-}
-
 type extent struct{ start, end int64 }
 
 type boxHeader struct {

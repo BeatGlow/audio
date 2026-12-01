@@ -7,6 +7,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/BeatGlow/audio/codec/mp3/header"
 	"github.com/BeatGlow/audio/internal/mp3"
 )
 
@@ -15,7 +16,7 @@ func TestDecodePlaysEightKilohertzMixedBlocks(t *testing.T) {
 	const frameCount = 3
 	frame := make([]byte, frameBytes)
 	copy(frame, "\xff\xe3\x18\xc0") // MPEG-2.5 Layer III, 8 kbps, 8 kHz, mono.
-	sideInfo := frame[mp3.HeaderSize:]
+	sideInfo := frame[header.HeaderSize:]
 	sideInfo[5] = 0x01 // Window switching.
 	sideInfo[6] = 0xa0 // Short block type and mixed block flag.
 

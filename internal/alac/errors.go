@@ -22,8 +22,6 @@ import "errors"
 //
 //revive:disable:exported
 var (
-	ErrInvalidCookie      = errors.New("alac: invalid magic cookie")
-	ErrUnsupportedVersion = errors.New("alac: unsupported compatible version")
 	ErrUnsupportedElement = errors.New("alac: unsupported element type (CCE/PCE)")
 	ErrInvalidHeader      = errors.New("alac: invalid frame header")
 	ErrInvalidShift       = errors.New("alac: invalid bytesShifted value")

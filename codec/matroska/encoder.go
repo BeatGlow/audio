@@ -9,7 +9,7 @@ import (
 	"slices"
 
 	"github.com/BeatGlow/audio"
-	"github.com/BeatGlow/audio/codec"
+	"github.com/BeatGlow/audio/codec/matroska/bitstream"
 )
 
 // PCM encodes one Matroska track using unsigned 8-bit, signed 16-, 24-, or
@@ -70,9 +70,9 @@ func (p PCM) OpenEncoder(ctx context.Context, w io.Writer, cfg audio.EncodeConfi
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	out, err := codec.NewMatroskaWriter(w, codec.MatroskaTrack{
+	out, err := bitstream.NewWriter(w, bitstream.Track{
 		CodecID: id, SampleRate: format.RateHz, Channels: channels, BitDepth: bits,
-	}, codec.MatroskaWriteOptions{Metadata: cfg.Metadata(), StrictMetadata: cfg.StrictMetadata()})
+	}, bitstream.WriteOptions{Metadata: cfg.Metadata(), StrictMetadata: cfg.StrictMetadata()})
 	if err != nil {
 		return nil, err
 	}
@@ -100,7 +100,7 @@ func (p PCM) OpenEncoder(ctx context.Context, w io.Writer, cfg audio.EncodeConfi
 }
 
 type pcmOutput struct {
-	out         *codec.MatroskaWriter
+	out         *bitstream.Writer
 	order       []int
 	data        []byte
 	frames      int64
@@ -135,7 +135,7 @@ func (e *pcmEncoder[T]) WriteFrames(src audio.Buffer[T]) (int, error) {
 			e.pack(e.data[ch*e.width:], src[source][:frames], stride)
 		}
 	}
-	if err := e.out.WritePacket(codec.MatroskaAudioPacket{
+	if err := e.out.WritePacket(bitstream.AudioPacket{
 		Data: e.data, Timestamp: start, Duration: end - start,
 	}); err != nil {
 		return 0, err

@@ -3,9 +3,14 @@ package matroska
 
 import (
 	"github.com/BeatGlow/audio"
-	"github.com/BeatGlow/audio/codec"
+	"github.com/BeatGlow/audio/codec/matroska/bitstream"
+	"github.com/BeatGlow/audio/codec/matroska/ebml"
 )
 
 func init() {
-	audio.Register(audio.Registration{Name: "Matroska", Probe: audio.PrefixProbe(4, func(p []byte) bool { return string(p) == "\x1a\x45\xdf\xa3" }), OpenDecoder: codec.OpenBackend})
+	audio.Register(audio.Registration{
+		Name:        ebml.Format,
+		Probe:       audio.PrefixProbe(len(ebml.Signature), ebml.MatchPrefix),
+		OpenDecoder: bitstream.OpenDecoder,
+	})
 }

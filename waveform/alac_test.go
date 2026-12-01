@@ -14,7 +14,6 @@ import (
 	"github.com/icza/bitio"
 
 	"github.com/BeatGlow/audio"
-	"github.com/BeatGlow/audio/codec"
 	_ "github.com/BeatGlow/audio/codec/all"
 	"github.com/BeatGlow/audio/internal/alac"
 	"github.com/BeatGlow/audio/waveform"
@@ -105,8 +104,8 @@ func TestWaveFormDecodesALACBeyondTheSourceFormatBoxBudget(t *testing.T) {
 	padding := bytes.Repeat(mp4TestBox("free"), 256)
 	padded := bytes.Join([][]byte{data[:movieStart], padding, data[movieStart:]}, nil)
 	reader := bytes.NewReader(padded)
-	if got := codec.ReadSourceFormat(reader); got != (codec.SourceFormat{}) {
-		t.Fatalf("source format read beyond its box budget: %+v", got)
+	if gotCodec, gotRate := audio.ReadSourceFormat(reader); gotCodec != "" || gotRate != 0 {
+		t.Fatalf("source format read beyond its box budget: %q at %d Hz", gotCodec, gotRate)
 	}
 	want, err := waveform.WaveForm(t.Context(), bytes.NewReader(data), int64(len(data)), waveform.Options{})
 	if err != nil {

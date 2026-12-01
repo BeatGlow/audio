@@ -1,5 +1,7 @@
 package heaac
 
+import "github.com/BeatGlow/audio/codec/aac/config"
+
 // ISO/IEC 14496-3, Tables 8.B.17-8.B.21, in increasing symbol order.
 type psHuffman struct {
 	nodes [][2]int8
@@ -27,15 +29,15 @@ func newPSHuffman(first int, phase bool, words ...string) psHuffman {
 	return psHuffman{nodes: tree, first: first, phase: phase}
 }
 
-func (h *psHuffman) read(b *bitr) int {
+func (h *psHuffman) read(b *config.Bits) int {
 	node := 0
-	for b.err == nil {
-		next := h.nodes[node][b.u(1)]
+	for b.Err == nil {
+		next := h.nodes[node][b.Uint(1)]
 		switch {
 		case next < 0:
 			return h.first - int(next) - 1
-		case next == 0 && b.err == nil:
-			b.err = errSBR
+		case next == 0 && b.Err == nil:
+			b.Err = errSBR
 		}
 		node = int(next)
 	}

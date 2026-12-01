@@ -5,8 +5,9 @@ import (
 	"encoding/binary"
 	"io"
 
+	"github.com/BeatGlow/audio/codec/ogg"
+
 	"github.com/BeatGlow/audio"
-	"github.com/BeatGlow/audio/codec"
 )
 
 // Ogg encodes FLAC in an Ogg stream. It accepts the same PCM and metadata as
@@ -21,11 +22,11 @@ func (Ogg) OpenEncoder(ctx context.Context, w io.Writer, config audio.EncodeConf
 }
 
 type oggOutput struct {
-	writer *codec.OggWriter
+	writer *ogg.Writer
 }
 
 func newOggOutput(w io.Writer) *oggOutput {
-	return &oggOutput{writer: codec.NewOggWriter(w)}
+	return &oggOutput{writer: ogg.NewWriter(w)}
 }
 
 func (o *oggOutput) writeHeaders(stream []byte, blocks []metadataBlock) error {

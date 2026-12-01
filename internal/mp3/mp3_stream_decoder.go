@@ -10,6 +10,7 @@ import (
 	"math"
 
 	"github.com/BeatGlow/audio"
+	"github.com/BeatGlow/audio/codec/mp3/header"
 )
 
 const (
@@ -24,7 +25,7 @@ const (
 
 var (
 	// ErrCorruptStream means a complete MP3 frame could not be decoded.
-	ErrCorruptStream = errors.New("corrupt MP3 stream")
+	ErrCorruptStream = header.ErrCorruptStream
 
 	// ErrFrameLimit means decoding reached the compressed frame limit.
 	ErrFrameLimit = errors.New("MP3 stream exceeds the compressed frame limit")
@@ -176,7 +177,7 @@ func (d *StreamDecoder) nextBlock() error {
 		}
 		if !d.checkedTag {
 			d.checkedTag = true
-			header, _, err := layerIIIDecodeHeader(frame, d.freeFormatBytes)
+			header, _, err := header.Parse(frame, d.freeFormatBytes)
 			if err != nil {
 				return err
 			}
@@ -206,14 +207,14 @@ func (d *StreamDecoder) readFrame() ([]byte, error) {
 		if err := d.ctx.Err(); err != nil {
 			return nil, err
 		}
-		header, err := d.peek(HeaderSize)
-		if len(header) == 0 {
+		prefix, err := d.peek(header.HeaderSize)
+		if len(prefix) == 0 {
 			return nil, err
 		}
-		if IsLayerIIIHeader(header) {
-			return d.readAudioFrame(header)
+		if header.IsLayerIIIHeader(prefix) {
+			return d.readAudioFrame(prefix)
 		}
-		if !d.checkedTag || header[0] == 0xff {
+		if !d.checkedTag || prefix[0] == 0xff {
 			return nil, frameReadError(err)
 		}
 		data, err := d.peek(maxFrameBytes)
@@ -239,24 +240,24 @@ func (d *StreamDecoder) readFrame() ([]byte, error) {
 	}
 }
 
-func (d *StreamDecoder) readAudioFrame(header []byte) ([]byte, error) {
-	free := freeFormatHeader(header)
+func (d *StreamDecoder) readAudioFrame(framePrefix []byte) ([]byte, error) {
+	free := header.IsFreeFormat(framePrefix)
 	if d.checkedTag && free != (d.freeFormatBytes != 0) {
 		return nil, fmt.Errorf("%w: free-format framing changed", ErrCorruptStream)
 	}
 	if free && d.freeFormatBytes == 0 {
-		prefix, err := d.peek(freeFormatLookahead)
-		d.freeFormatBytes = inferFreeFormatSize(prefix)
+		prefix, err := d.peek(header.FreeFormatLookahead)
+		d.freeFormatBytes = header.InferFreeFormatSize(prefix)
 		if d.freeFormatBytes == 0 {
 			return nil, frameReadError(err)
 		}
-		header = prefix[:HeaderSize]
+		framePrefix = prefix[:header.HeaderSize]
 	}
-	info, sideStart, err := layerIIIDecodeHeader(header, d.freeFormatBytes)
+	info, sideStart, err := header.Parse(framePrefix, d.freeFormatBytes)
 	if err != nil {
 		return nil, err
 	}
-	if info.Bytes < sideStart+info.sideInfoBytes() {
+	if info.Bytes < sideStart+info.SideInfoBytes() {
 		return nil, fmt.Errorf("%w: frame too short for side information", ErrCorruptStream)
 	}
 	frame, err := d.peek(info.Bytes)
@@ -269,7 +270,7 @@ func (d *StreamDecoder) readAudioFrame(header []byte) ([]byte, error) {
 }
 
 func frameReadError(err error) error {
-	if err != nil && !probeEOF(err) {
+	if err != nil && !errors.Is(err, io.EOF) && !errors.Is(err, io.ErrUnexpectedEOF) {
 		return err
 	}
 	return fmt.Errorf("%w: invalid or incomplete Layer III frame", ErrCorruptStream)

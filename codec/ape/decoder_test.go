@@ -13,8 +13,8 @@ import (
 	"testing"
 
 	"github.com/BeatGlow/audio"
-	"github.com/BeatGlow/audio/codec"
 	_ "github.com/BeatGlow/audio/codec/ape"
+	"github.com/BeatGlow/audio/codec/ape/header"
 )
 
 func TestAPERecoversVendorEncodedPCM(t *testing.T) {
@@ -56,9 +56,9 @@ func TestAPERecoversVendorEncodedPCM(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			data := readAPEFixture(t, tc.name)
 			source := bytes.NewReader(data)
-			wantFormat := codec.SourceFormat{Codec: codec.CodecAPE, SampleRateHz: 44100}
-			if got := codec.ReadSourceFormat(source); got != wantFormat {
-				t.Fatalf("source format = %+v, want %+v", got, wantFormat)
+			wantFormatCodec, wantFormatRate := header.Identifier, 44100
+			if gotCodec, gotRate := audio.ReadSourceFormat(source); gotCodec != wantFormatCodec || gotRate != wantFormatRate {
+				t.Fatalf("source format = %q at %d Hz, want %q at %d Hz", gotCodec, gotRate, wantFormatCodec, wantFormatRate)
 			}
 			decoder := newDecoder(t, source)
 			format := decoder.PCMFormat()
@@ -100,7 +100,7 @@ func TestAPESeekUsesSamplePositionsAndKeepsTags(t *testing.T) {
 	data := readAPEFixture(t, "normal16-seek")
 	source := bytes.NewReader(data)
 	decoder := newDecoder(t, source)
-	metadata, err := codec.ReadMetadata(t.Context(), source, source.Size())
+	metadata, err := audio.ReadMetadata(t.Context(), source, source.Size())
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -8,11 +8,11 @@ import (
 	"slices"
 
 	"github.com/BeatGlow/audio"
-	"github.com/BeatGlow/audio/codec"
+	"github.com/BeatGlow/audio/codec/aac/adts"
+	"github.com/BeatGlow/audio/codec/matroska/bitstream"
 	"github.com/BeatGlow/audio/internal/aaclc"
 	"github.com/BeatGlow/audio/internal/alac/mp4"
-	"github.com/BeatGlow/audio/internal/heaac/adts"
-	"github.com/BeatGlow/audio/internal/mp3"
+	"github.com/BeatGlow/audio/tag/id3/encode"
 )
 
 // ADTS writes an AAC-LC stream to a forward-only or seekable destination.
@@ -49,7 +49,7 @@ func (a ADTS) OpenEncoder(ctx context.Context, w io.Writer, cfg audio.EncodeConf
 	if err != nil {
 		return nil, err
 	}
-	tags, err := mp3.EncodeID3(ctx, cfg)
+	tags, err := encode.Build(ctx, cfg)
 	if err != nil {
 		return nil, err
 	}
@@ -91,7 +91,7 @@ type encoder struct {
 	packet        *aaclc.Encoder
 	adts          io.Writer
 	mp4           *mp4.Writer
-	matroska      *codec.MatroskaWriter
+	matroska      *bitstream.Writer
 	metadata      []byte
 	rate          int
 	order         []int

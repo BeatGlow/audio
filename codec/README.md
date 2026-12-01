@@ -7,6 +7,11 @@ standalone AC-3, E-AC-3, TrueHD, ASF/WMA, Monkey's Audio (APE), and
 Matroska/WebM. AIFF, APE, ASF, MP4, and Matroska use a seekable input. All decoding runs on the caller's goroutine.
 Import an individual format package, `codec/all`, or `tracker/all` to register
 the formats the application uses.
+
+Codec subpackages define their payload identifiers as `Identifier`.
+Container registrations use `Format`, such as `wave.Format`.
+Use `ogg.NewWriter` from `codec/ogg` to mux Ogg packets.
+
 AAC-LC reads 1024-sample access units in ADTS, MP4, and Matroska.
 It supports standard channel configurations from mono through 5.1
 at the thirteen indexed AAC sample rates. ADTS and MP4 return signed
@@ -167,26 +172,28 @@ ultrasonic DSD noise and introduce a short delay. Seekable DSF and
 uncompressed DSDIFF support exact frame seeks. Seekable DSF and DSDIFF
 can also read embedded ID3v2 tags.
 
+The `bitstream` package for these APIs is `codec/dsd/bitstream`.
+
 | Input | Entry point for packed DSD | Optional runtime library |
 | --- | --- | --- |
-| DSF or uncompressed DSDIFF | `codec.OpenDSD` | |
-| DST-compressed DSDIFF | `codec.OpenDSD` | |
-| Mono, stereo, or multichannel WavPack DSD with a declared sample count | `codec.OpenDSD` | |
-| Headerless, byte-interleaved DSD | `codec.OpenRawDSD` with the bit rate, speaker order, sample count, and bit order | |
-| SACD ISO or a disc transport exposing decrypted sectors | `codec.OpenSACD` with a sized `io.ReaderAt` | |
-| A physical disc in a compatible networked SACD player | `codec.OpenSACDRemote` with the SACD Ripper server's address | |
+| DSF or uncompressed DSDIFF | `bitstream.OpenDSD` | |
+| DST-compressed DSDIFF | `bitstream.OpenDSD` | |
+| Mono, stereo, or multichannel WavPack DSD with a declared sample count | `bitstream.OpenDSD` | |
+| Headerless, byte-interleaved DSD | `bitstream.OpenRawDSD` with the bit rate, speaker order, sample count, and bit order | |
+| SACD ISO or a disc transport exposing decrypted sectors | `bitstream.OpenSACD` with a sized `io.ReaderAt` | |
+| A physical disc in a compatible networked SACD player | `bitstream.OpenSACDRemote` with the SACD Ripper server's address | |
 
 SACD uses the same `audio.WithTrack` option as audio CD. Pass
 `audio.WithTrack(2)` to select track 2 or `audio.WithTrack(0)` for the first
 pregap when available. Omit the option to play the whole area. The default
-is the stereo area when present. Use `codec.OpenSACD` or `codec.OpenSACDRemote`
+is the stereo area when present. Use `bitstream.OpenSACD` or `bitstream.OpenSACDRemote`
 with `SACDOptions.Multichannel` to select the multichannel area. Both accept
 `audio.WithTrack`. `decoder.Metadata().TrackCount()` reports the area total
 even when playback is limited to one track. A physical disc
 requires a compatible drive or reader that supplies decrypted SACD sectors.
-`codec.OpenSACDRemote` reads those sectors directly from a compatible SACD
+`bitstream.OpenSACDRemote` reads those sectors directly from a compatible SACD
 Ripper server on port 2002 (or the port supplied in its address).
-Pass the resulting source to `codec.DecodeDSD[T]` to get PCM at a chosen
+Pass the resulting source to `bitstream.DecodeDSD[T]` to get PCM at a chosen
 rate, or pass it directly to Linux `alsa.PlayDSD` with an explicit `hw:`
 endpoint and `alsa.DSDNative` or `alsa.DSDOverPCM`. For another bit-perfect
 transport, `audio.NewDoPReader` produces packed 24-bit DoP words and reports
@@ -280,9 +287,9 @@ writer emits no seek index. It writes title, artist, album, album artist,
 genre, date, track number, and disc number. Strict metadata mode rejects
 artwork and unsupported fields.
 
-Use `codec.NewMatroskaWriter` to mux complete audio packets with their
-timestamps, durations, codec setup, and any discard padding. In Matroska,
-this also covers pre-encoded HE-AAC, AC-3, E-AC-3, TrueHD, and DTS.
+Use `bitstream.NewWriter` from `codec/matroska/bitstream` to mux complete audio
+packets with their timestamps, durations, codec setup, and any discard padding.
+In Matroska, this also covers pre-encoded HE-AAC, AC-3, E-AC-3, TrueHD, and DTS.
 The WebM profile accepts Opus and Vorbis.
 
 ```sh
@@ -350,16 +357,17 @@ and corruption reporting.
 
 ## Encoded format and metadata
 
-`codec.ReadSourceFormat` inspects the encoded codec and native sample rate
-from the reader's current position. It restores a seekable reader's
-position. A nonseekable input can be consumed by up to 64 KiB. Header
-inspection works without decoder registration. For Matroska and WebM, the
+`audio.ReadSourceFormat` inspects the encoded codec and native sample rate
+from the reader's current position and returns `(codec, sampleRateHz)`.
+It restores a seekable reader's position. A nonseekable input can be consumed by up to 64 KiB. Header
+inspection works without decoder registration. WAVE reports PCM, A-law, or
+mu-law from its format chunk. For Matroska and WebM, the
 probe uses track metadata before the first cluster and reports the preferred
 supported audio track's encoded SamplingFrequency. The separately declared
 OutputSamplingFrequency and the decoded PCM rate can differ. For DSF and
 uncompressed DSDIFF, the reported rate is the one-bit rate in Hz.
 
-`codec.ReadMetadata` reads tags through an existing `io.ReaderAt` without
+`audio.ReadMetadata` reads tags through an existing `io.ReaderAt` without
 changing the file position or decoding PCM. It returns a `tag.Metadata`
 snapshot. MP3 reads leading ID3v2 tags.
 Ogg Vorbis and Ogg Opus read Vorbis comments. Native and Ogg FLAC read

@@ -10,7 +10,7 @@ import (
 	"testing"
 
 	"github.com/BeatGlow/audio"
-
+	"github.com/BeatGlow/audio/codec/dolby/header"
 	"github.com/BeatGlow/audio/internal/dolby"
 )
 
@@ -124,17 +124,17 @@ func TestDecoderRejectsWholeDamagedPacket(t *testing.T) {
 		{
 			"corrupt second syncframe",
 			badCRC,
-			dolby.ErrFormat,
+			header.ErrFormat,
 		},
 		{
 			"dependent channel data",
 			dependent,
-			dolby.ErrUnsupported,
+			header.ErrUnsupported,
 		},
 		{
 			"excessive syncframe count",
 			bytes.Repeat(stream, 33),
-			dolby.ErrUnsupported,
+			header.ErrUnsupported,
 		},
 	}
 	for _, tt := range tests {

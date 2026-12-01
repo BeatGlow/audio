@@ -172,35 +172,6 @@ func RegisteredEncoders() []Registration {
 	return encoders
 }
 
-// RegisterFormat registers a decoder for magic at the start of an input.
-// A '?' in magic matches any byte, as in image.RegisterFormat.
-//
-// Deprecated: Use [Register] with a [DecoderProbe] or [PrefixProbe].
-func RegisterFormat(name, magic string, open OpenDecoderFunc) {
-	Register(Registration{
-		Name: name,
-		Probe: PrefixProbe(len(magic), func(prefix []byte) bool {
-			if len(prefix) < len(magic) {
-				return false
-			}
-			for i := range len(magic) {
-				if magic[i] != '?' && magic[i] != prefix[i] {
-					return false
-				}
-			}
-			return true
-		}),
-		OpenDecoder: open,
-	})
-}
-
-// RegisterFormatProbe registers a decoder using a bounded prefix probe.
-//
-// Deprecated: Use [Register] with [PrefixProbe].
-func RegisterFormatProbe(name string, size int, probe func([]byte) bool, open OpenDecoderFunc) {
-	Register(Registration{Name: name, Probe: PrefixProbe(size, probe), OpenDecoder: open})
-}
-
 // RegisterInputFormat registers a format identified from the input itself,
 // such as an optical device. Match must leave the input position unchanged.
 // These formats run before prefix probes. Open handles any WithTrack selection.
@@ -216,7 +187,7 @@ func RegisterInputFormat(name string, match func(io.Reader) bool, open OpenDecod
 	})
 }
 
-// decoderProbeInput shares the legacy prefix buffer with ReaderAt probes.
+// decoderProbeInput buffers bytes for prefix and offset-based probes.
 type decoderProbeInput struct {
 	ctx    context.Context
 	reader *bufio.Reader

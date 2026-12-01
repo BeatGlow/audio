@@ -8,7 +8,7 @@ import (
 	"os"
 	"testing"
 
-	"github.com/BeatGlow/audio/codec"
+	"github.com/BeatGlow/audio"
 	_ "github.com/BeatGlow/audio/codec/all"
 	"github.com/BeatGlow/audio/waveform"
 )
@@ -30,8 +30,8 @@ func ExampleWaveForm() {
 		panic(err)
 	}
 
-	format := codec.ReadSourceFormat(input)
-	fmt.Printf("%s at %d Hz, %d stereo peaks\n", format.Codec, format.SampleRateHz, len(peaks))
+	formatCodec, formatRate := audio.ReadSourceFormat(input)
+	fmt.Printf("%s at %d Hz, %d stereo peaks\n", formatCodec, formatRate, len(peaks))
 	// Output: AAC at 44100 Hz, 2048 stereo peaks
 }
 
