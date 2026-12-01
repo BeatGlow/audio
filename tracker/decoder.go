@@ -106,18 +106,6 @@ func DecoderRegistration[M any, R Replay](
 	}
 }
 
-// RegisterFormat enables a native module format in audio.NewDecoder.
-//
-// Deprecated: Pass the result of [DecoderRegistration] to [audio.Register].
-func RegisterFormat[M any, R Replay](
-	name string, size int, probe func([]byte) bool,
-	load func(io.Reader) (*M, error),
-	newReplay func(*M) (R, ReplayConfig[int32], error),
-	metadata func(*M) tag.Metadata,
-) {
-	audio.Register(DecoderRegistration(name, size, probe, load, newReplay, metadata))
-}
-
 type moduleReader struct {
 	ctx   context.Context
 	input io.Reader

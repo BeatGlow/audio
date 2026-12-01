@@ -144,3 +144,45 @@ an older NoiseTracker song carrying `M.K.`, or select `mod.PALVBlank` or
 - Use `audio.NewRawSource` for raw frame pipelines. Seek capability comes
   from the underlying input. The sample-word `audio.Reader` and
   `audio.Writer` remain available for existing code such as `filter.Delay`.
+
+### Migrating decoder registration
+
+Publish codecs and trackers through `audio.Register`. Use
+`audio.RegisterInputFormat` when recognition requires access to the source
+itself, as with an optical device. Tracker helpers build a registration for
+the caller to pass to `audio.Register`.
+
+The old registration functions and their private compatibility helpers
+have been removed. This is a source compatibility break for callers of
+those functions.
+
+Replace `audio.RegisterFormat` with `audio.Register` and an explicit probe.
+For example, the following matcher preserves the four wildcard bytes in
+`FORM????DEMO`. Supply your format's `openDecoder` callback.
+
+```go
+audio.Register(audio.Registration{
+    Name: "Demo",
+    Probe: audio.PrefixProbe(12, func(p []byte) bool {
+        return len(p) == 12 && string(p[:4]) == "FORM" && string(p[8:]) == "DEMO"
+    }),
+    OpenDecoder: openDecoder,
+})
+```
+
+For `audio.RegisterFormatProbe`, pass the existing prefix length and matcher
+to `audio.PrefixProbe(size, match)` in the same registration.
+
+Replace `codec.RegisterBuiltinFormat` with a side-effect import of the
+package for the format you need. For example, importing
+`github.com/BeatGlow/audio/codec/wave` with the blank identifier enables WAVE.
+Use `codec/all` to enable all built-in codecs.
+
+Replace `tracker.RegisterFormat` with `audio.Register` around the existing
+loader, player configuration, and metadata callbacks.
+
+```go
+audio.Register(tracker.DecoderRegistration(
+    "Demo module", headerSize, match, loadModule, newReplay, readMetadata,
+))
+```
