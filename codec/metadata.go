@@ -3,6 +3,7 @@ package codec
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 
 	"github.com/BeatGlow/audio"
@@ -30,11 +31,11 @@ func ReadMetadata(ctx context.Context, src io.ReaderAt, size int64) (tag.Metadat
 	if ctx == nil {
 		return tag.Metadata{}, audio.ErrNilContext
 	}
-	result, format, err := readMetadata(ctx, src, size, 0)
-	return metadataSnapshot(result), codecError("read metadata", format, err)
+	result, format, err := readMetadata(ctx, src, size)
+	return result.Metadata(), metadataError(format, err)
 }
 
-func readMetadata(ctx context.Context, src io.ReaderAt, size int64, selectedTrack uint64) (tagdata.Result, string, error) {
+func readMetadata(ctx context.Context, src io.ReaderAt, size int64) (tagdata.Result, string, error) {
 	if err := ctx.Err(); err != nil {
 		return tagdata.Result{}, "", err
 	}
@@ -84,7 +85,7 @@ func readMetadata(ctx context.Context, src io.ReaderAt, size int64, selectedTrac
 			case audioFileASF:
 				result, err = asf.ReadTags(source, size)
 			case audioFileMatroska:
-				result, err = matroskastream.ReadTags(ctx, source, size, selectedTrack)
+				result, err = matroskastream.ReadTags(ctx, source, size, 0)
 			case audioFileUnknown:
 				err = audio.ErrUnsupportedFormat
 			}
@@ -96,4 +97,16 @@ func readMetadata(ctx context.Context, src io.ReaderAt, size int64, selectedTrac
 	return result, format, err
 }
 
-func metadataSnapshot(result tagdata.Result) tag.Metadata { return result.Metadata() }
+func metadataError(format string, err error) error {
+	switch err {
+	case nil, io.EOF, io.ErrClosedPipe, context.Canceled, context.DeadlineExceeded:
+		return err
+	}
+	if format == "" {
+		if err == io.ErrUnexpectedEOF {
+			return err
+		}
+		return fmt.Errorf("codec: read metadata: %w", err)
+	}
+	return fmt.Errorf("codec: read metadata %s: %w", format, err)
+}
