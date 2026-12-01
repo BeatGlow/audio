@@ -3,14 +3,15 @@ package mtm
 import (
 	"errors"
 
+	"github.com/BeatGlow/audio"
 	"github.com/BeatGlow/audio/tag"
 	"github.com/BeatGlow/audio/tracker"
 )
 
 func init() {
-	tracker.RegisterFormat("MTM", 3, func(p []byte) bool {
+	audio.Register(tracker.DecoderRegistration("MTM", 3, func(p []byte) bool {
 		return len(p) >= 3 && string(p[:3]) == "MTM"
-	}, Load, registeredReplay, (*Module).Metadata)
+	}, Load, registeredReplay, (*Module).Metadata))
 }
 
 // Metadata returns the tags parsed from the MTM module.

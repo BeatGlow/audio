@@ -24,7 +24,7 @@ func TestApplicationCanRegisterItsOwnTracker(t *testing.T) {
 		key      byte
 		songName string
 	}
-	tracker.RegisterFormat(
+	audio.Register(tracker.DecoderRegistration(
 		"custom tracker",
 		len(magic),
 		func(prefix []byte) bool { return string(prefix) == magic },
@@ -67,7 +67,7 @@ func TestApplicationCanRegisterItsOwnTracker(t *testing.T) {
 				Normalized: []string{strings.ToUpper(m.songName)},
 			}}, nil)
 		},
-	)
+	))
 
 	_, err := audio.NewDecoder[int32](t.Context(), strings.NewReader(magic))
 	if !errors.Is(err, io.ErrUnexpectedEOF) || !strings.HasPrefix(err.Error(), "tracker: open custom tracker: ") {
@@ -117,7 +117,7 @@ func TestRegisteredTrackerStopsReadingOnCancellation(t *testing.T) {
 	defer cancel()
 	input := strings.NewReader(magic + "payload")
 	positionBeforeCancel := 0
-	tracker.RegisterFormat(
+	audio.Register(tracker.DecoderRegistration(
 		"cancelable tracker",
 		len(magic),
 		func(prefix []byte) bool { return string(prefix) == magic },
@@ -136,7 +136,7 @@ func TestRegisteredTrackerStopsReadingOnCancellation(t *testing.T) {
 			return customReplay{}, tracker.ReplayConfig[int32]{}, errors.New("configured a canceled tracker")
 		},
 		nil,
-	)
+	))
 	decoder, err := audio.NewDecoder[int16](ctx, input)
 	if decoder != nil {
 		_ = decoder.Close()

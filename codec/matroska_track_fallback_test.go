@@ -97,7 +97,7 @@ func TestOpenMatroskaUsesPlayableTrackWhenDefaultCodecFails(t *testing.T) {
 }
 
 func TestOpenMatroskaDoesNotHideDemuxOrMidstreamErrors(t *testing.T) {
-	RegisterBuiltinFormat("Matroska")
+	registerMatroskaForTest()
 	ac3 := matroskaFallbackFixture(t, "../internal/dolby/testdata/tones-5.1.ac3")
 	goodDTS := matroskaFallbackFixture(t, "../internal/dts/testdata/xll-51.dts")[:68]
 	badDTS := bytes.Clone(goodDTS)

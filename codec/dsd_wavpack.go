@@ -10,13 +10,6 @@ import (
 	"github.com/BeatGlow/audio/internal/dsd"
 )
 
-const wavPackHeaderSize = 32
-
-func isWavPackDSD(prefix []byte) bool {
-	return len(prefix) >= wavPackHeaderSize && string(prefix[:4]) == "wvpk" &&
-		binary.LittleEndian.Uint32(prefix[24:])&0x80000000 != 0
-}
-
 func inspectWavPackDSD(input io.ReaderAt, header []byte, size int64) SourceFormat {
 	rates := [...]uint32{6000, 8000, 9600, 11025, 12000, 16000, 22050, 24000, 32000,
 		44100, 48000, 64000, 88200, 96000, 192000, 0}
@@ -25,7 +18,7 @@ func inspectWavPackDSD(input io.ReaderAt, header []byte, size int64) SourceForma
 	var word [4]byte
 	var multiplier uint8
 	found := false
-	for offset := int64(wavPackHeaderSize); offset <= end-2; {
+	for offset := int64(dsd.WavPackHeaderSize); offset <= end-2; {
 		if _, err := input.ReadAt(word[:2], offset); err != nil {
 			break
 		}

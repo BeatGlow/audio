@@ -183,7 +183,7 @@ func matroskaPacketTestElement(id uint32, payload []byte) []byte {
 }
 
 func TestMatroskaPCMLacingPreservesEveryFrame(t *testing.T) {
-	RegisterBuiltinFormat("Matroska")
+	registerMatroskaForTest()
 	pcm := matroskaPacketTestTrack(1, 2, matroskaPCMLittle,
 		matroskaPacketTestElement(matroskaAudio, matroskaPacketTestElement(matroskaBitDepth, []byte{8})))
 	for _, test := range []struct {
@@ -224,4 +224,10 @@ func TestMatroskaPCMLacingPreservesEveryFrame(t *testing.T) {
 			}
 		})
 	}
+}
+
+func registerMatroskaForTest() {
+	audio.Register(audio.Registration{
+		Name: "Matroska", Probe: audio.PrefixProbe(4, func(p []byte) bool { return string(p) == matroskaEBMLSignature }), OpenDecoder: OpenBackend,
+	})
 }

@@ -12,7 +12,7 @@ import (
 )
 
 func TestMatroskaWriterRemuxesAudioWithoutAnEncoder(t *testing.T) {
-	RegisterBuiltinFormat("Matroska")
+	registerMatroskaForTest()
 	for _, fixture := range []string{
 		"matroska-aac-he-v2-stereo.mka",
 		"matroska-ac3.mka",

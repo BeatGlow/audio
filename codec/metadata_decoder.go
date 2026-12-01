@@ -5,11 +5,8 @@ import (
 	"bytes"
 	"context"
 	"errors"
-	"fmt"
 	"io"
 	"slices"
-	"strings"
-	"sync"
 
 	"github.com/BeatGlow/audio"
 	"github.com/BeatGlow/audio/internal/alac/mp4"
@@ -84,10 +81,7 @@ func openMetadataFile(ctx context.Context, source io.ReadSeeker, start int64, fa
 	if start < 0 || start > end {
 		return nil, "", io.ErrUnexpectedEOF
 	}
-	reader, ok := source.(io.ReaderAt)
-	if !ok {
-		reader = &lockedMetadataReaderAt{source: source}
-	}
+	reader := tagdata.ReaderAt(source)
 	input := io.NewSectionReader(reader, start, end-start)
 	decoder, format, err := openWithFallback(ctx, input, fallback, opts)
 	if err != nil {
@@ -113,26 +107,6 @@ func openMetadataFile(ctx context.Context, source io.ReadSeeker, start int64, fa
 	}), format, nil
 }
 
-type lockedMetadataReaderAt struct {
-	mu     sync.Mutex
-	source io.ReadSeeker
-}
-
-func (r *lockedMetadataReaderAt) ReadAt(dst []byte, off int64) (int, error) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	position, err := r.source.Seek(0, io.SeekCurrent)
-	if err != nil {
-		return 0, err
-	}
-	if _, err := r.source.Seek(off, io.SeekStart); err != nil {
-		return 0, err
-	}
-	n, err := io.ReadFull(r.source, dst)
-	_, seekErr := r.source.Seek(position, io.SeekStart)
-	return n, errors.Join(err, seekErr)
-}
-
 type countedAudio struct {
 	source *bufio.Reader
 	offset int64
@@ -145,21 +119,16 @@ func (r *countedAudio) Read(p []byte) (int, error) {
 }
 
 func openMetadataStream(ctx context.Context, source io.Reader, opts metadataOptions, fallback fallback) (nativeMetadataDecoder, string, error) {
-	var icy *icyReader
-	if interval := opts.ICYInterval; interval > 0 {
-		icy = &icyReader{
-			ctx:       ctx,
-			source:    source,
-			interval:  interval,
-			remaining: interval,
-		}
+	icy, offset := tagdata.ICYContinuation(ctx)
+	if interval := opts.ICYInterval; icy == nil && interval > 0 {
+		icy = tagdata.NewICYReader(ctx, source, interval)
 		source = icy
 	}
 	stream := bufio.NewReaderSize(probeReader{
 		ctx:    ctx,
 		reader: source,
 	}, maxMP3Probe)
-	input := &countedAudio{source: stream}
+	input := &countedAudio{source: stream, offset: offset}
 	leading, err := readLeadingID3(stream, input)
 	if err != nil {
 		return nil, "", err
@@ -172,7 +141,7 @@ func openMetadataStream(ctx context.Context, source io.Reader, opts metadataOpti
 	if len(header) < 4 {
 		return nil, "", io.ErrUnexpectedEOF
 	}
-	opened, err := openMetadataStreamAudio(ctx, input, header, initialOffset != 0, fallback, opts)
+	opened, err := openMetadataStreamAudio(ctx, input, header, initialOffset != offset, fallback, opts)
 	if err != nil {
 		return nil, opened.format, err
 	}
@@ -370,7 +339,7 @@ type metadataDecoder struct {
 	nativeBlockDecoder
 	metadata tagdata.Result
 	updates  []tag.Update
-	icy      *icyReader
+	icy      *tagdata.ICYReader
 	audio    *countedAudio
 	buffered func() int
 	consumed int64
@@ -401,9 +370,11 @@ func (d *metadataDecoder) NextBlock() (any, error) {
 }
 
 func (d *metadataDecoder) publishICY(boundary int64) {
-	for len(d.icy.pending) > 0 && d.icy.pending[0].offset <= boundary {
-		title := d.icy.pending[0].title
-		d.icy.pending = d.icy.pending[1:]
+	for {
+		title, ok := d.icy.NextTitle(boundary)
+		if !ok {
+			return
+		}
 		if d.icySeen && title == d.Metadata().First(tag.NowPlaying) {
 			continue
 		}
@@ -499,101 +470,4 @@ const (
 	icyStreamTitle = "StreamTitle"
 	icyStationName = "icy-name"
 	icyNamespace   = "icy"
-
-	icyMetadataUnit   = 16
-	icyMaxMetadata    = 255 * icyMetadataUnit
-	maxPendingICYTags = 128
 )
-
-type icyTag struct {
-	offset int64
-	title  string
-}
-
-// icyReader forwards audio bytes and holds metadata at their original logical
-// byte positions until the decoder consumes that portion of the stream.
-type icyReader struct {
-	ctx       context.Context
-	source    io.Reader
-	interval  int
-	remaining int
-	offset    int64
-	pending   []icyTag
-	scratch   [icyMaxMetadata]byte
-	err       error
-}
-
-func (r *icyReader) Read(p []byte) (int, error) {
-	if len(p) == 0 {
-		return 0, nil
-	}
-	if err := r.ctx.Err(); err != nil {
-		return 0, err
-	}
-	if r.err != nil {
-		return 0, r.err
-	}
-	if r.remaining == 0 {
-		if err := r.readMetadata(); err != nil {
-			r.err = err
-			return 0, err
-		}
-		r.remaining = r.interval
-	}
-	n, err := r.source.Read(p[:min(len(p), r.remaining)])
-	r.remaining -= n
-	r.offset += int64(n)
-	return n, err
-}
-
-func (r *icyReader) readMetadata() error {
-	var length [1]byte
-	if _, err := io.ReadFull(r.source, length[:]); err != nil {
-		if err == io.EOF {
-			err = io.ErrUnexpectedEOF
-		}
-		return fmt.Errorf("read ICY metadata length: %w", err)
-	}
-	if length[0] == 0 {
-		return nil
-	}
-	data := r.scratch[:int(length[0])*icyMetadataUnit]
-	if _, err := io.ReadFull(r.source, data); err != nil {
-		if err == io.EOF {
-			err = io.ErrUnexpectedEOF
-		}
-		return fmt.Errorf("read ICY metadata payload: %w", err)
-	}
-	title, found := parseICYTitle(bytes.TrimRight(data, "\x00"))
-	if !found {
-		return nil
-	}
-	update := icyTag{
-		offset: r.offset,
-		title:  title,
-	}
-	if len(r.pending) == maxPendingICYTags {
-		r.pending[len(r.pending)-1] = update
-	} else {
-		r.pending = append(r.pending, update)
-	}
-	return nil
-}
-
-func parseICYTitle(data []byte) (string, bool) {
-	for len(data) != 0 {
-		key, value, found := bytes.Cut(data, []byte{'='})
-		if !found || len(value) == 0 || value[0] != '\'' {
-			return "", false
-		}
-		text, rest, found := bytes.Cut(value[1:], []byte("';"))
-		if !found {
-			return "", false
-		}
-		if bytes.EqualFold(bytes.TrimSpace(key), []byte(icyStreamTitle)) {
-			return strings.ToValidUTF8(string(text), "\uFFFD"), true
-		}
-		data = rest
-	}
-	return "", false
-}
