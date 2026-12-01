@@ -19,6 +19,7 @@ import (
 	oggdecode "github.com/BeatGlow/audio/codec/ogg/decode"
 	opusstream "github.com/BeatGlow/audio/codec/opus/bitstream"
 	vorbisstream "github.com/BeatGlow/audio/codec/vorbis/bitstream"
+	"github.com/BeatGlow/audio/codec/wma/asf"
 	"github.com/BeatGlow/audio/internal/aiff"
 	"github.com/BeatGlow/audio/internal/alac/mp4"
 	wave "github.com/BeatGlow/audio/internal/iffchunks"
@@ -131,7 +132,7 @@ func openSeekableBlocks(ctx context.Context, source io.ReadSeeker, start int64, 
 		decoder, err := apestream.Open(ctx, io.NewSectionReader(input, header.offset, input.Size()-header.offset))
 		return decoder, format, err
 	case audioFileASF:
-		decoder, err := openASFWMA(ctx, input)
+		decoder, err := asf.Open(ctx, input)
 		return decoder, format, err
 	case audioFileOgg:
 		return oggdecode.Open(ctx, input, opts.registered)
@@ -189,7 +190,7 @@ func registeredFile(registered func(string) bool, header audioFileHeader) bool {
 	case audioFileMatroska:
 		return registered(matroskastream.Format)
 	case audioFileASF:
-		return registered(CodecWMA)
+		return registered(asf.Identifier)
 	case audioFileOgg:
 		return registered(vorbisstream.Identifier) || registered(opusstream.Identifier) || registered(flacstream.Identifier)
 	case audioFileMP4:
@@ -213,7 +214,7 @@ func openSequentialBlocks(ctx context.Context, r io.Reader, fallback fallback) (
 		ctx:    ctx,
 		reader: r,
 	}, maxMP3Probe)
-	prefix, err := stream.Peek(len(asfHeaderGUID))
+	prefix, err := stream.Peek(len(asf.Signature))
 	if err != nil && (!errors.Is(err, io.EOF) || len(prefix) < 4) {
 		if len(prefix) != 0 && errors.Is(err, io.EOF) {
 			return nil, io.ErrUnexpectedEOF
@@ -227,7 +228,7 @@ func openSequentialBlocks(ctx context.Context, r io.Reader, fallback fallback) (
 			return nil, err
 		}
 		return openDSDStream(ctx, stream, kind, 0)
-	case apestream.MatchPrefix(prefix), string(prefix[:4]) == "FORM", string(prefix[:4]) == "\x1a\x45\xdf\xa3", mp4.Sniff(prefix), string(prefix) == asfHeaderGUID:
+	case apestream.MatchPrefix(prefix), string(prefix[:4]) == "FORM", string(prefix[:4]) == matroskastream.Signature, mp4.Sniff(prefix), string(prefix) == asf.Signature:
 		return nil, audio.ErrSeekRequired
 	case string(prefix[:4]) == ogg.Signature:
 		decoder, _, err := oggdecode.Open(ctx, stream, nil)

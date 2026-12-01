@@ -16,6 +16,7 @@ import (
 	mp3stream "github.com/BeatGlow/audio/codec/mp3/bitstream"
 	"github.com/BeatGlow/audio/codec/ogg"
 	oggdecode "github.com/BeatGlow/audio/codec/ogg/decode"
+	"github.com/BeatGlow/audio/codec/wma/asf"
 	"github.com/BeatGlow/audio/internal/alac/mp4"
 	"github.com/BeatGlow/audio/internal/flac"
 	wave "github.com/BeatGlow/audio/internal/iffchunks"
@@ -140,7 +141,7 @@ func openMetadataStream(ctx context.Context, source io.Reader, opts metadataOpti
 		return nil, "", err
 	}
 	initialOffset := input.offset
-	header, err := stream.Peek(len(asfHeaderGUID))
+	header, err := stream.Peek(len(asf.Signature))
 	if err != nil && !errors.Is(err, io.EOF) {
 		return nil, "", err
 	}
@@ -224,8 +225,8 @@ func openMetadataStreamAudio(ctx context.Context, input *countedAudio, header []
 			return streamAudio{format: string(header[8:12])}, audio.ErrSeekRequired
 		}
 		return streamAudio{format: "FORM"}, audio.ErrSeekRequired
-	case string(header) == asfHeaderGUID:
-		return streamAudio{format: wmaASFFormat}, audio.ErrSeekRequired
+	case string(header) == asf.Signature:
+		return streamAudio{format: asf.FormatName}, audio.ErrSeekRequired
 	case string(header[:4]) == matroskastream.Signature:
 		return streamAudio{format: matroskastream.Format}, audio.ErrSeekRequired
 	case mp4.Sniff(header):

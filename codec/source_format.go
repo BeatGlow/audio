@@ -15,6 +15,7 @@ import (
 	mp4container "github.com/BeatGlow/audio/codec/mp4"
 	"github.com/BeatGlow/audio/codec/ogg"
 	oggdecode "github.com/BeatGlow/audio/codec/ogg/decode"
+	"github.com/BeatGlow/audio/codec/wma/asf"
 	"github.com/BeatGlow/audio/internal/aiff"
 	"github.com/BeatGlow/audio/internal/alac/mp4"
 	"github.com/BeatGlow/audio/internal/dolby"
@@ -23,7 +24,6 @@ import (
 	wave "github.com/BeatGlow/audio/internal/iffchunks"
 	"github.com/BeatGlow/audio/internal/mp3"
 	"github.com/BeatGlow/audio/internal/truehd"
-	"github.com/BeatGlow/audio/internal/wma"
 )
 
 // SourceFormat describes the codec and sample rate found in an audio header.
@@ -42,8 +42,6 @@ const (
 	CodecALaw  = wave.ALawCodecName  // G.711 A-law.
 	CodecMuLaw = wave.MuLawCodecName // G.711 mu-law.
 	CodecIMA4  = aiff.IMA4CodecName  // Apple IMA 4:1 ADPCM.
-
-	CodecWMA = wma.CodecName // Windows Media Audio.
 )
 
 type audioFileFormat uint8
@@ -104,7 +102,7 @@ func (h audioFileHeader) formatName() string {
 	case audioFileOgg:
 		return "Ogg"
 	case audioFileASF:
-		return wmaASFFormat
+		return asf.FormatName
 	case audioFileDSF:
 		return "DSF"
 	case audioFileDFF:
@@ -205,11 +203,7 @@ func inspectAudioHeader(file io.ReaderAt, size int64) SourceFormat {
 		codec, rate := matroskastream.Inspect(file, size, limit)
 		return sourceFormat(codec, rate)
 	case audioFileASF:
-		info, err := readASFHeader(file, size, false)
-		if err == nil && len(info.config) >= 8 {
-			return sourceFormat(CodecWMA, int(binary.LittleEndian.Uint32(info.config[4:])))
-		}
-		return SourceFormat{}
+		return sourceFormat(asf.Identifier, asf.SampleRate(file, size))
 	case audioFileOgg:
 		codecID, rate := oggdecode.Inspect(io.NewSectionReader(file, 0, min(size, maxSourceFormatPrefix)))
 		return sourceFormat(codecID, rate)
@@ -227,12 +221,15 @@ func detectAudioFile(file io.ReaderAt, size int64) (audioFileHeader, error) {
 	if _, err := file.ReadAt(header[:], 0); err != nil {
 		return audioFileHeader{}, err
 	}
-	if string(header[:]) == asfHeaderGUID[:len(header)] && size >= int64(len(asfHeaderGUID)) {
-		var tail [len(asfHeaderGUID) - len(header)]byte
-		if err := asfReadAt(file, tail[:], int64(len(header))); err != nil {
+	if string(header[:]) == asf.Signature[:len(header)] && size >= int64(len(asf.Signature)) {
+		var tail [len(asf.Signature) - len(header)]byte
+		if n, err := file.ReadAt(tail[:], int64(len(header))); n != len(tail) {
+			if err == nil || err == io.EOF {
+				err = io.ErrUnexpectedEOF
+			}
 			return audioFileHeader{}, err
 		}
-		if string(tail[:]) == asfHeaderGUID[len(header):] {
+		if string(tail[:]) == asf.Signature[len(header):] {
 			return audioFileHeader{kind: audioFileASF}, nil
 		}
 	}

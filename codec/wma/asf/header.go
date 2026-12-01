@@ -1,4 +1,5 @@
-package codec
+// Package asf reads Windows Media Audio streams from ASF containers.
+package asf
 
 import (
 	"encoding/binary"
@@ -8,16 +9,25 @@ import (
 	"strings"
 	"unicode/utf16"
 
-	"github.com/BeatGlow/audio/internal/wma"
-
 	"github.com/BeatGlow/audio"
 	"github.com/BeatGlow/audio/internal/tagdata"
 	"github.com/BeatGlow/audio/tag"
 )
 
+// Format identifies the ASF container.
+const Format = "ASF"
+
+// Identifier identifies Windows Media Audio.
+const Identifier = "WMA"
+
+// Signature is the ASF Header Object identifier in wire order.
+const Signature = "\x30\x26\xb2\x75\x8e\x66\xcf\x11\xa6\xd9\x00\xaa\x00\x62\xce\x6c"
+
+// FormatName identifies WMA in an ASF container for codec errors.
+const FormatName = Format + "/" + Identifier
+
 // ASF Specification 01.20.05, sections 3, 5, 9.1 and 10.
 const (
-	asfHeaderGUID       = wma.ASFHeaderGUID
 	asfDataGUID         = "\x36\x26\xb2\x75\x8e\x66\xcf\x11\xa6\xd9\x00\xaa\x00\x62\xce\x6c"
 	asfContentGUID      = "\x33\x26\xb2\x75\x8e\x66\xcf\x11\xa6\xd9\x00\xaa\x00\x62\xce\x6c"
 	asfFileGUID         = "\xa1\xdc\xab\x8c\x47\xa9\xcf\x11\x8e\xe4\x00\xc0\x0c\x20\x53\x65"
@@ -62,7 +72,7 @@ func readASFHeader(src io.ReaderAt, size int64, withTags bool) (asfInfo, error) 
 	if err := asfReadAt(src, header[:], 0); err != nil {
 		return info, err
 	}
-	if string(header[:16]) != asfHeaderGUID {
+	if string(header[:16]) != Signature {
 		return info, audio.ErrUnsupportedFormat
 	}
 	end := binary.LittleEndian.Uint64(header[16:])
@@ -292,4 +302,19 @@ func asfString(data []byte) string {
 		data = data[2:]
 	}
 	return string(utf16.Decode(words))
+}
+
+// SampleRate reads the encoded rate from the ASF stream header.
+func SampleRate(src io.ReaderAt, size int64) int {
+	info, err := readASFHeader(src, size, false)
+	if err != nil || len(info.config) < 8 {
+		return 0
+	}
+	return int(binary.LittleEndian.Uint32(info.config[4:]))
+}
+
+// ReadTags reads ASF header tags and preserves fields collected before an error.
+func ReadTags(src io.ReaderAt, size int64) (tagdata.Result, error) {
+	info, err := readASFHeader(src, size, true)
+	return info.tags, err
 }

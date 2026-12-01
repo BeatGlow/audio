@@ -12,9 +12,6 @@ import (
 	"github.com/BeatGlow/audio/dsp/fourier"
 )
 
-// CodecName is the canonical name for WMA audio.
-const CodecName = "WMA"
-
 const (
 	usesVLC       = 1
 	usesReservoir = 2

@@ -1,4 +1,4 @@
-package codec
+package asf
 
 import (
 	"cmp"
@@ -12,8 +12,6 @@ import (
 	"github.com/BeatGlow/audio/internal/tagdata"
 	"github.com/BeatGlow/audio/internal/wma"
 )
-
-const wmaASFFormat = "ASF/WMA"
 
 type wmaPlayback[T audio.Sample] struct {
 	decoder  wma.PacketDecoder[T]
@@ -48,7 +46,15 @@ type asfWMADecoder[T audio.Sample] struct {
 	history *wmaSeekHistory[T]
 }
 
-func openASFWMA(ctx context.Context, source *io.SectionReader) (nativeBlockDecoder, error) {
+// PCMDecoder supplies native PCM format, metadata, and lifecycle operations for a WMA stream.
+type PCMDecoder interface {
+	PCMFormat() audio.Format
+	MetadataTags() tagdata.Result
+	Close() error
+}
+
+// Open creates a PCM decoder for a seekable ASF file section.
+func Open(ctx context.Context, source *io.SectionReader) (PCMDecoder, error) {
 	info, err := readASFHeader(source, source.Size(), true)
 	if err != nil {
 		return nil, err

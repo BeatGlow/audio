@@ -13,6 +13,7 @@ import (
 	mp3stream "github.com/BeatGlow/audio/codec/mp3/bitstream"
 	opusstream "github.com/BeatGlow/audio/codec/opus/bitstream"
 	vorbisstream "github.com/BeatGlow/audio/codec/vorbis/bitstream"
+	"github.com/BeatGlow/audio/codec/wma/asf"
 	"github.com/BeatGlow/audio/internal/alac/mp4"
 	"github.com/BeatGlow/audio/internal/dsd"
 	"github.com/BeatGlow/audio/internal/iffchunks"
@@ -74,8 +75,8 @@ func RegisterBuiltinFormat(name string) {
 	case opusstream.Identifier:
 		match(oggSignature)
 		register(12, mp4.Sniff)
-	case CodecWMA:
-		match(asfHeaderGUID)
+	case asf.Identifier:
+		match(asf.Signature)
 	case vorbisstream.Identifier:
 		match(oggSignature)
 	case alacstream.Identifier:

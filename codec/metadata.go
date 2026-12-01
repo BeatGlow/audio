@@ -11,6 +11,7 @@ import (
 	matroskastream "github.com/BeatGlow/audio/codec/matroska/bitstream"
 	"github.com/BeatGlow/audio/codec/mp4"
 	oggdecode "github.com/BeatGlow/audio/codec/ogg/decode"
+	"github.com/BeatGlow/audio/codec/wma/asf"
 	"github.com/BeatGlow/audio/internal/aiff"
 	"github.com/BeatGlow/audio/internal/flac"
 	wave "github.com/BeatGlow/audio/internal/iffchunks"
@@ -80,9 +81,7 @@ func readMetadata(ctx context.Context, src io.ReaderAt, size int64, selectedTrac
 			case audioFileOgg:
 				result, format, err = oggdecode.ReadMetadata(io.NewSectionReader(source, 0, size))
 			case audioFileASF:
-				var info asfInfo
-				info, err = readASFHeader(source, size, true)
-				result = info.tags
+				result, err = asf.ReadTags(source, size)
 			case audioFileMatroska:
 				result, err = matroskastream.ReadTags(ctx, source, size, selectedTrack)
 			case audioFileUnknown:
