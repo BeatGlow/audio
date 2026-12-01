@@ -7,6 +7,7 @@ import (
 	"io"
 
 	"github.com/BeatGlow/audio"
+	"github.com/BeatGlow/audio/codec/pcm"
 	"github.com/BeatGlow/audio/internal/tagdata"
 )
 
@@ -32,7 +33,7 @@ func OpenDecoder(ctx context.Context, source io.Reader, cfg audio.DecodeConfig) 
 	}
 	metadata := tagdata.NewPlaybackMetadata(decoder.MetadataTags(), cfg.ICYStationName, icy,
 		func() int64 { return input.offset }, decoder.BufferedInput, input.offset-int64(decoder.BufferedInput()))
-	return tagdata.NativePCMBackend(decoder, format, metadata)
+	return pcm.NativePCMBackend(decoder, format, metadata)
 }
 
 func openFile(ctx context.Context, source io.ReadSeeker, start int64, cfg audio.DecodeConfig) (audio.DecodeBackend, error) {
@@ -55,7 +56,7 @@ func openFile(ctx context.Context, source io.ReadSeeker, start int64, cfg audio.
 		return audio.DecodeBackend{}, errors.Join(err, decoder.Close())
 	}
 	metadata := tagdata.NewPlaybackMetadata(decoder.MetadataTags(), "", nil, nil, nil, 0)
-	return tagdata.NativePCMBackend(decoder, format, metadata)
+	return pcm.NativePCMBackend(decoder, format, metadata)
 }
 
 func openError(format string, err error) error {

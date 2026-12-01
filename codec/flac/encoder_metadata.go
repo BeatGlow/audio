@@ -15,8 +15,8 @@ import (
 	"unicode/utf8"
 
 	"github.com/BeatGlow/audio"
+	"github.com/BeatGlow/audio/codec/vorbis/comment"
 	flacformat "github.com/BeatGlow/audio/internal/flac"
-	"github.com/BeatGlow/audio/internal/tagdata"
 	"github.com/BeatGlow/audio/tag"
 )
 
@@ -108,7 +108,7 @@ func newChannelComments(layout, fileLayout audio.Layout, mask uint32) (channelCo
 }
 
 func encodeMetadata(ctx context.Context, metadata tag.Metadata, strict bool, layout channelComments, ogg bool) ([]metadataBlock, error) {
-	mask := tagdata.ReservedVorbisField{
+	mask := comment.ReservedField{
 		Name: flacformat.ChannelMaskTag,
 		Accept: func(value string) bool {
 			supplied, ok := flacformat.ParseChannelMask(value)
@@ -118,12 +118,12 @@ func encodeMetadata(ctx context.Context, metadata tag.Metadata, strict bool, lay
 	if layout.writeMask {
 		mask.Value = fmt.Sprintf("0x%X", layout.mask)
 	}
-	order := tagdata.ReservedVorbisField{
+	order := comment.ReservedField{
 		Name: flacformat.ChannelLayoutTag, Value: layout.order,
 		Accept: func(value string) bool { return value == layout.order },
 	}
-	comment, err := tagdata.BuildVorbisComments(metadata, tagdata.VorbisCommentOptions{
-		Strict: strict, Reserved: []tagdata.ReservedVorbisField{mask, order},
+	comment, err := comment.Build(metadata, comment.Options{
+		Strict: strict, Reserved: []comment.ReservedField{mask, order},
 	})
 	if err != nil {
 		return nil, err

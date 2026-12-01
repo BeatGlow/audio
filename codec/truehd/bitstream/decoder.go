@@ -9,7 +9,7 @@ import (
 	"io"
 
 	"github.com/BeatGlow/audio"
-	"github.com/BeatGlow/audio/internal/tagdata"
+	"github.com/BeatGlow/audio/codec/pcm"
 	"github.com/BeatGlow/audio/internal/truehd"
 )
 
@@ -70,7 +70,7 @@ func Open(ctx context.Context, input io.Reader) (*Decoder, error) {
 
 // OpenDecoder opens a standalone TrueHD stream with playback metadata.
 func OpenDecoder(ctx context.Context, input io.Reader, cfg audio.DecodeConfig) (audio.DecodeBackend, error) {
-	return tagdata.OpenPCM(ctx, input, cfg, Identifier, Open, nil, nil)
+	return pcm.OpenPCM(ctx, input, cfg, Identifier, Open, nil, nil)
 }
 
 // PCMFormat returns the native PCM format.

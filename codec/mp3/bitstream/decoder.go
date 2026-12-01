@@ -9,6 +9,7 @@ import (
 	"io"
 
 	"github.com/BeatGlow/audio"
+	"github.com/BeatGlow/audio/codec/pcm"
 	"github.com/BeatGlow/audio/internal/mp3"
 	"github.com/BeatGlow/audio/internal/tagdata"
 )
@@ -23,7 +24,7 @@ func OpenDecoder(ctx context.Context, input io.Reader, cfg audio.DecodeConfig) (
 	if cfg.ICYInterval == 0 {
 		if seeker, ok := input.(io.ReadSeeker); ok {
 			if start, err := seeker.Seek(0, io.SeekCurrent); err == nil {
-				return tagdata.OpenPCMFile(ctx, seeker, start, Identifier, openFile, mp3.ReadTags)
+				return pcm.OpenPCMFile(ctx, seeker, start, Identifier, openFile, mp3.ReadTags)
 			}
 		}
 	}
@@ -45,7 +46,7 @@ func OpenDecoder(ctx context.Context, input io.Reader, cfg audio.DecodeConfig) (
 	// before that block, since the caller has yet to receive it.
 	metadata := tagdata.NewPlaybackMetadata(tagdata.Result{}, cfg.ICYStationName, icy,
 		func() int64 { return counted.offset }, decoder.BufferedInput, start)
-	return tagdata.PCMBackend(decoder, Identifier, metadata), nil
+	return pcm.PCMBackend(decoder, Identifier, metadata), nil
 }
 
 func openFile(ctx context.Context, file *io.SectionReader) (*mp3.StreamDecoder, error) {

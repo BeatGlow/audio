@@ -7,6 +7,7 @@ import (
 	"math"
 
 	"github.com/BeatGlow/audio"
+	"github.com/BeatGlow/audio/codec/pcm"
 	"github.com/BeatGlow/audio/internal/dsd"
 	"github.com/BeatGlow/audio/internal/tagdata"
 )
@@ -46,12 +47,12 @@ func OpenSACDBackend(ctx context.Context, input io.Reader, config audio.DecodeCo
 	}
 	start, err := seeker.Seek(0, io.SeekCurrent)
 	if err != nil {
-		return audio.DecodeBackend{}, tagdata.PCMError("open", SACDFormat, err)
+		return audio.DecodeBackend{}, pcm.PCMError("open", SACDFormat, err)
 	}
 	end, err := seeker.Seek(0, io.SeekEnd)
 	_, restoreErr := seeker.Seek(start, io.SeekStart)
 	if err := errors.Join(err, restoreErr); err != nil {
-		return audio.DecodeBackend{}, tagdata.PCMError("open", SACDFormat, err)
+		return audio.DecodeBackend{}, pcm.PCMError("open", SACDFormat, err)
 	}
 	if start < 0 || end <= start {
 		return audio.DecodeBackend{}, io.ErrUnexpectedEOF
@@ -63,11 +64,11 @@ func OpenSACDBackend(ctx context.Context, input io.Reader, config audio.DecodeCo
 	section := io.NewSectionReader(tagdata.ReaderAt(seeker), start, end-start)
 	source, err := dsd.OpenSACD(ctx, section, section.Size(), dsd.SACDOptions{}, decodeOptions...)
 	if err != nil {
-		return audio.DecodeBackend{}, tagdata.PCMError("open", SACDFormat, err)
+		return audio.DecodeBackend{}, pcm.PCMError("open", SACDFormat, err)
 	}
 	backend, err := dsdSourceBackend(ctx, source, config.SampleRate)
 	if err != nil {
-		return audio.DecodeBackend{}, tagdata.PCMError("open", SACDFormat, errors.Join(err, source.Close()))
+		return audio.DecodeBackend{}, pcm.PCMError("open", SACDFormat, errors.Join(err, source.Close()))
 	}
 	return backend, nil
 }

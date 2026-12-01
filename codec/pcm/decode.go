@@ -1,4 +1,5 @@
-package tagdata
+// Package pcm adapts native PCM producers to audio decoder backends.
+package pcm
 
 import (
 	"context"
@@ -7,6 +8,7 @@ import (
 	"io"
 
 	"github.com/BeatGlow/audio"
+	"github.com/BeatGlow/audio/internal/tagdata"
 )
 
 type pcmDecoder[T any] interface {
@@ -24,8 +26,8 @@ type streamingPCMDecoder[T any] interface {
 // Pass a nil openWithTags for streams without embedded tags.
 func OpenPCM[T any, D streamingPCMDecoder[T]](ctx context.Context, input io.Reader, cfg audio.DecodeConfig, name string,
 	open func(context.Context, io.Reader) (D, error),
-	openWithTags func(context.Context, io.Reader) (D, Result, error),
-	readTags func(io.ReaderAt, int64) (Result, error),
+	openWithTags func(context.Context, io.Reader) (D, tagdata.Result, error),
+	readTags func(io.ReaderAt, int64) (tagdata.Result, error),
 ) (audio.DecodeBackend, error) {
 	if cfg.ICYInterval == 0 {
 		if seeker, ok := input.(io.ReadSeeker); ok {
@@ -36,13 +38,13 @@ func OpenPCM[T any, D streamingPCMDecoder[T]](ctx context.Context, input io.Read
 			}
 		}
 	}
-	icy, offset := ICYContinuation(ctx)
+	icy, offset := tagdata.ICYContinuation(ctx)
 	if icy == nil && cfg.ICYInterval > 0 {
-		icy = NewICYReader(ctx, input, cfg.ICYInterval)
+		icy = tagdata.NewICYReader(ctx, input, cfg.ICYInterval)
 		input = icy
 	}
 	counter := &countedInput{ctx: ctx, Reader: input, offset: offset}
-	var tags Result
+	var tags tagdata.Result
 	var d D
 	var err error
 	if openWithTags == nil {
@@ -53,14 +55,14 @@ func OpenPCM[T any, D streamingPCMDecoder[T]](ctx context.Context, input io.Read
 	if err != nil {
 		return audio.DecodeBackend{}, PCMError("open", name, err)
 	}
-	state := NewPlaybackMetadata(tags, cfg.ICYStationName, icy,
+	state := tagdata.NewPlaybackMetadata(tags, cfg.ICYStationName, icy,
 		func() int64 { return counter.offset }, d.BufferedInput, counter.offset-int64(d.BufferedInput()))
 	return PCMBackend(d, name, state), nil
 }
 
 // OpenSeekablePCM prepares a decoder for a format that needs random access.
 func OpenSeekablePCM[T any, D pcmDecoder[T]](ctx context.Context, input io.Reader, cfg audio.DecodeConfig, name string,
-	open func(context.Context, *io.SectionReader) (D, error), readTags func(io.ReaderAt, int64) (Result, error),
+	open func(context.Context, *io.SectionReader) (D, error), readTags func(io.ReaderAt, int64) (tagdata.Result, error),
 ) (audio.DecodeBackend, error) {
 	if cfg.ICYInterval == 0 {
 		if seeker, ok := input.(io.ReadSeeker); ok {
@@ -74,7 +76,7 @@ func OpenSeekablePCM[T any, D pcmDecoder[T]](ctx context.Context, input io.Reade
 
 // OpenPCMFile opens a decoder on a bounded section at the given input position.
 func OpenPCMFile[T any, D pcmDecoder[T]](ctx context.Context, input io.ReadSeeker, start int64, name string,
-	open func(context.Context, *io.SectionReader) (D, error), readTags func(io.ReaderAt, int64) (Result, error),
+	open func(context.Context, *io.SectionReader) (D, error), readTags func(io.ReaderAt, int64) (tagdata.Result, error),
 ) (audio.DecodeBackend, error) {
 	end, err := input.Seek(0, io.SeekEnd)
 	if err != nil {
@@ -86,12 +88,12 @@ func OpenPCMFile[T any, D pcmDecoder[T]](ctx context.Context, input io.ReadSeeke
 	if start < 0 || end < start {
 		return audio.DecodeBackend{}, io.ErrUnexpectedEOF
 	}
-	file := io.NewSectionReader(WithReadContext(ctx, ReaderAt(input)), start, end-start)
+	file := io.NewSectionReader(tagdata.WithReadContext(ctx, tagdata.ReaderAt(input)), start, end-start)
 	d, err := open(ctx, file)
 	if err != nil {
 		return audio.DecodeBackend{}, PCMError("open", name, err)
 	}
-	var tags Result
+	var tags tagdata.Result
 	if readTags != nil {
 		// Optional malformed tags do not prevent audio playback.
 		tags, _ = readTags(file, file.Size())
@@ -99,11 +101,11 @@ func OpenPCMFile[T any, D pcmDecoder[T]](ctx context.Context, input io.ReadSeeke
 	if err := ctx.Err(); err != nil {
 		return audio.DecodeBackend{}, errors.Join(err, d.Close())
 	}
-	return PCMBackend(d, name, NewPlaybackMetadata(tags, "", nil, nil, nil, 0)), nil
+	return PCMBackend(d, name, tagdata.NewPlaybackMetadata(tags, "", nil, nil, nil, 0)), nil
 }
 
 // PCMBackend adapts a native decoder to audio's backend callbacks.
-func PCMBackend[T any](d pcmDecoder[T], name string, metadata *PlaybackMetadata) audio.DecodeBackend {
+func PCMBackend[T any](d pcmDecoder[T], name string, metadata *tagdata.PlaybackMetadata) audio.DecodeBackend {
 	backend := audio.DecodeBackend{
 		Format:              d.PCMFormat(),
 		Close:               d.Close,
@@ -162,7 +164,7 @@ func (r *countedInput) Read(p []byte) (int, error) {
 func NativePCMBackend(decoder interface {
 	PCMFormat() audio.Format
 	Close() error
-}, format string, metadata *PlaybackMetadata) (audio.DecodeBackend, error) {
+}, format string, metadata *tagdata.PlaybackMetadata) (audio.DecodeBackend, error) {
 	switch decoder := decoder.(type) {
 	case interface {
 		PCMFormat() audio.Format

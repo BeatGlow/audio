@@ -11,8 +11,8 @@ import (
 	flacstream "github.com/BeatGlow/audio/codec/flac/bitstream"
 
 	"github.com/BeatGlow/audio"
+	"github.com/BeatGlow/audio/codec/pcm"
 	"github.com/BeatGlow/audio/internal/flac"
-	"github.com/BeatGlow/audio/internal/tagdata"
 )
 
 func init() {
@@ -31,5 +31,5 @@ func init() {
 }
 
 func openNativeDecoder(ctx context.Context, input io.Reader, cfg audio.DecodeConfig) (audio.DecodeBackend, error) {
-	return tagdata.OpenPCM(ctx, input, cfg, flacstream.Identifier, flac.Open, flac.OpenWithTags, flac.ReadTags)
+	return pcm.OpenPCM(ctx, input, cfg, flacstream.Identifier, flac.Open, flac.OpenWithTags, flac.ReadTags)
 }

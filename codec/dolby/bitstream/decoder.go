@@ -9,8 +9,8 @@ import (
 	"io"
 
 	"github.com/BeatGlow/audio"
+	"github.com/BeatGlow/audio/codec/pcm"
 	"github.com/BeatGlow/audio/internal/dolby"
-	"github.com/BeatGlow/audio/internal/tagdata"
 )
 
 // PrefixSize is the size of the AC-3 and E-AC-3 syncframe prefix.
@@ -77,7 +77,7 @@ func Open(ctx context.Context, input io.Reader, enhanced bool) (*Decoder, error)
 
 // OpenDecoder opens the registered Dolby Digital stream with playback metadata.
 func OpenDecoder(ctx context.Context, input io.Reader, config audio.DecodeConfig, identifier string, enhanced bool) (audio.DecodeBackend, error) {
-	return tagdata.OpenPCM(ctx, input, config, identifier, func(ctx context.Context, r io.Reader) (*Decoder, error) {
+	return pcm.OpenPCM(ctx, input, config, identifier, func(ctx context.Context, r io.Reader) (*Decoder, error) {
 		return Open(ctx, r, enhanced)
 	}, nil, nil)
 }

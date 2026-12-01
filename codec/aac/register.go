@@ -10,6 +10,7 @@ import (
 	"github.com/BeatGlow/audio/codec/aac/bitstream"
 	"github.com/BeatGlow/audio/codec/mp4"
 	mp4decode "github.com/BeatGlow/audio/codec/mp4/decode"
+	"github.com/BeatGlow/audio/codec/pcm"
 	"github.com/BeatGlow/audio/internal/tagdata"
 	_ "github.com/BeatGlow/audio/tag/id3"
 )
@@ -28,7 +29,7 @@ func init() {
 }
 
 func openADTSDecoder(ctx context.Context, input io.Reader, cfg audio.DecodeConfig) (audio.DecodeBackend, error) {
-	return tagdata.OpenPCM(ctx, input, cfg, adts.Format+"/"+adts.Identifier, bitstream.OpenADTS,
+	return pcm.OpenPCM(ctx, input, cfg, adts.Format+"/"+adts.Identifier, bitstream.OpenADTS,
 		func(ctx context.Context, input io.Reader) (*bitstream.Decoder, tagdata.Result, error) {
 			decoder, err := bitstream.OpenADTS(ctx, input)
 			return decoder, tagdata.Result{}, err

@@ -1,4 +1,5 @@
-package tagdata
+// Package comment writes Vorbis-style comments for Ogg and FLAC.
+package comment
 
 import (
 	"encoding/binary"
@@ -8,6 +9,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/BeatGlow/audio"
+	"github.com/BeatGlow/audio/internal/tagdata"
 	"github.com/BeatGlow/audio/tag"
 )
 
@@ -18,15 +20,15 @@ var commentNames = [...]string{
 	tag.DiscNumber: "DISCNUMBER", tag.DiscCount: "DISCTOTAL",
 }
 
-// VorbisComments holds a vendor and fields shared by Vorbis-style headers.
-type VorbisComments struct {
+// Comments holds a vendor and fields shared by Vorbis-style headers.
+type Comments struct {
 	Vendor string
 	Fields [][2]string
 	Size   int
 }
 
 // AppendTo appends the little-endian Vorbis comment payload.
-func (c VorbisComments) AppendTo(dst []byte) []byte {
+func (c Comments) AppendTo(dst []byte) []byte {
 	dst = binary.LittleEndian.AppendUint32(dst, uint32(len(c.Vendor)))
 	dst = append(dst, c.Vendor...)
 	dst = binary.LittleEndian.AppendUint32(dst, uint32(len(c.Fields)))
@@ -39,29 +41,29 @@ func (c VorbisComments) AppendTo(dst []byte) []byte {
 	return dst
 }
 
-// ReservedVorbisField describes a codec-owned field. A nonempty Value must fit
+// ReservedField describes a codec-owned field. A nonempty Value must fit
 // in the header. Accept recognizes an equivalent value in source metadata.
-type ReservedVorbisField struct {
+type ReservedField struct {
 	Name   string
 	Value  string
 	Accept func(string) bool
 }
 
-// VorbisCommentOptions controls strict validation and codec-owned fields.
-type VorbisCommentOptions struct {
+// Options controls strict validation and codec-owned fields.
+type Options struct {
 	Strict   bool
-	Reserved []ReservedVorbisField
+	Reserved []ReservedField
 }
 
-// BuildVorbisComments collects canonical and custom fields after codec-owned values.
-func BuildVorbisComments(metadata tag.Metadata, options VorbisCommentOptions) (VorbisComments, error) {
+// Build collects canonical and custom fields after codec-owned values.
+func Build(metadata tag.Metadata, options Options) (Comments, error) {
 	const vendor = "BeatGlow Audio"
 	const maxCommentSize = 1 << 20
-	comment := VorbisComments{Vendor: vendor}
+	comment := Comments{Vendor: vendor}
 	size := 8 + len(vendor)
 	appendComment := func(name, value string, required bool) error {
 		room := maxCommentSize - size - 5 // Length prefix and the '=' delimiter.
-		fits := len(name) <= room && len(value) <= room-len(name) && len(comment.Fields) < maxComments
+		fits := len(name) <= room && len(value) <= room-len(name) && len(comment.Fields) < tagdata.MaxVorbisComments
 		if !fits || !utf8.ValidString(value) {
 			if options.Strict || required {
 				return fmt.Errorf("%w: Vorbis comment %q is too large or invalid UTF-8", audio.ErrUnsupportedEncodeOption, name)
@@ -75,7 +77,7 @@ func BuildVorbisComments(metadata tag.Metadata, options VorbisCommentOptions) (V
 	for _, field := range options.Reserved {
 		if field.Value != "" {
 			if err := appendComment(field.Name, field.Value, true); err != nil {
-				return VorbisComments{}, err
+				return Comments{}, err
 			}
 		}
 	}
@@ -96,7 +98,7 @@ func BuildVorbisComments(metadata tag.Metadata, options VorbisCommentOptions) (V
 		}
 		for _, value := range metadata.Values(key) {
 			if err := appendComment(name, value, false); err != nil {
-				return VorbisComments{}, err
+				return Comments{}, err
 			}
 		}
 	}
@@ -113,7 +115,7 @@ func BuildVorbisComments(metadata tag.Metadata, options VorbisCommentOptions) (V
 			}
 			for _, value := range values {
 				if err := appendComment(name, value, false); err != nil {
-					return VorbisComments{}, err
+					return Comments{}, err
 				}
 			}
 			continue
@@ -122,7 +124,7 @@ func BuildVorbisComments(metadata tag.Metadata, options VorbisCommentOptions) (V
 			continue // Already written from the canonical metadata.
 		}
 		validName := validVorbisName(field.Name)
-		reserved := slices.IndexFunc(options.Reserved, func(owned ReservedVorbisField) bool {
+		reserved := slices.IndexFunc(options.Reserved, func(owned ReservedField) bool {
 			return strings.EqualFold(field.Name, owned.Name)
 		})
 		for _, value := range field.Values {
@@ -133,10 +135,10 @@ func BuildVorbisComments(metadata tag.Metadata, options VorbisCommentOptions) (V
 			}
 			if field.Key == tag.Unknown && native && validName && reserved < 0 {
 				if err := appendComment(field.Name, value, false); err != nil {
-					return VorbisComments{}, err
+					return Comments{}, err
 				}
 			} else if options.Strict && value != "" {
-				return VorbisComments{}, fmt.Errorf("%w: Vorbis metadata field %q in namespace %q", audio.ErrUnsupportedEncodeOption, field.Name, field.Namespace)
+				return Comments{}, fmt.Errorf("%w: Vorbis metadata field %q in namespace %q", audio.ErrUnsupportedEncodeOption, field.Name, field.Namespace)
 			}
 		}
 	}

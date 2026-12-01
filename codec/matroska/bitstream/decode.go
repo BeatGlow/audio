@@ -14,13 +14,13 @@ import (
 	"github.com/BeatGlow/audio"
 	aacstream "github.com/BeatGlow/audio/codec/aac/bitstream"
 	flacstream "github.com/BeatGlow/audio/codec/flac/bitstream"
+	"github.com/BeatGlow/audio/codec/pcm"
 	"github.com/BeatGlow/audio/codec/vorbis/bitstream"
 	"github.com/BeatGlow/audio/internal/dolby"
 	"github.com/BeatGlow/audio/internal/dts"
 	"github.com/BeatGlow/audio/internal/flac"
 	"github.com/BeatGlow/audio/internal/heaac"
 	"github.com/BeatGlow/audio/internal/opus"
-	"github.com/BeatGlow/audio/internal/tagdata"
 	"github.com/BeatGlow/audio/internal/truehd"
 )
 
@@ -102,7 +102,7 @@ func openMatroskaPacketPCM(ctx context.Context, packets *matroskaPacketCursor, p
 	if err != nil {
 		return nil, classifyPacketPCMError(err)
 	}
-	first, err := tagdata.DecodePacket(d, packet.data)
+	first, err := pcm.DecodePacket(d, packet.data)
 	if err != nil {
 		return nil, classifyPacketPCMError(err)
 	}
@@ -204,7 +204,7 @@ func (d *TrackDecoder) readBlock() (any, int64, error) {
 	if err != nil {
 		return nil, 0, err
 	}
-	block, err := tagdata.DecodePacket(d.decoder, packet.data)
+	block, err := pcm.DecodePacket(d.decoder, packet.data)
 	return block, packet.discardPaddingNs, classifyPacketPCMError(err)
 }
 

@@ -11,7 +11,7 @@ import (
 	matroskastream "github.com/BeatGlow/audio/codec/matroska/bitstream"
 	"github.com/BeatGlow/audio/codec/ogg"
 	"github.com/BeatGlow/audio/codec/vorbis/bitstream"
-	"github.com/BeatGlow/audio/internal/tagdata"
+	"github.com/BeatGlow/audio/codec/vorbis/comment"
 	"github.com/BeatGlow/audio/tag"
 )
 
@@ -60,7 +60,7 @@ func (m Matroska) OpenEncoder(ctx context.Context, w io.Writer, config audio.Enc
 			return nil, audio.ErrEncodeFrameCount
 		}
 	}
-	comments, err := tagdata.BuildVorbisComments(tag.Metadata{}, tagdata.VorbisCommentOptions{})
+	comments, err := comment.Build(tag.Metadata{}, comment.Options{})
 	if err != nil {
 		return nil, err
 	}
@@ -98,9 +98,9 @@ func (o Ogg) OpenEncoder(ctx context.Context, w io.Writer, config audio.EncodeCo
 	if config.StrictMetadata() && len(metadata.Artwork()) != 0 {
 		return nil, fmt.Errorf("%w: Vorbis artwork", audio.ErrUnsupportedEncodeOption)
 	}
-	comments, err := tagdata.BuildVorbisComments(metadata, tagdata.VorbisCommentOptions{
+	comments, err := comment.Build(metadata, comment.Options{
 		Strict:   config.StrictMetadata(),
-		Reserved: []tagdata.ReservedVorbisField{{Name: "METADATA_BLOCK_PICTURE"}},
+		Reserved: []comment.ReservedField{{Name: "METADATA_BLOCK_PICTURE"}},
 	})
 	if err != nil {
 		return nil, err
@@ -121,7 +121,7 @@ func (o Ogg) OpenEncoder(ctx context.Context, w io.Writer, config audio.EncodeCo
 	return e, nil
 }
 
-func vorbisWriteHeaders(rate, channels int, comments tagdata.VorbisComments) [3][]byte {
+func vorbisWriteHeaders(rate, channels int, comments comment.Comments) [3][]byte {
 	const commentPrefix = "\x03vorbis"
 	comment := make([]byte, 0, len(commentPrefix)+comments.Size+1)
 	comment = comments.AppendTo(append(comment, commentPrefix...))

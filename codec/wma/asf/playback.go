@@ -6,6 +6,7 @@ import (
 	"io"
 
 	"github.com/BeatGlow/audio"
+	"github.com/BeatGlow/audio/codec/pcm"
 	"github.com/BeatGlow/audio/internal/tagdata"
 )
 
@@ -13,11 +14,11 @@ import (
 func OpenDecoder(ctx context.Context, source io.Reader, cfg audio.DecodeConfig) (audio.DecodeBackend, error) {
 	seeker, ok := source.(io.ReadSeeker)
 	if cfg.ICYInterval != 0 || !ok {
-		return audio.DecodeBackend{}, tagdata.PCMError("open", FormatName, audio.ErrSeekRequired)
+		return audio.DecodeBackend{}, pcm.PCMError("open", FormatName, audio.ErrSeekRequired)
 	}
 	start, err := seeker.Seek(0, io.SeekCurrent)
 	if err != nil {
-		return audio.DecodeBackend{}, tagdata.PCMError("open", FormatName, audio.ErrSeekRequired)
+		return audio.DecodeBackend{}, pcm.PCMError("open", FormatName, audio.ErrSeekRequired)
 	}
 	end, err := seeker.Seek(0, io.SeekEnd)
 	if err != nil {
@@ -35,11 +36,11 @@ func OpenDecoder(ctx context.Context, source io.Reader, cfg audio.DecodeConfig) 
 		if ctxErr := ctx.Err(); ctxErr != nil {
 			return audio.DecodeBackend{}, ctxErr
 		}
-		return audio.DecodeBackend{}, tagdata.PCMError("open", FormatName, err)
+		return audio.DecodeBackend{}, pcm.PCMError("open", FormatName, err)
 	}
 	if err := ctx.Err(); err != nil {
 		return audio.DecodeBackend{}, errors.Join(err, d.Close())
 	}
 	metadata := tagdata.NewPlaybackMetadata(d.MetadataTags(), "", nil, nil, nil, 0)
-	return tagdata.NativePCMBackend(d, FormatName, metadata)
+	return pcm.NativePCMBackend(d, FormatName, metadata)
 }

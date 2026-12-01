@@ -5,6 +5,7 @@ import (
 	"io"
 
 	"github.com/BeatGlow/audio"
+	"github.com/BeatGlow/audio/codec/pcm"
 	"github.com/BeatGlow/audio/internal/tagdata"
 )
 
@@ -19,13 +20,13 @@ func OpenDecoder(ctx context.Context, input io.Reader, cfg audio.DecodeConfig, c
 						return ReadTags(file, size, container)
 					}
 				}
-				return tagdata.OpenPCMFile(ctx, seeker, start, container, func(ctx context.Context, file *io.SectionReader) (PCMDecoder, error) {
+				return pcm.OpenPCMFile(ctx, seeker, start, container, func(ctx context.Context, file *io.SectionReader) (PCMDecoder, error) {
 					return OpenFile(ctx, file, container, cfg.SampleRate)
 				}, readTags)
 			}
 		}
 	}
-	return tagdata.OpenPCM(ctx, input, cfg, container, func(ctx context.Context, r io.Reader) (PCMDecoder, error) {
+	return pcm.OpenPCM(ctx, input, cfg, container, func(ctx context.Context, r io.Reader) (PCMDecoder, error) {
 		return OpenStream(ctx, r, container, cfg.SampleRate)
 	}, nil, nil)
 }

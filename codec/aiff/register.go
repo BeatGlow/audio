@@ -6,8 +6,8 @@ import (
 	"io"
 
 	"github.com/BeatGlow/audio"
+	"github.com/BeatGlow/audio/codec/pcm"
 	"github.com/BeatGlow/audio/internal/aiff"
-	"github.com/BeatGlow/audio/internal/tagdata"
 )
 
 // Format and AIFCFormat identify the AIFF and AIFF-C containers.
@@ -28,7 +28,7 @@ func register(form string, compressed bool) {
 			return len(p) == 12 && string(p[:4]) == "FORM" && string(p[8:]) == form
 		}),
 		OpenDecoder: func(ctx context.Context, input io.Reader, cfg audio.DecodeConfig) (audio.DecodeBackend, error) {
-			return tagdata.OpenSeekablePCM(ctx, input, cfg, form, func(ctx context.Context, file *io.SectionReader) (*aiff.Decoder, error) {
+			return pcm.OpenSeekablePCM(ctx, input, cfg, form, func(ctx context.Context, file *io.SectionReader) (*aiff.Decoder, error) {
 				return aiff.Open(ctx, file, compressed)
 			}, aiff.ReadTags)
 		},

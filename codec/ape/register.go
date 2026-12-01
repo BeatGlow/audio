@@ -7,7 +7,7 @@ import (
 
 	"github.com/BeatGlow/audio"
 	"github.com/BeatGlow/audio/codec/ape/bitstream"
-	"github.com/BeatGlow/audio/internal/tagdata"
+	"github.com/BeatGlow/audio/codec/pcm"
 	_ "github.com/BeatGlow/audio/tag/id3"
 )
 
@@ -20,5 +20,5 @@ func init() {
 }
 
 func openDecoder(ctx context.Context, input io.Reader, cfg audio.DecodeConfig) (audio.DecodeBackend, error) {
-	return tagdata.OpenSeekablePCM(ctx, input, cfg, bitstream.Identifier, bitstream.Open, bitstream.ReadTags)
+	return pcm.OpenSeekablePCM(ctx, input, cfg, bitstream.Identifier, bitstream.Open, bitstream.ReadTags)
 }

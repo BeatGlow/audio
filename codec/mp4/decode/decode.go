@@ -13,6 +13,7 @@ import (
 	alacstream "github.com/BeatGlow/audio/codec/alac/bitstream"
 	"github.com/BeatGlow/audio/codec/mp4"
 	opusstream "github.com/BeatGlow/audio/codec/opus/bitstream"
+	"github.com/BeatGlow/audio/codec/pcm"
 	"github.com/BeatGlow/audio/internal/m4a"
 	"github.com/BeatGlow/audio/internal/tagdata"
 )
@@ -98,5 +99,5 @@ func OpenDecoder(ctx context.Context, source io.Reader, cfg audio.DecodeConfig) 
 	if err := ctx.Err(); err != nil {
 		return audio.DecodeBackend{}, errors.Join(err, native.Close())
 	}
-	return tagdata.NativePCMBackend(native, format, tagdata.NewPlaybackMetadata(tags, "", nil, nil, nil, 0))
+	return pcm.NativePCMBackend(native, format, tagdata.NewPlaybackMetadata(tags, "", nil, nil, nil, 0))
 }

@@ -6,6 +6,7 @@ import (
 	"io"
 
 	"github.com/BeatGlow/audio"
+	"github.com/BeatGlow/audio/codec/pcm"
 	"github.com/BeatGlow/audio/internal/tagdata"
 )
 
@@ -13,11 +14,11 @@ import (
 func OpenDecoder(ctx context.Context, source io.Reader, cfg audio.DecodeConfig) (audio.DecodeBackend, error) {
 	seeker, ok := source.(io.ReadSeeker)
 	if cfg.ICYInterval != 0 || !ok {
-		return audio.DecodeBackend{}, tagdata.PCMError("open", Format, audio.ErrSeekRequired)
+		return audio.DecodeBackend{}, pcm.PCMError("open", Format, audio.ErrSeekRequired)
 	}
 	start, err := seeker.Seek(0, io.SeekCurrent)
 	if err != nil {
-		return audio.DecodeBackend{}, tagdata.PCMError("open", Format, audio.ErrSeekRequired)
+		return audio.DecodeBackend{}, pcm.PCMError("open", Format, audio.ErrSeekRequired)
 	}
 	end, err := seeker.Seek(0, io.SeekEnd)
 	if err != nil {
@@ -39,12 +40,12 @@ func OpenDecoder(ctx context.Context, source io.Reader, cfg audio.DecodeConfig) 
 		return audio.DecodeBackend{}, ctxErr
 	}
 	if err != nil {
-		return audio.DecodeBackend{}, tagdata.PCMError("open", name, err)
+		return audio.DecodeBackend{}, pcm.PCMError("open", name, err)
 	}
 	// Keep fields gathered before an error in optional tags.
 	tags, _ := ReadTags(ctx, input, input.Size(), d.TrackNumber())
 	if err := ctx.Err(); err != nil {
 		return audio.DecodeBackend{}, errors.Join(err, d.Close())
 	}
-	return tagdata.PCMBackend[any](d, name, tagdata.NewPlaybackMetadata(tags, "", nil, nil, nil, 0)), nil
+	return pcm.PCMBackend[any](d, name, tagdata.NewPlaybackMetadata(tags, "", nil, nil, nil, 0)), nil
 }

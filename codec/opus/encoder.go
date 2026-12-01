@@ -15,8 +15,8 @@ import (
 	"github.com/BeatGlow/audio"
 	matroskastream "github.com/BeatGlow/audio/codec/matroska/bitstream"
 	"github.com/BeatGlow/audio/codec/ogg"
+	"github.com/BeatGlow/audio/codec/vorbis/comment"
 	"github.com/BeatGlow/audio/internal/opus"
-	"github.com/BeatGlow/audio/internal/tagdata"
 )
 
 const (
@@ -84,9 +84,9 @@ func (Ogg) OpenEncoder(ctx context.Context, w io.Writer, config audio.EncodeConf
 	if config.StrictMetadata() && len(config.Metadata().Artwork()) != 0 {
 		return nil, fmt.Errorf("%w: Opus artwork", audio.ErrUnsupportedEncodeOption)
 	}
-	comments, err := tagdata.BuildVorbisComments(config.Metadata(), tagdata.VorbisCommentOptions{
+	comments, err := comment.Build(config.Metadata(), comment.Options{
 		Strict:   config.StrictMetadata(),
-		Reserved: []tagdata.ReservedVorbisField{{Name: "METADATA_BLOCK_PICTURE"}},
+		Reserved: []comment.ReservedField{{Name: "METADATA_BLOCK_PICTURE"}},
 	})
 	if err != nil {
 		return nil, err
