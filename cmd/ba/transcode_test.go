@@ -16,7 +16,7 @@ import (
 	"github.com/BeatGlow/audio"
 	"github.com/BeatGlow/audio/codec"
 	"github.com/BeatGlow/audio/codec/aac/adts"
-	alacBitstream "github.com/BeatGlow/audio/codec/alac/bitstream"
+	alacHeader "github.com/BeatGlow/audio/codec/alac/header"
 	flacHeader "github.com/BeatGlow/audio/codec/flac/header"
 	mp3Header "github.com/BeatGlow/audio/codec/mp3/header"
 	opusHeader "github.com/BeatGlow/audio/codec/opus/header"
@@ -30,8 +30,8 @@ func TestTranscodeWritesAndDecodesNewTargets(t *testing.T) {
 		rate                                        int
 	}{
 		{name: "native FLAC", ext: ".FLAC", magic: "fLaC", codecName: flacHeader.Identifier, rate: 44100},
-		{name: "ALAC from M4A extension", ext: ".M4A", marker: "ftypM4A ", codecName: alacBitstream.Identifier, rate: 44100},
-		{name: "ALAC explicit", ext: ".audio", format: "alac", marker: "ftypM4A ", codecName: alacBitstream.Identifier, rate: 44100},
+		{name: "ALAC from M4A extension", ext: ".M4A", marker: "ftypM4A ", codecName: alacHeader.Identifier, rate: 44100},
+		{name: "ALAC explicit", ext: ".audio", format: "alac", marker: "ftypM4A ", codecName: alacHeader.Identifier, rate: 44100},
 		{name: "AAC-LC from ADTS extension", ext: ".AAC", magic: "ID3", codecName: adts.Identifier, rate: 44100},
 		{name: "AAC-LC in MP4 explicit", ext: ".m4a", format: "aac-mp4", marker: "ftypM4A ", codecName: adts.Identifier, rate: 44100},
 		{name: "MP3", ext: ".MP3", magic: "ID3", codecName: mp3Header.Identifier, rate: 44100},

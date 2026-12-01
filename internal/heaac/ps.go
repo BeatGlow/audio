@@ -3,6 +3,8 @@ package heaac
 import (
 	"fmt"
 	"io"
+
+	"github.com/BeatGlow/audio/codec/aac/config"
 )
 
 // The PS payload syntax is defined by ISO/IEC 14496-3, Tables 8.9-8.14.
@@ -51,37 +53,37 @@ var (
 	psEnvelopeCount  = [2][4]int{{0, 1, 2, 4}, {1, 2, 3, 4}}
 )
 
-func (p *psDecoder) parse(b *bitr, bitsLeft int) error {
-	if b.err != nil {
-		return b.err
+func (p *psDecoder) parse(b *config.Bits, bitsLeft int) error {
+	if b.Err != nil {
+		return b.Err
 	}
-	start := b.pos()
+	start := b.Position()
 	f := psFrame{header: p.frame.header}
-	headerPresent := b.u(1) != 0
+	headerPresent := b.Uint(1) != 0
 	if headerPresent {
-		f.header.iid = b.u(1) != 0
+		f.header.iid = b.Uint(1) != 0
 		f.header.iidMode = 0
 		if f.header.iid {
-			f.header.iidMode = b.u(3)
+			f.header.iidMode = b.Uint(3)
 		}
-		f.header.icc = b.u(1) != 0
+		f.header.icc = b.Uint(1) != 0
 		f.header.iccMode = 0
 		if f.header.icc {
-			f.header.iccMode = b.u(3)
+			f.header.iccMode = b.Uint(3)
 		}
-		f.header.extension = b.u(1) != 0
+		f.header.extension = b.Uint(1) != 0
 	}
 	if f.header.iidMode >= len(psParameterCount) || f.header.iccMode >= len(psParameterCount) {
 		return fmt.Errorf("%w: reserved PS parameter mode", errSBR)
 	}
 
-	frameClass := b.u(1)
-	f.count = psEnvelopeCount[frameClass][b.u(2)]
+	frameClass := b.Uint(1)
+	f.count = psEnvelopeCount[frameClass][b.Uint(2)]
 	for i := range f.count {
 		if frameClass == 0 {
 			f.end[i] = sbrSlots * (i + 1) / f.count
 		} else {
-			f.end[i] = b.u(5) + 1
+			f.end[i] = b.Uint(5) + 1
 			if i != 0 && f.end[i] <= f.end[i-1] {
 				return fmt.Errorf("%w: unordered PS envelope borders", errSBR)
 			}
@@ -129,10 +131,10 @@ func (p *psDecoder) parse(b *bitr, bitsLeft int) error {
 		}
 		independent = independent && phaseIndependent
 	}
-	if b.err != nil {
-		return b.err
+	if b.Err != nil {
+		return b.Err
 	}
-	if b.pos()-start > bitsLeft {
+	if b.Position()-start > bitsLeft {
 		return io.ErrUnexpectedEOF
 	}
 
@@ -160,25 +162,25 @@ func (p *psDecoder) parse(b *bitr, bitsLeft int) error {
 	return nil
 }
 
-func (f *psFrame) readExtension(b *bitr, previous psParameters) (bool, error) {
-	length := b.u(4)
+func (f *psFrame) readExtension(b *config.Bits, previous psParameters) (bool, error) {
+	length := b.Uint(4)
 	if length == 15 {
-		length += b.u(8)
+		length += b.Uint(8)
 	}
-	if b.err != nil {
-		return false, b.err
+	if b.Err != nil {
+		return false, b.Err
 	}
-	data, err := b.r.Take(8 * length)
+	data, err := b.Reader.Take(8 * length)
 	if err != nil {
 		return false, err
 	}
-	extension := bitr{r: data}
+	extension := config.Bits{Reader: data}
 	independent := true
-	for data.Remaining() >= 8 && extension.err == nil {
-		if extension.u(2) != 0 { // reserved extension version
+	for data.Remaining() >= 8 && extension.Err == nil {
+		if extension.Uint(2) != 0 { // reserved extension version
 			break
 		}
-		f.phase = extension.u(1) != 0
+		f.phase = extension.Uint(1) != 0
 		if f.phase {
 			if !f.header.iid {
 				return false, fmt.Errorf("%w: PS phase data requires IID", errSBR)
@@ -193,17 +195,17 @@ func (f *psFrame) readExtension(b *bitr, previous psParameters) (bool, error) {
 				lastIPD, lastOPD = &next.ipd, &next.opd
 			}
 		}
-		extension.u(1) // reserved_ps
+		extension.Uint(1) // reserved_ps
 	}
-	return independent, extension.err
+	return independent, extension.Err
 }
 
 // readPSValues reconstructs differentially coded indices. A phase book has
 // unsigned deltas and wraps the accumulated index to an eighth of a turn.
 func readPSValues(
-	b *bitr, books *[2]psHuffman, dst []int, previous *[psMaxBands]int, low, high int,
+	b *config.Bits, books *[2]psHuffman, dst []int, previous *[psMaxBands]int, low, high int,
 ) (frequency bool) {
-	time := b.u(1)
+	time := b.Uint(1)
 	book := &books[time]
 	var last int
 	for i := range dst {
@@ -215,8 +217,8 @@ func readPSValues(
 		value := base + delta
 		if book.phase {
 			value &= 7
-		} else if b.err == nil && (value < low || value > high) {
-			b.err = fmt.Errorf("%w: PS parameter index %d outside [%d, %d]", errSBR, value, low, high)
+		} else if b.Err == nil && (value < low || value > high) {
+			b.Err = fmt.Errorf("%w: PS parameter index %d outside [%d, %d]", errSBR, value, low, high)
 			return false
 		}
 		dst[i] = value

@@ -14,6 +14,7 @@ import (
 
 	"github.com/BeatGlow/audio"
 	"github.com/BeatGlow/audio/codec/aac/adts"
+	"github.com/BeatGlow/audio/codec/aac/config"
 	"github.com/BeatGlow/audio/internal/aaclc"
 	"github.com/BeatGlow/audio/internal/heaac"
 	"github.com/BeatGlow/audio/internal/m4a"
@@ -256,7 +257,7 @@ func OpenMP4(ctx context.Context, stream *io.SectionReader) (*Decoder, error) {
 		return nil, err
 	}
 	info := media.Info()
-	config, err := heaac.ParseASC(info.ASC)
+	config, err := config.ParseASC(info.ASC)
 	if err != nil {
 		return nil, FormatError(err)
 	}
@@ -270,7 +271,7 @@ func OpenMP4(ctx context.Context, stream *io.SectionReader) (*Decoder, error) {
 	}
 	var core *aaclc.Decoder
 	if config.SBR != 1 {
-		core, err = config.NewCoreDecoder()
+		core, err = heaac.NewCoreDecoder(config)
 		if err != nil {
 			return nil, FormatError(err)
 		}
@@ -329,7 +330,7 @@ func openMP4AACLC(ctx context.Context, media *m4a.Reader, info m4a.Info, core *a
 func openMP4HEAAC(
 	ctx context.Context,
 	media *m4a.Reader,
-	config *heaac.ASC,
+	config *config.ASC,
 	info m4a.Info,
 	core *aaclc.Decoder,
 ) (*Decoder, error) {
@@ -353,7 +354,7 @@ func openMP4HEAAC(
 	return d, nil
 }
 
-func newMP4HEAAC(ctx context.Context, config *heaac.ASC, core *aaclc.Decoder) (*Decoder, error) {
+func newMP4HEAAC(ctx context.Context, config *config.ASC, core *aaclc.Decoder) (*Decoder, error) {
 	// ISO/IEC 14496-3 section 1.6.6 reserves two output channels for a
 	// mono SBR core with unspecified PS.
 	if config.AllowsImplicitPS() {
@@ -368,7 +369,7 @@ func newMP4HEAAC(ctx context.Context, config *heaac.ASC, core *aaclc.Decoder) (*
 
 func probeAACExtension(
 	readPacket func([]byte) ([]byte, error),
-	config *heaac.ASC,
+	config *config.ASC,
 	probe *aaclc.Decoder,
 	packets int,
 ) error {

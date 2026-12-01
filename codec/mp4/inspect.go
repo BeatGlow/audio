@@ -9,10 +9,9 @@ import (
 	"github.com/Eyevinn/mp4ff/aac"
 
 	"github.com/BeatGlow/audio/codec/aac/adts"
-	alacstream "github.com/BeatGlow/audio/codec/alac/bitstream"
-	opusheader "github.com/BeatGlow/audio/codec/opus/header"
-	mp4parser "github.com/BeatGlow/audio/internal/alac/mp4"
-	"github.com/BeatGlow/audio/internal/heaac"
+	"github.com/BeatGlow/audio/codec/aac/config"
+	alacHeader "github.com/BeatGlow/audio/codec/alac/header"
+	opusHeader "github.com/BeatGlow/audio/codec/opus/header"
 	"github.com/BeatGlow/audio/internal/m4a/box"
 	"github.com/BeatGlow/audio/internal/tagdata"
 )
@@ -21,7 +20,16 @@ import (
 const Format = "MP4"
 
 // MatchPrefix reports whether the prefix identifies an MP4 container.
-func MatchPrefix(prefix []byte) bool { return mp4parser.Sniff(prefix) }
+func MatchPrefix(prefix []byte) bool {
+	if len(prefix) < 8 {
+		return false
+	}
+	switch string(prefix[4:8]) {
+	case "ftyp", "moov", "mdat", "free", "skip", "wide", "pdin", "uuid":
+		return true
+	}
+	return false
+}
 
 // ReadTrackMetadata reads metadata for the selected track without opening PCM.
 func ReadTrackMetadata(file io.ReaderAt, size, trackOffset int64) (tagdata.Result, error) {
@@ -101,7 +109,7 @@ func inspectMP4AudioEntry(file io.ReaderAt, entry mediaAtom, budget *int) stream
 		if _, err := file.ReadAt(cookie, offset); err != nil {
 			return streamFormat{}
 		}
-		return sourceFormat(alacstream.Identifier, alacstream.SampleRate(cookie))
+		return sourceFormat(alacHeader.Identifier, alacHeader.SampleRate(cookie))
 	}
 	if version != 0 {
 		return streamFormat{}
@@ -121,7 +129,7 @@ func inspectMP4AudioEntry(file io.ReaderAt, entry mediaAtom, budget *int) stream
 		}
 		if entry.name == "Opus" {
 			if _, err := box.ParseDOps(data); err == nil {
-				format = sourceFormat(opusheader.Identifier, 48000)
+				format = sourceFormat(opusHeader.Identifier, 48000)
 			}
 		} else {
 			format = sourceFormat(adts.Identifier, decodeAACDescriptor(data))
@@ -132,8 +140,8 @@ func inspectMP4AudioEntry(file io.ReaderAt, entry mediaAtom, budget *int) stream
 }
 
 func decodeAACDescriptor(data []byte) int {
-	config, objectType, err := box.ParseEsds(data)
-	if err != nil || len(config) < 2 {
+	rawConfig, objectType, err := box.ParseEsds(data)
+	if err != nil || len(rawConfig) < 2 {
 		return 0
 	}
 	switch objectType {
@@ -141,13 +149,13 @@ func decodeAACDescriptor(data []byte) int {
 	default:
 		return 0
 	}
-	if config, err := heaac.ParseASC(config); err == nil {
-		if config.SBR == 1 {
-			return config.ExtensionSamplingFrequency
+	if asc, err := config.ParseASC(rawConfig); err == nil {
+		if asc.SBR == 1 {
+			return asc.ExtensionSamplingFrequency
 		}
-		return config.SamplingFrequency
+		return asc.SamplingFrequency
 	}
-	audio, err := aac.DecodeAudioSpecificConfig(bytes.NewReader(config))
+	audio, err := aac.DecodeAudioSpecificConfig(bytes.NewReader(rawConfig))
 	if err != nil {
 		return 0
 	}

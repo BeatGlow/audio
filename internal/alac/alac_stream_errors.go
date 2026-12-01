@@ -20,10 +20,6 @@ import "errors"
 
 // Public sentinel errors for consumer error matching.
 var (
-	// ErrConfig indicates an invalid or unsupported ALAC configuration
-	// (bad magic cookie, unsupported version, unsupported bit depth).
-	ErrConfig = errors.New("invalid configuration")
-
 	// ErrNoTrack indicates no usable ALAC track was found in the container
 	// (missing track, missing or malformed MP4 boxes).
 	ErrNoTrack = errors.New("no track found")

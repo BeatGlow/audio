@@ -16,11 +16,25 @@
    limitations under the License.
 */
 
-package alac
+// Package header reads Apple Lossless decoder configuration.
+package header
 
 import (
 	"encoding/binary"
+	"errors"
 	"fmt"
+)
+
+// Identifier is the registered Apple Lossless codec name.
+const Identifier = "ALAC"
+
+var (
+	// ErrConfig identifies invalid or unsupported ALAC decoder configuration.
+	ErrConfig = errors.New("invalid configuration")
+	// ErrInvalidCookie identifies a malformed ALAC magic cookie.
+	ErrInvalidCookie = errors.New("alac: invalid magic cookie")
+	// ErrUnsupportedVersion indicates a compatible-version field above zero.
+	ErrUnsupportedVersion = errors.New("alac: unsupported compatible version")
 )
 
 // PacketConfig holds ALAC decoder configuration parsed from the magic cookie.
@@ -38,7 +52,8 @@ type PacketConfig struct {
 }
 
 const (
-	configSize     = 24 // ALACSpecificConfig binary size.
+	// ConfigSize is the binary size of ALACSpecificConfig.
+	ConfigSize     = 24
 	atomHeaderSize = 12 // MPEG4 atom header: size (4) + type (4) + payload (4).
 )
 
@@ -57,7 +72,7 @@ func ParseMagicCookie(cookie []byte) (PacketConfig, error) {
 		data = data[atomHeaderSize:]
 	}
 
-	if len(data) < configSize {
+	if len(data) < ConfigSize {
 		return PacketConfig{}, fmt.Errorf("%w: %w", ErrConfig, ErrInvalidCookie)
 	}
 
@@ -78,4 +93,13 @@ func ParseMagicCookie(cookie []byte) (PacketConfig, error) {
 		AvgBitRate:    binary.BigEndian.Uint32(data[16:20]),
 		SampleRate:    binary.BigEndian.Uint32(data[20:24]),
 	}, nil
+}
+
+// SampleRate reads the sample rate from an ALAC magic cookie.
+func SampleRate(cookie []byte) int {
+	config, err := ParseMagicCookie(cookie)
+	if err != nil {
+		return 0
+	}
+	return int(config.SampleRate)
 }

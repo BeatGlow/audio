@@ -8,6 +8,7 @@ import (
 
 	"github.com/BeatGlow/audio"
 	"github.com/BeatGlow/audio/codec/aac/adts"
+	"github.com/BeatGlow/audio/codec/aac/config"
 	"github.com/BeatGlow/audio/internal/aaclc"
 	"github.com/BeatGlow/audio/internal/alac/mp4"
 	"github.com/BeatGlow/audio/internal/heaac"
@@ -22,13 +23,13 @@ func openProgressiveAAC(ctx context.Context, stream *io.SectionReader) (*Decoder
 	if err != nil {
 		return nil, err
 	}
-	config, err := heaac.ParseASC(track.Config)
+	config, err := config.ParseASC(track.Config)
 	if err != nil {
 		return nil, FormatError(err)
 	}
 	var core *aaclc.Decoder
 	if config.SBR != 1 {
-		core, err = config.NewCoreDecoder()
+		core, err = heaac.NewCoreDecoder(config)
 		if err != nil {
 			return nil, FormatError(err)
 		}

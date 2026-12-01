@@ -3,14 +3,14 @@ package alac
 
 import (
 	"github.com/BeatGlow/audio"
-	"github.com/BeatGlow/audio/codec/alac/bitstream"
+	"github.com/BeatGlow/audio/codec/alac/header"
 	"github.com/BeatGlow/audio/codec/mp4"
 	"github.com/BeatGlow/audio/codec/mp4/decode"
 )
 
 func init() {
 	audio.Register(audio.Registration{
-		Name:        bitstream.Identifier,
+		Name:        header.Identifier,
 		Probe:       audio.PrefixProbe(12, mp4.MatchPrefix),
 		OpenDecoder: decode.OpenDecoder,
 	})

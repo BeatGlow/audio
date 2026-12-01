@@ -11,6 +11,7 @@ import (
 	"github.com/BeatGlow/audio/codec/aac/adts"
 	aacBitstream "github.com/BeatGlow/audio/codec/aac/bitstream"
 	alacBitstream "github.com/BeatGlow/audio/codec/alac/bitstream"
+	alacHeader "github.com/BeatGlow/audio/codec/alac/header"
 	"github.com/BeatGlow/audio/codec/mp4"
 	opusBitstream "github.com/BeatGlow/audio/codec/opus/bitstream"
 	"github.com/BeatGlow/audio/codec/opus/header"
@@ -35,13 +36,13 @@ func OpenTrack(ctx context.Context, input *io.SectionReader, codecID string, reg
 		decoder, err := opusBitstream.OpenMP4(ctx, input)
 		return decoder, mp4.Format + "/" + header.Identifier, err
 	}
-	if codecID != adts.Identifier && (registered == nil || registered(alacBitstream.Identifier)) {
+	if codecID != adts.Identifier && (registered == nil || registered(alacHeader.Identifier)) {
 		decoder, err := alacBitstream.OpenMP4(ctx, input)
 		if err == nil {
-			return decoder, mp4.Format + "/" + alacBitstream.Identifier, nil
+			return decoder, mp4.Format + "/" + alacHeader.Identifier, nil
 		}
-		if !errors.Is(err, audio.ErrUnsupportedFormat) || codecID == alacBitstream.Identifier {
-			return nil, mp4.Format + "/" + alacBitstream.Identifier, err
+		if !errors.Is(err, audio.ErrUnsupportedFormat) || codecID == alacHeader.Identifier {
+			return nil, mp4.Format + "/" + alacHeader.Identifier, err
 		}
 	}
 	if registered != nil && !registered(adts.Identifier) {

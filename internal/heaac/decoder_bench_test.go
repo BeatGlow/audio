@@ -5,6 +5,7 @@ import (
 	"os"
 	"testing"
 
+	"github.com/BeatGlow/audio/codec/aac/config"
 	"github.com/BeatGlow/audio/internal/alac/mp4"
 	"github.com/BeatGlow/audio/internal/heaac"
 )
@@ -22,7 +23,7 @@ func BenchmarkDecodeHEAAC(b *testing.B) {
 			if err != nil {
 				b.Fatal(err)
 			}
-			asc, err := heaac.ParseASC(track.Config)
+			asc, err := config.ParseASC(track.Config)
 			if err != nil {
 				b.Fatal(err)
 			}

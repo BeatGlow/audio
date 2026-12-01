@@ -8,6 +8,7 @@ import (
 	"io"
 
 	"github.com/BeatGlow/audio"
+	"github.com/BeatGlow/audio/codec/alac/header"
 	"github.com/BeatGlow/audio/internal/alac/mp4"
 )
 
@@ -50,7 +51,7 @@ func Open(ctx context.Context, input io.Reader) (*Decoder, error) {
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrNoTrack, err)
 	}
-	config, err := ParseMagicCookie(cookie)
+	config, err := header.ParseMagicCookie(cookie)
 	if err != nil {
 		return nil, err
 	}

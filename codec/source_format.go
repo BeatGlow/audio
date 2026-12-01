@@ -14,13 +14,12 @@ import (
 	flacHeader "github.com/BeatGlow/audio/codec/flac/header"
 	matroskaBitstream "github.com/BeatGlow/audio/codec/matroska/bitstream"
 	mp3Header "github.com/BeatGlow/audio/codec/mp3/header"
-	mp4container "github.com/BeatGlow/audio/codec/mp4"
+	"github.com/BeatGlow/audio/codec/mp4"
 	"github.com/BeatGlow/audio/codec/ogg"
 	"github.com/BeatGlow/audio/codec/ogg/inspect"
 	truehdHeader "github.com/BeatGlow/audio/codec/truehd/header"
 	waveHeader "github.com/BeatGlow/audio/codec/wave/header"
 	"github.com/BeatGlow/audio/codec/wma/asf"
-	"github.com/BeatGlow/audio/internal/alac/mp4"
 	"github.com/BeatGlow/audio/tag/id3/wire"
 )
 
@@ -294,11 +293,11 @@ func detectAudioFile(file io.ReaderAt, size int64) (audioFileHeader, error) {
 		return audioFileHeader{kind: audioFileMatroska}, nil
 	}
 	kind := audioFileUnknown
-	if mp4.Sniff(filePrefix[:]) {
+	if mp4.MatchPrefix(filePrefix[:]) {
 		// The metadata probe scans a bounded run of boxes. The decoder
 		// checks the actual track codec, including in fragmented files.
 		kind = audioFileMP4
-		if codecID, rate, trackOffset := mp4container.Inspect(file, size); codecID != "" {
+		if codecID, rate, trackOffset := mp4.Inspect(file, size); codecID != "" {
 			return audioFileHeader{
 				kind:        kind,
 				format:      sourceFormat(codecID, rate),

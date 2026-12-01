@@ -6,6 +6,7 @@ import (
 	"math"
 
 	"github.com/BeatGlow/audio"
+	"github.com/BeatGlow/audio/codec/aac/config"
 	"github.com/BeatGlow/audio/internal/aaclc"
 )
 
@@ -41,17 +42,17 @@ func unsupportedf(format string, args ...any) error {
 
 // NewDecoder configures packet decoding for an AAC-LC core with optional
 // spectral band replication and parametric stereo.
-func NewDecoder(a *ASC) (*Decoder, error) {
-	core, err := a.NewCoreDecoder()
+func NewDecoder(a *config.ASC) (*Decoder, error) {
+	core, err := NewCoreDecoder(a)
 	if err != nil {
 		return nil, err
 	}
 	return NewDecoderWithCore(a, core)
 }
 
-// NewDecoderWithCore uses the AAC-LC decoder built from a.NewCoreDecoder.
+// NewDecoderWithCore uses the AAC-LC decoder built by NewCoreDecoder.
 // The core can have probed extension data before its first decode.
-func NewDecoderWithCore(a *ASC, core *aaclc.Decoder) (*Decoder, error) {
+func NewDecoderWithCore(a *config.ASC, core *aaclc.Decoder) (*Decoder, error) {
 	d := &Decoder{core: core, format: core.PCMFormat(), frames: SamplesPerFrame}
 	if a.SBR != 1 {
 		return d, nil
@@ -117,7 +118,7 @@ func (d *Decoder) Decode(au []byte) (audio.Buffer[float32], error) {
 			if hits[i] {
 				return nil, fmt.Errorf("%w: duplicate SBR payload", errSBR)
 			}
-			payload := newExtensionBits(fill.Data)
+			payload := config.NewBitWindow(fill.Data)
 			_, _ = payload.ReadBits(4)
 			if err := element.reconstruction.parseExtension(payload, extension == extensionSBRCRC); err != nil {
 				return nil, err

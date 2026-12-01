@@ -13,6 +13,7 @@ import (
 
 	"github.com/BeatGlow/audio"
 	aacBitstream "github.com/BeatGlow/audio/codec/aac/bitstream"
+	"github.com/BeatGlow/audio/codec/aac/config"
 	dolbyHeader "github.com/BeatGlow/audio/codec/dolby/header"
 	flacBitstream "github.com/BeatGlow/audio/codec/flac/bitstream"
 	flacHeader "github.com/BeatGlow/audio/codec/flac/header"
@@ -262,12 +263,12 @@ func classifyPacketPCMError(err error) error {
 }
 
 func newMatroskaAACDecoder(track matroskaPacketTrack) (packetPCMDecoder, error) {
-	config, err := heaac.ParseASC(track.codecPrivate)
+	config, err := config.ParseASC(track.codecPrivate)
 	if err != nil {
 		return nil, aacBitstream.FormatError(err)
 	}
 	if config.SBR != 1 {
-		decoder, err := config.NewCoreDecoder()
+		decoder, err := heaac.NewCoreDecoder(config)
 		if err != nil {
 			return nil, aacBitstream.FormatError(err)
 		}

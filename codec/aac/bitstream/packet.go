@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	"github.com/BeatGlow/audio"
+	"github.com/BeatGlow/audio/codec/aac/config"
 	"github.com/BeatGlow/audio/internal/aaclc"
 	"github.com/BeatGlow/audio/internal/heaac"
 )
@@ -16,7 +17,7 @@ type PacketDecoder struct {
 }
 
 // NewPacketDecoder initializes an AAC packet decoder.
-func NewPacketDecoder(config *heaac.ASC, core *aaclc.Decoder) (*PacketDecoder, error) {
+func NewPacketDecoder(config *config.ASC, core *aaclc.Decoder) (*PacketDecoder, error) {
 	var decoder *heaac.Decoder
 	var err error
 	if core == nil {
