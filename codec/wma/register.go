@@ -4,6 +4,7 @@ package wma
 import (
 	"github.com/BeatGlow/audio"
 	"github.com/BeatGlow/audio/codec/wma/asf"
+	"github.com/BeatGlow/audio/codec/wma/asf/decode"
 )
 
 func init() {
@@ -12,6 +13,6 @@ func init() {
 		Probe: audio.PrefixProbe(len(asf.Signature), func(p []byte) bool {
 			return string(p) == asf.Signature
 		}),
-		OpenDecoder: asf.OpenDecoder,
+		OpenDecoder: decode.OpenDecoder,
 	})
 }

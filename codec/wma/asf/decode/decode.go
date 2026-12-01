@@ -1,12 +1,16 @@
-package asf
+// Package decode plays Windows Media Audio streams from ASF.
+package decode
 
 import (
 	"cmp"
 	"context"
 	"encoding/binary"
+	"errors"
 	"fmt"
 	"io"
 	"slices"
+
+	"github.com/BeatGlow/audio/codec/wma/asf"
 
 	"github.com/BeatGlow/audio"
 	"github.com/BeatGlow/audio/internal/tagdata"
@@ -15,7 +19,7 @@ import (
 
 type wmaPlayback[T audio.Sample] struct {
 	decoder  wma.PacketDecoder[T]
-	packets  *asfPackets
+	packets  *asf.PacketReader
 	pcm      audio.Buffer[T]
 	pending  audio.Buffer[T]
 	coded    []byte
@@ -25,7 +29,7 @@ type wmaPlayback[T audio.Sample] struct {
 
 func (s wmaPlayback[T]) clone() wmaPlayback[T] {
 	s.decoder = s.decoder.Clone()
-	s.packets = s.packets.clone()
+	s.packets = s.packets.Clone()
 	s.pcm = make(audio.Buffer[T], len(s.pcm))
 	s.pending = slices.Clone(s.pending)
 	s.coded = slices.Clone(s.coded)
@@ -41,7 +45,7 @@ type asfWMADecoder[T audio.Sample] struct {
 	wmaPlayback[T]
 	ctx     context.Context
 	source  *io.SectionReader
-	info    asfInfo
+	info    asf.Header
 	open    func([]byte) (wma.PacketDecoder[T], error)
 	history *wmaSeekHistory[T]
 }
@@ -55,14 +59,14 @@ type PCMDecoder interface {
 
 // Open creates a PCM decoder for a seekable ASF file section.
 func Open(ctx context.Context, source *io.SectionReader) (PCMDecoder, error) {
-	info, err := readASFHeader(source, source.Size(), true)
+	info, err := asf.ReadHeader(source, source.Size(), true)
 	if err != nil {
-		return nil, err
+		return nil, classifyASFError(err)
 	}
-	if info.stream == 0 {
+	if info.StreamNumber == 0 {
 		return nil, audio.ErrUnsupportedFormat
 	}
-	switch binary.LittleEndian.Uint16(info.config) {
+	switch binary.LittleEndian.Uint16(info.CodecConfig) {
 	case 0x000a:
 		return openTypedWMA[float32](ctx, source, info, wma.OpenVoice)
 	case 0x0162:
@@ -76,7 +80,7 @@ func Open(ctx context.Context, source *io.SectionReader) (PCMDecoder, error) {
 func openTypedWMA[T audio.Sample, D wma.PacketDecoder[T]](
 	ctx context.Context,
 	source *io.SectionReader,
-	info asfInfo,
+	info asf.Header,
 	open func([]byte) (D, error),
 ) (*asfWMADecoder[T], error) {
 	d := &asfWMADecoder[T]{
@@ -101,11 +105,11 @@ func openTypedWMA[T audio.Sample, D wma.PacketDecoder[T]](
 }
 
 func (d *asfWMADecoder[T]) start() (wmaPlayback[T], error) {
-	packets, err := openASFPackets(d.source, d.source.Size(), d.info)
+	packets, err := asf.OpenPackets(d.source, d.source.Size(), d.info)
 	if err != nil {
-		return wmaPlayback[T]{}, err
+		return wmaPlayback[T]{}, classifyASFError(err)
 	}
-	decoder, err := d.open(d.info.config)
+	decoder, err := d.open(d.info.CodecConfig)
 	if err != nil {
 		return wmaPlayback[T]{}, err
 	}
@@ -116,7 +120,7 @@ func (d *asfWMADecoder[T]) start() (wmaPlayback[T], error) {
 
 func (d *asfWMADecoder[T]) PCMFormat() audio.Format { return d.decoder.PCMFormat() }
 
-func (d *asfWMADecoder[T]) MetadataTags() tagdata.Result { return d.info.tags }
+func (d *asfWMADecoder[T]) MetadataTags() tagdata.Result { return d.info.Metadata }
 
 func (d *asfWMADecoder[T]) Close() error {
 	d.wmaPlayback = wmaPlayback[T]{}
@@ -304,11 +308,11 @@ func (d *asfWMADecoder[T]) NextBlock() (audio.Buffer[T], error) {
 // ASF audio media objects can carry multiple WAVEFORMATEX blocks (ASF 9.1.2).
 // Consume them before advancing the packet reader, which owns their storage.
 func (d *asfWMADecoder[T]) nextCodecBlock() ([]byte, error) {
-	align := int(d.packets.blockAlign)
+	align := d.packets.CodecBlockBytes()
 	if len(d.coded) == 0 {
-		object, err := d.packets.next(d.ctx)
+		object, err := d.packets.Next(d.ctx)
 		if err != nil {
-			return nil, err
+			return nil, classifyASFError(err)
 		}
 		if align == 0 || len(object) == 0 || len(object)%align != 0 {
 			return nil, fmt.Errorf("ASF audio object of %d bytes is not aligned to %d", len(object), align)
@@ -329,4 +333,11 @@ func (d *asfWMADecoder[T]) appendPCM(block audio.Buffer[T]) error {
 		d.pcm[i] = append(d.pcm[i], plane...)
 	}
 	return d.ctx.Err()
+}
+
+func classifyASFError(err error) error {
+	if errors.Is(err, asf.ErrUnsupported) {
+		return fmt.Errorf("%w: %w", audio.ErrUnsupportedFormat, err)
+	}
+	return err
 }

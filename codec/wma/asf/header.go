@@ -3,16 +3,19 @@ package asf
 
 import (
 	"encoding/binary"
+	"errors"
 	"fmt"
 	"io"
 	"strconv"
 	"strings"
 	"unicode/utf16"
 
-	"github.com/BeatGlow/audio"
 	"github.com/BeatGlow/audio/internal/tagdata"
 	"github.com/BeatGlow/audio/tag"
 )
+
+// ErrUnsupported indicates a container or packet layout the reader cannot handle.
+var ErrUnsupported = errors.New("unsupported ASF format")
 
 // Format identifies the ASF container.
 const Format = "ASF"
@@ -52,9 +55,10 @@ const (
 	asfMaxTagBytes  = 4 << 20
 )
 
-type asfInfo struct {
-	stream         uint8
-	config         []byte
+// Header contains the information needed to demux a WMA stream.
+type Header struct {
+	StreamNumber   uint8
+	CodecConfig    []byte
 	encrypted      bool
 	spread         uint8
 	fileProperties bool
@@ -62,18 +66,19 @@ type asfInfo struct {
 	minPacketSize  int
 	maxPacketSize  int
 	dataOffset     int64
-	tags           tagdata.Result
+	Metadata       tagdata.Result
 	tagBytes       int64
 }
 
-func readASFHeader(src io.ReaderAt, size int64, withTags bool) (asfInfo, error) {
-	var info asfInfo
+// ReadHeader scans the ASF header, including tags when withTags is set.
+func ReadHeader(src io.ReaderAt, size int64, withTags bool) (Header, error) {
+	var info Header
 	var header [asfFileHeader]byte
 	if err := asfReadAt(src, header[:], 0); err != nil {
 		return info, err
 	}
 	if string(header[:16]) != Signature {
-		return info, audio.ErrUnsupportedFormat
+		return info, ErrUnsupported
 	}
 	end := binary.LittleEndian.Uint64(header[16:])
 	count := binary.LittleEndian.Uint32(header[24:])
@@ -86,7 +91,7 @@ func readASFHeader(src io.ReaderAt, size int64, withTags bool) (asfInfo, error) 
 	return info, err
 }
 
-func (info *asfInfo) walkObjects(src io.ReaderAt, off, end int64, count int, budget *int, tags, extension bool) error {
+func (info *Header) walkObjects(src io.ReaderAt, off, end int64, count int, budget *int, tags, extension bool) error {
 	var header [asfObjectHeader]byte
 	for count != 0 && off < end {
 		if *budget == 0 || end-off < asfObjectHeader {
@@ -122,7 +127,7 @@ func (info *asfInfo) walkObjects(src io.ReaderAt, off, end int64, count int, bud
 			}
 			info.minPacketSize, info.maxPacketSize = int(minPacket), int(maxPacket)
 		case asfStreamGUID:
-			if info.stream == 0 {
+			if info.StreamNumber == 0 {
 				if err := info.readStream(src, body, length); err != nil {
 					return err
 				}
@@ -145,7 +150,7 @@ func (info *asfInfo) walkObjects(src io.ReaderAt, off, end int64, count int, bud
 				return err
 			}
 		case asfContentGUID, asfExtendedTagsGUID, asfMetadataGUID, asfMetadataLibGUID:
-			if tags && length <= asfMaxTagBytes-info.tagBytes && len(info.tags.Texts) < asfMaxTags {
+			if tags && length <= asfMaxTagBytes-info.tagBytes && len(info.Metadata.Texts) < asfMaxTags {
 				info.tagBytes += length
 				fields := make([]byte, int(length))
 				if err := asfReadAt(src, fields, body); err != nil {
@@ -161,7 +166,7 @@ func (info *asfInfo) walkObjects(src io.ReaderAt, off, end int64, count int, bud
 	return nil
 }
 
-func (info *asfInfo) readStream(src io.ReaderAt, offset, length int64) error {
+func (info *Header) readStream(src io.ReaderAt, offset, length int64) error {
 	var fields [54]byte
 	if length < int64(len(fields)) {
 		return fmt.Errorf("short ASF Stream Properties Object")
@@ -191,11 +196,11 @@ func (info *asfInfo) readStream(src io.ReaderAt, offset, length int64) error {
 	if formatSize > 18+65535 {
 		return fmt.Errorf("ASF audio format is too large")
 	}
-	info.config = make([]byte, int(formatSize))
-	if err := asfReadAt(src, info.config, formatOffset); err != nil {
+	info.CodecConfig = make([]byte, int(formatSize))
+	if err := asfReadAt(src, info.CodecConfig, formatOffset); err != nil {
 		return err
 	}
-	info.stream = uint8(flags & 127)
+	info.StreamNumber = uint8(flags & 127)
 	info.encrypted = info.encrypted || flags&0x8000 != 0
 	if string(fields[16:32]) == asfAudioSpreadGUID && correctionSize != 0 {
 		var spread [1]byte
@@ -218,7 +223,7 @@ func asfReadAt(src io.ReaderAt, data []byte, off int64) error {
 	return err
 }
 
-func (info *asfInfo) readTags(id string, body []byte) {
+func (info *Header) readTags(id string, body []byte) {
 	cursor := asfBytes{remaining: body}
 	if id == asfContentGUID {
 		sizes := [5]uint16{}
@@ -230,7 +235,7 @@ func (info *asfInfo) readTags(id string, body []byte) {
 		}
 		return
 	}
-	for count := min(int(cursor.word()), asfMaxTags-len(info.tags.Texts)); count > 0 && !cursor.short; count-- {
+	for count := min(int(cursor.word()), asfMaxTags-len(info.Metadata.Texts)); count > 0 && !cursor.short; count-- {
 		if id == asfExtendedTagsGUID {
 			name := asfString(cursor.take(uint32(cursor.word())))
 			kind := cursor.word()
@@ -248,7 +253,7 @@ func (info *asfInfo) readTags(id string, body []byte) {
 	}
 }
 
-func (info *asfInfo) addTag(name string, kind uint16, data []byte) {
+func (info *Header) addTag(name string, kind uint16, data []byte) {
 	var value string
 	switch {
 	case kind == 0:
@@ -260,7 +265,7 @@ func (info *asfInfo) addTag(name string, kind uint16, data []byte) {
 	case kind == 5 && len(data) == 2:
 		value = strconv.FormatUint(uint64(binary.LittleEndian.Uint16(data)), 10)
 	}
-	if name == "" || value == "" || len(info.tags.Texts) == asfMaxTags {
+	if name == "" || value == "" || len(info.Metadata.Texts) == asfMaxTags {
 		return
 	}
 	var key tag.Key
@@ -282,7 +287,7 @@ func (info *asfInfo) addTag(name string, kind uint16, data []byte) {
 	case "wm/partofset":
 		key = tag.DiscNumber
 	}
-	info.tags.Texts = append(info.tags.Texts, tagdata.Text{
+	info.Metadata.Texts = append(info.Metadata.Texts, tagdata.Text{
 		SourceTag: tagdata.SourceTag{Namespace: "asf", Name: name, Values: []string{value}},
 		Key:       key,
 	})
@@ -306,15 +311,15 @@ func asfString(data []byte) string {
 
 // SampleRate reads the encoded rate from the ASF stream header.
 func SampleRate(src io.ReaderAt, size int64) int {
-	info, err := readASFHeader(src, size, false)
-	if err != nil || len(info.config) < 8 {
+	info, err := ReadHeader(src, size, false)
+	if err != nil || len(info.CodecConfig) < 8 {
 		return 0
 	}
-	return int(binary.LittleEndian.Uint32(info.config[4:]))
+	return int(binary.LittleEndian.Uint32(info.CodecConfig[4:]))
 }
 
 // ReadTags reads ASF header tags and preserves fields collected before an error.
 func ReadTags(src io.ReaderAt, size int64) (tagdata.Result, error) {
-	info, err := readASFHeader(src, size, true)
-	return info.tags, err
+	info, err := ReadHeader(src, size, true)
+	return info.Metadata, err
 }

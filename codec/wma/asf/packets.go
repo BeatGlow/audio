@@ -7,8 +7,6 @@ import (
 	"fmt"
 	"io"
 	"slices"
-
-	"github.com/BeatGlow/audio"
 )
 
 // asfBytes reads byte-aligned ASF fields and latches a bounds failure.
@@ -61,7 +59,8 @@ func (c *asfBytes) variable(code byte) uint32 {
 	}
 }
 
-type asfPackets struct {
+// PacketReader walks selected ASF payloads and reconstructs codec blocks.
+type PacketReader struct {
 	body       *io.SectionReader
 	data       *bufio.Reader
 	stream     byte
@@ -79,12 +78,13 @@ type asfPackets struct {
 	object     []byte
 }
 
-func openASFPackets(src io.ReaderAt, size int64, info asfInfo) (*asfPackets, error) {
-	if info.stream == 0 {
-		return nil, audio.ErrUnsupportedFormat
+// OpenPackets opens the packet stream described by header.
+func OpenPackets(src io.ReaderAt, size int64, info Header) (*PacketReader, error) {
+	if info.StreamNumber == 0 || len(info.CodecConfig) < 14 {
+		return nil, ErrUnsupported
 	}
 	if info.encrypted || info.spread > 1 {
-		return nil, fmt.Errorf("%w: encrypted or interleaved ASF stream", audio.ErrUnsupportedFormat)
+		return nil, fmt.Errorf("%w: encrypted or interleaved ASF stream", ErrUnsupported)
 	}
 	if info.maxPacketSize == 0 {
 		return nil, fmt.Errorf("missing ASF data packet size")
@@ -105,19 +105,21 @@ func openASFPackets(src io.ReaderAt, size int64, info asfInfo) (*asfPackets, err
 		return nil, fmt.Errorf("invalid ASF Data Object length %d", length)
 	}
 	body := io.NewSectionReader(src, info.dataOffset+asfDataHeader, int64(length)-asfDataHeader)
-	return &asfPackets{
+	return &PacketReader{
 		body:       body,
 		data:       bufio.NewReader(body),
-		stream:     info.stream,
-		blockAlign: uint32(binary.LittleEndian.Uint16(info.config[12:])),
+		stream:     info.StreamNumber,
+		blockAlign: uint32(binary.LittleEndian.Uint16(info.CodecConfig[12:])),
 		minSize:    info.minPacketSize,
 		maxSize:    info.maxPacketSize,
 	}, nil
 }
 
-// clone preserves the packet cursor, including payloads and fragments already
-// read. Rewind over read-ahead so the new reader starts at the next packet.
-func (p *asfPackets) clone() *asfPackets {
+// CodecBlockBytes returns the size of one codec block in bytes.
+func (p *PacketReader) CodecBlockBytes() int { return int(p.blockAlign) }
+
+// Clone preserves the packet cursor and buffered payloads and fragments.
+func (p *PacketReader) Clone() *PacketReader {
 	next := *p
 	body := *p.body
 	_, _ = body.Seek(-int64(p.data.Buffered()), io.SeekCurrent)
@@ -137,7 +139,8 @@ func (p *asfPackets) clone() *asfPackets {
 }
 
 // next returns a selected media object, borrowed until the next call.
-func (p *asfPackets) next(ctx context.Context) ([]byte, error) {
+// Next returns the next complete codec block.
+func (p *PacketReader) Next(ctx context.Context) ([]byte, error) {
 	for {
 		if err := ctx.Err(); err != nil {
 			return nil, err
@@ -173,14 +176,14 @@ func packetHeaderOffset(first byte) (int, error) {
 		return 0, nil
 	}
 	if first&0x70 != 0 {
-		return 0, fmt.Errorf("%w: ASF packet error correction", audio.ErrUnsupportedFormat)
+		return 0, fmt.Errorf("%w: ASF packet error correction", ErrUnsupported)
 	}
 	return 1 + int(first&15), nil
 }
 
 // packetSize reads the variable-length prefix without consuming bytes from the
 // next packet. For fixed-size files the File Properties Object gives the stride.
-func (p *asfPackets) packetSize() (int, error) {
+func (p *PacketReader) packetSize() (int, error) {
 	if p.minSize == p.maxSize {
 		return p.minSize, nil
 	}
@@ -214,7 +217,7 @@ func (p *asfPackets) packetSize() (int, error) {
 	return int(length), nil
 }
 
-func (p *asfPackets) readPacket() error {
+func (p *PacketReader) readPacket() error {
 	size, err := p.packetSize()
 	if err != nil {
 		return err
@@ -261,7 +264,7 @@ func (p *asfPackets) readPacket() error {
 	return nil
 }
 
-func (p *asfPackets) payload() ([]byte, error) {
+func (p *PacketReader) payload() ([]byte, error) {
 	p.left--
 	c := &p.fields
 	stream := c.byte() & 127
@@ -288,7 +291,7 @@ func (p *asfPackets) payload() ([]byte, error) {
 	return p.fragment(number, offset, replicated, data)
 }
 
-func (p *asfPackets) fragment(number, offset uint32, replicated, data []byte) ([]byte, error) {
+func (p *PacketReader) fragment(number, offset uint32, replicated, data []byte) ([]byte, error) {
 	if len(replicated) != 0 && len(replicated) < 8 {
 		return nil, fmt.Errorf("invalid ASF replicated data")
 	}
