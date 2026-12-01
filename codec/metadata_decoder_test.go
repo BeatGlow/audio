@@ -173,6 +173,61 @@ func TestDecoderRecognizesWAVEWhenICYInterruptsTheHeader(t *testing.T) {
 	}
 }
 
+func TestICYRedispatchPreservesFramingAcrossLeadingID3(t *testing.T) {
+	const interval = 16 << 10
+	input, want := metadataWave(70_000)
+	leading := make([]byte, interval+11)
+	copy(leading, "ID3\x04\x00\x00\x00\x01\x00\x01")
+	copy(leading[10:], "TIT2\x00\x00\x00\x0d\x00\x00\x03Tagged audio")
+	stream := interleaveICY(append(leading, input...), interval, map[int]string{
+		0: "StreamTitle='During tag';",
+		1: "StreamTitle='During audio';",
+	})
+	decoder, err := audio.NewDecoder[int32](t.Context(), bytes.NewBuffer(stream), audio.WithICY(interval, "Tagged radio"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = decoder.Close() })
+	if name := decoder.Metadata().First(tag.Station); name != "Tagged radio" {
+		t.Fatalf("station name = %q", name)
+	}
+	if title := decoder.Metadata().Title(); title != "Tagged audio" {
+		t.Fatalf("initial title = %q", title)
+	}
+	if updates := decoder.TakeMetadataUpdates(); len(updates) != 0 {
+		t.Fatalf("open prematurely published updates: %v", updates)
+	}
+	var decoded []int32
+	var titles []string
+	var frames []int64
+	for {
+		block, err := decoder.NextBlock()
+		if block.Frames() != 0 {
+			decoded = append(decoded, block[0]...)
+		}
+		for _, update := range decoder.TakeMetadataUpdates() {
+			if title := update.Metadata.Title(); title != "Tagged audio" {
+				t.Fatalf("title after ICY update = %q", title)
+			}
+			titles = append(titles, update.Metadata.First(tag.NowPlaying))
+			frames = append(frames, update.Frame)
+		}
+		if errors.Is(err, io.EOF) {
+			break
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	if !slices.Equal(decoded, want) {
+		t.Fatal("ICY framing or the leading tag changed the decoded PCM")
+	}
+	if !slices.Equal(titles, []string{"During tag", "During audio"}) ||
+		len(frames) != 2 || frames[0] != 0 || frames[1] < int64((interval-11-44)/2) {
+		t.Fatalf("titles = %v at frames %v", titles, frames)
+	}
+}
+
 func metadataWave(frames int) ([]byte, []int32) {
 	const rate = 48000
 	header := []byte("RIFF\x00\x00\x00\x00WAVEfmt \x10\x00\x00\x00\x01\x00\x01\x00")

@@ -1,6 +1,13 @@
 // Package opus provides Ogg Opus encoding and registers Opus decoding.
 package opus
 
-import "github.com/BeatGlow/audio/codec"
+import (
+	"github.com/BeatGlow/audio"
+	"github.com/BeatGlow/audio/codec"
+	"github.com/BeatGlow/audio/internal/alac/mp4"
+)
 
-func init() { codec.RegisterBuiltinFormat(codec.CodecOpus) }
+func init() {
+	audio.Register(audio.Registration{Name: codec.CodecOpus, Probe: audio.PrefixProbe(4, func(p []byte) bool { return string(p) == "OggS" }), OpenDecoder: codec.OpenBackend})
+	audio.Register(audio.Registration{Name: codec.CodecOpus, Probe: audio.PrefixProbe(12, mp4.Sniff), OpenDecoder: codec.OpenBackend})
+}

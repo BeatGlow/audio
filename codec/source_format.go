@@ -5,6 +5,8 @@ import (
 	"io"
 	"math"
 
+	"github.com/BeatGlow/audio/internal/dsd"
+
 	"github.com/Eyevinn/mp4ff/aac"
 
 	"github.com/BeatGlow/audio/internal/alac/mp4"
@@ -229,8 +231,8 @@ func detectAudioFile(file io.ReaderAt, size int64) (audioFileHeader, error) {
 	var kindDSD audioFileFormat
 	switch string(header[:4]) {
 	case "wvpk":
-		var wavPack [wavPackHeaderSize]byte
-		if _, err := file.ReadAt(wavPack[:], 0); err == nil && isWavPackDSD(wavPack[:]) {
+		var wavPack [dsd.WavPackHeaderSize]byte
+		if _, err := file.ReadAt(wavPack[:], 0); err == nil && dsd.IsWavPackDSD(wavPack[:]) {
 			return audioFileHeader{
 				kind:   audioFileWavPackDSD,
 				format: inspectWavPackDSD(file, wavPack[:], size),

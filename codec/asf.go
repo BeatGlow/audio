@@ -8,6 +8,8 @@ import (
 	"strings"
 	"unicode/utf16"
 
+	"github.com/BeatGlow/audio/internal/wma"
+
 	"github.com/BeatGlow/audio"
 	"github.com/BeatGlow/audio/internal/tagdata"
 	"github.com/BeatGlow/audio/tag"
@@ -15,7 +17,7 @@ import (
 
 // ASF Specification 01.20.05, sections 3, 5, 9.1 and 10.
 const (
-	asfHeaderGUID       = "\x30\x26\xb2\x75\x8e\x66\xcf\x11\xa6\xd9\x00\xaa\x00\x62\xce\x6c"
+	asfHeaderGUID       = wma.ASFHeaderGUID
 	asfDataGUID         = "\x36\x26\xb2\x75\x8e\x66\xcf\x11\xa6\xd9\x00\xaa\x00\x62\xce\x6c"
 	asfContentGUID      = "\x33\x26\xb2\x75\x8e\x66\xcf\x11\xa6\xd9\x00\xaa\x00\x62\xce\x6c"
 	asfFileGUID         = "\xa1\xdc\xab\x8c\x47\xa9\xcf\x11\x8e\xe4\x00\xc0\x0c\x20\x53\x65"

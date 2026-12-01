@@ -23,6 +23,9 @@ go get github.com/BeatGlow/audio
 Import the format packages you use. The `codec/all` and `tracker/all`
 registration bundles enable the built-in formats.
 
+The AAC, MP3, and APE packages enable leading ID3v2 tags. Decoder metadata
+includes those tags and artwork alongside metadata from the audio payload.
+
 ## Codec support
 
 A warning means partial support. Green field marks code written from scratch.

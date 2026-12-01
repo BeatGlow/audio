@@ -8,9 +8,11 @@ import (
 
 	"github.com/BeatGlow/audio"
 	"github.com/BeatGlow/audio/internal/dsd"
+	"github.com/BeatGlow/audio/internal/tagdata"
 )
 
-func isSACDImage(input io.Reader) bool {
+// IsSACDImage reports whether a seekable input has an SACD disc signature.
+func IsSACDImage(input io.Reader) bool {
 	seeker, ok := input.(io.ReadSeeker)
 	if !ok {
 		return false
@@ -19,7 +21,7 @@ func isSACDImage(input io.Reader) bool {
 	if err != nil || start < 0 {
 		return false
 	}
-	reader := sacdImageReaderAt(seeker)
+	reader := tagdata.ReaderAt(seeker)
 	var signature [8]byte
 	// LSN 510 in plain, 2064-byte and 2054-byte sectors, in detection order.
 	for _, offset := range [...]int64{510 * 2048, 510*2064 + 12, 510*2054 + 6} {
@@ -33,14 +35,8 @@ func isSACDImage(input io.Reader) bool {
 	return false
 }
 
-func sacdImageReaderAt(source io.ReadSeeker) io.ReaderAt {
-	if reader, ok := source.(io.ReaderAt); ok {
-		return reader
-	}
-	return &lockedMetadataReaderAt{source: source}
-}
-
-func openSACDDecoder(ctx context.Context, input io.Reader, config audio.DecodeConfig) (audio.DecodeBackend, error) {
+// OpenSACDBackend opens an SACD image and applies disc track selection.
+func OpenSACDBackend(ctx context.Context, input io.Reader, config audio.DecodeConfig) (audio.DecodeBackend, error) {
 	const format = "SACD"
 	seeker, ok := input.(io.ReadSeeker)
 	if !ok {
@@ -62,7 +58,7 @@ func openSACDDecoder(ctx context.Context, input io.Reader, config audio.DecodeCo
 	if track, selected := config.Track(); selected {
 		decodeOptions = append(decodeOptions, audio.WithTrack(track))
 	}
-	section := io.NewSectionReader(sacdImageReaderAt(seeker), start, end-start)
+	section := io.NewSectionReader(tagdata.ReaderAt(seeker), start, end-start)
 	source, err := dsd.OpenSACD(ctx, section, section.Size(), dsd.SACDOptions{}, decodeOptions...)
 	if err != nil {
 		return audio.DecodeBackend{}, codecError("open", format, err)

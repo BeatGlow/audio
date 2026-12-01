@@ -3,13 +3,14 @@ package mod
 import (
 	"io"
 
+	"github.com/BeatGlow/audio"
 	"github.com/BeatGlow/audio/tag"
 	"github.com/BeatGlow/audio/tracker"
 	"github.com/BeatGlow/audio/tracker/internal/module"
 )
 
 func init() {
-	tracker.RegisterFormat("MOD", headerSize, probeMOD, loadRegisteredMOD, replayRegisteredMOD, (*registeredMOD).Metadata)
+	audio.Register(tracker.DecoderRegistration("MOD", headerSize, probeMOD, loadRegisteredMOD, replayRegisteredMOD, (*registeredMOD).Metadata))
 }
 
 func probeMOD(data []byte) bool {

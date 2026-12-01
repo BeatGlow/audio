@@ -33,6 +33,14 @@ type EncoderSpec interface {
 	OpenEncoder(context.Context, io.Writer, EncodeConfig) (EncodeBackend, error)
 }
 
+// OpenEncoderFunc opens a registered encoder and implements [EncoderSpec].
+type OpenEncoderFunc func(context.Context, io.Writer, EncodeConfig) (EncodeBackend, error)
+
+// OpenEncoder opens an encoder with the supplied destination and configuration.
+func (f OpenEncoderFunc) OpenEncoder(ctx context.Context, dst io.Writer, config EncodeConfig) (EncodeBackend, error) {
+	return f(ctx, dst, config)
+}
+
 // EncodeConfig holds the PCM format and options supplied to an EncoderSpec.
 type EncodeConfig struct {
 	pcm            Format

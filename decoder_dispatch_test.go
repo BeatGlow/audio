@@ -22,6 +22,9 @@ func TestCodecOpenKeepsTaggedMP3GaplessAndDistinguishesTaggedAAC(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		if got := decoder.(audio.RegisteredFormatSource).RegisteredFormat(); got != codec.CodecMP3 {
+			t.Fatalf("registered format = %q, want MP3", got)
+		}
 		if channels, depth := len(decoder.PCMFormat().Layout), decoder.PCMFormat().Encoding.Bits; channels != 1 || depth != 32 {
 			t.Fatalf("MP3 PCM format = %d channels at %d bits, want mono at 32 bits", channels, depth)
 		}
@@ -32,12 +35,15 @@ func TestCodecOpenKeepsTaggedMP3GaplessAndDistinguishesTaggedAAC(t *testing.T) {
 		}
 	})
 	t.Run("ID3 does not identify tagged AAC as MP3", func(t *testing.T) {
-		data := append([]byte("ID3\x04\x00\x00\x00\x00\x00\x00"), readDecoderFixture(t, "aac-48000.adts")...)
+		data := append([]byte("ID3\x04\x00\x00\x00\x00\x00\x12TIT2\x00\x00\x00\x08\x00\x00\x03Station"), readDecoderFixture(t, "aac-48000.adts")...)
 		decoder, err := audio.NewDecoder[int32](t.Context(), bytes.NewReader(data))
 		if err != nil {
 			t.Fatal(err)
 		}
 		t.Cleanup(func() { _ = decoder.Close() })
+		if got := decoder.(audio.RegisteredFormatSource).RegisteredFormat(); got != codec.CodecAAC || decoder.Metadata().Title() != "Station" {
+			t.Fatalf("registered format = %q, title = %q", got, decoder.Metadata().Title())
+		}
 		if block, err := decoder.NextBlock(); err != nil || block.Frames() == 0 {
 			t.Fatalf("tagged AAC produced %d frames with %v", block.Frames(), err)
 		}

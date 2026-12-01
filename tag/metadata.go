@@ -78,6 +78,36 @@ func (a Artwork) Open(ctx context.Context) (io.ReadCloser, error) {
 type Metadata struct {
 	texts   []SourceTag
 	artwork []Artwork
+	layers  []int
+}
+
+// WithFallback combines two metadata snapshots. The primary snapshot's
+// values win at the same scope. SourceTags and Artwork retain both sources.
+func WithFallback(primary, fallback Metadata) Metadata {
+	if len(fallback.texts) == 0 && len(fallback.artwork) == 0 {
+		return primary
+	}
+	if len(primary.texts) == 0 && len(primary.artwork) == 0 {
+		return fallback
+	}
+	out := Metadata{
+		texts:   slices.Concat(primary.texts, fallback.texts),
+		artwork: slices.Concat(primary.artwork, fallback.artwork),
+		layers:  make([]int, len(primary.texts)+len(fallback.texts)),
+	}
+	copy(out.layers, primary.layers)
+	offset := 1
+	if len(primary.layers) != 0 {
+		offset += primary.layers[len(primary.layers)-1]
+	}
+	for i := range fallback.texts {
+		layer := offset
+		if len(fallback.layers) != 0 {
+			layer += fallback.layers[i]
+		}
+		out.layers[len(primary.texts)+i] = layer
+	}
+	return out
 }
 
 // First returns the first nonempty value for key, or an empty string.
@@ -113,13 +143,17 @@ func (m Metadata) Values(key Key) []string {
 		return nil
 	}
 	var values []string
-	best := -1
-	for _, field := range m.texts {
+	best, bestLayer := -1, 0
+	for i, field := range m.texts {
 		if field.Key != key {
 			continue
 		}
 		priority := tagPriority(key, field.Scope)
-		if priority < best {
+		layer := 0
+		if len(m.layers) != 0 {
+			layer = m.layers[i]
+		}
+		if priority < best || priority == best && layer > bestLayer {
 			continue
 		}
 		for _, value := range lookupValues(field) {
@@ -128,7 +162,7 @@ func (m Metadata) Values(key Key) []string {
 				continue
 			}
 			if priority > best {
-				values, best = values[:0], priority
+				values, best, bestLayer = values[:0], priority, layer
 			}
 			values = append(values, value)
 		}

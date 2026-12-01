@@ -92,33 +92,4 @@ func readMetadata(ctx context.Context, src io.ReaderAt, size int64, selectedTrac
 	return result, format, err
 }
 
-func metadataSnapshot(result tagdata.Result) tag.Metadata {
-	var fields []tag.SourceTag
-	for _, field := range result.Texts {
-		fields = append(fields, tag.SourceTag{
-			Namespace:  field.Namespace,
-			Name:       field.Name,
-			Qualifier:  field.Qualifier,
-			Values:     field.Values,
-			Language:   field.Language,
-			Locale:     field.Locale,
-			Scope:      tag.Scope(field.Scope),
-			Key:        field.Key,
-			Normalized: field.Normalized,
-		})
-	}
-	var artwork []tag.Artwork
-	for _, image := range result.Pictures {
-		artwork = append(
-			artwork,
-			tag.NewArtwork(
-				image.MIMEType,
-				tag.ArtworkRole(image.Role),
-				image.Description,
-				image.Size,
-				image.Open,
-			),
-		)
-	}
-	return tag.NewMetadata(fields, artwork)
-}
+func metadataSnapshot(result tagdata.Result) tag.Metadata { return result.Metadata() }
