@@ -33,22 +33,28 @@ rail for 100 samples. That transition exercises the wide residual escape.
 exercise the legacy entropy model and both header layouts. Monkey's
 Audio SDK 13.50 decoded them to the expected PCM.
 
-The `archive` inputs are synthetic PCM encoded with the original Monkey's
-Audio consoles, then decoded with SDK 13.50. The 3.51 Fast fixture covers
-the unsigned 8-bit predictor. The 3.51 Normal and High fixtures contain
-the same mono 16-bit PCM and exercise their different predictors. The
-3.80 Fast seek fixture has 9212 zeros
-followed by `1, 0, -1, 1, 31, -17, 0, 15, 0, -12, 1, 1, 5, 0, 0, 4`.
-Its second compressed frame starts 14 bits into a word. The 3.80 and
-3.92 Extra High fixtures contain 512 mono 16-bit samples and exercise
-both archival filter lengths. Different entropy models encode the same
-stereo PCM in the 3.88 and 3.92 Normal fixtures. The 3.92 High fixture
-has 19 stereo samples and exercises the short-frame path.
+The `archive` inputs contain synthetic PCM encoded with the original
+Monkey's Audio tools, then decoded with SDK 13.50. The 2.10 fixtures
+use the original sample sum in place of CRC32. The 2.10 and 3.80
+Fast seek fixtures share 9212 zeros followed by
+`1, 0, -1, 1, 31, -17, 0, 15, 0, -12, 1, 1, 5, 0, 0, 4`.
+Their second compressed frames start at bits 25 and 14, respectively.
+The 3.51 Fast fixture covers the unsigned 8-bit predictor. The 2.10
+and 3.51 Normal and High fixtures contain the same 1024 mono 16-bit
+samples. The 3.51, 3.80 and 3.92 Extra High fixtures contain 512 mono
+16-bit samples and exercise three versions of the predictor. The 3.88
+and 3.92 Normal fixtures encode the same stereo PCM with different
+entropy coders. The 3.92 High fixture contains 19 stereo frames and
+exercises the short-frame path.
 
-`synthetic3891-silence` exercises behavior observed in SDK 13.50 for
-marker 3891. It uses two contiguous four-byte CRC words and decodes to
-10000 silent mono 16-bit samples. The vendor seek comparison covered the
-boundary at 9216 and a direct seek into the second frame.
+The vendor SDK directly verified the synthetic marker cases. Marker
+0000 is the earliest Fast predictor applied to 96 samples. The 2700
+Extra High fixture tests three delay pairs with nonzero offsets. The 3821
+flagged-silence fixture decodes to unsigned 8-bit zero. The 3891 fixture
+uses two contiguous four-byte CRC words and decodes to 10000 silent
+mono samples. The 3920 fixture omits the CRC flag and has no frame data,
+which the vendor decodes as silence across two frames. Vendor seek
+comparisons crossed the frame boundary in both silence fixtures.
 
 The seek regression assembles two existing compressed frames across
 a 4 GiB seek-table rollover in a sparse file. The vendor SDK verified

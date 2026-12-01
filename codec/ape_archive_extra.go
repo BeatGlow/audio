@@ -3,6 +3,13 @@ package codec
 import "context"
 
 func reconstructAPEArchiveExtra(ctx context.Context, samples []int32, version int) error {
+	if version < 3600 {
+		if err := filterAPEArchiveEarliestHigh(ctx, samples); err != nil {
+			return err
+		}
+		return reconstructAPEArchiveEarliestNormal(ctx, samples)
+	}
+
 	order, shift, secondShift := 128, uint(11), uint(10)
 	if version >= 3830 {
 		order, shift, secondShift = 256, 12, 11
@@ -69,6 +76,68 @@ func filterAPEArchiveExtraDifferences(ctx context.Context, samples []int32, orde
 			}
 		}
 		samples[i] = residual - (prediction >> shift)
+	}
+	return nil
+}
+
+// Older Extra High puts the two independent delay taps in each pair through
+// separate passes. Zero denotes an unused tap.
+func filterAPEArchiveExtraOffset(ctx context.Context, samples []int32, lag, warmup int, direction int32, adaptive bool) error {
+	if lag == 0 {
+		return nil
+	}
+
+	gain := int32(512)
+	for i := warmup; i < len(samples); i++ {
+		if i%1024 == 0 {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+		}
+
+		residual, delayed := samples[i], samples[i-lag]
+		prediction := delayed >> 3
+		if adaptive {
+			prediction = (gain * delayed) >> 12
+			if residual^delayed > 0 {
+				gain += 8 * direction
+			} else {
+				gain -= 8 * direction
+			}
+		}
+		samples[i] = residual + direction*prediction
+	}
+	return nil
+}
+
+// The two higher-order stages use the first eight differences as their
+// initial histories. Each stage adapts against its own input.
+func filterAPEArchiveEarliestHigh(ctx context.Context, samples []int32) error {
+	if len(samples) < 32 {
+		return nil
+	}
+
+	quintic := [5]int32{samples[7], samples[6], samples[5], samples[4], samples[3]}
+	quartic := [4]int32{samples[7], samples[6], samples[5], samples[4]}
+	var quinticGain, quarticGain int32
+
+	for i, residual := range samples[apeArchiveEarlyWarmup:] {
+		if i%1024 == 0 {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+		}
+
+		quinticPrediction := 5*quintic[0] - 10*quintic[1] + 12*quintic[2] - 7*quintic[3] + quintic[4]
+		nextQuintic := residual + ((quinticGain * quinticPrediction) >> 12)
+		quarticPrediction := 4*(quartic[0]+quartic[2]) - 6*quartic[1] - quartic[3]
+		nextQuartic := nextQuintic + ((quarticGain * quarticPrediction) >> 12)
+
+		quinticGain += apeArchiveEarlyStep(residual, quinticPrediction)
+		quarticGain += 2 * apeArchiveEarlyStep(nextQuintic, quarticPrediction)
+		quintic = [5]int32{nextQuintic, quintic[0], quintic[1], quintic[2], quintic[3]}
+		quartic = [4]int32{nextQuartic, quartic[0], quartic[1], quartic[2]}
+		samples[i+apeArchiveEarlyWarmup] = nextQuartic
 	}
 	return nil
 }

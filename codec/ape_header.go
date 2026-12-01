@@ -21,7 +21,6 @@ const (
 	apeDescriptorVersion   = 3980
 	apePredictorVersion    = 3930
 	apeArchiveLastVersion  = 3920
-	apeArchiveMinVersion   = 3320
 	apeArchiveRangeVersion = 3900
 	apeLastUnsignedVersion = 3830
 	apeLastFullCRCVersion  = 3820
@@ -124,7 +123,7 @@ func readAPEHeader(file io.ReaderAt, size int64) (apeHeader, error) {
 		return apeHeader{}, audio.ErrUnsupportedFormat
 	}
 	version := int(binary.LittleEndian.Uint16(prefix[4:]))
-	if version < apeArchiveMinVersion || version > apeArchiveLastVersion && version < apePredictorVersion ||
+	if version > apeArchiveLastVersion && version < apePredictorVersion ||
 		version > apeModernVersion && version != 4110 {
 		return apeHeader{}, fmt.Errorf("%w: Monkey's Audio version %d", audio.ErrUnsupportedFormat, version)
 	}
@@ -149,8 +148,7 @@ func readAPEHeader(file io.ReaderAt, size int64) (apeHeader, error) {
 		return apeHeader{}, fmt.Errorf("%w: Monkey's Audio compression level %d", audio.ErrUnsupportedFormat, header.level)
 	}
 	header.level = header.level/1000 - 1
-	if version < apePredictorVersion && (header.flags&apeFrameCRC == 0 ||
-		!apeArchiveSupported(version, header.level)) {
+	if version < apePredictorVersion && !apeArchiveSupported(version, header.level) {
 		return apeHeader{}, fmt.Errorf("%w: Monkey's Audio version %d compression level %d",
 			audio.ErrUnsupportedFormat, version, (header.level+1)*1000)
 	}
@@ -171,15 +169,32 @@ func readAPEHeader(file io.ReaderAt, size int64) (apeHeader, error) {
 	return header, nil
 }
 
+func (h apeHeader) usesArchiveSampleSum() bool {
+	return h.version < apePredictorVersion && h.flags&apeFrameCRC == 0
+}
+
 func (h apeHeader) minimumFrameBytes() int64 {
+	if h.usesArchiveSampleSum() {
+		if h.version >= apeArchiveRangeVersion {
+			return 0
+		}
+		return 4
+	}
 	if apeArchiveImplicitZero(h.version) {
-		return 4 // These versions can contain only the frame checksum.
+		return 4
 	}
 	return 6
 }
 
 func apeArchiveSupported(version, level int) bool {
-	return level <= 1 || level == 2 && version < 3600 || version >= 3800 && level <= 3
+	switch level {
+	case 0, 1:
+		return true
+	case 2, 3:
+		return version < 3600 || version >= 3800
+	default:
+		return false
+	}
 }
 
 // The descriptor and audio header can acquire additional fields without

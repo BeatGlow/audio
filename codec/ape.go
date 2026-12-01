@@ -282,17 +282,31 @@ func (d *apeDecoder) decodeFrame() error {
 	if archive {
 		readWord = func() uint32 { return readAPEArchiveBits(&input, &bitOffset, 32) }
 	}
-	checksum := readWord()
-	var flags uint32
-	if d.header.version > apeLastFullCRCVersion && checksum>>31 != 0 {
-		checksum &^= 1 << 31
-		flags = readWord()
-		if flags&^(apeLeftSilence|apeRightSilence|apePseudoStereo) != 0 {
-			return errAPEFrame
+	usesSampleSum := d.header.usesArchiveSampleSum()
+	var checksum, flags uint32
+	if usesSampleSum {
+		// The range-coded versions have no sample sum reader. A missing
+		// CRC flag selects implicit silence in the vendor decoder.
+		if d.header.version < apeArchiveRangeVersion {
+			quotient := apeArchiveUnary(&input, &bitOffset)
+			value, err := apeArchiveRiceValue(&input, &bitOffset, quotient, 30)
+			if err != nil {
+				return err
+			}
+			checksum = uint32(value)
+		}
+	} else {
+		checksum = readWord()
+		if d.header.version > apeLastFullCRCVersion && checksum>>31 != 0 {
+			checksum &^= 1 << 31
+			flags = readWord()
+			if flags&^(apeLeftSilence|apeRightSilence|apePseudoStereo) != 0 {
+				return errAPEFrame
+			}
 		}
 	}
 	channels := d.header.channels
-	silent := flags&apeLeftSilence != 0 && (channels == 1 ||
+	silent := usesSampleSum && checksum == 0 || flags&apeLeftSilence != 0 && (channels == 1 ||
 		channels == 2 && flags&apeRightSilence != 0)
 	d.block = resizePlanes(d.block, channels, blocks)
 	if silent {
@@ -312,6 +326,14 @@ func (d *apeDecoder) decodeFrame() error {
 	}
 	if input.err != nil {
 		return input.err
+	}
+	if d.header.depth == 8 && d.header.version <= apeLastUnsignedVersion {
+		// Early 8-bit streams predict unsigned WAVE samples.
+		for _, plane := range d.block {
+			for i := range plane {
+				plane[i] -= 128
+			}
+		}
 	}
 	return d.verifyFrame(checksum)
 }
@@ -334,14 +356,6 @@ func (d *apeDecoder) reconstructArchive(input *apeBytes, bitOffset int, pseudoSt
 		}
 	} else if pseudoStereo && len(d.block) == 2 {
 		copy(d.block[1], x)
-	}
-	if d.header.depth == 8 && d.header.version <= apeLastUnsignedVersion {
-		// Early 8-bit streams predict unsigned WAVE samples.
-		for _, plane := range d.block {
-			for i := range plane {
-				plane[i] -= 128
-			}
-		}
 	}
 	return nil
 }
@@ -431,13 +445,26 @@ func (d *apeDecoder) verifyFrame(checksum uint32) error {
 	width := d.header.depth / 8
 	limit := int64(1) << (d.header.depth - 1)
 	var raw [4096]byte
-	var crc uint32
+	var crc, sum uint32
+	usesSampleSum := d.header.usesArchiveSampleSum()
 	pos := 0
 	for i := range d.block[0] {
 		for _, plane := range d.block {
 			sample := int64(plane[i])
 			if sample < -limit || sample >= limit {
 				return errAPEFrame
+			}
+			if usesSampleSum {
+				// Old checksums sum the magnitudes in the predictor's PCM
+				// representation, which was originally unsigned at 8 bits.
+				if width == 1 && d.header.version <= apeLastUnsignedVersion {
+					sample += 128
+				}
+				if sample < 0 {
+					sample = -sample
+				}
+				sum += uint32(sample)
+				continue
 			}
 			if width == 1 {
 				sample += 128 // CRC uses the stored unsigned 8-bit PCM.
@@ -452,9 +479,13 @@ func (d *apeDecoder) verifyFrame(checksum uint32) error {
 			pos = 0
 		}
 	}
-	crc = crc32.Update(crc, crc32.IEEETable, raw[:pos])
-	if d.header.version > apeLastFullCRCVersion {
-		crc >>= 1 // The high stored bit identifies the frame flags.
+	if usesSampleSum {
+		crc = sum
+	} else {
+		crc = crc32.Update(crc, crc32.IEEETable, raw[:pos])
+		if d.header.version > apeLastFullCRCVersion {
+			crc >>= 1 // The high stored bit identifies the frame flags.
+		}
 	}
 	if crc != checksum {
 		return fmt.Errorf("%w: PCM checksum mismatch", errAPEFrame)

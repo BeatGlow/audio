@@ -48,8 +48,13 @@ func decodeAPEArchiveResiduals(ctx context.Context, h apeHeader, input *apeBytes
 	}
 
 	for _, plane := range [2][]int32{x, y} {
+		if len(plane) == 0 {
+			continue
+		}
 		var err error
-		if h.version < 3860 {
+		if h.level == 3 && h.version < 3600 {
+			err = decodeAPEArchiveExtraWindow(ctx, h.version, input, &bitOffset, plane)
+		} else if h.version < 3860 {
 			err = decodeAPEArchiveWindow(ctx, input, &bitOffset, plane)
 		} else {
 			err = decodeAPEArchiveRice(ctx, h.version, input, &bitOffset, plane)
@@ -230,4 +235,33 @@ func unfoldAPEArchiveRice(value uint64) int32 {
 		return magnitude + 1
 	}
 	return -magnitude
+}
+
+// Early Extra High prefixes each plane with pairs of delays. The decoder
+// undoes their effects after Rice decoding, from the last pair to the first.
+func decodeAPEArchiveExtraWindow(ctx context.Context, version int, input *apeBytes, bitOffset *int, plane []int32) error {
+	countBits, lagBits, warmup := uint(3), uint(5), 32
+	adaptive := version >= apeArchiveEarlyPredictorVersion
+	if !adaptive {
+		countBits, lagBits, warmup = 4, 6, 64
+	}
+	var pairs [16]struct{ add, subtract int }
+	count := int(readAPEArchiveBits(input, bitOffset, countBits)) + 1
+	for i := range count {
+		pairs[i].add = int(readAPEArchiveBits(input, bitOffset, lagBits))
+		pairs[i].subtract = int(readAPEArchiveBits(input, bitOffset, lagBits))
+	}
+	if err := decodeAPEArchiveWindow(ctx, input, bitOffset, plane); err != nil {
+		return err
+	}
+	for i := count - 1; i >= 0; i-- {
+		pair := pairs[i]
+		if err := filterAPEArchiveExtraOffset(ctx, plane, pair.subtract, warmup, -1, adaptive); err != nil {
+			return err
+		}
+		if err := filterAPEArchiveExtraOffset(ctx, plane, pair.add, warmup, 1, adaptive); err != nil {
+			return err
+		}
+	}
+	return nil
 }

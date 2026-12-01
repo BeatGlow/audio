@@ -5,13 +5,20 @@ import (
 	"fmt"
 )
 
+const apeArchiveEarlyPredictorVersion = 3320
+const apeArchiveEarlyWarmup = 8
+
 func reconstructAPEArchive(ctx context.Context, h apeHeader, x, y []int32) error {
 	switch h.level {
 	case 0:
-		if err := reconstructAPEArchiveFast(ctx, x); err != nil {
+		predict := reconstructAPEArchiveFast
+		if h.version < apeArchiveEarlyPredictorVersion {
+			predict = reconstructAPEArchiveOldFast
+		}
+		if err := predict(ctx, x); err != nil {
 			return err
 		}
-		return reconstructAPEArchiveFast(ctx, y)
+		return predict(ctx, y)
 	case 1:
 		if err := reconstructAPEArchiveNormal(ctx, x, h.version); err != nil {
 			return err
@@ -32,9 +39,52 @@ func reconstructAPEArchive(ctx context.Context, h apeHeader, x, y []int32) error
 	}
 }
 
-// Normal frames shorter than eight samples store the PCM directly. Longer
-// frames start with differences that prime the predictor histories.
+// The original Fast predictor operates directly on PCM. Frames shorter than
+// 32 samples contain raw samples, and longer frames begin with eight
+// differences that are integrated before starting adaptive prediction.
+func reconstructAPEArchiveOldFast(ctx context.Context, samples []int32) error {
+	if len(samples) < 32 {
+		return nil
+	}
+	integrateAPEArchiveDifferences(samples[:apeArchiveEarlyWarmup])
+
+	weight := int32(4000)
+	for i, residual := range samples[apeArchiveEarlyWarmup:] {
+		if i%1024 == 0 {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+		}
+		index := i + apeArchiveEarlyWarmup
+		prediction := 2*samples[index-1] - samples[index-2]
+		samples[index] = residual + ((weight * prediction) >> 12)
+		weight += 4 * apeArchiveEarlyStep(residual, prediction)
+	}
+	return nil
+}
+
+func integrateAPEArchiveDifferences(samples []int32) {
+	for i := 1; i < len(samples); i++ {
+		samples[i] += samples[i-1]
+	}
+}
+
+func apeArchiveEarlyStep(input, prediction int32) int32 {
+	if input == 0 {
+		return 0
+	}
+	if (input > 0) == (prediction > 0) {
+		return 1
+	}
+	return -1
+}
+
+// Normal uses different priming histories and adaptive stages across the
+// three archival predictor generations.
 func reconstructAPEArchiveNormal(ctx context.Context, samples []int32, version int) error {
+	if version < apeArchiveEarlyPredictorVersion {
+		return reconstructAPEArchiveEarliestNormal(ctx, samples)
+	}
 	if len(samples) < 8 {
 		return nil
 	}
@@ -42,6 +92,44 @@ func reconstructAPEArchiveNormal(ctx context.Context, samples []int32, version i
 		return applyAPEArchiveOldCascade(ctx, samples, 5)
 	}
 	return applyAPEArchiveCascade(ctx, samples, 4, 10)
+}
+
+// The first Normal cascade primes both predictors with eight differences.
+// The cubic and linear stages each retain their own recovered differences.
+func reconstructAPEArchiveEarliestNormal(ctx context.Context, samples []int32) error {
+	if len(samples) < 32 {
+		return nil
+	}
+	warmup := samples[:apeArchiveEarlyWarmup]
+	cubic := [3]int32{warmup[7], warmup[6], warmup[5]}
+	linear := [2]int32{warmup[7], warmup[6]}
+	integrateAPEArchiveDifferences(warmup)
+	output := warmup[7]
+	cubicGain, linearGain, outputGain := int32(300), int32(3000), int32(3900)
+
+	for i, residual := range samples[apeArchiveEarlyWarmup:] {
+		if i%1024 == 0 {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+		}
+
+		cubicPrediction := 3*(cubic[0]-cubic[1]) + cubic[2]
+		nextCubic := residual + ((cubicGain * cubicPrediction) >> 12)
+		linearPrediction := 2*linear[0] - linear[1]
+		nextLinear := nextCubic + ((linearGain * linearPrediction) >> 12)
+		nextOutput := nextLinear + ((outputGain * output) >> 12)
+
+		cubicGain += 4 * apeArchiveEarlyStep(residual, cubicPrediction)
+		linearGain += 12 * apeArchiveEarlyStep(nextCubic, linearPrediction)
+		outputGain += apeArchiveEarlyStep(nextLinear, output)
+
+		cubic = [3]int32{nextCubic, cubic[0], cubic[1]}
+		linear = [2]int32{nextLinear, linear[0]}
+		output = nextOutput
+		samples[i+apeArchiveEarlyWarmup] = output
+	}
+	return nil
 }
 
 func applyAPEArchiveCascade(ctx context.Context, samples []int32, warmup int, secondShift uint) error {

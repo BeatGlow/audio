@@ -3,6 +3,12 @@ package codec
 import "context"
 
 func reconstructAPEArchiveHigh(ctx context.Context, samples []int32, version int) error {
+	if version < apeArchiveEarlyPredictorVersion {
+		if err := filterAPEArchiveEarliestHigh(ctx, samples); err != nil {
+			return err
+		}
+		return reconstructAPEArchiveEarliestNormal(ctx, samples)
+	}
 	if version < 3600 {
 		return reconstructAPEArchiveHighEarly(ctx, samples)
 	}
