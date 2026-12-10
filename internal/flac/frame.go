@@ -4,8 +4,6 @@ import (
 	"errors"
 	"io"
 	"slices"
-
-	"github.com/BeatGlow/audio/codec/flac/header"
 )
 
 // Only a 32-bit stereo frame can need a 33-bit side plane.
@@ -27,7 +25,7 @@ type Frame struct {
 
 // Decode reads one RFC 9639 frame and publishes its samples after both checksums
 // have been verified. EOF reports the end of input between frames.
-func Decode(r *Reader, info header.StreamInfo, output *Frame) error {
+func Decode(r *Reader, info StreamInfo, output *Frame) error {
 	r.beginFrame()
 	defer func() { r.inFrame = false }()
 
@@ -67,7 +65,7 @@ func Decode(r *Reader, info header.StreamInfo, output *Frame) error {
 		return ErrCRCMismatch
 	}
 	if padding != 0 {
-		return header.ErrUnsupported
+		return ErrUnsupported
 	}
 	if invalidSample {
 		return ErrSampleOutOfRange
@@ -168,20 +166,3 @@ func writeStereoPCM[L, R frameSample](pcm []int32, first []L, second []R, header
 	}
 	return nil
 }
-
-// RFC 9639 section 9.3: x^16 + x^15 + x^2 + 1.
-var frameCRC16Table = func() [256]uint16 {
-	var table [256]uint16
-	for index := range table {
-		value := uint16(index) << 8
-		for range 8 {
-			if value&0x8000 != 0 {
-				value = value<<1 ^ 0x8005
-			} else {
-				value <<= 1
-			}
-		}
-		table[index] = value
-	}
-	return table
-}()

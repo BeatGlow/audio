@@ -10,7 +10,8 @@ import (
 	"testing"
 
 	"github.com/BeatGlow/audio"
-	_ "github.com/BeatGlow/audio/codec/all"
+	_ "github.com/BeatGlow/audio/media/codec/all"
+	_ "github.com/BeatGlow/audio/media/container/all"
 	"github.com/BeatGlow/audio/waveform"
 )
 
@@ -21,15 +22,15 @@ func TestWaveformFileAPIsRejectNilContextBeforeOpeningInput(t *testing.T) {
 		call func() error
 	}{
 		{"waveform", func() error {
-			_, err := waveform.WaveForm(ctx, nil, 0, waveform.Options{})
+			_, err := waveform.File(ctx, nil, 0, waveform.Options{})
 			return err
 		}},
 		{"CUE track", func() error {
-			_, err := waveform.WaveFormCUE(ctx, nil, "disc.cue", 1, waveform.Options{})
+			_, err := waveform.CUETrack(ctx, nil, "disc.cue", 1, waveform.Options{})
 			return err
 		}},
 		{"CUE sheet", func() error {
-			_, err := waveform.WaveFormsCUE(ctx, nil, "disc.cue", waveform.Options{})
+			_, err := waveform.CUETracks(ctx, nil, "disc.cue", waveform.Options{})
 			return err
 		}},
 	} {
@@ -60,7 +61,7 @@ func TestWaveFormPreservesLoudAndQuietSectionsAcrossTheTrack(t *testing.T) {
 			if _, err := reader.Seek(1, io.SeekStart); err != nil {
 				t.Fatal(err)
 			}
-			wave, err := waveform.WaveForm(t.Context(), reader, reader.Size(), waveform.Options{})
+			wave, err := waveform.File(t.Context(), reader, reader.Size(), waveform.Options{})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -75,7 +76,7 @@ func TestWaveFormPreservesLoudAndQuietSectionsAcrossTheTrack(t *testing.T) {
 		})
 	}
 	truncated := bytes.NewReader(waveformWAV()[:47])
-	if _, err := waveform.WaveForm(t.Context(), truncated, truncated.Size(), waveform.Options{}); !errors.Is(err, io.ErrUnexpectedEOF) {
+	if _, err := waveform.File(t.Context(), truncated, truncated.Size(), waveform.Options{}); !errors.Is(err, io.ErrUnexpectedEOF) {
 		t.Fatalf("truncated recording error = %v, want unexpected EOF", err)
 	}
 }
@@ -87,7 +88,7 @@ func TestWaveFormReportsCancellationDuringMetadataRead(t *testing.T) {
 		Reader: bytes.NewReader(waveformWAV()),
 		cancel: cancel,
 	}
-	if _, err := waveform.WaveForm(ctx, reader, reader.Size(), waveform.Options{}); !errors.Is(err, context.Canceled) {
+	if _, err := waveform.File(ctx, reader, reader.Size(), waveform.Options{}); !errors.Is(err, context.Canceled) {
 		t.Fatalf("waveform cancellation error = %v, want context.Canceled", err)
 	}
 }
@@ -132,7 +133,7 @@ func TestWaveFormFoldsSurroundIntoSeparateLeftAndRightPeaks(t *testing.T) {
 		}
 		le.PutUint16(data[68+frame*channels*2+channel*2:], 16384)
 	}
-	wave, err := waveform.WaveForm(t.Context(), bytes.NewReader(data), int64(len(data)), waveform.Options{})
+	wave, err := waveform.File(t.Context(), bytes.NewReader(data), int64(len(data)), waveform.Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -178,7 +179,7 @@ func TestWaveFormKeepsWAVEChannelMasksAndUnclippedFloatMix(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			data := extensibleStereoWAVE(tc.frame, tc.tag, tc.mask)
-			points, err := waveform.WaveForm(t.Context(), bytes.NewReader(data), int64(len(data)), waveform.Options{})
+			points, err := waveform.File(t.Context(), bytes.NewReader(data), int64(len(data)), waveform.Options{})
 			if err != nil || len(points) != waveform.DefaultPoints {
 				t.Fatalf("waveform has %d points and error %v", len(points), err)
 			}
@@ -250,12 +251,12 @@ func TestWaveFormOptionsChangePointCountAndResampleBeforeMeasuring(t *testing.T)
 	}
 	reader := bytes.NewReader(data)
 	options := waveform.Options{Points: 8}
-	native, err := waveform.WaveForm(t.Context(), reader, reader.Size(), options)
+	native, err := waveform.File(t.Context(), reader, reader.Size(), options)
 	if err != nil || len(native) != 8 || native[4] != [2]float32{0.75, 0.75} {
 		t.Fatalf("native peaks = %v, error %v", native, err)
 	}
-	options.SampleRate = 8000
-	resampled, err := waveform.WaveForm(t.Context(), reader, reader.Size(), options)
+	options.RateHz = 8000
+	resampled, err := waveform.File(t.Context(), reader, reader.Size(), options)
 	if err != nil || len(resampled) != 8 {
 		t.Fatalf("resampled peaks = %v, error %v", resampled, err)
 	}

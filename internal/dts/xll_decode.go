@@ -152,7 +152,7 @@ func (d *Decoder) decodeXLL(f *Frame) (audio.Buffer[int32], error) {
 	for start := 0; start < f.Samples; start += plan.samplesPerSegment {
 		for i := range sets {
 			state := &states[i]
-			size := int(navi.read(plan.sizeWidth)) + 1
+			size := int(navi.Read(plan.sizeWidth)) + 1
 			segment := plan.segmentBytes[next : next+size]
 			next += size
 			if err := state.unpack(segment, start, plan.samplesPerSegment); err != nil {
@@ -288,11 +288,11 @@ func parseLosslessBand(set *losslessSet, plan *losslessPlan) (losslessBand, erro
 	for i := range channels {
 		band.original[i] = i
 	}
-	if r.flag() {
+	if r.Flag() {
 		width := bits.Len(uint(channels - 1))
 		var used uint32
 		for i := range channels {
-			j := int(r.read(width))
+			j := int(r.Read(width))
 			if j >= channels || used&(1<<j) != 0 {
 				return losslessBand{}, fmt.Errorf("%w: invalid XLL channel permutation", ErrInvalid)
 			}
@@ -300,25 +300,25 @@ func parseLosslessBand(set *losslessSet, plan *losslessPlan) (losslessBand, erro
 			band.original[i] = j
 		}
 		for i := range channels / 2 {
-			if r.flag() {
-				band.pairwise[i] = int8(signedResidual(r.read(7)))
+			if r.Flag() {
+				band.pairwise[i] = int8(signedResidual(r.Read(7)))
 			}
 		}
 	}
 	for i := range channels {
-		band.adaptiveOrder[i] = int(r.read(4))
+		band.adaptiveOrder[i] = int(r.Read(4))
 	}
 	for i := range channels {
 		if band.adaptiveOrder[i] == 0 {
-			band.fixedOrder[i] = int(r.read(2))
+			band.fixedOrder[i] = int(r.Read(2))
 		}
 	}
 	for i := range channels {
 		for j := range band.adaptiveOrder[i] {
-			band.reflection[i][j] = int8(signedResidual(r.read(8)))
+			band.reflection[i][j] = int8(signedResidual(r.Read(8)))
 		}
 	}
-	if r.err != nil {
+	if r.Err != nil {
 		return losslessBand{}, fmt.Errorf("%w: incomplete XLL low-band channel parameters", ErrInvalid)
 	}
 	if plan.scalable {
@@ -366,17 +366,17 @@ type xllSegmentCoding struct {
 // of the previous segment and continue the same reconstruction.
 func (s *xllSegmentCoding) unpack(segment []byte, width, offset, count int, band *losslessBand, planes [][]int32) error {
 	r := bitsIn(segment)
-	reuse := offset != 0 && r.flag()
+	reuse := offset != 0 && r.Flag()
 	if !reuse {
-		s.common = r.flag()
+		s.common = r.Flag()
 		paramCount := len(planes)
 		if s.common {
 			paramCount = 1
 		}
 		for index := range paramCount {
-			p := xllCodingParameter{rice: r.flag()}
-			if p.rice && !s.common && r.flag() {
-				p.isolatedWidth = int(r.read(width)) + 1
+			p := xllCodingParameter{rice: r.Flag()}
+			if p.rice && !s.common && r.Flag() {
+				p.isolatedWidth = int(r.Read(width)) + 1
 			}
 			s.parameters[index] = p
 		}
@@ -413,19 +413,19 @@ func (s *xllSegmentCoding) unpack(segment []byte, width, offset, count int, band
 		} else if err := readXLLHybridResiduals(&r, destination[warmup:], bits.Len(uint(count-1)), p); err != nil {
 			return err
 		}
-		if r.err != nil {
-			return fmt.Errorf("%w: incomplete XLL residuals: %w", ErrInvalid, r.err)
+		if r.Err != nil {
+			return fmt.Errorf("%w: incomplete XLL residuals: %w", ErrInvalid, r.Err)
 		}
 	}
-	remaining := r.end - r.pos
-	if remaining >= 8 || r.read(remaining) != 0 {
+	remaining := r.End - r.Pos
+	if remaining >= 8 || r.Read(remaining) != 0 {
 		return fmt.Errorf("%w: invalid XLL segment padding or extent", ErrInvalid)
 	}
 	return nil
 }
 
 func xllEntropyWidth(r *bitReader, bits int, rice bool) int {
-	width := int(r.read(bits))
+	width := int(r.Read(bits))
 	if !rice && width > 0 {
 		width++
 	}
@@ -436,10 +436,10 @@ func xllEntropyWidth(r *bitReader, bits int, rice bool) int {
 // predictor warm-up. Reuse the residual buffer to mark them before decoding.
 func readXLLHybridResiduals(r *bitReader, dst []int32, locationBits int, p xllCodingParameter) error {
 	clear(dst)
-	for range r.read(locationBits) {
-		position := int(r.read(locationBits))
-		if r.err != nil {
-			return fmt.Errorf("%w: incomplete XLL hybrid Rice positions: %w", ErrInvalid, r.err)
+	for range r.Read(locationBits) {
+		position := int(r.Read(locationBits))
+		if r.Err != nil {
+			return fmt.Errorf("%w: incomplete XLL hybrid Rice positions: %w", ErrInvalid, r.Err)
 		}
 		if position >= len(dst) || dst[position] != 0 {
 			return fmt.Errorf("%w: invalid XLL hybrid Rice position %d", ErrInvalid, position)
@@ -450,7 +450,7 @@ func readXLLHybridResiduals(r *bitReader, dst []int32, locationBits int, p xllCo
 	for i, marker := range dst {
 		if marker != 0 {
 			readXLLResiduals(r, dst[start:i], p.rest, true)
-			dst[i] = signedResidual(r.read(p.isolatedWidth))
+			dst[i] = signedResidual(r.Read(p.isolatedWidth))
 			start = i + 1
 		}
 	}
@@ -461,23 +461,23 @@ func readXLLHybridResiduals(r *bitReader, dst []int32, locationBits int, p xllCo
 func readXLLResiduals(r *bitReader, dst []int32, width int, rice bool) {
 	if !rice {
 		for i := range dst {
-			dst[i] = signedResidual(r.read(width))
+			dst[i] = signedResidual(r.Read(width))
 		}
 		return
 	}
 	for i := range dst {
 		var quotient uint32
-		for !r.flag() {
-			if r.err != nil {
+		for !r.Flag() {
+			if r.Err != nil {
 				return
 			}
 			if quotient == math.MaxUint32>>width {
-				r.err = fmt.Errorf("XLL Rice code overflows a residual")
+				r.Err = fmt.Errorf("XLL Rice code overflows a residual")
 				return
 			}
 			quotient++
 		}
-		dst[i] = signedResidual(quotient<<width | r.read(width))
+		dst[i] = signedResidual(quotient<<width | r.Read(width))
 	}
 }
 

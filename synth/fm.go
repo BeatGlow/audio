@@ -1,8 +1,6 @@
 package synth
 
 import (
-	"errors"
-	"fmt"
 	"math"
 
 	"github.com/BeatGlow/audio"
@@ -23,10 +21,10 @@ type FM[T audio.Sample] struct {
 // With a nil envelope, Release stops the voice immediately.
 func (f FM[T]) NewVoice(format audio.Format) (Voice[T], error) {
 	if !positiveFinite(f.CarrierRatio) || !positiveFinite(f.ModulatorRatio) {
-		return nil, errors.New("FM operator ratios must be finite and positive")
+		return nil, invalidf("FM operator ratios must be finite and positive")
 	}
 	if !(f.ModulationIndex >= 0) || math.IsInf(f.ModulationIndex, 0) {
-		return nil, errors.New("FM modulation index must be finite and nonnegative")
+		return nil, invalidf("FM modulation index must be finite and nonnegative")
 	}
 	voice, err := newSineVoice[T](format)
 	if err != nil {
@@ -40,10 +38,10 @@ func (f FM[T]) NewVoice(format audio.Format) (Voice[T], error) {
 	if f.Envelope != nil {
 		state.envelope, err = f.Envelope.NewState(format.RateHz)
 		if err != nil {
-			return nil, fmt.Errorf("create FM envelope: %w", err)
+			return nil, wrapf(err, "create FM envelope")
 		}
 		if state.envelope == nil {
-			return nil, errors.New("FM envelope returned no state")
+			return nil, invalidf("FM envelope returned no state")
 		}
 		state.tick, _ = state.envelope.(TickEnvelopeState)
 		state.finite, _ = state.envelope.(FiniteEnvelopeState)
@@ -62,7 +60,7 @@ func (v *fmVoice[T]) ScheduleTick(firstFrame, endFrame int64) error {
 		return err
 	}
 	if endFrame <= firstFrame || firstFrame < v.fm.lastTickEnd {
-		return errors.New("FM voice ticks must be positive and nonoverlapping")
+		return invalidf("FM voice ticks must be positive and nonoverlapping")
 	}
 	v.fm.lastTickEnd = endFrame
 	if v.fm.tick != nil {

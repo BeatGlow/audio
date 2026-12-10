@@ -48,33 +48,15 @@ func PlaybackDevices(ctx context.Context) ([]PlaybackDevice, error) {
 	if err != nil {
 		return nil, err
 	}
-
-	address := objectPropertyAddress{selector: deviceList, scope: scopeGlobal}
-	var size uint32
-	if err := statusError("AudioObjectGetPropertyDataSize(Devices)",
-		api.objectDataSize(systemObject, &address, 0, nil, &size)); err != nil {
+	ids, err := api.deviceIDs()
+	if err != nil {
 		return nil, err
-	}
-	if size == 0 {
-		return nil, ctx.Err()
-	}
-	const idSize = uint32(unsafe.Sizeof(uint32(0)))
-	if size%idSize != 0 {
-		return nil, fmt.Errorf("CoreAudio returned an invalid device list size %d", size)
-	}
-	ids := make([]uint32, size/idSize)
-	if err := statusError("AudioObjectGetPropertyData(Devices)",
-		api.objectData(systemObject, &address, 0, nil, &size, unsafe.Pointer(&ids[0]))); err != nil {
-		return nil, err
-	}
-	if size%idSize != 0 || size/idSize > uint32(len(ids)) {
-		return nil, fmt.Errorf("CoreAudio returned an invalid device list size %d", size)
 	}
 
 	defaultID := api.defaultPlaybackID()
 	streams := objectPropertyAddress{selector: deviceStreams, scope: scopeOutput}
 	var devices []PlaybackDevice
-	for _, id := range ids[:size/idSize] {
+	for _, id := range ids {
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
@@ -91,6 +73,32 @@ func PlaybackDevices(ctx context.Context) ([]PlaybackDevice, error) {
 		}
 	}
 	return devices, ctx.Err()
+}
+
+// deviceIDs lists the audio objects of all devices.
+func (a *nativeAPI) deviceIDs() ([]uint32, error) {
+	address := objectPropertyAddress{selector: deviceList, scope: scopeGlobal}
+	var size uint32
+	if err := statusError("AudioObjectGetPropertyDataSize(Devices)",
+		a.objectDataSize(systemObject, &address, 0, nil, &size)); err != nil {
+		return nil, err
+	}
+	if size == 0 {
+		return nil, nil
+	}
+	const idSize = uint32(unsafe.Sizeof(uint32(0)))
+	if size%idSize != 0 {
+		return nil, fmt.Errorf("CoreAudio returned an invalid device list size %d", size)
+	}
+	ids := make([]uint32, size/idSize)
+	if err := statusError("AudioObjectGetPropertyData(Devices)",
+		a.objectData(systemObject, &address, 0, nil, &size, unsafe.Pointer(&ids[0]))); err != nil {
+		return nil, err
+	}
+	if size%idSize != 0 || size/idSize > uint32(len(ids)) {
+		return nil, fmt.Errorf("CoreAudio returned an invalid device list size %d", size)
+	}
+	return ids[:size/idSize], nil
 }
 
 func (a *nativeAPI) defaultPlaybackID() uint32 {

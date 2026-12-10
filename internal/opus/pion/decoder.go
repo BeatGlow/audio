@@ -1,7 +1,4 @@
-// SPDX-FileCopyrightText: 2026 The Pion community <https://pion.ly>
-// SPDX-License-Identifier: MIT
-
-// Package opus provides a Opus Audio Codec RFC 6716 implementation
+// Package opus decodes Opus audio.
 package opus
 
 import (
@@ -61,13 +58,6 @@ type silkCeltAddition struct {
 	audio        []float32
 	startSample  int
 	channelCount int
-}
-
-// NewDecoder creates a new Opus Decoder.
-func NewDecoder() Decoder {
-	decoder, _ := NewDecoderWithOutput(BandwidthFullband.SampleRate(), 1)
-
-	return decoder
 }
 
 // NewDecoderWithOutput creates a new Opus Decoder with the requested output sample rate and channel count.
@@ -1102,12 +1092,6 @@ func (d *Decoder) copyResampledSamples(out []float32, channelCount int) {
 	}
 }
 
-func float32ToInt16(in []float32, out []int16, sampleCount int) {
-	for i := range sampleCount {
-		out[i] = bitdepth.Float32ToSigned16(in[i])
-	}
-}
-
 func resizeFloat32Buffer(buffer *[]float32, sampleCount int) []float32 {
 	if cap(*buffer) < sampleCount {
 		*buffer = make([]float32, sampleCount)
@@ -1137,30 +1121,6 @@ func (d *Decoder) Decode(in, out []byte) (bandwidth Bandwidth, isStereo bool, er
 	)
 
 	return
-}
-
-// DecodeFloat32 decodes the Opus bitstream into F32LE PCM.
-func (d *Decoder) DecodeFloat32(in []byte, out []float32) (bandwidth Bandwidth, isStereo bool, err error) {
-	_, bandwidth, isStereo, err = d.decodeToFloat32(in, out)
-
-	return
-}
-
-// DecodeToInt16 decodes Opus data into signed 16-bit PCM and returns the sample count per channel.
-func (d *Decoder) DecodeToInt16(in []byte, out []int16) (int, error) {
-	if cap(d.floatBuffer) < len(out) {
-		d.floatBuffer = make([]float32, len(out))
-	}
-	d.floatBuffer = d.floatBuffer[:len(out)]
-
-	sampleCount, _, _, err := d.decodeToFloat32(in, d.floatBuffer)
-	if err != nil {
-		return 0, err
-	}
-
-	float32ToInt16(d.floatBuffer, out, sampleCount*d.channels)
-
-	return sampleCount, nil
 }
 
 // DecodeToFloat32 decodes Opus data into float32 PCM and returns the sample count per channel.

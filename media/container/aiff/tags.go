@@ -1,0 +1,127 @@
+package aiff
+
+import (
+	"encoding/binary"
+	"fmt"
+	"io"
+	"strings"
+
+	"github.com/BeatGlow/audio/internal/iff"
+	"github.com/BeatGlow/audio/internal/tagdata"
+	"github.com/BeatGlow/audio/tag"
+)
+
+const (
+	namespace = "aiff"
+	form      = "FORM"
+	title     = "NAME"
+	author    = "AUTH"
+	copyright = "(c) "
+	note      = "ANNO"
+	comments  = "COMT"
+
+	id3Lower = "id3 "
+)
+
+// scanTags scans AIFF text and ID3 chunks without reading sound data.
+func scanTags(source io.ReaderAt, size int64) (tagdata.Result, error) {
+	var result tagdata.Result
+	var header [iff.FileHeaderSize]byte
+	if _, err := source.ReadAt(header[:], 0); err != nil {
+		return result, err
+	}
+	if !matchPrefix(header[:], format) && !matchPrefix(header[:], aifcFormat) {
+		return result, fmt.Errorf("invalid AIFF form")
+	}
+	end := min(size, 8+int64(binary.BigEndian.Uint32(header[4:8])))
+	budget := int64(iff.MaxTagBytes)
+	pos := int64(iff.FileHeaderSize)
+	for count := 0; pos < end; count++ {
+		if count == iff.MaxChunks {
+			return result, fmt.Errorf("AIFF metadata chunk limit exceeded")
+		}
+		id, length, err := iff.ReadHeader(source, pos, end, binary.BigEndian)
+		if err != nil {
+			return result, err
+		}
+		start := pos + iff.HeaderSize
+		pos, err = iff.End(start, length, end)
+		if err != nil {
+			return result, err
+		}
+		switch id {
+		case title, author, copyright, note, comments, tagdata.ID3ChunkName, id3Lower:
+			if err := iff.Reserve(&budget, length); err != nil {
+				return result, err
+			}
+			if err := readTagChunk(&result, io.NewSectionReader(source, start, length), id); err != nil {
+				return result, err
+			}
+		}
+	}
+	return result, nil
+}
+
+func readTagChunk(result *tagdata.Result, block *io.SectionReader, id string) error {
+	switch id {
+	case tagdata.ID3ChunkName, id3Lower:
+		tags, err := tagdata.ReadID3Tags(block, block.Size())
+		if len(result.Texts)+len(result.Pictures)+len(tags.Texts)+len(tags.Pictures) > iff.MaxChunks {
+			return fmt.Errorf("AIFF metadata field limit exceeded")
+		}
+		result.Texts = append(result.Texts, tags.Texts...)
+		result.Pictures = append(result.Pictures, tags.Pictures...)
+		return err
+	case comments:
+		return readComments(result, block)
+	}
+	if block.Size() > iff.MaxTextBytes {
+		return io.ErrShortBuffer
+	}
+	if len(result.Texts)+len(result.Pictures) == iff.MaxChunks {
+		return fmt.Errorf("AIFF metadata field limit exceeded")
+	}
+	raw, err := io.ReadAll(block)
+	if err != nil {
+		return err
+	}
+	key := tag.Unknown
+	if id == title {
+		key = tag.Title
+	}
+	addText(result, id, key, raw)
+	return nil
+}
+
+func readComments(result *tagdata.Result, block *io.SectionReader) error {
+	var count [2]byte
+	if _, err := io.ReadFull(block, count[:]); err != nil {
+		return err
+	}
+	if int(binary.BigEndian.Uint16(count[:]))+len(result.Texts)+len(result.Pictures) > iff.MaxChunks {
+		return fmt.Errorf("AIFF comment limit exceeded")
+	}
+	var header [8]byte
+	for range binary.BigEndian.Uint16(count[:]) {
+		if _, err := io.ReadFull(block, header[:]); err != nil {
+			return err
+		}
+		size := int(binary.BigEndian.Uint16(header[6:8]))
+		padded := make([]byte, size+size%2)
+		if _, err := io.ReadFull(block, padded); err != nil {
+			return err
+		}
+		addText(result, comments, tag.Unknown, padded[:size])
+	}
+	return nil
+}
+
+func addText(result *tagdata.Result, id string, key tag.Key, raw []byte) {
+	value := strings.ToValidUTF8(string(raw), "\uFFFD")
+	result.Texts = append(result.Texts, tag.SourceTag{
+		Key:       key,
+		Namespace: namespace,
+		Name:      id,
+		Values:    []string{value},
+	})
+}

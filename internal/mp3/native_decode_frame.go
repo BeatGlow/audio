@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"io"
 
-	"github.com/BeatGlow/audio/codec/mp3/header"
+	"github.com/BeatGlow/audio/internal/bits"
 )
 
 const (
@@ -15,9 +15,6 @@ const (
 )
 
 var (
-	// ErrLayerIIIFrameProfile indicates an unsupported Layer III frame.
-	ErrLayerIIIFrameProfile = header.ErrLayerIIIFrameProfile
-
 	// ErrLayerIIIReservoir identifies a frame that refers to unavailable history.
 	ErrLayerIIIReservoir = errors.New("MPEG Layer III main data precedes available history")
 )
@@ -26,7 +23,7 @@ var (
 // decode one MPEG Layer III frame. Its granules are indexed by time, then
 // channel. MainData starts at the first granule's first scalefactor bit.
 type LayerIIIFrame struct {
-	header.Frame
+	Frame
 	SCFSI        [2]uint8 // Four reuse flags per channel, in bitstream order.
 	Granules     [2][2]LayerIIIGranule
 	MainData     []byte
@@ -57,19 +54,10 @@ type LayerIIIFrameParser struct {
 	length  int
 }
 
-// Parse reads a frame at the start of input and ignores bytes beyond it.
-// The caller advances by the returned frame's Bytes. A frame with a missing
-// reservoir is returned alongside ErrLayerIIIReservoir. Its payload becomes
-// available to subsequent frames so parsing can resume after a midstream start.
-// Other errors leave history unchanged.
-func (p *LayerIIIFrameParser) Parse(input []byte) (LayerIIIFrame, error) {
-	return p.ParseSized(input, 0)
-}
-
 // ParseSized takes the inferred unpadded frame length for a free-format
 // stream. A zero length requires the frame header to specify a bitrate.
 func (p *LayerIIIFrameParser) ParseSized(input []byte, unpaddedBytes int) (LayerIIIFrame, error) {
-	info, sideStart, err := header.Parse(input, unpaddedBytes)
+	info, sideStart, err := Parse(input, unpaddedBytes)
 	if err != nil {
 		return LayerIIIFrame{}, err
 	}
@@ -82,7 +70,7 @@ func (p *LayerIIIFrameParser) ParseSized(input []byte, unpaddedBytes int) (Layer
 		return LayerIIIFrame{}, fmt.Errorf("%w: frame too short for side information", ErrCorruptStream)
 	}
 	side := input[sideStart:sideEnd]
-	if sideStart != header.HeaderSize &&
+	if sideStart != HeaderSize &&
 		layerIIIDecodeCRC(input[2:4], side) != binary.BigEndian.Uint16(input[4:6]) {
 		return LayerIIIFrame{}, fmt.Errorf("%w: MPEG audio CRC mismatch", ErrCorruptStream)
 	}
@@ -106,11 +94,6 @@ func (p *LayerIIIFrameParser) ParseSized(input []byte, unpaddedBytes int) (Layer
 	copy(frame.MainData[n:], slots)
 	p.saveSlots(slots)
 	return frame, nil
-}
-
-// Reset discards history after a seek or other discontinuity.
-func (p *LayerIIIFrameParser) Reset() {
-	p.length = 0
 }
 
 // Only bytes from the main-data slots participate in the back-pointer.
@@ -144,26 +127,26 @@ func layerIIIDecodeCRC(header, side []byte) uint16 {
 
 // Side-information layout follows ISO/IEC 11172-3 and 13818-3 section 2.4.1.7.
 func (f *LayerIIIFrame) decodeSideInfo(side []byte) (int, error) {
-	bits := layerIIISideBits{data: side}
+	r := layerIIISideBits{Reader: bits.New(side)}
 	mpeg1 := f.Version == layerIIIMPEG1
 	var back int
 	if mpeg1 {
-		back = int(bits.take(9))
+		back = int(r.Read(9))
 		privateBits := 3
 		if f.Channels == 1 {
 			privateBits = 5
 		}
-		bits.take(privateBits)
+		r.Read(privateBits)
 		for ch := range f.Channels {
-			f.SCFSI[ch] = uint8(bits.take(4))
+			f.SCFSI[ch] = uint8(r.Read(4))
 		}
 	} else {
-		back = int(bits.take(8))
-		bits.take(f.Channels)
+		back = int(r.Read(8))
+		r.Read(f.Channels)
 	}
 	for gr := range f.Samples / mpeg1GranuleSamples {
 		for ch := range f.Channels {
-			granule, err := bits.granule(mpeg1)
+			granule, err := r.granule(mpeg1)
 			if err != nil {
 				return 0, err
 			}
@@ -171,63 +154,55 @@ func (f *LayerIIIFrame) decodeSideInfo(side []byte) (int, error) {
 			f.MainDataBits += granule.Part23Length
 		}
 	}
+	if r.Err != nil {
+		return 0, r.Err
+	}
 	return back, nil
 }
 
 // The caller supplies the complete side-information bytes. The fixed-width
 // syntax consumes exactly that slice for either window-switching branch.
 type layerIIISideBits struct {
-	data []byte
-	pos  int
-}
-
-func (b *layerIIISideBits) take(width int) uint16 {
-	var value uint16
-	for range width {
-		bit := (b.data[b.pos/8] >> (7 - b.pos%8)) & 1
-		value = value<<1 | uint16(bit)
-		b.pos++
-	}
-	return value
+	bits.Reader
 }
 
 func (b *layerIIISideBits) granule(mpeg1 bool) (LayerIIIGranule, error) {
 	g := LayerIIIGranule{
-		Part23Length: int(b.take(12)),
-		BigValues:    int(b.take(9)),
-		GlobalGain:   uint8(b.take(8)),
+		Part23Length: int(b.Read(12)),
+		BigValues:    int(b.Read(9)),
+		GlobalGain:   uint8(b.Read(8)),
 	}
 	if mpeg1 {
-		g.ScalefacCompress = b.take(4)
+		g.ScalefacCompress = uint16(b.Read(4))
 	} else {
-		g.ScalefacCompress = b.take(9)
+		g.ScalefacCompress = uint16(b.Read(9))
 	}
 	if g.BigValues > 288 {
 		return LayerIIIGranule{}, fmt.Errorf("%w: more than 576 spectral lines", ErrCorruptStream)
 	}
-	if b.take(1) == 0 {
+	if b.Read(1) == 0 {
 		for i := range g.TableSelect {
-			g.TableSelect[i] = uint8(b.take(5))
+			g.TableSelect[i] = uint8(b.Read(5))
 		}
-		g.Region0Count = uint8(b.take(4))
-		g.Region1Count = uint8(b.take(3))
+		g.Region0Count = uint8(b.Read(4))
+		g.Region1Count = uint8(b.Read(3))
 	} else {
-		g.BlockType = uint8(b.take(2))
+		g.BlockType = uint8(b.Read(2))
 		if g.BlockType == 0 {
 			return LayerIIIGranule{}, fmt.Errorf("%w: switched block with no block type", ErrCorruptStream)
 		}
-		g.MixedBlock = b.take(1) != 0
+		g.MixedBlock = b.Read(1) != 0
 		for i := range g.TableSelect[:2] {
-			g.TableSelect[i] = uint8(b.take(5))
+			g.TableSelect[i] = uint8(b.Read(5))
 		}
 		for i := range g.SubblockGain {
-			g.SubblockGain[i] = uint8(b.take(3))
+			g.SubblockGain[i] = uint8(b.Read(3))
 		}
 	}
 	if mpeg1 {
-		g.Preflag = b.take(1) != 0
+		g.Preflag = b.Read(1) != 0
 	}
-	g.ScalefacScale = b.take(1) != 0
-	g.Count1Table = uint8(b.take(1))
+	g.ScalefacScale = b.Read(1) != 0
+	g.Count1Table = uint8(b.Read(1))
 	return g, nil
 }

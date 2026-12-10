@@ -1,7 +1,6 @@
 package synth
 
 import (
-	"errors"
 	"math"
 	"slices"
 	"sort"
@@ -31,18 +30,18 @@ type PointEnvelope struct {
 // the note is held. A normal loop remains enabled after release.
 func (e PointEnvelope) NewState(rateHz int) (EnvelopeState, error) {
 	if rateHz <= 0 || len(e.Points) == 0 || e.Points[0].Tick != 0 {
-		return nil, errors.New("point envelope requires a positive rate and a point at tick zero")
+		return nil, invalidf("point envelope requires a positive rate and a point at tick zero")
 	}
 	for i, point := range e.Points {
 		if math.IsNaN(point.Value) || math.IsInf(point.Value, 0) ||
 			(i > 0 && point.Tick <= e.Points[i-1].Tick) {
-			return nil, errors.New("point envelope requires finite values and increasing ticks")
+			return nil, invalidf("point envelope requires finite values and increasing ticks")
 		}
 	}
 	last := e.Points[len(e.Points)-1].Tick
 	for _, loop := range []*EnvelopeLoop{e.Sustain, e.Loop} {
 		if loop != nil && (loop.StartTick < 0 || loop.EndTick < loop.StartTick || loop.EndTick > last) {
-			return nil, errors.New("point envelope loop runs outside the curve")
+			return nil, invalidf("point envelope loop runs outside the curve")
 		}
 	}
 	state := &pointEnvelopeState{points: slices.Clone(e.Points)}

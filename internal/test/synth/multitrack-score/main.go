@@ -1,4 +1,4 @@
-// Command multitrack-score plays or renders a short sequenced arrangement.
+// Command multitrack-score plays or renders a sequenced score.
 package main
 
 import (
@@ -247,7 +247,7 @@ func newScore(
 		},
 	)
 
-	seq, err := synth.NewSequencer(format, scoreDuration, tracks...)
+	seq, err := synth.NewScore(format, scoreDuration, tracks...)
 	if err != nil {
 		return nil, 0, err
 	}

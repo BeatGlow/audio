@@ -4,21 +4,25 @@ import "math"
 
 //nolint:gochecknoglobals // immutable map linking window sizes to its corresponding precomputed window slices
 var hannMap = map[int]Window{
-	8:    Hann8,
-	16:   Hann16,
-	32:   Hann32,
-	64:   Hann64,
-	128:  Hann128,
-	256:  Hann256,
-	512:  Hann512,
-	1024: Hann1024,
-	2048: Hann2048,
-	4096: Hann4096,
-	8192: Hann8192,
+	8:    hann8,
+	16:   hann16,
+	32:   hann32,
+	64:   hann64,
+	128:  hann128,
+	256:  hann256,
+	512:  hann512,
+	1024: hann1024,
+	2048: hann2048,
+	4096: hann4096,
+	8192: hann8192,
 }
 
-// Hann returns an L-point Hann window.
+// Hann returns an L-point symmetric Hann window. [PeriodicHann] is the periodic
+// form.
 // Reference: http://www.mathworks.com/help/signal/ref/hann.html
+//
+// For powers of two from 8 through 8192 the result is a shared precomputed
+// slice. Treat it as read-only.
 func Hann(i int) Window {
 	w, ok := hannMap[i]
 	if !ok {
@@ -48,22 +52,6 @@ func newHann(i int) Window {
 		return r
 	}
 }
-
-// Precomputed Hann windows for common transform sizes. Treat the
-// coefficients as read-only.
-var (
-	Hann8    = hann8
-	Hann16   = hann16
-	Hann32   = hann32
-	Hann64   = hann64
-	Hann128  = hann128
-	Hann256  = hann256
-	Hann512  = hann512
-	Hann1024 = hann1024
-	Hann2048 = hann2048
-	Hann4096 = hann4096
-	Hann8192 = hann8192
-)
 
 var (
 	hann8 = []float64{

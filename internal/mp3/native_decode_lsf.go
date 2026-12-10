@@ -1,6 +1,10 @@
 package mp3
 
-import "fmt"
+import (
+	"fmt"
+
+	"github.com/BeatGlow/audio/internal/bits"
+)
 
 // ISO/IEC 13818-3 section 2.4.3.2 gives the number of scalefactors per
 // partition. The layouts in each row are long, short, and mixed.
@@ -40,7 +44,7 @@ func lsfScaleWidths(compress int, intensity bool) (int, [4]int) {
 	}
 }
 
-func decodeLSFScales(b *mpeg1AudioBits, g *LayerIIIGranule, intensity bool, s *layerIIIScaleFactors) error {
+func decodeLSFScales(b *bits.Reader, g *LayerIIIGranule, intensity bool, s *layerIIIScaleFactors) error {
 	kind, widths := lsfScaleWidths(int(g.ScalefacCompress), intensity)
 	g.Preflag = kind == 2
 
@@ -60,8 +64,8 @@ func decodeLSFScales(b *mpeg1AudioBits, g *LayerIIIGranule, intensity bool, s *l
 	for partition, count := range lsfScalePartitions[kind][shape] {
 		width := widths[partition]
 		for range count {
-			value, ok := b.read(width)
-			if !ok {
+			value := b.Int(width)
+			if b.Err != nil {
 				return fmt.Errorf("%w: incomplete LSF scalefactors", ErrCorruptStream)
 			}
 			values[offset], positions[offset] = value, value

@@ -1,0 +1,36 @@
+seekable.decoder = "adts"
+seekable.format = rate=48000 channels=1 layout=M encoding=float32
+seekable.can-seek = false
+seekable.frame-count = unavailable
+seekable.duration = unavailable
+seekable.metadata.open.tags = 1
+seekable.metadata.open.tag000 = namespace="icy" name="icy-name" qualifier="" values=["Golden station"] normalized=none language="" locale=0 scope=stream key=station
+seekable.metadata.open.key.station = first="Golden station" values=["Golden station"]
+seekable.metadata.open.artwork = 0
+seekable.decode.frames = 11264
+seekable.decode.end = eof
+seekable.decode.sha256 = 61d9e6520ef1b93e440f9c235baca40cac8a44cd938a93019acb62f220d02cb9
+seekable.decode.ch0.stats = 0.0000000 0.0000000 0.0000000 0
+seekable.metadata.end.tags = 1
+seekable.metadata.end.tag000 = namespace="icy" name="icy-name" qualifier="" values=["Golden station"] normalized=none language="" locale=0 scope=stream key=station
+seekable.metadata.end.key.station = first="Golden station" values=["Golden station"]
+seekable.metadata.end.artwork = 0
+seekable.updates.count = 0
+forward.decoder = "adts"
+forward.format = rate=48000 channels=1 layout=M encoding=float32
+forward.can-seek = false
+forward.frame-count = unavailable
+forward.duration = unavailable
+forward.metadata.open.tags = 1
+forward.metadata.open.tag000 = namespace="icy" name="icy-name" qualifier="" values=["Golden station"] normalized=none language="" locale=0 scope=stream key=station
+forward.metadata.open.key.station = first="Golden station" values=["Golden station"]
+forward.metadata.open.artwork = 0
+forward.decode.frames = 11264
+forward.decode.end = eof
+forward.decode.sha256 = 61d9e6520ef1b93e440f9c235baca40cac8a44cd938a93019acb62f220d02cb9
+forward.decode.ch0.stats = 0.0000000 0.0000000 0.0000000 0
+forward.metadata.end.tags = 1
+forward.metadata.end.tag000 = namespace="icy" name="icy-name" qualifier="" values=["Golden station"] normalized=none language="" locale=0 scope=stream key=station
+forward.metadata.end.key.station = first="Golden station" values=["Golden station"]
+forward.metadata.end.artwork = 0
+forward.updates.count = 0

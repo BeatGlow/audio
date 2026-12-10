@@ -19,20 +19,20 @@ type windowInfo struct {
 }
 
 func readWindowInfo(b *bitReader, rateIndex int) windowInfo {
-	if b.read(1) != 0 {
-		b.err = errInvalidWindow
+	if b.Int(1) != 0 {
+		b.Err = errInvalidWindow
 	}
 	info := windowInfo{
-		sequence: b.read(2),
-		shape:    b.read(1),
+		sequence: b.Int(2),
+		shape:    b.Int(1),
 		count:    1,
 		groups:   [8]int{1},
 	}
 	if info.sequence == eightShort {
 		info.offsets = shortOffsets[rateIndex]
 		info.size = shortFrame
-		info.maxSFB = b.read(4)
-		grouping := b.read(7)
+		info.maxSFB = b.Int(4)
+		grouping := b.Int(7)
 		for window := 1; window < 8; window++ {
 			if grouping&(1<<(7-window)) == 0 {
 				info.count++
@@ -42,13 +42,13 @@ func readWindowInfo(b *bitReader, rateIndex int) windowInfo {
 	} else {
 		info.offsets = longBands(rateIndex)
 		info.size = SamplesPerFrame
-		info.maxSFB = b.read(6)
-		if b.read(1) != 0 {
-			b.err = unsupported("prediction in AAC-LC")
+		info.maxSFB = b.Int(6)
+		if b.Int(1) != 0 {
+			b.Err = unsupported("prediction in AAC-LC")
 		}
 	}
-	if b.err == nil && info.maxSFB >= len(info.offsets) {
-		b.err = errInvalidWindow
+	if b.Err == nil && info.maxSFB >= len(info.offsets) {
+		b.Err = errInvalidWindow
 	}
 	return info
 }
@@ -67,29 +67,29 @@ type channelStream struct {
 }
 
 func (c *channelStream) read(b *bitReader, rateIndex int, shared *windowInfo, right, reconstruct bool) {
-	gain := b.read(8)
+	gain := b.Int(8)
 	if shared != nil {
 		c.info = *shared
 	} else {
 		c.info = readWindowInfo(b, rateIndex)
 	}
-	if b.err != nil {
+	if b.Err != nil {
 		return
 	}
 	c.readSections(b, right)
 	c.readScales(b, gain)
 	pulses, count := c.readPulses(b)
-	c.hasTNS = b.read(1) != 0
+	c.hasTNS = b.Int(1) != 0
 	if c.hasTNS {
 		if reconstruct {
 			clear(c.tns[:])
 		}
 		c.readTNS(b, rateIndex, reconstruct)
 	}
-	if b.read(1) != 0 {
-		b.err = unsupported("gain control in AAC-LC")
+	if b.Int(1) != 0 {
+		b.Err = unsupported("gain control in AAC-LC")
 	}
-	if b.err != nil {
+	if b.Err != nil {
 		return
 	}
 	if !reconstruct {
@@ -121,19 +121,19 @@ func (c *channelStream) readSections(b *bitReader, right bool) {
 	}
 	escape := 1<<lengthBits - 1
 	for group := range c.info.count {
-		for band := 0; band < c.info.maxSFB && b.err == nil; {
-			book := b.read(4)
+		for band := 0; band < c.info.maxSFB && b.Err == nil; {
+			book := b.Int(4)
 			if book == 12 || !right && book >= intensityBack {
-				b.err = errInvalidCodeword
+				b.Err = errInvalidCodeword
 				return
 			}
 			start := band
 			for {
-				increment := b.read(lengthBits)
+				increment := b.Int(lengthBits)
 				band += increment
-				if band > c.info.maxSFB || b.err != nil {
-					if b.err == nil {
-						b.err = errInvalidWindow
+				if band > c.info.maxSFB || b.Err != nil {
+					if b.Err == nil {
+						b.Err = errInvalidWindow
 					}
 					return
 				}
@@ -142,7 +142,7 @@ func (c *channelStream) readSections(b *bitReader, right bool) {
 				}
 			}
 			if start == band {
-				b.err = errInvalidWindow
+				b.Err = errInvalidWindow
 				return
 			}
 			for i := start; i < band; i++ {
@@ -157,7 +157,7 @@ func (c *channelStream) readScales(b *bitReader, gain int) {
 	firstNoise := true
 	for group := range c.info.count {
 		for i := range c.info.maxSFB {
-			if b.err != nil {
+			if b.Err != nil {
 				return
 			}
 			band := &c.bands[group][i]
@@ -165,7 +165,7 @@ func (c *channelStream) readScales(b *bitReader, gain int) {
 			case 0:
 			case noiseBook:
 				if firstNoise {
-					noise += b.read(9) - 256
+					noise += b.Int(9) - 256
 					firstNoise = false
 				} else {
 					noise += scaleFactorBook.read(b) - 60
@@ -176,8 +176,8 @@ func (c *channelStream) readScales(b *bitReader, gain int) {
 				band.value = int16(min(max(intensity, -155), 100))
 			default:
 				scale += scaleFactorBook.read(b) - 60
-				if b.err == nil && (scale < 0 || scale > 255) {
-					b.err = errInvalidScale
+				if b.Err == nil && (scale < 0 || scale > 255) {
+					b.Err = errInvalidScale
 					return
 				}
 				band.value = int16(scale)
@@ -192,24 +192,24 @@ type spectralPulse struct {
 }
 
 func (c *channelStream) readPulses(b *bitReader) (pulses [4]spectralPulse, count int) {
-	if b.read(1) == 0 {
+	if b.Int(1) == 0 {
 		return pulses, 0
 	}
-	count = b.read(2) + 1
-	start := b.read(6)
-	if b.err != nil {
+	count = b.Int(2) + 1
+	start := b.Int(6)
+	if b.Err != nil {
 		return pulses, 0
 	}
 	if c.info.sequence == eightShort || start >= len(c.info.offsets)-1 {
-		b.err = errInvalidWindow
+		b.Err = errInvalidWindow
 		return pulses, 0
 	}
 	bin := c.info.offsets[start]
 	for i := range count {
-		bin += b.read(5)
-		amplitude := b.read(4)
+		bin += b.Int(5)
+		amplitude := b.Int(4)
 		if bin >= SamplesPerFrame {
-			b.err = errInvalidWindow
+			b.Err = errInvalidWindow
 			return pulses, 0
 		}
 		pulses[i] = spectralPulse{bin: bin, amplitude: amplitude}
@@ -227,14 +227,14 @@ func (c *channelStream) readSpectrum(b *bitReader, dst *[SamplesPerFrame]int) {
 			low, high := c.info.offsets[band], c.info.offsets[band+1]
 			if dst == nil {
 				width := spectralBookShapes[coded.book].width
-				for coefficients := (high - low) * windows; coefficients > 0 && b.err == nil; coefficients -= width {
+				for coefficients := (high - low) * windows; coefficients > 0 && b.Err == nil; coefficients -= width {
 					skipTuple(b, int(coded.book))
 				}
 				continue
 			}
 			for w := window; w < window+windows; w++ {
 				start := w * c.info.size
-				for at := start + low; at < start+high && b.err == nil; {
+				for at := start + low; at < start+high && b.Err == nil; {
 					values, width := readTuple(b, int(coded.book))
 					copy(dst[at:at+width], values[:width])
 					at += width

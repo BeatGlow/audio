@@ -4,21 +4,24 @@ import "math"
 
 //nolint:gochecknoglobals // immutable map linking window sizes to its corresponding precomputed window slices
 var blackmanMap = map[int]Window{
-	8:    Blackman8,
-	16:   Blackman16,
-	32:   Blackman32,
-	64:   Blackman64,
-	128:  Blackman128,
-	256:  Blackman256,
-	512:  Blackman512,
-	1024: Blackman1024,
-	2048: Blackman2048,
-	4096: Blackman4096,
-	8192: Blackman8192,
+	8:    blackman8,
+	16:   blackman16,
+	32:   blackman32,
+	64:   blackman64,
+	128:  blackman128,
+	256:  blackman256,
+	512:  blackman512,
+	1024: blackman1024,
+	2048: blackman2048,
+	4096: blackman4096,
+	8192: blackman8192,
 }
 
-// Blackman returns an L-point Blackman window
+// Blackman returns an L-point symmetric Blackman window.
 // Reference: http://www.mathworks.com/help/signal/ref/blackman.html
+//
+// For powers of two from 8 through 8192 the result is a shared precomputed
+// slice. Treat it as read-only.
 func Blackman(i int) Window {
 	w, ok := blackmanMap[i]
 	if !ok {
@@ -54,22 +57,6 @@ func newBlackman(i int) Window {
 		return r
 	}
 }
-
-// Precomputed Blackman windows for common transform sizes. Treat the
-// coefficients as read-only.
-var (
-	Blackman8    = blackman8
-	Blackman16   = blackman16
-	Blackman32   = blackman32
-	Blackman64   = blackman64
-	Blackman128  = blackman128
-	Blackman256  = blackman256
-	Blackman512  = blackman512
-	Blackman1024 = blackman1024
-	Blackman2048 = blackman2048
-	Blackman4096 = blackman4096
-	Blackman8192 = blackman8192
-)
 
 var (
 	blackman8 = []float64{

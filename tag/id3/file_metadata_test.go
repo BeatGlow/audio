@@ -6,11 +6,11 @@ import (
 	"io"
 	"testing"
 
-	"github.com/BeatGlow/audio"
+	"github.com/BeatGlow/audio/internal/tagdata"
 	"github.com/BeatGlow/audio/tag"
 )
 
-func TestReadMetadataLeavesID3CoverBytesUnreadUntilOpen(t *testing.T) {
+func TestReadTagsLeavesID3CoverBytesUnreadUntilOpen(t *testing.T) {
 	image := []byte{0xff, 0xd8, 0xff, 0xe1, 0xff, 0x00, 0xff, 0xd9}
 	for _, tc := range []struct {
 		name                          string
@@ -123,10 +123,11 @@ func TestReadMetadataLeavesID3CoverBytesUnreadUntilOpen(t *testing.T) {
 				start:  start,
 				end:    start + int64(len(storedImage)),
 			}
-			got, err := audio.ReadMetadata(t.Context(), source, int64(len(data)))
+			result, err := tagdata.ReadID3Tags(tagdata.WithReadContext(t.Context(), io.NewSectionReader(source, 0, int64(len(data)))), int64(len(data)))
 			if err != nil {
-				t.Fatalf("ReadMetadata failed before cover bytes were available: %v", err)
+				t.Fatalf("ReadTags failed before cover bytes were available: %v", err)
 			}
+			got := result.Metadata()
 			wantAlbum := "Album"
 			if tc.tagFlags != 0 {
 				wantAlbum = ""

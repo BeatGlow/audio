@@ -34,9 +34,13 @@ type PlaybackOptions struct {
 	QueueBuffers int
 }
 
-// Playback is a buffered sink for planar float32 PCM. CoreAudio converts the
-// queue's input format to the format of the selected system output device.
-type Playback struct {
+// PlaybackSample is the sample type of a [Playback] queue: int16 with 16 valid
+// bits, int32 with 24 or 32 valid bits, or float32.
+type PlaybackSample interface{ ~int16 | ~int32 | ~float32 }
+
+// Playback is a buffered sink for planar PCM. CoreAudio converts the queue's
+// input format to the format of the selected system output device.
+type Playback[T PlaybackSample] struct {
 	api      *nativeAPI
 	format   audio.Format
 	block    int
@@ -53,25 +57,81 @@ type Playback struct {
 }
 
 var (
-	_ audio.Sink[float32] = (*Playback)(nil)
-	_ audio.BlockSizeHint = (*Playback)(nil)
+	_ audio.Sink[float32] = (*Playback[float32])(nil)
+	_ audio.Sink[int16]   = (*Playback[int16])(nil)
+	_ audio.Sink[int32]   = (*Playback[int32])(nil)
+	_ audio.BlockSizeHint = (*Playback[float32])(nil)
 
 	nextOutputID atomic.Uintptr
-	outputs      sync.Map // uintptr callback token to *Playback
+	outputs      sync.Map // uintptr callback token to the queue's buffer returner
 )
 
-// OpenPlayback prepares a mono or stereo float32 queue for the macOS default
-// output device. Playback starts with the first nonempty write. Canceling ctx
+// bufferReturner is implemented by every Playback instantiation.
+type bufferReturner interface{ returnBuffer(*audioQueueBuffer) }
+
+// queueDescription returns the AudioStreamBasicDescription of the queue input
+// for a validated format. Integer samples are signed and native-endian. A
+// 24-bit encoding in int32 is low-aligned in a 32-bit container.
+func queueDescription[T PlaybackSample](format audio.Format) audioDescription {
+	size := uint32(unsafe.Sizeof(*new(T)))
+	flags := uint32(floatPacked)
+	if format.Encoding.Kind != audio.FloatPCM {
+		flags = signedPacked
+		if format.Encoding.Bits == 24 {
+			flags = signedInteger
+		}
+	}
+	bytesPerFrame := uint32(len(format.Layout)) * size
+	return audioDescription{
+		rate:             float64(format.RateHz),
+		format:           linearPCM,
+		flags:            flags,
+		bytesPerPacket:   bytesPerFrame,
+		framesPerPacket:  1,
+		bytesPerFrame:    bytesPerFrame,
+		channelsPerFrame: uint32(len(format.Layout)),
+		bitsPerChannel:   uint32(format.Encoding.Bits),
+	}
+}
+
+// validateQueueEncoding accepts the encodings the queue can describe.
+func validateQueueEncoding[T PlaybackSample](format audio.Format) error {
+	if err := audio.ValidateFormat[T](format); err != nil {
+		return err
+	}
+	bits := format.Encoding.Bits
+	switch any(*new(T)).(type) {
+	case int16:
+		if bits != 16 {
+			return fmt.Errorf("%w: CoreAudio int16 playback requires 16 bits, got %d", audio.ErrFormat, bits)
+		}
+	case int32:
+		if bits != 24 && bits != 32 {
+			return fmt.Errorf("%w: CoreAudio int32 playback requires 24 or 32 bits, got %d", audio.ErrFormat, bits)
+		}
+	}
+	return nil
+}
+
+// OpenPlayback prepares a queue for the macOS default output device. T selects
+// the sample type: int16 for 16-bit signed PCM, int32 for 24 or 32 valid bits
+// (24 is right-justified in the 32-bit word, as [audio.Encoding] declares), and
+// float32 for 32-bit float PCM.
+// The layout is mono, front-left/front-right stereo, or more channels with
+// CoreAudio channel labels, such as a layout from [PlaybackLayout]. CoreAudio
+// mixes channels the device lacks into the ones it has. Playback starts with the first nonempty write. Canceling ctx
 // aborts playback and releases the native queue. A nil context returns [audio.ErrNilContext].
-func OpenPlayback(ctx context.Context, format audio.Format, options PlaybackOptions) (*Playback, error) {
-	return OpenPlaybackDevice(ctx, format, options, "")
+func OpenPlayback[T PlaybackSample](
+	ctx context.Context, format audio.Format, options PlaybackOptions,
+) (*Playback[T], error) {
+	return OpenPlaybackDevice[T](ctx, format, options, "")
 }
 
 // OpenPlaybackDevice opens the output identified by a [PlaybackDevice.UID].
 // An empty UID selects the system default.
-func OpenPlaybackDevice(
+func OpenPlaybackDevice[T PlaybackSample](
 	ctx context.Context, format audio.Format, options PlaybackOptions, uid string,
-) (*Playback, error) {
+) (*Playback[T], error) {
 	if ctx == nil {
 		return nil, audio.ErrNilContext
 	}
@@ -81,10 +141,16 @@ func OpenPlaybackDevice(
 	if strings.ContainsRune(uid, 0) {
 		return nil, errors.New("CoreAudio playback device UID contains NUL")
 	}
-	if err := audio.ValidateFormat[float32](format); err != nil {
+	if err := validateQueueEncoding[T](format); err != nil {
 		return nil, err
 	}
-	if !slices.Equal(format.Layout, audio.Layout{audio.Mono}) &&
+	var channelLayout []byte
+	if len(format.Layout) > 2 {
+		var err error
+		if channelLayout, err = encodeLayout(format.Layout); err != nil {
+			return nil, err
+		}
+	} else if !slices.Equal(format.Layout, audio.Layout{audio.Mono}) &&
 		!slices.Equal(format.Layout, audio.Layout{
 			audio.FrontLeft,
 			audio.FrontRight,
@@ -120,7 +186,7 @@ func OpenPlaybackDevice(
 		return nil, err
 	}
 	playbackCtx, cancel := context.WithCancelCause(ctx)
-	p := &Playback{
+	p := &Playback[T]{
 		api:    api,
 		format: format.Clone(),
 		block:  options.BlockFrames,
@@ -133,7 +199,7 @@ func OpenPlaybackDevice(
 	p.unlock()
 
 	ready := make(chan error, 1)
-	go p.run(ready, uid)
+	go p.run(ready, uid, channelLayout)
 	if err := <-ready; err != nil {
 		cancel(err)
 		<-p.done
@@ -146,7 +212,7 @@ func OpenPlaybackDevice(
 	return p, nil
 }
 
-func (p *Playback) run(ready chan<- error, uid string) {
+func (p *Playback[T]) run(ready chan<- error, uid string, channelLayout []byte) {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
 	defer close(p.done)
@@ -162,17 +228,8 @@ func (p *Playback) run(ready chan<- error, uid string) {
 	outputs.Store(id, p)
 	defer outputs.Delete(id)
 
-	bytesPerFrame := uint32(len(p.format.Layout) * 4)
-	description := audioDescription{
-		rate:             float64(p.format.RateHz),
-		format:           linearPCM,
-		flags:            floatPacked,
-		bytesPerPacket:   bytesPerFrame,
-		framesPerPacket:  1,
-		bytesPerFrame:    bytesPerFrame,
-		channelsPerFrame: uint32(len(p.format.Layout)),
-		bitsPerChannel:   32,
-	}
+	description := queueDescription[T](p.format)
+	bytesPerFrame := description.bytesPerFrame
 	var queue uintptr
 	if err := statusError("AudioQueueNewOutput", p.api.newOutput(
 		&description, p.api.callback, id, p.api.currentRunLoop(), mode, 0, &queue,
@@ -190,6 +247,14 @@ func (p *Playback) run(ready chan<- error, uid string) {
 
 	if uid != "" {
 		if err := p.setDevice(uid); err != nil {
+			ready <- err
+			return
+		}
+	}
+	if channelLayout != nil {
+		if err := statusError("AudioQueueSetProperty(ChannelLayout)", p.api.setData(
+			queue, queueLayout, unsafe.Pointer(&channelLayout[0]), uint32(len(channelLayout)),
+		)); err != nil {
 			ready <- err
 			return
 		}
@@ -223,7 +288,7 @@ func (p *Playback) run(ready chan<- error, uid string) {
 	}
 }
 
-func (p *Playback) setDevice(uid string) error {
+func (p *Playback[T]) setDevice(uid string) error {
 	value := p.api.createString(0, uid, cfUTF8)
 	if value == 0 {
 		return fmt.Errorf("CoreAudio could not encode playback device UID %q", uid)
@@ -237,22 +302,25 @@ func (p *Playback) setDevice(uid string) error {
 
 func returnOutputBuffer(id, _ uintptr, buffer *audioQueueBuffer) {
 	if value, ok := outputs.Load(id); ok {
-		p := value.(*Playback)
-		select {
-		case p.free <- buffer:
-		default:
-		}
+		value.(bufferReturner).returnBuffer(buffer)
+	}
+}
+
+func (p *Playback[T]) returnBuffer(buffer *audioQueueBuffer) {
+	select {
+	case p.free <- buffer:
+	default:
 	}
 }
 
 // PCMFormat reports the input format accepted by the AudioQueue.
-func (p *Playback) PCMFormat() audio.Format { return p.format.Clone() }
+func (p *Playback[T]) PCMFormat() audio.Format { return p.format.Clone() }
 
 // PreferredBlockFrames reports the capacity of one native queue buffer.
-func (p *Playback) PreferredBlockFrames() int { return p.block }
+func (p *Playback[T]) PreferredBlockFrames() int { return p.block }
 
 // WriteFrames copies PCM to the native queue, waiting for space when needed.
-func (p *Playback) WriteFrames(src audio.Buffer[float32]) (int, error) {
+func (p *Playback[T]) WriteFrames(src audio.Buffer[T]) (int, error) {
 	if err := context.Cause(p.ctx); err != nil {
 		return 0, err
 	}
@@ -288,7 +356,7 @@ func (p *Playback) WriteFrames(src audio.Buffer[float32]) (int, error) {
 	}
 }
 
-func (p *Playback) writeBlock(src audio.Buffer[float32], offset, frames int) (int, error) {
+func (p *Playback[T]) writeBlock(src audio.Buffer[T], offset, frames int) (int, error) {
 	var buffer *audioQueueBuffer
 	select {
 	case <-p.ctx.Done():
@@ -299,13 +367,13 @@ func (p *Playback) writeBlock(src audio.Buffer[float32], offset, frames int) (in
 		return 0, err
 	}
 
-	samples := unsafe.Slice(buffer.data, frames*len(src))
+	samples := unsafe.Slice((*T)(buffer.data), frames*len(src))
 	for channel, plane := range src {
 		for frame, sample := range plane[offset : offset+frames] {
 			samples[frame*len(src)+channel] = sample
 		}
 	}
-	buffer.size = uint32(len(samples) * 4)
+	buffer.size = uint32(len(samples)) * uint32(unsafe.Sizeof(*new(T)))
 	if err := statusError("AudioQueueEnqueueBuffer", p.api.enqueue(p.queue, buffer, 0, 0)); err != nil {
 		p.cancel(err)
 		return 0, err
@@ -322,7 +390,7 @@ func (p *Playback) writeBlock(src audio.Buffer[float32], offset, frames int) (in
 
 // Drain waits until AudioQueue plays all accepted frames and stops. Writes can
 // resume afterward. Canceling the playback context interrupts this wait.
-func (p *Playback) Drain() error {
+func (p *Playback[T]) Drain() error {
 	if err := p.lock(); err != nil {
 		return err
 	}
@@ -370,13 +438,13 @@ func (p *Playback) Drain() error {
 
 // Close aborts playback and releases its native resources. It is safe to call
 // Close concurrently with a blocked write or drain.
-func (p *Playback) Close() error {
+func (p *Playback[T]) Close() error {
 	p.cancel(os.ErrClosed)
 	<-p.done
 	return p.closeErr
 }
 
-func (p *Playback) lock() error {
+func (p *Playback[T]) lock() error {
 	select {
 	case <-p.ctx.Done():
 		return context.Cause(p.ctx)
@@ -389,4 +457,4 @@ func (p *Playback) lock() error {
 	return nil
 }
 
-func (p *Playback) unlock() { p.gate <- struct{}{} }
+func (p *Playback[T]) unlock() { p.gate <- struct{}{} }

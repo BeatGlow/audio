@@ -1,0 +1,174 @@
+fixture.kind = base64
+fixture.bytes = 5739
+fixture.sha256 = f70f50673c37de92a00bbb90b05472010fb49c0e829b6fe6024f074ac265a1b1
+inspect = codec="ape" rate=44100
+inspect.forward = codec="ape" rate=44100
+read-metadata.error = ok
+read-metadata.tags = 0
+read-metadata.artwork = 0
+open.error = ok
+open.decoder = "ape"
+open.format = rate=44100 channels=1 layout=M encoding=signed32
+open.can-seek = true
+open.frame-count = 5100
+open.duration = 115646259ns
+metadata.open.tags = 0
+metadata.open.artwork = 0
+decode.frames = 5100
+decode.end = eof
+decode.sha256 = 77580eb4931d68eb9a3d94950594b3c4b3094dfe03f1ffce5b374a0088f72d88
+metadata.end.tags = 0
+metadata.end.artwork = 0
+updates.count = 0
+decode.after-end = frames=0 error=eof
+close = ok
+close.again = ok
+close.read-after = frames=0 error=closed-pipe
+decode.next-block = same-as-decode
+forward.error = seek-required
+seek.middle = frame=2551 error=ok
+seek.middle.update = count=1 frame=2551 exact=true
+seek.middle.tail.frames = 2549
+seek.middle.tail.end = eof
+seek.middle.tail.sha256 = 35455c8a60cdeab2ae69fff7542b04739fd4fc08488da0f48177cd86b72fe079
+seek.middle.tail.matches-linear = true
+seek.one = frame=1 error=ok
+seek.one.update = count=1 frame=1 exact=true
+seek.one.tail.frames = 5099
+seek.one.tail.end = eof
+seek.one.tail.sha256 = e2164f7d674034e93d274cb2a183ccba458b062e388f55e1e705f3bc80561709
+seek.one.tail.matches-linear = true
+seek.last = frame=5099 error=ok
+seek.last.update = count=1 frame=5099 exact=true
+seek.last.tail.frames = 1
+seek.last.tail.end = eof
+seek.last.tail.sha256 = 6d58692645c9d1cfaf13541cbd258f86193ef63c2f1d38f6bbca9617372d7bd6
+seek.last.tail.matches-linear = true
+seek.start = frame=0 error=ok
+seek.start.update = count=1 frame=0 exact=true
+seek.start.tail.frames = 5100
+seek.start.tail.end = eof
+seek.start.tail.sha256 = 77580eb4931d68eb9a3d94950594b3c4b3094dfe03f1ffce5b374a0088f72d88
+seek.start.tail.matches-linear = true
+seek.third = frame=1700 error=ok
+seek.third.update = count=1 frame=1700 exact=true
+seek.third.tail.frames = 3400
+seek.third.tail.end = eof
+seek.third.tail.sha256 = 875c054dd01da2baf4a68eb7821927a00a3389f75025896edf07fb804b2858dd
+seek.third.tail.matches-linear = true
+seek.end = frame=5100 error=ok
+seek.end.update = count=1 frame=5100 exact=true
+seek.end.tail.frames = 0
+seek.end.tail.end = eof
+seek.end.tail.sha256 = e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+seek.end.tail.matches-linear = true
+seek.past-end = frame=5101 error=other
+seek.negative = frame=-1 error=other
+seek.recover = frame=1275 error=ok
+seek.recover.update = count=1 frame=1275 exact=true
+seek.recover.tail.frames = 3825
+seek.recover.tail.end = eof
+seek.recover.tail.sha256 = 5e916605a8bb9498fadece8127d535909f301e547f9d9932e2aafdd196830f54
+seek.recover.tail.matches-linear = true
+convert.float32.format = rate=44100 channels=1 layout=M encoding=float32
+convert.float32.frames = 5100
+convert.float32.end = eof
+convert.float32.sha256 = 132626438a76180e08eb82657dee5124bc7682bc486405b495643529a48345f7
+convert.float32.ch0.stats = 1.0000000 1.0000000 0.9607843 0
+convert.int16.format = rate=44100 channels=1 layout=M encoding=signed16
+convert.int16.frames = 5100
+convert.int16.end = eof
+convert.int16.sha256 = 2379f8f57c528ac7475f77aa67a1f35a54c4ebb4e0e3b2dae11f92aec8725df9
+resample.decoder = "ape"
+resample.format = rate=48000 channels=1 layout=M encoding=signed32
+resample.can-seek = true
+resample.frame-count = 5552
+resample.duration = 115666667ns
+resample.decode.frames = 5552
+resample.decode.end = eof
+resample.decode.sha256 = d83b21690ca06603d410b30ebcb0f52de82258fdca8c77dffb75eef2eb9be31f
+resample.seek.middle = frame=2777 error=ok
+resample.seek.middle.update = count=1 frame=2777 exact=true
+resample.seek.middle.tail.frames = 2775
+resample.seek.middle.tail.end = eof
+resample.seek.middle.tail.sha256 = 9f14dff4afaf03f06de90dd1ce22894fe892b9605cfc69b6e20ff9e4f28e1c83
+resample.seek.middle.tail.matches-linear = true
+resample.seek.one = frame=1 error=ok
+resample.seek.one.update = count=1 frame=1 exact=true
+resample.seek.one.tail.frames = 5551
+resample.seek.one.tail.end = eof
+resample.seek.one.tail.sha256 = 911b7d1467189ff9d60f2e43bce8ce2d98e03aab0cd003e5bd10c14016efe24e
+resample.seek.one.tail.matches-linear = true
+resample.seek.last = frame=5551 error=ok
+resample.seek.last.update = count=1 frame=5551 exact=true
+resample.seek.last.tail.frames = 1
+resample.seek.last.tail.end = eof
+resample.seek.last.tail.sha256 = 6d58692645c9d1cfaf13541cbd258f86193ef63c2f1d38f6bbca9617372d7bd6
+resample.seek.last.tail.matches-linear = true
+resample.seek.start = frame=0 error=ok
+resample.seek.start.update = count=1 frame=0 exact=true
+resample.seek.start.tail.frames = 5552
+resample.seek.start.tail.end = eof
+resample.seek.start.tail.sha256 = d83b21690ca06603d410b30ebcb0f52de82258fdca8c77dffb75eef2eb9be31f
+resample.seek.start.tail.matches-linear = true
+resample.seek.third = frame=1850 error=ok
+resample.seek.third.update = count=1 frame=1850 exact=true
+resample.seek.third.tail.frames = 3702
+resample.seek.third.tail.end = eof
+resample.seek.third.tail.sha256 = 988197b19a0f18eb5e0463283be87847c34bf9d6e686cda8c53ddfc9e5fd715f
+resample.seek.third.tail.matches-linear = true
+resample.seek.end = frame=5552 error=ok
+resample.seek.end.update = count=1 frame=5552 exact=true
+resample.seek.end.tail.frames = 0
+resample.seek.end.tail.end = eof
+resample.seek.end.tail.sha256 = e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+resample.seek.end.tail.matches-linear = true
+resample.seek.past-end = frame=5553 error=other
+resample.seek.negative = frame=-1 error=other
+resample.seek.recover = frame=1388 error=ok
+resample.seek.recover.update = count=1 frame=1388 exact=true
+resample.seek.recover.tail.frames = 4164
+resample.seek.recover.tail.end = eof
+resample.seek.recover.tail.sha256 = e4c7065092b3297d6a7d59926e371a857e91c64aa12e3a4257829f85b48ae6be
+resample.seek.recover.tail.matches-linear = true
+truncated.0.open = open-error=unsupported-format
+truncated.0.inspect = codec="" rate=0 metadata-error=eof
+truncated.1.open = open-error=unexpected-eof
+truncated.1.inspect = codec="" rate=0 metadata-error=eof
+truncated.4.open = open-error=unexpected-eof
+truncated.4.inspect = codec="" rate=0 metadata-error=unexpected-eof
+truncated.16.open = open-error=unexpected-eof
+truncated.16.inspect = codec="" rate=0 metadata-error=unexpected-eof
+truncated.64.open = open-error=unexpected-eof
+truncated.64.inspect = codec="" rate=0 metadata-error=unexpected-eof
+truncated.quarter.open = open-error=unexpected-eof
+truncated.quarter.inspect = codec="" rate=0 metadata-error=unexpected-eof
+truncated.half.open = open-error=unexpected-eof
+truncated.half.inspect = codec="" rate=0 metadata-error=unexpected-eof
+truncated.nine-tenths.open = open-error=unexpected-eof
+truncated.nine-tenths.inspect = codec="" rate=0 metadata-error=unexpected-eof
+truncated.minus-one.open = open-error=unexpected-eof
+truncated.minus-one.inspect = codec="" rate=0 metadata-error=unexpected-eof
+id3-prefix.open = decoder="ape" rate=44100 channels=1 signed32 count=5100 frames=5100 end=eof sha256=77580eb4931d68eb9a3d94950594b3c4b3094dfe03f1ffce5b374a0088f72d88 close=ok
+id3-prefix.forward = open-error=seek-required
+id3-prefix.inspect = codec="ape" rate=44100
+id3-prefix.read-metadata.error = ok
+id3-prefix.read-metadata.tags = 2
+id3-prefix.read-metadata.tag000 = namespace="id3" name="TIT2" qualifier="" values=["Golden leading title"] normalized=none language="" locale=0 scope=file key=title
+id3-prefix.read-metadata.tag001 = namespace="id3" name="TPE1" qualifier="" values=["Golden leading artist"] normalized=none language="" locale=0 scope=file key=artists
+id3-prefix.read-metadata.key.title = first="Golden leading title" values=["Golden leading title"]
+id3-prefix.read-metadata.key.artists = first="Golden leading artist" values=["Golden leading artist"]
+id3-prefix.read-metadata.artwork = 0
+id3-prefix.metadata.tags = 2
+id3-prefix.metadata.tag000 = namespace="id3" name="TIT2" qualifier="" values=["Golden leading title"] normalized=none language="" locale=0 scope=file key=title
+id3-prefix.metadata.tag001 = namespace="id3" name="TPE1" qualifier="" values=["Golden leading artist"] normalized=none language="" locale=0 scope=file key=artists
+id3-prefix.metadata.key.title = first="Golden leading title" values=["Golden leading title"]
+id3-prefix.metadata.key.artists = first="Golden leading artist" values=["Golden leading artist"]
+id3-prefix.metadata.artwork = 0
+option.track-1 = open-error=track-selection-unsupported
+option.packet-limit-1 = decoder="ape" rate=44100 channels=1 signed32 count=5100 frames=5100 end=eof sha256=77580eb4931d68eb9a3d94950594b3c4b3094dfe03f1ffce5b374a0088f72d88 close=ok
+canceled.open = open-error=canceled
+canceled.read-metadata = canceled
+canceled.read = frames=0 error=canceled
+canceled.seek = canceled
+canceled.close = ok

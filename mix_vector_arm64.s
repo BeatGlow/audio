@@ -1,0 +1,132 @@
+//go:build !purego
+
+#include "textflag.h"
+
+// Eight samples per iteration in four vectors of two doubles. The term loop
+// runs inside, so every product is rounded to double and added in order.
+// The Go assembler lacks the float conversions and FADD, so they are WORDs.
+TEXT ·mixF32Vector(SB), NOSPLIT, $0-48
+	MOVD dst+0(FP), R0
+	MOVD n+8(FP), R1
+	MOVD data+16(FP), R2
+	MOVD stride+24(FP), R3
+	LSL $2, R3, R3
+	MOVD terms+32(FP), R4
+	MOVD count+40(FP), R5
+	MOVD ZR, R6
+
+loop_f32:
+	VEOR V0.B16, V0.B16, V0.B16
+	VEOR V1.B16, V1.B16, V1.B16
+	VEOR V2.B16, V2.B16, V2.B16
+	VEOR V3.B16, V3.B16, V3.B16
+	MOVD R4, R7
+	MOVD R5, R8
+
+term_f32:
+	MOVD (R7), R9
+	MUL R3, R9, R9
+	ADD R2, R9, R9
+	ADD R6, R9, R9
+	VLD1 (R9), [V4.S4, V5.S4]
+	MOVD 8(R7), R10
+	VDUP R10, V20.D2
+	WORD $0x0e617890 // FCVTL V16.2D, V4.2S
+	WORD $0x4e617891 // FCVTL2 V17.2D, V4.4S
+	WORD $0x0e6178b2 // FCVTL V18.2D, V5.2S
+	WORD $0x4e6178b3 // FCVTL2 V19.2D, V5.4S
+	VFMUL V20.D2, V16.D2, V16.D2
+	VFMUL V20.D2, V17.D2, V17.D2
+	VFMUL V20.D2, V18.D2, V18.D2
+	VFMUL V20.D2, V19.D2, V19.D2
+	WORD $0x4e70d400 // FADD V0.2D, V0.2D, V16.2D
+	WORD $0x4e71d421 // FADD V1.2D, V1.2D, V17.2D
+	WORD $0x4e72d442 // FADD V2.2D, V2.2D, V18.2D
+	WORD $0x4e73d463 // FADD V3.2D, V3.2D, V19.2D
+	ADD $16, R7
+	SUBS $1, R8
+	BNE term_f32
+
+	WORD $0x0e616818 // FCVTN V24.2S, V0.2D
+	WORD $0x4e616838 // FCVTN2 V24.4S, V1.2D
+	WORD $0x0e616859 // FCVTN V25.2S, V2.2D
+	WORD $0x4e616879 // FCVTN2 V25.4S, V3.2D
+	ADD R6, R0, R11
+	VST1 [V24.S4, V25.S4], (R11)
+	ADD $32, R6
+	SUBS $8, R1
+	BNE loop_f32
+	RET
+
+// The int32 kernel rounds half away from zero with FCVTAS, narrows with
+// saturation and clamps, which equals clamping before rounding.
+TEXT ·mixI32Vector(SB), NOSPLIT, $0-64
+	MOVD dst+0(FP), R0
+	MOVD n+8(FP), R1
+	MOVD data+16(FP), R2
+	MOVD stride+24(FP), R3
+	LSL $2, R3, R3
+	MOVD terms+32(FP), R4
+	MOVD count+40(FP), R5
+	FMOVD lower+48(FP), F5
+	FCVTZSD F5, R9
+	VDUP R9, V26.S4
+	FMOVD upper+56(FP), F5
+	FCVTZSD F5, R9
+	VDUP R9, V27.S4
+	MOVD ZR, R6
+
+loop_i32:
+	VEOR V0.B16, V0.B16, V0.B16
+	VEOR V1.B16, V1.B16, V1.B16
+	VEOR V2.B16, V2.B16, V2.B16
+	VEOR V3.B16, V3.B16, V3.B16
+	MOVD R4, R7
+	MOVD R5, R8
+
+term_i32:
+	MOVD (R7), R9
+	MUL R3, R9, R9
+	ADD R2, R9, R9
+	ADD R6, R9, R9
+	VLD1 (R9), [V4.S4, V5.S4]
+	MOVD 8(R7), R10
+	VDUP R10, V20.D2
+	VSSHLL $0, V4.S2, V16.D2
+	VSSHLL2 $0, V4.S4, V17.D2
+	VSSHLL $0, V5.S2, V18.D2
+	VSSHLL2 $0, V5.S4, V19.D2
+	VSCVTF V16.D2, V16.D2
+	VSCVTF V17.D2, V17.D2
+	VSCVTF V18.D2, V18.D2
+	VSCVTF V19.D2, V19.D2
+	VFMUL V20.D2, V16.D2, V16.D2
+	VFMUL V20.D2, V17.D2, V17.D2
+	VFMUL V20.D2, V18.D2, V18.D2
+	VFMUL V20.D2, V19.D2, V19.D2
+	WORD $0x4e70d400 // FADD V0.2D, V0.2D, V16.2D
+	WORD $0x4e71d421 // FADD V1.2D, V1.2D, V17.2D
+	WORD $0x4e72d442 // FADD V2.2D, V2.2D, V18.2D
+	WORD $0x4e73d463 // FADD V3.2D, V3.2D, V19.2D
+	ADD $16, R7
+	SUBS $1, R8
+	BNE term_i32
+
+	WORD $0x4e61c800 // FCVTAS V0.2D, V0.2D
+	WORD $0x4e61c821 // FCVTAS V1.2D, V1.2D
+	WORD $0x4e61c842 // FCVTAS V2.2D, V2.2D
+	WORD $0x4e61c863 // FCVTAS V3.2D, V3.2D
+	VSQXTN V0.D2, V24.S2
+	VSQXTN2 V1.D2, V24.S4
+	VSQXTN V2.D2, V25.S2
+	VSQXTN2 V3.D2, V25.S4
+	VSMAX V26.S4, V24.S4, V24.S4
+	VSMAX V26.S4, V25.S4, V25.S4
+	VSMIN V27.S4, V24.S4, V24.S4
+	VSMIN V27.S4, V25.S4, V25.S4
+	ADD R6, R0, R11
+	VST1 [V24.S4, V25.S4], (R11)
+	ADD $32, R6
+	SUBS $8, R1
+	BNE loop_i32
+	RET

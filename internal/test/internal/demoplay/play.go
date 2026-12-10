@@ -1,4 +1,4 @@
-// Package demoplay plays or renders a bounded synth demo.
+// Package demoplay plays or renders synth demos.
 package demoplay
 
 import (
@@ -28,16 +28,28 @@ func Run(ctx context.Context, path string, phrase Phrase) (err error) {
 		return writeWAV(ctx, path, phrase)
 	}
 
-	device, err := driver.OpenPlayback(ctx, sampleRate, channels)
+	device, err := driver.OpenPlayback(ctx, "")
 	if err != nil {
 		return err
 	}
 	defer func() { err = errors.Join(err, device.Close()) }()
-	voice, frames, err := phrase(device.PCMFormat())
+	negotiated, err := device.Configure(audio.Format{
+		RateHz:   sampleRate,
+		Layout:   audio.StereoLayout,
+		Encoding: audio.Encoding{Kind: audio.FloatPCM, Bits: 32},
+	})
 	if err != nil {
 		return err
 	}
-	if err := render(ctx, voice, device, frames, blockSize); err != nil {
+	voice, frames, err := phrase(negotiated)
+	if err != nil {
+		return err
+	}
+	source, sink, err := driver.Connect(device, voice)
+	if err != nil {
+		return err
+	}
+	if err := render(ctx, source, sink, frames, blockSize); err != nil {
 		return err
 	}
 	return device.Drain()

@@ -1,6 +1,7 @@
 package audio
 
 import (
+	"math"
 	"reflect"
 
 	"github.com/BeatGlow/audio/dsp"
@@ -8,6 +9,47 @@ import (
 
 // Buffer represents a multi channel audio buffer.
 type Buffer[T Sample] [][]T
+
+// BufferFor returns planes sized for one block of sink: one plane per channel
+// of its layout, PreferredBlockFrames frames when it implements
+// [BlockSizeHint] and 256 otherwise. The planes share one allocation. A sink
+// with no channels returns nil.
+func BufferFor[T Sample](sink Sink[T]) Buffer[T] {
+	if sink == nil {
+		return nil
+	}
+	channels := len(sink.PCMFormat().Layout)
+	if channels == 0 {
+		return nil
+	}
+	frames := defaultBlockFrames
+	if hint, ok := sink.(BlockSizeHint); ok {
+		if preferred := hint.PreferredBlockFrames(); preferred > 0 {
+			frames = preferred
+		}
+	}
+	if frames > math.MaxInt/channels {
+		return nil
+	}
+	return NewBuffer[T](channels, frames)
+}
+
+// NewBuffer returns zeroed planes of frames samples for each of channels. The
+// planes share one allocation, and each plane's capacity ends at its own
+// length, so appending to one plane never overwrites its neighbor. It returns
+// nil when channels is not positive, frames is negative or the sample count
+// overflows int.
+func NewBuffer[T Sample](channels, frames int) Buffer[T] {
+	if channels <= 0 || frames < 0 || frames > math.MaxInt/channels {
+		return nil
+	}
+	planes := make(Buffer[T], channels)
+	storage := make([]T, channels*frames)
+	for ch := range planes {
+		planes[ch] = storage[ch*frames : (ch+1)*frames : (ch+1)*frames]
+	}
+	return planes
+}
 
 // Channels is the number of channels in the buffer.
 func (b Buffer[T]) Channels() int {

@@ -13,11 +13,11 @@ import (
 	"github.com/mewkiz/flac/frame"
 	"github.com/mewkiz/flac/meta"
 
-	_ "github.com/BeatGlow/audio/codec/flac"
+	_ "github.com/BeatGlow/audio/media/codec/flac"
 	"github.com/BeatGlow/audio/waveform"
 )
 
-func TestWaveFormCUEUsesOnlyTheTracksSectorsInItsReferencedFLAC(t *testing.T) {
+func TestCUETrackUsesOnlyTheTracksSectorsInItsReferencedFLAC(t *testing.T) {
 	library := fstest.MapFS{
 		"album/disc.cue": {Data: []byte("\ufeff" + `REM DATE 2026
 FILE "audio/side one.flac" WAVE
@@ -54,7 +54,7 @@ FILE "audio/side two.FLAC" WAVE
 			0.125,
 		},
 	} {
-		points, err := waveform.WaveFormCUE(t.Context(), library, "album/disc.cue", tc.track, waveform.Options{})
+		points, err := waveform.CUETrack(t.Context(), library, "album/disc.cue", tc.track, waveform.Options{})
 		if err != nil || len(points) != waveform.DefaultPoints {
 			t.Fatalf("track %d returned %d waveform points: %v", tc.track, len(points), err)
 		}
@@ -64,7 +64,7 @@ FILE "audio/side two.FLAC" WAVE
 	}
 }
 
-func TestWaveFormsCUESwitchesFLACBetweenPregapAndTrackStart(t *testing.T) {
+func TestCUETracksSwitchesFLACBetweenPregapAndTrackStart(t *testing.T) {
 	library := fstest.MapFS{
 		"disc.cue": {Data: []byte(`FILE "one.flac" WAVE
   TRACK 01 AUDIO
@@ -77,7 +77,7 @@ FILE "two.flac" WAVE
 		"one.flac": {Data: cueTestFLAC(t, []int32{4096, 8192})},
 		"two.flac": {Data: cueTestFLAC(t, []int32{30000, 16384, 20000, 24576})},
 	}
-	waveforms, err := waveform.WaveFormsCUE(t.Context(), library, "disc.cue", waveform.Options{})
+	waveforms, err := waveform.CUETracks(t.Context(), library, "disc.cue", waveform.Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -93,12 +93,12 @@ FILE "two.flac" WAVE
 	}
 }
 
-func TestWaveFormCUEOpensUTF8FLACNameFromWindows1252Sheet(t *testing.T) {
+func TestCUETrackOpensUTF8FLACNameFromWindows1252Sheet(t *testing.T) {
 	library := fstest.MapFS{
 		"disc.cue":           {Data: []byte("FILE \"artist\x92s disc.flac\" WAVE\n  TRACK 01 AUDIO\n    INDEX 01 00:00:00\n")},
 		"artist’s disc.flac": {Data: cueTestFLAC(t, []int32{4096, 8192})},
 	}
-	points, err := waveform.WaveFormCUE(t.Context(), library, "disc.cue", 1, waveform.Options{})
+	points, err := waveform.CUETrack(t.Context(), library, "disc.cue", 1, waveform.Options{})
 	if err != nil || len(points) != waveform.DefaultPoints {
 		t.Fatalf("legacy sheet returned %d points: %v", len(points), err)
 	}
@@ -111,7 +111,7 @@ func TestWaveFormCUEOpensUTF8FLACNameFromWindows1252Sheet(t *testing.T) {
 	}
 }
 
-func TestWaveFormCUERejectsMissingOrOutOfOrderTrackBounds(t *testing.T) {
+func TestCUETrackRejectsMissingOrOutOfOrderTrackBounds(t *testing.T) {
 	library := fstest.MapFS{
 		"bad.cue": {Data: []byte(`FILE "side.flac" WAVE
   TRACK 01 AUDIO
@@ -120,13 +120,13 @@ func TestWaveFormCUERejectsMissingOrOutOfOrderTrackBounds(t *testing.T) {
     INDEX 01 00:00:01
 `)},
 	}
-	points, err := waveform.WaveFormCUE(t.Context(), library, "bad.cue", 1, waveform.Options{})
+	points, err := waveform.CUETrack(t.Context(), library, "bad.cue", 1, waveform.Options{})
 	if len(points) != 0 || !errors.Is(err, waveform.ErrCUETrack) {
 		t.Fatalf("invalid bounds returned %d points and %v", len(points), err)
 	}
 }
 
-func TestWaveFormsCUEMatchesSingleTracksWithOneOpenPerFLAC(t *testing.T) {
+func TestCUETracksMatchesSingleTracksWithOneOpenPerFLAC(t *testing.T) {
 	sideOne := []int32{
 		30000, 1000, 2000, 3000, 4000, -5000, -6000, 30000, 30000, -9000,
 		10000, 11000, 12000, 13000, 14000, 15000, 16000, 17000, 18000, 19000,
@@ -157,7 +157,7 @@ FILE "side two.flac" WAVE
 		FS:    library,
 		opens: make(map[string]int),
 	}
-	batch, err := waveform.WaveFormsCUE(t.Context(), input, "disc.cue", waveform.Options{})
+	batch, err := waveform.CUETracks(t.Context(), input, "disc.cue", waveform.Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -202,7 +202,7 @@ FILE "side two.flac" WAVE
 		},
 	} {
 		points := batch[tc.track]
-		single, err := waveform.WaveFormCUE(t.Context(), library, "disc.cue", tc.track, waveform.Options{})
+		single, err := waveform.CUETrack(t.Context(), library, "disc.cue", tc.track, waveform.Options{})
 		if err != nil || !slices.Equal(points, single) || len(points) != waveform.DefaultPoints {
 			t.Fatalf("batch track %d differs from the single waveform or is incomplete: %v", tc.track, err)
 		}
@@ -218,7 +218,7 @@ FILE "side two.flac" WAVE
 	}
 }
 
-func TestWaveFormsCUEReturnsAnErrorForInvalidTrackRangesAndFormat(t *testing.T) {
+func TestCUETracksReturnsAnErrorForInvalidTrackRangesAndFormat(t *testing.T) {
 	for _, tc := range []struct {
 		name, file, nextIndex string
 		want                  error
@@ -249,11 +249,11 @@ func TestWaveFormsCUEReturnsAnErrorForInvalidTrackRangesAndFormat(t *testing.T) 
 					"TRACK 02 AUDIO\nINDEX 01 " + tc.nextIndex + "\n")},
 				tc.file: {Data: cueTestFLAC(t, []int32{100, 200})},
 			}
-			points, err := waveform.WaveFormsCUE(t.Context(), library, "disc.cue", waveform.Options{})
+			points, err := waveform.CUETracks(t.Context(), library, "disc.cue", waveform.Options{})
 			if points != nil || !errors.Is(err, tc.want) {
 				t.Fatalf("batch returned %d tracks and %v, want %v", len(points), err, tc.want)
 			}
-			_, err = waveform.WaveFormCUE(t.Context(), library, "disc.cue", 1, waveform.Options{})
+			_, err = waveform.CUETrack(t.Context(), library, "disc.cue", 1, waveform.Options{})
 			if !errors.Is(err, tc.want) {
 				t.Fatalf("single track error = %v, want %v", err, tc.want)
 			}
@@ -323,10 +323,10 @@ func TestCUEWaveformsApplyOptionsToEveryTrack(t *testing.T) {
 		"disc.flac": {Data: cueTestFLAC(t, []int32{4096, 4096, 24576, 24576})},
 	}
 	options := waveform.Options{
-		Points:     8,
-		SampleRate: 22050,
+		Points: 8,
+		RateHz: 22050,
 	}
-	batch, err := waveform.WaveFormsCUE(t.Context(), library, "disc.cue", options)
+	batch, err := waveform.CUETracks(t.Context(), library, "disc.cue", options)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -337,7 +337,7 @@ func TestCUEWaveformsApplyOptionsToEveryTrack(t *testing.T) {
 		if len(peaks) != options.Points || peaks[4] != want {
 			t.Fatalf("track %d peaks = %v, want %d points around %v", track, peaks, options.Points, want)
 		}
-		single, err := waveform.WaveFormCUE(t.Context(), library, "disc.cue", track, options)
+		single, err := waveform.CUETrack(t.Context(), library, "disc.cue", track, options)
 		if err != nil || !slices.Equal(single, peaks) {
 			t.Fatalf("track %d standalone peaks = %v, error %v, batch peaks %v", track, single, err, peaks)
 		}

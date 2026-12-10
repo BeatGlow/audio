@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io"
 	"math"
-	"slices"
 	"strings"
 	"text/tabwriter"
 	"time"
@@ -15,35 +14,107 @@ import (
 
 	"github.com/BeatGlow/audio"
 	"github.com/BeatGlow/audio/driver"
+	"github.com/BeatGlow/audio/media"
 )
 
 func play(ctx context.Context, cmd *cli.Command) (err error) {
 	outputID := cmd.String("output")
+	if cmd.IsSet("midi-latency") && !cmd.IsSet("midi-in") {
+		return cli.Exit("--midi-latency applies to --midi-in only", 2)
+	}
+	if cmd.IsSet("midi-in") {
+		if outputID == "list" || outputID == "?" {
+			return listPlayOutputs(ctx, cmd.Root().Writer)
+		}
+		bank, err := loadBank(ctx, cmd)
+		if err != nil {
+			return err
+		}
+		return playLive(ctx, cmd, outputID, bank)
+	}
 	if outputID == "list" || outputID == "?" {
 		if cmd.Args().Len() > 1 {
 			return fileArgs(cmd, 1)
 		}
 		return listPlayOutputs(ctx, cmd.Root().Writer)
 	}
-	if outputID == "" {
-		outputID = "default"
-	}
 	if err := fileArgs(cmd, 1); err != nil {
 		return err
 	}
+	bank, err := loadBank(ctx, cmd)
+	if err != nil {
+		return err
+	}
+	sids, err := sidSettingsFrom(cmd)
+	if err != nil {
+		return err
+	}
+	in := inputSettings{bank: bank, sids: sids}
 	file, err := openAudioInput(ctx, cmd.Root().Reader, cmd.Args().First())
 	if err != nil {
 		return err
 	}
 	defer func() { _ = file.Close() }()
-	decoder, err := audio.NewDecoder[float32](ctx, file)
+	info, err := media.Probe(ctx, file)
+	if err != nil {
+		return fmt.Errorf("probe %q: %w", file.Name(), err)
+	}
+	if _, err := file.Seek(0, io.SeekStart); err != nil {
+		return fmt.Errorf("rewind %q: %w", file.Name(), err)
+	}
+	// The sample type depends on the input alone: MIDI with --midi-bank renders
+	// the same float mix as the registered MIDI reader.
+	switch playbackSampleFor(info) {
+	case playInt16:
+		return playAs[int16](ctx, cmd, file, outputID, in)
+	case playInt32:
+		return playAs[int32](ctx, cmd, file, outputID, in)
+	}
+	return playAs[float32](ctx, cmd, file, outputID, in)
+}
+
+type playSample int
+
+const (
+	playFloat32 playSample = iota
+	playInt16
+	playInt32
+)
+
+// playbackSampleFor picks the playback sample type for the first stream of
+// a probed input; see playbackSample.
+func playbackSampleFor(info media.Info) playSample {
+	var encoding audio.Encoding
+	if len(info.Streams) != 0 {
+		encoding = info.Streams[0].Format.Encoding
+	}
+	return playbackSample(encoding)
+}
+
+// playbackSample picks the sample type that hands the backend the stream's
+// encoding without a conversion: int16 for signed PCM up to 16 bits, int32 for
+// 17 to 32 bits, and float32 for floating point or anything else.
+func playbackSample(encoding audio.Encoding) playSample {
+	if encoding.Kind != audio.SignedPCM {
+		return playFloat32
+	}
+	switch {
+	case encoding.Bits >= 1 && encoding.Bits <= 16:
+		return playInt16
+	case encoding.Bits > 16 && encoding.Bits <= 32:
+		return playInt32
+	}
+	return playFloat32
+}
+
+func playAs[T audio.Sample](ctx context.Context, cmd *cli.Command, file *audioInputFile, outputID string, in inputSettings) (err error) {
+	decoder, err := openReader[T](ctx, file, in, 0, audio.Encoding{})
 	if err != nil {
 		return fmt.Errorf("decode %q: %w", file.Name(), err)
 	}
 	defer func() { _ = decoder.Close() }()
 
-	input := decoder.PCMFormat()
-	device, err := driver.OpenPlaybackOutput(ctx, outputID, input.RateHz, min(len(input.Layout), 2))
+	device, err := driver.OpenPlayback(ctx, outputID)
 	if err != nil {
 		return fmt.Errorf("open playback output %q: %w", outputID, err)
 	}
@@ -51,20 +122,26 @@ func play(ctx context.Context, cmd *cli.Command) (err error) {
 		err = errors.Join(err, device.Close())
 	}()
 
-	output := device.PCMFormat()
-	source, err := playbackSource(decoder, output)
-	if err != nil {
-		return err
+	var input audio.Source[T] = decoder
+	if in.sids.durationSet {
+		input = limitFrames(input, in.sids.duration, decoder.PCMFormat().RateHz)
 	}
-	progress := &playbackProgress{
-		Playback: device,
-		out:      cmd.Root().ErrWriter,
-		rate:     output.RateHz,
+	source, sink, err := driver.Connect(device, playbackInput(input))
+	if err != nil {
+		return fmt.Errorf("connect playback output %q: %w", outputID, err)
+	}
+	progress := &playbackProgress[T]{
+		Sink: sink,
+		out:  cmd.Root().ErrWriter,
+		rate: sink.PCMFormat().RateHz,
 	}
 	if duration, ok := decoder.(audio.DurationSource); ok {
 		progress.total, progress.known = duration.Duration()
 	}
-	mixer, err := audio.NewMixer(progress, source)
+	if in.sids.durationSet && (!progress.known || in.sids.duration < progress.total) {
+		progress.total, progress.known = in.sids.duration, true
+	}
+	mixer, err := audio.NewMixer[T](progress, source)
 	if err != nil {
 		return err
 	}
@@ -119,20 +196,18 @@ func listPlayOutputs(ctx context.Context, out io.Writer) error {
 	return table.Flush()
 }
 
-func playbackSource(source audio.Source[float32], output audio.Format) (audio.Source[float32], error) {
-	input := source.PCMFormat()
-	if !slices.Equal(input.Layout, output.Layout) {
-		var err error
-		gains := [][]float64{{1}}
-		if len(output.Layout) == 2 {
-			gains = stereoGains(input.Layout)
-		}
-		source, err = audio.MapChannels(source, output.Layout, gains)
-		if err != nil {
-			return nil, err
-		}
+// playbackInput folds layouts that audio.ConvertLayout rejects, such as
+// layouts with height channels, into stereo with stereoGains.
+func playbackInput[T audio.Sample](source audio.Source[T]) audio.Source[T] {
+	layout := source.PCMFormat().Layout
+	if len(layout) <= 2 || audio.CanConvertLayout(layout, audio.StereoLayout) {
+		return source
 	}
-	return audio.ResampleSource(source, output.RateHz)
+	folded, err := audio.MapChannels(source, audio.StereoLayout, stereoGains(layout))
+	if err != nil {
+		return source
+	}
+	return folded
 }
 
 func stereoGains(layout audio.Layout) [][]float64 {
@@ -168,8 +243,8 @@ func stereoGains(layout audio.Layout) [][]float64 {
 	return [][]float64{left, right}
 }
 
-type playbackProgress struct {
-	driver.Playback
+type playbackProgress[T audio.Sample] struct {
+	audio.Sink[T]
 	out         io.Writer
 	rate        int
 	frames      int64
@@ -177,8 +252,8 @@ type playbackProgress struct {
 	known       bool
 }
 
-func (p *playbackProgress) WriteFrames(block audio.Buffer[float32]) (int, error) {
-	frames, err := p.Playback.WriteFrames(block)
+func (p *playbackProgress[T]) WriteFrames(block audio.Buffer[T]) (int, error) {
+	frames, err := p.Sink.WriteFrames(block)
 	p.frames += int64(frames)
 	if position, ok := audio.TimeAtFrame(p.frames, p.rate); ok && position-p.last >= time.Second {
 		p.report(position)
@@ -186,7 +261,15 @@ func (p *playbackProgress) WriteFrames(block audio.Buffer[float32]) (int, error)
 	return frames, err
 }
 
-func (p *playbackProgress) report(position time.Duration) {
+// PreferredBlockFrames forwards the sink's block size.
+func (p *playbackProgress[T]) PreferredBlockFrames() int {
+	if hint, ok := p.Sink.(audio.BlockSizeHint); ok {
+		return hint.PreferredBlockFrames()
+	}
+	return 0
+}
+
+func (p *playbackProgress[T]) report(position time.Duration) {
 	p.last = position
 	_, _ = fmt.Fprint(p.out, "Playback: ", position.Truncate(time.Millisecond))
 	if p.known {

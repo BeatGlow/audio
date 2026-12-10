@@ -1,13 +1,13 @@
 package heaac
 
 import (
-	"github.com/BeatGlow/audio/codec/aac/config"
 	"github.com/BeatGlow/audio/internal/aaclc"
+	"github.com/BeatGlow/audio/internal/mpeg4audio"
 )
 
 // NewCoreDecoder configures AAC-LC using either a standard channel
 // configuration or the element tags from a mono/stereo program configuration.
-func NewCoreDecoder(a *config.ASC) (*aaclc.Decoder, error) {
+func NewCoreDecoder(a *mpeg4audio.ASC) (*aaclc.Decoder, error) {
 	if a == nil || a.ObjectType != 2 {
 		return nil, unsupportedf("an AAC-LC core is required")
 	}

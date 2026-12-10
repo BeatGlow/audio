@@ -51,8 +51,8 @@ type Pitch struct {
 // Trigger starts a note at the given pitch, gain, and zero-based source offset.
 type Trigger struct {
 	Pitch             Pitch
-	Gain              float64
-	OffsetSourceFrame int64
+	Gain              float64 // linear, 0 to 1.
+	OffsetSourceFrame int64   // source frames.
 }
 
 // PCMFirstPass sets the exclusive source end of a PCM trigger's first pass.
@@ -62,7 +62,7 @@ type PCMFirstPass struct{ EndSourceFrame int64 }
 
 // Retrigger restarts a sound while preserving its pitch and gain.
 type Retrigger struct {
-	OffsetSourceFrame int64
+	OffsetSourceFrame int64 // source frames.
 	ResetEnvelope     bool
 }
 
@@ -86,8 +86,12 @@ type Cut struct{}
 type Fade struct{ Frames int64 }
 
 // PCMFilter sets the Impulse Tracker resonant low-pass filter on a PCM voice.
+// The cutoff is 110 * 2^(0.25 + Cutoff*Envelope/6144) Hz. The filter is off
+// at Cutoff 127, Envelope 255 and Resonance 0.
 type PCMFilter struct {
-	Cutoff, Resonance, Envelope uint8
+	Cutoff    uint8 // 0 to 127.
+	Resonance uint8 // 0 to 127; each step lowers the damping by 0.1875 dB.
+	Envelope  uint8 // filter envelope level, 0 to 255; scales Cutoff.
 }
 
 // PCMSurround reverses the phase of the right channel of a PCM voice.
@@ -96,7 +100,7 @@ type PCMSurround struct {
 }
 
 // PCMTrackerCut ramps the tail of an Impulse Tracker PCM voice for the
-// remainder of the current tracker tick.
+// remainder of the current sequencer tick.
 type PCMTrackerCut struct{}
 
 // PCMTrackerResetMix resets the WAV voice's gain ramp and filter history

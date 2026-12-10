@@ -26,11 +26,11 @@ func TestMPEG1PCMDecoderKeepsMixedWindowTransitionsAligned(t *testing.T) {
 		frame := make([]byte, 384)
 		copy(frame, nativeFrameBytes(t, header+fields+data))
 		if i == 1 {
-			if _, err := d.DecodeFrame(frame, nil); !errors.Is(err, io.ErrShortBuffer) {
+			if _, err := d.DecodeFrameSized(frame, nil, 0); !errors.Is(err, io.ErrShortBuffer) {
 				t.Fatalf("short output error = %v, want io.ErrShortBuffer", err)
 			}
 		}
-		info, err := d.DecodeFrame(frame, samples[i*1152:(i+1)*1152])
+		info, err := d.DecodeFrameSized(frame, samples[i*1152:(i+1)*1152], 0)
 		if err != nil {
 			t.Fatalf("frame %d: %v", i, err)
 		}
@@ -70,7 +70,7 @@ func TestMPEG1PCMDecoderKeepsMixedWindowTransitionsAligned(t *testing.T) {
 	frame := make([]byte, 384)
 	copy(frame, nativeFrameBytes(t, header+side[0]+data))
 	var again [1152]float32
-	if _, err := d.DecodeFrame(frame, again[:]); err != nil {
+	if _, err := d.DecodeFrameSized(frame, again[:], 0); err != nil {
 		t.Fatal(err)
 	}
 	if again != [1152]float32(samples[:1152]) {

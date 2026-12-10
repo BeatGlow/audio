@@ -2,27 +2,25 @@ package heaac
 
 import (
 	"fmt"
+	"io"
 	"math/bits"
 	"sort"
-
-	"github.com/BeatGlow/audio/codec/aac/config"
 )
 
 // parseExtension reads the SBR data following the AAC fill element's extension
 // type. See ISO/IEC 14496-3:2001/Amd.1:2003, Tables 4.54A through 4.66A.
-func (e *sbrElement) parseExtension(payload *config.BitWindow, crc bool) error {
-	b := &config.Bits{Reader: payload}
+func (e *sbrElement) parseExtension(b *bitReader, crc bool) error {
 	e.psHit = false
 	if crc {
-		want := b.Uint(10)
+		want := b.Int(10)
 		if b.Err != nil {
 			return b.Err
 		}
-		if sbrChecksum(*payload) != want {
+		if sbrChecksum(*b) != want {
 			return fmt.Errorf("%w: SBR CRC mismatch", errSBR)
 		}
 	}
-	if b.Uint(1) != 0 {
+	if b.Int(1) != 0 {
 		header := readSBRHeader(b)
 		if b.Err != nil {
 			return b.Err
@@ -52,11 +50,11 @@ func (e *sbrElement) parseExtension(payload *config.BitWindow, crc bool) error {
 
 // The CRC covers the entire remaining SBR fill payload, including alignment
 // bits, with an initially zero 10-bit register (4.5.2.8 of the SBR amendment).
-func sbrChecksum(payload config.BitWindow) int {
+func sbrChecksum(payload bitReader) int {
 	const polynomial, mask = 0x233, 0x3ff
 	var crc int
 	for payload.Remaining() != 0 {
-		bit, _ := payload.ReadBits(1)
+		bit := payload.Read(1)
 		feedback := int(bit) ^ (crc >> 9)
 		crc = (crc << 1) & mask
 		if feedback != 0 {
@@ -70,12 +68,12 @@ func (h sbrHeader) frequencyParameters() [6]int {
 	return [6]int{h.startFreq, h.stopFreq, h.xoverBand, h.freqScale, h.alterScale, h.noiseBands}
 }
 
-func readSBRHeader(b *config.Bits) sbrHeader {
+func readSBRHeader(b *bitReader) sbrHeader {
 	h := sbrHeader{
-		ampRes:       b.Uint(1),
-		startFreq:    b.Uint(4),
-		stopFreq:     b.Uint(4),
-		xoverBand:    b.Uint(3),
+		ampRes:       b.Int(1),
+		startFreq:    b.Int(4),
+		stopFreq:     b.Int(4),
+		xoverBand:    b.Int(3),
 		freqScale:    2,
 		alterScale:   1,
 		noiseBands:   2,
@@ -84,24 +82,24 @@ func readSBRHeader(b *config.Bits) sbrHeader {
 		interpolFreq: 1,
 		smooth:       1,
 	}
-	b.Uint(2) // Reserved.
-	hasFrequency, hasLimiter := b.Uint(1) != 0, b.Uint(1) != 0
+	b.Int(2) // Reserved.
+	hasFrequency, hasLimiter := b.Int(1) != 0, b.Int(1) != 0
 	if hasFrequency {
-		h.freqScale, h.alterScale, h.noiseBands = b.Uint(2), b.Uint(1), b.Uint(2)
+		h.freqScale, h.alterScale, h.noiseBands = b.Int(2), b.Int(1), b.Int(2)
 	}
 	if hasLimiter {
-		h.limiterBands, h.limiterGains = b.Uint(2), b.Uint(2)
-		h.interpolFreq, h.smooth = b.Uint(1), b.Uint(1)
+		h.limiterBands, h.limiterGains = b.Int(2), b.Int(2)
+		h.interpolFreq, h.smooth = b.Int(1), b.Int(1)
 	}
 	return h
 }
 
-func (e *sbrElement) parseSBRFrame(b *config.Bits) error {
+func (e *sbrElement) parseSBRFrame(b *bitReader) error {
 	channels := len(e.ch)
-	if b.Uint(1) != 0 {
-		b.Uint(4 * channels) // Reserved.
+	if b.Int(1) != 0 {
+		b.Int(4 * channels) // Reserved.
 	}
-	e.coupling = channels == 2 && b.Uint(1) != 0
+	e.coupling = channels == 2 && b.Int(1) != 0
 
 	for i := range channels {
 		c := &e.ch[i]
@@ -114,10 +112,10 @@ func (e *sbrElement) parseSBRFrame(b *config.Bits) error {
 	for i := range channels {
 		c := &e.ch[i]
 		for j := range c.numEnv {
-			c.dfEnv[j] = b.Uint(1)
+			c.dfEnv[j] = b.Int(1)
 		}
 		for j := range c.numNoise {
-			c.dfNoise[j] = b.Uint(1)
+			c.dfNoise[j] = b.Int(1)
 		}
 	}
 	for i := range channels {
@@ -127,7 +125,7 @@ func (e *sbrElement) parseSBRFrame(b *config.Bits) error {
 		}
 		invf := &e.ch[i].invf
 		for k := range e.nQ {
-			invf[k] = b.Uint(2)
+			invf[k] = b.Int(2)
 		}
 		clear(invf[e.nQ:])
 	}
@@ -155,27 +153,27 @@ func (e *sbrElement) parseSBRFrame(b *config.Bits) error {
 	for i := range channels {
 		c := &e.ch[i]
 		clear(c.addHarmonic[:])
-		if b.Uint(1) != 0 {
+		if b.Int(1) != 0 {
 			for k := range e.nHigh {
-				c.addHarmonic[k] = b.Uint(1)
+				c.addHarmonic[k] = b.Int(1)
 			}
 		}
 	}
 	return b.Err
 }
 
-func (c *sbrChannel) readGrid(b *config.Bits, resolution int) error {
-	frameClass := b.Uint(2)
+func (c *sbrChannel) readGrid(b *bitReader, resolution int) error {
+	frameClass := b.Int(2)
 	g := sbrGrid{ampRes: resolution, lA: -1}
 	if frameClass == frameFIXFIX {
-		g.numEnv = 1 << b.Uint(2)
+		g.numEnv = 1 << b.Int(2)
 		if g.numEnv > 4 {
 			return fmt.Errorf("%w: too many fixed envelopes", errSBR)
 		}
 		if g.numEnv == 1 {
 			g.ampRes = 0 // This frame uses 1.5 dB scalefactor steps.
 		}
-		high := b.Uint(1)
+		high := b.Int(1)
 		for i := range g.numEnv {
 			g.freqRes[i] = high
 			g.tE[i] = i * (sbrTimeSlots / g.numEnv)
@@ -190,15 +188,15 @@ func (c *sbrChannel) readGrid(b *config.Bits, resolution int) error {
 	var nLead, nTrail int
 	switch frameClass {
 	case frameFIXVAR:
-		trail += b.Uint(2)
-		nTrail = b.Uint(2)
+		trail += b.Int(2)
+		nTrail = b.Int(2)
 	case frameVARFIX:
-		lead = b.Uint(2)
-		nLead = b.Uint(2)
+		lead = b.Int(2)
+		nLead = b.Int(2)
 	case frameVARVAR:
-		lead = b.Uint(2)
-		trail += b.Uint(2)
-		nLead, nTrail = b.Uint(2), b.Uint(2)
+		lead = b.Int(2)
+		trail += b.Int(2)
+		nLead, nTrail = b.Int(2), b.Int(2)
 	}
 	g.numEnv = nLead + nTrail + 1
 	if g.numEnv > sbrMaxEnv {
@@ -206,12 +204,12 @@ func (c *sbrChannel) readGrid(b *config.Bits, resolution int) error {
 	}
 	g.tE[0], g.tE[g.numEnv] = lead, trail
 	for i := 1; i <= nLead; i++ {
-		g.tE[i] = g.tE[i-1] + 2 + 2*b.Uint(2)
+		g.tE[i] = g.tE[i-1] + 2 + 2*b.Int(2)
 	}
 	for i := g.numEnv - 1; i >= g.numEnv-nTrail; i-- {
-		g.tE[i] = g.tE[i+1] - 2 - 2*b.Uint(2)
+		g.tE[i] = g.tE[i+1] - 2 - 2*b.Int(2)
 	}
-	pointer := b.Uint(bits.Len(uint(g.numEnv)))
+	pointer := b.Int(bits.Len(uint(g.numEnv)))
 	if pointer > g.numEnv {
 		return fmt.Errorf("%w: envelope pointer %d exceeds %d", errSBR, pointer, g.numEnv)
 	}
@@ -220,7 +218,7 @@ func (c *sbrChannel) readGrid(b *config.Bits, resolution int) error {
 		if frameClass == frameFIXVAR {
 			index = g.numEnv - 1 - i
 		}
-		g.freqRes[index] = b.Uint(1)
+		g.freqRes[index] = b.Int(1)
 	}
 	for i := range g.numEnv {
 		if g.tE[i] >= g.tE[i+1] {
@@ -287,7 +285,7 @@ var sbrNoiseBooks = [2]sbrDeltaBooks{
 	{time: &huffTNoiseBal30, frequency: &huffFEnvBal30, absoluteBits: 5, step: 2},
 }
 
-func (e *sbrElement) readEnvelope(b *config.Bits, c *sbrChannel, balance bool) error {
+func (e *sbrElement) readEnvelope(b *bitReader, c *sbrChannel, balance bool) error {
 	book := sbrEnvelopeBooks[c.ampRes][0]
 	if balance {
 		book = sbrEnvelopeBooks[c.ampRes][1]
@@ -319,7 +317,7 @@ func (e *sbrElement) readEnvelope(b *config.Bits, c *sbrChannel, balance bool) e
 	return nil
 }
 
-func (e *sbrElement) readNoise(b *config.Bits, c *sbrChannel, balance bool) error {
+func (e *sbrElement) readNoise(b *bitReader, c *sbrChannel, balance bool) error {
 	book := sbrNoiseBooks[0]
 	if balance {
 		book = sbrNoiseBooks[1]
@@ -336,7 +334,7 @@ func (e *sbrElement) readNoise(b *config.Bits, c *sbrChannel, balance bool) erro
 	return nil
 }
 
-func (book sbrDeltaBooks) read(b *config.Bits, dst, previous []int, timeDifferential bool) error {
+func (book sbrDeltaBooks) read(b *bitReader, dst, previous []int, timeDifferential bool) error {
 	if timeDifferential {
 		for k := range dst {
 			delta, err := book.time.decode(b)
@@ -347,7 +345,7 @@ func (book sbrDeltaBooks) read(b *config.Bits, dst, previous []int, timeDifferen
 		}
 		return nil
 	}
-	dst[0] = b.Uint(book.absoluteBits) * book.step
+	dst[0] = b.Int(book.absoluteBits) * book.step
 	for k := 1; k < len(dst); k++ {
 		delta, err := book.frequency.decode(b)
 		if err != nil {
@@ -358,33 +356,33 @@ func (book sbrDeltaBooks) read(b *config.Bits, dst, previous []int, timeDifferen
 	return b.Err
 }
 
-func (e *sbrElement) parseSBRExtensions(b *config.Bits) error {
-	if b.Uint(1) == 0 {
+func (e *sbrElement) parseSBRExtensions(b *bitReader) error {
+	if b.Int(1) == 0 {
 		return b.Err
 	}
-	bytes := b.Uint(4)
+	bytes := b.Int(4)
 	if bytes == 15 {
-		bytes += b.Uint(8)
+		bytes += b.Int(8)
 	}
 	if b.Err != nil {
 		return b.Err
 	}
-	payload, err := b.Reader.Take(8 * bytes)
-	if err != nil {
-		return err
+	payload, ok := b.Sub(8 * bytes)
+	if !ok {
+		return io.ErrUnexpectedEOF
 	}
 	if payload.Remaining() < 8 {
 		return nil
 	}
-	extension := &config.Bits{Reader: payload}
+	extension := &payload
 	const parametricStereo = 2
-	if extension.Uint(2) != parametricStereo || len(e.ch) == 2 {
+	if extension.Int(2) != parametricStereo || len(e.ch) == 2 {
 		return extension.Err
 	}
 	if e.ps == nil {
 		e.ps = newPSDecoder()
 	}
-	if err := e.ps.parse(extension, payload.Remaining()); err != nil {
+	if err := e.ps.parse(extension, extension.Remaining()); err != nil {
 		return err
 	}
 	e.psHit = true

@@ -1,7 +1,4 @@
-// SPDX-FileCopyrightText: 2026 The Pion community <https://pion.ly>
-// SPDX-License-Identifier: MIT
-
-// Package celt implements the MDCT layer of the Opus decoder.
+// Package celt decodes the CELT layer of Opus.
 package celt
 
 const (

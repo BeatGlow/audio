@@ -1,19 +1,21 @@
 package synth
 
 import (
-	"errors"
 	"fmt"
 	"math"
 
 	"github.com/BeatGlow/audio"
-	"github.com/BeatGlow/audio/dsp"
 )
+
+// TrackerClickDecay approximates the tracker WAV driver's integer
+// click-removal decay.
+const TrackerClickDecay float64 = 4095.0 / 4096
 
 type pcmVoice[T audio.Sample] struct {
 	pcmClip
 	format         audio.Format
 	left           int
-	half, offset   float64
+	round          audio.PCMRounder
 	mixer          PCMMixer
 	trackerMono    bool
 	trackerGain    [2]int32
@@ -70,7 +72,7 @@ func (v *pcmVoice[T]) ScheduleTick(firstFrame, endFrame int64) error {
 		return err
 	}
 	if endFrame <= firstFrame || firstFrame < v.lastTickEnd {
-		return errors.New("PCM voice ticks must be positive and nonoverlapping")
+		return invalidf("PCM voice ticks must be positive and nonoverlapping")
 	}
 	v.lastTickEnd = endFrame
 	v.timeline.enqueue(VoiceEvent{
@@ -87,47 +89,47 @@ func (v *pcmVoice[T]) Schedule(event VoiceEvent) error {
 	switch c := event.Control.(type) {
 	case Trigger:
 		if !v.validOffset(c.OffsetSourceFrame) || !inRange(c.Gain, 0, 1) || !v.validPitch(c.Pitch) {
-			return errors.New("invalid PCM trigger offset, gain, or pitch")
+			return invalidf("invalid PCM trigger offset, gain, or pitch")
 		}
 	case PCMFirstPass:
 		if c.EndSourceFrame <= 0 || c.EndSourceFrame > int64(len(v.samples[0])) {
-			return errors.New("PCM first pass end is outside the clip")
+			return invalidf("PCM first pass end is outside the clip")
 		}
 	case Retrigger:
 		if !v.validOffset(c.OffsetSourceFrame) {
-			return errors.New("PCM retrigger offset is outside the clip")
+			return invalidf("PCM retrigger offset is outside the clip")
 		}
 	case SetPitch:
 		if !v.validPitch(c.Pitch) {
-			return errors.New("invalid PCM pitch")
+			return invalidf("invalid PCM pitch")
 		}
 	case SetGain:
 		if !inRange(c.Gain, 0, 1) {
-			return errors.New("PCM voice gain must be in [0, 1]")
+			return invalidf("PCM voice gain must be in [0, 1]")
 		}
 	case SetPan:
 		if !inRange(c.Pan, -1, 1) {
-			return errors.New("PCM voice pan must be in [-1, 1]")
+			return invalidf("PCM voice pan must be in [-1, 1]")
 		}
 	case Fade:
 		if c.Frames <= 0 {
-			return errors.New("PCM voice fade requires a positive frame count")
+			return invalidf("PCM voice fade requires a positive frame count")
 		}
 	case PCMFilter:
 		if c.Cutoff > 127 || c.Resonance > 127 {
-			return errors.New("PCM filter cutoff and resonance must be in [0, 127]")
+			return invalidf("PCM filter cutoff and resonance must be in [0, 127]")
 		}
 	case PCMTrackerCut, PCMTrackerResetMix:
 		if v.mixer != PCMImpulseTracker {
-			return errors.New("tracker mixer control requires the Impulse Tracker WAV mixer")
+			return unsupportedf("tracker mixer control requires the Impulse Tracker WAV mixer")
 		}
 	case trackerClipSwap:
 		if v.mixer != PCMImpulseTracker || c.mixer != PCMImpulseTracker || c.clip.samples.Frames() == 0 {
-			return errors.New("tracker clip swap requires a clip and voice with the Impulse Tracker WAV mixer")
+			return invalidf("tracker clip swap requires a clip and voice with the Impulse Tracker WAV mixer")
 		}
 	case Release, Cut, PCMSurround:
 	default:
-		return fmt.Errorf("unsupported PCM voice control %T", event.Control)
+		return unsupportedf("unsupported PCM voice control %T", event.Control)
 	}
 	v.timeline.enqueue(event)
 	return nil
@@ -158,7 +160,7 @@ func (v *pcmVoice[T]) pitchStep(pitch Pitch) float64 {
 
 func (v *pcmVoice[T]) ReadFrames(dst audio.Buffer[T]) (int, error) {
 	if len(dst) != len(v.format.Layout) {
-		return 0, fmt.Errorf("%w: PCM voice buffer has wrong channel count", audio.ErrFormat)
+		return 0, fmt.Errorf("synth: %w: PCM voice buffer has wrong channel count", audio.ErrFormat)
 	}
 	frames := dst.Frames()
 	if err := v.timeline.validateRead(frames); err != nil {
@@ -380,8 +382,8 @@ func (v *pcmVoice[T]) render(dst audio.Buffer[T], start, end int) {
 	}
 	for i < end && v.timeline.frame+int64(i-start) < v.trackerTailEnd {
 		v.writeMix(dst, i, v.trackerTail[0], v.trackerTail[1])
-		v.trackerTail[0] *= dsp.TrackerClickDecay
-		v.trackerTail[1] *= dsp.TrackerClickDecay
+		v.trackerTail[0] *= TrackerClickDecay
+		v.trackerTail[1] *= TrackerClickDecay
 		i++
 	}
 	for i < end && v.endTail != [2]float64{} {
@@ -390,9 +392,10 @@ func (v *pcmVoice[T]) render(dst audio.Buffer[T], start, end int) {
 		v.endTail[1] = decayPCMEndTail(v.endTail[1])
 		i++
 	}
+	silence := T(v.round.Round(0))
 	for _, plane := range dst {
 		for j := i; j < end; j++ {
-			plane[j] = T(v.offset)
+			plane[j] = silence
 		}
 	}
 }
@@ -459,8 +462,8 @@ func (v *pcmVoice[T]) modulation(frame int64) (level, pan, step float64) {
 }
 
 func (v *pcmVoice[T]) encode(value float64) T {
-	if v.half != 0 {
-		return T(roundIntegerPCM(v.half*value, v.half, v.offset))
+	if v.format.Encoding.Kind != audio.FloatPCM {
+		return T(v.round.Round(value))
 	}
 	return T(value)
 }

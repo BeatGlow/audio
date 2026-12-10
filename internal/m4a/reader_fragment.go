@@ -1,5 +1,3 @@
-// SPDX-License-Identifier: MIT
-
 package m4a
 
 import (
@@ -25,12 +23,14 @@ var (
 // would, fills Info from the sample entry, then walks every fragment's
 // tfhd/trun to lay out the shared per-chunk geometry the read path consumes.
 func (rd *Reader) parseFragmented(moov []byte, moofs []moofExtent, src *openReader) error {
-	tr, movieTS, trex, err := parseInitMoov(moov, rd.codec)
+	tr, movieTS, trex, err := rd.parseInitMoov(moov)
 	if err != nil {
 		return err
 	}
-	if err := validateCodec(tr); err != nil {
-		return err
+	if !rd.sel.any {
+		if err := validateCodec(tr); err != nil {
+			return err
+		}
 	}
 	// Enforce the sample limit on the selected track's declared init table
 	// even though playback reads the actual sample geometry from fragments.
@@ -52,12 +52,11 @@ func (rd *Reader) parseFragmented(moov []byte, moofs []moofExtent, src *openRead
 // ignores the structurally-present but empty sample tables. It returns the chosen
 // track, the movie timescale, and the trex defaults matching the
 // chosen track's track_ID (a zero Trex when the init segment carries none).
-func parseInitMoov(moov []byte, codec box.FourCC) (tr *track, movieTS uint32, trex box.Trex, err error) {
-	var chosen *track
-	var sawSoun bool
+func (rd *Reader) parseInitMoov(moov []byte) (tr *track, movieTS uint32, trex box.Trex, err error) {
+	sel := &rd.sel
 	trexByID := make(map[uint32]box.Trex)
 
-	walkErr := box.WalkChildren(moov, func(typ box.FourCC, body []byte) error {
+	walkErr := box.WalkChildrenAt(moov, func(typ box.FourCC, body []byte, start int64) error {
 		switch typ {
 		case fourccMvhd:
 			ts, _, perr := box.ParseMvhd(body)
@@ -78,16 +77,18 @@ func parseInitMoov(moov []byte, codec box.FourCC) (tr *track, movieTS uint32, tr
 				return nil
 			})
 		case fourccTrak:
-			return selectSounTrack(body, &chosen, &sawSoun, codec)
+			return sel.add(body, start)
 		}
 		return nil
 	})
 	if walkErr != nil {
 		return nil, 0, box.Trex{}, wrapParse(walkErr)
 	}
-	if chosen == nil {
-		return nil, 0, box.Trex{}, errNoSupportedSoun(sawSoun)
+	chosen, err := sel.result()
+	if err != nil {
+		return nil, 0, box.Trex{}, err
 	}
+	rd.listTracks(sel.all)
 	return chosen, movieTS, trexByID[chosen.trackID], nil
 }
 
@@ -100,6 +101,7 @@ func (rd *Reader) buildFragmentGeometry(moofs []moofExtent, tr *track, trex box.
 	var (
 		sizes        []uint32
 		timeRuns     []box.SttsRun
+		compRuns     []cttsRun
 		totalSamples int64
 	)
 	// One chunk per movie fragment is the common CMAF layout, so size to the
@@ -117,6 +119,7 @@ func (rd *Reader) buildFragmentGeometry(moofs []moofExtent, tr *track, trex box.
 		perChunk:   &perChunk,
 		samples:    &totalSamples,
 		timeRuns:   &timeRuns,
+		ctts:       &compRuns,
 	}
 
 	// One buffer, grown to the largest moof body and reused across fragments rather
@@ -191,6 +194,7 @@ func (rd *Reader) buildFragmentGeometry(moofs []moofExtent, tr *track, trex box.
 	if totalSamples == 0 {
 		return nil, fmt.Errorf("go-m4a: no movie fragment carries samples for track_ID %d: %w", tr.trackID, ErrCorrupt)
 	}
+	rd.ctts = normalizeCtts(compRuns)
 	rd.sizes = sizes
 	rd.sampleCount = int(totalSamples)
 	rd.chunkOffsets = chunkOffsets
@@ -216,6 +220,7 @@ type fragAccumulator struct {
 	perChunk *[]int64
 	samples  *int64
 	timeRuns *[]box.SttsRun
+	ctts     *[]cttsRun
 }
 
 // addTraf decodes one track fragment: it reads the tfhd, binds the fragment to
@@ -424,6 +429,13 @@ func (a *fragAccumulator) addRun(tn *box.Trun, base, dataCursor int64, tfhd box.
 	if !tn.HasSampleDuration {
 		// Every sample takes the tfhd or trex default, so the run is one entry.
 		*a.timeRuns = appendTimeRun(*a.timeRuns, tn.SampleCount, resolveSampleDuration(tn, 0, tfhd, a.trex))
+	}
+	if tn.HasCompositionTime {
+		for i := 0; i < int(tn.SampleCount); i++ {
+			*a.ctts = appendCtts(*a.ctts, 1, tn.SampleCompositionOffset(i))
+		}
+	} else {
+		*a.ctts = appendCtts(*a.ctts, tn.SampleCount, 0)
 	}
 	*a.samples += int64(tn.SampleCount)
 	return runStart + runBytes, nil

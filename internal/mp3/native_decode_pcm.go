@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"io"
 	"math"
+
+	"github.com/BeatGlow/audio/internal/bits"
 )
 
 const mpeg1GranuleSamples = 576
@@ -17,15 +19,11 @@ type LayerIIIPCMDecoder struct {
 	channels   int
 }
 
-// DecodeFrame consumes one frame from the beginning of input. It writes
+// DecodeFrameSized consumes one frame from the beginning of input. It writes
 // untrimmed, interleaved samples to dst and returns the frame metadata.
-// Decode errors leave the output and decoder unchanged.
-func (d *LayerIIIPCMDecoder) DecodeFrame(input []byte, dst []float32) (LayerIIIFrame, error) {
-	return d.DecodeFrameSized(input, dst, 0)
-}
-
-// DecodeFrameSized takes the inferred unpadded length of a free-format frame,
-// or zero for a frame with a bitrate listed in its header.
+// Decode errors leave the output and decoder unchanged. Pass the inferred
+// unpadded length of a free-format frame, or zero for a frame with a bitrate
+// listed in its header.
 func (d *LayerIIIPCMDecoder) DecodeFrameSized(input []byte, dst []float32, unpaddedBytes int) (LayerIIIFrame, error) {
 	parser := d.parser
 	frame, err := parser.ParseSized(input, unpaddedBytes)
@@ -44,30 +42,31 @@ func (d *LayerIIIPCMDecoder) DecodeFrameSized(input []byte, dst []float32, unpad
 	granuleCount := frame.Samples / mpeg1GranuleSamples
 	var spectra [2][2][mpeg1GranuleSamples]float64
 	var scale [2]layerIIIScaleFactors
-	bits := mpeg1AudioBits{data: frame.MainData}
+	bs := bits.New(frame.MainData)
 	for gr := range granuleCount {
 		for ch := range frame.Channels {
 			info := &frame.Granules[gr][ch]
-			bits.end = bits.pos + info.Part23Length
+			bs.End = bs.Pos + info.Part23Length
 			if mpeg1 {
 				reuse := uint8(0)
 				if gr != 0 {
 					reuse = frame.SCFSI[ch]
 				}
-				err = decodeMPEG1Scales(&bits, *info, reuse, &scale[ch])
+				err = decodeMPEG1Scales(&bs, *info, reuse, &scale[ch])
 			} else {
 				intensity := ch == 1 && frame.ChannelMode == 1 && frame.ModeExtension&1 != 0
-				err = decodeLSFScales(&bits, info, intensity, &scale[ch])
+				err = decodeLSFScales(&bs, info, intensity, &scale[ch])
 			}
 			if err != nil {
 				return LayerIIIFrame{}, err
 			}
 			var values [mpeg1GranuleSamples]int
-			if err := decodeLayerIIIHuffman(&bits, *info, bands, &values); err != nil {
+			if err := decodeLayerIIIHuffman(&bs, *info, bands, &values); err != nil {
 				return LayerIIIFrame{}, err
 			}
 			requantizeLayerIII(&spectra[gr][ch], &values, &scale[ch], *info, bands)
-			bits.pos = bits.end
+			bs.Pos = bs.End
+			bs.Err = nil
 		}
 		if frame.ChannelMode == 1 {
 			stereoLayerIII(&spectra[gr], frame.ModeExtension, frame.Granules[gr][1], &scale[1], bands, mpeg1)
@@ -151,7 +150,7 @@ var mpeg1ScaleWidths = [16][2]int{
 	{2, 1}, {2, 2}, {2, 3}, {3, 1}, {3, 2}, {3, 3}, {4, 2}, {4, 3},
 }
 
-func decodeMPEG1Scales(b *mpeg1AudioBits, g LayerIIIGranule, reuse uint8, s *layerIIIScaleFactors) error {
+func decodeMPEG1Scales(b *bits.Reader, g LayerIIIGranule, reuse uint8, s *layerIIIScaleFactors) error {
 	width := mpeg1ScaleWidths[g.ScalefacCompress]
 	if g.BlockType == 2 {
 		*s = layerIIIScaleFactors{}
@@ -159,8 +158,8 @@ func decodeMPEG1Scales(b *mpeg1AudioBits, g LayerIIIGranule, reuse uint8, s *lay
 		if g.MixedBlock {
 			first = 3
 			for band := range 8 {
-				value, ok := b.read(width[0])
-				if !ok {
+				value := b.Int(width[0])
+				if b.Err != nil {
 					return fmt.Errorf("%w: incomplete mixed-block scalefactors", ErrCorruptStream)
 				}
 				s.long[band] = value
@@ -172,8 +171,8 @@ func decodeMPEG1Scales(b *mpeg1AudioBits, g LayerIIIGranule, reuse uint8, s *lay
 				n = width[1]
 			}
 			for window := range 3 {
-				value, ok := b.read(n)
-				if !ok {
+				value := b.Int(n)
+				if b.Err != nil {
 					return fmt.Errorf("%w: incomplete short-block scalefactors", ErrCorruptStream)
 				}
 				s.short[band][window] = value
@@ -187,8 +186,8 @@ func decodeMPEG1Scales(b *mpeg1AudioBits, g LayerIIIGranule, reuse uint8, s *lay
 			continue
 		}
 		for band := boundaries[group]; band < boundaries[group+1]; band++ {
-			value, ok := b.read(width[group/2])
-			if !ok {
+			value := b.Int(width[group/2])
+			if b.Err != nil {
 				return fmt.Errorf("%w: incomplete long-block scalefactors", ErrCorruptStream)
 			}
 			s.long[band] = value

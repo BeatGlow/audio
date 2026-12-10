@@ -36,9 +36,9 @@ func (h *coreChannelHistory) restore(samples [][coreSubbands]float64, prediction
 			}
 			recent := h[band]
 			for i := range samples {
-				value := samples[i][band] +
+				value := clipCoreSampleFloat(samples[i][band] +
 					coefficients[0]*recent[0] + coefficients[1]*recent[1] +
-					coefficients[2]*recent[2] + coefficients[3]*recent[3]
+					coefficients[2]*recent[2] + coefficients[3]*recent[3])
 				samples[i][band] = value
 				recent = [4]float64{value, recent[0], recent[1], recent[2]}
 			}

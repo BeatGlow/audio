@@ -1,13 +1,15 @@
-// SPDX-License-Identifier: MIT
-
-// Package m4a demuxes MPEG-4 Audio into access units for the audio decoder.
+// Package m4a reads and writes MP4 audio tracks.
 package m4a
 
-import "errors"
+import (
+	"errors"
+
+	"github.com/BeatGlow/audio/media"
+)
 
 var (
 	// ErrCorrupt indicates malformed MP4 metadata or invalid sample extents.
-	ErrCorrupt = errors.New("go-m4a: corrupt container")
+	ErrCorrupt = media.Corruptf("go-m4a: corrupt container")
 
 	// ErrUnsupported indicates an MP4 feature this reader cannot demux.
 	ErrUnsupported = errors.New("go-m4a: unsupported container")

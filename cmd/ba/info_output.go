@@ -18,14 +18,34 @@ import (
 )
 
 type infoReport struct {
-	Codec               string        `json:"codec,omitempty" yaml:"codec,omitempty"`
-	SampleRateHz        int           `json:"sample_rate_hz,omitempty" yaml:"sample_rate_hz,omitempty"`
-	DecodedSampleRateHz int           `json:"decoded_sample_rate_hz,omitempty" yaml:"decoded_sample_rate_hz,omitempty"`
-	Channels            int           `json:"channels,omitempty" yaml:"channels,omitempty"`
-	ChannelLayout       audio.Layout  `json:"channel_layout,omitempty" yaml:"channel_layout,omitempty"`
-	DurationMS          *int64        `json:"duration_ms,omitempty" yaml:"duration_ms,omitempty"`
-	Metadata            []infoTag     `json:"metadata,omitempty" yaml:"metadata,omitempty"`
-	Artwork             []infoArtwork `json:"artwork,omitempty" yaml:"artwork,omitempty"`
+	Container string        `json:"container,omitempty" yaml:"container,omitempty"`
+	Sequencer string        `json:"sequencer,omitempty" yaml:"sequencer,omitempty"`
+	Bank      string        `json:"bank,omitempty" yaml:"bank,omitempty"`
+	Streams   []infoStream  `json:"streams,omitempty" yaml:"streams,omitempty"`
+	Metadata  []infoTag     `json:"metadata,omitempty" yaml:"metadata,omitempty"`
+	Artwork   []infoArtwork `json:"artwork,omitempty" yaml:"artwork,omitempty"`
+}
+
+// infoStream describes one stream as the container names it.
+type infoStream struct {
+	Index               int          `json:"index" yaml:"index"`
+	Codec               string       `json:"codec,omitempty" yaml:"codec,omitempty"`
+	NativeID            string       `json:"native_id,omitempty" yaml:"native_id,omitempty"`
+	SampleRateHz        int          `json:"sample_rate_hz,omitempty" yaml:"sample_rate_hz,omitempty"`
+	DSDRateHz           int          `json:"dsd_rate_hz,omitempty" yaml:"dsd_rate_hz,omitempty"`
+	DecodedSampleRateHz int          `json:"decoded_sample_rate_hz,omitempty" yaml:"decoded_sample_rate_hz,omitempty"`
+	Channels            int          `json:"channels,omitempty" yaml:"channels,omitempty"`
+	ChannelLayout       audio.Layout `json:"channel_layout,omitempty" yaml:"channel_layout,omitempty"`
+	DurationMS          *int64       `json:"duration_ms,omitempty" yaml:"duration_ms,omitempty"`
+	UnityNote           *int         `json:"unity_note,omitempty" yaml:"unity_note,omitempty"`
+	Loops               []infoLoop   `json:"loops,omitempty" yaml:"loops,omitempty"`
+}
+
+// infoLoop is a sample loop in frames. The end is exclusive.
+type infoLoop struct {
+	StartFrame int64  `json:"start_frame" yaml:"start_frame"`
+	EndFrame   int64  `json:"end_frame" yaml:"end_frame"`
+	Mode       string `json:"mode" yaml:"mode"`
 }
 
 type infoTag struct {
@@ -63,12 +83,6 @@ var infoTagLabels = map[tag.Key]struct{ key, label string }{
 
 func (r *infoReport) addMetadata(metadata tag.Metadata) {
 	for _, field := range metadata.SourceTags() {
-		if r.Codec == "" {
-			switch field.Namespace {
-			case "CDDA", "IT", "MOD", "MTM", "S3M", "STM", "XM":
-				r.Codec = field.Namespace
-			}
-		}
 		known := infoTagLabels[field.Key]
 		label := known.label
 		if label == "" {
@@ -134,27 +148,17 @@ func (r infoReport) writeText(out io.Writer) error {
 		rows = append(rows, row{label: label, value: value})
 	}
 
-	if r.Codec != "" {
-		add("Codec", r.Codec)
+	if r.Container != "" {
+		add("Container", printableInfoText(r.Container))
 	}
-	if r.SampleRateHz > 0 {
-		add("Sample rate", fmt.Sprintf("%d Hz", r.SampleRateHz))
+	if r.Sequencer != "" {
+		add("Sequencer", printableInfoText(r.Sequencer))
 	}
-	if r.DecodedSampleRateHz > 0 {
-		add("Decoded sample rate", fmt.Sprintf("%d Hz", r.DecodedSampleRateHz))
+	if r.Bank != "" {
+		add("Bank", printableInfoText(r.Bank))
 	}
-	if r.Channels > 0 {
-		layout := fmt.Sprint(r.ChannelLayout)
-		switch {
-		case slices.Equal(r.ChannelLayout, audio.MonoLayout):
-			layout = "(mono)"
-		case slices.Equal(r.ChannelLayout, audio.StereoLayout):
-			layout = "(stereo)"
-		}
-		add("Channels", fmt.Sprintf("%d %s", r.Channels, layout))
-	}
-	if r.DurationMS != nil {
-		add("Duration", (time.Duration(*r.DurationMS) * time.Millisecond).String())
+	for _, stream := range r.Streams {
+		add(fmt.Sprintf("Stream %d", stream.Index), stream.text())
 	}
 
 	audioRows := len(rows)
@@ -209,4 +213,52 @@ func printableInfoText(value string) string {
 		return strconv.Quote(value)
 	}
 	return value
+}
+
+// text is the one-line description of a stream.
+func (s infoStream) text() string {
+	var parts []string
+	switch {
+	case s.Codec == "" && s.NativeID == "":
+		// A sequencer source is rendered and has no codec.
+	case s.Codec == "":
+		parts = append(parts, "unknown codec ["+printableInfoText(s.NativeID)+"]")
+	case s.NativeID != "" && s.NativeID != s.Codec:
+		parts = append(parts, s.Codec+" ["+printableInfoText(s.NativeID)+"]")
+	default:
+		parts = append(parts, s.Codec)
+	}
+	switch {
+	case s.DSDRateHz > 0:
+		parts = append(parts, fmt.Sprintf("%d Hz one-bit", s.DSDRateHz))
+	case s.SampleRateHz > 0:
+		parts = append(parts, fmt.Sprintf("%d Hz", s.SampleRateHz))
+	}
+	if s.DecodedSampleRateHz > 0 {
+		parts = append(parts, fmt.Sprintf("decoded at %d Hz", s.DecodedSampleRateHz))
+	}
+	if s.Channels > 0 {
+		layout := fmt.Sprint(s.ChannelLayout)
+		switch {
+		case slices.Equal(s.ChannelLayout, audio.MonoLayout):
+			layout = "mono"
+		case slices.Equal(s.ChannelLayout, audio.StereoLayout):
+			layout = "stereo"
+		}
+		noun := "channels"
+		if s.Channels == 1 {
+			noun = "channel"
+		}
+		parts = append(parts, fmt.Sprintf("%d %s (%s)", s.Channels, noun, layout))
+	}
+	if s.DurationMS != nil {
+		parts = append(parts, (time.Duration(*s.DurationMS) * time.Millisecond).String())
+	}
+	if s.UnityNote != nil {
+		parts = append(parts, fmt.Sprintf("unity note %d", *s.UnityNote))
+	}
+	for _, loop := range s.Loops {
+		parts = append(parts, fmt.Sprintf("%s loop of frames %d to %d", loop.Mode, loop.StartFrame, loop.EndFrame-1))
+	}
+	return strings.Join(parts, ", ")
 }

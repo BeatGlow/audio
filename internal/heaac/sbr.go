@@ -1,6 +1,6 @@
 package heaac
 
-import "errors"
+import "github.com/BeatGlow/audio/media"
 
 const (
 	sbrTimeSlots = 16 // numTimeSlots for a 1024-sample frame
@@ -118,7 +118,7 @@ func newSBRElement(rate, channels int, scratch *sbrHighBand) *sbrElement {
 	return e
 }
 
-var errSBR = errors.New("aac: invalid SBR data")
+var errSBR = media.Corruptf("aac: invalid SBR data")
 
 func (e *sbrElement) reset() {
 	for i := range e.ch {

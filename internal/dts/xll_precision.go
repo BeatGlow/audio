@@ -24,10 +24,6 @@ type XLLPrecision struct {
 	Sets            []XLLChannelSetPrecision
 }
 
-// XLLPrecision returns the bit depths declared by an inspected XLL frame.
-// The return value is empty for a Core-only frame.
-func (f Frame) XLLPrecision() XLLPrecision { return f.lossless.precision.describe() }
-
 // XLLPrecisionError adds numeric XLL header diagnostics to a parsing or
 // decoder profile error. Unwrap preserves the original error classification.
 type XLLPrecisionError struct {

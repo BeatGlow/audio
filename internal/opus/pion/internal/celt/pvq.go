@@ -1,6 +1,3 @@
-// SPDX-FileCopyrightText: 2026 The Pion community <https://pion.ly>
-// SPDX-License-Identifier: MIT
-
 //nolint:varnamelen // PVQ math uses RFC/reference scalar and vector names.
 package celt
 
@@ -13,8 +10,6 @@ import (
 
 const (
 	spreadNone       = 0
-	spreadLight      = 1
-	spreadNormal     = 2
 	spreadAggressive = 3
 	normScaling      = 1
 )

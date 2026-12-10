@@ -2,15 +2,17 @@ package tag
 
 import (
 	"context"
-	"errors"
 	"io"
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/BeatGlow/audio"
 )
 
-// ErrNilContext reports that opening artwork requires a non-nil context.
-var ErrNilContext = errors.New("tag: nil context")
+// ErrNilContext reports that opening artwork requires a non-nil context. It is
+// the same value as [audio.ErrNilContext].
+var ErrNilContext = audio.ErrNilContext
 
 // Scope identifies the part of the source a tag describes.
 type Scope uint8
@@ -270,14 +272,14 @@ func (m Metadata) Genres() []string { return m.Values(Genres) }
 // Date returns the tagged release or recording date, or an empty string.
 func (m Metadata) Date() string { return m.First(Date) }
 
-// TrackNumber returns the positive decimal track number, or an empty string.
-func (m Metadata) TrackNumber() string { return m.First(TrackNumber) }
+// TrackNumber returns the track position, or zero when unknown.
+func (m Metadata) TrackNumber() int { return m.count(TrackNumber) }
 
 // TrackCount returns the reported audio track count, or zero when unknown.
 func (m Metadata) TrackCount() int { return m.count(TrackCount) }
 
-// DiscNumber returns the positive decimal disc number, or an empty string.
-func (m Metadata) DiscNumber() string { return m.First(DiscNumber) }
+// DiscNumber returns the disc position, or zero when unknown.
+func (m Metadata) DiscNumber() int { return m.count(DiscNumber) }
 
 // DiscCount returns the reported disc count, or zero when unknown.
 func (m Metadata) DiscCount() int { return m.count(DiscCount) }

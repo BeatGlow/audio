@@ -1,0 +1,9 @@
+decode.sha256 = 548ed9617e58c940f84d17ebb04dec6ea71157d8f4134aeb1c715b8a9777b522
+convert.float32.sha256 = 548ed9617e58c940f84d17ebb04dec6ea71157d8f4134aeb1c715b8a9777b522
+resample.decode.sha256 = 1032231ff3d31836dfad3b64fcc1847896c00f5c2a9320fc35d4da2c1e9a396f
+truncated.half.open = decoder="ac3" rate=48000 channels=1 float32 count=unavailable frames=1536 end=eof sha256=dcabe45ee6ed1b724dbd3491885512f671f34c36b91b29037394ddec235080fc close=ok
+truncated.nine-tenths.open = decoder="ac3" rate=48000 channels=1 float32 count=unavailable frames=1536 end=unexpected-eof sha256=dcabe45ee6ed1b724dbd3491885512f671f34c36b91b29037394ddec235080fc close=ok
+truncated.minus-one.open = decoder="ac3" rate=48000 channels=1 float32 count=unavailable frames=1536 end=unexpected-eof sha256=dcabe45ee6ed1b724dbd3491885512f671f34c36b91b29037394ddec235080fc close=ok
+id3-prefix.open = decoder="ac3" rate=48000 channels=1 float32 count=unavailable frames=3072 end=eof sha256=548ed9617e58c940f84d17ebb04dec6ea71157d8f4134aeb1c715b8a9777b522 close=ok
+id3-prefix.forward = decoder="ac3" rate=48000 channels=1 float32 count=unavailable frames=3072 end=eof sha256=548ed9617e58c940f84d17ebb04dec6ea71157d8f4134aeb1c715b8a9777b522 close=ok
+option.packet-limit-1 = decoder="ac3" rate=48000 channels=1 float32 count=unavailable frames=1536 end=packet-limit sha256=dcabe45ee6ed1b724dbd3491885512f671f34c36b91b29037394ddec235080fc close=ok

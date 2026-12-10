@@ -89,7 +89,7 @@ func OpenVoice(config []byte) (*Voice, error) {
 	}
 	treeBits := packetBits(config[40:64])
 	for i := range 17 {
-		class := treeBits.read(3)
+		class := treeBits.Int(3)
 		if used[class] == 3 {
 			return nil, malformed("overfull Voice frame type class")
 		}
@@ -113,21 +113,21 @@ func (d *Voice) Decode(packet []byte, emit func(audio.Buffer[float32]) error) er
 		return malformed("Voice packet length %d, expected %d", len(packet), d.align)
 	}
 	r := packetBits(packet)
-	r.read(4)
-	d.residual = r.read(1) != 0
+	r.Int(4)
+	d.residual = r.Int(1) != 0
 	count := 0
 	for {
-		if r.end-r.pos < 6+d.spillBits {
+		if r.End-r.Pos < 6+d.spillBits {
 			return io.ErrUnexpectedEOF
 		}
-		part := r.read(6)
+		part := r.Int(6)
 		count += part
 		if part != 63 {
 			break
 		}
 	}
-	spill := r.read(d.spillBits)
-	if count == 0 || spill > r.end-r.pos {
+	spill := r.Int(d.spillBits)
+	if count == 0 || spill > r.End-r.Pos {
 		return malformed("invalid Voice packet header")
 	}
 	if d.carry.size != 0 {
@@ -138,36 +138,36 @@ func (d *Voice) Decode(packet []byte, emit func(audio.Buffer[float32]) error) er
 			return err
 		}
 	} else {
-		r.pos += spill
+		r.Pos += spill
 	}
 	for i := 1; i < count; i++ {
 		if err := d.superframe(&r, emit); err != nil {
 			return err
 		}
 	}
-	return d.carry.append(&r, r.end-r.pos)
+	return d.carry.append(&r, r.End-r.Pos)
 }
 
 func (d *Voice) Drain(emit func(audio.Buffer[float32]) error) error {
 	if d.carry.size == 0 {
 		return nil
 	}
-	r := bitReader{data: d.carry.data, end: d.carry.size}
+	r := bitReader{Data: d.carry.data, End: d.carry.size}
 	err := d.superframe(&r, emit)
 	d.carry.clear()
 	return err
 }
 
 func (d *Voice) superframe(r *bitReader, emit func(audio.Buffer[float32]) error) error {
-	if r.read(1) == 0 {
-		if r.err != nil {
-			return r.err
+	if r.Int(1) == 0 {
+		if r.Err != nil {
+			return r.Err
 		}
 		return unsupported("Voice superframe carrying WMA Pro")
 	}
 	frames := voiceSuperSamples
-	if r.read(1) != 0 {
-		frames = r.read(12)
+	if r.Int(1) != 0 {
+		frames = r.Int(12)
 	}
 	if frames > voiceSuperSamples {
 		return malformed("Voice sample count %d", frames)
@@ -191,11 +191,11 @@ func (d *Voice) superframe(r *bitReader, emit func(audio.Buffer[float32]) error)
 		}
 		copy(d.lsf[:], next)
 	}
-	if r.read(1) != 0 {
-		r.read(10 * (r.read(4) + 1))
+	if r.Int(1) != 0 {
+		r.Int(10 * (r.Int(4) + 1))
 	}
-	if r.err != nil {
-		return r.err
+	if r.Err != nil {
+		return r.Err
 	}
 	copy(d.excitation[:d.history], d.excitation[voiceSuperSamples:])
 	copy(d.synth[:d.order], d.synth[voiceSuperSamples:])

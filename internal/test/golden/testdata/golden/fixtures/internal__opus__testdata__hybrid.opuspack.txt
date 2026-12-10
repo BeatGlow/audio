@@ -1,0 +1,11 @@
+fixture.kind = opus
+fixture.bytes = 675
+fixture.sha256 = fcd7907a3a91ca6e8ba2a220e34260a5e3d66b078d0510483f4a8f51bfabf228
+stored.open = open-error=unsupported-format
+packets.open.error = ok
+packets.format = rate=48000 channels=2 layout=FL,FR encoding=float32
+packets.decode.frames = 7680
+packets.decode.end = eof
+packets.decode.sha256 = b5e0b533f3edf4d8d5f019f19fd9ce5979f04c96606118b3f648cf47826f8e25
+packets.decode.ch0.stats = 0.2073899 0.5082090 0.0003060 0
+packets.decode.ch1.stats = 0.1179365 0.2511903 0.0002331 0

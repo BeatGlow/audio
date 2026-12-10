@@ -1,25 +1,10 @@
 package mp3
 
-import "fmt"
+import (
+	"fmt"
 
-// mpeg1AudioBits limits the decoder to one granule/channel's part2_3_length.
-type mpeg1AudioBits struct {
-	data []byte
-	pos  int
-	end  int
-}
-
-func (b *mpeg1AudioBits) read(width int) (int, bool) {
-	if width > b.end-b.pos {
-		return 0, false
-	}
-	var value int
-	for range width {
-		value = (value << 1) | int(b.data[b.pos/8]>>(7-b.pos%8)&1)
-		b.pos++
-	}
-	return value, true
-}
+	"github.com/BeatGlow/audio/internal/bits"
+)
 
 type mpeg1HuffmanWord struct {
 	bits   uint16
@@ -84,25 +69,20 @@ func newMPEG1HuffmanBook(width int, words []mpeg1HuffmanWord) mpeg1HuffmanBook {
 	return mpeg1HuffmanBook{nodes: nodes, words: words, prefix: prefix, width: width}
 }
 
-func (h mpeg1HuffmanBook) decode(b *mpeg1AudioBits) (int, bool) {
+func (h mpeg1HuffmanBook) decode(b *bits.Reader) (int, bool) {
 	var node uint16
-	if b.end-b.pos >= 8 {
-		offset, shift := b.pos/8, b.pos%8
-		bits := b.data[offset] << shift
-		if shift != 0 {
-			bits |= b.data[offset+1] >> (8 - shift)
-		}
-		entry := h.prefix[bits]
+	if peek, ok := b.Peek(8); ok {
+		entry := h.prefix[peek]
 		if length := entry & 15; length != 0 {
-			b.pos += int(length)
+			b.Pos += int(length)
 			return int(entry >> 4), true
 		}
-		b.pos += 8
+		b.Pos += 8
 		node = entry >> 4
 	}
 	for h.nodes[node].symbol < 0 {
-		bit, ok := b.read(1)
-		if !ok {
+		bit := b.Read(1)
+		if b.Err != nil {
 			return 0, false
 		}
 		node = h.nodes[node].child[bit]
@@ -117,28 +97,23 @@ var mpeg1HuffmanLinbits = [32]int{
 	24: 4, 5, 6, 7, 8, 9, 11, 13,
 }
 
-func mpeg1SignedMagnitude(b *mpeg1AudioBits, value, linbits int) (int, bool) {
+func mpeg1SignedMagnitude(b *bits.Reader, value, linbits int) (int, bool) {
 	if value == 0 {
 		return 0, true
 	}
 	if value == 15 {
-		extra, ok := b.read(linbits)
-		if !ok {
-			return 0, false
-		}
-		value += extra
+		value += b.Int(linbits)
 	}
-	sign, ok := b.read(1)
-	if sign != 0 {
+	if b.Flag() {
 		value = -value
 	}
-	return value, ok
+	return value, b.Err == nil
 }
 
 // decodeLayerIIIHuffman follows ISO/IEC 11172-3 sections 2.4.1.7 and
 // 2.4.3.4.6, using the frame's scalefactor band boundaries.
 func decodeLayerIIIHuffman(
-	b *mpeg1AudioBits, g LayerIIIGranule, bands *layerIIIBandLimits, values *[576]int,
+	b *bits.Reader, g LayerIIIGranule, bands *layerIIIBandLimits, values *[576]int,
 ) error {
 	region1End := mpeg1GranuleSamples
 	var region0End int
@@ -188,9 +163,10 @@ func decodeLayerIIIHuffman(
 		}
 		values[i], values[i+1] = x, y
 	}
-	for i := 2 * g.BigValues; i+4 <= len(values) && b.pos < b.end; i += 4 {
+	for i := 2 * g.BigValues; i+4 <= len(values) && b.Pos < b.End; i += 4 {
 		quad, ok := mpeg1Count1Books[g.Count1Table].decode(b)
 		if !ok {
+			b.Err = nil // A final, incomplete quadruple is stuffing.
 			break
 		}
 		var signed [4]int
@@ -201,7 +177,8 @@ func decodeLayerIIIHuffman(
 			}
 		}
 		if !ok {
-			break // A final, incomplete quadruple is stuffing.
+			b.Err = nil // A final, incomplete quadruple is stuffing.
+			break
 		}
 		copy(values[i:], signed[:])
 	}

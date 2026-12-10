@@ -15,7 +15,7 @@ const (
 
 // floatSampleScale returns the midpoint and divisor for normalizing integer
 // PCM. A divisor of one identifies floating point samples.
-func floatSampleScale[T sample]() (midpoint, divisor float64) {
+func floatSampleScale[T Sample]() (midpoint, divisor float64) {
 	switch reflect.TypeFor[T]().Kind() {
 	case reflect.Int8:
 		return 0, int8ToFloat
@@ -45,7 +45,7 @@ func floatSampleScale[T sample]() (midpoint, divisor float64) {
 // NormalizeSamples converts src to normalized float64 samples in dst.
 //
 // The provided buffer dst should be nil, or adequately sized to fit all samples.
-func NormalizeSamples[T sample](dst []float64, s []T) []float64 {
+func NormalizeSamples[T Sample](dst []float64, s []T) []float64 {
 	if dst == nil {
 		dst = make([]float64, len(s))
 	}
@@ -66,7 +66,7 @@ func NormalizeSamples[T sample](dst []float64, s []T) []float64 {
 
 // NormalizeComplexSamples writes normalized samples to the real part of dst.
 // A nil destination allocates storage. Otherwise it must fit all samples.
-func NormalizeComplexSamples[T sample](dst []complex128, src []T) []complex128 {
+func NormalizeComplexSamples[T Sample](dst []complex128, src []T) []complex128 {
 	if dst == nil {
 		dst = make([]complex128, len(src))
 	}
@@ -84,8 +84,9 @@ func NormalizeComplexSamples[T sample](dst []complex128, src []T) []complex128 {
 	return dst
 }
 
-// sample permits Go integer and floating-point types and their named forms.
-type sample interface {
+// Sample is the constraint for the element type of PCM sample slices. It
+// permits Go integer and floating-point types and their named forms.
+type Sample interface {
 	~int | ~int8 | ~int16 | ~int32 | ~int64 |
 		~uint | ~uint8 | ~uint16 | ~uint32 | ~uint64 | ~uintptr |
 		~float32 | ~float64

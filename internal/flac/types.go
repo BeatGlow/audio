@@ -1,9 +1,9 @@
-// Package flac implements the frame decoder used by the native FLAC codec.
+// Package flac decodes FLAC frames.
 package flac
 
-import "errors"
+import "github.com/BeatGlow/audio/media"
 
 var (
-	ErrCRCMismatch      = errors.New("FLAC: CRC mismatch")
-	ErrSampleOutOfRange = errors.New("FLAC: decoded sample outside the frame bit depth")
+	ErrCRCMismatch      = media.Corruptf("FLAC: CRC mismatch")
+	ErrSampleOutOfRange = media.Corruptf("FLAC: decoded sample outside the frame bit depth")
 )

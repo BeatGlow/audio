@@ -1,0 +1,20 @@
+channels.4 = open=ok written=512 write=ok finish=ok again=ok bytes=1341 sha256=a7f468d49853cf198cf93da726379a123c2cbf41e35bfffac5dd9e3309c83377
+case.known-count.decoded.pcm.sha256 = 63df5b8a696bcf047d4e93482cde9d6fdb6cea2cb78355d2860315e17f42e90f
+case.known-count.decoded.seek.middle.tail.sha256 = 74f619c36e293dedcff71eed736e930d7815f4000d9a45a4f76f52f77902af63
+case.known-count.decoded.seek.one.tail.sha256 = b755e70a20b9c328bf43cff1253e84f44d78a388479fb114746515b15abb06fb
+case.known-count.decoded.seek.last.tail.sha256 = 3f9956348bfd64d6e9759e766a4ef901c1d34f6b6535b142ee300268b13f4f41
+case.known-count.decoded.seek.start.tail.sha256 = 63df5b8a696bcf047d4e93482cde9d6fdb6cea2cb78355d2860315e17f42e90f
+case.known-count.decoded.seek.third.tail.sha256 = bee7279f76adff1baab38f6c64ea544c7fe759bf522f2014dbbe735d1ba00e62
+case.known-count.decoded.seek.recover.tail.sha256 = fb40ec385194810315837eeb19a4c3e979e7fe7da4b64ebba74b09a260b26f25
+case.unknown-count.decoded.pcm.sha256 = 63df5b8a696bcf047d4e93482cde9d6fdb6cea2cb78355d2860315e17f42e90f
+case.forward.decoded.pcm.sha256 = 63df5b8a696bcf047d4e93482cde9d6fdb6cea2cb78355d2860315e17f42e90f
+case.offset-output.decoded.pcm.sha256 = 63df5b8a696bcf047d4e93482cde9d6fdb6cea2cb78355d2860315e17f42e90f
+case.metadata.decoded.pcm.sha256 = 63df5b8a696bcf047d4e93482cde9d6fdb6cea2cb78355d2860315e17f42e90f
+case.title.decoded.pcm.sha256 = 63df5b8a696bcf047d4e93482cde9d6fdb6cea2cb78355d2860315e17f42e90f
+surround.decoded.pcm.sha256 = e34a21706886d72ae26e615dea7dbc764d0755af501356288f6b35fd31ff359c
+surround.decoded.seek.middle.tail.sha256 = fce9f6ed2a1d06b03e9fa4422ff0988b1909172e702de5edc66ea6a8b0a4814f
+surround.decoded.seek.one.tail.sha256 = c5ed89371bcbe0ab02a74a60d0245b2ecca329b359fdf5f27943ed259e3bf36c
+surround.decoded.seek.last.tail.sha256 = 1a4776088b62e5899ba79b57893b073ec968e527f576d3ed7ce23bea8f09648a
+surround.decoded.seek.start.tail.sha256 = e34a21706886d72ae26e615dea7dbc764d0755af501356288f6b35fd31ff359c
+surround.decoded.seek.third.tail.sha256 = ea1796ff5cc7f491629e140ec020e12985379cf7747bfa8d144c0a4e40c61e63
+surround.decoded.seek.recover.tail.sha256 = 2630ee88fa24bfd14472e475f03fd38ab8fd36f1fd1fe0bd97940f9c547bb825

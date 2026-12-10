@@ -1,0 +1,1 @@
+rate-8000 = decoder="mp3" rate=8000 channels=2 float32 count=2717 frames=2717 end=eof sha256=257d1b8e8abce0692c6cf26eb4630606c81d74174932b815d918d69a9d6032c3 close=ok

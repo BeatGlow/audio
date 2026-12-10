@@ -2,8 +2,6 @@ package aaclc
 
 // Sampling frequencies and scalefactor band offsets from ISO/IEC 14496-3.
 
-var sampleRates = [...]int{96000, 88200, 64000, 48000, 44100, 32000, 24000, 22050, 16000, 12000, 11025, 8000, 7350}
-
 var longOffsets96 = []int{
 	0, 4, 8, 12, 16, 20, 24, 28, 32, 36, 40, 44,
 	48, 52, 56, 64, 72, 80, 88, 96, 108, 120, 132, 144,

@@ -11,10 +11,12 @@ import (
 )
 
 const (
-	linearPCM     = 0x6c70636d // 'lpcm'
-	floatPacked   = 1<<0 | 1<<3
-	isRunning     = 0x6171726e // 'aqrn'
-	currentDevice = 0x61716364 // 'aqcd'
+	linearPCM     = 0x6c70636d  // 'lpcm'
+	floatPacked   = 1<<0 | 1<<3 // kAudioFormatFlagIsFloat | IsPacked
+	signedInteger = 1 << 2      // kAudioFormatFlagIsSignedInteger
+	signedPacked  = 1<<2 | 1<<3 // IsSignedInteger | IsPacked
+	isRunning     = 0x6171726e  // 'aqrn'
+	currentDevice = 0x61716364  // 'aqcd'
 	cfUTF8        = 0x08000100
 	cfRunFinished = 1
 )
@@ -32,11 +34,22 @@ type audioDescription struct {
 	_                uint32 // Reserved by AudioStreamBasicDescription.
 }
 
+// audioTimeStamp mirrors AudioTimeStamp, including the 24 bytes of SMPTETime.
+type audioTimeStamp struct {
+	sampleTime float64
+	_          uint64   // mHostTime
+	_          float64  // mRateScalar
+	_          uint64   // mWordClockTime
+	_          [24]byte // mSMPTETime
+	flags      uint32
+	_          uint32 // mReserved
+}
+
 // audioQueueBuffer mirrors the prefix of AudioQueueBuffer. CoreAudio owns the
 // buffer and its sample storage until AudioQueueDispose returns.
 type audioQueueBuffer struct {
 	capacity uint32
-	data     *float32
+	data     unsafe.Pointer
 	size     uint32
 }
 
@@ -49,6 +62,11 @@ type nativeAPI struct {
 	stop        func(uintptr, uint8) int32
 	getProperty func(uintptr, uint32, *uint32, *uint32) int32
 	setProperty func(uintptr, uint32, *uintptr, uint32) int32
+	setData     func(uintptr, uint32, unsafe.Pointer, uint32) int32
+
+	// Offline rendering lets a queue produce samples in memory without a device.
+	setOfflineFormat func(uintptr, *audioDescription, unsafe.Pointer) int32
+	offlineRender    func(uintptr, *audioTimeStamp, *audioQueueBuffer, uint32) int32
 
 	objectDataSize func(uint32, *objectPropertyAddress, uint32, unsafe.Pointer, *uint32) int32
 	objectData     func(uint32, *objectPropertyAddress, uint32, unsafe.Pointer, *uint32, unsafe.Pointer) int32
@@ -102,6 +120,18 @@ var loadNative = sync.OnceValues(func() (*nativeAPI, error) {
 		{
 			"AudioQueueSetProperty",
 			&api.setProperty,
+		},
+		{
+			"AudioQueueSetProperty",
+			&api.setData,
+		},
+		{
+			"AudioQueueSetOfflineRenderFormat",
+			&api.setOfflineFormat,
+		},
+		{
+			"AudioQueueOfflineRender",
+			&api.offlineRender,
 		},
 	})
 	if err != nil {

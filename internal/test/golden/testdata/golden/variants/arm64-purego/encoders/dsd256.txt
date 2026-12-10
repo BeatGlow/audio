@@ -1,0 +1,12 @@
+case.known-count.decoded.pcm.sha256 = 38231236530a9a9a03aa4997b697a964f1d149a3e8dd49e7c63c5e07f157664c
+case.known-count.decoded.seek.middle.tail.sha256 = 79400bb36d89558401fb9ee2527bc1ebf74f316c29477470f870c8b29454b8bb
+case.known-count.decoded.seek.one.tail.sha256 = 4f528c590b2dd2c4fd1d4f4d949ba3348a78399cd41778bac2ba245d3da820cd
+case.known-count.decoded.seek.last.tail.sha256 = 8214d045a7bf0196519e979e96755145f91fe928b2aafd6c5a5dd4afbbe92718
+case.known-count.decoded.seek.start.tail.sha256 = 38231236530a9a9a03aa4997b697a964f1d149a3e8dd49e7c63c5e07f157664c
+case.known-count.decoded.seek.third.tail.sha256 = f3b74d0725ede7d5748446ecac16ec4d160bd2da33944b9920936a364c63fb1a
+case.known-count.decoded.seek.recover.tail.sha256 = f9b723fec448abc9bbc63e6deb2a4a11320616786884c2af6ac27dadf5420154
+case.unknown-count.decoded.pcm.sha256 = 38231236530a9a9a03aa4997b697a964f1d149a3e8dd49e7c63c5e07f157664c
+case.forward.decoded.pcm.sha256 = 38231236530a9a9a03aa4997b697a964f1d149a3e8dd49e7c63c5e07f157664c
+case.offset-output.decoded.pcm.sha256 = 38231236530a9a9a03aa4997b697a964f1d149a3e8dd49e7c63c5e07f157664c
+case.metadata.decoded.pcm.sha256 = 38231236530a9a9a03aa4997b697a964f1d149a3e8dd49e7c63c5e07f157664c
+case.title.decoded.pcm.sha256 = 38231236530a9a9a03aa4997b697a964f1d149a3e8dd49e7c63c5e07f157664c

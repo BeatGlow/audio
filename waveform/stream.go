@@ -16,60 +16,60 @@ type StreamBatch struct {
 	FirstFrame uint64                // Frame offset within the epoch.
 }
 
-// StreamWaveForm retains the latest stereo PCM peaks. Its zero value uses the
+// Stream retains the latest stereo PCM peaks. Its zero value uses the
 // default live options. One consumer owns it and must serialize its methods.
 // It must not be copied after first use.
-type StreamWaveForm struct {
-	peaks                 []stereoSample
-	next, count           int
-	epoch, end            uint64
-	sampleRate, pointRate uint64
-	windowFrames          uint64
-	phase                 uint64
-	peak                  stereoSample
+type Stream struct {
+	peaks             []stereoSample
+	next, count       int
+	epoch, end        uint64
+	rateHz, pointRate uint64
+	windowFrames      uint64
+	phase             uint64
+	peak              stereoSample
 }
 
-// NewStreamWaveForm configures a live waveform for the supplied PCM rate.
-func NewStreamWaveForm(options Options) (*StreamWaveForm, error) {
-	sampleRate := options.SampleRate
-	if sampleRate == 0 {
-		sampleRate = DefaultLiveSampleRate
+// NewStream configures a live waveform for the supplied PCM rate.
+func NewStream(options StreamOptions) (*Stream, error) {
+	rateHz := options.RateHz
+	if rateHz == 0 {
+		rateHz = DefaultLiveRateHz
 	}
-	pointRate := options.LivePointsPerSecond
+	pointRate := options.PointsPerSecond
 	if pointRate == 0 {
 		pointRate = DefaultLivePointsPerSecond
 	}
-	points := options.LiveWindowPoints
+	points := options.WindowPoints
 	if points == 0 {
 		points = DefaultLiveWindowPoints
 	}
-	if sampleRate < 1 || pointRate < 1 || pointRate > sampleRate || points < 1 || points > math.MaxInt/8 ||
-		uint64(points) > (math.MaxUint64-uint64(sampleRate))/uint64(sampleRate) {
+	if rateHz < 1 || pointRate < 1 || pointRate > rateHz || points < 1 || points > math.MaxInt/8 ||
+		uint64(points) > (math.MaxUint64-uint64(rateHz))/uint64(rateHz) {
 		return nil, fmt.Errorf(
 			"%w: %d live points at %d points per second and %d Hz",
 			ErrOptions,
 			points,
 			pointRate,
-			sampleRate,
+			rateHz,
 		)
 	}
-	wave := newStreamWaveForm(uint64(sampleRate), uint64(pointRate), points)
+	wave := newStream(uint64(rateHz), uint64(pointRate), points)
 	return &wave, nil
 }
 
-func newStreamWaveForm(sampleRate, pointRate uint64, points int) StreamWaveForm {
-	return StreamWaveForm{
+func newStream(rateHz, pointRate uint64, points int) Stream {
+	return Stream{
 		peaks:        make([]stereoSample, points),
-		sampleRate:   sampleRate,
+		rateHz:       rateHz,
 		pointRate:    pointRate,
-		windowFrames: 1 + (uint64(points)*sampleRate-1)/pointRate,
+		windowFrames: 1 + (uint64(points)*rateHz-1)/pointRate,
 	}
 }
 
 // AddBatch consumes consecutive stereo samples without retaining the PCM.
 // It ignores batches without two equal-length planes. A new epoch clears
 // the old waveform. Missing frames advance it through silence.
-func (w *StreamWaveForm) AddBatch(batch StreamBatch) {
+func (w *Stream) AddBatch(batch StreamBatch) {
 	if len(batch.PCM) != Channels {
 		return
 	}
@@ -80,7 +80,7 @@ func (w *StreamWaveForm) AddBatch(batch StreamBatch) {
 		return
 	}
 	if w.peaks == nil {
-		*w = newStreamWaveForm(DefaultLiveSampleRate, DefaultLivePointsPerSecond, DefaultLiveWindowPoints)
+		*w = newStream(DefaultLiveRateHz, DefaultLivePointsPerSecond, DefaultLiveWindowPoints)
 	}
 	if batch.Epoch != w.epoch || batch.FirstFrame > w.end && batch.FirstFrame-w.end >= w.windowFrames {
 		w.next, w.count, w.phase = 0, 0, 0
@@ -103,10 +103,10 @@ func (w *StreamWaveForm) AddBatch(batch StreamBatch) {
 		}
 		w.peak = waveformPeak(w.peak, waveformStereoMagnitude(frame))
 		w.phase += w.pointRate
-		if w.phase >= w.sampleRate {
+		if w.phase >= w.rateHz {
 			w.appendPeak(w.peak)
 			w.peak = stereoSample{}
-			w.phase -= w.sampleRate
+			w.phase -= w.rateHz
 		}
 	}
 	w.end = end
@@ -114,19 +114,19 @@ func (w *StreamWaveForm) AddBatch(batch StreamBatch) {
 
 // Carry the fractional frame remainder across bins, batches, and gaps so that
 // rates such as 44.1 kHz at 40 points per second do not drift.
-func (w *StreamWaveForm) advanceGap(frames uint64) {
+func (w *Stream) advanceGap(frames uint64) {
 	w.phase += frames * w.pointRate
-	if complete := w.phase / w.sampleRate; complete > 0 {
+	if complete := w.phase / w.rateHz; complete > 0 {
 		w.appendPeak(w.peak)
 		for range complete - 1 {
 			w.appendPeak(stereoSample{})
 		}
 		w.peak = stereoSample{}
 	}
-	w.phase %= w.sampleRate
+	w.phase %= w.rateHz
 }
 
-func (w *StreamWaveForm) appendPeak(peak stereoSample) {
+func (w *Stream) appendPeak(peak stereoSample) {
 	w.peaks[w.next] = peak
 	w.next = (w.next + 1) % len(w.peaks)
 	w.count = min(w.count+1, len(w.peaks))
@@ -134,7 +134,7 @@ func (w *StreamWaveForm) appendPeak(peak stereoSample) {
 
 // ReadLatest copies the newest complete stereo points into dst as left and
 // right peak pairs. It returns the number of points written.
-func (w *StreamWaveForm) ReadLatest(dst [][Channels]float32) int {
+func (w *Stream) ReadLatest(dst [][Channels]float32) int {
 	count := min(len(dst), w.count)
 	if count == 0 {
 		return 0

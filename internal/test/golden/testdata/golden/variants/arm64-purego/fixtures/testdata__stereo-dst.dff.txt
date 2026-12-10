@@ -1,0 +1,19 @@
+decode.sha256 = f8e18c2e3c7d46fe981f12a5e96003aa6a0504754dc9bf60b1a97e40dda85113
+seek.middle.tail.sha256 = 42ab71aca4d28ef27337fb81eef80202050205c064f8c39df0a8ac8f335c9358
+seek.one.tail.sha256 = 1d15326d60e3bb4c22e72a3be61e481178cf612e35e23ce83d43f4ca455687f7
+seek.last.tail.sha256 = 8d7a1b5c4317b8adbead5569339d433c147a729a609f1c6a9d42daa672ac5b67
+seek.start.tail.sha256 = f8e18c2e3c7d46fe981f12a5e96003aa6a0504754dc9bf60b1a97e40dda85113
+seek.third.tail.sha256 = c668c1273be5492b809ee32b2145738c85fe176a2f39e44b89475323cc46c4dd
+seek.recover.tail.sha256 = cb665a37b5b24efad7a59a07ed7d4dd31fe3160c705f93f2e6060269ce9b055b
+convert.float32.sha256 = e2bd9156d55e1e28d68efa4b922a92f5fa281891add6b582c28d54027f4fa335
+convert.int16.sha256 = e9fb790567074a13057e66c8c88fbb45543cad3a5bbb72c72784b04a2535783e
+resample.decode.sha256 = fa5e5497a2b3d5cbcbd54b51456595456b50370d504c6e4964203b19b2214a65
+resample.seek.middle.tail.sha256 = 640de20b5661f1c186f47a9b068c9fe984f0281f06c5b6956340c7f77afad207
+resample.seek.one.tail.sha256 = 3dd9b5907b3dc714bed6823fd2d73a0bd3f9df11dea0d7f8fb744d76712c7c6b
+resample.seek.last.tail.sha256 = 5719b23e823913add4d78d6b625a16fd023851eb992d59e1b7dc0a67b01758ff
+resample.seek.start.tail.sha256 = fa5e5497a2b3d5cbcbd54b51456595456b50370d504c6e4964203b19b2214a65
+resample.seek.third.tail.sha256 = cfeb4e0f8f2fe5747bc4e878e0e7133146dbaafec723b77339293d601df856f0
+resample.seek.recover.tail.sha256 = 413f1bfdf8d99cca3e2b3403386e3d976a2ba21fb89f20a9fb70015ec32da0fb
+id3-prefix.open = decoder="dsdiff" rate=88200 channels=2 float64 count=2352 frames=2352 end=eof sha256=f8e18c2e3c7d46fe981f12a5e96003aa6a0504754dc9bf60b1a97e40dda85113 close=ok
+id3-prefix.forward = decoder="dsdiff" rate=88200 channels=2 float64 count=2352 frames=2352 end=eof sha256=f8e18c2e3c7d46fe981f12a5e96003aa6a0504754dc9bf60b1a97e40dda85113 close=ok
+option.packet-limit-1 = decoder="dsdiff" rate=88200 channels=2 float64 count=2352 frames=1176 end=packet-limit sha256=d745ed94f7f29b230bf89d6941c15ca5a8623663b726ee9ce13a85c306ae18a3 close=ok

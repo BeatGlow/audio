@@ -25,21 +25,37 @@ const (
 	sacdSizeCommand    = 4
 )
 
-// OpenSACDRemote plays a disc from a compatible SACD Ripper server at
-// address (host:port, normally port 2002). The source owns its connection.
-// The sector protocol is intended for a trusted local network.
-// Use [audio.WithTrack] for the same selection as [OpenSACD].
-func OpenSACDRemote(ctx context.Context, address string, options SACDOptions, decodeOptions ...audio.DecodeOption) (audio.DSDSource, error) {
+// SACDRemote is a disc served by a compatible SACD Ripper server. It reads
+// the disc's decrypted sectors. The handle owns its connection.
+type SACDRemote struct{ remote *sacdRemoteReader }
+
+// DialSACDRemote connects to a server at address (host:port, normally port
+// 2002) and opens its disc. The sector protocol is intended for a trusted
+// local network. Cancelling ctx closes the connection.
+func DialSACDRemote(ctx context.Context, address string) (*SACDRemote, error) {
 	if ctx == nil {
 		return nil, audio.ErrNilContext
 	}
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	selection, err := sacdTrackFromOptions(options, decodeOptions)
+	remote, err := dialSACDRemote(ctx, address)
 	if err != nil {
 		return nil, err
 	}
+	return &SACDRemote{remote}, nil
+}
+
+// ReadAt reads bytes of the disc's logical sectors.
+func (s *SACDRemote) ReadAt(p []byte, offset int64) (int, error) { return s.remote.ReadAt(p, offset) }
+
+// Size is the length of the disc in bytes.
+func (s *SACDRemote) Size() int64 { return s.remote.sectors * sacdSectorBytes }
+
+// Close ends the session and closes the connection.
+func (s *SACDRemote) Close() error { return s.remote.close() }
+
+func dialSACDRemote(ctx context.Context, address string) (*sacdRemoteReader, error) {
 	dialer := net.Dialer{Timeout: sacdNetworkTimeout}
 	conn, err := dialer.DialContext(ctx, "tcp", address)
 	if err != nil {
@@ -47,35 +63,22 @@ func OpenSACDRemote(ctx context.Context, address string, options SACDOptions, de
 	}
 	remote := &sacdRemoteReader{conn: conn, wire: bufio.NewReader(conn)}
 	remote.stop = context.AfterFunc(ctx, func() { _ = conn.Close() })
-	source, err := remote.open(ctx, options, selection)
-	if err != nil {
-		_ = remote.close()
-		if ctx.Err() != nil {
-			return nil, ctx.Err()
-		}
-		if remote.failed != nil {
-			return nil, remote.failed
-		}
-		return nil, err
+	if err := remote.open(); err != nil {
+		return nil, remote.fail(ctx, err)
 	}
-	return &remoteSACDSource{sacdSource: source, remote: remote}, nil
+	return remote, nil
 }
 
-type remoteSACDSource struct {
-	*sacdSource
-	remote *sacdRemoteReader
-}
-
-func (s *remoteSACDSource) Read(p []byte) (int, error) {
-	n, err := s.sacdSource.Read(p)
-	if err != nil && s.remote.failed != nil {
-		return n, errors.Join(err, s.remote.failed)
+// fail closes the connection and picks the error to report.
+func (r *sacdRemoteReader) fail(ctx context.Context, err error) error {
+	_ = r.close()
+	if ctx.Err() != nil {
+		return ctx.Err()
 	}
-	return n, err
-}
-
-func (s *remoteSACDSource) Close() error {
-	return errors.Join(s.sacdSource.Close(), s.remote.close())
+	if r.failed != nil {
+		return r.failed
+	}
+	return err
 }
 
 type sacdRemoteReader struct {
@@ -89,26 +92,24 @@ type sacdRemoteReader struct {
 	closed              bool
 }
 
-func (r *sacdRemoteReader) open(ctx context.Context, options SACDOptions, selection sacdTrackSelection) (*sacdSource, error) {
+func (r *sacdRemoteReader) open() error {
 	result, _, err := r.request(sacdOpenCommand, 0, 0)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	if result != 0 {
-		return nil, fmt.Errorf("SACD server could not open disc: %d", result)
+		return fmt.Errorf("SACD server could not open disc: %d", result)
 	}
 	size, _, err := r.request(sacdSizeCommand, 0, 0)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	if size < 520 || size > sacdMaxSectors {
-		return nil, fmt.Errorf("invalid SACD server disc size %d sectors", size)
+		return fmt.Errorf("invalid SACD server disc size %d sectors", size)
 	}
 	r.sectors = size
-	if _, _, err := r.request(sacdReadCommand, 0, 1); err != nil {
-		return nil, err
-	}
-	return openSACD(ctx, r, size*sacdSectorBytes, options, selection)
+	_, _, err = r.request(sacdReadCommand, 0, 1)
+	return err
 }
 
 func (r *sacdRemoteReader) ReadAt(p []byte, offset int64) (int, error) {

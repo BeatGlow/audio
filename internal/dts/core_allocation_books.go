@@ -27,11 +27,11 @@ func makeCoreAllocationTrees() (trees [5][12][2]int16) {
 
 func readCoreAllocation(r *bitReader, book uint32) (int, error) {
 	if book >= 5 {
-		return int(r.read(int(book) - 1)), r.err
+		return int(r.Read(int(book) - 1)), r.Err
 	}
 	leaf := readCoreHuffmanLeaf(r, coreAllocationTrees[book][:])
-	if r.err != nil {
-		return 0, r.err
+	if r.Err != nil {
+		return 0, r.Err
 	}
 	if leaf == 0 {
 		return 0, fmt.Errorf("%w: DTS Core bit-allocation codeword", ErrInvalid)
@@ -60,8 +60,8 @@ func buildCoreHuffmanTree(tree [][2]int16, book []coreHuffmanCode) {
 func readCoreHuffmanLeaf(r *bitReader, tree [][2]int16) int16 {
 	var node int16
 	for {
-		node = tree[node][r.read(1)]
-		if r.err != nil || node <= 0 {
+		node = tree[node][r.Read(1)]
+		if r.Err != nil || node <= 0 {
 			return node
 		}
 	}

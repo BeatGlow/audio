@@ -1,0 +1,44 @@
+fixture.kind = container
+fixture.bytes = 12654
+fixture.sha256 = 21aeb5e69e3fe2d2cb07b947fa2f06baf6ec0622379402c9fbd9909ea59c3065
+inspect = codec="wma" rate=32000
+inspect.forward = codec="wma" rate=32000
+read-metadata.error = ok
+read-metadata.tags = 1
+read-metadata.tag000 = namespace="asf" name="MediaFoundationVersion" qualifier="" values=["2.112"] normalized=none language="" locale=0 scope=file key=unknown
+read-metadata.artwork = 0
+open.error = unsupported-format
+open.forward = open-error=seek-required
+truncated.0.open = open-error=unsupported-format
+truncated.0.inspect = codec="" rate=0 metadata-error=eof
+truncated.1.open = open-error=unexpected-eof
+truncated.1.inspect = codec="" rate=0 metadata-error=eof
+truncated.4.open = open-error=unexpected-eof
+truncated.4.inspect = codec="" rate=0 metadata-error=unexpected-eof
+truncated.16.open = open-error=unexpected-eof
+truncated.16.inspect = codec="" rate=0 metadata-error=unexpected-eof
+truncated.64.open = open-error=other
+truncated.64.inspect = codec="" rate=0 metadata-error=other
+truncated.quarter.open = open-error=other
+truncated.quarter.inspect = codec="" rate=0 metadata-error=other
+truncated.half.open = open-error=other
+truncated.half.inspect = codec="" rate=0 metadata-error=other
+truncated.nine-tenths.open = open-error=other
+truncated.nine-tenths.inspect = codec="" rate=0 metadata-error=other
+truncated.minus-one.open = open-error=other
+truncated.minus-one.inspect = codec="" rate=0 metadata-error=other
+id3-prefix.open = open-error=unsupported-format
+id3-prefix.forward = open-error=seek-required
+id3-prefix.inspect = codec="wma" rate=32000
+id3-prefix.read-metadata.error = ok
+id3-prefix.read-metadata.tags = 3
+id3-prefix.read-metadata.tag000 = namespace="asf" name="MediaFoundationVersion" qualifier="" values=["2.112"] normalized=none language="" locale=0 scope=file key=unknown
+id3-prefix.read-metadata.tag001 = namespace="id3" name="TIT2" qualifier="" values=["Golden leading title"] normalized=none language="" locale=0 scope=file key=title
+id3-prefix.read-metadata.tag002 = namespace="id3" name="TPE1" qualifier="" values=["Golden leading artist"] normalized=none language="" locale=0 scope=file key=artists
+id3-prefix.read-metadata.key.title = first="Golden leading title" values=["Golden leading title"]
+id3-prefix.read-metadata.key.artists = first="Golden leading artist" values=["Golden leading artist"]
+id3-prefix.read-metadata.artwork = 0
+option.track-1 = open-error=track-selection-unsupported
+option.packet-limit-1 = open-error=unsupported-format
+canceled.open = open-error=canceled
+canceled.read-metadata = canceled

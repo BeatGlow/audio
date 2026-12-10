@@ -122,22 +122,3 @@ func (r *ICYReader) NextTitle(boundary int64) (string, bool) {
 	r.pending = r.pending[1:]
 	return title, true
 }
-
-type icyContinuationKey struct{}
-
-type icyContinuation struct {
-	reader *ICYReader
-	offset int64
-}
-
-// WithICYContinuation carries the transport and logical offset to an opener
-// which will receive audio bytes with the ICY framing already removed.
-func WithICYContinuation(ctx context.Context, reader *ICYReader, offset int64) context.Context {
-	return context.WithValue(ctx, icyContinuationKey{}, icyContinuation{reader, offset})
-}
-
-// ICYContinuation returns an existing transport and its payload offset.
-func ICYContinuation(ctx context.Context) (*ICYReader, int64) {
-	state, _ := ctx.Value(icyContinuationKey{}).(icyContinuation)
-	return state.reader, state.offset
-}

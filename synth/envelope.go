@@ -1,7 +1,6 @@
 package synth
 
 import (
-	"errors"
 	"time"
 
 	"github.com/BeatGlow/audio"
@@ -64,7 +63,7 @@ func NewADSR(attack, decay time.Duration, sustain float64, release time.Duration
 
 func (a ADSR) validate() error {
 	if a.Attack < 0 || a.Decay < 0 || a.Release < 0 || !(a.Sustain >= 0 && a.Sustain <= 1) {
-		return errors.New("ADSR requires nonnegative durations and sustain in [0, 1]")
+		return invalidf("ADSR requires nonnegative durations and sustain in [0, 1]")
 	}
 	return nil
 }
@@ -78,7 +77,7 @@ func (a ADSR) NewState(rateHz int) (EnvelopeState, error) {
 	decay, decayOK := audio.FrameAt(a.Decay, rateHz)
 	release, releaseOK := audio.FrameAt(a.Release, rateHz)
 	if !attackOK || !decayOK || !releaseOK {
-		return nil, errors.New("ADSR rate or duration is outside the frame range")
+		return nil, invalidf("ADSR rate or duration is outside the frame range")
 	}
 	return &adsrState{
 		attack:  attack,

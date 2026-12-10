@@ -1,4 +1,4 @@
-// Package wma decodes Windows Media Audio 1 and 2 packets to BeatGlow PCM.
+// Package wma decodes Windows Media Audio 1 and 2.
 package wma
 
 import (
@@ -10,6 +10,7 @@ import (
 
 	"github.com/BeatGlow/audio"
 	"github.com/BeatGlow/audio/dsp/fourier"
+	"github.com/BeatGlow/audio/media"
 )
 
 const (
@@ -73,7 +74,7 @@ func malformed(message string, args ...any) error {
 }
 
 func unsupported(message string, args ...any) error {
-	return fmt.Errorf("%w: WMA: %s", audio.ErrUnsupportedFormat, fmt.Sprintf(message, args...))
+	return fmt.Errorf("%w: WMA: %s", media.ErrUnsupported, fmt.Sprintf(message, args...))
 }
 
 // Open configures a decoder from a WAVEFORMATEX and its codec-specific bytes.
@@ -176,19 +177,6 @@ func Open(config []byte) (*Decoder, error) {
 // PCMFormat describes the native decoded stream.
 func (d *Decoder) PCMFormat() audio.Format { return d.format.Clone() }
 
-// SkipBlock is available for independent, fixed-length frames without noise
-// substitution. Decode a full block after skipping to seed transform overlap.
-func (d *Decoder) SkipBlock(data []byte) (int, bool) {
-	if len(data) != d.align || d.flags&(usesReservoir|variableBlock) != 0 || d.noiseTop != 0 {
-		return 0, false
-	}
-	if !d.seen {
-		d.seen = true
-		return 0, true
-	}
-	return 1 << d.frameBits, true
-}
-
 // Decode decodes one ASF media object and emits every complete PCM frame.
 // The planes are borrowed for the duration of the callback.
 func (d *Decoder) Decode(data []byte, emit func(audio.Buffer[float32]) error) error {
@@ -200,20 +188,20 @@ func (d *Decoder) Decode(data []byte, emit func(audio.Buffer[float32]) error) er
 		return d.decodeFrame(&r, emit)
 	}
 
-	r.read(4)
-	frames := r.read(4)
-	offset := r.read(d.offsetBits)
-	if r.err != nil || offset > r.end-r.pos {
+	r.Int(4)
+	frames := r.Int(4)
+	offset := r.Int(d.offsetBits)
+	if r.Err != nil || offset > r.End-r.Pos {
 		return io.ErrUnexpectedEOF
 	}
 	if d.carry.size != 0 {
 		if frames == 0 {
-			return d.carry.append(&r, r.end-r.pos)
+			return d.carry.append(&r, r.End-r.Pos)
 		}
 		if err := d.carry.append(&r, offset); err != nil {
 			return err
 		}
-		joined := bitReader{data: d.carry.data, end: d.carry.size}
+		joined := bitReader{Data: d.carry.data, End: d.carry.size}
 		if err := d.decodeFrame(&joined, emit); err != nil {
 			return err
 		}
@@ -222,7 +210,7 @@ func (d *Decoder) Decode(data []byte, emit func(audio.Buffer[float32]) error) er
 		if frames == 0 {
 			return malformed("continuation without a preceding superframe")
 		}
-		r.pos += offset
+		r.Pos += offset
 	}
 	d.resetWindow = true
 	for i := 1; i < frames; i++ {
@@ -230,7 +218,7 @@ func (d *Decoder) Decode(data []byte, emit func(audio.Buffer[float32]) error) er
 			return err
 		}
 	}
-	return d.carry.append(&r, r.end-r.pos)
+	return d.carry.append(&r, r.End-r.Pos)
 }
 
 // Drain emits the last completed overlap. The final bit reservoir fragment
@@ -291,36 +279,36 @@ func (d *Decoder) readWindowSizes(r *bitReader) error {
 		return nil
 	}
 	if d.resetWindow {
-		d.prior = r.read(d.selector)
-		d.current = r.read(d.selector)
+		d.prior = r.Int(d.selector)
+		d.current = r.Int(d.selector)
 		d.resetWindow = false
 	} else {
 		d.prior, d.current = d.current, d.following
 	}
-	d.following = r.read(d.selector)
+	d.following = r.Int(d.selector)
 	if max(d.prior, d.current, d.following) >= len(d.shapes) {
 		return malformed("invalid window size selector")
 	}
-	return r.err
+	return r.Err
 }
 
 func (d *Decoder) decodeBlock(r *bitReader, shape blockShape, pos int) error {
-	midSide := len(d.channels) == 2 && r.read(1) != 0
+	midSide := len(d.channels) == 2 && r.Int(1) != 0
 	var coded [2]bool
 	for c := range d.channels {
-		coded[c] = r.read(1) != 0
+		coded[c] = r.Int(1) != 0
 		clear(d.channels[c].spectrum[:shape.size])
 	}
 	if !coded[0] && !coded[1] {
-		if r.err != nil {
-			return r.err
+		if r.Err != nil {
+			return r.Err
 		}
 		d.synthesize(shape, pos)
 		return nil
 	}
 	total := 1
 	for {
-		part := r.read(7)
+		part := r.Int(7)
 		total += part
 		if total > 512 {
 			return malformed("block gain exceeds 512")
@@ -345,11 +333,11 @@ func (d *Decoder) decodeBlock(r *bitReader, shape blockShape, pos int) error {
 			d.reconstruct(shape, &d.channels[i], total)
 		}
 		if d.version == 1 && len(d.channels) == 2 {
-			r.align()
+			r.Align()
 		}
 	}
-	if r.err != nil {
-		return r.err
+	if r.Err != nil {
+		return r.Err
 	}
 	if midSide {
 		left, right := d.channels[0].spectrum, d.channels[1].spectrum

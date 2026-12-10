@@ -69,7 +69,7 @@ func ReadTags(source io.ReaderAt, size, selectedTrack int64) (tagdata.Result, er
 			return reader.result, err
 		}
 		if movie.Type.String() == movieAtom {
-			err := reader.readContainer(movie, tagdata.File, selectedTrack)
+			err := reader.readContainer(movie, tag.ScopeFile, selectedTrack)
 			return reader.result, err
 		}
 		pos = movie.End
@@ -107,12 +107,12 @@ func (r *mp4TagReader) readBox(pos, end int64) (FileBox, error) {
 	return ReadFileBox(r.source, pos, end, &scratch)
 }
 
-func (r *mp4TagReader) readContainer(parent FileBox, scope tagdata.Scope, selectedTrack int64) error {
+func (r *mp4TagReader) readContainer(parent FileBox, scope tag.Scope, selectedTrack int64) error {
 	return r.walk(parent.Body, parent.End, func(box FileBox) error {
 		switch box.Type.String() {
 		case trackAtom:
 			if parent.Type.String() == movieAtom && box.Start == selectedTrack {
-				return r.readContainer(box, tagdata.SelectedTrack, 0)
+				return r.readContainer(box, tag.ScopeTrack, 0)
 			}
 		case mediaAtom:
 			if parent.Type.String() == trackAtom {
@@ -133,7 +133,7 @@ func (r *mp4TagReader) readContainer(parent FileBox, scope tagdata.Scope, select
 	})
 }
 
-func (r *mp4TagReader) readMeta(meta FileBox, scope tagdata.Scope) error {
+func (r *mp4TagReader) readMeta(meta FileBox, scope tag.Scope) error {
 	var flags [4]byte
 	if meta.End-meta.Body < int64(len(flags)) {
 		return io.ErrUnexpectedEOF
@@ -208,7 +208,7 @@ func (r *mp4TagReader) readKeys(keys FileBox) ([]metadataName, error) {
 	return names, err
 }
 
-func (r *mp4TagReader) readItem(item FileBox, keys []metadataName, scope tagdata.Scope) error {
+func (r *mp4TagReader) readItem(item FileBox, keys []metadataName, scope tag.Scope) error {
 	native := item.Type.String()
 	name := metadataName{
 		namespace: itunesNamespace,
@@ -252,7 +252,7 @@ func (r *mp4TagReader) readItem(item FileBox, keys []metadataName, scope tagdata
 	return nil
 }
 
-func (r *mp4TagReader) readValue(value FileBox, native string, name metadataName, key tag.Key, scope tagdata.Scope, cover bool) error {
+func (r *mp4TagReader) readValue(value FileBox, native string, name metadataName, key tag.Key, scope tag.Scope, cover bool) error {
 	var head [8]byte
 	if value.End-value.Body < int64(len(head)) {
 		return io.ErrUnexpectedEOF
@@ -273,7 +273,7 @@ func (r *mp4TagReader) readValue(value FileBox, native string, name metadataName
 		if mime != "" && start < value.End {
 			r.result.Pictures = append(
 				r.result.Pictures,
-				tagdata.NewArtwork(r.source, start, value.End-start, mime, tagdata.FrontCover, ""),
+				tagdata.NewArtwork(r.source, start, value.End-start, mime, tag.ArtworkFront, ""),
 			)
 		}
 		return nil
@@ -331,21 +331,19 @@ func (r *mp4TagReader) readValue(value FileBox, native string, name metadataName
 	default:
 		return nil
 	}
-	r.result.Texts = append(r.result.Texts, tagdata.Text{
+	r.result.Texts = append(r.result.Texts, tag.SourceTag{
 		Key:        key,
 		Normalized: normalized,
-		SourceTag: tagdata.SourceTag{
-			Namespace: name.namespace,
-			Name:      name.name,
-			Scope:     scope,
-			Locale:    binary.BigEndian.Uint32(head[4:]),
-			Values:    []string{text},
-		},
+		Namespace:  name.namespace,
+		Name:       name.name,
+		Scope:      scope,
+		Locale:     binary.BigEndian.Uint32(head[4:]),
+		Values:     []string{text},
 	})
 	return nil
 }
 
-func (r *mp4TagReader) readLegacyText(value FileBox, scope tagdata.Scope) error {
+func (r *mp4TagReader) readLegacyText(value FileBox, scope tag.Scope) error {
 	var head [4]byte
 	if value.End-value.Body < int64(len(head)) {
 		return io.ErrUnexpectedEOF
@@ -363,15 +361,13 @@ func (r *mp4TagReader) readLegacyText(value FileBox, scope tagdata.Scope) error 
 		return err
 	}
 	name := value.Type.String()
-	r.result.Texts = append(r.result.Texts, tagdata.Text{
-		Key: legacyTextKey(name),
-		SourceTag: tagdata.SourceTag{
-			Namespace: quickTimeUser,
-			Name:      displayName(name),
-			Scope:     scope,
-			Locale:    uint32(binary.BigEndian.Uint16(head[2:])),
-			Values:    []string{text},
-		},
+	r.result.Texts = append(r.result.Texts, tag.SourceTag{
+		Key:       legacyTextKey(name),
+		Namespace: quickTimeUser,
+		Name:      displayName(name),
+		Scope:     scope,
+		Locale:    uint32(binary.BigEndian.Uint16(head[2:])),
+		Values:    []string{text},
 	})
 	return nil
 }

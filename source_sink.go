@@ -54,17 +54,69 @@ type DurationSource interface {
 	Duration() (time.Duration, bool)
 }
 
+// Rounding selects how Rescale rounds an inexact quotient. It acts on the
+// magnitude of the result, so a negative value rounds symmetrically.
+type Rounding int
+
+const (
+	// RoundDown rounds toward zero.
+	RoundDown Rounding = iota
+	// RoundNearest rounds to the nearest integer and halves away from zero.
+	RoundNearest
+	// RoundUp rounds away from zero.
+	RoundUp
+)
+
+// Rescale returns value*num/den computed in 128-bit arithmetic, rounded as
+// mode says. It reports false when den is zero or the result does not fit T;
+// for int64 the result magnitude is at most [math.MaxInt64]. A value or num
+// of zero gives zero.
+func Rescale[T int64 | uint64](value T, num, den uint64, mode Rounding) (T, bool) {
+	if den == 0 {
+		return 0, false
+	}
+	var zero T
+	signed := zero-1 < zero
+	neg := value < 0
+	magnitude := uint64(value)
+	if neg {
+		magnitude = -magnitude
+	}
+	limit := uint64(math.MaxUint64)
+	if signed {
+		limit = math.MaxInt64
+	}
+	hi, lo := bits.Mul64(magnitude, num)
+	if mode == RoundNearest {
+		var carry uint64
+		lo, carry = bits.Add64(lo, den/2, 0)
+		hi += carry
+	}
+	if hi >= den {
+		return 0, false
+	}
+	q, rest := bits.Div64(hi, lo, den)
+	if mode == RoundUp && rest != 0 {
+		if q == math.MaxUint64 {
+			return 0, false
+		}
+		q++
+	}
+	if q > limit {
+		return 0, false
+	}
+	if neg {
+		return -T(q), true
+	}
+	return T(q), true
+}
+
 // FrameAt returns the frame at or immediately before an elapsed time.
 func FrameAt(at time.Duration, rate int) (int64, bool) {
 	if at < 0 || rate <= 0 {
 		return 0, false
 	}
-	hi, lo := bits.Mul64(uint64(at), uint64(rate))
-	if hi >= uint64(time.Second) {
-		return 0, false
-	}
-	frame, _ := bits.Div64(hi, lo, uint64(time.Second))
-	return int64(frame), frame <= math.MaxInt64
+	return Rescale(int64(at), uint64(rate), uint64(time.Second), RoundDown)
 }
 
 // TimeAtFrame reports the first nanosecond at or after the frame's start. This
@@ -73,16 +125,19 @@ func TimeAtFrame(frame int64, rate int) (time.Duration, bool) {
 	if frame < 0 || rate <= 0 {
 		return 0, false
 	}
-	hi, lo := bits.Mul64(uint64(frame), uint64(time.Second))
-	if hi >= uint64(rate) {
-		return 0, false
-	}
-	ns, remainder := bits.Div64(hi, lo, uint64(rate))
-	if ns > math.MaxInt64 || ns == math.MaxInt64 && remainder != 0 {
-		return 0, false
-	}
-	if remainder != 0 {
-		ns++
-	}
-	return time.Duration(ns), true
+	ns, ok := Rescale(frame, uint64(time.Second), uint64(rate), RoundUp)
+	return time.Duration(ns), ok
+}
+
+// FrameCounter reports the presentation frame count at the output sample rate.
+// The boolean is false when the count is unknown.
+type FrameCounter interface {
+	FrameCount() (int64, bool)
+}
+
+// FrameSeeker seeks to an exact, zero-based frame in the output timeline.
+// If the frame count is known, seeking to it positions the source at EOF.
+// Use [FrameAt] to convert a time to a frame number.
+type FrameSeeker interface {
+	SeekFrame(int64) error
 }

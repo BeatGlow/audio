@@ -5,12 +5,12 @@ import (
 	"math"
 	"testing"
 
-	"github.com/BeatGlow/audio/codec/aac/config"
 	"github.com/BeatGlow/audio/internal/heaac"
+	"github.com/BeatGlow/audio/internal/mpeg4audio"
 )
 
 func TestHEAACDetectsCorruptExtensionCRC(t *testing.T) {
-	asc := &config.ASC{
+	asc := &mpeg4audio.ASC{
 		ObjectType:                 2,
 		SamplingFrequency:          24000,
 		ChannelConfiguration:       1,
@@ -46,7 +46,7 @@ func FuzzDecodeAACAccessUnitReturnsFinitePCMOrError(f *testing.F) {
 	if err != nil {
 		f.Fatal(err)
 	}
-	asc, err := config.ParseASC(rawConfig)
+	asc, err := mpeg4audio.ParseASC(rawConfig)
 	if err != nil {
 		f.Fatal(err)
 	}
@@ -63,7 +63,7 @@ func FuzzDecodeAACAccessUnitReturnsFinitePCMOrError(f *testing.F) {
 	f.Add(rawConfig, packet)
 	f.Add(rawConfig, packet[:len(packet)/2])
 	f.Fuzz(func(t *testing.T, rawConfig, packet []byte) {
-		asc, err := config.ParseASC(rawConfig)
+		asc, err := mpeg4audio.ParseASC(rawConfig)
 		if err != nil {
 			return
 		}
@@ -78,7 +78,7 @@ func FuzzDecodeAACAccessUnitReturnsFinitePCMOrError(f *testing.F) {
 				return
 			}
 			frames := pcm.Frames()
-			if len(pcm) != d.OutputChannels() || frames != 1024 && frames != 2048 {
+			if len(pcm) != len(d.PCMFormat().Layout) || frames != 1024 && frames != 2048 {
 				t.Fatalf("decoded %d frames in %d-channel PCM", frames, len(pcm))
 			}
 			for _, plane := range pcm {

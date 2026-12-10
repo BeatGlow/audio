@@ -1,21 +1,23 @@
-# v1 compatibility
+# Compatibility
 
 The module path is `github.com/BeatGlow/audio`. It requires Go 1.27.3 or later
 and builds with `CGO_ENABLED=0`.
 
 ## PCM and decoding
 
-Use `audio.NewDecoder[T](ctx, reader, options...)` for encoded files and
-tracker modules. Import the supported formats, or use the registration
-bundles `codec/all` and `tracker/all`. The decoder implements `audio.Source[T]`
-and can feed a mixer or PCM adapter directly.
+Use `media.NewReader[T](ctx, reader, options...)` for encoded files and
+tracker modules. Import the formats you need, or `media/all` for every
+built-in format. The bundles `media/container/all`, `media/codec/all` and
+`media/sequencer/all` register one kind each. The reader implements
+`audio.Source[T]` and can feed a mixer or PCM adapter directly.
+`media.NewWriter[T]` is the matching `audio.Sink[T]` for writing.
 
 - `audio.Buffer[T]` contains one plane per channel. Source and sink counts are
   in frames. Handle any returned frames before handling the accompanying error.
   An aligned short read at the end of raw PCM returns `io.EOF`. A partial
   frame returns `io.ErrUnexpectedEOF`.
 - `ReadFrames` fills caller-owned planes. `NextBlock` borrows read-only planes
-  until the next read, seek or close. Both advance the same decoder. The
+  until the next read, seek or close. Both advance the same reader. The
   caller owns its input, including the backing input for lazy artwork.
 - `PCMFormat()` reports the output rate, ordered layout and valid encoding.
   The Go type describes storage. For example, signed 24-bit PCM uses
@@ -25,54 +27,78 @@ and can feed a mixer or PCM adapter directly.
   use the output sample rate after resampling. Use `audio.FrameAt` and
   `audio.TimeAtFrame` at the boundary with time-based controls.
 - Public operations require a non-nil context. `tag.Artwork.Open` returns
-  `tag.ErrNilContext` for nil. The decoding and playback APIs return
-  `audio.ErrNilContext`. Use `context.Background()` when there is no parent context.
-  Serialize calls to a decoder. Use the same context for the decoder,
+  `tag.ErrNilContext` for nil, the same value as `audio.ErrNilContext`.
+  The decoding and playback APIs return `audio.ErrNilContext`. Use `context.Background()` when there is no parent context.
+  Serialize calls to a reader. Use the same context for the reader,
   playback and the underlying transport if an in-flight read must stop. A
-  plain blocking reader must return before the decoder can act on cancellation.
+  plain blocking reader must return before the media reader can act on cancellation.
   `Mixer.Run` leaves endpoint drain and close to the caller.
 
-Maintain source compatibility for public APIs within v1 and preserve their
-documented behavior. Add optional capabilities without expanding interfaces
-that callers already implement. Mark an API with `Deprecated:` when it has
-a replacement.
+## Compatibility policy
+
+The v1 line makes no source-compatibility promise. Public APIs can change
+between releases, including within v1. The project's maintainers are the only
+consumer. Remove a replaced API instead of keeping a wrapper or a deprecated
+alias, and describe the change in the release notes. The v1.1.0 release made
+the changes listed in [Updating from earlier APIs](#updating-from-earlier-apis).
 
 ## Errors
 
 A package prefix identifies the code reporting a failure. For example,
 `audio: nil context` identifies a shared API validation error. Codec and
-tracker errors name the format when known, as in `codec: open FLAC: ...`,
-`codec: decode Matroska/DTS: ...` and `tracker: replay MOD: ...`. If a
+sequencer errors name the format when known, as in `flac: ...`, `mp4: ...` and
+`sequencer: replay MOD: ...`. If a
 container fails before its audio track can be identified, the error can
 name the container alone. Use `errors.Is` for sentinels and `errors.As`
 for typed errors. Error message text can change in v1.
+
+The `media` package reports these shared sentinels. Wrapped format errors match
+them with `errors.Is`.
+
+| Error | Meaning |
+| --- | --- |
+| `media.ErrUnsupported` | No registered container, codec or sequencer handles the input, or the stream uses a feature the decoder lacks. |
+| `media.ErrCorrupt` | The input is malformed or truncated in a way the format forbids. I/O errors do not match it. |
+| `media.ErrSeekRequired` | The format needs a seekable input or destination. |
+| `media.ErrTrackSelectionUnsupported` | `media.WithTrack` on a container that has no programs. |
+| `media.ErrPacketLimit` | A read would pass the limit set by `media.WithPacketLimit`. |
+| `media.ErrFrameCount` | The frames written differ from the count declared with `media.WithFrameCount`. |
+| `media.ErrUnsupportedOption` | The container or codec cannot apply a writer option or strict metadata item. |
+| `media.ErrAborted` | The writer was aborted. |
+| `media.ErrNesting` | Nested containers go deeper than the limit. |
+
+`audio` keeps `audio.ErrNilContext`, `audio.ErrFormat`, `audio.ErrInvalidTrack`
+and `audio.ErrUnsupportedSampleRate`. `driver.ErrUnsupported` reports a host
+with no playback backend. `sid.ErrNoROMs` reports an RSID tune without the
+C64 ROMs, which the module does not ship. Pass them with `sid.WithROMs`, or
+name their directory in `BEATGLOW_SID_ROMS`.
 
 ## Player adoption
 
 Player can adopt file waveforms, the now-playing codec and rate probe, and
 shared DSP while its existing playback remains on MPD. The runnable
-[Player waveform example](../waveform/example_test.go) imports `codec/all`,
-passes its `io.ReaderAt` and file size to `waveform.WaveForm`, and reads the
-encoded format with `audio.ReadSourceFormat`. The header probe also works
-without format registration. On seekable inputs it inspects from the
-current position and restores the original cursor.
+[Player waveform example](../waveform/example_test.go) imports
+`media/container/all` and `media/codec/all`, passes its `io.ReaderAt` and file
+size to `waveform.File`, and reads the encoded format with `media.Probe`.
+Probing needs the container and codec packages the input uses. On seekable
+inputs it leaves the cursor where it found it.
 
-With zero options, `WaveForm` reads at the native rate and returns 2,048
+With zero options, `File` reads at the native rate and returns 2,048
 chronological left/right peak pairs in `[0, 1]`. It leaves the file open and
-its cursor unchanged. Use `errors.Is(err, waveform.ErrWaveformFormat)` to
+its cursor unchanged. Use `errors.Is(err, waveform.ErrFormat)` to
 recognize an unsupported format. Keep bandwidth shaping in the caller's
 `io.ReaderAt` for remote files, and use transport cancellation to unblock
 remote reads.
 
-Use [WaveFormWithMatroskaPacketLimit](../waveform/file.go) to bound the number of
-Matroska or WebM audio packets a waveform job can read. The limit includes
-packets read during track selection and each frame in a lace. Other tracks
-do not count. An exact fit succeeds. If another selected packet exceeds
-the budget, the call returns `audio.ErrMatroskaPacketLimit` and no peaks.
+Set [Options.PacketLimit](../waveform/options.go) to bound the number of
+packets a waveform job can read. The limit includes packets read during
+track selection. For Matroska and WebM, each frame in a lace counts and other
+tracks do not. An exact fit succeeds. If another selected packet exceeds the
+budget, the call returns `media.ErrPacketLimit` and no peaks.
 Continue to cancel the transport if a remote read blocks.
 
-For AAC in fragmented MP4, the decoder applies its sample-count limit to
-both the selected track's initialization table and its fragment samples.
+For MP4, the demuxer applies its sample-count limit to both the selected
+track's initialization table and its fragment samples.
 
 Player owns its post-EQ ALSA capture PCM named `tap` at 48 kHz stereo
 S32_LE, along with route selection, session demand, and subscriber
@@ -81,38 +107,115 @@ right PCM planes into history and `waveform.StreamBatch`. Keep frame offsets
 across dropped samples and increase the batch epoch on capture restart.
 The [live waveform example](../waveform/stream_example_test.go) shows both cases.
 
-## Platforms and formats
+## Platforms
 
 | Target | Build check | Default playback |
 | --- | --- | --- |
 | Linux AMD64 and ARM64 | Cross-built in Forgejo. | ALSA with `libasound.so.2` and an available output. |
 | macOS AMD64 and ARM64 | Cross-built in Forgejo. | CoreAudio with a default output device. |
-| Linux ARM | Cross-built in Forgejo. | `driver.OpenPlayback` returns `driver.ErrPlaybackUnsupported`. |
+| Linux ARM | Cross-built in Forgejo. | `driver.OpenPlayback` returns `driver.ErrUnsupported`. |
 
-The `purego` tag selects scalar DSP and codec kernels. See the
-[codec and tracker profiles](../codec/README.md) for supported bitstreams,
-replay profiles and seek requirements.
-
-## Tracker replay profiles
-
-The verification guides describe the reference settings, fixtures and
-limits of each comparison.
-
-| Format | Profile and verification |
-| --- | --- |
-| MOD | Four-channel ProTracker 2 `M.K.` and `M!K!`, and NoiseTracker 2 `N.T.`, with a Paula mixer. [MOD verification](../internal/test/tracker/mod-verification/README.md) |
-| XM | FastTracker 2 XM 1.04 PCM with keymaps, native effects and envelopes. [XM verification](../internal/test/tracker/xm-verification/README.md) |
-| S3M | PCM and melodic AdLib. [S3M verification](../internal/test/tracker/s3m-verification/README.md) |
-| STM | Mono Scream Tracker 2 replay with selectable 2.2, 2.24 and 2.3 driver behavior. [STM verification](../internal/test/tracker/stm-verification/README.md) |
-| IT | PCM sample and instrument modes, including compressed samples. [IT verification](../internal/test/tracker/it-verification/README.md) |
-| MTM | Renaissance Gravis UltraSound and OpenMPT software mixing profiles. Use OpenMPT for patterns with fewer than 64 rows. [MTM verification](../internal/test/tracker/mtm-verification/README.md) |
-
-The registered MOD decoder uses PAL CIA for `M.K.` and `M!K!` and PAL VBlank
-for `N.T.`. Use `mod.NewPaulaReplayWithOptions` with `mod.NoiseTracker` for
-an older NoiseTracker song carrying `M.K.`, or select `mod.PALVBlank` or
-`mod.NTSCVBlank` explicitly. NTSC uses a nominal 60 Hz display interrupt.
+The `purego` tag selects scalar DSP and codec kernels. The
+[format tables](../README.md#format-support) list the supported formats, and the
+[format notes](../media/README.md) cover bitstreams, tracker replay profiles and
+seek requirements.
 
 ## Updating from earlier APIs
+
+### From v1.0.2 to v1.1.0
+
+v1.1.0 replaces the decoder registry with the `media` package, and moves the
+format packages under `media`. v1.0.2 callers need these changes. v1.0.2 had no
+encoder, so `media.NewWriter` and the container and codec values it takes are
+new.
+
+| v1.0.2 | v1.1.0 |
+| --- | --- |
+| `audio.NewDecoder[T]` and `audio.Decoder[T]` | `media.NewReader[T]` and `media.Reader[T]` |
+| `audio.RegisterFormat`, `audio.RegisterFormatProbe`, `audio.OpenDecoderFunc`, `audio.DecodeBackend`, `audio.DecodeConfig`, `audio.DecodeOption` and `tracker.RegisterFormat` | `media.RegisterContainer`, `media.RegisterCodec`, `media.RegisterMapping` and `media.RegisterSequencer`, as in [Extending media](extending.md). `sequencer.New` builds a sequencer value |
+| `codec.ReadSourceFormat` and `codec.ReadMetadata` | `media.Probe`, which returns the container, the streams and the file tags |
+| `codec.SourceFormat`, `codec.CodecFLAC` and `codec.RegisterBuiltinFormat` | Removed. `media.Probe` reports codecs through `media.Info` |
+| `audio.WithSampleRate` | `media.WithRateHz` |
+| `audio.WithICY` | `media.WithICY` |
+| `audio.WithMatroskaPacketLimit` | `media.WithPacketLimit` |
+| `audio.NewReader`, `audio.NewWriter`, `audio.Reader` and `audio.Writer` | `audio.NewRawSource` and `audio.NewRawSink`. Seek capability comes from the underlying input. For sample words without a channel layout, call `Samples.DecodeFrom` and `Samples.EncodeTo` |
+| `codec/<name>` and `codec/all` | `media/container/<name>`, `media/codec/<name>`, `media/container/all` and `media/codec/all` |
+| `tracker/<name>` and `tracker/all` | `media/sequencer/<name>` and `media/sequencer/all` |
+| `tracker.Player`, `tracker.Song`, `tracker.Replay`, `tracker.Cell` and the other `tracker` types | The same names in `media/sequencer` |
+| `filter.LowPass` and `filter.HighPass` | `dsp/filter.LowPass` and `dsp/filter.HighPass`, with the same signatures and results |
+| `filter.NewDelay(reader, channels, rate, delay)` | `filter.Delay(source, duration)` from `dsp/filter`. It takes an `audio.Source`, reads the channel count and sample rate from its format, and emits the whole source after the leading silence. `filter.ErrChannels` and `filter.ErrDelayNegative` are gone |
+| `driver.OpenPlayback(ctx, rateHz, channels)` | `driver.OpenPlayback(ctx, id)`, then `driver.Connect(device, source)` for the source and sink. `Playback.SetMixing` selects who mixes |
+| `driver.ErrPlaybackUnsupported` and `alsa.ErrPlaybackUnsupported` | `driver.ErrUnsupported` |
+| `coreaudio.OpenPlayback(ctx, format, options)` returning `*Playback` | `coreaudio.OpenPlayback[T]` and `coreaudio.OpenPlaybackDevice[T]` returning `*Playback[T]` |
+| `tag.Metadata.TrackNumber` and `DiscNumber` returning a string | `int` results, 0 when unknown |
+| `tag.ErrNilContext` as its own error | The same value as `audio.ErrNilContext` |
+| No public float-to-PCM rounding | `audio.RoundPCM(value, encoding)` maps a normalized sample to its integer PCM code. `audio.NewPCMRounder(encoding)` returns an `audio.PCMRounder` whose `Round` method does the same for sample loops |
+| A NaN sample in the integer output of a `synth.PCMInstrument` voice converted to an implementation-dependent integer code | The PCM voice maps it to silence: 0 for signed PCM, the midpoint for unsigned PCM. `synth.Tone`, the sine, FM and OPL voices and `synth.Renderer` convert it as before |
+
+The error sentinels moved and some were renamed.
+
+| v1.0.2 | v1.1.0 |
+| --- | --- |
+| `audio.ErrUnsupportedFormat` | `media.ErrUnsupported` |
+| `audio.ErrSeekRequired` | `media.ErrSeekRequired` |
+| `audio.ErrMatroskaPacketLimit` | `media.ErrPacketLimit` |
+
+The `waveform` package renamed its entry points, and split live options from
+file options.
+
+| v1.0.2 | v1.1.0 |
+| --- | --- |
+| `waveform.WaveForm` | `waveform.File` |
+| `waveform.WaveFormCUE` and `waveform.WaveFormsCUE` | `waveform.CUETrack` and `waveform.CUETracks` |
+| `waveform.WaveFormWithMatroskaPacketLimit` | `waveform.File` with `Options.PacketLimit` |
+| `waveform.StreamWaveForm` and `waveform.NewStreamWaveForm(Options)` | `waveform.Stream` and `waveform.NewStream(StreamOptions)` |
+| `waveform.ErrWaveformFormat` | `waveform.ErrFormat` |
+| `Options.SampleRate` | `Options.RateHz` for files and CUE tracks, `StreamOptions.RateHz` for live PCM |
+| `Options.LivePointsPerSecond` and `Options.LiveWindowPoints` | `StreamOptions.PointsPerSecond` and `StreamOptions.WindowPoints` |
+| `waveform.DefaultFileSampleRate` and `waveform.DefaultLiveSampleRate` | `waveform.DefaultFileRateHz` and `waveform.DefaultLiveRateHz` |
+
+The `dsp` package moved its spectrum and window code.
+
+| v1.0.2 | v1.1.0 |
+| --- | --- |
+| `dsp.FFT`, `dsp.NewFFT` and `dsp.NewZeroPaddedFFT` | `dsp.SpectrumAnalyzer`, `dsp.NewSpectrumAnalyzer` and `dsp.NewZeroPaddedSpectrumAnalyzer`. The `FFT` and `IFFT` functions stay in `dsp/fourier` |
+| `dsp.Window`, `dsp.Hann`, `dsp.Rectangular` and `dsp.Hamming` | A `window.GeneratorFunc` argument: `window.PeriodicHann`, `window.Rectangular` and `window.PeriodicHamming`. A nil function means uniform weighting |
+| `window.Hann8` to `window.Hann8192`, `window.Hamming8` to `window.Hamming8192` and `window.Blackman8` to `window.Blackman8192` | Removed. Call `window.Hann`, `window.Hamming` or `window.Blackman` with the size |
+| `synth.Sequencer` and `synth.NewSequencer` | `synth.Score` and `synth.NewScore` |
+| `synth.OPL2[T]` | `synth.OPL[T]{Variant: opl.YM3812}`. The chips are emulated in the new `synth/opl` package |
+| `dsp.TrackerClickDecay` | `synth.TrackerClickDecay`, typed `float64` |
+| `dsp.FrequencyPowerCalculator.SampleRate` and `filter.Sinc.SampleRate` | `RateHz` |
+
+The tracker replays take options instead of extra constructors.
+
+| v1.0.2 | v1.1.0 |
+| --- | --- |
+| `mod.NewReplay(m)` | `mod.NewReplay[T](m, opts ...Option)`, with `mod.WithDialect`, `mod.WithPaula`, `mod.WithSoftware` and `mod.WithTiming` |
+| `mtm.NewReplay(m, profile)` | `mtm.NewReplay[T](m, mtm.WithProfile(profile))` |
+| `s3m.NewReplayWithClock(m, clock)` | `s3m.NewReplay[T](m, s3m.WithClock(clock))` |
+| `stm.NewReplayWithDriver(m, driver)` | `stm.NewReplay[T](m, stm.WithDriver(driver))` |
+| `xm.NewReplayWithOptions(m, xm.ReplayOptions{...})` | `xm.NewReplay[T](m, opts ...Option)`, with `xm.WithFastTrackerWAV` and `xm.WithAdditionalPlays` |
+| `it.NewReplayWithOptions(m, it.ReplayOptions{...})` | `it.NewReplay[T](m, opts ...Option)`, with `it.WithImpulseTrackerWAV` and `it.WithStopAfterLoop` |
+| The string constants `mod.Profile`, `s3m.Profile`, `stm.Profile`, `xm.Profile` and `it.Profile` | `ProfileName` in each package, whose text can differ |
+
+Other changes are mechanical:
+
+- Import the container and codec packages a format needs, or the bundles. A
+  leading ID3v2 tag works when the `media/container/id3` package is imported,
+  which `media/container/all` does. See the
+  [format notes](../media/README.md#reading-format-and-metadata) for the
+  containers that import it themselves.
+- The v1.0.2 `codec/<name>` packages exported nothing and registered on import.
+  The new codec packages export values that implement `media.DecodeCodec` and
+  `media.EncodeCodec`. Look one up with `media.LookupCodec`, or use the
+  exported value such as `aac.Codec`, `alac.Codec`, `dsd.Codec`, `flac.Codec`,
+  `ima4.Codec`, `mp3.Codec`, `vorbis.Codec` and `wave.Container`.
+- A reader's `Metadata()` and `TakeMetadataUpdates()` work as before, and
+  `media.WithMetadata(reader.Metadata())` carries tags and artwork to a writer.
+- `ReadFrames`, `NextBlock`, `PCMFormat` and the seek and count interfaces
+  keep their meaning on the reader.
+
+### From earlier releases
 
 - Use `alsa.Card.Devices` to discover PCM endpoints. For ALSA output, replace
   the v0.1.0 `Device.Open`, `Device.BufferFormat`, `Device.Write` and
@@ -120,76 +223,10 @@ an older NoiseTracker song carrying `M.K.`, or select `mod.PALVBlank` or
   Read `PCMFormat()` from the opened sink. For portable default playback
   use `driver.OpenPlayback`. Applications that used `Device.Read` can
   provide their own capture stream through `audio.NewRawSource`.
-- Use `audio.NewDecoder[T](ctx, input)` in place of draft decoder openers
-  and block-conversion options. Pass the decoder directly to the mixer.
+- Use `media.NewReader[T](ctx, input)` in place of draft decoder openers
+  and block-conversion options. Pass the reader directly to the mixer.
   Use `audio.Buffer[T]` for both read methods; the lifetime rules differ
   between caller-owned reads and borrowed blocks.
 - Import `github.com/BeatGlow/audio/tag` for metadata snapshots, updates,
-  original fields, and artwork. Read file tags with `audio.ReadMetadata`
-  or use `Metadata()` on an open decoder.
-- Use `audio.Register` to install a decoder, an encoder, or both. A decoder
-  registration supplies a cancellable `audio.DecoderProbe` and an
-  `audio.OpenDecoderFunc`. Probes read from the input's starting position
-  through `io.ReaderAt`. An encoder registration supplies an
-  `audio.OpenEncoderFunc` and can list output extensions. Pass the opener
-  from `audio.RegisteredEncoders()` to `audio.NewEncoder`.
-- Use only `audio.Register` and `audio.RegisterInputFormat` to publish
-  codecs and trackers. The latter is for routes that need the original
-  input handle, such as optical discs. For tracker modules, pass the
-  result of `tracker.DecoderRegistration` to `audio.Register`.
-- Leading ID3v2 tags are registered by `tag/id3`. The ID3 opener uses
-  `audio.OpenDecoder` to select the payload decoder with the same registry
-  snapshot. Payload metadata takes precedence at the same scope, and the
-  original tags and artwork from both sources remain available.
-- Use `audio.NewRawSource` for raw frame pipelines. Seek capability comes
-  from the underlying input. The sample-word `audio.Reader` and
-  `audio.Writer` remain available for existing code such as `filter.Delay`.
-
-### Migrating decoder registration
-
-Publish codecs and trackers through `audio.Register`. Use
-`audio.RegisterInputFormat` when recognition requires access to the source
-itself, as with an optical device. Tracker helpers build a registration for
-the caller to pass to `audio.Register`.
-
-The old registration functions and their private compatibility helpers
-have been removed. This is a source compatibility break for callers of
-those functions.
-
-Replace `audio.RegisterFormat` with `audio.Register` and an explicit probe.
-For example, the following matcher preserves the four wildcard bytes in
-`FORM????DEMO`. Supply your format's `openDecoder` callback.
-
-```go
-audio.Register(audio.Registration{
-    Name: "Demo",
-    Probe: audio.PrefixProbe(12, func(p []byte) bool {
-        return len(p) == 12 && string(p[:4]) == "FORM" && string(p[8:]) == "DEMO"
-    }),
-    OpenDecoder: openDecoder,
-})
-```
-
-For `audio.RegisterFormatProbe`, pass the existing prefix length and matcher
-to `audio.PrefixProbe(size, match)` in the same registration.
-
-Replace `codec.RegisterBuiltinFormat` with a side-effect import of the
-package for the format you need. For example, importing
-`github.com/BeatGlow/audio/codec/wave` with the blank identifier enables WAVE.
-Use `codec/all` to enable all built-in codecs.
-
-Replace `tracker.RegisterFormat` with `audio.Register` around the existing
-loader, player configuration, and metadata callbacks.
-
-```go
-audio.Register(tracker.DecoderRegistration(
-    "Demo module", headerSize, match, loadModule, newReplay, readMetadata,
-))
-```
-
-### Migrating encoded format and metadata inspection
-
-Call `audio.ReadSourceFormat(r)` and assign the codec name and sample rate
-as separate return values. For decoded PCM geometry, use the decoder's
-`PCMFormat()`. Call `audio.ReadMetadata(ctx, source, size)` to read file tags
-and lazy artwork. Both inspection functions work without decoder imports.
+  original fields, and artwork. Read file tags with `media.Probe`
+  or use `Metadata()` on an open reader.

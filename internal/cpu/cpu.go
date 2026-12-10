@@ -1,4 +1,4 @@
-// Package cpu reports the SIMD features available to BeatGlow's codec kernels.
+// Package cpu reports available SIMD features.
 package cpu
 
 import (
@@ -9,14 +9,11 @@ import (
 )
 
 type features struct {
-	avx2, ssse3, neon          bool
+	ssse3, neon                bool
 	crc16PCLMULQDQ, crc16PMULL bool
 }
 
 var enabled = detect(os.Getenv("SIMD_DISABLE"))
-
-// HasAVX2 reports whether AVX2 is available and enabled.
-func HasAVX2() bool { return enabled.avx2 }
 
 // HasSSSE3 reports whether SSSE3 is available and enabled.
 func HasSSSE3() bool { return enabled.ssse3 }
@@ -31,7 +28,6 @@ func HasCRC16Fold() bool { return enabled.crc16PCLMULQDQ || enabled.crc16PMULL }
 
 func detect(disabled string) features {
 	available := features{
-		avx2:           cpu.X86.HasAVX2,
 		ssse3:          cpu.X86.HasSSSE3,
 		neon:           cpu.ARM64.HasASIMD,
 		crc16PCLMULQDQ: cpu.X86.HasPCLMULQDQ && cpu.X86.HasSSSE3 && cpu.X86.HasSSE41,
@@ -43,14 +39,8 @@ func detect(disabled string) features {
 			return features{}
 		case "sse3", "ssse3":
 			available.ssse3 = false
-			available.avx2 = false
 			available.crc16PCLMULQDQ = false
-		case "sse41":
-			available.avx2 = false
-			available.crc16PCLMULQDQ = false
-		case "sse42", "avx", "avx2":
-			available.avx2 = false
-		case "pclmulqdq":
+		case "sse41", "pclmulqdq":
 			available.crc16PCLMULQDQ = false
 		case "neon":
 			available.neon = false

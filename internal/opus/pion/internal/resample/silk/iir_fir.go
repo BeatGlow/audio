@@ -1,6 +1,3 @@
-// SPDX-FileCopyrightText: 2026 The Pion community <https://pion.ly>
-// SPDX-License-Identifier: MIT
-
 package silkresample
 
 func (r *Resampler) resamplerPrivateIIRFIR(out, in []int16) {

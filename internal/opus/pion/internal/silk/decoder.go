@@ -1,6 +1,3 @@
-// SPDX-FileCopyrightText: 2026 The Pion community <https://pion.ly>
-// SPDX-License-Identifier: MIT
-
 package silk
 
 import (
@@ -2652,25 +2649,6 @@ func (d *Decoder) Decode(
 	d.rangeDecoder.Init(in)
 
 	return d.decodeWithInitializedRange(out, isStereo, isStereo, nanoseconds, bandwidth)
-}
-
-// DecodeWithRange decodes one SILK frame from an Opus range decoder shared
-// with the CELT layer, as required by RFC 6716 hybrid packets.
-func (d *Decoder) DecodeWithRange(
-	rangeDecoder *rangecoding.Decoder,
-	out []float32,
-	isStereo bool,
-	nanoseconds int,
-	bandwidth Bandwidth,
-) error {
-	if rangeDecoder == nil {
-		return errOutBufferTooSmall
-	}
-	d.rangeDecoder = *rangeDecoder
-	err := d.decodeWithInitializedRange(out, isStereo, isStereo, nanoseconds, bandwidth)
-	*rangeDecoder = d.rangeDecoder
-
-	return err
 }
 
 // DecodeWithRangeToChannels decodes one SILK frame while matching the API

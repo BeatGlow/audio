@@ -8,10 +8,11 @@ import (
 	"testing"
 
 	"github.com/BeatGlow/audio/dsp"
+	"github.com/BeatGlow/audio/dsp/window"
 )
 
-func ExampleNewFFT() {
-	fft, err := dsp.NewFFT(4, dsp.Rectangular)
+func ExampleNewSpectrumAnalyzer() {
+	analyzer, err := dsp.NewSpectrumAnalyzer(4, window.Rectangular)
 	if err != nil {
 		panic(err)
 	}
@@ -23,7 +24,7 @@ func ExampleNewFFT() {
 		{0, 0},
 	}
 	var left, right [3]float32
-	fft.Spectrum(left[:], right[:], pcm)
+	analyzer.Spectrum(left[:], right[:], pcm)
 	fmt.Printf("First harmonic: left %.1f, right %.1f\n", left[1], right[1])
 
 	// Output: First harmonic: left 1.0, right 0.0
@@ -68,35 +69,41 @@ func TestStereoZeroPaddedSpectrumMatchesDFT(t *testing.T) {
 	}
 	for _, tc := range []struct {
 		name          string
-		window        dsp.Window
+		window        window.GeneratorFunc
 		center, depth float64
 	}{
 		{
 			"Hann",
-			dsp.Hann,
+			window.PeriodicHann,
 			0.5,
 			0.5,
 		},
 		{
 			"Hamming",
-			dsp.Hamming,
+			window.PeriodicHamming,
 			0.54,
 			0.46,
 		},
 		{
 			"Rectangular",
-			dsp.Rectangular,
+			window.Rectangular,
+			1,
+			0,
+		},
+		{
+			"nil",
+			nil,
 			1,
 			0,
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			fft, err := dsp.NewZeroPaddedFFT(inputSize, transformSize, tc.window)
+			analyzer, err := dsp.NewZeroPaddedSpectrumAnalyzer(inputSize, transformSize, tc.window)
 			if err != nil {
 				t.Fatal(err)
 			}
 			left, right := make([]float32, transformSize/2+1), make([]float32, transformSize/2+1)
-			fft.Spectrum(left, right, frames)
+			analyzer.Spectrum(left, right, frames)
 			for channel, spectrum := range [][]float32{left, right} {
 				for bin, got := range spectrum {
 					var real, imag, weightSum float64
@@ -120,27 +127,72 @@ func TestStereoZeroPaddedSpectrumMatchesDFT(t *testing.T) {
 	}
 }
 
-func TestZeroPaddedFFTRejectsInvalidSizes(t *testing.T) {
+func TestZeroPaddedSpectrumAnalyzerRejectsInvalidSizes(t *testing.T) {
 	for _, sizes := range [][2]int{{0, 1024}, {1024, 512}, {4097, 4096}, {1024, 1000}, {1024, 131072}} {
-		if _, err := dsp.NewZeroPaddedFFT(sizes[0], sizes[1], dsp.Hann); err == nil {
-			t.Errorf("NewZeroPaddedFFT(%d, %d) succeeded, want invalid-size error", sizes[0], sizes[1])
+		if _, err := dsp.NewZeroPaddedSpectrumAnalyzer(sizes[0], sizes[1], window.PeriodicHann); err == nil {
+			t.Errorf("NewZeroPaddedSpectrumAnalyzer(%d, %d) succeeded, want invalid-size error", sizes[0], sizes[1])
 		}
 	}
 }
 
-func TestZeroPaddedFFTSupportsNonPowerOfTwoInput(t *testing.T) {
+func TestSpectrumAnalyzerRejectsInvalidWindows(t *testing.T) {
+	constant := func(value float64) window.GeneratorFunc {
+		return func(n int) window.Window { return slices.Repeat(window.Window{value}, n) }
+	}
+	for _, tc := range []struct {
+		name   string
+		window window.GeneratorFunc
+	}{
+		{
+			"short",
+			func(n int) window.Window { return window.Rectangular(n - 1) },
+		},
+		{
+			"long",
+			func(n int) window.Window { return window.Rectangular(n + 1) },
+		},
+		{
+			"zero sum",
+			constant(0),
+		},
+		{
+			"negative sum",
+			constant(-1),
+		},
+		{
+			"NaN",
+			constant(math.NaN()),
+		},
+		{
+			"infinite",
+			constant(math.Inf(1)),
+		},
+		{
+			"vanishing sum",
+			constant(1e-44),
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if _, err := dsp.NewSpectrumAnalyzer(8, tc.window); err == nil {
+				t.Error("NewSpectrumAnalyzer succeeded, want invalid-window error")
+			}
+		})
+	}
+}
+
+func TestZeroPaddedSpectrumAnalyzerSupportsNonPowerOfTwoInput(t *testing.T) {
 	const inputSize, transformSize, toneBin = 480, 1024, 64
 	frames := make([]dsp.Stereo, inputSize)
 	for index := range frames {
 		amplitude := float32(math.Sin(2 * math.Pi * toneBin * float64(index) / transformSize))
 		frames[index] = dsp.Stereo{amplitude, amplitude}
 	}
-	fft, err := dsp.NewZeroPaddedFFT(inputSize, transformSize, dsp.Hann)
+	analyzer, err := dsp.NewZeroPaddedSpectrumAnalyzer(inputSize, transformSize, window.PeriodicHann)
 	if err != nil {
 		t.Fatal(err)
 	}
 	left, right := make([]float32, transformSize/2+1), make([]float32, transformSize/2+1)
-	fft.Spectrum(left, right, frames)
+	analyzer.Spectrum(left, right, frames)
 	if math.Abs(float64(left[toneBin])-1) > 1e-5 || math.Abs(float64(right[toneBin])-1) > 1e-5 {
 		t.Fatalf("480-sample tone magnitude = (%g, %g), want (1, 1)", left[toneBin], right[toneBin])
 	}
@@ -158,35 +210,41 @@ func testSpectrumAgainstDFT(t *testing.T, size int) {
 	}
 	for _, tc := range []struct {
 		name          string
-		window        dsp.Window
+		window        window.GeneratorFunc
 		center, depth float64
 	}{
 		{
 			"Hann",
-			dsp.Hann,
+			window.PeriodicHann,
 			0.5,
 			0.5,
 		},
 		{
 			"Hamming",
-			dsp.Hamming,
+			window.PeriodicHamming,
 			0.54,
 			0.46,
 		},
 		{
 			"Rectangular",
-			dsp.Rectangular,
+			window.Rectangular,
+			1,
+			0,
+		},
+		{
+			"nil",
+			nil,
 			1,
 			0,
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			fft, err := dsp.NewFFT(size, tc.window)
+			analyzer, err := dsp.NewSpectrumAnalyzer(size, tc.window)
 			if err != nil {
 				t.Fatal(err)
 			}
 			left, right := make([]float32, size/2+1), make([]float32, size/2+1)
-			fft.Spectrum(left, right, frames)
+			analyzer.Spectrum(left, right, frames)
 			for channel, spectrum := range [][]float32{left, right} {
 				for bin, got := range spectrum {
 					var real, imag, weights float64

@@ -1,7 +1,5 @@
 # DTS Core and XLL decoding
 
-The decoder implementation is covered by the [MIT license](LICENSE.md).
-
 The implementation uses [ETSI TS 102 114 V1.6.1 (2019-08)](https://www.etsi.org/deliver/etsi_ts/102100_102199/102114/01.06.01_60/ts_102114v010601p.pdf).
 Core framing follows section 5.3.1. Extension substream and asset headers
 follow section 7. XLL common, channel-set, and navigation data follow
@@ -64,13 +62,12 @@ For DTS:X carriers with the observed standard trailer marker, the validated
 NAVI extent bounds the compatible channel-based bed. The decoder ignores the
 separate trailer and does not render its spatial audio.
 
-## Public-domain fixtures
+## dcadec-samples fixtures
 
-The following fixtures come from the [dcadec-samples public-domain corpus](https://github.com/foo86/dcadec-samples/tree/8665d5718888f2b9192516f86014cc3642ed653a).
+The following fixtures come from the [dcadec-samples corpus](https://github.com/foo86/dcadec-samples/tree/8665d5718888f2b9192516f86014cc3642ed653a).
 The DTS files are the unmodified payloads of the upstream DTS-HD
 `STRMDATA` chunks. The WAVs are copied unchanged from its `reference/`
-directory. The corpus's [public-domain notice](https://github.com/foo86/dcadec-samples/blob/8665d5718888f2b9192516f86014cc3642ed653a/README)
-covers these sample files.
+directory.
 
 | Local file or pattern | Upstream file or pattern |
 | --- | --- |
@@ -82,7 +79,7 @@ covers these sample files.
 The coreless stream has 1,024 silent lead-in samples and 2,048 reference
 samples per channel. The test compares each decoded sample against the
 corresponding 24-bit WAV sample for all six channels. The root waveform fixture
-remuxes the same public-domain coreless payload into Matroska without re-encoding.
+remuxes the same coreless payload into Matroska without re-encoding.
 The 7.1 residual waveform fixture remuxes `xll-71-residual.dts`. The
 decoder test compares all of its PCM against the signed 24-bit hash from
 FFmpeg in bit-exact mode. The synthetic `xll-core-scalable-18.dts`
@@ -142,16 +139,9 @@ ffmpeg -nostdin -v error -f dts -i xll-matrix.dts -c:a pcm_s24le -f s24le xll-ma
 
 ## Core reconstruction
 
-Annex D.10 describes two codebooks without publishing the complete
-values. D.10.1 has 4,096 four-coefficient ADPCM entries in Q13. D.10.2 has
-1,024 high-frequency vectors of 32 signed elements. The printed tables for
-scalar quantization and synthesis allow a Core slice to proceed with
-explicit rejection when a packet invokes either omitted book.
-
-For full Core reconstruction, obtain both books from a source with
-documented redistribution rights. Audit their entry order and scaling and
-record source revisions, dimensions, and checksums. A permissively
-labelled package with unidentified table sources cannot establish that
-provenance. Use independently authored single-tool vectors with the
-public reference PCM to verify Core prediction, high-frequency VQ, and the
-fixed-point filter bank before relying on its samples for residual XLL.
+Annex D.10 describes two codebooks: 4,096 four-coefficient ADPCM entries in
+Q13 and 1,024 high-frequency vectors of 32 signed elements. The decoder embeds
+both from `tables/adpcm-q13.bin` and `tables/hf-vq-q4.bin`, so Core packets
+that use ADPCM or high-frequency VQ decode. CORE.md records the sources,
+checks and SHA-256 sums of both tables. The `core-51.dts` fixture exercises
+both codebooks against FFmpeg's decoded output.

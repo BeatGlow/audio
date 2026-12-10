@@ -1,9 +1,15 @@
-// Package alsa discovers ALSA PCM endpoints and opens Linux playback streams.
+// Package alsa lists and opens ALSA playback devices and raw MIDI input ports.
 //
 // Use [List] and [Card.Devices] for discovery, and close each card when done.
-// [OpenPlayback] opens an int16 or float32 sink on Linux AMD64 and ARM64.
-// Read the negotiated format with [Playback.PCMFormat]. Call [Playback.Drain]
-// to play queued frames before releasing the device with [Playback.Close].
+// [OpenPlayback] opens an int16, int32 or float32 sink on Linux AMD64 and ARM64.
+// Read the negotiated format with [Playback.PCMFormat]. Call [Playback.Drain] to
+// play queued frames before releasing the device with [Playback.Close].
+//
+// [MIDIInputs] lists raw MIDI input ports on Linux and [OpenMIDIInput] opens one
+// by its ALSA name, such as hw:1,0,0, as an [io.Reader] of MIDI bytes. Wrap it in
+// [github.com/BeatGlow/audio/synth/midi.NewArrivalReader] and feed the result to
+// [github.com/BeatGlow/audio/synth.Live]. Both use the device nodes directly,
+// without cgo or libasound.
 package alsa
 
 import (
@@ -14,6 +20,7 @@ import (
 	"os"
 	"reflect"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"unsafe"
@@ -21,12 +28,9 @@ import (
 	"github.com/BeatGlow/audio"
 )
 
-// ErrPlaybackUnsupported indicates that ALSA playback is unavailable on this platform.
-var ErrPlaybackUnsupported = errors.New("alsa: playback requires Linux AMD64 or ARM64")
-
 // PlaybackSample describes the native PCM sample types supported by ALSA playback.
 type PlaybackSample interface {
-	~int16 | ~float32
+	~int16 | ~int32 | ~float32
 }
 
 const maxPlaybackChannels = 10
@@ -37,6 +41,12 @@ type PlaybackConfig struct {
 	RateHz       int    // Requested sample rate. ALSA may select a nearby rate.
 	Channels     int    // Required channel count, from 1 to 10.
 	PeriodFrames int    // Requested period. Zero requests approximately 10 ms.
+
+	// Bits is the sample width. Zero selects the sample type's natural width:
+	// 16 for int16, 32 for int32 and float32. An int32 sink also accepts 24,
+	// which uses S24_LE with 24-bit values right-justified in each int32.
+	// Other combinations are rejected.
+	Bits int
 }
 
 type playbackPCM interface {
@@ -55,10 +65,16 @@ type Playback[T PlaybackSample] struct {
 	format audio.Format
 	period int
 	packed []T
+
+	// chmap reports that the layout came from the PCM's channel map.
+	chmap bool
+	// clamp24 limits int32 samples to the signed 24-bit range.
+	clamp24 bool
 }
 
 var (
 	_ audio.Sink[int16]   = (*Playback[int16])(nil)
+	_ audio.Sink[int32]   = (*Playback[int32])(nil)
 	_ audio.Sink[float32] = (*Playback[float32])(nil)
 	_ audio.BlockSizeHint = (*Playback[int16])(nil)
 )
@@ -93,24 +109,115 @@ func OpenPlayback[T PlaybackSample](ctx context.Context, config PlaybackConfig) 
 		config.PeriodFrames = max(1, config.RateHz/100)
 	}
 
-	encoding := audio.Encoding{
-		Kind: audio.SignedPCM,
-		Bits: 16,
+	encoding, err := playbackEncoding[T](config.Bits)
+	if err != nil {
+		return nil, err
 	}
-	if reflect.TypeFor[T]().Kind() == reflect.Float32 {
-		encoding = audio.Encoding{
-			Kind: audio.FloatPCM,
-			Bits: 32,
-		}
-	}
-	pcm, format, period, err := openPlaybackPCM(ctx, config, encoding)
+	pcm, format, period, chmap, err := openPlaybackPCM(ctx, config, encoding)
 	if err != nil {
 		return nil, err
 	}
 	if err := ctx.Err(); err != nil {
 		return nil, errors.Join(err, pcm.close())
 	}
-	return newPlayback[T](ctx, pcm, format, period), nil
+	p := newPlayback[T](ctx, pcm, format, period)
+	p.chmap = chmap
+	return p, nil
+}
+
+// playbackEncoding returns the encoding for sample type T at the requested width.
+func playbackEncoding[T PlaybackSample](bits int) (audio.Encoding, error) {
+	var natural audio.Encoding
+	var allowed []int
+	switch reflect.TypeFor[T]().Kind() {
+	case reflect.Float32:
+		natural, allowed = audio.Encoding{Kind: audio.FloatPCM, Bits: 32}, []int{32}
+	case reflect.Int32:
+		natural, allowed = audio.Encoding{Kind: audio.SignedPCM, Bits: 32}, []int{24, 32}
+	default:
+		natural, allowed = audio.Encoding{Kind: audio.SignedPCM, Bits: 16}, []int{16}
+	}
+	if bits == 0 {
+		return natural, nil
+	}
+	if !slices.Contains(allowed, bits) {
+		return audio.Encoding{}, fmt.Errorf("alsa: unsupported playback width of %d bits for %s samples", bits, reflect.TypeFor[T]())
+	}
+	natural.Bits = bits
+	return natural, nil
+}
+
+// playbackSampleFormat maps a playback encoding to the ALSA hardware format.
+func playbackSampleFormat(encoding audio.Encoding) sampleFormat {
+	switch {
+	case encoding.Kind == audio.FloatPCM:
+		return formatFloat32
+	case encoding.Bits == 24:
+		return formatInt24 // S24_LE
+	case encoding.Bits == 32:
+		return formatInt32
+	default:
+		return formatInt16
+	}
+}
+
+// layoutFromPositions converts snd_pcm_chmap_t position values to a layout.
+func layoutFromPositions(positions []uint32) (audio.Layout, error) {
+	table := [...]audio.Channel{
+		2:  audio.Mono,
+		3:  audio.FrontLeft,
+		4:  audio.FrontRight,
+		5:  audio.BackLeft,
+		6:  audio.BackRight,
+		7:  audio.FrontCenter,
+		8:  audio.Subwoofer,
+		9:  audio.SideLeft,
+		10: audio.SideRight,
+		11: audio.BackCenter,
+	}
+	layout := make(audio.Layout, len(positions))
+	for i, position := range positions {
+		// The driver-specific flag means the low bits are not a standard position.
+		if position&(1<<17) != 0 {
+			return nil, fmt.Errorf("driver-specific channel position %#x", position)
+		}
+		index := position & 0xffff // SND_CHMAP_POSITION_MASK
+		if index < 2 || index >= uint32(len(table)) || slices.Contains(layout[:i], table[index]) {
+			return nil, fmt.Errorf("unsupported or repeated channel position %#x", position)
+		}
+		layout[i] = table[index]
+	}
+	return layout, nil
+}
+
+// DeviceLayout returns the channel layout of the named PCM, with the most
+// channels the device reports in its channel map. A PCM without a channel map,
+// or a sound server plugin such as pipewire or pulse, yields stereo, or mono
+// for a one-channel device. An empty name selects
+// "default". The PCM is closed before DeviceLayout returns.
+func DeviceLayout(ctx context.Context, name string) (audio.Layout, error) {
+	if ctx == nil {
+		return nil, audio.ErrNilContext
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	if strings.ContainsRune(name, 0) {
+		return nil, errors.New("alsa: PCM name contains NUL")
+	}
+	if name == "" {
+		name = "default"
+	}
+	return deviceLayout(ctx, name)
+}
+
+// HasChannelMap reports whether the PCM reported a channel map, so that
+// PCMFormat names the device's channel positions. Without one, only mono and
+// stereo are opened and the order is assumed. It is false for sound server
+// plugins such as pipewire and pulse, which accept any map and mix to their
+// sink themselves.
+func (p *Playback[T]) HasChannelMap() bool {
+	return p.chmap
 }
 
 func newPlayback[T PlaybackSample](ctx context.Context, pcm playbackPCM, format audio.Format, period int) *Playback[T] {
@@ -122,6 +229,8 @@ func newPlayback[T PlaybackSample](ctx context.Context, pcm playbackPCM, format 
 		format: format,
 		period: period,
 		packed: make([]T, min(period, 4096)*len(format.Layout)),
+
+		clamp24: format.Encoding.Kind == audio.SignedPCM && format.Encoding.Bits == 24,
 	}
 }
 
@@ -175,6 +284,11 @@ func (p *Playback[T]) WriteFrames(src audio.Buffer[T]) (int, error) {
 				p.packed[i*channels+c] = channel[written+i]
 			}
 		}
+		if p.clamp24 {
+			for i, v := range p.packed[:chunk*channels] {
+				p.packed[i] = T(max(-1<<23, min(1<<23-1, int32(v))))
+			}
+		}
 		for offset := 0; offset < chunk; {
 			remaining := chunk - offset
 			n, err := p.pcm.writeFrames(p.ctx, unsafe.Pointer(&p.packed[offset*channels]), remaining)
@@ -192,6 +306,9 @@ func (p *Playback[T]) WriteFrames(src audio.Buffer[T]) (int, error) {
 }
 
 // Drain waits for pending frames to play. The PCM can accept new frames afterward.
+// If frames were written since the last Drain, it first adds 20 ms of silence,
+// or one period if that is longer. Some devices stop a few milliseconds early,
+// and the silence keeps that from cutting off the end of the audio.
 func (p *Playback[T]) Drain() error {
 	p.mu.Lock()
 	defer p.mu.Unlock()

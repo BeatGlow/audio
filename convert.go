@@ -66,6 +66,7 @@ func (s Samples[T]) ToInt16(dst []int16) []int16 {
 		}
 	case reflect.Float32, reflect.Float64:
 		for i, v := range s {
+			// Ties round half away from zero, as in roundPCM (tag C).
 			scaled := math.Round(float64(v) * int16ToFloat)
 			if math.IsNaN(scaled) {
 				dst[i] = 0

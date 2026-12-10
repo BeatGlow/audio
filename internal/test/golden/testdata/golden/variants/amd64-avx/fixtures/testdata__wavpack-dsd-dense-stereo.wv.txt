@@ -1,0 +1,7 @@
+decode.sha256 = 3caa9807c2ca0776fd369c5d28e2d5ca38d1e8890ed6ec77394d3db9decddf79
+convert.float32.sha256 = 69480ec128715808a7d792b13041b81444c645c1c74947da4228b1f91d921cd5
+convert.int16.sha256 = 1a963928a5bed1a8a584726467f99314eefcf6d4e1ab3a0d7098813516a70b24
+resample.decode.sha256 = 0ed164ddadbac8ea75f9c3714142eba6acf98ccab1d96234e776f3a3305a262d
+id3-prefix.open = decoder="wavpack" rate=88200 channels=2 float64 count=512 frames=512 end=eof sha256=3caa9807c2ca0776fd369c5d28e2d5ca38d1e8890ed6ec77394d3db9decddf79 close=ok
+id3-prefix.forward = decoder="wavpack" rate=88200 channels=2 float64 count=512 frames=512 end=eof sha256=3caa9807c2ca0776fd369c5d28e2d5ca38d1e8890ed6ec77394d3db9decddf79 close=ok
+option.packet-limit-1 = decoder="wavpack" rate=88200 channels=2 float64 count=512 frames=512 end=eof sha256=3caa9807c2ca0776fd369c5d28e2d5ca38d1e8890ed6ec77394d3db9decddf79 close=ok

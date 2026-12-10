@@ -23,7 +23,7 @@ func TestLayerIIIPCMDecoderKeepsEightKilohertzMixedAudioAligned(t *testing.T) {
 	for i, value := range prefix {
 		var frame [288]byte
 		copy(frame[:], nativeFrameBytes(t, value))
-		info, err := decoder.DecodeFrame(frame[:], audio[i*576:(i+1)*576])
+		info, err := decoder.DecodeFrameSized(frame[:], audio[i*576:(i+1)*576], 0)
 		if err != nil {
 			t.Fatalf("decode frame %d: %v", i, err)
 		}
@@ -72,7 +72,7 @@ func TestLayerIIIPCMDecoderAppliesOnlyLegalLSFIntensityPositions(t *testing.T) {
 			var frame [208]byte
 			copy(frame[:], nativeFrameBytes(t, tc.prefix))
 			var samples [2 * 576]float32
-			info, err := decoder.DecodeFrame(frame[:], samples[:])
+			info, err := decoder.DecodeFrameSized(frame[:], samples[:], 0)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -109,7 +109,7 @@ func TestLayerIIIPCMDecoderUsesDefaultLSFIntensityAboveLastCodedBand(t *testing.
 		var frame [208]byte
 		copy(frame[:], nativeFrameBytes(t, prefix))
 		var samples [1152]float32
-		if _, err := decoder.DecodeFrame(frame[:], samples[:]); err != nil {
+		if _, err := decoder.DecodeFrameSized(frame[:], samples[:], 0); err != nil {
 			t.Fatal(err)
 		}
 		return samples

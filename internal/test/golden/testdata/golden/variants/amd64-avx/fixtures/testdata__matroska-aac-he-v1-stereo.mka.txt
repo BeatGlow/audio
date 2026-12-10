@@ -1,0 +1,7 @@
+resample.decode.sha256 = 77cf97d47d0c4441b00aaca6d5bfdd723a8a861eed33d0235cea67283c036dd6
+resample.seek.middle.tail.sha256 = 0eaa7a7e36eb5874a656326b2300d26239ceadaf214018a06b08fd80f1dd5f6c
+resample.seek.one.tail.sha256 = 87b937831de80ad61e54389f4e4cd85710b7b952a04e041d61d967bc4067dc90
+resample.seek.last.tail.sha256 = 1969474bf2b852fad1a92a07ec4556bb284e294790f233f713961b42d04d5dc6
+resample.seek.start.tail.sha256 = 77cf97d47d0c4441b00aaca6d5bfdd723a8a861eed33d0235cea67283c036dd6
+resample.seek.third.tail.sha256 = 09c68bbdcaaeaba9eda2d232472947dc81dae6ecfd4ab9ee8bf663e6777f2c8a
+resample.seek.recover.tail.sha256 = 4caac658de1e2f37a564c32607e107969f20330dfdc9d05c65e49fca640b6518

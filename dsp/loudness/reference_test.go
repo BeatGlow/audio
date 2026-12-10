@@ -8,9 +8,26 @@ import (
 	"testing"
 
 	"github.com/BeatGlow/audio"
-	_ "github.com/BeatGlow/audio/codec/wave"
 	"github.com/BeatGlow/audio/dsp/loudness"
+	"github.com/BeatGlow/audio/media"
+	_ "github.com/BeatGlow/audio/media/codec/pcm"
+	_ "github.com/BeatGlow/audio/media/container/wave"
 )
+
+// Reference checks
+//
+// Unpack the ITU BS.2217 files (https://www.itu.int/oth/R1102000001),
+// including the separately published 8-, 10-, 12-, and 24-channel archives,
+// and the EBU loudness test set
+// (https://tech.ebu.ch/publications/ebu_loudness_test_set) into their own
+// directories. From the module root, run:
+//
+//	BEATGLOW_ITU_FIXTURES=/path/to/itu BEATGLOW_EBU_FIXTURES=/path/to/ebu \
+//	  go test -v -run 'Test(ITU|EBU)ReferenceFiles$' ./dsp/loudness
+//
+// The tests cover integrated loudness and true peak. Immersive ITU fixtures
+// use the published channel order when the WAVE header cannot describe all
+// positions.
 
 type referenceCase struct {
 	file   string
@@ -169,7 +186,7 @@ func measureReference(t *testing.T, dir string, ref referenceCase) loudness.Meas
 			t.Error(err)
 		}
 	})
-	decoder, err := audio.NewDecoder[float64](t.Context(), f)
+	decoder, err := media.NewReader[float64](t.Context(), f)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -1,6 +1,3 @@
-// SPDX-FileCopyrightText: 2026 The Pion community <https://pion.ly>
-// SPDX-License-Identifier: MIT
-
 //nolint:cyclop,gosec,varnamelen // CELT decode keeps RFC/reference branch structure and vector naming.
 package celt
 
@@ -87,31 +84,6 @@ func (d *Decoder) DecodeToSampleRate(
 	outputSampleRate int,
 ) error {
 	return d.decode(in, out, isStereo, outputChannelCount, frameSampleCount, startBand, endBand, outputSampleRate, nil)
-}
-
-// DecodeWithRange decodes one CELT frame using an Opus range decoder shared
-// with the SILK layer in hybrid packets.
-func (d *Decoder) DecodeWithRange(
-	in []byte,
-	out []float32,
-	isStereo bool,
-	outputChannelCount int,
-	frameSampleCount int,
-	startBand int,
-	endBand int,
-	rangeDecoder *rangecoding.Decoder,
-) error {
-	return d.DecodeWithRangeToSampleRate(
-		in,
-		out,
-		isStereo,
-		outputChannelCount,
-		frameSampleCount,
-		startBand,
-		endBand,
-		sampleRate,
-		rangeDecoder,
-	)
 }
 
 // DecodeWithRangeToSampleRate decodes one CELT frame with a shared range coder

@@ -39,7 +39,7 @@ type coreCoding struct {
 }
 
 func (c *coreCoding) codedChannels() int {
-	if c.xch.data != nil {
+	if c.xch.Data != nil {
 		return c.channels + 1
 	}
 	return c.channels
@@ -107,35 +107,35 @@ var corePrimaryOrder = [...][maxCorePrimary]audio.Channel{
 func readCoreCoding(f Frame) (bitReader, coreCoding, error) {
 	r := bitsIn(f.Core)
 	if f.coreXCh != 0 {
-		r.end = f.coreXCh * 8
+		r.End = f.coreXCh * 8
 	}
-	r.skip(32)
-	normal := r.flag()
-	r.skip(5) // SHORT was validated by parseCore.
-	crc := r.flag()
-	r.skip(7 + 14) // NBLKS and FSIZE.
-	mode := r.read(6)
-	r.skip(4) // SFREQ.
-	rate := r.read(5)
-	fixed := r.flag()
-	drc := r.flag()
-	timestamp := r.flag()
-	aux := r.flag()
-	r.skip(1 + 3) // HDCD, EXT_AUDIO_ID.
-	extension := r.flag()
-	syncEveryBlock := r.flag()
-	lfe := r.read(2)
-	keepPrediction := r.flag()
+	r.Skip(32)
+	normal := r.Flag()
+	r.Skip(5) // SHORT was validated by parseCore.
+	crc := r.Flag()
+	r.Skip(7 + 14) // NBLKS and FSIZE.
+	mode := r.Read(6)
+	r.Skip(4) // SFREQ.
+	rate := r.Read(5)
+	fixed := r.Flag()
+	drc := r.Flag()
+	timestamp := r.Flag()
+	aux := r.Flag()
+	r.Skip(1 + 3) // HDCD, EXT_AUDIO_ID.
+	extension := r.Flag()
+	syncEveryBlock := r.Flag()
+	lfe := r.Read(2)
+	keepPrediction := r.Flag()
 	if crc {
-		r.skip(16)
+		r.Skip(16)
 	}
-	perfect := r.flag()
-	version := r.read(4)
-	r.skip(2 + 3) // CHIST and PCMR.
-	sum := r.read(2)
-	r.skip(4) // DIALNORM; decode the stream's unadjusted PCM.
-	if r.err != nil {
-		return r, coreCoding{}, r.err
+	perfect := r.Flag()
+	version := r.Read(4)
+	r.Skip(2 + 3) // CHIST and PCMR.
+	sum := r.Read(2)
+	r.Skip(4) // DIALNORM; decode the stream's unadjusted PCM.
+	if r.Err != nil {
+		return r, coreCoding{}, r.Err
 	}
 	if fixed {
 		return r, coreCoding{}, fmt.Errorf("%w: nonzero Core fixed bit", ErrInvalid)
@@ -147,17 +147,17 @@ func readCoreCoding(f Frame) (bitReader, coreCoding, error) {
 		return r, coreCoding{}, fmt.Errorf("%w: DTS Core LFE interpolation mode %d", ErrUnsupported, lfe)
 	}
 	coding := coreCoding{
-		subframes:      int(r.read(4)) + 1,
+		subframes:      int(r.Read(4)) + 1,
 		syncEveryBlock: syncEveryBlock,
 		perfect:        perfect,
 		keepPrediction: keepPrediction,
 		timestamp:      timestamp,
 		auxiliary:      aux,
-		channels:       int(r.read(3)) + 1,
+		channels:       int(r.Read(3)) + 1,
 		lfe:            lfe != 0,
 	}
-	if r.err != nil {
-		return r, coreCoding{}, r.err
+	if r.Err != nil {
+		return r, coreCoding{}, r.Err
 	}
 	want := len(f.Fmt.Layout)
 	if f.coreXCh != 0 {
@@ -199,33 +199,33 @@ func readCoreCoding(f Frame) (bitReader, coreCoding, error) {
 // channels after their respective channel counts.
 func readCoreChannelCoding(r *bitReader, channels []coreChannelCoding) error {
 	for i := range channels {
-		channels[i].bands = int(r.read(5)) + 2
+		channels[i].bands = int(r.Read(5)) + 2
 		if channels[i].bands > coreSubbands {
 			return fmt.Errorf("%w: DTS Core subband count %d", ErrInvalid, channels[i].bands)
 		}
 	}
 	for i := range channels {
-		channels[i].scalarBands = min(int(r.read(5))+1, channels[i].bands)
+		channels[i].scalarBands = min(int(r.Read(5))+1, channels[i].bands)
 	}
-	if r.read(3*len(channels)) != 0 {
+	if r.Read(3*len(channels)) != 0 {
 		return fmt.Errorf("%w: DTS Core joint coding", ErrUnsupported)
 	}
 	for i := range channels {
-		channels[i].transientBook = r.read(2)
+		channels[i].transientBook = r.Read(2)
 	}
 	for i := range channels {
-		channels[i].scaleBook = r.read(3)
-		if r.err != nil {
-			return r.err
+		channels[i].scaleBook = r.Read(3)
+		if r.Err != nil {
+			return r.Err
 		}
 		if channels[i].scaleBook == 7 {
 			return fmt.Errorf("%w: reserved DTS Core scale codebook", ErrInvalid)
 		}
 	}
 	for i := range channels {
-		allocationBook := r.read(3)
-		if r.err != nil {
-			return r.err
+		allocationBook := r.Read(3)
+		if r.Err != nil {
+			return r.Err
 		}
 		if allocationBook == 7 {
 			return fmt.Errorf("%w: reserved DTS Core allocation codebook", ErrInvalid)
@@ -237,7 +237,7 @@ func readCoreChannelCoding(r *bitReader, channels []coreChannelCoding) error {
 	// selector has an adjustment index after the selector array (Table 5-27).
 	for i, width := range coreQuantSelectorWidths {
 		for ch := range channels {
-			selector := r.read(width)
+			selector := r.Read(width)
 			if selector < uint32(len(coreSampleTrees[i])) {
 				channels[ch].sampleBooks[i] = coreSampleTrees[i][selector]
 			}
@@ -246,11 +246,11 @@ func readCoreChannelCoding(r *bitReader, channels []coreChannelCoding) error {
 	for i := range coreQuantSelectorWidths {
 		for ch := range channels {
 			if channels[ch].sampleBooks[i] != nil {
-				channels[ch].adjustment[i] = coreScaleAdjustment[r.read(2)]
+				channels[ch].adjustment[i] = coreScaleAdjustment[r.Read(2)]
 			}
 		}
 	}
-	return r.err
+	return r.Err
 }
 
 var coreQuantSelectorWidths = [...]int{1, 2, 2, 2, 2, 3, 3, 3, 3, 3}
@@ -304,7 +304,7 @@ var coreTransientCodes = [4][4]uint32{
 func readCoreTransition(r *bitReader, book uint32) int {
 	code := uint32(1)
 	for range 3 {
-		code = code<<1 | r.read(1)
+		code = code<<1 | r.Read(1)
 		if mode := slices.Index(coreTransientCodes[book][:], code); mode >= 0 {
 			return mode
 		}
@@ -316,12 +316,12 @@ func readCoreSubframe(r *bitReader, channels []coreChannelCoding, groups int, fi
 	var result [maxCorePrimary]coreChannelScalars
 	var predictionMask [maxCorePrimary]uint32
 	for ch, channel := range channels {
-		predictionMask[ch] = r.read(channel.bands)
+		predictionMask[ch] = r.Read(channel.bands)
 	}
 	for ch, channel := range channels {
 		for band := range channel.bands {
 			if predictionMask[ch]&(1<<(channel.bands-band-1)) != 0 {
-				result[ch].prediction[band] = corePredictionTaps(int(r.read(12)))
+				result[ch].prediction[band] = corePredictionTaps(int(r.Read(12)))
 			}
 		}
 	}
@@ -382,7 +382,7 @@ func readCoreSubframe(r *bitReader, channels []coreChannelCoding, groups int, fi
 			}
 		}
 	}
-	return result, r.err
+	return result, r.Err
 }
 
 type coreScalars struct {
@@ -404,10 +404,10 @@ func parseCoreScalars(r bitReader, coding coreCoding, frames int, output *coreSc
 	blocks := 0
 	for range coding.subframes {
 		// Core subframe side information (Table 5-28).
-		groups := int(r.read(2)) + 1
-		partial := r.read(3)
-		if r.err != nil {
-			return r.err
+		groups := int(r.Read(2)) + 1
+		partial := r.Read(3)
+		if r.Err != nil {
+			return r.Err
 		}
 		if partial != 0 || blocks+8*groups > frames/coreSubbands || blocks+8*groups > maxCoreBlocks {
 			return fmt.Errorf("%w: DTS Core subframe sample count", ErrInvalid)
@@ -415,7 +415,7 @@ func parseCoreScalars(r bitReader, coding coreCoding, frames int, output *coreSc
 		if err := coding.decodeSubframe(&r, output, history, 0, blocks, groups, fixed); err != nil {
 			return err
 		}
-		if coding.xch.data != nil {
+		if coding.xch.Data != nil {
 			if err := coding.decodeSubframe(&coding.xch, output, history, coding.channels, blocks, groups, fixed); err != nil {
 				return fmt.Errorf("DTS Core XCh: %w", err)
 			}
@@ -428,19 +428,19 @@ func parseCoreScalars(r bitReader, coding coreCoding, frames int, output *coreSc
 	// Table 5-30 places synchronization metadata after the audio arrays.
 	// The PCM path uses the original channels and skips auxiliary downmix data.
 	if coding.timestamp {
-		r.skip(32)
+		r.Skip(32)
 	}
 	if coding.auxiliary {
-		size := int(r.read(6))
-		if r.err != nil {
-			return r.err
+		size := int(r.Read(6))
+		if r.Err != nil {
+			return r.Err
 		}
 		if size == 0 {
 			return fmt.Errorf("%w: empty DTS Core auxiliary data", ErrInvalid)
 		}
-		r.skip((-r.pos & 31) + size*8)
+		r.Skip((-r.Pos & 31) + size*8)
 	}
-	return r.err
+	return r.Err
 }
 
 // The Core and XCh carry the same subframe sample arrays (Tables 5-29 and
@@ -460,7 +460,7 @@ func (coding *coreCoding) decodeSubframe(r *bitReader, output *coreScalars, hist
 	blocks := firstBlock
 	for ch, channel := range channels {
 		for band := channel.scalarBands; band < channel.bands; band++ {
-			vector := int(r.read(10)) * 32
+			vector := int(r.Read(10)) * 32
 			scale := scalars[ch].scales[band]
 			for i := range 8 * groups {
 				value := float64(int8(coreHFVectors[vector+i])) * scale
@@ -499,8 +499,8 @@ func (coding *coreCoding) decodeSubframe(r *bitReader, output *coreScalars, hist
 					midpoint := len(tree) / 2
 					for sample := range 8 {
 						leaf := readCoreHuffmanLeaf(r, tree)
-						if r.err != nil {
-							return r.err
+						if r.Err != nil {
+							return r.Err
 						}
 						if leaf == 0 {
 							return fmt.Errorf("%w: DTS Core sample codeword", ErrInvalid)
@@ -513,7 +513,7 @@ func (coding *coreCoding) decodeSubframe(r *bitReader, output *coreScalars, hist
 				if index <= len(coreBlockCodes) {
 					book := coreBlockCodes[index-1]
 					for half := range 2 {
-						code := int(r.read(book.bits))
+						code := int(r.Read(book.bits))
 						for sample := range 4 {
 							quantum := code%book.levels - book.levels/2
 							primary[ch][blocks+half*4+sample][band] = coreScalar(quantum, scale, fixed)
@@ -527,7 +527,7 @@ func (coding *coreCoding) decodeSubframe(r *bitReader, output *coreScalars, hist
 				}
 				width := index - 3
 				for sample := range 8 {
-					raw := r.read(width)
+					raw := r.Read(width)
 					signed := int32(raw) << (32 - width) >> (32 - width)
 					primary[ch][blocks+sample][band] = coreScalar(int(signed), scale, fixed)
 				}
@@ -535,9 +535,9 @@ func (coding *coreCoding) decodeSubframe(r *bitReader, output *coreScalars, hist
 		}
 		blocks += 8
 		if coding.syncEveryBlock || group == groups-1 {
-			marker := r.read(16)
-			if r.err != nil {
-				return r.err
+			marker := r.Read(16)
+			if r.Err != nil {
+				return r.Err
 			}
 			if marker != 0xffff {
 				return fmt.Errorf("%w: missing DTS Core DSYNC", ErrInvalid)
@@ -560,7 +560,7 @@ func (coding *coreCoding) decodeSubframe(r *bitReader, output *coreScalars, hist
 			)
 		}
 	}
-	return r.err
+	return r.Err
 }
 
 func (d *coreDecoder) decode(f Frame) (audio.Buffer[float32], error) {
@@ -596,7 +596,7 @@ func (d *coreDecoder) decode(f Frame) (audio.Buffer[float32], error) {
 		plane := planes[coding.lfePlane]
 		d.lfe.synthesize(scalars.lfe[:f.Samples/lfeInterpolation], plane)
 	}
-	if coding.xch.data != nil {
+	if coding.xch.Data != nil {
 		restoreCoreXChFloat(f.Fmt.Layout, planes)
 	}
 	return audio.Buffer[float32](planes), nil

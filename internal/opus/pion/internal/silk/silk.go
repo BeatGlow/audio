@@ -1,7 +1,4 @@
-// SPDX-FileCopyrightText: 2026 The Pion community <https://pion.ly>
-// SPDX-License-Identifier: MIT
-
-// Package silk provides a Silk coder
+// Package silk decodes the SILK layer of Opus.
 package silk
 
 import (

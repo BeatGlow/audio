@@ -2,31 +2,29 @@ package alac
 
 import (
 	"fmt"
-
-	"github.com/BeatGlow/audio/codec/alac/header"
 )
 
 // Bound work and memory requested by the cookie. Apple's default is 4096.
 const maxFrameLength = 65536
 
 type packetDecoder struct {
-	config   header.PacketConfig
+	config   PacketConfig
 	channels [maxChannels][]int32
 	residual [2][]int64
 }
 
-func newPacketDecoder(config header.PacketConfig) (*packetDecoder, error) {
+func newPacketDecoder(config PacketConfig) (*packetDecoder, error) {
 	if !ValidDepth(int(config.BitDepth)) {
-		return nil, fmt.Errorf("%w: %w: %d", header.ErrConfig, ErrBitDepth, config.BitDepth)
+		return nil, fmt.Errorf("%w: %w: %d", ErrConfig, ErrBitDepth, config.BitDepth)
 	}
 	if config.NumChannels == 0 || config.NumChannels > maxChannels {
-		return nil, fmt.Errorf("%w: %w: %d", header.ErrConfig, ErrChannels, config.NumChannels)
+		return nil, fmt.Errorf("%w: %w: %d", ErrConfig, ErrChannels, config.NumChannels)
 	}
 	if config.FrameLength == 0 || config.FrameLength > maxFrameLength {
-		return nil, fmt.Errorf("%w: %w: %d", header.ErrConfig, ErrFrameLength, config.FrameLength)
+		return nil, fmt.Errorf("%w: %w: %d", ErrConfig, ErrFrameLength, config.FrameLength)
 	}
 	if config.SampleRate == 0 {
-		return nil, fmt.Errorf("%w: %w", header.ErrConfig, ErrSampleRate)
+		return nil, fmt.Errorf("%w: %w", ErrConfig, ErrSampleRate)
 	}
 
 	d := &packetDecoder{config: config}
@@ -238,4 +236,9 @@ func (d *packetDecoder) restorePlanes(
 		left[i] = int32(signed(uint64(l)<<lowWidth|pair>>lowWidth, depth))
 		right[i] = int32(signed(uint64(r)<<lowWidth|pair&mask, depth))
 	}
+}
+
+func unmixPair(mid, side int64, shift int, weight int64) (left, right int64) {
+	left = mid + side - (weight * side >> shift)
+	return left, left - side
 }

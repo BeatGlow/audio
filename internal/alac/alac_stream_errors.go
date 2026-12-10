@@ -20,10 +20,6 @@ import "errors"
 
 // Public sentinel errors for consumer error matching.
 var (
-	// ErrNoTrack indicates no usable ALAC track was found in the container
-	// (missing track, missing or malformed MP4 boxes).
-	ErrNoTrack = errors.New("no track found")
-
 	// ErrDecode indicates a failure during packet decoding
 	// (bitstream overrun, invalid headers, unsupported elements).
 	ErrDecode = errors.New("decode failed")

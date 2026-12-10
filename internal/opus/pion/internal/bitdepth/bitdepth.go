@@ -1,7 +1,4 @@
-// SPDX-FileCopyrightText: 2026 The Pion community <https://pion.ly>
-// SPDX-License-Identifier: MIT
-
-// Package bitdepth provides utilities to convert between different audio bitdepths
+// Package bitdepth converts float32 samples to 16-bit PCM.
 package bitdepth
 
 import (

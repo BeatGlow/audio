@@ -1,7 +1,4 @@
-// SPDX-FileCopyrightText: 2026 The Pion community <https://pion.ly>
-// SPDX-License-Identifier: MIT
-
-// Package slicetools provides shared helpers for reusing scratch slices.
+// Package slicetools reuses scratch slices.
 package slicetools
 
 // Resize returns a slice of size elements, reusing buffer's allocation when

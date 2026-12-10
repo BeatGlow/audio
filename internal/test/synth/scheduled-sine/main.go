@@ -1,4 +1,4 @@
-// Command scheduled-sine plays or renders a short phrase with timed controls.
+// Command scheduled-sine plays or renders a timed sine phrase.
 package main
 
 import (

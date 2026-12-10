@@ -8,6 +8,7 @@ import (
 
 	"github.com/BeatGlow/audio"
 	"github.com/BeatGlow/audio/internal/wma"
+	"github.com/BeatGlow/audio/media"
 )
 
 func TestLosslessDecodeWithInitialPredictorTaps(t *testing.T) {
@@ -65,7 +66,7 @@ func TestLosslessDecodeWithInitialPredictorTaps(t *testing.T) {
 			}
 			err = decoder.Drain(emit)
 			if tc.firstSamples == nil {
-				if !errors.Is(err, audio.ErrUnsupportedFormat) || len(samples) != 0 {
+				if !errors.Is(err, media.ErrUnsupported) || len(samples) != 0 {
 					t.Fatalf("got %d samples and error %v", len(samples), err)
 				}
 				return

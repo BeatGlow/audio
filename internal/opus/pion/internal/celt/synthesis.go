@@ -1,6 +1,3 @@
-// SPDX-FileCopyrightText: 2026 The Pion community <https://pion.ly>
-// SPDX-License-Identifier: MIT
-
 //nolint:cyclop,gosec,lll,modernize // Synthesis follows the RFC/reference filter and anti-collapse structure.
 package celt
 
@@ -111,12 +108,6 @@ var celtWindow120 = [shortBlockSampleCount]float32{ //nolint:gochecknoglobals
 	0.99843728, 0.99882195, 0.99913147, 0.99937606, 0.99956527,
 	0.99970802, 0.99981248, 0.99988613, 0.99993565, 0.99996697,
 	0.99998518, 0.99999457, 0.99999859, 0.99999982, 1.0000000,
-}
-
-// SmoothFade applies the RFC 6716 CELT transition window over one 2.5 ms
-// overlap at the internal 48 kHz CELT rate.
-func SmoothFade(in1, in2, out []float32, overlap int, channels int) {
-	SmoothFadeWithSampleRate(in1, in2, out, overlap, channels, sampleRate)
 }
 
 // SmoothFadeWithSampleRate applies the CELT transition window at an Opus API

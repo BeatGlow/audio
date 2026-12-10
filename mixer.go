@@ -52,7 +52,7 @@ func NewMixer[T Sample](sink Sink[T], sources ...Source[T]) (*Mixer[T], error) {
 		}
 	}
 	channels := len(format.Layout)
-	if frames > math.MaxInt/channels {
+	if channels > 0 && frames > math.MaxInt/channels {
 		return nil, errors.New("audio: mixer block is too large")
 	}
 	m := &Mixer[T]{
@@ -60,22 +60,13 @@ func NewMixer[T Sample](sink Sink[T], sources ...Source[T]) (*Mixer[T], error) {
 		sink:      sink,
 		format:    format.Clone(),
 		frames:    frames,
-		input:     planarBuffer[T](channels, frames),
-		output:    planarBuffer[T](channels, frames),
+		input:     BufferFor(sink),
+		output:    BufferFor(sink),
 		readView:  make(Buffer[T], channels),
 		writeView: make(Buffer[T], channels),
 	}
 	m.mix = dsp.NewMixBuffer[T](len(format.Layout), frames, format.Encoding.Bits)
 	return m, nil
-}
-
-func planarBuffer[T Sample](channels, frames int) Buffer[T] {
-	planes := make(Buffer[T], channels)
-	storage := make([]T, channels*frames)
-	for ch := range planes {
-		planes[ch] = storage[ch*frames : (ch+1)*frames : (ch+1)*frames]
-	}
-	return planes
 }
 
 // PCMFormat returns a copy of the format shared by the sources and sink.

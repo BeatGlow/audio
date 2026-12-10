@@ -25,8 +25,8 @@ var voiceFrameKinds = [...]voiceFrameKind{
 
 func (d *Voice) speechFrame(r *bitReader, frame int, next []float64) error {
 	kind := d.types.read(r)
-	if r.err != nil {
-		return r.err
+	if r.Err != nil {
+		return r.Err
 	}
 	if kind < 0 {
 		return malformed("unmapped Voice frame type")
@@ -37,13 +37,13 @@ func (d *Voice) speechFrame(r *bitReader, frame int, next []float64) error {
 	position := frame * voiceFrameSamples
 	silenceGain := float32(0)
 	if kind == 0 {
-		silenceGain = voiceSilenceGain[r.read(8)]
+		silenceGain = voiceSilenceGain[r.Int(8)]
 	}
 	var window voicePulseWindow
 	pitchOrigin, pitchEnd := d.pitch, d.pitch
 	slope := 0
 	if descriptor.mode == voiceAsymmetric {
-		pitchEnd = min(d.minPitch+r.read(d.pitchBits), d.maxPitch-1)
+		pitchEnd = min(d.minPitch+r.Int(d.pitchBits), d.maxPitch-1)
 		diff := pitchEnd - pitchOrigin
 		if d.previousMode == voiceNoPitch || 20*max(diff, -diff) > pitchEnd+pitchOrigin {
 			pitchOrigin = pitchEnd
@@ -70,9 +70,9 @@ func (d *Voice) speechFrame(r *bitReader, frame int, next []float64) error {
 		if descriptor.mode == voiceQuarter {
 			field := 0
 			if block == 0 {
-				field = r.read(d.blockBits)
+				field = r.Int(d.blockBits)
 			} else {
-				field = fieldState - d.deltaHalf + r.read(d.deltaBits)
+				field = fieldState - d.deltaHalf + r.Int(d.deltaBits)
 			}
 			fieldState = min(max(field, d.deltaHalf), d.blockRange-d.deltaHalf)
 			pitches[block] = d.quarterPitch(field)
@@ -83,8 +83,8 @@ func (d *Voice) speechFrame(r *bitReader, frame int, next []float64) error {
 			d.fillNoise(dest, block, silenceGain)
 		case 1:
 			clear(d.gainErrors[:])
-			offset := r.read(8)
-			gain := voiceFixedGain[r.read(6)]
+			offset := r.Int(8)
+			gain := voiceFixedGain[r.Int(6)]
 			for i := range dest {
 				dest[i] = voiceNoise[offset+i] * gain
 			}
@@ -109,8 +109,8 @@ func (d *Voice) speechFrame(r *bitReader, frame int, next []float64) error {
 				dest[i] = adaptive*dest[i] + fixed*pulse
 			}
 		}
-		if r.err != nil {
-			return r.err
+		if r.Err != nil {
+			return r.Err
 		}
 		var lpc [16]float32
 		voiceLPC(lpc[:d.order], d.lsf[:d.order], next, (float64(block)+0.5)/float64(blocks))
@@ -127,7 +127,7 @@ func (d *Voice) speechFrame(r *bitReader, frame int, next []float64) error {
 	d.frameNumber = (d.frameNumber + 1) % 65535
 	synthesized := d.synth[d.order+position : d.order+position+voiceFrameSamples]
 	d.filter.apply(d.output[position:position+voiceFrameSamples], synthesized, d.lsf[:d.order], next, kind, pitches[:blocks])
-	return r.err
+	return r.Err
 }
 
 func (d *Voice) quarterPitch(field int) int {
@@ -153,7 +153,7 @@ func (d *Voice) fillNoise(out []float32, block int, gain float32) {
 }
 
 func (d *Voice) readGains(r *bitReader, depth int) (adaptive, fixed float32) {
-	index := r.read(7)
+	index := r.Int(7)
 	logGain := voiceLogGain[index]
 	var prediction float32
 	for i, weight := range [...]float32{0.8169, -0.06545, 0.1726, 0.0185, -0.0359, 0.0458} {
@@ -210,11 +210,11 @@ func (d *Voice) interpolatePitch(start, size, pitch, phase, taps, stride int, we
 
 func voiceInnovation(r *bitReader, pulses []float32, width, pairs int) {
 	for track := range 5 {
-		sign := float32(2*r.read(1) - 1)
-		first := r.read(width)
+		sign := float32(2*r.Int(1) - 1)
+		first := r.Int(width)
 		pulses[first*5+track] += sign
 		if track < pairs {
-			second := r.read(width)
+			second := r.Int(width)
 			if second > first {
 				sign = -sign
 			}

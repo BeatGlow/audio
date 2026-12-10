@@ -1,0 +1,9 @@
+fixture.kind = alac
+fixture.bytes = 591449
+fixture.sha256 = e8f8c9bd210ac1c436aad58a2a0754443a21f0dbdb0a8f43de4614cfc8aa1135
+stored.open = open-error=unsupported-format
+packets.open.error = ok
+packets.format = rate=48000 channels=2 layout=FL,FR encoding=signed24
+packets.decode.frames = 131072
+packets.decode.end = eof
+packets.decode.sha256 = 8f7d364335dc7d5e2e8cca055c740dabdf7f024a79e74a5d278d8040b95f2383

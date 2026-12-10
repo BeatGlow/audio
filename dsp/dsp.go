@@ -22,8 +22,8 @@ type FrequencyPower struct {
 
 // FrequencyPowerCalculator computes spectra from mono PCM and reuses its work
 // buffers. Use one calculator per concurrent caller.
-type FrequencyPowerCalculator[T sample] struct {
-	SampleRate int // Samples per second.
+type FrequencyPowerCalculator[T Sample] struct {
+	RateHz int // Samples per second.
 
 	Window window.Window // Optional window function.
 
@@ -32,11 +32,11 @@ type FrequencyPowerCalculator[T sample] struct {
 }
 
 // NewFrequencyPowerCalculator creates a mono spectrum calculator. Set
-// sampleRate to the input rate in Hz. Pass nil to skip windowing.
-func NewFrequencyPowerCalculator[T sample](sampleRate int, window window.Window) *FrequencyPowerCalculator[T] {
+// rateHz to the input rate in Hz. Pass nil to skip windowing.
+func NewFrequencyPowerCalculator[T Sample](rateHz int, window window.Window) *FrequencyPowerCalculator[T] {
 	return &FrequencyPowerCalculator[T]{
-		SampleRate: sampleRate,
-		Window:     window,
+		RateHz: rateHz,
+		Window: window,
 	}
 }
 
@@ -75,7 +75,7 @@ func (c *FrequencyPowerCalculator[T]) Apply(dst []FrequencyPower, samples []T) [
 		// using math.Sqrt(re*re + im*im) is faster than using math.Hypot(re, im)
 		// see fft_test.go for details
 		dst[i-1] = FrequencyPower{
-			Frequency: i * c.SampleRate / length,
+			Frequency: i * c.RateHz / length,
 			Magnitude: math.Sqrt(freqReal*freqReal + freqImag*freqImag),
 		}
 	}

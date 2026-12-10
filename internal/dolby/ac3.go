@@ -1,15 +1,5 @@
 package dolby
 
-import (
-	"errors"
-)
-
-var (
-	// ErrBufferTooSmall is returned by Decode for room for less than the
-	// frames of the data.
-	ErrBufferTooSmall = errors.New("ac3: buffer too small")
-)
-
 const (
 	// BlockLength is the samples per channel of an audio block.
 	BlockLength = 256

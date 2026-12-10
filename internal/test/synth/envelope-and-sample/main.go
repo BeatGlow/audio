@@ -1,4 +1,4 @@
-// Command envelope-and-sample demonstrates pitched samples and voice envelopes.
+// Command envelope-and-sample demonstrates synth envelopes.
 package main
 
 import (

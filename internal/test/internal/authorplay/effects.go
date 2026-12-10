@@ -4,13 +4,13 @@ import (
 	"errors"
 	"time"
 
+	"github.com/BeatGlow/audio/media/sequencer"
 	"github.com/BeatGlow/audio/synth"
-	"github.com/BeatGlow/audio/tracker"
 )
 
 type visitGainSpec struct{ first, again float64 }
 
-func (s visitGainSpec) NewEffect() (tracker.Effect, error) {
+func (s visitGainSpec) NewEffect() (sequencer.Effect, error) {
 	return &visitGain{
 		first: s.first,
 		again: s.again,
@@ -22,7 +22,7 @@ type visitGain struct {
 	visits       int
 }
 
-func (e *visitGain) Apply(ctx *tracker.TickContext) error {
+func (e *visitGain) Apply(ctx *sequencer.TickContext) error {
 	if ctx.Tick() != 0 {
 		return nil
 	}
@@ -39,8 +39,8 @@ func (e *visitGain) Apply(ctx *tracker.TickContext) error {
 
 type gateEffect int
 
-func (g gateEffect) NewEffect() (tracker.Effect, error) { return g, nil }
-func (g gateEffect) Apply(ctx *tracker.TickContext) error {
+func (g gateEffect) NewEffect() (sequencer.Effect, error) { return g, nil }
+func (g gateEffect) Apply(ctx *sequencer.TickContext) error {
 	if ctx.Tick() == int(g) {
 		if voice, ok := foreground(ctx); ok {
 			return ctx.Emit(voice, synth.ReleaseAt(ctx.Frame()))
@@ -51,8 +51,8 @@ func (g gateEffect) Apply(ctx *tracker.TickContext) error {
 
 type panEffect float64
 
-func (p panEffect) NewEffect() (tracker.Effect, error) { return p, nil }
-func (p panEffect) Apply(ctx *tracker.TickContext) error {
+func (p panEffect) NewEffect() (sequencer.Effect, error) { return p, nil }
+func (p panEffect) Apply(ctx *sequencer.TickContext) error {
 	if ctx.Tick() == 0 {
 		if voice, ok := foreground(ctx); ok {
 			return ctx.Emit(voice, synth.SetPanAt(ctx.Frame(), float64(p)))
@@ -63,8 +63,8 @@ func (p panEffect) Apply(ctx *tracker.TickContext) error {
 
 type fadeEffect time.Duration
 
-func (f fadeEffect) NewEffect() (tracker.Effect, error) { return f, nil }
-func (f fadeEffect) Apply(ctx *tracker.TickContext) error {
+func (f fadeEffect) NewEffect() (sequencer.Effect, error) { return f, nil }
+func (f fadeEffect) Apply(ctx *sequencer.TickContext) error {
 	if ctx.Tick() == 3 {
 		if voice, ok := foreground(ctx); ok {
 			frames := int64(float64(time.Duration(f)) / float64(time.Second) * float64(ctx.RateHz()))
@@ -75,16 +75,16 @@ func (f fadeEffect) Apply(ctx *tracker.TickContext) error {
 }
 
 type rawNote struct {
-	id           tracker.InstrumentID
+	id           sequencer.InstrumentID
 	gain, ratio  float64
 	sourceRate   int
 	offset       int64
-	prior        tracker.PriorVoice
+	prior        sequencer.PriorVoice
 	releasePrior bool
 }
 
-func (n rawNote) NewEffect() (tracker.Effect, error) { return n, nil }
-func (n rawNote) Apply(ctx *tracker.TickContext) error {
+func (n rawNote) NewEffect() (sequencer.Effect, error) { return n, nil }
+func (n rawNote) Apply(ctx *sequencer.TickContext) error {
 	if ctx.Tick() != 0 {
 		return nil
 	}
@@ -112,8 +112,8 @@ func (n rawNote) Apply(ctx *tracker.TickContext) error {
 
 type jumpBreak struct{ order, row int }
 
-func (j jumpBreak) NewEffect() (tracker.Effect, error) { return j, nil }
-func (j jumpBreak) Apply(ctx *tracker.TickContext) error {
+func (j jumpBreak) NewEffect() (sequencer.Effect, error) { return j, nil }
+func (j jumpBreak) Apply(ctx *sequencer.TickContext) error {
 	if ctx.Tick() != 0 {
 		return nil
 	}
@@ -126,8 +126,8 @@ func (j jumpBreak) Apply(ctx *tracker.TickContext) error {
 type tailLoopSpec struct{ row int }
 type tailLoop struct{ row, visits int }
 
-func (s tailLoopSpec) NewEffect() (tracker.Effect, error) { return &tailLoop{row: s.row}, nil }
-func (e *tailLoop) Apply(ctx *tracker.TickContext) error {
+func (s tailLoopSpec) NewEffect() (sequencer.Effect, error) { return &tailLoop{row: s.row}, nil }
+func (e *tailLoop) Apply(ctx *sequencer.TickContext) error {
 	if ctx.Tick() != 0 {
 		return nil
 	}
@@ -141,7 +141,7 @@ func (e *tailLoop) Apply(ctx *tracker.TickContext) error {
 	return nil
 }
 
-func foreground(ctx *tracker.TickContext) (tracker.VoiceID, bool) {
+func foreground(ctx *sequencer.TickContext) (sequencer.VoiceID, bool) {
 	channel, ok := ctx.Channel()
 	if !ok {
 		return 0, false

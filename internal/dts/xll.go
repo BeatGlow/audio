@@ -43,10 +43,10 @@ func parseLossless(data []byte, asset assetDescriptor, headersOnly bool) (Frame,
 	}
 	// Table 8-1. Header size is in bytes including sync and CRC.
 	r := bitsIn(data[:min(len(data), 6)])
-	r.skip(32)
-	version := r.read(4) + 1
-	head := int(r.read(8)) + 1
-	if r.err != nil || head < 8 || head >= len(data) {
+	r.Skip(32)
+	version := r.Read(4) + 1
+	head := int(r.Read(8)) + 1
+	if r.Err != nil || head < 8 || head >= len(data) {
 		return Frame{}, fmt.Errorf("%w: XLL common header extent", ErrInvalid)
 	}
 	if !checkCRC(data[4:head]) {
@@ -55,20 +55,20 @@ func parseLossless(data []byte, asset assetDescriptor, headersOnly bool) (Frame,
 	if version != 1 || asset.rate > 96000 {
 		return Frame{}, fmt.Errorf("%w: XLL version or multiple frequency bands", ErrUnsupported)
 	}
-	r.data, r.end = data, (head-2)*8
-	size := uint64(r.read(int(r.read(5))+1)) + 1
-	setCount := int(r.read(4)) + 1
-	segments := 1 << r.read(4)
-	samplesPerSegment := 1 << r.read(4)
-	sizeWidth := int(r.read(5)) + 1
-	bandCRC := r.read(2)
-	scalable := r.flag()
-	maskWidth := int(r.read(5)) + 1
+	r.Data, r.End = data, (head-2)*8
+	size := uint64(r.Read(int(r.Read(5))+1)) + 1
+	setCount := int(r.Read(4)) + 1
+	segments := 1 << r.Read(4)
+	samplesPerSegment := 1 << r.Read(4)
+	sizeWidth := int(r.Read(5)) + 1
+	bandCRC := r.Read(2)
+	scalable := r.Flag()
+	maskWidth := int(r.Read(5)) + 1
 	fixedLSBWidth := 0
 	if scalable {
-		fixedLSBWidth = int(r.read(4))
+		fixedLSBWidth = int(r.Read(4))
 	}
-	if r.err != nil || size <= uint64(head) {
+	if r.Err != nil || size <= uint64(head) {
 		return Frame{}, fmt.Errorf("%w: XLL common header", ErrInvalid)
 	}
 	if size > uint64(len(data)) {
@@ -158,18 +158,18 @@ func parseLossless(data []byte, asset assetDescriptor, headersOnly bool) (Frame,
 func parseLosslessSet(data []byte, asset assetDescriptor, maskWidth, lowerHierChannels int) (losslessSet, int, error) {
 	// Table 8-4. Test the checksum before trusting a channel-set header.
 	r := bitsIn(data[:min(len(data), 2)])
-	size := int(r.read(10)) + 1
-	if r.err != nil || size < 4 || size > len(data) {
+	size := int(r.Read(10)) + 1
+	if r.Err != nil || size < 4 || size > len(data) {
 		return losslessSet{}, 0, fmt.Errorf("%w: XLL channel-set header extent", ErrInvalid)
 	}
 	if !checkCRC(data[:size]) {
 		return losslessSet{}, 0, fmt.Errorf("%w: XLL channel-set header CRC", ErrInvalid)
 	}
-	r.data, r.end = data, (size-2)*8
-	channels := int(r.read(4)) + 1
-	independent := r.read(channels)
-	depth, storage := int(r.read(5))+1, int(r.read(5))+1
-	if r.err != nil {
+	r.Data, r.End = data, (size-2)*8
+	channels := int(r.Read(4)) + 1
+	independent := r.Read(channels)
+	depth, storage := int(r.Read(5))+1, int(r.Read(5))+1
+	if r.Err != nil {
 		return losslessSet{}, 0, fmt.Errorf("%w: incomplete XLL channel-set precision", ErrInvalid)
 	}
 	set := losslessSet{
@@ -180,25 +180,25 @@ func parseLosslessSet(data []byte, asset assetDescriptor, maskWidth, lowerHierCh
 	if depth > storage || depth > asset.depth {
 		return set, 0, fmt.Errorf("%w: XLL channel-set PCM depth exceeds storage or ExSS maximum", ErrInvalid)
 	}
-	rate := xllSampleRates[r.read(4)]
-	interpolation := r.read(2)
-	replacement := r.read(2)
-	if r.err != nil {
+	rate := xllSampleRates[r.Read(4)]
+	interpolation := r.Read(2)
+	replacement := r.Read(2)
+	if r.Err != nil {
 		return set, 0, fmt.Errorf("%w: incomplete XLL channel-set rate or replacement", ErrInvalid)
 	}
 	if rate != asset.rate || interpolation != 0 || replacement != 0 {
 		return set, 0, fmt.Errorf("%w: XLL channel-set rate or replacement", ErrUnsupported)
 	}
-	primary := r.flag()
-	downmix := r.flag()
+	primary := r.Flag()
+	downmix := r.Flag()
 	var downmixType uint32
 	if downmix {
-		set.downmix.applied = r.flag()
+		set.downmix.applied = r.Flag()
 		if primary {
-			downmixType = r.read(3)
+			downmixType = r.Read(3)
 		}
 	}
-	hierarchical := r.flag()
+	hierarchical := r.Flag()
 	if downmix {
 		set.downmix.matrix = r
 		set.downmix.primary = primary
@@ -211,11 +211,11 @@ func parseLosslessSet(data []byte, asset assetDescriptor, maskWidth, lowerHierCh
 			}
 			coefficients = channels * outputs
 		}
-		r.skip(9 * coefficients)
+		r.Skip(9 * coefficients)
 	}
-	masked := r.flag()
-	mask := r.read(maskWidth)
-	if r.err != nil {
+	masked := r.Flag()
+	mask := r.Read(maskWidth)
+	if r.Err != nil {
 		return set, 0, fmt.Errorf("%w: incomplete XLL channel-set metadata", ErrInvalid)
 	}
 	if !masked {
@@ -241,14 +241,14 @@ func checkNavigation(data []byte, segments, sets, width int, frameAligned bool) 
 	r := bitsIn(data[:head-2])
 	left := len(data) - head
 	for range segments * sets {
-		size := uint64(r.read(width)) + 1
+		size := uint64(r.Read(width)) + 1
 		if size > uint64(left) {
 			return 0, 0, fmt.Errorf("%w: XLL NAVI segment exceeds frame", ErrInvalid)
 		}
 		left -= int(size)
 	}
 	end := len(data) - left
-	if r.read((8-bits%8)%8) != 0 || !validXLLTail(data[end:], frameAligned) {
+	if r.Read((8-bits%8)%8) != 0 || !validXLLTail(data[end:], frameAligned) {
 		return 0, 0, fmt.Errorf("%w: XLL NAVI or frame padding", ErrInvalid)
 	}
 	return head, end, nil

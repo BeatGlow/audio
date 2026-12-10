@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"io"
 	"testing"
+
+	"github.com/BeatGlow/audio"
 )
 
 func ExampleMetadata() {
@@ -65,7 +67,12 @@ func TestArtworkRejectsNilContext(t *testing.T) {
 		},
 	)
 	var ctx context.Context
-	if reader, err := artwork.Open(ctx); reader != nil || !errors.Is(err, ErrNilContext) {
+	reader, err := artwork.Open(ctx)
+	if reader != nil || !errors.Is(err, ErrNilContext) {
 		t.Fatalf("nil context artwork open returned %v, %v", reader, err)
+	}
+	// One nil-context error serves every API, so callers match audio.ErrNilContext.
+	if !errors.Is(err, audio.ErrNilContext) {
+		t.Fatalf("nil context artwork error %v does not match audio.ErrNilContext", err)
 	}
 }

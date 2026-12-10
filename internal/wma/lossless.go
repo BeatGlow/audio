@@ -83,11 +83,8 @@ func OpenLossless(config []byte) (*Lossless, error) {
 		align: align, frameBits: frameBits, packetBits: bits.Len(uint(align)) + 3,
 		tileBits: tileBits, flags: flags, seq: -1,
 		carry: carryBits{limit: 8 << 20},
-		pcm:   make(audio.Buffer[int32], channels), tile: make(audio.Buffer[int32], channels),
+		pcm:   audio.NewBuffer[int32](channels, 1<<frameBits), tile: make(audio.Buffer[int32], channels),
 		channels: make([]losslessChannel, channels),
-	}
-	for ch := range d.pcm {
-		d.pcm[ch] = make([]int32, 1<<frameBits)
 	}
 	return d, nil
 }
@@ -99,17 +96,17 @@ func (d *Lossless) Decode(packet []byte, emit func(audio.Buffer[int32]) error) e
 		return malformed("Lossless packet size %d, want %d", len(packet), d.align)
 	}
 	r := packetBits(packet)
-	seq := r.read(4)
-	r.read(2) // Seekable frame and splice flags.
-	next := r.read(d.packetBits)
-	if r.err != nil {
-		return r.err
+	seq := r.Int(4)
+	r.Int(2) // Seekable frame and splice flags.
+	next := r.Int(d.packetBits)
+	if r.Err != nil {
+		return r.Err
 	}
 	if d.seq >= 0 && seq != (d.seq+1)&15 {
 		return malformed("Lossless packet sequence discontinuity")
 	}
 	d.seq = seq
-	continuation := min(next, r.end-r.pos)
+	continuation := min(next, r.End-r.Pos)
 	if d.carry.size != 0 {
 		if err := d.carry.append(&r, continuation); err != nil {
 			return err
@@ -119,18 +116,18 @@ func (d *Lossless) Decode(packet []byte, emit func(audio.Buffer[int32]) error) e
 			return malformed("Lossless packet starts with a missing frame")
 		}
 	}
-	if r.pos == r.end {
+	if r.Pos == r.End {
 		return nil
 	}
 	if err := d.Drain(emit); err != nil {
 		return err
 	}
-	return d.carry.append(&r, r.end-r.pos)
+	return d.carry.append(&r, r.End-r.Pos)
 }
 
 func (d *Lossless) Drain(emit func(audio.Buffer[int32]) error) error {
-	r := bitReader{data: d.carry.data, end: d.carry.size}
-	for r.pos < r.end {
+	r := bitReader{Data: d.carry.data, End: d.carry.size}
+	for r.Pos < r.End {
 		more, err := d.frame(&r, emit)
 		if err != nil {
 			return err
@@ -145,31 +142,31 @@ func (d *Lossless) Drain(emit func(audio.Buffer[int32]) error) error {
 
 func (d *Lossless) frame(r *bitReader, emit func(audio.Buffer[int32]) error) (bool, error) {
 	prefix := d.flags&0x40 != 0
-	end := r.end
+	end := r.End
 	if prefix {
-		start := r.pos
-		length := r.read(d.packetBits)
+		start := r.Pos
+		length := r.Int(d.packetBits)
 		if length < d.packetBits+2 || length > end-start {
 			return false, malformed("invalid Lossless frame length")
 		}
-		r.end = start + length
-		defer func() { r.end = end }()
+		r.End = start + length
+		defer func() { r.End = end }()
 	}
 	sizes, err := d.tiles(r)
 	if err != nil {
 		return false, err
 	}
 	if d.flags&0x80 != 0 {
-		r.read(8) // Dynamic range control.
+		r.Int(8) // Dynamic range control.
 	}
 	n := 1 << d.frameBits
 	startSkip, endSkip := 0, 0
-	if r.read(1) != 0 {
-		if r.read(1) != 0 {
-			startSkip = r.read(d.frameBits + 1)
+	if r.Int(1) != 0 {
+		if r.Int(1) != 0 {
+			startSkip = r.Int(d.frameBits + 1)
 		}
-		if r.read(1) != 0 {
-			endSkip = r.read(d.frameBits + 1)
+		if r.Int(1) != 0 {
+			endSkip = r.Int(d.frameBits + 1)
 		}
 	}
 	if startSkip+endSkip > n {
@@ -186,14 +183,14 @@ func (d *Lossless) frame(r *bitReader, emit func(audio.Buffer[int32]) error) (bo
 		at += size
 	}
 	if prefix {
-		if r.end-r.pos != 2 {
+		if r.End-r.Pos != 2 {
 			return false, malformed("Lossless frame length disagrees with its prefix")
 		}
-		r.read(1)
+		r.Int(1)
 	}
-	more := r.read(1) != 0
-	if r.err != nil {
-		return false, r.err
+	more := r.Int(1) != 0
+	if r.Err != nil {
+		return false, r.Err
 	}
 	if n-endSkip > startSkip {
 		for ch := range d.tile {
@@ -211,7 +208,7 @@ func (d *Lossless) tiles(r *bitReader) ([]int, error) {
 	var count, total [8]int
 	channels, frame := len(d.channels), 1<<d.frameBits
 	minimumTile := frame >> d.tileBits
-	aligned := r.read(1) != 0 || d.tileBits == 0
+	aligned := r.Int(1) != 0 || d.tileBits == 0
 	for {
 		minimum := slices.Min(total[:channels])
 		if minimum == frame {
@@ -227,15 +224,15 @@ func (d *Lossless) tiles(r *bitReader) ([]int, error) {
 		member := false
 		for ch, length := range total[:channels] {
 			if length == minimum {
-				uses[ch] = aligned || atMinimum == 1 || frame-minimum == minimumTile || r.read(1) != 0
+				uses[ch] = aligned || atMinimum == 1 || frame-minimum == minimumTile || r.Int(1) != 0
 				member = member || uses[ch]
 			}
 		}
 		size := minimumTile
 		if frame-minimum != minimumTile {
-			size *= r.read(d.tileBits) + 1
+			size *= r.Int(d.tileBits) + 1
 		}
-		if !member || minimum+size > frame || r.err != nil {
+		if !member || minimum+size > frame || r.Err != nil {
 			return nil, malformed("invalid Lossless tile layout")
 		}
 		for ch := range channels {
@@ -254,25 +251,25 @@ func (d *Lossless) tiles(r *bitReader) ([]int, error) {
 			return nil, unsupported("unaligned Lossless tiles")
 		}
 	}
-	return lengths[0][:count[0]], r.err
+	return lengths[0][:count[0]], r.Err
 }
 
 func (d *Lossless) decodeTile(r *bitReader) error {
-	seekable := r.read(1) != 0
+	seekable := r.Int(1) != 0
 	if seekable {
 		if err := d.readFilters(r); err != nil {
 			return err
 		}
 	}
-	raw := r.read(1) != 0
+	raw := r.Int(1) != 0
 	var coded [8]bool
 	var anyCoded bool
 	if !raw {
 		for ch := range d.channels {
-			coded[ch] = r.read(1) != 0
+			coded[ch] = r.Int(1) != 0
 			anyCoded = anyCoded || coded[ch]
 		}
-		if d.flags&0x100 != 0 && r.read(1) != 0 {
+		if d.flags&0x100 != 0 && r.Int(1) != 0 {
 			return unsupported("Lossless LPC tile")
 		}
 		if !d.filtered {
@@ -280,8 +277,8 @@ func (d *Lossless) decodeTile(r *bitReader) error {
 		}
 	}
 	padding := 0
-	if r.read(1) != 0 {
-		padding = r.read(5)
+	if r.Int(1) != 0 {
+		padding = r.Int(5)
 	}
 	depth := d.format.Encoding.Bits
 	if padding > depth || raw && padding == depth {
@@ -317,42 +314,42 @@ func (d *Lossless) decodeTile(r *bitReader) error {
 			plane[i] = (sample * scale << (padding + shift)) >> shift
 		}
 	}
-	return r.err
+	return r.Err
 }
 
 func (d *Lossless) readFilters(r *bitReader) error {
-	if r.read(1) != 0 {
+	if r.Int(1) != 0 {
 		return unsupported("Lossless arithmetic coding")
 	}
-	hasAC := r.read(1) != 0
-	d.joint = r.read(1) != 0
-	hasMulti := r.read(1) != 0
+	hasAC := r.Int(1) != 0
+	d.joint = r.Int(1) != 0
+	hasMulti := r.Int(1) != 0
 	d.ac = nil
 	if hasAC {
-		d.ac = make([]int16, r.read(4)+1)
-		d.acShift = r.read(4)
+		d.ac = make([]int16, r.Int(4)+1)
+		d.acShift = r.Int(4)
 		for i := range d.ac {
-			d.ac[i] = int16(r.read(d.acShift) + 1)
+			d.ac[i] = int16(r.Int(d.acShift) + 1)
 		}
 	}
 	d.multi, d.multiCurrent = losslessPredictor{}, nil
 	if hasMulti {
 		channels := len(d.channels)
-		order := 2 * (r.read(4) + 1)
-		shift := r.read(4)
+		order := 2 * (r.Int(4) + 1)
+		shift := r.Int(4)
 		window := order * channels
 		d.multi = newLosslessPredictor(window, shift, window*channels)
 		d.multiCurrent = make([][]int16, channels)
-		transmitted := r.read(1) != 0
+		transmitted := r.Int(1) != 0
 		if transmitted {
 			width := bits.Len(uint(shift)) + 2
 			for i := range d.multi.taps {
-				d.multi.taps[i] = int16(r.read(width))
+				d.multi.taps[i] = int16(r.Int(width))
 			}
 			for i := range d.multiCurrent {
 				d.multiCurrent[i] = make([]int16, i)
 				for j := range d.multiCurrent[i] {
-					d.multiCurrent[i][j] = int16(r.read(width))
+					d.multiCurrent[i][j] = int16(r.Int(width))
 				}
 			}
 		} else {
@@ -361,21 +358,21 @@ func (d *Lossless) readFilters(r *bitReader) error {
 			}
 		}
 	}
-	seeded := r.read(1) != 0
+	seeded := r.Int(1) != 0
 	for ch := range d.channels {
 		channel := &d.channels[ch]
 		channel.mean, channel.acHistory = 0, [16]int32{}
 		var orders [8]int
-		n := r.read(3) + 1
+		n := r.Int(3) + 1
 		for i := range n {
-			orders[i] = 8 * (r.read(7) + 1)
+			orders[i] = 8 * (r.Int(7) + 1)
 			if orders[i] > 256 {
 				return malformed("Lossless predictor order exceeds 256")
 			}
 		}
 		channel.filters = make([]losslessPredictor, n)
 		for i, order := range orders[:n] {
-			channel.filters[i] = newLosslessPredictor(order, r.read(4), order)
+			channel.filters[i] = newLosslessPredictor(order, r.Int(4), order)
 		}
 		if seeded {
 			for i := range channel.filters {
@@ -385,10 +382,10 @@ func (d *Lossless) readFilters(r *bitReader) error {
 			}
 		}
 	}
-	d.meanShift = r.read(3)
-	d.quant = int32(r.read(8) + 1)
+	d.meanShift = r.Int(3)
+	d.quant = int32(r.Int(8) + 1)
 	d.filtered = true
-	return r.err
+	return r.Err
 }
 
 // The documented signed and unsigned interpretations of a transmitted
@@ -396,10 +393,10 @@ func (d *Lossless) readFilters(r *bitReader) error {
 // above the top bit of the stored 16-bit tap. Other negative taps need an
 // independent PCM reference before their interpretation can be selected.
 func (p *losslessPredictor) readInitialTaps(r *bitReader) error {
-	count := 1 + r.read(bits.Len(uint(len(p.taps)-1)))
-	width := 2 + r.read(bits.Len(uint(p.shift)))
-	if r.err != nil {
-		return r.err
+	count := 1 + r.Int(bits.Len(uint(len(p.taps)-1)))
+	width := 2 + r.Int(bits.Len(uint(p.shift)))
+	if r.Err != nil {
+		return r.Err
 	}
 	if count > len(p.taps) || width > 32 {
 		return malformed("invalid Lossless initial CDLMS coefficients")
@@ -417,11 +414,11 @@ func (p *losslessPredictor) readInitialTaps(r *bitReader) error {
 		}
 		p.taps[i] = int16(value)
 	}
-	return r.err
+	return r.Err
 }
 
 func readLosslessSigned(r *bitReader, width int) int32 {
-	return (int32(r.read(width)) << (32 - width)) >> (32 - width)
+	return (int32(r.Int(width)) << (32 - width)) >> (32 - width)
 }
 
 func (d *Lossless) decodeResiduals(r *bitReader, coded [8]bool, seekable bool) {
@@ -431,37 +428,37 @@ func (d *Lossless) decodeResiduals(r *bitReader, coded [8]bool, seekable bool) {
 			continue
 		}
 		channel := &d.channels[ch]
-		if r.read(1) != 0 {
-			r.read(bits.Len(uint(len(plane))) - 1)
+		if r.Int(1) != 0 {
+			r.Int(bits.Len(uint(len(plane))) - 1)
 		}
 		i := 0
 		if seekable {
 			depth := d.format.Encoding.Bits
-			channel.mean = uint32(r.read(depth)) << (d.meanShift + 1)
+			channel.mean = uint32(r.Int(depth)) << (d.meanShift + 1)
 			if d.joint {
 				depth++
 			}
 			plane[0] = readLosslessSigned(r, depth)
 			i++
 		}
-		for ; i < len(plane) && r.err == nil; i++ {
+		for ; i < len(plane) && r.Err == nil; i++ {
 			q := uint32(0)
-			for r.read(1) != 0 {
+			for r.Int(1) != 0 {
 				q++
 				if q > 32 {
-					r.err = malformed("invalid Lossless Golomb quotient")
+					r.Err = malformed("invalid Lossless Golomb quotient")
 					return
 				}
 			}
 			if q == 32 {
-				q += uint32(r.read(r.read(5) + 1))
+				q += uint32(r.Int(r.Int(5) + 1))
 			}
 			mean := (channel.mean + 1<<d.meanShift) >> (d.meanShift + 1)
 			k := 0
 			if mean > 1 {
 				k = bits.Len32(mean - 1)
 			}
-			u := q<<k | uint32(r.read(k))
+			u := q<<k | uint32(r.Int(k))
 			channel.mean += u - channel.mean>>d.meanShift
 			plane[i] = int32(u>>1) ^ -int32(u&1)
 		}

@@ -1,0 +1,110 @@
+fixture.kind = container
+fixture.bytes = 9216
+fixture.sha256 = 88695b00d2837d57a1ff2d19981c9d3f72f14f33ed7e9505e3053a4997297b8b
+inspect = codec="eac3" rate=48000
+inspect.forward = codec="eac3" rate=48000
+read-metadata.error = ok
+read-metadata.tags = 0
+read-metadata.artwork = 0
+open.error = ok
+open.decoder = "ac3"
+open.format = rate=48000 channels=8 layout=FL,FR,FC,LFE,BL,BR,SL,SR encoding=float32
+open.can-seek = false
+open.frame-count = unavailable
+open.duration = unavailable
+metadata.open.tags = 0
+metadata.open.artwork = 0
+decode.frames = 4608
+decode.end = eof
+decode.sha256 = 15c9a0adc15f53ebd00a8afdfd99380e2beb141816b014b06812ca8c08c3006c
+decode.ch0.stats = 0.1185264 0.1847667 0.0008121 0
+decode.ch1.stats = 0.1095300 0.1940654 0.0005857 0
+decode.ch2.stats = 0.1100895 0.1952989 0.0002760 0
+decode.ch3.stats = 0.1161191 0.1982428 0.0026314 0
+decode.ch4.stats = 0.1202462 0.1908468 0.0000427 0
+decode.ch5.stats = 0.1162249 0.1934858 0.0003377 0
+decode.ch6.stats = 0.1250188 0.1854064 0.0000736 0
+decode.ch7.stats = 0.1164041 0.1917132 0.0000082 0
+metadata.end.tags = 0
+metadata.end.artwork = 0
+updates.count = 0
+decode.after-end = frames=0 error=eof
+close = ok
+close.again = ok
+close.read-after = frames=0 error=closed-pipe
+decode.next-block = same-as-decode
+forward.can-seek = false
+forward.frame-count = unavailable
+forward.decode = same-as-decode
+convert.float32.format = rate=48000 channels=8 layout=FL,FR,FC,LFE,BL,BR,SL,SR encoding=float32
+convert.float32.frames = 4608
+convert.float32.end = eof
+convert.float32.sha256 = 15c9a0adc15f53ebd00a8afdfd99380e2beb141816b014b06812ca8c08c3006c
+convert.float32.ch0.stats = 0.1185264 0.1847667 0.0008121 0
+convert.float32.ch1.stats = 0.1095300 0.1940654 0.0005857 0
+convert.float32.ch2.stats = 0.1100895 0.1952989 0.0002760 0
+convert.float32.ch3.stats = 0.1161191 0.1982428 0.0026314 0
+convert.float32.ch4.stats = 0.1202462 0.1908468 0.0000427 0
+convert.float32.ch5.stats = 0.1162249 0.1934858 0.0003377 0
+convert.float32.ch6.stats = 0.1250188 0.1854064 0.0000736 0
+convert.float32.ch7.stats = 0.1164041 0.1917132 0.0000082 0
+convert.int16.format = rate=48000 channels=8 layout=FL,FR,FC,LFE,BL,BR,SL,SR encoding=signed16
+convert.int16.frames = 4608
+convert.int16.end = eof
+convert.int16.sha256 = dde488f1a6f1ddbf93df76c93b0c1efd14dd2862c3b9b8688b6097b20e0139e0
+resample.decoder = "ac3"
+resample.format = rate=44100 channels=8 layout=FL,FR,FC,LFE,BL,BR,SL,SR encoding=float32
+resample.can-seek = false
+resample.frame-count = unavailable
+resample.duration = unavailable
+resample.decode.frames = 4234
+resample.decode.end = eof
+resample.decode.sha256 = 724bccdaa1a2df28d88181b0090690750ece9edb3c3741e2128a18fd94cbc39d
+resample.decode.ch0.stats = 0.1174665 0.1846320 0.0007060 0
+resample.decode.ch1.stats = 0.1083341 0.1940367 -0.0000109 0
+resample.decode.ch2.stats = 0.1088767 0.1951860 0.0006948 0
+resample.decode.ch3.stats = 0.1157401 0.1982413 0.0015087 0
+resample.decode.ch4.stats = 0.1191025 0.1906209 0.0002781 0
+resample.decode.ch5.stats = 0.1150533 0.1927419 -0.0000083 0
+resample.decode.ch6.stats = 0.1238986 0.1855371 0.0000242 0
+resample.decode.ch7.stats = 0.1152772 0.1909814 0.0000053 0
+truncated.0.open = open-error=unsupported-format
+truncated.0.inspect = codec="" rate=0 metadata-error=eof
+truncated.1.open = open-error=unexpected-eof
+truncated.1.inspect = codec="" rate=0 metadata-error=eof
+truncated.4.open = open-error=unsupported-format
+truncated.4.inspect = codec="" rate=0 metadata-error=unsupported-format
+truncated.16.open = open-error=unexpected-eof
+truncated.16.inspect = codec="" rate=0 metadata-error=unexpected-eof
+truncated.64.open = open-error=unexpected-eof
+truncated.64.inspect = codec="" rate=0 metadata-error=unexpected-eof
+truncated.quarter.open = open-error=unexpected-eof
+truncated.quarter.inspect = codec="" rate=0 metadata-error=unexpected-eof
+truncated.half.open = decoder="ac3" rate=48000 channels=8 float32 count=unavailable frames=1536 end=unexpected-eof sha256=1cb8742cd9089355a2a2f5f5733dd67beb809d478855fb5b86a6fe3a1f9b61bb close=ok
+truncated.half.inspect = codec="eac3" rate=48000 metadata-error=ok
+truncated.nine-tenths.open = decoder="ac3" rate=48000 channels=8 float32 count=unavailable frames=3072 end=unexpected-eof sha256=816fc08d219db4f7cae23f1464951e78b1d2b2d6924a91fc4cfeff07b8f19f00 close=ok
+truncated.nine-tenths.inspect = codec="eac3" rate=48000 metadata-error=ok
+truncated.minus-one.open = decoder="ac3" rate=48000 channels=8 float32 count=unavailable frames=3072 end=unexpected-eof sha256=816fc08d219db4f7cae23f1464951e78b1d2b2d6924a91fc4cfeff07b8f19f00 close=ok
+truncated.minus-one.inspect = codec="eac3" rate=48000 metadata-error=ok
+id3-prefix.open = decoder="ac3" rate=48000 channels=8 float32 count=unavailable frames=4608 end=eof sha256=15c9a0adc15f53ebd00a8afdfd99380e2beb141816b014b06812ca8c08c3006c close=ok
+id3-prefix.forward = decoder="ac3" rate=48000 channels=8 float32 count=unavailable frames=4608 end=eof sha256=15c9a0adc15f53ebd00a8afdfd99380e2beb141816b014b06812ca8c08c3006c close=ok
+id3-prefix.inspect = codec="eac3" rate=48000
+id3-prefix.read-metadata.error = ok
+id3-prefix.read-metadata.tags = 2
+id3-prefix.read-metadata.tag000 = namespace="id3" name="TIT2" qualifier="" values=["Golden leading title"] normalized=none language="" locale=0 scope=file key=title
+id3-prefix.read-metadata.tag001 = namespace="id3" name="TPE1" qualifier="" values=["Golden leading artist"] normalized=none language="" locale=0 scope=file key=artists
+id3-prefix.read-metadata.key.title = first="Golden leading title" values=["Golden leading title"]
+id3-prefix.read-metadata.key.artists = first="Golden leading artist" values=["Golden leading artist"]
+id3-prefix.read-metadata.artwork = 0
+id3-prefix.metadata.tags = 2
+id3-prefix.metadata.tag000 = namespace="id3" name="TIT2" qualifier="" values=["Golden leading title"] normalized=none language="" locale=0 scope=file key=title
+id3-prefix.metadata.tag001 = namespace="id3" name="TPE1" qualifier="" values=["Golden leading artist"] normalized=none language="" locale=0 scope=file key=artists
+id3-prefix.metadata.key.title = first="Golden leading title" values=["Golden leading title"]
+id3-prefix.metadata.key.artists = first="Golden leading artist" values=["Golden leading artist"]
+id3-prefix.metadata.artwork = 0
+option.track-1 = open-error=track-selection-unsupported
+option.packet-limit-1 = decoder="ac3" rate=48000 channels=8 float32 count=unavailable frames=1536 end=packet-limit sha256=1cb8742cd9089355a2a2f5f5733dd67beb809d478855fb5b86a6fe3a1f9b61bb close=ok
+canceled.open = open-error=canceled
+canceled.read-metadata = canceled
+canceled.read = frames=0 error=canceled
+canceled.close = ok

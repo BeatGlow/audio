@@ -1,4 +1,4 @@
-// Package st3sinc resamples the hardware mixers used by Scream Tracker 3.
+// Package st3sinc resamples Scream Tracker 3 samples.
 package st3sinc
 
 import "math"
@@ -7,7 +7,7 @@ import "math"
 type Frame [2]float32
 
 // Resampler bridges a hardware sample clock to the requested output rate.
-// The Kaiser-windowed kernel is adapted from st3play. See LICENSE.st3play.
+// The Kaiser-windowed kernel interpolates between hardware clock ticks.
 type Resampler struct {
 	step, phase uint64
 	history     [16]Frame

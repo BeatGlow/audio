@@ -3,11 +3,11 @@ package synth
 import (
 	"context"
 	"errors"
-	"fmt"
 	"io"
 	"os"
 
 	"github.com/BeatGlow/audio"
+	"github.com/BeatGlow/audio/media"
 )
 
 // PCMFileOptions sets the root tuning, envelopes, and optional source-frame
@@ -32,7 +32,7 @@ func LoadPCMInstrument[T audio.Sample](
 		return nil, err
 	}
 	if !positiveFinite(options.RootHz) {
-		return nil, errors.New("PCM instrument root frequency must be finite and positive")
+		return nil, errRootHz
 	}
 	file, err := os.Open(path)
 	if err != nil {
@@ -43,9 +43,9 @@ func LoadPCMInstrument[T audio.Sample](
 			instrument, err = nil, errors.Join(err, closeErr)
 		}
 	}()
-	decoder, err := audio.NewDecoder[float64](ctx, file)
+	decoder, err := media.NewReader[float64](ctx, file)
 	if err != nil {
-		return nil, fmt.Errorf("open PCM instrument %q: %w", path, err)
+		return nil, wrapf(err, "open PCM instrument %q", path)
 	}
 	defer func() {
 		if closeErr := decoder.Close(); closeErr != nil {
@@ -74,7 +74,7 @@ func LoadPCMInstrument[T audio.Sample](
 			break
 		}
 		if err != nil {
-			return nil, fmt.Errorf("decode PCM instrument %q: %w", path, err)
+			return nil, wrapf(err, "decode PCM instrument %q", path)
 		}
 	}
 	return NewPCMInstrument[T](PCMInstrumentConfig[float64]{

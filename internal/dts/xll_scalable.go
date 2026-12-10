@@ -10,17 +10,17 @@ type xllScalableChannel struct {
 
 // Table 8-4. The LSB byte count applies to every segment of this set.
 func (b *losslessBand) readScalable(r *bitReader, channels, precision int, plan *losslessPlan) error {
-	size := r.read(plan.sizeWidth)
+	size := r.Read(plan.sizeWidth)
 	bitsPerSample := 0
 	for i := range channels {
-		width := int(r.read(4))
+		width := int(r.Read(4))
 		b.scalable[i].width = width
 		bitsPerSample += width
 	}
 	for i := range channels {
-		b.scalable[i].adjust = int(r.read(4))
+		b.scalable[i].adjust = int(r.Read(4))
 	}
-	if r.err != nil || size != uint32((bitsPerSample*plan.samplesPerSegment+7)/8) {
+	if r.Err != nil || size != uint32((bitsPerSample*plan.samplesPerSegment+7)/8) {
 		return fmt.Errorf("%w: XLL scalable LSB extent disagrees with channel widths", ErrInvalid)
 	}
 	b.lsbBytes = int(size)
@@ -62,11 +62,14 @@ func (s *xllSetDecoder) unpack(segment []byte, start, count int) error {
 	for i, plane := range s.lsbs {
 		if width := s.band.scalable[i].width; width != 0 {
 			for n := start; n < start+count; n++ {
-				plane[n] = int32(r.read(width))
+				plane[n] = int32(r.Read(width))
 			}
 		}
 	}
-	if r.err != nil || r.read(r.end-r.pos) != 0 {
+	if rest := r.End - r.Pos; rest > 32 {
+		r.Skip(rest - 32) // Only the last 32 bits are checked, as before.
+	}
+	if r.Err != nil || r.Read(r.End-r.Pos) != 0 {
 		return fmt.Errorf("%w: invalid XLL LSB data or padding", ErrInvalid)
 	}
 	return nil

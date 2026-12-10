@@ -6,18 +6,22 @@ type FIR struct {
 	Sinc *Sinc
 }
 
-// LowPass applies a low pass filter using the FIR
+// LowPass applies a low-pass filter to src with the coefficients of f.Sinc, as
+// [FIR.Convolve] does.
 func (f *FIR) LowPass(dst, src []float64) []float64 {
 	return f.Convolve(dst, src, f.Sinc.LowPassCoefficients())
 }
 
+// HighPass applies a high-pass filter to src with the coefficients of f.Sinc,
+// as [FIR.Convolve] does.
 func (f *FIR) HighPass(dst, src []float64) []float64 {
 	return f.Convolve(dst, src, f.Sinc.HighPassCoefficients())
 }
 
-// Convolve "mixes" two signals together
-// kernels is the imput that is not part of our signal, it might be shorter
-// than the origin signal.
+// Convolve convolves src with kernels and writes the result to dst. The kernels
+// are the filter weights and must be shorter than src. An empty dst allocates
+// the result, and any other dst must be at least as long as src. Convolve
+// returns nil when f is nil or src is not longer than kernels.
 func (f *FIR) Convolve(dst, src, kernels []float64) []float64 {
 	if f == nil {
 		return nil

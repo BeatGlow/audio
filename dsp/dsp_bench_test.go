@@ -5,12 +5,13 @@ import (
 	"testing"
 
 	"github.com/BeatGlow/audio/dsp"
+	"github.com/BeatGlow/audio/dsp/window"
 )
 
 func BenchmarkStereoSpectrum(b *testing.B) {
 	for _, size := range []int{16, 2048, 4096, 8192} {
 		b.Run(fmt.Sprint(size), func(b *testing.B) {
-			fft, err := dsp.NewFFT(size, dsp.Hann)
+			analyzer, err := dsp.NewSpectrumAnalyzer(size, window.PeriodicHann)
 			if err != nil {
 				b.Fatal(err)
 			}
@@ -19,7 +20,7 @@ func BenchmarkStereoSpectrum(b *testing.B) {
 			b.ReportAllocs()
 			b.SetBytes(int64(size) * 8)
 			for b.Loop() {
-				fft.Spectrum(left, right, src)
+				analyzer.Spectrum(left, right, src)
 			}
 		})
 	}
@@ -27,7 +28,7 @@ func BenchmarkStereoSpectrum(b *testing.B) {
 
 func BenchmarkStereoSpectrumZeroPadded(b *testing.B) {
 	const inputSize, transformSize = 4096, 8192
-	fft, err := dsp.NewZeroPaddedFFT(inputSize, transformSize, dsp.Hann)
+	analyzer, err := dsp.NewZeroPaddedSpectrumAnalyzer(inputSize, transformSize, window.PeriodicHann)
 	if err != nil {
 		b.Fatal(err)
 	}
@@ -36,7 +37,7 @@ func BenchmarkStereoSpectrumZeroPadded(b *testing.B) {
 	b.ReportAllocs()
 	b.SetBytes(int64(inputSize) * 8)
 	for b.Loop() {
-		fft.Spectrum(left, right, src)
+		analyzer.Spectrum(left, right, src)
 	}
 }
 
@@ -45,19 +46,19 @@ func BenchmarkSpectrumWindows(b *testing.B) {
 	const size = 4096
 	for _, tc := range []struct {
 		name   string
-		window dsp.Window
+		window window.GeneratorFunc
 	}{
 		{
 			"Hann",
-			dsp.Hann,
+			window.PeriodicHann,
 		},
 		{
 			"Hamming",
-			dsp.Hamming,
+			window.PeriodicHamming,
 		},
 	} {
 		b.Run(tc.name, func(b *testing.B) {
-			fft, err := dsp.NewFFT(size, tc.window)
+			analyzer, err := dsp.NewSpectrumAnalyzer(size, tc.window)
 			if err != nil {
 				b.Fatal(err)
 			}
@@ -65,7 +66,7 @@ func BenchmarkSpectrumWindows(b *testing.B) {
 			left, right := make([]float32, size/2+1), make([]float32, size/2+1)
 			b.ReportAllocs()
 			for b.Loop() {
-				fft.Spectrum(left, right, src)
+				analyzer.Spectrum(left, right, src)
 			}
 		})
 	}

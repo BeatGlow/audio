@@ -4,7 +4,8 @@ import (
 	"bytes"
 	"testing"
 
-	_ "github.com/BeatGlow/audio/codec/all"
+	_ "github.com/BeatGlow/audio/media/codec/all"
+	_ "github.com/BeatGlow/audio/media/container/all"
 	"github.com/BeatGlow/audio/waveform"
 )
 
@@ -30,7 +31,7 @@ func TestWaveFormKeepsALACAndMatroskaChannelsDistinct(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			reader := bytes.NewReader(readMediaFixture(t, test.fixture))
-			peaks, err := waveform.WaveForm(t.Context(), reader, reader.Size(), waveform.Options{})
+			peaks, err := waveform.File(t.Context(), reader, reader.Size(), waveform.Options{})
 			if err != nil {
 				t.Fatal(err)
 			}

@@ -67,8 +67,8 @@ CLI and README updates in the same change.
   conversion when support, options, defaults, or input constraints change.
   Resolve shared extensions with a documented default or an explicit
   `--format`.
-- For decoder changes, update the `codec/all` or `tracker/all` registration
-  bundle when needed. Check the affected input through `ba info`,
+- For decoder changes, update the `media/container/all`, `media/codec/all` or
+  `media/sequencer/all` registration bundle when needed. Check the affected input through `ba info`,
   `ba transcode`, and `ba play` as applicable. Update CLI behavior and help
   for changes to supported inputs, codec reporting, or metadata.
 - Run `go test ./cmd/ba` and verify the affected CLI path with a representative
@@ -77,13 +77,42 @@ CLI and README updates in the same change.
 
 ### README format table
 
-- Check the affected rows in the `Codec support` table in `README.md`. Update
-  the format and container names, `Encode` and `Decode` status, attribution,
-  and linked footnotes where the change affects them. Update CLI examples
-  that cover the affected behavior.
-- When editing the table, check the affected Green field implementations
-  against the code and its format references. Use short standard identifiers
-  or profile names for the parts implemented. Link to the reference when
-  available and omit the reference for formats without a standard or profile.
+- Keep the `Format support` tables (Containers, Codecs and Sequencers) in
+  `README.md` up to date. Update names, extensions, codec lists and the
+  `Read`, `Write`, `Encode`, `Decode` and `Playback` status where the change
+  affects them. Update CLI examples that cover the affected behavior.
+- Check each status against the code and tests. Mark full support only when
+  the reader or writer handles nearly every file of the format and its common
+  profiles; otherwise mark it partial.
+- Order container and codec rows by how commonly the format is used for audio
+  in the wild, ignoring video. The tiers below list every row in table order.
+  To add a format, check the tier descriptions from 1 to 5, pick the first
+  one that describes it, and append it to the end of that tier's list. Its
+  table row goes directly after the row of the format before it in the list.
+  1. Mainstream, the formats of music downloads, streaming, phones and
+     desktop audio. Containers: MP3, MP4, WAVE, FLAC, Ogg, ADTS. Codecs: MP3,
+     AAC-LC, PCM, FLAC, Opus, HE-AAC, Vorbis.
+  2. Platform and legacy consumer formats. Containers: AIFF, ASF, Audio CD,
+     WebM, Matroska. Codecs: ALAC, G.711, WMA.
+  3. Enthusiast lossless and high resolution. Containers: Monkey's Audio,
+     WavPack, CAF, DSF, DSDIFF. Codecs: Monkey's Audio, WavPack, DSD.
+  4. Surround, disc and legacy formats rarely met as standalone audio files.
+     Containers: AC-3, DTS, SACD, Dolby TrueHD. Codecs: AC-3, E-AC-3, DTS,
+     IMA4, DST, Dolby TrueHD.
+  5. Rare. Containers: TTA. Codecs: TTA.
+- Order sequencer rows by the same method, with these tiers:
+  1. The big four. Sequencers: MOD, XM, IT, S3M.
+  2. Amiga and retro synth, such as MED, OKT, AHX and HVL. Sequencers: none
+     yet.
+  3. Modern, such as MPTM and MO3. Sequencers: none yet.
+  4. Legacy PC, such as 669, MTM, ULT, FAR and STM. Sequencers: STM, MTM.
+- Update the lists above in the same change as the table.
+- In the references column, use short standard identifiers or profile names
+  for the parts implemented, such as `RFC 9639` or `ISO/IEC 14496-12`, each
+  linked to its specification. Omit the reference for formats without a
+  standard or profile.
+- Record third-party code, tables and fixtures in `THIRD-PARTY.md`, one entry
+  per component in the form "**component**: derived from *project* (license),
+  upstream URL, commit." with the copyright notices.
 - Record the results of both gates in the pull request or handoff. If either
   surface already describes the new behavior, record what you verified.

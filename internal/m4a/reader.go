@@ -1,5 +1,3 @@
-// SPDX-License-Identifier: MIT
-
 package m4a
 
 import (
@@ -11,6 +9,7 @@ import (
 	"time"
 
 	"github.com/BeatGlow/audio/internal/m4a/box"
+	"github.com/BeatGlow/audio/internal/mpeg4audio"
 )
 
 // Info describes the selected MP4 audio track.
@@ -60,6 +59,47 @@ type Info struct {
 
 	// Brand is the ftyp major brand.
 	Brand string
+
+	// Codec is the type of the track's sample entry, such as "mp4a", "alac" or
+	// "Opus".
+	Codec string
+
+	// Config is the codec configuration the sample entry holds: the
+	// AudioSpecificConfig of mp4a, the dOps body of Opus, the 24-byte
+	// ALACSpecificConfig of alac, the dfLa body of fLaC, the ddts body of a DTS
+	// entry, or the dac3 or dec3 body. It is nil when the
+	// entry has none or the reader selected the track by codec. Info returns a
+	// copy.
+	Config []byte
+
+	// ObjectType is the objectTypeIndication of the esds box of an mp4a entry,
+	// or zero. 0x40 is MPEG-4 Audio, and 0xA9 to 0xAC are DTS.
+	ObjectType byte
+
+	TrackID     uint32 // tkhd track_ID.
+	Enabled     bool   // tkhd track_enabled flag.
+	TrackOffset int64  // File offset of the trak box.
+	Timescale   uint32 // mdhd timescale, the unit of the tick fields below.
+
+	// Fields of the sample entry, as stored.
+	SampleSize    int
+	EntryChannels int
+	EntryRate     int
+
+	// MediaTicks is the track length, the sum of the sample durations.
+	// StartTicks is the media tick presented first, PresentedTicks the length
+	// presented, both after the edit list. They are exact, where Duration and
+	// EncoderDelay round to time and to a sample rate.
+	MediaTicks      uint64
+	MovieTimescale  uint32 // Unit of SegmentDuration.
+	SegmentDuration uint64 // Length of the presenting edit, 0 if none or open ended.
+	StartTicks      uint64
+	PresentedTicks  uint64
+
+	// PresentationErr is non-nil when the edit list is not a single window at
+	// normal speed after leading empty edits, or the track has no timing. The
+	// presented fields then describe the sum of the edits.
+	PresentationErr error
 }
 
 // Reader demuxes a progressive or fragmented MP4/M4A audio track into its access units,
@@ -78,6 +118,15 @@ type Reader struct {
 	streamLen int64
 	info      Info
 	codec     box.FourCC
+	sel       selector
+	tracks    []TrackInfo
+
+	// Composition offsets from ctts or the fragments' trun boxes, in run-length
+	// form. Nil when every offset is zero.
+	ctts []cttsRun
+
+	// Cursors over the timing runs for NextTiming.
+	tc, cc timeCursor
 
 	// maxBoxBuffer caps how many bytes a single box body may be allocated and read
 	// into, guarding against a sparse or truncated file that declares a huge body.
@@ -138,6 +187,20 @@ var (
 	fourccStco = box.NewFourCC("stco")
 	fourccCo64 = box.NewFourCC("co64")
 	fourccEsds = box.NewFourCC("esds")
+	fourccCtts = box.NewFourCC("ctts")
+	fourccAlac = box.NewFourCC("alac")
+	fourccWave = box.NewFourCC("wave")
+	fourccDac3 = box.NewFourCC("dac3")
+	fourccDec3 = box.NewFourCC("dec3")
+	fourccAc3  = box.NewFourCC("ac-3")
+	fourccFlac = box.NewFourCC("fLaC")
+	fourccDfLa = box.NewFourCC("dfLa")
+	fourccDtsc = box.NewFourCC("dtsc")
+	fourccDtsh = box.NewFourCC("dtsh")
+	fourccDtsl = box.NewFourCC("dtsl")
+	fourccDtse = box.NewFourCC("dtse")
+	fourccDdts = box.NewFourCC("ddts")
+	fourccEc3  = box.NewFourCC("ec-3")
 
 	fourccMp4a = box.NewFourCC("mp4a")
 	fourccOpus = box.NewFourCC("Opus")
@@ -180,6 +243,8 @@ const frameWindowSize = 64 << 10
 // readerConfig holds the resolved NewReader options.
 type readerConfig struct {
 	codec        box.FourCC
+	any          bool // Select by audio track index, whatever the codec.
+	audioTrack   int
 	maxBoxBuffer int64
 	maxSamples   int64
 
@@ -213,9 +278,13 @@ func WithMaxSamples(n int64) ReaderOption {
 	}
 }
 
-// WithOpus selects an Opus track instead of an MPEG-4 Audio track.
-func WithOpus() ReaderOption {
-	return func(c *readerConfig) { c.codec = fourccOpus }
+// WithAudioTrack selects the audio track at index, counting the "soun" tracks
+// in file order, whatever its codec. The reader then keeps the sample entry's
+// type and configuration box in Info and does not check the configuration, so
+// a codec the caller does not know can still be demuxed. Tracks lists the
+// audio tracks.
+func WithAudioTrack(index int) ReaderOption {
+	return func(c *readerConfig) { c.any, c.audioTrack = true, index }
 }
 
 // NewReader reads and parses the moov metadata from r and returns a Reader
@@ -260,12 +329,13 @@ func NewReader(r io.ReadSeeker, opts ...ReaderOption) (*Reader, error) {
 		end: streamLen,
 		win: newWindow(cfg.openWindow, streamLen),
 	}
-	brand, moovPayload, moofs, err := scanTopLevel(src, cfg.maxBoxBuffer)
+	brand, moovPayload, moovAt, moofs, err := scanTopLevel(src, cfg.maxBoxBuffer)
 	if err != nil {
 		return nil, err
 	}
 
 	rd := &Reader{
+		sel:          selector{codec: cfg.codec, any: cfg.any, index: cfg.audioTrack, moovAt: moovAt},
 		codec:        cfg.codec,
 		r:            r,
 		streamLen:    streamLen,
@@ -299,7 +369,7 @@ type moofExtent struct {
 // moofs slice marks fragmented (CMAF) input, which NewReader demuxes through the
 // movie fragments rather than the moov sample tables. styp, sidx, and mfra are
 // skipped; a missing moov is ErrCorrupt.
-func scanTopLevel(src *openReader, maxBoxBuffer int64) (brand string, moovPayload []byte, moofs []moofExtent, err error) {
+func scanTopLevel(src *openReader, maxBoxBuffer int64) (brand string, moovPayload []byte, moovAt int64, moofs []moofExtent, err error) {
 	streamLen := src.end
 	var moov []byte
 	// One buffer reused for every top-level box header instead of a fresh allocation
@@ -316,7 +386,7 @@ func scanTopLevel(src *openReader, maxBoxBuffer int64) (brand string, moovPayloa
 			break // trailing bytes too small to be a box header; tolerate as padding
 		}
 		if boxes == maxTopLevelBoxes {
-			return "", nil, nil, fmt.Errorf("go-m4a: too many top-level boxes: %w", ErrCorrupt)
+			return "", nil, 0, nil, fmt.Errorf("go-m4a: too many top-level boxes: %w", ErrCorrupt)
 		}
 		hdrLen := int64(16)
 		if remaining < 16 {
@@ -324,18 +394,18 @@ func scanTopLevel(src *openReader, maxBoxBuffer int64) (brand string, moovPayloa
 		}
 		head := hdrBuf[:hdrLen]
 		if rerr := src.read(off, head); rerr != nil {
-			return "", nil, nil, fmt.Errorf("go-m4a: read box header at %d: %w", off, rerr)
+			return "", nil, 0, nil, fmt.Errorf("go-m4a: read box header at %d: %w", off, rerr)
 		}
 		h, perr := box.ParseHeader(head)
 		if perr != nil {
-			return "", nil, nil, fmt.Errorf("go-m4a: %w: %w", perr, ErrCorrupt)
+			return "", nil, 0, nil, fmt.Errorf("go-m4a: %w: %w", perr, ErrCorrupt)
 		}
 		total := h.Total
 		if h.ToEnd {
 			total = remaining
 		}
 		if total < h.HeaderLen || total > remaining {
-			return "", nil, nil, fmt.Errorf("go-m4a: box %q at %d runs past stream: %w", h.Type, off, ErrCorrupt)
+			return "", nil, 0, nil, fmt.Errorf("go-m4a: box %q at %d runs past stream: %w", h.Type, off, ErrCorrupt)
 		}
 
 		switch h.Type {
@@ -348,7 +418,7 @@ func scanTopLevel(src *openReader, maxBoxBuffer int64) (brand string, moovPayloa
 		case fourccFtyp:
 			body, berr := readSection(src, off+h.HeaderLen, total-h.HeaderLen, maxBoxBuffer)
 			if berr != nil {
-				return "", nil, nil, fmt.Errorf("go-m4a: read ftyp: %w", berr)
+				return "", nil, 0, nil, fmt.Errorf("go-m4a: read ftyp: %w", berr)
 			}
 			if len(body) >= 4 {
 				brand = string(body[:4])
@@ -356,16 +426,16 @@ func scanTopLevel(src *openReader, maxBoxBuffer int64) (brand string, moovPayloa
 		case fourccMoov:
 			body, berr := readSection(src, off+h.HeaderLen, total-h.HeaderLen, maxBoxBuffer)
 			if berr != nil {
-				return "", nil, nil, fmt.Errorf("go-m4a: read moov: %w", berr)
+				return "", nil, 0, nil, fmt.Errorf("go-m4a: read moov: %w", berr)
 			}
-			moov = body
+			moov, moovAt = body, off+h.HeaderLen
 		}
 		off += total
 	}
 	if moov == nil {
-		return "", nil, nil, fmt.Errorf("go-m4a: no moov box: %w", ErrCorrupt)
+		return "", nil, 0, nil, fmt.Errorf("go-m4a: no moov box: %w", ErrCorrupt)
 	}
-	return brand, moov, moofs, nil
+	return brand, moov, moovAt, moofs, nil
 }
 
 // readSection reads exactly n bytes at off. n is a header size or a box
@@ -406,6 +476,12 @@ type track struct {
 	handler box.FourCC
 	codec   box.FourCC // first stsd sample-entry type
 	trackID uint32     // tkhd track_ID, used to bind movie fragments to this track
+	enabled bool       // tkhd flag track_enabled
+	at      int64      // File offset of the trak box.
+
+	config []byte // Codec configuration: ASC, dOps body, ALAC cookie, dac3 or dec3 body.
+	seSize uint16 // Sample entry sample size field.
+	ctts   []byte
 
 	opusHead     []byte
 	asc          []byte // AAC AudioSpecificConfig (esds)
@@ -426,26 +502,77 @@ type track struct {
 	edits []box.ElstEntry
 }
 
-// selectSounTrack keeps the first supported soun track while walking a moov's
-// trak children. chosen holds the pick (nil until found); sawSoun records that a
-// soun handler was seen at all, so the caller can tell an unsupported codec apart
-// from a file with no audio track. Shared by parseMoov and parseInitMoov so the
-// plain and fragmented selection paths cannot drift.
-func selectSounTrack(trak []byte, chosen **track, sawSoun *bool, codec box.FourCC) error {
-	if *chosen != nil {
+// selector picks the audio track while the reader walks the trak children of a
+// moov. In the default mode it keeps the first "soun" track with the codec's
+// sample entry. In any mode it keeps every "soun" track and chooses one by
+// index. sawSoun records that a soun handler was seen at all, so the caller can
+// tell an unsupported codec apart from a file with no audio track. parseMoov and
+// parseInitMoov share it so the plain and fragmented selection paths cannot
+// drift.
+type selector struct {
+	codec  box.FourCC
+	any    bool
+	index  int
+	moovAt int64 // File offset of the moov body.
+
+	chosen  *track
+	sawSoun bool
+	all     []*track
+}
+
+// add examines the trak box whose body starts at moovAt+start.
+func (sel *selector) add(trak []byte, start int64) error {
+	if !sel.any && sel.chosen != nil {
 		return nil // already have the track we want
 	}
-	tr, err := parseTrak(trak, codec)
+	parseAs := sel.codec
+	if sel.any {
+		parseAs = box.FourCC{}
+	}
+	tr, err := parseTrak(trak, parseAs)
 	if err != nil {
 		return err
 	}
-	if tr.handler == fourccSoun {
-		*sawSoun = true
-		if tr.codec == codec {
-			*chosen = tr
+	tr.at = sel.moovAt + start
+	// A track without a handler box counts as audio when its sample entry is
+	// an audio codec the reader knows.
+	if tr.handler == fourccSoun || sel.any && tr.handler == (box.FourCC{}) && knownAudioEntry(tr.codec) {
+		sel.sawSoun = true
+		switch {
+		case sel.any:
+			sel.all = append(sel.all, tr)
+		case tr.codec == sel.codec:
+			sel.chosen = tr
 		}
 	}
 	return nil
+}
+
+func knownAudioEntry(c box.FourCC) bool {
+	switch c {
+	case fourccMp4a, fourccOpus, fourccAlac, fourccAc3, fourccEc3, fourccFlac,
+		fourccDtsc, fourccDtsh, fourccDtsl, fourccDtse:
+		return true
+	}
+	return false
+}
+
+// result returns the chosen track, or the error that explains why there is
+// none.
+func (sel *selector) result() (*track, error) {
+	if sel.any {
+		if sel.index < 0 || sel.index >= len(sel.all) {
+			if len(sel.all) == 0 {
+				return nil, errNoSupportedSoun(false)
+			}
+			return nil, fmt.Errorf("go-m4a: audio track %d of %d: %w", sel.index, len(sel.all), ErrOutOfRange)
+		}
+		return sel.all[sel.index], nil
+	}
+	if sel.chosen == nil {
+		return nil, errNoSupportedSoun(sel.sawSoun)
+	}
+	return sel.chosen, nil
 }
 
 // errNoSupportedSoun builds the track-selection failure shared by parseMoov and
@@ -463,10 +590,9 @@ func errNoSupportedSoun(sawSoun bool) error {
 // with the requested sample entry.
 func (rd *Reader) parseMoov(moov []byte) error {
 	var movieTS uint32
-	var chosen *track
-	var sawSoun bool
+	sel := &rd.sel
 
-	err := box.WalkChildren(moov, func(typ box.FourCC, body []byte) error {
+	err := box.WalkChildrenAt(moov, func(typ box.FourCC, body []byte, start int64) error {
 		switch typ {
 		case fourccMvhd:
 			ts, _, perr := box.ParseMvhd(body)
@@ -477,16 +603,18 @@ func (rd *Reader) parseMoov(moov []byte) error {
 		case fourccMvex:
 			return fmt.Errorf("go-m4a: fragmented input (mvex): %w", ErrUnsupported)
 		case fourccTrak:
-			return selectSounTrack(body, &chosen, &sawSoun, rd.codec)
+			return sel.add(body, start)
 		}
 		return nil
 	})
 	if err != nil {
 		return wrapParse(err)
 	}
-	if chosen == nil {
-		return errNoSupportedSoun(sawSoun)
+	chosen, err := sel.result()
+	if err != nil {
+		return err
 	}
+	rd.listTracks(sel.all)
 
 	return rd.applyTrack(chosen, movieTS)
 }
@@ -503,6 +631,7 @@ func parseTrak(trak []byte, codec box.FourCC) (*track, error) {
 				return perr
 			}
 			tr.trackID = id
+			tr.enabled = len(body) >= 4 && body[3]&1 != 0
 		case fourccEdts:
 			return parseEdts(body, tr)
 		case fourccMdia:
@@ -573,6 +702,8 @@ func parseStbl(stbl []byte, tr *track, codec box.FourCC) error {
 			return parseStsd(body, tr, codec)
 		case fourccStts:
 			tr.stts = body
+		case fourccCtts:
+			tr.ctts = body
 		case fourccStsc:
 			tr.stsc, tr.seen.stsc = body, true
 		case fourccStsz:
@@ -604,7 +735,8 @@ func parseStsd(stsd []byte, tr *track, codec box.FourCC) error {
 		return fmt.Errorf("go-m4a: stsd sample entry runs past box: %w", ErrCorrupt)
 	}
 	tr.codec = h.Type
-	if h.Type != codec {
+	any := codec == box.FourCC{}
+	if h.Type != codec && !any {
 		return nil // an unsupported codec; track selection rejects it later
 	}
 
@@ -617,16 +749,69 @@ func parseStsd(stsd []byte, tr *track, codec box.FourCC) error {
 	}
 	tr.seChannels = ch
 	tr.seSampleRate = rate
+	if len(se) >= 20 {
+		tr.seSize = binary.BigEndian.Uint16(se[18:])
+	}
 	children := se[childOff:]
-	if h.Type == fourccOpus {
+	switch h.Type {
+	case fourccOpus:
 		data, found, err := box.FindChild(children, fourccDOps)
 		if err != nil || !found {
 			return err
 		}
+		tr.config = data
 		tr.opusHead, err = box.ParseDOps(data)
+		if err != nil && any {
+			tr.config, err = nil, nil // A bad dOps leaves the track without a configuration.
+		}
 		return err
+	case fourccMp4a:
+		if err := parseMp4aConfig(children, tr); err != nil && !any {
+			return err
+		}
+		if any && tr.objectType != objectTypeMP4Audio {
+			tr.asc = nil
+		}
+		tr.config = tr.asc
+		return nil
 	}
-	return parseMp4aConfig(children, tr)
+	if !any {
+		return parseMp4aConfig(children, tr)
+	}
+	switch h.Type {
+	case fourccAlac:
+		tr.config = alacCookie(children)
+	case fourccAc3:
+		tr.config, _, _ = box.FindChild(children, fourccDac3)
+	case fourccEc3:
+		tr.config, _, _ = box.FindChild(children, fourccDec3)
+	case fourccFlac:
+		tr.config, _, _ = box.FindChild(children, fourccDfLa)
+	case fourccDtsc, fourccDtsh, fourccDtsl, fourccDtse:
+		tr.config, _, _ = box.FindChild(children, fourccDdts)
+	}
+	return nil
+}
+
+// alacCookie returns the 24-byte ALACSpecificConfig held by the alac box of an
+// ALAC sample entry, either directly or inside a QuickTime wave box, or nil.
+func alacCookie(children []byte) []byte {
+	body, found, err := box.FindChild(children, fourccAlac)
+	if err != nil || !found {
+		wave, ok, werr := box.FindChild(children, fourccWave)
+		if werr != nil || !ok {
+			return nil
+		}
+		if body, found, err = box.FindChild(wave, fourccAlac); err != nil || !found {
+			return nil
+		}
+	}
+	// The box is a full box: version and flags, then the configuration.
+	const cookieSize = 24
+	if len(body) < 4+cookieSize {
+		return nil
+	}
+	return body[4 : 4+cookieSize]
 }
 
 // parseMp4aConfig reads the AAC AudioSpecificConfig from the mp4a sample entry's
@@ -641,7 +826,7 @@ func parseMp4aConfig(children []byte, tr *track) error {
 	if !found {
 		return nil
 	}
-	asc, objType, err := box.ParseEsds(esds)
+	asc, objType, err := box.ParseEsdsAny(esds)
 	if err != nil {
 		return err
 	}
@@ -655,8 +840,10 @@ func parseMp4aConfig(children []byte, tr *track) error {
 func (rd *Reader) applyTrack(tr *track, movieTS uint32) error {
 	// Codec-specific configuration must be present and, for AAC, the object type
 	// must be MPEG-4 Audio. The sample geometry below is codec-agnostic.
-	if err := validateCodec(tr); err != nil {
-		return err
+	if !rd.sel.any {
+		if err := validateCodec(tr); err != nil {
+			return err
+		}
 	}
 	if tr.seen.stz2 && !tr.seen.stsz {
 		return fmt.Errorf("go-m4a: stz2 sample sizes are unsupported: %w", ErrUnsupported)
@@ -696,6 +883,14 @@ func (rd *Reader) applyTrack(tr *track, movieTS uint32) error {
 		}
 	}
 
+	if tr.ctts != nil {
+		cto, cerr := box.ParseCtts(tr.ctts)
+		if cerr != nil {
+			return wrapParse(cerr)
+		}
+		rd.ctts = normalizeCtts(cto)
+	}
+
 	rd.fillFormatInfo(tr)
 	rd.setPresentation(tr, movieTS, runs, false)
 	rd.info.FrameCount = rd.sampleCount
@@ -723,6 +918,16 @@ func (rd *Reader) fillFormatInfo(tr *track) {
 	rd.info.ASC = bytes.Clone(tr.asc)
 	rd.info.OpusHead = bytes.Clone(tr.opusHead)
 	rd.info.SampleRate, rd.info.Channels = resolveFormat(tr)
+	rd.info.Codec = tr.codec.String()
+	rd.info.Config = bytes.Clone(tr.config)
+	rd.info.ObjectType = tr.objectType
+	rd.info.TrackID = tr.trackID
+	rd.info.Enabled = tr.enabled
+	rd.info.TrackOffset = tr.at
+	rd.info.Timescale = tr.mdhdTS
+	rd.info.SampleSize = int(tr.seSize)
+	rd.info.EntryChannels = int(tr.seChannels)
+	rd.info.EntryRate = int(tr.seSampleRate)
 }
 
 func (rd *Reader) sampleSizeTableExceedsLimit(table []byte) bool {
@@ -880,18 +1085,14 @@ func resolveFormat(tr *track) (sampleRate, channels int) {
 	sampleRate, channels = int(tr.seSampleRate), int(tr.seChannels)
 	if len(tr.asc) >= 2 {
 		index := (tr.asc[0]&7)<<1 | tr.asc[1]>>7
-		if int(index) < len(samplingFrequencyTable) {
-			sampleRate = samplingFrequencyTable[index]
+		if rate := mpeg4audio.SamplingFrequency(int(index)); rate != 0 {
+			sampleRate = rate
 		}
 		if config := (tr.asc[1] >> 3) & 15; config >= 1 && config <= 2 {
 			channels = int(config)
 		}
 	}
 	return sampleRate, channels
-}
-
-var samplingFrequencyTable = [...]int{
-	96000, 88200, 64000, 48000, 44100, 32000, 24000, 22050, 16000, 12000, 11025, 8000, 7350,
 }
 
 // sizeOf returns the byte length of sample i, from the per-sample table or the
@@ -973,6 +1174,7 @@ func (rd *Reader) Info() Info {
 	out := rd.info
 	out.ASC = bytes.Clone(rd.info.ASC)
 	out.OpusHead = bytes.Clone(rd.info.OpusHead)
+	out.Config = bytes.Clone(rd.info.Config)
 	return out
 }
 

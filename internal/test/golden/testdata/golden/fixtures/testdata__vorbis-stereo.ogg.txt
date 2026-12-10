@@ -1,0 +1,198 @@
+fixture.kind = container
+fixture.bytes = 6769
+fixture.sha256 = c9fcf1749b943e86e12b38178f1ab06aa7b96f58bb4ebcfec8e4a865a654dcc8
+inspect = codec="vorbis" rate=48000
+inspect.forward = codec="vorbis" rate=48000
+read-metadata.error = ok
+read-metadata.tags = 3
+read-metadata.tag000 = namespace="vorbis" name="encoder" qualifier="" values=["Lavc vorbis"] normalized=none language="" locale=0 scope=file key=unknown
+read-metadata.tag001 = namespace="vorbis" name="title" qualifier="" values=["Vorbis tones"] normalized=none language="" locale=0 scope=file key=title
+read-metadata.tag002 = namespace="vorbis" name="artist" qualifier="" values=["BeatGlow fixture"] normalized=none language="" locale=0 scope=file key=artists
+read-metadata.key.title = first="Vorbis tones" values=["Vorbis tones"]
+read-metadata.key.artists = first="BeatGlow fixture" values=["BeatGlow fixture"]
+read-metadata.artwork = 0
+open.error = ok
+open.decoder = "ogg"
+open.format = rate=48000 channels=2 layout=FL,FR encoding=signed16
+open.can-seek = true
+open.frame-count = 17920
+open.duration = 373333334ns
+metadata.open.tags = 3
+metadata.open.tag000 = namespace="vorbis" name="encoder" qualifier="" values=["Lavc vorbis"] normalized=none language="" locale=0 scope=file key=unknown
+metadata.open.tag001 = namespace="vorbis" name="title" qualifier="" values=["Vorbis tones"] normalized=none language="" locale=0 scope=file key=title
+metadata.open.tag002 = namespace="vorbis" name="artist" qualifier="" values=["BeatGlow fixture"] normalized=none language="" locale=0 scope=file key=artists
+metadata.open.key.title = first="Vorbis tones" values=["Vorbis tones"]
+metadata.open.key.artists = first="BeatGlow fixture" values=["BeatGlow fixture"]
+metadata.open.artwork = 0
+decode.frames = 17920
+decode.end = eof
+decode.sha256 = 97a5e185a48016e6b1bc281002ed2990dfd0ef683e212b2aeca6a2a3c970c771
+metadata.end.tags = 3
+metadata.end.tag000 = namespace="vorbis" name="encoder" qualifier="" values=["Lavc vorbis"] normalized=none language="" locale=0 scope=file key=unknown
+metadata.end.tag001 = namespace="vorbis" name="title" qualifier="" values=["Vorbis tones"] normalized=none language="" locale=0 scope=file key=title
+metadata.end.tag002 = namespace="vorbis" name="artist" qualifier="" values=["BeatGlow fixture"] normalized=none language="" locale=0 scope=file key=artists
+metadata.end.key.title = first="Vorbis tones" values=["Vorbis tones"]
+metadata.end.key.artists = first="BeatGlow fixture" values=["BeatGlow fixture"]
+metadata.end.artwork = 0
+updates.count = 0
+decode.after-end = frames=0 error=eof
+close = ok
+close.again = ok
+close.read-after = frames=0 error=closed-pipe
+decode.next-block = same-as-decode
+forward.can-seek = false
+forward.frame-count = unavailable
+forward.decode = same-as-decode
+seek.middle = frame=8961 error=ok
+seek.middle.update = count=1 frame=8961 exact=true
+seek.middle.tail.frames = 8959
+seek.middle.tail.end = eof
+seek.middle.tail.sha256 = c234fa304b38f4933f4dcf255c3f8bdbaef027ab9352f7ef7e6500e5aee36395
+seek.middle.tail.matches-linear = true
+seek.one = frame=1 error=ok
+seek.one.update = count=1 frame=1 exact=true
+seek.one.tail.frames = 17919
+seek.one.tail.end = eof
+seek.one.tail.sha256 = 88116e0cd3719338a5cc4176df0d1653607b36bee7d3c2b59d53f6fd2ef0eb9f
+seek.one.tail.matches-linear = true
+seek.last = frame=17919 error=ok
+seek.last.update = count=1 frame=17919 exact=true
+seek.last.tail.frames = 1
+seek.last.tail.end = eof
+seek.last.tail.sha256 = 70fd9101088e24e49b71863719756d50473f6fe73085e18c063e8ee81abe864b
+seek.last.tail.matches-linear = true
+seek.start = frame=0 error=ok
+seek.start.update = count=1 frame=0 exact=true
+seek.start.tail.frames = 17920
+seek.start.tail.end = eof
+seek.start.tail.sha256 = 97a5e185a48016e6b1bc281002ed2990dfd0ef683e212b2aeca6a2a3c970c771
+seek.start.tail.matches-linear = true
+seek.third = frame=5973 error=ok
+seek.third.update = count=1 frame=5973 exact=true
+seek.third.tail.frames = 11947
+seek.third.tail.end = eof
+seek.third.tail.sha256 = b0ad0a4363f68656aaf9f338af9c118a13dc9ad37dccf14f1d063080c805c166
+seek.third.tail.matches-linear = true
+seek.end = frame=17920 error=ok
+seek.end.update = count=1 frame=17920 exact=true
+seek.end.tail.frames = 0
+seek.end.tail.end = eof
+seek.end.tail.sha256 = e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+seek.end.tail.matches-linear = true
+seek.past-end = frame=17921 error=other
+seek.negative = frame=-1 error=other
+seek.recover = frame=4480 error=ok
+seek.recover.update = count=1 frame=4480 exact=true
+seek.recover.tail.frames = 13440
+seek.recover.tail.end = eof
+seek.recover.tail.sha256 = 47681bcba8723d9e92eb63d2d604b9fb47c1121320c6f50471b59d078140d84d
+seek.recover.tail.matches-linear = true
+convert.float32.format = rate=48000 channels=2 layout=FL,FR encoding=float32
+convert.float32.frames = 17920
+convert.float32.end = eof
+convert.float32.sha256 = 9181c504f2b630648bc377c30e7e3eb16196985db9e66a04a5b9efcf36153cdf
+convert.float32.ch0.stats = 0.2470671 0.3536987 0.0005857 0
+convert.float32.ch1.stats = 0.1413503 0.2935486 0.0001246 0
+convert.int16.format = rate=48000 channels=2 layout=FL,FR encoding=signed16
+convert.int16.frames = 17920
+convert.int16.end = eof
+convert.int16.sha256 = 5f41864f286ff051f3f8b04906be8cf6f66cd6deade50591296d28b184266e61
+resample.decoder = "ogg"
+resample.format = rate=44100 channels=2 layout=FL,FR encoding=signed16
+resample.can-seek = true
+resample.frame-count = 16464
+resample.duration = 373333334ns
+resample.decode.frames = 16464
+resample.decode.end = eof
+resample.decode.sha256 = fc53134f0d5c2846ace3aa7c45c0af6b824b41eabb1972b265dad010961153e3
+resample.seek.middle = frame=8233 error=ok
+resample.seek.middle.update = count=1 frame=8233 exact=true
+resample.seek.middle.tail.frames = 8231
+resample.seek.middle.tail.end = eof
+resample.seek.middle.tail.sha256 = 5acc3e5506020f1b35bcd353a6c9d2830011a09ac3ed55f976397a9901688a4e
+resample.seek.middle.tail.matches-linear = true
+resample.seek.one = frame=1 error=ok
+resample.seek.one.update = count=1 frame=1 exact=true
+resample.seek.one.tail.frames = 16463
+resample.seek.one.tail.end = eof
+resample.seek.one.tail.sha256 = f610093d927f0f7f14058feda21af90b2985695797c9a3a9cabebcc3a5e0b0be
+resample.seek.one.tail.matches-linear = true
+resample.seek.last = frame=16463 error=ok
+resample.seek.last.update = count=1 frame=16463 exact=true
+resample.seek.last.tail.frames = 1
+resample.seek.last.tail.end = eof
+resample.seek.last.tail.sha256 = 2e5dbd203c5a9caf8fa0098343a2f08cac1811bfd95a5b372a5f57fb42fce719
+resample.seek.last.tail.matches-linear = true
+resample.seek.start = frame=0 error=ok
+resample.seek.start.update = count=1 frame=0 exact=true
+resample.seek.start.tail.frames = 16464
+resample.seek.start.tail.end = eof
+resample.seek.start.tail.sha256 = fc53134f0d5c2846ace3aa7c45c0af6b824b41eabb1972b265dad010961153e3
+resample.seek.start.tail.matches-linear = true
+resample.seek.third = frame=5488 error=ok
+resample.seek.third.update = count=1 frame=5488 exact=true
+resample.seek.third.tail.frames = 10976
+resample.seek.third.tail.end = eof
+resample.seek.third.tail.sha256 = 077227d7484d582cc54560bb4ad2f0370263de5ea3ce62524f2c77f9df1e0b3e
+resample.seek.third.tail.matches-linear = true
+resample.seek.end = frame=16464 error=ok
+resample.seek.end.update = count=1 frame=16464 exact=true
+resample.seek.end.tail.frames = 0
+resample.seek.end.tail.end = eof
+resample.seek.end.tail.sha256 = e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+resample.seek.end.tail.matches-linear = true
+resample.seek.past-end = frame=16465 error=other
+resample.seek.negative = frame=-1 error=other
+resample.seek.recover = frame=4116 error=ok
+resample.seek.recover.update = count=1 frame=4116 exact=true
+resample.seek.recover.tail.frames = 12348
+resample.seek.recover.tail.end = eof
+resample.seek.recover.tail.sha256 = e1e0ea4925e20418f3b7340a94591e3d6ba17fdf35287d22330f12c3fc3f49b6
+resample.seek.recover.tail.matches-linear = true
+truncated.0.open = open-error=unsupported-format
+truncated.0.inspect = codec="" rate=0 metadata-error=eof
+truncated.1.open = open-error=unexpected-eof
+truncated.1.inspect = codec="" rate=0 metadata-error=eof
+truncated.4.open = open-error=unexpected-eof
+truncated.4.inspect = codec="" rate=0 metadata-error=unexpected-eof
+truncated.16.open = open-error=unexpected-eof
+truncated.16.inspect = codec="" rate=0 metadata-error=unexpected-eof
+truncated.64.open = open-error=unexpected-eof
+truncated.64.inspect = codec="" rate=0 metadata-error=unexpected-eof
+truncated.quarter.open = open-error=unexpected-eof
+truncated.quarter.inspect = codec="" rate=0 metadata-error=unexpected-eof
+truncated.half.open = open-error=unexpected-eof
+truncated.half.inspect = codec="" rate=0 metadata-error=unexpected-eof
+truncated.nine-tenths.open = decoder="ogg" rate=48000 channels=2 signed16 count=unknown frames=15360 end=unexpected-eof sha256=2a041b2e6628aa2bf7345f73667b726740ee445aa250f13e2472d7fd2480f615 close=ok
+truncated.nine-tenths.inspect = codec="vorbis" rate=48000 metadata-error=ok
+truncated.minus-one.open = decoder="ogg" rate=48000 channels=2 signed16 count=unknown frames=15360 end=unexpected-eof sha256=2a041b2e6628aa2bf7345f73667b726740ee445aa250f13e2472d7fd2480f615 close=ok
+truncated.minus-one.inspect = codec="vorbis" rate=48000 metadata-error=ok
+id3-prefix.open = decoder="ogg" rate=48000 channels=2 signed16 count=17920 frames=17920 end=eof sha256=97a5e185a48016e6b1bc281002ed2990dfd0ef683e212b2aeca6a2a3c970c771 close=ok
+id3-prefix.forward = decoder="ogg" rate=48000 channels=2 signed16 count=unavailable frames=17920 end=eof sha256=97a5e185a48016e6b1bc281002ed2990dfd0ef683e212b2aeca6a2a3c970c771 close=ok
+id3-prefix.inspect = codec="vorbis" rate=48000
+id3-prefix.read-metadata.error = ok
+id3-prefix.read-metadata.tags = 5
+id3-prefix.read-metadata.tag000 = namespace="vorbis" name="encoder" qualifier="" values=["Lavc vorbis"] normalized=none language="" locale=0 scope=file key=unknown
+id3-prefix.read-metadata.tag001 = namespace="vorbis" name="title" qualifier="" values=["Vorbis tones"] normalized=none language="" locale=0 scope=file key=title
+id3-prefix.read-metadata.tag002 = namespace="vorbis" name="artist" qualifier="" values=["BeatGlow fixture"] normalized=none language="" locale=0 scope=file key=artists
+id3-prefix.read-metadata.tag003 = namespace="id3" name="TIT2" qualifier="" values=["Golden leading title"] normalized=none language="" locale=0 scope=file key=title
+id3-prefix.read-metadata.tag004 = namespace="id3" name="TPE1" qualifier="" values=["Golden leading artist"] normalized=none language="" locale=0 scope=file key=artists
+id3-prefix.read-metadata.key.title = first="Vorbis tones" values=["Vorbis tones"]
+id3-prefix.read-metadata.key.artists = first="BeatGlow fixture" values=["BeatGlow fixture"]
+id3-prefix.read-metadata.artwork = 0
+id3-prefix.metadata.tags = 5
+id3-prefix.metadata.tag000 = namespace="vorbis" name="encoder" qualifier="" values=["Lavc vorbis"] normalized=none language="" locale=0 scope=file key=unknown
+id3-prefix.metadata.tag001 = namespace="vorbis" name="title" qualifier="" values=["Vorbis tones"] normalized=none language="" locale=0 scope=file key=title
+id3-prefix.metadata.tag002 = namespace="vorbis" name="artist" qualifier="" values=["BeatGlow fixture"] normalized=none language="" locale=0 scope=file key=artists
+id3-prefix.metadata.tag003 = namespace="id3" name="TIT2" qualifier="" values=["Golden leading title"] normalized=none language="" locale=0 scope=file key=title
+id3-prefix.metadata.tag004 = namespace="id3" name="TPE1" qualifier="" values=["Golden leading artist"] normalized=none language="" locale=0 scope=file key=artists
+id3-prefix.metadata.key.title = first="Vorbis tones" values=["Vorbis tones"]
+id3-prefix.metadata.key.artists = first="BeatGlow fixture" values=["BeatGlow fixture"]
+id3-prefix.metadata.artwork = 0
+option.track-1 = open-error=track-selection-unsupported
+option.packet-limit-1 = decoder="ogg" rate=48000 channels=2 signed16 count=17920 frames=0 end=packet-limit sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 close=ok
+canceled.open = open-error=canceled
+canceled.read-metadata = canceled
+canceled.read = frames=0 error=canceled
+canceled.seek = canceled
+canceled.close = ok

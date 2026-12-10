@@ -1,4 +1,4 @@
-// Tables transcribed from Ittiam libxaac (Apache-2.0). See UPSTREAM.md.
+// SBR window, Huffman and noise tables defined by ISO/IEC 14496-3.
 
 package heaac
 

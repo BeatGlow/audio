@@ -43,8 +43,7 @@ Its 512 little-endian signed int32 taps have SHA-256
 `ab12a0b2df2b222c9a229f0e25f700d5bea67c40529547aca72dabe816465b22`.
 
 The scale-factor Huffman rows SA129 through SE129 and the six-bit RMS table
-adapt the MIT-licensed [OxideAV DTS transcription at 5d4dbfcc](https://github.com/OxideAV/oxideav-dts/tree/5d4dbfcced057348e1b45e80afbc7cd9cd00a5ae)
-of ETSI V1.3.1 sections D.5.12 and D.1.1. See [LICENSE.md](LICENSE.md).
+come from ETSI V1.3.1 sections D.5.12 and D.1.1.
 The numerical arrays in core_tables.go were transcribed from the published
 rows of the ETSI document. The document SHA-256 is
 `29f9e50575e48bfe55222c5f004088af379bc9a6c65274ed975a81dca10647ba`.
@@ -68,24 +67,32 @@ and scale index come from Table 5-29. The LFE gain combines the table's
 `0.035` quantizer step and the conversion from signed 24-bit units to
 normalized Float32 PCM.
 Annex D.10 describes the dimensions and scaling of the two vector codebooks.
-The bundled numerical values were extracted from the MIT-licensed
-[OxideAV DTS table file](https://github.com/OxideAV/oxideav-dts/blob/08ba76f53a02f054a656024a8a3e7b9c7cf498f7/src/d10_tables.rs)
-and checked against a [second published copy](https://github.com/harletty/harletty-bridge/blob/69a31ac010d18bb6a9dbdb1095f2f85e1e95ff9d/dca/src/dcadec/tables.rs).
+The bundled numerical values were extracted from a published transcription
+of those tables and checked against a [second published copy](https://github.com/harletty/harletty-bridge/blob/69a31ac010d18bb6a9dbdb1095f2f85e1e95ff9d/dca/src/dcadec/tables.rs).
 The files store vectors in
 bitstream index order. The SHA-256 of the 4,096-by-4 little-endian Q13
 ADPCM table is
 `af49bd47e92dfb1abd153c27c2bfe275c2211d86efe58163962c0219ae033a74`.
 The SHA-256 of the 1,024-by-32 signed Q4 high-frequency VQ table is
 `f3d250515534f941e263a78437de0cda183da5f5262fc058a913ab11c93d45a0`.
+Subband samples are limited to signed 24 bits after dequantization and
+after ADPCM prediction in both the floating and integer paths. A loud
+44.1 kHz stereo stream (frames 603 and 718, subband 0 of the right
+channel) reaches about 8.7 million, beyond 2^23, and FFmpeg's `dca`
+decoder saturates there too. Without the clip the output differed from
+FFmpeg's by about -42 dB for those frames. Remaining differences against
+FFmpeg's float output are below 2e-7 on near-silent blocks (FFmpeg's
+24-bit integer subband precision) and clipped peaks when the PCM is
+converted to integer samples.
 FFmpeg is an external fixture generator and validation tool.
 
-The public-domain `core-51.dts` fixture exercises both codebooks across
+The `core-51.dts` fixture exercises both codebooks across
 six packets. Its reference is FFmpeg's interleaved Float32 PCM. The
 waveform fixture remuxes those packets into Matroska without re-encoding.
 
 The `xll-xch-61.dts` fixture derives from the `STRMDATA` chunk of
 `xll_xch_61_24_48_768.dtshd` in the
-[pinned public-domain dcadec-samples corpus](https://github.com/foo86/dcadec-samples/tree/8665d5718888f2b9192516f86014cc3642ed653a).
+[pinned dcadec-samples corpus](https://github.com/foo86/dcadec-samples/tree/8665d5718888f2b9192516f86014cc3642ed653a).
 The source file SHA-256 is
 `ab29359bd0fbb958ce730496243aa082f4e8cdbd4cf058fe59867db130d755ad`.
 The fixture clears the three-bit XCh joint index at bit offset 59

@@ -1,0 +1,254 @@
+fixture.kind = container
+fixture.bytes = 4847
+fixture.sha256 = 8956323b55c2795ad596eabc574cc8990642896a93da5ddd4d0d0dca0b7927ac
+inspect = codec="wma" rate=44100
+inspect.forward = codec="wma" rate=44100
+read-metadata.error = ok
+read-metadata.tags = 7
+read-metadata.tag000 = namespace="asf" name="Title" qualifier="" values=["WMA Stereo Tones"] normalized=none language="" locale=0 scope=file key=title
+read-metadata.tag001 = namespace="asf" name="Author" qualifier="" values=["BeatGlow"] normalized=none language="" locale=0 scope=file key=artists
+read-metadata.tag002 = namespace="asf" name="title" qualifier="" values=["WMA Stereo Tones"] normalized=none language="" locale=0 scope=file key=title
+read-metadata.tag003 = namespace="asf" name="Author" qualifier="" values=["BeatGlow"] normalized=none language="" locale=0 scope=file key=artists
+read-metadata.tag004 = namespace="asf" name="WM/AlbumTitle" qualifier="" values=["WMA Fixtures"] normalized=none language="" locale=0 scope=file key=album
+read-metadata.tag005 = namespace="asf" name="WM/TrackNumber" qualifier="" values=["3"] normalized=none language="" locale=0 scope=file key=track-number
+read-metadata.tag006 = namespace="asf" name="WM/EncodingSettings" qualifier="" values=["Lavf63.1.102"] normalized=none language="" locale=0 scope=file key=unknown
+read-metadata.key.title = first="WMA Stereo Tones" values=["WMA Stereo Tones" "WMA Stereo Tones"]
+read-metadata.key.artists = first="BeatGlow" values=["BeatGlow" "BeatGlow"]
+read-metadata.key.album = first="WMA Fixtures" values=["WMA Fixtures"]
+read-metadata.key.track-number = first="3" values=["3"]
+read-metadata.artwork = 0
+open.error = ok
+open.decoder = "asf"
+open.format = rate=44100 channels=2 layout=FL,FR encoding=float32
+open.can-seek = true
+open.frame-count = 14336
+open.duration = 325079366ns
+metadata.open.tags = 7
+metadata.open.tag000 = namespace="asf" name="Title" qualifier="" values=["WMA Stereo Tones"] normalized=none language="" locale=0 scope=file key=title
+metadata.open.tag001 = namespace="asf" name="Author" qualifier="" values=["BeatGlow"] normalized=none language="" locale=0 scope=file key=artists
+metadata.open.tag002 = namespace="asf" name="title" qualifier="" values=["WMA Stereo Tones"] normalized=none language="" locale=0 scope=file key=title
+metadata.open.tag003 = namespace="asf" name="Author" qualifier="" values=["BeatGlow"] normalized=none language="" locale=0 scope=file key=artists
+metadata.open.tag004 = namespace="asf" name="WM/AlbumTitle" qualifier="" values=["WMA Fixtures"] normalized=none language="" locale=0 scope=file key=album
+metadata.open.tag005 = namespace="asf" name="WM/TrackNumber" qualifier="" values=["3"] normalized=none language="" locale=0 scope=file key=track-number
+metadata.open.tag006 = namespace="asf" name="WM/EncodingSettings" qualifier="" values=["Lavf63.1.102"] normalized=none language="" locale=0 scope=file key=unknown
+metadata.open.key.title = first="WMA Stereo Tones" values=["WMA Stereo Tones" "WMA Stereo Tones"]
+metadata.open.key.artists = first="BeatGlow" values=["BeatGlow" "BeatGlow"]
+metadata.open.key.album = first="WMA Fixtures" values=["WMA Fixtures"]
+metadata.open.key.track-number = first="3" values=["3"]
+metadata.open.artwork = 0
+decode.frames = 14336
+decode.end = eof
+decode.sha256 = 7b566b67d96da0583d8ff998b79ecac6f14549ca2cb9c10b6ca1671f186950f9
+decode.ch0.stats = 0.2364467 0.3546786 -0.0000206 0
+decode.ch1.stats = 0.1350745 0.2027056 -0.0000128 0
+metadata.end.tags = 7
+metadata.end.tag000 = namespace="asf" name="Title" qualifier="" values=["WMA Stereo Tones"] normalized=none language="" locale=0 scope=file key=title
+metadata.end.tag001 = namespace="asf" name="Author" qualifier="" values=["BeatGlow"] normalized=none language="" locale=0 scope=file key=artists
+metadata.end.tag002 = namespace="asf" name="title" qualifier="" values=["WMA Stereo Tones"] normalized=none language="" locale=0 scope=file key=title
+metadata.end.tag003 = namespace="asf" name="Author" qualifier="" values=["BeatGlow"] normalized=none language="" locale=0 scope=file key=artists
+metadata.end.tag004 = namespace="asf" name="WM/AlbumTitle" qualifier="" values=["WMA Fixtures"] normalized=none language="" locale=0 scope=file key=album
+metadata.end.tag005 = namespace="asf" name="WM/TrackNumber" qualifier="" values=["3"] normalized=none language="" locale=0 scope=file key=track-number
+metadata.end.tag006 = namespace="asf" name="WM/EncodingSettings" qualifier="" values=["Lavf63.1.102"] normalized=none language="" locale=0 scope=file key=unknown
+metadata.end.key.title = first="WMA Stereo Tones" values=["WMA Stereo Tones" "WMA Stereo Tones"]
+metadata.end.key.artists = first="BeatGlow" values=["BeatGlow" "BeatGlow"]
+metadata.end.key.album = first="WMA Fixtures" values=["WMA Fixtures"]
+metadata.end.key.track-number = first="3" values=["3"]
+metadata.end.artwork = 0
+updates.count = 0
+decode.after-end = frames=0 error=eof
+close = ok
+close.again = ok
+close.read-after = frames=0 error=closed-pipe
+decode.next-block = same-as-decode
+forward.error = seek-required
+seek.middle = frame=7169 error=ok
+seek.middle.update = count=1 frame=7169 exact=true
+seek.middle.tail.frames = 7167
+seek.middle.tail.end = eof
+seek.middle.tail.sha256 = a195b27ced08b8d92448b6603d52885f871d2070a2f7f01cff0b6f4cc97bbedf
+seek.middle.tail.ch0.stats = 0.2248924 0.3523293 -0.0015841 0
+seek.middle.tail.ch1.stats = 0.1285324 0.2027056 -0.0000545 0
+seek.middle.tail.matches-linear = true
+seek.one = frame=1 error=ok
+seek.one.update = count=1 frame=1 exact=true
+seek.one.tail.frames = 14335
+seek.one.tail.end = eof
+seek.one.tail.sha256 = cb1c3e20430beca58ba9325e8f86efd0887d3e832d697db576d1d3a40a062c47
+seek.one.tail.ch0.stats = 0.2364549 0.3546786 -0.0000213 0
+seek.one.tail.ch1.stats = 0.1350791 0.2027056 -0.0000140 0
+seek.one.tail.matches-linear = true
+seek.last = frame=14335 error=ok
+seek.last.update = count=1 frame=14335 exact=true
+seek.last.tail.frames = 1
+seek.last.tail.end = eof
+seek.last.tail.sha256 = 575adb759cc2ba3f56eca7133ac0963f40ee6f39e327c284c4ccde100b8074ef
+seek.last.tail.ch0.stats = 0.0000802 0.0000802 -0.0000802 0
+seek.last.tail.ch1.stats = 0.0000729 0.0000729 0.0000729 0
+seek.last.tail.matches-linear = true
+seek.start = frame=0 error=ok
+seek.start.update = count=1 frame=0 exact=true
+seek.start.tail.frames = 14336
+seek.start.tail.end = eof
+seek.start.tail.sha256 = 7b566b67d96da0583d8ff998b79ecac6f14549ca2cb9c10b6ca1671f186950f9
+seek.start.tail.ch0.stats = 0.2364467 0.3546786 -0.0000206 0
+seek.start.tail.ch1.stats = 0.1350745 0.2027056 -0.0000128 0
+seek.start.tail.matches-linear = true
+seek.third = frame=4778 error=ok
+seek.third.update = count=1 frame=4778 exact=true
+seek.third.tail.frames = 9558
+seek.third.tail.end = eof
+seek.third.tail.sha256 = eba468aa6f2c5be01ddea6d0501f578581421c80340a03929ecb331010d504b7
+seek.third.tail.ch0.stats = 0.2308387 0.3523293 -0.0009020 0
+seek.third.tail.ch1.stats = 0.1318040 0.2027056 -0.0002850 0
+seek.third.tail.matches-linear = true
+seek.end = frame=14336 error=ok
+seek.end.update = count=1 frame=14336 exact=true
+seek.end.tail.frames = 0
+seek.end.tail.end = eof
+seek.end.tail.sha256 = e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+seek.end.tail.matches-linear = true
+seek.past-end = frame=14337 error=other
+seek.negative = frame=-1 error=other
+seek.recover = frame=3584 error=ok
+seek.recover.update = count=1 frame=3584 exact=true
+seek.recover.tail.frames = 10752
+seek.recover.tail.end = eof
+seek.recover.tail.sha256 = b4f6b75daff5905185ce0f6722845e93b805985677a3c6bbb7500a86eebbf57f
+seek.recover.tail.ch0.stats = 0.2326705 0.3523293 -0.0005252 0
+seek.recover.tail.ch1.stats = 0.1329187 0.2027056 -0.0003267 0
+seek.recover.tail.matches-linear = true
+convert.float32.format = rate=44100 channels=2 layout=FL,FR encoding=float32
+convert.float32.frames = 14336
+convert.float32.end = eof
+convert.float32.sha256 = 7b566b67d96da0583d8ff998b79ecac6f14549ca2cb9c10b6ca1671f186950f9
+convert.float32.ch0.stats = 0.2364467 0.3546786 -0.0000206 0
+convert.float32.ch1.stats = 0.1350745 0.2027056 -0.0000128 0
+convert.int16.format = rate=44100 channels=2 layout=FL,FR encoding=signed16
+convert.int16.frames = 14336
+convert.int16.end = eof
+convert.int16.sha256 = ecac9c3f795a746837989b6cee9e428a830f72c5801d2b44370fabf8c53881e5
+resample.decoder = "asf"
+resample.format = rate=48000 channels=2 layout=FL,FR encoding=float32
+resample.can-seek = true
+resample.frame-count = 15604
+resample.duration = 325083334ns
+resample.decode.frames = 15604
+resample.decode.end = eof
+resample.decode.sha256 = 91d721fb1f7639113cc2dc16c6686dc5272412886926c21631991d1d3efddd31
+resample.decode.ch0.stats = 0.2364447 0.3546253 -0.0000284 0
+resample.decode.ch1.stats = 0.1350734 0.2027024 -0.0000177 0
+resample.seek.middle = frame=7803 error=ok
+resample.seek.middle.update = count=1 frame=7803 exact=true
+resample.seek.middle.tail.frames = 7801
+resample.seek.middle.tail.end = eof
+resample.seek.middle.tail.sha256 = 3692bb8bb1a9c252d0131428ea1735685610a7727e9e464a953ec1721d43c78b
+resample.seek.middle.tail.ch0.stats = 0.2259502 0.3523095 -0.0003129 0
+resample.seek.middle.tail.ch1.stats = 0.1292365 0.2027024 -0.0003105 0
+resample.seek.middle.tail.matches-linear = true
+resample.seek.one = frame=1 error=ok
+resample.seek.one.update = count=1 frame=1 exact=true
+resample.seek.one.tail.frames = 15603
+resample.seek.one.tail.end = eof
+resample.seek.one.tail.sha256 = b3626a70e803a42070a5056aea6be3df302c0ad7f68a0b4f1a6171ef3d3689cb
+resample.seek.one.tail.ch0.stats = 0.2364522 0.3546253 -0.0000284 0
+resample.seek.one.tail.ch1.stats = 0.1350777 0.2027024 -0.0000177 0
+resample.seek.one.tail.matches-linear = true
+resample.seek.last = frame=15603 error=ok
+resample.seek.last.update = count=1 frame=15603 exact=true
+resample.seek.last.tail.frames = 1
+resample.seek.last.tail.end = eof
+resample.seek.last.tail.sha256 = e970e1753d3014ae92bcc12783d8ad372b133fe7dd425ad11c332d8d2305034e
+resample.seek.last.tail.ch0.stats = 0.0178073 0.0178073 0.0178073 0
+resample.seek.last.tail.ch1.stats = 0.0008651 0.0008651 -0.0008651 0
+resample.seek.last.tail.matches-linear = true
+resample.seek.start = frame=0 error=ok
+resample.seek.start.update = count=1 frame=0 exact=true
+resample.seek.start.tail.frames = 15604
+resample.seek.start.tail.end = eof
+resample.seek.start.tail.sha256 = 91d721fb1f7639113cc2dc16c6686dc5272412886926c21631991d1d3efddd31
+resample.seek.start.tail.ch0.stats = 0.2364447 0.3546253 -0.0000284 0
+resample.seek.start.tail.ch1.stats = 0.1350734 0.2027024 -0.0000177 0
+resample.seek.start.tail.matches-linear = true
+resample.seek.third = frame=5201 error=ok
+resample.seek.third.update = count=1 frame=5201 exact=true
+resample.seek.third.tail.frames = 10403
+resample.seek.third.tail.end = eof
+resample.seek.third.tail.sha256 = ac36929d9248eb9dcf1552aa92c1046fcdb3f064f98882d9111d9bfbc3feed6e
+resample.seek.third.tail.ch0.stats = 0.2316752 0.3523095 -0.0000390 0
+resample.seek.third.tail.ch1.stats = 0.1323605 0.2027024 -0.0000441 0
+resample.seek.third.tail.matches-linear = true
+resample.seek.end = frame=15604 error=ok
+resample.seek.end.update = count=1 frame=15604 exact=true
+resample.seek.end.tail.frames = 0
+resample.seek.end.tail.end = eof
+resample.seek.end.tail.sha256 = e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+resample.seek.end.tail.matches-linear = true
+resample.seek.past-end = frame=15605 error=other
+resample.seek.negative = frame=-1 error=other
+resample.seek.recover = frame=3901 error=ok
+resample.seek.recover.update = count=1 frame=3901 exact=true
+resample.seek.recover.tail.frames = 11703
+resample.seek.recover.tail.end = eof
+resample.seek.recover.tail.sha256 = b2eeea2497ae560c3eda23374a36118710a360cd670ad01c8657de2df5eb1b24
+resample.seek.recover.tail.ch0.stats = 0.2335660 0.3523095 -0.0001218 0
+resample.seek.recover.tail.ch1.stats = 0.1333904 0.2027024 -0.0001329 0
+resample.seek.recover.tail.matches-linear = true
+truncated.0.open = open-error=unsupported-format
+truncated.0.inspect = codec="" rate=0 metadata-error=eof
+truncated.1.open = open-error=unexpected-eof
+truncated.1.inspect = codec="" rate=0 metadata-error=eof
+truncated.4.open = open-error=unexpected-eof
+truncated.4.inspect = codec="" rate=0 metadata-error=unexpected-eof
+truncated.16.open = open-error=unexpected-eof
+truncated.16.inspect = codec="" rate=0 metadata-error=unexpected-eof
+truncated.64.open = open-error=other
+truncated.64.inspect = codec="" rate=0 metadata-error=other
+truncated.quarter.open = open-error=other
+truncated.quarter.inspect = codec="" rate=0 metadata-error=other
+truncated.half.open = open-error=other
+truncated.half.inspect = codec="" rate=0 metadata-error=other
+truncated.nine-tenths.open = open-error=other
+truncated.nine-tenths.inspect = codec="" rate=0 metadata-error=other
+truncated.minus-one.open = open-error=other
+truncated.minus-one.inspect = codec="" rate=0 metadata-error=other
+id3-prefix.open = decoder="asf" rate=44100 channels=2 float32 count=14336 frames=14336 end=eof sha256=7b566b67d96da0583d8ff998b79ecac6f14549ca2cb9c10b6ca1671f186950f9 close=ok
+id3-prefix.forward = open-error=seek-required
+id3-prefix.inspect = codec="wma" rate=44100
+id3-prefix.read-metadata.error = ok
+id3-prefix.read-metadata.tags = 9
+id3-prefix.read-metadata.tag000 = namespace="asf" name="Title" qualifier="" values=["WMA Stereo Tones"] normalized=none language="" locale=0 scope=file key=title
+id3-prefix.read-metadata.tag001 = namespace="asf" name="Author" qualifier="" values=["BeatGlow"] normalized=none language="" locale=0 scope=file key=artists
+id3-prefix.read-metadata.tag002 = namespace="asf" name="title" qualifier="" values=["WMA Stereo Tones"] normalized=none language="" locale=0 scope=file key=title
+id3-prefix.read-metadata.tag003 = namespace="asf" name="Author" qualifier="" values=["BeatGlow"] normalized=none language="" locale=0 scope=file key=artists
+id3-prefix.read-metadata.tag004 = namespace="asf" name="WM/AlbumTitle" qualifier="" values=["WMA Fixtures"] normalized=none language="" locale=0 scope=file key=album
+id3-prefix.read-metadata.tag005 = namespace="asf" name="WM/TrackNumber" qualifier="" values=["3"] normalized=none language="" locale=0 scope=file key=track-number
+id3-prefix.read-metadata.tag006 = namespace="asf" name="WM/EncodingSettings" qualifier="" values=["Lavf63.1.102"] normalized=none language="" locale=0 scope=file key=unknown
+id3-prefix.read-metadata.tag007 = namespace="id3" name="TIT2" qualifier="" values=["Golden leading title"] normalized=none language="" locale=0 scope=file key=title
+id3-prefix.read-metadata.tag008 = namespace="id3" name="TPE1" qualifier="" values=["Golden leading artist"] normalized=none language="" locale=0 scope=file key=artists
+id3-prefix.read-metadata.key.title = first="WMA Stereo Tones" values=["WMA Stereo Tones" "WMA Stereo Tones"]
+id3-prefix.read-metadata.key.artists = first="BeatGlow" values=["BeatGlow" "BeatGlow"]
+id3-prefix.read-metadata.key.album = first="WMA Fixtures" values=["WMA Fixtures"]
+id3-prefix.read-metadata.key.track-number = first="3" values=["3"]
+id3-prefix.read-metadata.artwork = 0
+id3-prefix.metadata.tags = 9
+id3-prefix.metadata.tag000 = namespace="asf" name="Title" qualifier="" values=["WMA Stereo Tones"] normalized=none language="" locale=0 scope=file key=title
+id3-prefix.metadata.tag001 = namespace="asf" name="Author" qualifier="" values=["BeatGlow"] normalized=none language="" locale=0 scope=file key=artists
+id3-prefix.metadata.tag002 = namespace="asf" name="title" qualifier="" values=["WMA Stereo Tones"] normalized=none language="" locale=0 scope=file key=title
+id3-prefix.metadata.tag003 = namespace="asf" name="Author" qualifier="" values=["BeatGlow"] normalized=none language="" locale=0 scope=file key=artists
+id3-prefix.metadata.tag004 = namespace="asf" name="WM/AlbumTitle" qualifier="" values=["WMA Fixtures"] normalized=none language="" locale=0 scope=file key=album
+id3-prefix.metadata.tag005 = namespace="asf" name="WM/TrackNumber" qualifier="" values=["3"] normalized=none language="" locale=0 scope=file key=track-number
+id3-prefix.metadata.tag006 = namespace="asf" name="WM/EncodingSettings" qualifier="" values=["Lavf63.1.102"] normalized=none language="" locale=0 scope=file key=unknown
+id3-prefix.metadata.tag007 = namespace="id3" name="TIT2" qualifier="" values=["Golden leading title"] normalized=none language="" locale=0 scope=file key=title
+id3-prefix.metadata.tag008 = namespace="id3" name="TPE1" qualifier="" values=["Golden leading artist"] normalized=none language="" locale=0 scope=file key=artists
+id3-prefix.metadata.key.title = first="WMA Stereo Tones" values=["WMA Stereo Tones" "WMA Stereo Tones"]
+id3-prefix.metadata.key.artists = first="BeatGlow" values=["BeatGlow" "BeatGlow"]
+id3-prefix.metadata.key.album = first="WMA Fixtures" values=["WMA Fixtures"]
+id3-prefix.metadata.key.track-number = first="3" values=["3"]
+id3-prefix.metadata.artwork = 0
+option.track-1 = open-error=track-selection-unsupported
+option.packet-limit-1 = decoder="asf" rate=44100 channels=2 float32 count=14336 frames=0 end=packet-limit sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 close=ok
+canceled.open = open-error=canceled
+canceled.read-metadata = canceled
+canceled.read = frames=0 error=canceled
+canceled.seek = canceled
+canceled.close = ok

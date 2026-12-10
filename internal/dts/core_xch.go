@@ -27,10 +27,10 @@ func findCoreXCh(frame []byte) (int, error) {
 
 func (c *coreCoding) readXChHeader(f Frame) error {
 	r := bitsIn(f.Core[f.coreXCh:])
-	r.skip(32 + 10)
-	mode, channels := r.read(4), int(r.read(3))+1
-	if r.err != nil {
-		return r.err
+	r.Skip(32 + 10)
+	mode, channels := r.Read(4), int(r.Read(3))+1
+	if r.Err != nil {
+		return r.Err
 	}
 	if mode != 1 || channels != 1 {
 		return fmt.Errorf(

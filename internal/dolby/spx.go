@@ -3,8 +3,6 @@ package dolby
 import (
 	"fmt"
 	"math"
-
-	"github.com/BeatGlow/audio/codec/dolby/header"
 )
 
 // Spectral extension, of E-AC-3: section E3.6 of A/52, E.2.6 of ETSI TS
@@ -75,11 +73,11 @@ func (d *coreDecoder) parseSpectralExtension(blk int) error {
 		x.inu = r.Flag()
 		if x.inu {
 			for c := range nf {
-				x.in[c] = h.Mode == header.ModeMono || r.Flag()
+				x.in[c] = h.Mode == ModeMono || r.Flag()
 			}
-			x.strtf = r.Read(2)
-			x.begf = r.Read(3)
-			endf := r.Read(3)
+			x.strtf = r.Int(2)
+			x.begf = r.Int(3)
+			endf := r.Int(3)
 			if x.begf < 6 {
 				x.begin = x.begf + 2
 			} else {
@@ -93,7 +91,7 @@ func (d *coreDecoder) parseSpectralExtension(blk int) error {
 			if x.begin >= x.end || x.strtf >= x.begin {
 				return fmt.Errorf(
 					"%w: spectral extension of sub-bands %d to %d, copied from %d",
-					header.ErrFormat,
+					ErrFormat,
 					x.begin,
 					x.end,
 					x.strtf,
@@ -139,11 +137,11 @@ func (d *coreDecoder) parseSpectralExtension(blk int) error {
 		if !spxcoe && !r.Flag() { // spxcoe
 			continue
 		}
-		noffset := float64(r.Read(5)) / 32 // spxblnd
-		mstr := 3 * r.Read(2)              // mstrspxco
+		noffset := float64(r.Int(5)) / 32 // spxblnd
+		mstr := 3 * r.Int(2)              // mstrspxco
 		mant := spxBand(x.begin)
 		for b := range x.nbands {
-			exp, m := r.Read(4), r.Read(2)
+			exp, m := r.Int(4), r.Int(2)
 			var co float32
 			if exp == 15 {
 				co = float32(m) / 4

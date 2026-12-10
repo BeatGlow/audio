@@ -18,40 +18,11 @@ Lossless accepts seeded CDLMS taps where
 the published signed and zero-extended interpretations agree after
 storage in a signed 16-bit tap. Ambiguous negative taps remain unsupported.
 
-`tables.go` contains numeric parameters extracted from [FFmpeg n9.0 at d32b387f2b0a](https://github.com/FFmpeg/FFmpeg/tree/d32b387f2b0a484599d4587d651891f0c63c4238).
-The source data carries its original copyright and
-[LGPL-2.1-or-later terms](LICENSE.tables.txt). The three data sources are
-`libavcodec/wmadata.h` (coefficient, gain, exponent band and line spectral
-pair tables), `libavcodec/wma_freqs.c` (critical band edges), and
-`libavcodec/aactab.c` (AAC scalefactor Huffman codes and widths).
-
-Save those three files in a single input directory. Run the generator
-from the repository root. It verifies the source checksums.
-
-```sh
-python3 scripts/generate-wma-tables.py "$input" > internal/wma/tables.go
-goimports -w -local github.com/BeatGlow/audio internal/wma/tables.go
-```
-
-`pro_tables.go` contains the numeric Huffman books, band edges, and
-decorrelation matrices from `libavcodec/wmaprodata.h` at the same FFmpeg
-revision, under the same license.
-
-```sh
-python3 scripts/generate-wma-tables.py --pro "$input/wmaprodata.h" > internal/wma/pro_tables.go
-goimports -w -local github.com/BeatGlow/audio internal/wma/pro_tables.go
-```
-
-`voice_tables.go` contains numeric LSP, gain, pulse interpolation, and
-denoise tables from `libavcodec/wmavoice_data.h` and the 94 window offsets
-from `libavcodec/wmavoice.c` at the same revision.
-
-```sh
-grep -m 1 -A 8 'static const.*\[94\]' "$input/wmavoice.c" > "$input/voice-offsets.txt"
-python3 scripts/generate-wma-tables.py --voice "$input/wmavoice_data.h" \
-    "$input/voice-offsets.txt" > internal/wma/voice_tables.go
-goimports -w -local github.com/BeatGlow/audio internal/wma/voice_tables.go
-```
+`tables.go`, `pro_tables.go` and `voice_tables.go` hold the numeric tables
+the bitstreams define: coefficient, gain, exponent band, line spectral pair
+and critical band tables, the Huffman books, band edges and decorrelation
+matrices of WMA Pro, and the LSP, gain, pulse interpolation, denoise and
+window offset tables of WMA Voice.
 
 - [WMA Standard fixture sources](../../testdata/wma-standard.md)
 - [WMA Pro, Lossless, and Voice fixture sources](../../testdata/wma-variants.md)

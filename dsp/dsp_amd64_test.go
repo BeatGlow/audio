@@ -14,9 +14,10 @@ import (
 	"golang.org/x/sys/cpu"
 
 	"github.com/BeatGlow/audio/dsp"
+	"github.com/BeatGlow/audio/dsp/window"
 )
 
-// TestAMD64SIMDMatchesScalar exercises the same public FFT and resampling
+// TestAMD64SIMDMatchesScalar exercises the same public spectrum and resampling
 // APIs on both backends in separate processes so dispatch stays immutable.
 func TestAMD64SIMDMatchesScalar(t *testing.T) {
 	const scalarChild = "BEATGLOW_DSP_SCALAR_CHILD"
@@ -93,12 +94,12 @@ func amd64ParityResults(t *testing.T) []float32 {
 	}
 	var output []float32
 	for _, size := range []int{8, 16, 2048, 4096} {
-		f, err := dsp.NewFFT(size, dsp.Hann)
+		analyzer, err := dsp.NewSpectrumAnalyzer(size, window.PeriodicHann)
 		if err != nil {
 			t.Fatal(err)
 		}
 		left, right := make([]float32, size/2+1), make([]float32, size/2+1)
-		f.Spectrum(left, right, src[:size])
+		analyzer.Spectrum(left, right, src[:size])
 		output = append(output, left...)
 		output = append(output, right...)
 	}

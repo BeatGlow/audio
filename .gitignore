@@ -11,11 +11,13 @@
 !/.gitignore
 !/.gitattributes
 !/AGENTS.md
+!/THIRD-PARTY.md
 !/.pre-commit-config.yaml
 !/.gitea/workflows/checks.yaml
-!/scripts/check-goimports.sh
-!/scripts/check-go-race.sh
-!/scripts/generate-wma-tables.py
+!/.gitea/workflows/ci-image.yaml
+!/ci/image/Dockerfile
+!/scripts/check-go.sh
+!/scripts/go-packages.py
 !/scripts/mp3-iso-fixtures.py
 !/.golangci.yaml
 !/.markdownlint.yaml
@@ -30,10 +32,12 @@
 !**/testdata/**/*.ac3
 !**/testdata/**/*.adts
 !**/testdata/**/*.bin
+!**/testdata/**/*.caf
 !**/testdata/**/*.csv.gz
 !**/testdata/**/*.dff
 !**/testdata/**/*.dsf
 !**/testdata/**/*.dts
+!**/testdata/**/*.dtshd
 !**/testdata/**/*.eac3
 !**/testdata/**/*.f32le
 !**/testdata/**/*.f32le.gz
@@ -41,6 +45,9 @@
 !**/testdata/**/*.it
 !**/testdata/**/*.iso.gz
 !**/testdata/**/*.m4a
+!**/testdata/**/*.mid
+!**/testdata/**/*.sf2
+!**/testdata/**/*.rmi
 !**/testdata/**/*.mka
 !**/testdata/**/*.mod
 !**/testdata/**/*.mp3
@@ -53,8 +60,10 @@
 !**/testdata/**/*.s16le
 !**/testdata/**/*.s16le.gz
 !**/testdata/**/*.s3m
+!**/testdata/**/*.sid
 !**/testdata/**/*.stm
 !**/testdata/**/*.thd
+!**/testdata/**/*.tta
 !**/testdata/**/*.wav
 !**/testdata/**/*.webm
 !**/testdata/**/*.wma
@@ -64,21 +73,29 @@
 # APE bitstream text fixtures
 !/testdata/ape/*.b64
 
+# TTA expected PCM hashes
+!/testdata/tta/*.sha256
+
+# HVSC song length database (approved exception to the 1 MB fixture rule)
+!/media/sequencer/sid/internal/songlengths/Songlengths.md5
+
+# Commodore 64 ROM images for the SID machine
+
+# WavPack PCM fixtures
+!/media/codec/wavpack/testdata/pcm.json
+
 !README.md
+!/assets/readme/*.svg
 !/docs/compatibility.md
-!/docs/encoder-api.md
+!/docs/extending.md
+!/docs/writing.md
+!/docs/design.md
 !/docs/releasing.md
 !LICENSE
 !LICENSE.*
-!/codec/alac/NOTICE.md
-!/codec/wave/FORMAT.md
-!/internal/dsd/LICENSE-WAVPACK.md
-!/codec/**/UPSTREAM.md
-!/internal/**/UPSTREAM.md
-!/internal/m4a/UPSTREAM.md
-!/internal/aaclc/UPSTREAM.md
-!/internal/heaac/NOTICE.md
-!/internal/heaac/UPSTREAM.md
+!/media/container/wave/FORMAT.md
+!/media/sequencer/sid/internal/sid/BENCHMARKS.md
+!/internal/alac/NOTICE.md
 !/internal/wma/TABLES.md
 !/testdata/vorbis.md
 !/testdata/wma-standard.md
@@ -88,13 +105,11 @@
 !/testdata/matroska-aac.md
 !/testdata/mp4-heaac.md
 !/testdata/matroska-dolby.md
-!/internal/dolby/PROVENANCE.md
+!/testdata/caf.md
 !/internal/dolby/testdata/README.md
 
-!/internal/opus/UPSTREAM.md
 !/testdata/opus-webm.md
 !/testdata/opus-flac-containers.md
-!/internal/truehd/UPSTREAM.md
 !/internal/truehd/testdata/generate_71.py
 
 !/internal/dts/CORE.md
@@ -107,55 +122,55 @@
 # ...even if they are in subdirectories
 !*/
 
-!/internal/test/tracker/module-replay/testdata/generate.py
+!/internal/test/sequencer/module-replay/testdata/generate.py
 
-!/internal/test/tracker/stm-verification/corpus.json
-!/internal/test/tracker/stm-verification/suite.json
-!/internal/test/tracker/stm-verification/RESULTS.md
-!/internal/test/tracker/stm-verification/reference/render-st2play.c
-!/internal/test/tracker/stm-verification/reference/generate-fixtures.py
-!/internal/test/tracker/stm-verification/reference/capture.py
+!/internal/test/sequencer/stm-verification/corpus.json
+!/internal/test/sequencer/stm-verification/suite.json
+!/internal/test/sequencer/stm-verification/RESULTS.md
+!/internal/test/sequencer/stm-verification/reference/render-st2play.c
+!/internal/test/sequencer/stm-verification/reference/generate-fixtures.py
+!/internal/test/sequencer/stm-verification/reference/capture.py
 
-!/internal/test/tracker/baseline-effects/reference/render-xmp.c
-!/internal/test/tracker/baseline-effects/reference/render-pt2.c
-!/internal/test/tracker/baseline-effects/EFFECTS.md
-!/internal/test/tracker/baseline-effects/reference/freeze.py
+!/internal/test/sequencer/baseline-effects/reference/render-xmp.c
+!/internal/test/sequencer/baseline-effects/reference/render-pt2.c
+!/internal/test/sequencer/baseline-effects/EFFECTS.md
+!/internal/test/sequencer/baseline-effects/reference/freeze.py
 
-!/internal/test/tracker/mod-verification/corpus.json
-!/internal/test/tracker/mod-verification/openmpt-fixtures.json
-!/internal/test/tracker/mod-verification/vblank-fixtures.json
-!/internal/test/tracker/mod-verification/reference/render-openmpt.c
-!/internal/test/tracker/mod-verification/reference/generate-fixtures.py
-!/internal/test/tracker/mod-verification/reference/prepare-pt2.py
-!/internal/test/tracker/mod-verification/reference/VBLANK-ARCHIVE.md
-!/internal/test/tracker/mod-verification/reference/PC-ARCHIVE.md
-!/internal/test/tracker/mod-verification/reference/noisetracker/*
-!/internal/test/tracker/mod-verification/reference/testdata/baseline-check-44100.csv
-!/internal/test/tracker/mod-verification/reference/testdata/baseline-check-48000.csv
+!/internal/test/sequencer/mod-verification/corpus.json
+!/internal/test/sequencer/mod-verification/openmpt-fixtures.json
+!/internal/test/sequencer/mod-verification/vblank-fixtures.json
+!/internal/test/sequencer/mod-verification/reference/render-openmpt.c
+!/internal/test/sequencer/mod-verification/reference/generate-fixtures.py
+!/internal/test/sequencer/mod-verification/reference/prepare-pt2.py
+!/internal/test/sequencer/mod-verification/reference/VBLANK-ARCHIVE.md
+!/internal/test/sequencer/mod-verification/reference/PC-ARCHIVE.md
+!/internal/test/sequencer/mod-verification/reference/noisetracker/*
+!/internal/test/sequencer/mod-verification/reference/testdata/baseline-check-44100.csv
+!/internal/test/sequencer/mod-verification/reference/testdata/baseline-check-48000.csv
 
-!/internal/test/tracker/s3m-verification/corpus.json
-!/internal/test/tracker/s3m-verification/suite.json
-!/internal/test/tracker/s3m-verification/reference/render-st3play.c
-!/internal/test/tracker/s3m-verification/reference/capture.py
-!/internal/test/tracker/s3m-verification/RESULTS.md
+!/internal/test/sequencer/s3m-verification/corpus.json
+!/internal/test/sequencer/s3m-verification/suite.json
+!/internal/test/sequencer/s3m-verification/reference/render-st3play.c
+!/internal/test/sequencer/s3m-verification/reference/capture.py
+!/internal/test/sequencer/s3m-verification/RESULTS.md
 
-!/internal/test/tracker/mtm-verification/corpus.json
-!/internal/test/tracker/mtm-verification/fixtures.json
-!/internal/test/tracker/mtm-verification/reference/generate-fixtures.py
-!/internal/test/tracker/mtm-verification/reference/align-captures.py
-!/internal/test/tracker/mtm-verification/reference/capture-staging.py
-!/internal/test/tracker/mtm-verification/reference/dosbox-staging-0.83.1-capture.patch
-!/internal/test/tracker/mtm-verification/RESULTS.md
+!/internal/test/sequencer/mtm-verification/corpus.json
+!/internal/test/sequencer/mtm-verification/fixtures.json
+!/internal/test/sequencer/mtm-verification/reference/generate-fixtures.py
+!/internal/test/sequencer/mtm-verification/reference/align-captures.py
+!/internal/test/sequencer/mtm-verification/reference/capture-staging.py
+!/internal/test/sequencer/mtm-verification/reference/dosbox-staging-0.83.1-capture.patch
+!/internal/test/sequencer/mtm-verification/RESULTS.md
 
-!/internal/test/tracker/xm-verification/corpus.json
-!/internal/test/tracker/xm-verification/suite.json
-!/internal/test/tracker/xm-verification/reference/generate-fixtures.py
-!/internal/test/tracker/xm-verification/reference/ft2-audit.patch
-!/internal/test/tracker/xm-verification/reference/testdata/baseline-check-44100.csv
-!/internal/test/tracker/xm-verification/reference/testdata/baseline-check-48000.csv
+!/internal/test/sequencer/xm-verification/corpus.json
+!/internal/test/sequencer/xm-verification/suite.json
+!/internal/test/sequencer/xm-verification/reference/generate-fixtures.py
+!/internal/test/sequencer/xm-verification/reference/ft2-audit.patch
+!/internal/test/sequencer/xm-verification/reference/testdata/baseline-check-44100.csv
+!/internal/test/sequencer/xm-verification/reference/testdata/baseline-check-48000.csv
 
-!/internal/test/tracker/it-verification/corpus.json
-!/internal/test/tracker/it-verification/suite.json
-!/internal/test/tracker/it-verification/reference/generate-it-effects.py
-!/internal/test/tracker/it-verification/reference/it2play-empty-sample.patch
-!/internal/test/tracker/it-verification/reference/it2play-extended-sample-table.patch
+!/internal/test/sequencer/it-verification/corpus.json
+!/internal/test/sequencer/it-verification/suite.json
+!/internal/test/sequencer/it-verification/reference/generate-it-effects.py
+!/internal/test/sequencer/it-verification/reference/it2play-empty-sample.patch
+!/internal/test/sequencer/it-verification/reference/it2play-extended-sample-table.patch

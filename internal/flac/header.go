@@ -2,8 +2,6 @@ package flac
 
 import (
 	"math/bits"
-
-	"github.com/BeatGlow/audio/codec/flac/header"
 )
 
 // Frame-header fields and lookup tables are defined in RFC 9639 section 9.1.
@@ -17,15 +15,17 @@ type frameHeader struct {
 	depth      int
 	channels   int
 	assignment byte
+	variable   bool   // The number counts samples, not frames.
+	number     uint64 // Frame or first sample number.
 }
 
-func readFrameHeader(r *Reader, info header.StreamInfo) (frameHeader, error) {
+func readFrameHeader(r *Reader, info StreamInfo) (frameHeader, error) {
 	first, err := r.ReadBits(8)
 	if err != nil {
 		return frameHeader{}, err
 	}
 	if first != 0xff {
-		return frameHeader{}, header.ErrUnsupported
+		return frameHeader{}, ErrUnsupported
 	}
 
 	fields := headerReader{bits: r, crc: frameCRC8Table[byte(first)]}
@@ -34,7 +34,7 @@ func readFrameHeader(r *Reader, info header.StreamInfo) (frameHeader, error) {
 		return frameHeader{}, err
 	}
 	if byte(second)&0xfe != 0xf8 {
-		return frameHeader{}, header.ErrUnsupported
+		return frameHeader{}, ErrUnsupported
 	}
 
 	codes, err := fields.read(16)
@@ -46,10 +46,12 @@ func readFrameHeader(r *Reader, info header.StreamInfo) (frameHeader, error) {
 	assignment := byte(codes>>4) & 15
 	depthCode := byte(codes>>1) & 7
 	if codes&1 != 0 || blockCode == 0 || rateCode == 15 || assignment > 10 || depthCode == 3 {
-		return frameHeader{}, header.ErrUnsupported
+		return frameHeader{}, ErrUnsupported
 	}
 
-	if err := fields.readNumber(second&1 != 0); err != nil {
+	variable := second&1 != 0
+	number, err := fields.readNumber(variable)
+	if err != nil {
 		return frameHeader{}, err
 	}
 	blockSize, err := fields.blockSize(blockCode)
@@ -65,7 +67,7 @@ func readFrameHeader(r *Reader, info header.StreamInfo) (frameHeader, error) {
 		depth = info.BitDepth
 	}
 	if rate == 0 || depth < 4 || depth > 32 {
-		return frameHeader{}, header.ErrUnsupported
+		return frameHeader{}, ErrUnsupported
 	}
 
 	checksum, err := r.ReadBits(8)
@@ -83,6 +85,7 @@ func readFrameHeader(r *Reader, info header.StreamInfo) (frameHeader, error) {
 	return frameHeader{
 		blockSize: blockSize, sampleRate: rate, depth: depth,
 		channels: channels, assignment: assignment,
+		variable: variable, number: number,
 	}, nil
 }
 
@@ -103,32 +106,32 @@ func (h *headerReader) read(width uint) (uint64, error) {
 	return value, nil
 }
 
-func (h *headerReader) readNumber(variable bool) error {
+func (h *headerReader) readNumber(variable bool) (uint64, error) {
 	first, err := h.read(8)
 	if err != nil || first < 0x80 {
-		return err
+		return first, err
 	}
 	octets := bits.LeadingZeros8(^byte(first))
 	if octets < 2 || octets > 7 || octets == 7 && !variable {
-		return header.ErrUnsupported
+		return 0, ErrUnsupported
 	}
 
 	number := first & ((1 << (7 - octets)) - 1)
 	for range octets - 1 {
 		next, err := h.read(8)
 		if err != nil {
-			return err
+			return 0, err
 		}
 		if next&0xc0 != 0x80 {
-			return header.ErrUnsupported
+			return 0, ErrUnsupported
 		}
 		number = number<<6 | next&0x3f
 	}
 	minimum := [...]uint64{0, 0, 1 << 7, 1 << 11, 1 << 16, 1 << 21, 1 << 26, 1 << 31}
 	if number < minimum[octets] {
-		return header.ErrUnsupported
+		return 0, ErrUnsupported
 	}
-	return nil
+	return number, nil
 }
 
 func (h *headerReader) blockSize(code byte) (int, error) {
@@ -144,7 +147,7 @@ func (h *headerReader) blockSize(code byte) (int, error) {
 			return 0, err
 		}
 		if value == 65535 {
-			return 0, header.ErrUnsupported
+			return 0, ErrUnsupported
 		}
 		return int(value) + 1, nil
 	default:

@@ -6,8 +6,6 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
-	"math"
-	"math/bits"
 	"path"
 	"strings"
 
@@ -18,13 +16,13 @@ import (
 // ErrCUETrack indicates a missing or invalid audio track in a CUE sheet.
 var ErrCUETrack = errors.New("waveform: invalid CUE audio track")
 
-// WaveFormCUE measures an AUDIO track from the FLAC file named by its FILE
+// CUETrack measures an AUDIO track from the FLAC file named by its FILE
 // directive. Paths are relative to the sheet in library. INDEX 01 starts the
 // range and the next track's INDEX 01 in the same FILE ends it. The last track
 // in each FILE ends at EOF. CUE positions use 75 sectors per second.
-// WaveFormCUE opens and closes both the sheet and its referenced file.
+// CUETrack opens and closes both the sheet and its referenced file.
 // A nil context returns [audio.ErrNilContext].
-func WaveFormCUE(ctx context.Context, library fs.FS, sheetPath string, trackNumber int, options Options) ([][Channels]float32, error) {
+func CUETrack(ctx context.Context, library fs.FS, sheetPath string, trackNumber int, options Options) ([][Channels]float32, error) {
 	if ctx == nil {
 		return nil, audio.ErrNilContext
 	}
@@ -46,7 +44,7 @@ func WaveFormCUE(ctx context.Context, library fs.FS, sheetPath string, trackNumb
 		if track.Number != trackNumber || !track.Audio() {
 			continue
 		}
-		file, err := openCUEWaveform(ctx, library, sheetPath, track.Index01.File, options.SampleRate)
+		file, err := openCUEWaveform(ctx, library, sheetPath, track.Index01.File, options.RateHz)
 		if err != nil {
 			return nil, err
 		}
@@ -56,12 +54,12 @@ func WaveFormCUE(ctx context.Context, library fs.FS, sheetPath string, trackNumb
 	return nil, fmt.Errorf("%w: no AUDIO track %02d", ErrCUETrack, trackNumber)
 }
 
-// WaveFormsCUE returns the waveforms of all AUDIO tracks, keyed by CUE track
-// number. It uses the same INDEX 01 ranges as WaveFormCUE and decodes each FILE
+// CUETracks returns the waveforms of all AUDIO tracks, keyed by CUE track
+// number. It uses the same INDEX 01 ranges as CUETrack and decodes each FILE
 // group in one forward pass. It opens and closes the sheet and each FLAC used
 // by an AUDIO track. A sheet without AUDIO tracks returns ErrCUETrack.
 // A nil context returns [audio.ErrNilContext].
-func WaveFormsCUE(ctx context.Context, library fs.FS, sheetPath string, options Options) (map[int][][Channels]float32, error) {
+func CUETracks(ctx context.Context, library fs.FS, sheetPath string, options Options) (map[int][][Channels]float32, error) {
 	if ctx == nil {
 		return nil, audio.ErrNilContext
 	}
@@ -100,7 +98,7 @@ func measureCUEGroup(ctx context.Context, library fs.FS, sheetPath string, track
 	if len(tracks) == 0 {
 		return nil
 	}
-	file, err := openCUEWaveform(ctx, library, sheetPath, tracks[0].Index01.File, options.SampleRate)
+	file, err := openCUEWaveform(ctx, library, sheetPath, tracks[0].Index01.File, options.RateHz)
 	if err != nil {
 		return err
 	}
@@ -156,7 +154,7 @@ type cueWaveformFile struct {
 	haveTotal bool
 }
 
-func openCUEWaveform(ctx context.Context, library fs.FS, sheetPath, fileName string, sampleRate int) (*cueWaveformFile, error) {
+func openCUEWaveform(ctx context.Context, library fs.FS, sheetPath, fileName string, rateHz int) (*cueWaveformFile, error) {
 	name := strings.ReplaceAll(fileName, "\\", "/")
 	filePath := path.Join(path.Dir(sheetPath), name)
 	if path.IsAbs(name) || strings.Contains(name, ":") || !fs.ValidPath(filePath) || !strings.EqualFold(path.Ext(name), ".flac") {
@@ -166,7 +164,7 @@ func openCUEWaveform(ctx context.Context, library fs.FS, sheetPath, fileName str
 	if err != nil {
 		return nil, err
 	}
-	decoder, err := openDecoder(ctx, input, sampleRate)
+	decoder, err := openDecoder(ctx, input, rateHz, 0)
 	if err != nil {
 		_ = input.Close()
 		return nil, err
@@ -210,10 +208,8 @@ func (f *cueWaveformFile) measure(ctx context.Context, start, end int64, points 
 }
 
 func cueFrame(sector, rate int64) (int64, bool) {
-	hi, lo := bits.Mul64(uint64(sector), uint64(rate))
-	if hi >= 75 {
+	if sector < 0 || rate < 0 {
 		return 0, false
 	}
-	frame, _ := bits.Div64(hi, lo, 75)
-	return int64(frame), frame <= math.MaxInt64
+	return audio.Rescale(sector, uint64(rate), 75, audio.RoundDown)
 }

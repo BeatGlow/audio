@@ -1,5 +1,3 @@
-// SPDX-License-Identifier: MIT
-
 package m4a
 
 import (
@@ -8,6 +6,7 @@ import (
 	"math/bits"
 	"time"
 
+	"github.com/BeatGlow/audio"
 	"github.com/BeatGlow/audio/internal/m4a/box"
 )
 
@@ -27,11 +26,9 @@ type presentation struct {
 	presented uint64
 	lead      uint64
 
-	// Retain a finite edit's original duration for conversion directly to
-	// PCM frames, avoiding an intermediate rounding to media ticks.
+	// Retain a finite edit's original duration.
 	mediaEnd        uint64
 	segmentDuration uint64
-	movieTimescale  uint32
 
 	// seekErr is the ErrUnsupported error SeekTime returns for a non-negative
 	// time, or nil when the track can be time-sought.
@@ -92,7 +89,6 @@ func resolvePresentation(tr *track, movieTS uint32, runs []box.SttsRun, fragment
 			w.seekErr = fmt.Errorf("go-m4a: time seek on an edit list with %s is unsupported: %w", reason, ErrUnsupported)
 		} else if rest[0].SegmentDuration > 0 {
 			w.segmentDuration = rest[0].SegmentDuration
-			w.movieTimescale = movieTS
 		}
 	}
 
@@ -170,21 +166,23 @@ func (rd *Reader) setPresentation(tr *track, movieTS uint32, runs []box.SttsRun,
 	rd.info.EncoderDelay = int64(min(w.start, math.MaxInt64))
 	rd.info.Duration = ticksToDuration(w.presented, tr.mdhdTS)
 	rd.info.StartOffset = ticksToDuration(w.lead, movieTS)
+	rd.info.MediaTicks = w.mediaEnd
+	rd.info.MovieTimescale = movieTS
+	rd.info.SegmentDuration = w.segmentDuration
+	rd.info.StartTicks = w.start
+	rd.info.PresentedTicks = w.presented
+	rd.info.PresentationErr = w.seekErr
 }
 
 // ticksToDuration converts ticks at the given timescale (ticks per second) to a
 // time.Duration, rounding down in integer arithmetic so the result is identical
 // on every platform. It saturates at MaxInt64 and returns 0 for a zero timescale.
 func ticksToDuration(ticks uint64, timescale uint32) time.Duration {
-	if timescale == 0 {
-		return 0
-	}
-	hi, lo := bits.Mul64(ticks, uint64(time.Second))
-	if hi >= uint64(timescale) {
-		return math.MaxInt64 // the quotient does not fit uint64; Div64 would panic
-	}
-	q, _ := bits.Div64(hi, lo, uint64(timescale))
-	if q > math.MaxInt64 {
+	q, ok := audio.Rescale(ticks, uint64(time.Second), uint64(timescale), audio.RoundDown)
+	if !ok || q > math.MaxInt64 {
+		if timescale == 0 {
+			return 0
+		}
 		return math.MaxInt64
 	}
 	return time.Duration(q)

@@ -1,9 +1,6 @@
-// SPDX-FileCopyrightText: 2026 The Pion community <https://pion.ly>
-// SPDX-License-Identifier: MIT
-
 package silk
 
-// nolint: dupl, gochecknoglobals, unused
+// nolint: dupl, gochecknoglobals
 var (
 	// +-------+-----------------------------------------------------------+
 	// | Stage | PDF                                                       |

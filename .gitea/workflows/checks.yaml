@@ -4,7 +4,14 @@ on:
   push:
     branches: [dev, main]
 
+# A newer push to the same branch or pull request cancels the older run.
+concurrency:
+  group: checks-${{ github.event_name }}-${{ github.head_ref || github.ref }}
+  cancel-in-progress: true
+
 env:
+  # Pull requests check only what they change. Pushes check everything.
+  CHECK_BASE: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || '' }}
   CGO_ENABLED: "0"
   GO_VERSION: "1.27.4"
   GOTOOLCHAIN: local
@@ -13,76 +20,173 @@ jobs:
   go:
     name: Go and repository checks
     runs-on: ubuntu-latest
+    container:
+      # Built from ci/image/Dockerfile with Go, the linters and hook
+      # environments preinstalled. Each build gets a new date tag, so
+      # runners that keep cached images still pick up changes.
+      image: git.maze.io/beatglow/audio-ci:go1.27.4-trixie-20261202
     steps:
       - uses: actions/checkout@v4
         with:
+          fetch-depth: 0
           lfs: true
-      - uses: actions/setup-go@v5
+      - name: Restore Go build cache
+        uses: actions/cache/restore@v4
         with:
-          go-version: ${{ env.GO_VERSION }}
-          cache: false
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-      - name: Cache Go and tool builds
-        uses: actions/cache@v4
-        with:
-          path: |
-            ~/go/pkg/mod
-            ~/.cache/go-build
-          key: ${{ runner.os }}-${{ runner.arch }}-go-${{ hashFiles('go.mod', 'go.sum', '.gitea/workflows/checks.yaml') }}
-          restore-keys: ${{ runner.os }}-${{ runner.arch }}-go-
-      - name: Cache pre-commit environments
-        uses: actions/cache@v4
-        with:
-          path: ~/.cache/pre-commit
-          key: ${{ runner.os }}-${{ runner.arch }}-pre-commit-py312-4.7.0-${{ hashFiles('.pre-commit-config.yaml', 'go.mod') }}
-      - name: Install pre-commit and goimports
-        run: |
-          python -m pip install pre-commit==4.7.0
-          export GOBIN="$RUNNER_TEMP/go-bin"
-          go install golang.org/x/tools/cmd/goimports@v0.52.0
-          echo "$GOBIN" >> "$GITHUB_PATH"
+          path: ~/.cache/go-build
+          key: ${{ runner.os }}-${{ runner.arch }}-go-build-${{ github.sha }}
+          restore-keys: ${{ runner.os }}-${{ runner.arch }}-go-build-
       - name: Check module
         run: |
           go mod verify
           go mod tidy -diff
       - name: Run pre-commit checks
-        run: pre-commit run --all-files --show-diff-on-failure
+        env:
+          # go-test covers go-unit.
+          SKIP: go-unit
+        run: |
+          set -eu
+          for stage in pre-commit pre-push; do
+            if [ -n "$CHECK_BASE" ]; then
+              pre-commit run --hook-stage "$stage" --from-ref "$CHECK_BASE" --to-ref HEAD --show-diff-on-failure
+            else
+              pre-commit run --hook-stage "$stage" --all-files --show-diff-on-failure
+            fi
+          done
       - name: Test scalar fallback
-        run: go test -mod=readonly -count=1 -tags purego ./...
+        run: sh scripts/check-go.sh test -tags purego
+      # Pull requests build the packages their change can affect for every
+      # target; pushes build everything.
       - name: Cross-build
         run: |
           set -eu
+          selected=$(python3 scripts/go-packages.py)
+          if [ -z "$selected" ]; then
+            echo "No Go packages to build."
+            exit 0
+          fi
           for target in linux/arm linux/arm64 linux/amd64 darwin/arm64 darwin/amd64; do
-            GOOS="${target%/*}" GOARCH="${target#*/}" go build -mod=readonly ./...
+            export GOOS="${target%/*}" GOARCH="${target#*/}"
+            # Test-only packages have nothing to build.
+            packages=$(go list -mod=readonly -e -f '{{if .GoFiles}}{{.ImportPath}}{{end}}' $selected)
+            if [ -n "$packages" ]; then
+              go build -mod=readonly $packages
+            fi
           done
+      # Every run saves its cache, so a merge needs no second run to warm
+      # it. Go drops build cache entries unused for five days.
+      - name: Save Go build cache
+        if: success()
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.cache/go-build
+          key: ${{ runner.os }}-${{ runner.arch }}-go-build-${{ github.sha }}
 
   race:
     name: Go race tests
     runs-on: ubuntu-latest
+    container:
+      # Built from ci/image/Dockerfile with Go, the linters and hook
+      # environments preinstalled. Each build gets a new date tag, so
+      # runners that keep cached images still pick up changes.
+      image: git.maze.io/beatglow/audio-ci:go1.27.4-trixie-20261202
     env:
       CGO_ENABLED: "1"
     steps:
       - uses: actions/checkout@v4
         with:
+          fetch-depth: 0
           lfs: true
           persist-credentials: false
-      - uses: actions/setup-go@v5
+      - name: Restore Go build cache
+        uses: actions/cache/restore@v4
         with:
-          go-version: ${{ env.GO_VERSION }}
-          cache: false
-      - run: go test -mod=readonly -race -count=1 ./...
+          path: ~/.cache/go-build
+          key: ${{ runner.os }}-${{ runner.arch }}-go-build-race-${{ github.sha }}
+          restore-keys: ${{ runner.os }}-${{ runner.arch }}-go-build-race-
+      - name: Race tests
+        run: |
+          set -eu
+          selected=$(python3 scripts/go-packages.py)
+          if [ -n "$selected" ]; then
+            go test -mod=readonly -race -count=1 $selected
+          fi
+      - name: Save Go build cache
+        if: success()
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.cache/go-build
+          key: ${{ runner.os }}-${{ runner.arch }}-go-build-race-${{ github.sha }}
+
+  cross:
+    name: Go tests for ${{ matrix.goarch }}
+    # Runs the tests for other architectures on amd64 under user-mode QEMU,
+    # covering their assembly kernels and float results.
+    runs-on: ubuntu-latest
+    container:
+      image: git.maze.io/beatglow/audio-ci:go1.27.4-trixie-20261202
+    strategy:
+      matrix:
+        include:
+          - goarch: arm64
+            qemu: qemu-aarch64
+    env:
+      GOARCH: ${{ matrix.goarch }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          lfs: true
+          persist-credentials: false
+      - name: Restore Go build cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.cache/go-build
+          key: ${{ runner.os }}-${{ runner.arch }}-go-build-${{ matrix.goarch }}-${{ github.sha }}
+          restore-keys: ${{ runner.os }}-${{ runner.arch }}-go-build-${{ matrix.goarch }}-
+      - name: Install QEMU
+        run: |
+          if ! command -v ${{ matrix.qemu }} >/dev/null; then
+            apt-get update -qq
+            apt-get install -y -qq --no-install-recommends qemu-user >/dev/null
+          fi
+      - name: Tests
+        run: |
+          set -eu
+          selected=$(python3 scripts/go-packages.py)
+          if [ -z "$selected" ]; then
+            echo "No Go packages to test."
+            exit 0
+          fi
+          # Only architecture-specific code: packages with assembly or
+          # files for this GOARCH, and the golden decoder and encoder
+          # records, whose float results differ per architecture. Tests
+          # that start other binaries cannot run under -exec.
+          packages=$(go list -mod=readonly -f '{{.ImportPath}}{{range .GoFiles}} {{.}}{{end}}{{range .SFiles}} {{.}}{{end}}' $selected |
+            awk -v arch="$GOARCH" '$0 ~ "_" arch "\\.(go|s)( |$)" {print $1}')
+          if [ -n "$packages" ]; then
+            go test -mod=readonly -count=1 -timeout 30m -exec ${{ matrix.qemu }} $packages
+          fi
+          if echo "$selected" | grep -qE '(^|/)internal/test/golden$|^\./\.\.\.$'; then
+            go test -mod=readonly -count=1 -timeout 30m -exec ${{ matrix.qemu }} -run '^(TestFixtures|TestEncoders)$' ./internal/test/golden
+          fi
+      - name: Save Go build cache
+        if: success()
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.cache/go-build
+          key: ${{ runner.os }}-${{ runner.arch }}-go-build-${{ matrix.goarch }}-${{ github.sha }}
 
   vulnerabilities:
     name: Go vulnerability scan
     runs-on: ubuntu-latest
+    container:
+      # Built from ci/image/Dockerfile with Go, the linters and hook
+      # environments preinstalled. Each build gets a new date tag, so
+      # runners that keep cached images still pick up changes.
+      image: git.maze.io/beatglow/audio-ci:go1.27.4-trixie-20261202
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - uses: actions/setup-go@v5
-        with:
-          go-version: ${{ env.GO_VERSION }}
-          cache: false
-      - run: go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./...
+      - run: govulncheck ./...

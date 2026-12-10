@@ -12,6 +12,7 @@ import (
 	"unsafe"
 
 	"github.com/BeatGlow/audio"
+	"github.com/BeatGlow/audio/media"
 )
 
 type dsdTransport struct {
@@ -30,9 +31,9 @@ const (
 	formatDSDU32BE    sampleFormat = 52
 )
 
-func playDSD(ctx context.Context, name string, source audio.DSDSource, dsd audio.DSDFormat, mode DSDMode) error {
+func playDSD(ctx context.Context, name string, source media.DSDSource, dsd media.DSDFormat, mode DSDMode) error {
 	if mode == DSDOverPCM {
-		carrier, err := audio.NewDoPReader(source)
+		carrier, err := media.NewDoPReader(source)
 		if err != nil {
 			return err
 		}
@@ -70,7 +71,7 @@ func openExactDSDDevice(ctx context.Context, name string, rate int, layout audio
 	if actualRate != rate {
 		return nil, errors.Join(fmt.Errorf("alsa: DSD carrier requires %d Hz, device selected %d Hz", rate, actualRate), device.close())
 	}
-	actualLayout, err := device.channelLayout(len(layout))
+	actualLayout, _, err := device.channelLayout(len(layout))
 	if err == nil && !slices.Equal(layout, actualLayout) {
 		err = fmt.Errorf("alsa: DSD channel order %v differs from hardware order %v", layout, actualLayout)
 	}
@@ -80,7 +81,7 @@ func openExactDSDDevice(ctx context.Context, name string, rate int, layout audio
 	return device, nil
 }
 
-func playDoP(ctx context.Context, name string, carrier *audio.DoPReader) error {
+func playDoP(ctx context.Context, name string, carrier *media.DoPReader) error {
 	format := carrier.PCMFormat()
 	channels := len(format.Layout)
 	var failures error
@@ -143,7 +144,7 @@ func writeDoP(ctx context.Context, device playbackPCM, carrier io.Reader, channe
 	}
 }
 
-func writeNativeDSD(ctx context.Context, device playbackPCM, source io.Reader, format audio.DSDFormat, transport dsdTransport) error {
+func writeNativeDSD(ctx context.Context, device playbackPCM, source io.Reader, format media.DSDFormat, transport dsdTransport) error {
 	const silence = 0x69
 	channels, width := len(format.Layout), transport.bytes
 	frameBytes := channels * width

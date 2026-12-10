@@ -19,27 +19,27 @@ func (c *channelStream) readTNS(b *bitReader, rateIndex int, reconstruct bool) {
 	last := len(c.info.offsets) - 1
 	limit := min(c.info.maxSFB, maxBands)
 	for window := range SamplesPerFrame / c.info.size {
-		count := b.read(filterBits)
+		count := b.Int(filterBits)
 		if count == 0 {
 			continue
 		}
-		resolution := 3 + b.read(1)
+		resolution := 3 + b.Int(1)
 		bottom := last
 		for i := range count {
 			top := bottom
-			bottom = max(0, top-b.read(lengthBits))
-			order := b.read(orderBits)
+			bottom = max(0, top-b.Int(lengthBits))
+			order := b.Int(orderBits)
 			if order == 0 {
 				continue
 			}
 			if order > maxOrder {
-				b.err = errInvalidWindow
+				b.Err = errInvalidWindow
 				return
 			}
-			direction := 1 - 2*b.read(1)
-			width := resolution - b.read(1)
+			direction := 1 - 2*b.Int(1)
+			width := resolution - b.Int(1)
 			if !reconstruct {
-				b.skip(order * width)
+				b.Skip(order * width)
 				continue
 			}
 			filter := &c.tns[window][i]
@@ -48,7 +48,7 @@ func (c *channelStream) readTNS(b *bitReader, rateIndex int, reconstruct bool) {
 			filter.order = order
 			var next [12]float64
 			for j := range order {
-				value := b.read(width)
+				value := b.Int(width)
 				denominator := float64(int(1)<<(resolution-1)) - 0.5
 				if value >= 1<<(width-1) {
 					value -= 1 << width

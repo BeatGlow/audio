@@ -1,0 +1,104 @@
+fixture.kind = container
+fixture.bytes = 34158
+fixture.sha256 = 1be745a26e14e3ce2007898b03bc13d011dae707f01f45fdf231b75d6d6f1141
+inspect = codec="dsd" rate=2822400
+inspect.forward = codec="dsd" rate=2822400
+read-metadata.error = ok
+read-metadata.tags = 0
+read-metadata.artwork = 0
+open.error = ok
+open.decoder = "wavpack"
+open.format = rate=88200 channels=6 layout=FL,FR,FC,LFE,BL,BR encoding=float64
+open.can-seek = false
+open.frame-count = 2048
+open.duration = 23219955ns
+metadata.open.tags = 0
+metadata.open.artwork = 0
+decode.frames = 2048
+decode.end = eof
+decode.sha256 = f22ddebfe96f26ace047d834db1f2a32485d4d21a8c92b8a34c444371369e7e0
+decode.ch0.stats = 0.2659869 0.7466762 -0.0010095 0
+decode.ch1.stats = 0.2324624 0.5070028 -0.0001249 0
+decode.ch2.stats = 0.2038210 0.4661333 -0.0001084 0
+decode.ch3.stats = 0.1698197 0.3896283 0.0001390 0
+decode.ch4.stats = 0.1641330 0.3233035 -0.0000037 0
+decode.ch5.stats = 0.1692234 0.3318265 0.0001293 0
+metadata.end.tags = 0
+metadata.end.artwork = 0
+updates.count = 0
+decode.after-end = frames=0 error=eof
+close = ok
+close.again = ok
+close.read-after = frames=0 error=closed-pipe
+decode.next-block = same-as-decode
+forward.can-seek = false
+forward.frame-count = 2048
+forward.decode = same-as-decode
+convert.float32.format = rate=88200 channels=6 layout=FL,FR,FC,LFE,BL,BR encoding=float32
+convert.float32.frames = 2048
+convert.float32.end = eof
+convert.float32.sha256 = d215ac37f9547addc6ac5412a3f008bebf04f9051fba914364a35b19511594ba
+convert.float32.ch0.stats = 0.2659869 0.7466761 -0.0010095 0
+convert.float32.ch1.stats = 0.2324624 0.5070028 -0.0001249 0
+convert.float32.ch2.stats = 0.2038210 0.4661333 -0.0001084 0
+convert.float32.ch3.stats = 0.1698197 0.3896283 0.0001390 0
+convert.float32.ch4.stats = 0.1641330 0.3233035 -0.0000037 0
+convert.float32.ch5.stats = 0.1692234 0.3318265 0.0001293 0
+convert.int16.format = rate=88200 channels=6 layout=FL,FR,FC,LFE,BL,BR encoding=signed16
+convert.int16.frames = 2048
+convert.int16.end = eof
+convert.int16.sha256 = 5eba617f1864da32cc3371521af43a08dc42326d05c6c22caae51c50e100c2d7
+resample.decoder = "wavpack"
+resample.format = rate=48000 channels=6 layout=FL,FR,FC,LFE,BL,BR encoding=float64
+resample.can-seek = false
+resample.frame-count = 1115
+resample.duration = 23229167ns
+resample.decode.frames = 1115
+resample.decode.end = eof
+resample.decode.sha256 = 3bbb07a8ae1a61cf1405aace683d93f404e48ff144086ad50132bf4ded2488eb
+resample.decode.ch0.stats = 0.2532791 0.6893852 -0.0004418 0
+resample.decode.ch1.stats = 0.1947842 0.4449438 -0.0003149 0
+resample.decode.ch2.stats = 0.1633130 0.3534190 -0.0000774 0
+resample.decode.ch3.stats = 0.1565300 0.3207218 0.0001252 0
+resample.decode.ch4.stats = 0.1139254 0.2164106 -0.0000526 0
+resample.decode.ch5.stats = 0.1218587 0.2508205 0.0001043 0
+truncated.0.open = open-error=unsupported-format
+truncated.0.inspect = codec="" rate=0 metadata-error=eof
+truncated.1.open = open-error=unexpected-eof
+truncated.1.inspect = codec="" rate=0 metadata-error=eof
+truncated.4.open = open-error=unexpected-eof
+truncated.4.inspect = codec="" rate=0 metadata-error=unexpected-eof
+truncated.16.open = open-error=unexpected-eof
+truncated.16.inspect = codec="" rate=0 metadata-error=unexpected-eof
+truncated.64.open = open-error=unexpected-eof
+truncated.64.inspect = codec="" rate=0 metadata-error=unexpected-eof
+truncated.quarter.open = open-error=unexpected-eof
+truncated.quarter.inspect = codec="" rate=0 metadata-error=unexpected-eof
+truncated.half.open = open-error=unexpected-eof
+truncated.half.inspect = codec="" rate=0 metadata-error=unexpected-eof
+truncated.nine-tenths.open = open-error=unexpected-eof
+truncated.nine-tenths.inspect = codec="" rate=0 metadata-error=unexpected-eof
+truncated.minus-one.open = open-error=unexpected-eof
+truncated.minus-one.inspect = codec="" rate=0 metadata-error=unexpected-eof
+id3-prefix.open = decoder="wavpack" rate=88200 channels=6 float64 count=2048 frames=2048 end=eof sha256=f22ddebfe96f26ace047d834db1f2a32485d4d21a8c92b8a34c444371369e7e0 close=ok
+id3-prefix.forward = decoder="wavpack" rate=88200 channels=6 float64 count=2048 frames=2048 end=eof sha256=f22ddebfe96f26ace047d834db1f2a32485d4d21a8c92b8a34c444371369e7e0 close=ok
+id3-prefix.inspect = codec="dsd" rate=2822400
+id3-prefix.read-metadata.error = ok
+id3-prefix.read-metadata.tags = 2
+id3-prefix.read-metadata.tag000 = namespace="id3" name="TIT2" qualifier="" values=["Golden leading title"] normalized=none language="" locale=0 scope=file key=title
+id3-prefix.read-metadata.tag001 = namespace="id3" name="TPE1" qualifier="" values=["Golden leading artist"] normalized=none language="" locale=0 scope=file key=artists
+id3-prefix.read-metadata.key.title = first="Golden leading title" values=["Golden leading title"]
+id3-prefix.read-metadata.key.artists = first="Golden leading artist" values=["Golden leading artist"]
+id3-prefix.read-metadata.artwork = 0
+id3-prefix.metadata.tags = 2
+id3-prefix.metadata.tag000 = namespace="id3" name="TIT2" qualifier="" values=["Golden leading title"] normalized=none language="" locale=0 scope=file key=title
+id3-prefix.metadata.tag001 = namespace="id3" name="TPE1" qualifier="" values=["Golden leading artist"] normalized=none language="" locale=0 scope=file key=artists
+id3-prefix.metadata.key.title = first="Golden leading title" values=["Golden leading title"]
+id3-prefix.metadata.key.artists = first="Golden leading artist" values=["Golden leading artist"]
+id3-prefix.metadata.artwork = 0
+option.track-1 = open-error=track-selection-unsupported
+option.packet-limit-1 = decoder="wavpack" rate=88200 channels=6 float64 count=2048 frames=1024 end=packet-limit sha256=a9e2fa1af38d4ae014cff729519b44f775989af7f9b1aeb85ccb9ddbf852db67 close=ok
+canceled.open = open-error=canceled
+canceled.read-metadata = canceled
+canceled.read = frames=0 error=canceled
+canceled.close = ok

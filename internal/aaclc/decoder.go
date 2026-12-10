@@ -1,4 +1,4 @@
-// Package aaclc implements the MPEG-4 AAC Low Complexity audio object.
+// Package aaclc decodes AAC Low Complexity.
 package aaclc
 
 import (
@@ -7,6 +7,9 @@ import (
 	"slices"
 
 	"github.com/BeatGlow/audio"
+	"github.com/BeatGlow/audio/internal/bits"
+	"github.com/BeatGlow/audio/internal/mpeg4audio"
+	"github.com/BeatGlow/audio/media"
 )
 
 const (
@@ -21,10 +24,10 @@ const (
 )
 
 var (
-	errInvalidWindow   = errors.New("invalid AAC-LC window or scalefactor band")
-	errInvalidScale    = errors.New("invalid AAC-LC scalefactor")
-	errInvalidCodeword = errors.New("invalid AAC-LC codeword")
-	errInvalidElement  = errors.New("AAC-LC elements do not match channel configuration")
+	errInvalidWindow   = media.Corruptf("invalid AAC-LC window or scalefactor band")
+	errInvalidScale    = media.Corruptf("invalid AAC-LC scalefactor")
+	errInvalidCodeword = media.Corruptf("invalid AAC-LC codeword")
+	errInvalidElement  = media.Corruptf("AAC-LC elements do not match channel configuration")
 )
 
 type audioElement struct {
@@ -128,7 +131,7 @@ func NewProgramDecoder(rate int, program []ProgramElement) (*Decoder, error) {
 }
 
 func newDecoder(rate int, layout audio.Layout, elements []audioElement) (*Decoder, error) {
-	index := slices.Index(sampleRates[:], rate)
+	index := mpeg4audio.FrequencyIndex(rate)
 	if index < 0 {
 		return nil, unsupported("AAC-LC rate %d", rate)
 	}
@@ -211,7 +214,7 @@ func (d *Decoder) Decode(packet []byte) (audio.Buffer[float32], error) {
 }
 
 func (d *Decoder) parse(packet []byte, reconstruct bool) (err error) {
-	b := bitReader{data: packet}
+	b := bits.New(packet)
 	clear(d.extensions)
 	d.extensions = d.extensions[:0]
 	if len(packet) > (1<<13)-1 {
@@ -226,28 +229,28 @@ func (d *Decoder) parse(packet []byte, reconstruct bool) (err error) {
 			d.random = random
 		}
 	}()
-	for b.err == nil {
-		id := b.read(3)
+	for b.Err == nil {
+		id := b.Int(3)
 		switch id {
 		case endBlock:
-			b.align()
-			if b.err != nil {
-				return b.err
+			b.Align()
+			if b.Err != nil {
+				return b.Err
 			}
 			if count != len(d.elements) {
 				return errInvalidElement
 			}
-			if b.pos != len(packet)*8 {
+			if b.Pos != len(packet)*8 {
 				return errors.New("trailing data after AAC-LC raw data block")
 			}
 			return nil
 		case singleChannel, channelPair, lfeChannel:
-			if b.err != nil {
+			if b.Err != nil {
 				break
 			}
-			tag := b.read(4)
-			if b.err != nil {
-				return b.err
+			tag := b.Int(4)
+			if b.Err != nil {
+				return b.Err
 			}
 			index := count
 			if d.tagged {
@@ -272,14 +275,14 @@ func (d *Decoder) parse(packet []byte, reconstruct bool) (err error) {
 			d.readFill(&b, last)
 		}
 	}
-	return b.err
+	return b.Err
 }
 
 func (d *Decoder) readElement(b *bitReader, element audioElement, reconstruct bool) {
 	left := &d.streams[element.first]
 	if element.width == 1 {
 		left.read(b, d.rateIndex, nil, false, reconstruct)
-		if b.err == nil && reconstruct {
+		if b.Err == nil && reconstruct {
 			d.spatialize(left, nil, nil, 0)
 		}
 		return
@@ -288,25 +291,25 @@ func (d *Decoder) readElement(b *bitReader, element audioElement, reconstruct bo
 	var shared *windowInfo
 	var mask [8][64]bool
 	var mode int
-	if b.read(1) != 0 {
+	if b.Int(1) != 0 {
 		info := readWindowInfo(b, d.rateIndex)
 		shared = &info
-		mode = b.read(2)
+		mode = b.Int(2)
 		if mode == 3 {
-			b.err = errInvalidElement
+			b.Err = errInvalidElement
 			return
 		}
 		if mode == 1 {
 			for group := range info.count {
 				for band := range info.maxSFB {
-					mask[group][band] = b.read(1) != 0
+					mask[group][band] = b.Int(1) != 0
 				}
 			}
 		}
 	}
 	left.read(b, d.rateIndex, shared, false, reconstruct)
 	right.read(b, d.rateIndex, shared, shared != nil, reconstruct)
-	if b.err != nil || !reconstruct {
+	if b.Err != nil || !reconstruct {
 		return
 	}
 	if shared == nil {
@@ -318,51 +321,51 @@ func (d *Decoder) readElement(b *bitReader, element audioElement, reconstruct bo
 }
 
 func skipDataStream(b *bitReader) {
-	b.skip(4)
-	aligned := b.read(1) != 0
-	count := b.read(8)
+	b.Skip(4)
+	aligned := b.Int(1) != 0
+	count := b.Int(8)
 	if count == 255 {
-		count += b.read(8)
+		count += b.Int(8)
 	}
 	if aligned {
-		b.align()
+		b.Align()
 	}
-	b.skip(8 * count)
+	b.Skip(8 * count)
 }
 
 func skipProgramConfig(b *bitReader) {
-	b.skip(10) // instance tag, object type, sampling frequency index
-	front, side, back := b.read(4), b.read(4), b.read(4)
-	lfe, associated, coupling := b.read(2), b.read(3), b.read(4)
-	if b.read(1) != 0 {
-		b.skip(4)
+	b.Skip(10) // instance tag, object type, sampling frequency index
+	front, side, back := b.Int(4), b.Int(4), b.Int(4)
+	lfe, associated, coupling := b.Int(2), b.Int(3), b.Int(4)
+	if b.Int(1) != 0 {
+		b.Skip(4)
 	}
-	if b.read(1) != 0 {
-		b.skip(4)
+	if b.Int(1) != 0 {
+		b.Skip(4)
 	}
-	if b.read(1) != 0 {
-		b.skip(3)
+	if b.Int(1) != 0 {
+		b.Skip(3)
 	}
-	b.skip(5*(front+side+back+coupling) + 4*(lfe+associated))
-	b.align()
-	b.skip(8 * b.read(8))
+	b.Skip(5*(front+side+back+coupling) + 4*(lfe+associated))
+	b.Align()
+	b.Skip(8 * b.Int(8))
 }
 
 func (d *Decoder) readFill(b *bitReader, last audioElement) {
-	count := b.read(4)
+	count := b.Int(4)
 	if count == 15 {
-		count += b.read(8) - 1
+		count += b.Int(8) - 1
 	}
-	if count == 0 || b.err != nil {
+	if count == 0 || b.Err != nil {
 		return
 	}
-	if b.pos+8*count > 8*len(b.data) {
-		b.skip(8 * count)
+	if b.Pos+8*count > 8*len(b.Data) {
+		b.Skip(8 * count)
 		return
 	}
 	data := make([]byte, count)
 	for i := range data {
-		data[i] = byte(b.read(8))
+		data[i] = byte(b.Int(8))
 	}
 	d.extensions = append(d.extensions, Extension{
 		FirstChannel: last.first,
@@ -372,5 +375,5 @@ func (d *Decoder) readFill(b *bitReader, last audioElement) {
 }
 
 func unsupported(format string, args ...any) error {
-	return fmt.Errorf("%w: %w: %s", audio.ErrUnsupportedFormat, errors.ErrUnsupported, fmt.Sprintf(format, args...))
+	return fmt.Errorf("%w: %w: %s", media.ErrUnsupported, errors.ErrUnsupported, fmt.Sprintf(format, args...))
 }

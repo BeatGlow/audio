@@ -6,6 +6,8 @@ import (
 	"slices"
 
 	"github.com/BeatGlow/audio"
+	"github.com/BeatGlow/audio/internal/mpeg4audio"
+	"github.com/BeatGlow/audio/media"
 )
 
 const (
@@ -51,7 +53,7 @@ type encodeChannel struct {
 
 // NewEncoder opens a mono or stereo MPEG-4 AAC-LC stream.
 func NewEncoder(rate, channels, bitrateKbps int) (*Encoder, error) {
-	index := slices.Index(sampleRates[:], rate)
+	index := mpeg4audio.FrequencyIndex(rate)
 	if index < 0 || channels < 1 || channels > 2 {
 		return nil, fmt.Errorf("%w: unsupported AAC-LC rate %d or channel count %d", audio.ErrFormat, rate, channels)
 	}
@@ -62,7 +64,7 @@ func NewEncoder(rate, channels, bitrateKbps int) (*Encoder, error) {
 	}
 	if bitrateKbps < 16*channels || bitrateKbps > maximum {
 		return nil, fmt.Errorf("%w: AAC-LC bitrate must be %d to %d kb/s at %d Hz",
-			audio.ErrUnsupportedEncodeOption, 16*channels, maximum, rate)
+			media.ErrUnsupportedOption, 16*channels, maximum, rate)
 	}
 
 	packetBudget := bitrateKbps * 1000 * SamplesPerFrame / rate / 8 * 8
@@ -86,9 +88,6 @@ func NewEncoder(rate, channels, bitrateKbps int) (*Encoder, error) {
 		packet:    make([]byte, 0, packetBudget/8),
 	}, nil
 }
-
-// SampleRateIndex is the AAC sampling_frequency_index.
-func (e *Encoder) SampleRateIndex() int { return e.rateIndex }
 
 // Config returns the MPEG-4 AudioSpecificConfig for this stream.
 func (e *Encoder) Config() []byte {

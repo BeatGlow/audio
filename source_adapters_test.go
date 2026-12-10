@@ -2,7 +2,6 @@ package audio_test
 
 import (
 	"bytes"
-	"context"
 	"encoding/binary"
 	"errors"
 	"io"
@@ -129,6 +128,7 @@ func TestConvertSourceUsesValidBitsAndPCMAmplitude(t *testing.T) {
 		},
 		{
 			"integer narrowing rounds signed ties",
+			// Ties round half away from zero (tag C, the user's choice).
 			func(t *testing.T) {
 				assertEncoding(
 					t,
@@ -190,6 +190,8 @@ func TestConvertSourceUsesValidBitsAndPCMAmplitude(t *testing.T) {
 	}
 }
 
+// Exact ties (half a code) round half away from zero: tag C, the user's
+// choice of 2026-12-08, not a standard.
 func TestConvertSourceRoundsAndSaturatesAtEveryEvenDepth(t *testing.T) {
 	for bits := 8; bits <= 32; bits += 2 {
 		t.Run(strconv.Itoa(bits)+" bits", func(t *testing.T) {
@@ -204,47 +206,6 @@ func TestConvertSourceRoundsAndSaturatesAtEveryEvenDepth(t *testing.T) {
 			assertEncoding(t, pcmF64, unsigned, input,
 				[]uint32{0, silence - 1, silence, silence, silence, silence + 1, uint32(2*midpoint - 1)})
 		})
-	}
-}
-
-func TestRegisteredDecoderKeepsUnsigned32BitCodesAcrossReads(t *testing.T) {
-	const magic = "TEST-U32-PCM"
-	audio.Register(audio.Registration{
-		Name:  magic,
-		Probe: audio.PrefixProbe(len(magic), func(p []byte) bool { return string(p) == magic }),
-		OpenDecoder: func(_ context.Context, r io.Reader, _ audio.DecodeConfig) (audio.DecodeBackend, error) {
-			if _, err := io.CopyN(io.Discard, r, int64(len(magic))); err != nil {
-				return audio.DecodeBackend{}, err
-			}
-			return audio.DecodeBackend{
-				Format: monoPCM(pcmU32),
-				Read: func() (any, error) {
-					var codes [3]int32
-					if err := binary.Read(r, binary.LittleEndian, &codes); err != nil {
-						return nil, err
-					}
-					return audio.Buffer[int32]{codes[:]}, io.EOF
-				},
-				Close: func() error { return nil },
-			}, nil
-		},
-	})
-	input := []byte(magic)
-	for _, value := range []uint32{0, 1 << 31, math.MaxUint32} {
-		input = binary.LittleEndian.AppendUint32(input, value)
-	}
-	source, err := audio.NewDecoder[uint32](t.Context(), bytes.NewReader(input))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = source.Close() })
-	first := audio.Buffer[uint32]{{3}}
-	rest := audio.Buffer[uint32]{{3, 3, 3}}
-	if n, err := source.ReadFrames(first); n != 1 || err != nil || first[0][0] != 0 {
-		t.Fatalf("first read = %v, %d, %v", first, n, err)
-	}
-	if n, err := source.ReadFrames(rest); n != 2 || !errors.Is(err, io.EOF) || !slices.Equal(rest[0], []uint32{1 << 31, math.MaxUint32, 3}) {
-		t.Fatalf("final read = %v, %d, %v", rest, n, err)
 	}
 }
 

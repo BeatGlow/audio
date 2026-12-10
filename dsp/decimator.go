@@ -133,7 +133,8 @@ func (d *Decimator) SeekFrame(frame int64, seekInput func(int64) error) error {
 
 // Process consumes src and returns the number of frames written to dst.
 // A destination as long as src is sufficient. Exact in-place operation is
-// supported. Call Reset before passing PCM from a discontinuous stream.
+// supported. Call Reset before passing PCM from a discontinuous stream. It
+// panics if dst is too short for the frames written.
 func (d *Decimator) Process(dst, src []Stereo) int {
 	if d.up == d.down {
 		if len(dst) < len(src) {

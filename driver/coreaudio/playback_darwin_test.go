@@ -13,14 +13,14 @@ import (
 	"github.com/BeatGlow/audio/driver/coreaudio"
 )
 
-func TestOpenPlaybackRejectsIncompatiblePCM(t *testing.T) {
+func TestOpenPlayback_RejectsEncodingAndLayoutThatNeedConversion(t *testing.T) {
 	for _, test := range []struct {
 		name     string
 		layout   audio.Layout
 		encoding audio.Encoding
 	}{
 		{
-			"signed encoding",
+			"signed encoding for float32 playback",
 			audio.Layout{audio.Mono},
 			audio.Encoding{
 				Kind: audio.SignedPCM,
@@ -40,7 +40,7 @@ func TestOpenPlaybackRejectsIncompatiblePCM(t *testing.T) {
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			p, err := coreaudio.OpenPlayback(t.Context(), audio.Format{
+			p, err := coreaudio.OpenPlayback[float32](t.Context(), audio.Format{
 				RateHz:   48000,
 				Layout:   test.layout,
 				Encoding: test.encoding,
@@ -64,7 +64,7 @@ func TestIdlePlaybackReportsFormatAndReleasesQueueOnClose(t *testing.T) {
 			Bits: 32,
 		},
 	}
-	p, err := coreaudio.OpenPlayback(
+	p, err := coreaudio.OpenPlayback[float32](
 		t.Context(),
 		format,
 		coreaudio.PlaybackOptions{
@@ -107,8 +107,36 @@ func TestIdlePlaybackReportsFormatAndReleasesQueueOnClose(t *testing.T) {
 
 func TestOpenPlaybackRejectsNilContextBeforeOpeningDevice(t *testing.T) {
 	var ctx context.Context
-	if p, err := coreaudio.OpenPlayback(ctx, audio.Format{}, coreaudio.PlaybackOptions{}); p != nil ||
+	if p, err := coreaudio.OpenPlayback[float32](ctx, audio.Format{}, coreaudio.PlaybackOptions{}); p != nil ||
 		!errors.Is(err, audio.ErrNilContext) {
 		t.Fatalf("nil context CoreAudio playback returned %v, %v", p, err)
+	}
+}
+
+func TestOpenPlayback_RejectsIntegerDepthsTheSampleTypeCannotCarry(t *testing.T) {
+	format := func(bits int) audio.Format {
+		return audio.Format{
+			RateHz:   48000,
+			Layout:   audio.Layout{audio.Mono},
+			Encoding: audio.Encoding{Kind: audio.SignedPCM, Bits: bits},
+		}
+	}
+	for _, tc := range []struct {
+		name string
+		open func() (any, error)
+	}{
+		{"12-bit int16", func() (any, error) {
+			return coreaudio.OpenPlayback[int16](t.Context(), format(12), coreaudio.PlaybackOptions{})
+		}},
+		{"20-bit int32", func() (any, error) {
+			return coreaudio.OpenPlayback[int32](t.Context(), format(20), coreaudio.PlaybackOptions{})
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p, err := tc.open()
+			if !errors.Is(err, audio.ErrFormat) {
+				t.Fatalf("got %v, %v; want audio.ErrFormat", p, err)
+			}
+		})
 	}
 }

@@ -4,6 +4,8 @@ package driver
 
 import (
 	"context"
+	"fmt"
+	"slices"
 
 	"github.com/BeatGlow/audio"
 
@@ -22,24 +24,55 @@ func listPlaybackOutputs(ctx context.Context) ([]PlaybackOutput, error) {
 	return outputs, nil
 }
 
-func openPlayback(ctx context.Context, id string, rateHz, channels int) (Playback, error) {
-	layout := audio.Layout{audio.Mono}
-	if channels == 2 {
-		layout = audio.Layout{
-			audio.FrontLeft,
-			audio.FrontRight,
-		}
-	}
-	device, err := coreaudio.OpenPlaybackDevice(ctx, audio.Format{
-		RateHz: rateHz,
-		Layout: layout,
-		Encoding: audio.Encoding{
-			Kind: audio.FloatPCM,
-			Bits: 32,
-		},
-	}, coreaudio.PlaybackOptions{}, id)
+func platformBackend(ctx context.Context, id string) (backend, error) {
+	layout, err := coreaudio.PlaybackLayout(ctx, id)
 	if err != nil {
 		return nil, err
 	}
-	return device, nil
+	return coreBackend{id: id, device: layout}, nil
+}
+
+type coreBackend struct {
+	id     string
+	device audio.Layout
+}
+
+func (b coreBackend) layout() audio.Layout { return b.device }
+
+func (b coreBackend) open(ctx context.Context, format audio.Format) (stream, error) {
+	switch format.Encoding {
+	case audio.Encoding{Kind: audio.SignedPCM, Bits: 16}:
+		return openCoreAudio[int16](ctx, b, format)
+	case audio.Encoding{Kind: audio.SignedPCM, Bits: 24}, audio.Encoding{Kind: audio.SignedPCM, Bits: 32}:
+		return openCoreAudio[int32](ctx, b, format)
+	case float32Encoding:
+		return openCoreAudio[float32](ctx, b, format)
+	}
+	return nil, fmt.Errorf("%w: CoreAudio playback does not open %+v", audio.ErrFormat, format.Encoding)
+}
+
+func openCoreAudio[T coreaudio.PlaybackSample](ctx context.Context, b coreBackend, format audio.Format) (stream, error) {
+	p, err := coreaudio.OpenPlaybackDevice[T](ctx, format, coreaudio.PlaybackOptions{}, b.id)
+	if err != nil {
+		return nil, err
+	}
+	return coreStream[T]{Playback: p, device: b.device}, nil
+}
+
+type coreStream[T coreaudio.PlaybackSample] struct {
+	*coreaudio.Playback[T]
+	device audio.Layout
+}
+
+func (s coreStream[T]) Sink() any { return s.Playback }
+
+func (s coreStream[T]) ReportsPositions() bool {
+	return deviceHasAllChannels(s.device, s.PCMFormat().Layout)
+}
+
+// deviceHasAllChannels reports whether the device layout has every channel of
+// layout. CoreAudio mixes a missing channel into the device's own with an
+// unnormalized downmix that can clip, so the audio package converts instead.
+func deviceHasAllChannels(device, layout audio.Layout) bool {
+	return !slices.ContainsFunc(layout, func(c audio.Channel) bool { return !slices.Contains(device, c) })
 }

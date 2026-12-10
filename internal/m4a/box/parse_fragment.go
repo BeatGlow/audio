@@ -1,5 +1,3 @@
-// SPDX-License-Identifier: MIT
-
 package box
 
 import (
@@ -268,17 +266,6 @@ func (t *Trun) SampleDuration(i int) uint32 { return t.field(i, t.durationOff) }
 // SampleSize returns sample i's byte length, or 0 when the run carries no
 // per-sample sizes.
 func (t *Trun) SampleSize(i int) uint32 { return t.field(i, t.sizeOff) }
-
-// SampleFlags returns sample i's flags word, or 0 when the run carries no
-// per-sample flags.
-//
-// Nothing in this module reads it: audio access units are all sync samples, and
-// internal/box cannot be imported from outside the module, so there is no other
-// caller to serve. It exists because the record layout has to account for the
-// field's width regardless, which makes decoding it free, and because reading
-// every field back is what lets TestParseTrunAllFieldsPresent pin the offset of
-// each one. The same goes for SampleCompositionOffset.
-func (t *Trun) SampleFlags(i int) uint32 { return t.field(i, t.flagsOff) }
 
 // SampleCompositionOffset returns sample i's composition time offset in
 // media-timescale ticks, or 0 when the run carries none. A version 0 run encodes

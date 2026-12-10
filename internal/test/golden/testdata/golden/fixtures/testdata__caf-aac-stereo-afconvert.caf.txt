@@ -1,0 +1,46 @@
+fixture.kind = container
+fixture.bytes = 10500
+fixture.sha256 = 4986cc556b49e958e879afbc4d30cc1d344bc1ac8a52c66cb90817e63d989d9c
+inspect = codec="" rate=0
+inspect.forward = codec="" rate=0
+read-metadata.error = ok
+read-metadata.tags = 2
+read-metadata.tag000 = namespace="caf" name="approximate duration in seconds" qualifier="" values=["0.279"] normalized=none language="" locale=0 scope=file key=unknown
+read-metadata.tag001 = namespace="caf" name="source bit depth" qualifier="" values=["I24"] normalized=none language="" locale=0 scope=file key=unknown
+read-metadata.artwork = 0
+open.error = unsupported-format
+open.forward = open-error=unsupported-format
+truncated.0.open = open-error=unsupported-format
+truncated.0.inspect = codec="" rate=0 metadata-error=eof
+truncated.1.open = open-error=unexpected-eof
+truncated.1.inspect = codec="" rate=0 metadata-error=eof
+truncated.4.open = open-error=unsupported-format
+truncated.4.inspect = codec="" rate=0 metadata-error=unsupported-format
+truncated.16.open = open-error=unsupported-format
+truncated.16.inspect = codec="" rate=0 metadata-error=unsupported-format
+truncated.64.open = open-error=unsupported-format
+truncated.64.inspect = codec="" rate=0 metadata-error=ok
+truncated.quarter.open = open-error=unsupported-format
+truncated.quarter.inspect = codec="" rate=0 metadata-error=ok
+truncated.half.open = open-error=unsupported-format
+truncated.half.inspect = codec="" rate=0 metadata-error=ok
+truncated.nine-tenths.open = open-error=unsupported-format
+truncated.nine-tenths.inspect = codec="" rate=0 metadata-error=ok
+truncated.minus-one.open = open-error=unsupported-format
+truncated.minus-one.inspect = codec="" rate=0 metadata-error=ok
+id3-prefix.open = open-error=unsupported-format
+id3-prefix.forward = open-error=unsupported-format
+id3-prefix.inspect = codec="" rate=0
+id3-prefix.read-metadata.error = ok
+id3-prefix.read-metadata.tags = 4
+id3-prefix.read-metadata.tag000 = namespace="caf" name="approximate duration in seconds" qualifier="" values=["0.279"] normalized=none language="" locale=0 scope=file key=unknown
+id3-prefix.read-metadata.tag001 = namespace="caf" name="source bit depth" qualifier="" values=["I24"] normalized=none language="" locale=0 scope=file key=unknown
+id3-prefix.read-metadata.tag002 = namespace="id3" name="TIT2" qualifier="" values=["Golden leading title"] normalized=none language="" locale=0 scope=file key=title
+id3-prefix.read-metadata.tag003 = namespace="id3" name="TPE1" qualifier="" values=["Golden leading artist"] normalized=none language="" locale=0 scope=file key=artists
+id3-prefix.read-metadata.key.title = first="Golden leading title" values=["Golden leading title"]
+id3-prefix.read-metadata.key.artists = first="Golden leading artist" values=["Golden leading artist"]
+id3-prefix.read-metadata.artwork = 0
+option.track-1 = open-error=track-selection-unsupported
+option.packet-limit-1 = open-error=unsupported-format
+canceled.open = open-error=canceled
+canceled.read-metadata = canceled

@@ -2,8 +2,6 @@ package dolby
 
 import (
 	"fmt"
-
-	"github.com/BeatGlow/audio/codec/dolby/header"
 )
 
 // audioFrame is what the audfrm of an E-AC-3 syncframe tells of its
@@ -55,9 +53,9 @@ func (d *coreDecoder) parseAudioFrame() error {
 		f.expstre = r.Flag()
 		f.ahte = r.Flag()
 	}
-	f.snroffststr = r.Read(2)
+	f.snroffststr = r.Int(2)
 	if f.snroffststr == 3 {
-		return fmt.Errorf("%w: snroffststr 3", header.ErrFormat)
+		return fmt.Errorf("%w: snroffststr 3", ErrFormat)
 	}
 	f.transproce = r.Flag()
 	f.blkswe = r.Flag()
@@ -70,7 +68,7 @@ func (d *coreDecoder) parseAudioFrame() error {
 
 	f.cplstre, f.cplinu = [6]bool{}, [6]bool{}
 	ncplblks := 0
-	if h.Mode > header.ModeMono {
+	if h.Mode > ModeMono {
 		f.cplstre[0] = true
 		f.cplinu[0] = r.Flag()
 		for blk := 1; blk < nb; blk++ {
@@ -92,21 +90,21 @@ func (d *coreDecoder) parseAudioFrame() error {
 	if f.expstre {
 		for blk := range nb {
 			if f.cplinu[blk] {
-				f.cplexpstr[blk] = r.Read(2)
+				f.cplexpstr[blk] = r.Int(2)
 			}
 			for c := range nf {
-				f.chexpstr[blk][c] = r.Read(2)
+				f.chexpstr[blk][c] = r.Int(2)
 			}
 		}
 	} else {
-		if h.Mode > header.ModeMono && ncplblks > 0 {
-			s := r.Read(5)
+		if h.Mode > ModeMono && ncplblks > 0 {
+			s := r.Int(5)
 			for blk := range 6 {
 				f.cplexpstr[blk] = int(frameStrategies[s][blk])
 			}
 		}
 		for c := range nf {
-			s := r.Read(5)
+			s := r.Int(5)
 			for blk := range 6 {
 				f.chexpstr[blk][c] = int(frameStrategies[s][blk])
 			}
@@ -114,10 +112,10 @@ func (d *coreDecoder) parseAudioFrame() error {
 	}
 	if h.LFE {
 		for blk := range nb {
-			f.lfeexpstr[blk] = r.Read(1)
+			f.lfeexpstr[blk] = r.Int(1)
 		}
 	}
-	if h.StreamType == header.StreamIndependent {
+	if h.StreamType == StreamIndependent {
 		convexpstre := nb == 6 || r.Flag()
 		if convexpstre {
 			r.Skip(5 * nf) // convexpstr
@@ -162,8 +160,8 @@ func (d *coreDecoder) parseAudioFrame() error {
 	}
 
 	if f.snroffststr == 0 {
-		f.frmcsnroffst = r.Read(6)
-		f.frmfsnroffst = r.Read(4)
+		f.frmcsnroffst = r.Int(6)
+		f.frmfsnroffst = r.Int(4)
 	}
 	if f.transproce {
 		// Transient pre-noise processing, which this decoder leaves
@@ -177,7 +175,7 @@ func (d *coreDecoder) parseAudioFrame() error {
 	for c := range nf {
 		f.spxattencod[c] = -1
 		if f.spxattene && r.Flag() { // chinspxatten
-			f.spxattencod[c] = r.Read(5)
+			f.spxattencod[c] = r.Int(5)
 		}
 	}
 	if nb > 1 && r.Flag() { // blkstrtinfoe
@@ -193,8 +191,8 @@ func (d *coreDecoder) parseAudioFrame() error {
 		f.firstcplcos[c] = true
 	}
 	f.firstcplleak = true
-	if r.Over() {
-		return fmt.Errorf("%w: syncframe too short", header.ErrFormat)
+	if r.Err != nil {
+		return fmt.Errorf("%w: syncframe too short", ErrFormat)
 	}
 	return nil
 }

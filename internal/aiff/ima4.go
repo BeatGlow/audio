@@ -105,15 +105,14 @@ func (s *imaState) quantize(sample int) byte {
 
 func (s *imaState) advance(code byte) int32 {
 	step := imaStep[s.index]
-	delta := step >> 3
-	for i := range 3 {
-		if code&(4>>i) != 0 {
-			delta += step >> i
-		}
-	}
-	if code&8 != 0 {
-		delta = -delta
-	}
+	// Add step, step/2 and step/4 for the magnitude bits and step/8 always,
+	// with masks instead of branches. The sign bit negates the sum.
+	delta := step>>3 +
+		step&-int(code>>2&1) +
+		(step>>1)&-int(code>>1&1) +
+		(step>>2)&-int(code&1)
+	sign := -int(code >> 3)
+	delta = (delta ^ sign) - sign
 	s.predictor = min(max(s.predictor+delta, -32768), 32767)
 	s.index = min(max(s.index+imaIndexDelta[code&7], 0), len(imaStep)-1)
 	return int32(s.predictor)

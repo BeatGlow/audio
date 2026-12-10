@@ -55,16 +55,16 @@ func (d *Pro) readGroups(r *bitReader, channels []int, bands int) (groups [8]pro
 	if len(d.past) == 1 {
 		return groups, 0, nil
 	}
-	if r.read(1) != 0 {
+	if r.Int(1) != 0 {
 		return groups, 0, unsupported("Pro channel transform")
 	}
 	var remaining [8]int
 	n := copy(remaining[:], channels)
-	for steps := 0; n > 0 && steps < len(channels) && r.err == nil; steps++ {
+	for steps := 0; n > 0 && steps < len(channels) && r.Err == nil; steps++ {
 		var group proGroup
 		kept := 0
 		for _, c := range remaining[:n] {
-			if n <= 2 || r.read(1) != 0 {
+			if n <= 2 || r.Int(1) != 0 {
 				group.channels[group.count] = c
 				group.count++
 			} else {
@@ -77,8 +77,8 @@ func (d *Pro) readGroups(r *bitReader, channels []int, bands int) (groups [8]pro
 			continue
 		}
 		if group.count == 2 {
-			if r.read(1) != 0 {
-				if r.read(1) != 0 {
+			if r.Int(1) != 0 {
+				if r.Int(1) != 0 {
 					return groups, 0, unsupported("Pro stereo transform")
 				}
 				continue
@@ -89,10 +89,10 @@ func (d *Pro) readGroups(r *bitReader, channels []int, bands int) (groups [8]pro
 			}
 			group.matrix[0], group.matrix[1], group.matrix[2], group.matrix[3] = factor, -factor, factor, factor
 		} else {
-			if r.read(1) == 0 {
+			if r.Int(1) == 0 {
 				continue
 			}
-			if r.read(1) != 0 {
+			if r.Int(1) != 0 {
 				group.rotate(r)
 			} else {
 				size := group.count
@@ -103,24 +103,24 @@ func (d *Pro) readGroups(r *bitReader, channels []int, bands int) (groups [8]pro
 				copy(group.matrix[:], proMatrices[offset:offset+size*size])
 			}
 		}
-		all := r.read(1) != 0
+		all := r.Int(1) != 0
 		for i := range bands {
-			group.enabled[i] = all || r.read(1) != 0
+			group.enabled[i] = all || r.Int(1) != 0
 		}
 		groups[count] = group
 		count++
 	}
-	return groups, count, r.err
+	return groups, count, r.Err
 }
 
 func (g *proGroup) rotate(r *bitReader) {
 	var angles [28]int
 	n := g.count
 	for i := range n * (n - 1) / 2 {
-		angles[i] = r.read(6)
+		angles[i] = r.Int(6)
 	}
 	for i := range n {
-		g.matrix[i*n+i] = float32(2*r.read(1) - 1)
+		g.matrix[i*n+i] = float32(2*r.Int(1) - 1)
 	}
 	offset := 0
 	for i := 1; i < n; i++ {
@@ -167,18 +167,18 @@ func (d *Pro) subframe(r *bitReader, channels []int, offset, length int,
 	// A Pro stream with no enhancement-layer selector can still carry
 	// length-delimited supplemental data. The base decoder resumes at
 	// the end of that data.
-	if r.read(1) != 0 {
-		length := r.read(2)
+	if r.Int(1) != 0 {
+		length := r.Int(2)
 		if length == 0 {
-			width := r.read(4)
-			length = r.read(width) + 1
+			width := r.Int(4)
+			length = r.Int(width) + 1
 		}
-		r.skip(length)
-		if r.err != nil {
-			return r.err
+		r.Skip(length)
+		if r.Err != nil {
+			return r.Err
 		}
 	}
-	if r.read(1) != 0 {
+	if r.Int(1) != 0 {
 		return malformed("reserved Pro subframe bit")
 	}
 	k := bits.Len(uint(d.frame/length)) - 1
@@ -192,21 +192,21 @@ func (d *Pro) subframe(r *bitReader, channels []int, offset, length int,
 	any := false
 	for _, c := range channels {
 		clear(d.coefficients[c][:length])
-		tx[c] = r.read(1) != 0
+		tx[c] = r.Int(1) != 0
 		any = any || tx[c]
 	}
 	if !any {
 		for _, c := range channels {
 			d.synthesize(c, offset, length, shape, previous, false)
 		}
-		return r.err
+		return r.Err
 	}
 	limits := [8]int{}
-	explicit := r.read(1) != 0
+	explicit := r.Int(1) != 0
 	for _, c := range channels {
 		limits[c] = length
 		if explicit {
-			limits[c] = r.read(bits.Len(uint(length/4))) * 4
+			limits[c] = r.Int(bits.Len(uint(length/4))) * 4
 			if limits[c] > length {
 				return malformed("invalid Pro coefficient limit")
 			}
@@ -220,8 +220,8 @@ func (d *Pro) subframe(r *bitReader, channels []int, offset, length int,
 		if delta < 0 {
 			sign = -1
 		}
-		for r.err == nil {
-			part := r.read(5)
+		for r.Err == nil {
+			part := r.Int(5)
 			quant += sign * part
 			if part != 31 {
 				break
@@ -231,12 +231,12 @@ func (d *Pro) subframe(r *bitReader, channels []int, offset, length int,
 	var steps [8]int
 	width := 0
 	if len(channels) > 1 {
-		width = r.read(3)
+		width = r.Int(3)
 	}
 	for _, c := range channels {
 		steps[c] = quant
-		if len(channels) > 1 && r.read(1) != 0 {
-			steps[c] += 1 + r.read(width)
+		if len(channels) > 1 && r.Int(1) != 0 {
+			steps[c] += 1 + r.Int(width)
 		}
 	}
 	var factors [8][28]int
@@ -272,7 +272,7 @@ func (d *Pro) subframe(r *bitReader, channels []int, offset, length int,
 		}
 		d.synthesize(c, offset, length, shape, previous, true)
 	}
-	return r.err
+	return r.Err
 }
 
 func (d *Pro) readScale(r *bitReader, shape *proShape, k int, first bool, scale *proScale, work []int) error {
@@ -287,31 +287,31 @@ func (d *Pro) readScale(r *bitReader, shape *proShape, k int, first bool, scale 
 			work[b] = scale.saved[previous]
 		}
 	}
-	if !first && r.read(1) == 0 {
-		return r.err
+	if !first && r.Int(1) == 0 {
+		return r.Err
 	}
 	books := proCodebooks()
 	if scale.step == 0 {
-		scale.step = r.read(2) + 1
+		scale.step = r.Int(2) + 1
 		value := 45 / scale.step
 		for b := range work {
 			value += books.delta.read(r)
 			work[b] = value
 		}
 	} else {
-		for b := 0; b < len(work) && r.err == nil; b++ {
+		for b := 0; b < len(work) && r.Err == nil; b++ {
 			symbol := books.difference.read(r)
 			if symbol == 1 {
 				break
 			}
 			level, positive := 0, 0
 			if symbol == 0 {
-				packed := r.read(14)
+				packed := r.Int(14)
 				b += (packed >> 1) & 31
 				level, positive = packed>>6, packed&1
 			} else {
 				b += int(proScaleRuns[symbol])
-				level, positive = int(proScaleLevels[symbol]), r.read(1)
+				level, positive = int(proScaleLevels[symbol]), r.Int(1)
 			}
 			if b >= len(work) {
 				return malformed("Pro scale difference crosses the last band")
@@ -321,21 +321,21 @@ func (d *Pro) readScale(r *bitReader, shape *proShape, k int, first bool, scale 
 	}
 	copy(scale.saved[:], work)
 	scale.size = k
-	return r.err
+	return r.Err
 }
 
 func proMagnitude(r *bitReader) int {
 	width := 8
-	if r.read(1) != 0 {
+	if r.Int(1) != 0 {
 		width = 16
-		if r.read(1) != 0 {
+		if r.Int(1) != 0 {
 			width = 24
-			if r.read(1) != 0 {
+			if r.Int(1) != 0 {
 				width = 31
 			}
 		}
 	}
-	return r.read(width)
+	return r.Int(width)
 }
 
 func readProVector(r *bitReader, books proBooks) (values [4]int) {
@@ -364,13 +364,13 @@ func readProVector(r *bitReader, books proBooks) (values [4]int) {
 
 func readProCoefficients(r *bitReader, coeff []float32, limit int, explicit bool) error {
 	books := proCodebooks()
-	table := r.read(1)
+	table := r.Int(1)
 	i, zeros := 0, 0
 	tail := false
-	for i+3 < limit && (!tail || explicit) && r.err == nil {
+	for i+3 < limit && (!tail || explicit) && r.Err == nil {
 		for _, value := range readProVector(r, books) {
 			if value != 0 {
-				coeff[i] = float32(2*r.read(1)-1) * float32(value)
+				coeff[i] = float32(2*r.Int(1)-1) * float32(value)
 				zeros = 0
 			} else {
 				zeros++
@@ -381,7 +381,7 @@ func readProCoefficients(r *bitReader, coeff []float32, limit int, explicit bool
 	}
 	runs := [2][]uint16{proCoef0Runs[:], proCoef1Runs[:]}[table]
 	levels := [2][]float32{proCoef0Levels[:], proCoef1Levels[:]}[table]
-	for ; i < len(coeff) && r.err == nil; i++ {
+	for ; i < len(coeff) && r.Err == nil; i++ {
 		symbol := books.coeff[table].read(r)
 		if symbol == 1 {
 			break
@@ -390,14 +390,14 @@ func readProCoefficients(r *bitReader, coeff []float32, limit int, explicit bool
 		run := int(runs[symbol])
 		if symbol == 0 {
 			level = float32(proMagnitude(r))
-			if r.read(1) != 0 {
-				if r.read(1) == 0 {
-					run = r.read(2) + 1
+			if r.Int(1) != 0 {
+				if r.Int(1) == 0 {
+					run = r.Int(2) + 1
 				} else {
-					if r.read(1) != 0 {
+					if r.Int(1) != 0 {
 						return malformed("invalid Pro coefficient escape")
 					}
-					run = r.read(bits.Len(uint(len(coeff)-1))) + 4
+					run = r.Int(bits.Len(uint(len(coeff)-1))) + 4
 				}
 			}
 		}
@@ -405,7 +405,7 @@ func readProCoefficients(r *bitReader, coeff []float32, limit int, explicit bool
 		if i >= len(coeff) {
 			return malformed("Pro coefficient run crosses the subframe boundary")
 		}
-		coeff[i] = level * float32(2*r.read(1)-1)
+		coeff[i] = level * float32(2*r.Int(1)-1)
 	}
-	return r.err
+	return r.Err
 }

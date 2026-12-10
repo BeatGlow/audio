@@ -1,0 +1,190 @@
+fixture.kind = container
+fixture.bytes = 30709
+fixture.sha256 = d108e020ac9b4aa7279803854394bddf44b06710783967f42b292ad52d0e1639
+inspect = codec="flac" rate=44100
+inspect.forward = codec="flac" rate=44100
+read-metadata.error = ok
+read-metadata.tags = 2
+read-metadata.tag000 = namespace="vorbis" name="encoder" qualifier="" values=["Lavc63.1.102 flac"] normalized=none language="" locale=0 scope=file key=unknown
+read-metadata.tag001 = namespace="vorbis" name="title" qualifier="" values=["FLAC tones"] normalized=none language="" locale=0 scope=file key=title
+read-metadata.key.title = first="FLAC tones" values=["FLAC tones"]
+read-metadata.artwork = 0
+open.error = ok
+open.decoder = "ogg"
+open.format = rate=44100 channels=2 layout=FL,FR encoding=signed24
+open.can-seek = true
+open.frame-count = 13980
+open.duration = 317006803ns
+metadata.open.tags = 2
+metadata.open.tag000 = namespace="vorbis" name="encoder" qualifier="" values=["Lavc63.1.102 flac"] normalized=none language="" locale=0 scope=file key=unknown
+metadata.open.tag001 = namespace="vorbis" name="title" qualifier="" values=["FLAC tones"] normalized=none language="" locale=0 scope=file key=title
+metadata.open.key.title = first="FLAC tones" values=["FLAC tones"]
+metadata.open.artwork = 0
+decode.frames = 13980
+decode.end = eof
+decode.sha256 = 48daa4ff321c4d2911062d255e6fac87ae9a4790f4a961c9c355e582cea2beac
+metadata.end.tags = 2
+metadata.end.tag000 = namespace="vorbis" name="encoder" qualifier="" values=["Lavc63.1.102 flac"] normalized=none language="" locale=0 scope=file key=unknown
+metadata.end.tag001 = namespace="vorbis" name="title" qualifier="" values=["FLAC tones"] normalized=none language="" locale=0 scope=file key=title
+metadata.end.key.title = first="FLAC tones" values=["FLAC tones"]
+metadata.end.artwork = 0
+updates.count = 0
+decode.after-end = frames=0 error=eof
+close = ok
+close.again = ok
+close.read-after = frames=0 error=closed-pipe
+decode.next-block = same-as-decode
+forward.can-seek = false
+forward.frame-count = unavailable
+forward.decode = same-as-decode
+seek.middle = frame=6991 error=ok
+seek.middle.update = count=1 frame=6991 exact=true
+seek.middle.tail.frames = 6989
+seek.middle.tail.end = eof
+seek.middle.tail.sha256 = 957a4fef794ea376da924f7eba0034c640d94a16ababb61eae4a1ccf9e439ac3
+seek.middle.tail.matches-linear = true
+seek.one = frame=1 error=ok
+seek.one.update = count=1 frame=1 exact=true
+seek.one.tail.frames = 13979
+seek.one.tail.end = eof
+seek.one.tail.sha256 = 3c90d4d9594f2776dc6289b25ad54848ffe554c1eb69596dac52c6fb27432a44
+seek.one.tail.matches-linear = true
+seek.last = frame=13979 error=ok
+seek.last.update = count=1 frame=13979 exact=true
+seek.last.tail.frames = 1
+seek.last.tail.end = eof
+seek.last.tail.sha256 = 661d74942cf782533705ad26fd23001d8b7285aefa5c3a3f61e1ac51e33b4ccf
+seek.last.tail.matches-linear = true
+seek.start = frame=0 error=ok
+seek.start.update = count=1 frame=0 exact=true
+seek.start.tail.frames = 13980
+seek.start.tail.end = eof
+seek.start.tail.sha256 = 48daa4ff321c4d2911062d255e6fac87ae9a4790f4a961c9c355e582cea2beac
+seek.start.tail.matches-linear = true
+seek.third = frame=4660 error=ok
+seek.third.update = count=1 frame=4660 exact=true
+seek.third.tail.frames = 9320
+seek.third.tail.end = eof
+seek.third.tail.sha256 = 780164c0a035fdc75b6ee4c4ae2d00442b717d3279d7d9c707dbd1faaa557ec9
+seek.third.tail.matches-linear = true
+seek.end = frame=13980 error=ok
+seek.end.update = count=1 frame=13980 exact=true
+seek.end.tail.frames = 0
+seek.end.tail.end = eof
+seek.end.tail.sha256 = e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+seek.end.tail.matches-linear = true
+seek.past-end = frame=13981 error=other
+seek.negative = frame=-1 error=other
+seek.recover = frame=3495 error=ok
+seek.recover.update = count=1 frame=3495 exact=true
+seek.recover.tail.frames = 10485
+seek.recover.tail.end = eof
+seek.recover.tail.sha256 = 6e3292fff96ad609d0f5d61cda3bf6b840d275c79f73a0111ee6dd6bf7d36cdb
+seek.recover.tail.matches-linear = true
+convert.float32.format = rate=44100 channels=2 layout=FL,FR encoding=float32
+convert.float32.frames = 13980
+convert.float32.end = eof
+convert.float32.sha256 = 66eb0bc742e7dd0f0711dddcbf95d6d4b7e028859d0edc3b64dfd8cc94ba8224
+convert.float32.ch0.stats = 0.1414198 0.1999987 0.0004015 0
+convert.float32.ch1.stats = 0.0707156 0.0999998 0.0000353 0
+convert.int16.format = rate=44100 channels=2 layout=FL,FR encoding=signed16
+convert.int16.frames = 13980
+convert.int16.end = eof
+convert.int16.sha256 = b84566bb92cfb2d9bb3dd2c33fa53fd687eddf5005a9d5fa75233f356688ecb7
+resample.decoder = "ogg"
+resample.format = rate=48000 channels=2 layout=FL,FR encoding=signed24
+resample.can-seek = true
+resample.frame-count = 15217
+resample.duration = 317020834ns
+resample.decode.frames = 15217
+resample.decode.end = eof
+resample.decode.sha256 = 35f46412ce01cea0f636e9f8d7317f8626b0f0f7e1900219fc4e0773295a71c6
+resample.seek.middle = frame=7609 error=ok
+resample.seek.middle.update = count=1 frame=7609 exact=true
+resample.seek.middle.tail.frames = 7608
+resample.seek.middle.tail.end = eof
+resample.seek.middle.tail.sha256 = 09667281b85cec6837b7c6f0bcc3d29ab57d1ad436dadadb1848b10d76a5b8ad
+resample.seek.middle.tail.matches-linear = true
+resample.seek.one = frame=1 error=ok
+resample.seek.one.update = count=1 frame=1 exact=true
+resample.seek.one.tail.frames = 15216
+resample.seek.one.tail.end = eof
+resample.seek.one.tail.sha256 = f889001af7dfb0d238cbcbfd65e06941226fac9e1a213fad6741315d80bcf56a
+resample.seek.one.tail.matches-linear = true
+resample.seek.last = frame=15216 error=ok
+resample.seek.last.update = count=1 frame=15216 exact=true
+resample.seek.last.tail.frames = 1
+resample.seek.last.tail.end = eof
+resample.seek.last.tail.sha256 = 4f2c8b13d4e716ca12875ce6a8124f03bd2487334791e05f8f7c1b242741af8c
+resample.seek.last.tail.matches-linear = true
+resample.seek.start = frame=0 error=ok
+resample.seek.start.update = count=1 frame=0 exact=true
+resample.seek.start.tail.frames = 15217
+resample.seek.start.tail.end = eof
+resample.seek.start.tail.sha256 = 35f46412ce01cea0f636e9f8d7317f8626b0f0f7e1900219fc4e0773295a71c6
+resample.seek.start.tail.matches-linear = true
+resample.seek.third = frame=5072 error=ok
+resample.seek.third.update = count=1 frame=5072 exact=true
+resample.seek.third.tail.frames = 10145
+resample.seek.third.tail.end = eof
+resample.seek.third.tail.sha256 = f4a87de714fc53807fd886378a3105216c4edac0f6120fa6294d18b3e91d1579
+resample.seek.third.tail.matches-linear = true
+resample.seek.end = frame=15217 error=ok
+resample.seek.end.update = count=1 frame=15217 exact=true
+resample.seek.end.tail.frames = 0
+resample.seek.end.tail.end = eof
+resample.seek.end.tail.sha256 = e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+resample.seek.end.tail.matches-linear = true
+resample.seek.past-end = frame=15218 error=other
+resample.seek.negative = frame=-1 error=other
+resample.seek.recover = frame=3804 error=ok
+resample.seek.recover.update = count=1 frame=3804 exact=true
+resample.seek.recover.tail.frames = 11413
+resample.seek.recover.tail.end = eof
+resample.seek.recover.tail.sha256 = 9056353835d3e28528aa7e5687c405e4d48be7e1fa032c5f87f51ff51c30e99a
+resample.seek.recover.tail.matches-linear = true
+truncated.0.open = open-error=unsupported-format
+truncated.0.inspect = codec="" rate=0 metadata-error=eof
+truncated.1.open = open-error=unexpected-eof
+truncated.1.inspect = codec="" rate=0 metadata-error=eof
+truncated.4.open = open-error=unexpected-eof
+truncated.4.inspect = codec="" rate=0 metadata-error=unexpected-eof
+truncated.16.open = open-error=unexpected-eof
+truncated.16.inspect = codec="" rate=0 metadata-error=unexpected-eof
+truncated.64.open = open-error=unexpected-eof
+truncated.64.inspect = codec="" rate=0 metadata-error=unexpected-eof
+truncated.quarter.open = decoder="ogg" rate=44100 channels=2 signed24 count=unknown frames=3072 end=unexpected-eof sha256=54d4542ac57bd205e3dcca6d3180b5b1a4c2d6d2891ed4b767f1c1a1a3ae0de7 close=ok
+truncated.quarter.inspect = codec="flac" rate=44100 metadata-error=ok
+truncated.half.open = decoder="ogg" rate=44100 channels=2 signed24 count=unknown frames=6144 end=unexpected-eof sha256=7d2a1baa262f7a335e4bd09a5826d65482a13be0f101735f830752e3704716c8 close=ok
+truncated.half.inspect = codec="flac" rate=44100 metadata-error=ok
+truncated.nine-tenths.open = decoder="ogg" rate=44100 channels=2 signed24 count=unknown frames=12288 end=unexpected-eof sha256=ef899acceee38b43ab731505f8891f69ec9445d7a084052210a29a77ee44fee5 close=ok
+truncated.nine-tenths.inspect = codec="flac" rate=44100 metadata-error=ok
+truncated.minus-one.open = decoder="ogg" rate=44100 channels=2 signed24 count=unknown frames=12288 end=unexpected-eof sha256=ef899acceee38b43ab731505f8891f69ec9445d7a084052210a29a77ee44fee5 close=ok
+truncated.minus-one.inspect = codec="flac" rate=44100 metadata-error=ok
+id3-prefix.open = decoder="ogg" rate=44100 channels=2 signed24 count=13980 frames=13980 end=eof sha256=48daa4ff321c4d2911062d255e6fac87ae9a4790f4a961c9c355e582cea2beac close=ok
+id3-prefix.forward = decoder="ogg" rate=44100 channels=2 signed24 count=unavailable frames=13980 end=eof sha256=48daa4ff321c4d2911062d255e6fac87ae9a4790f4a961c9c355e582cea2beac close=ok
+id3-prefix.inspect = codec="flac" rate=44100
+id3-prefix.read-metadata.error = ok
+id3-prefix.read-metadata.tags = 4
+id3-prefix.read-metadata.tag000 = namespace="vorbis" name="encoder" qualifier="" values=["Lavc63.1.102 flac"] normalized=none language="" locale=0 scope=file key=unknown
+id3-prefix.read-metadata.tag001 = namespace="vorbis" name="title" qualifier="" values=["FLAC tones"] normalized=none language="" locale=0 scope=file key=title
+id3-prefix.read-metadata.tag002 = namespace="id3" name="TIT2" qualifier="" values=["Golden leading title"] normalized=none language="" locale=0 scope=file key=title
+id3-prefix.read-metadata.tag003 = namespace="id3" name="TPE1" qualifier="" values=["Golden leading artist"] normalized=none language="" locale=0 scope=file key=artists
+id3-prefix.read-metadata.key.title = first="FLAC tones" values=["FLAC tones"]
+id3-prefix.read-metadata.key.artists = first="Golden leading artist" values=["Golden leading artist"]
+id3-prefix.read-metadata.artwork = 0
+id3-prefix.metadata.tags = 4
+id3-prefix.metadata.tag000 = namespace="vorbis" name="encoder" qualifier="" values=["Lavc63.1.102 flac"] normalized=none language="" locale=0 scope=file key=unknown
+id3-prefix.metadata.tag001 = namespace="vorbis" name="title" qualifier="" values=["FLAC tones"] normalized=none language="" locale=0 scope=file key=title
+id3-prefix.metadata.tag002 = namespace="id3" name="TIT2" qualifier="" values=["Golden leading title"] normalized=none language="" locale=0 scope=file key=title
+id3-prefix.metadata.tag003 = namespace="id3" name="TPE1" qualifier="" values=["Golden leading artist"] normalized=none language="" locale=0 scope=file key=artists
+id3-prefix.metadata.key.title = first="FLAC tones" values=["FLAC tones"]
+id3-prefix.metadata.key.artists = first="Golden leading artist" values=["Golden leading artist"]
+id3-prefix.metadata.artwork = 0
+option.track-1 = open-error=track-selection-unsupported
+option.packet-limit-1 = decoder="ogg" rate=44100 channels=2 signed24 count=13980 frames=1024 end=packet-limit sha256=4a00b3749de218af73a75e656590b43003deebdf28c29d2cf107b9fee3e1f47e close=ok
+canceled.open = open-error=canceled
+canceled.read-metadata = canceled
+canceled.read = frames=0 error=canceled
+canceled.seek = canceled
+canceled.close = ok

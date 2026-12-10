@@ -18,7 +18,7 @@ import (
 const taggedMP3 = "../../testdata/mp3-gapless-mono-44100.mp3"
 
 func TestInfoReportsUntitledProTrackerMODCodec(t *testing.T) {
-	const fixture = "../../internal/test/tracker/module-replay/testdata/ode-to-joy.mod"
+	const fixture = "../../internal/test/sequencer/module-replay/testdata/ode-to-joy.mod"
 	data, err := os.ReadFile(fixture)
 	if err != nil {
 		t.Fatal(err)
@@ -34,14 +34,17 @@ func TestInfoReportsUntitledProTrackerMODCodec(t *testing.T) {
 		t.Fatal(err)
 	}
 	var got struct {
-		Codec        string   `json:"codec"`
-		SampleRateHz int      `json:"sample_rate_hz"`
-		Layout       []string `json:"channel_layout"`
+		Sequencer string `json:"sequencer"`
+		Streams   []struct {
+			SampleRateHz int      `json:"sample_rate_hz"`
+			Layout       []string `json:"channel_layout"`
+		} `json:"streams"`
 	}
 	if err := json.Unmarshal(output.Bytes(), &got); err != nil {
 		t.Fatal(err)
 	}
-	if got.Codec != "MOD" || got.SampleRateHz != 48000 || !slices.Equal(got.Layout, []string{"FL", "FR"}) {
+	if got.Sequencer != "MOD" || len(got.Streams) != 1 || got.Streams[0].SampleRateHz != 48000 ||
+		!slices.Equal(got.Streams[0].Layout, []string{"FL", "FR"}) {
 		t.Fatalf("incorrect MOD info:\n%s", output.Bytes())
 	}
 }
@@ -57,11 +60,9 @@ func TestFilenameShorthandPrintsSameCodecAndMetadataAsInfo(t *testing.T) {
 	if explicit.String() != shorthand.String() {
 		t.Fatalf("shorthand output = %q, info output = %q", shorthand.String(), explicit.String())
 	}
-	want := "Codec:        MP3\n" +
-		"Sample rate:  44100 Hz\n" +
-		"Channels:     1 (mono)\n" +
-		"Duration:     185ms\n\n" +
-		"Title:        Waveform test\n"
+	want := "Container:  mp3\n" +
+		"Stream 0:   mp3, 44100 Hz, 1 channel (mono), 185ms\n\n" +
+		"Title:      Waveform test\n"
 	if explicit.String() != want {
 		t.Errorf("info output:\n%s\nwant:\n%s", explicit.String(), want)
 	}
@@ -104,10 +105,13 @@ func TestInfoMachineOutputPreservesRepeatedAndCustomTags(t *testing.T) {
 				t.Fatal(err)
 			}
 			var got struct {
-				Codec        string   `json:"codec" yaml:"codec"`
-				SampleRateHz int      `json:"sample_rate_hz" yaml:"sample_rate_hz"`
-				Layout       []string `json:"channel_layout" yaml:"channel_layout"`
-				Metadata     []struct {
+				Container string `json:"container" yaml:"container"`
+				Streams   []struct {
+					Codec        string   `json:"codec" yaml:"codec"`
+					SampleRateHz int      `json:"sample_rate_hz" yaml:"sample_rate_hz"`
+					Layout       []string `json:"channel_layout" yaml:"channel_layout"`
+				} `json:"streams" yaml:"streams"`
+				Metadata []struct {
 					Key       string   `json:"key" yaml:"key"`
 					Namespace string   `json:"namespace" yaml:"namespace"`
 					Name      string   `json:"name" yaml:"name"`
@@ -118,7 +122,8 @@ func TestInfoMachineOutputPreservesRepeatedAndCustomTags(t *testing.T) {
 			if err := test.unmarshal(output.Bytes(), &got); err != nil {
 				t.Fatalf("parse machine output: %v\n%s", err, output.String())
 			}
-			if got.Codec != "MP3" || got.SampleRateHz != 44100 || !slices.Equal(got.Layout, []string{"FL", "FR"}) {
+			if len(got.Streams) != 1 || got.Streams[0].Codec != "mp3" || got.Streams[0].SampleRateHz != 44100 ||
+				!slices.Equal(got.Streams[0].Layout, []string{"FL", "FR"}) {
 				t.Errorf("unexpected codec information:\n%s", output.String())
 			}
 			if len(got.Metadata) != 2 {

@@ -6,71 +6,51 @@ import (
 	"fmt"
 	"io"
 	"math"
-	"math/bits"
 
 	"github.com/BeatGlow/audio"
+	"github.com/BeatGlow/audio/media"
 )
 
-// ErrWaveformFormat indicates that the file has no supported PCM decoder.
-var ErrWaveformFormat = errors.New("waveform: unsupported audio format")
+// ErrFormat indicates that the file has no supported PCM decoder. It
+// matches [media.ErrUnsupported].
+var ErrFormat = media.Unsupportedf("waveform: unsupported audio format")
 
-// WaveForm returns chronological left/right peak pairs in the range zero to
+// File returns chronological left/right peak pairs in the range zero to
 // one. Zero options produce [DefaultPoints] pairs at the native sample rate.
 // Mono contributes equally to both sides. Multichannel PCM is downmixed by
 // speaker position and the LFE channel contributes nothing to the mix.
 //
-// WaveForm reads from offset zero without moving or closing stream. It
-// returns [ErrWaveformFormat] when no registered decoder recognizes the input.
+// File reads from offset zero without moving or closing stream. It
+// returns [ErrFormat] when no registered container and codec
+// recognize the input. Import media/container/all and media/codec/all, or the
+// packages you need, before calling it.
 // If a ReadAt is blocked, the caller must unblock or cancel the transport.
 // A nil context returns [audio.ErrNilContext].
-func WaveForm(ctx context.Context, stream io.ReaderAt, size int64, options Options) ([][Channels]float32, error) {
-	return waveForm(ctx, stream, size, options, 0)
-}
-
-// WaveFormWithMatroskaPacketLimit behaves like [WaveForm] with a cumulative packet
-// limit for built-in Matroska and WebM decoding. A zero limit leaves the
-// cumulative limit unset. A negative limit returns [ErrOptions].
 //
-// The limit includes packets read during audio track selection and each frame
-// in a lace. Unrelated tracks do not count. If another selected packet would
-// exceed the limit, the function returns [audio.ErrMatroskaPacketLimit] and
-// no peaks. Other formats ignore the limit.
-func WaveFormWithMatroskaPacketLimit(
-	ctx context.Context,
-	stream io.ReaderAt,
-	size int64,
-	options Options,
-	limit int,
-) ([][Channels]float32, error) {
-	return waveForm(ctx, stream, size, options, limit)
-}
-
-func waveForm(ctx context.Context, stream io.ReaderAt, size int64, options Options, limit int) ([][Channels]float32, error) {
+// Options.PacketLimit bounds the cumulative packets read. If another packet
+// would exceed it, File returns [media.ErrPacketLimit] and no peaks.
+func File(ctx context.Context, stream io.ReaderAt, size int64, options Options) ([][Channels]float32, error) {
 	if ctx == nil {
 		return nil, audio.ErrNilContext
 	}
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	if limit < 0 {
-		return nil, fmt.Errorf("%w: negative Matroska packet limit %d", ErrOptions, limit)
-	}
 	options, err := options.fileOptions()
 	if err != nil {
 		return nil, err
 	}
 	if stream == nil || size < 0 {
-		return nil, ErrWaveformFormat
+		return nil, ErrFormat
 	}
-	var decodeOptions []audio.DecodeOption
-	if limit > 0 {
-		decodeOptions = append(decodeOptions, audio.WithMatroskaPacketLimit(limit))
-	}
-	decoder, err := openDecoder(ctx, io.NewSectionReader(stream, 0, size), options.SampleRate, decodeOptions...)
+	decoder, err := openDecoder(ctx, io.NewSectionReader(stream, 0, size), options.RateHz, options.PacketLimit)
 	if err != nil {
+		if cerr := ctx.Err(); cerr != nil {
+			return nil, cerr
+		}
 		switch {
-		case errors.Is(err, audio.ErrUnsupportedFormat):
-			return nil, fmt.Errorf("%w: %w", ErrWaveformFormat, err)
+		case errors.Is(err, media.ErrUnsupported):
+			return nil, fmt.Errorf("%w: %w", ErrFormat, err)
 		case errors.Is(err, io.EOF):
 			return nil, io.ErrUnexpectedEOF
 		default:
@@ -79,27 +59,39 @@ func waveForm(ctx context.Context, stream io.ReaderAt, size int64, options Optio
 	}
 	defer func() { _ = decoder.Close() }()
 	cursor := newWaveformCursor(decoder)
-	return cursor.measure(ctx, 0, -1, options.Points)
+	peaks, err := cursor.measure(ctx, 0, -1, options.Points)
+	if err != nil {
+		// A canceled context outranks the error it caused or raced with.
+		if cerr := ctx.Err(); cerr != nil {
+			return nil, cerr
+		}
+		return nil, err
+	}
+	return peaks, nil
 }
 
-func openDecoder(ctx context.Context, input io.Reader, sampleRate int, options ...audio.DecodeOption) (audio.Decoder[float32], error) {
-	if sampleRate != DefaultFileSampleRate {
-		options = append(options, audio.WithSampleRate(sampleRate))
+func openDecoder(ctx context.Context, input io.Reader, rateHz, packetLimit int) (media.Reader[float32], error) {
+	var options []media.ReaderOption
+	if rateHz != DefaultFileRateHz {
+		options = append(options, media.WithRateHz(rateHz))
 	}
-	return audio.NewDecoder[float32](ctx, input, options...)
+	if packetLimit > 0 {
+		options = append(options, media.WithPacketLimit(packetLimit))
+	}
+	return media.NewReader[float32](ctx, input, options...)
 }
 
 // waveformCursor retains the unused part of a borrowed decoder block until
 // the next range consumes it.
 type waveformCursor struct {
-	decoder audio.Decoder[float32]
+	decoder media.Reader[float32]
 	block   audio.Buffer[float32]
 	offset  int
 	frame   int64
 	mix     []stereoSample
 }
 
-func newWaveformCursor(decoder audio.Decoder[float32]) waveformCursor {
+func newWaveformCursor(decoder media.Reader[float32]) waveformCursor {
 	return waveformCursor{
 		decoder: decoder,
 		mix:     waveformMix(decoder.PCMFormat().Layout),
@@ -179,15 +171,14 @@ func (w *fileWaveform) points() [][Channels]float32 {
 	points := make([][Channels]float32, len(w.peaks)/2)
 	first := int64(0)
 	for i := range points {
-		hi, lo := bits.Mul64(uint64(i+1), uint64(w.frames))
-		end, _ := bits.Div64(hi, lo, uint64(len(points)))
-		last := max(first, int64(end)-1)
+		end, _ := audio.Rescale(w.frames, uint64(i+1), uint64(len(points)), audio.RoundDown)
+		last := max(first, end-1)
 		var peak stereoSample
 		for bin := first / w.framesPerBin; bin <= last/w.framesPerBin; bin++ {
 			peak = waveformPeak(peak, w.peaks[bin])
 		}
 		points[i] = [Channels]float32{peak.left, peak.right}
-		first = int64(end)
+		first = end
 	}
 	return points
 }

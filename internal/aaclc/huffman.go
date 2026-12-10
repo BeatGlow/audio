@@ -71,7 +71,7 @@ func spectralCode(book, symbol int) (code uint32, bits int) {
 }
 
 func (book *codebook) read(b *bitReader) int {
-	head, ok := b.peekByte()
+	head, ok := peekByte(b)
 	return book.readFromPrefix(b, head, ok)
 }
 
@@ -81,24 +81,24 @@ func (book *codebook) readFromPrefix(b *bitReader, head byte, ok bool) int {
 	// tree node. At the end of the packet, walk only the available bits.
 	if ok {
 		prefix := book.prefixes[head]
-		b.pos += int(prefix.width)
+		b.Pos += int(prefix.width)
 		node = int(prefix.node)
 		switch {
 		case node < 0:
 			return -node - 1
 		case node == 0:
-			b.err = errInvalidCodeword
+			b.Err = errInvalidCodeword
 			return 0
 		}
 	}
-	for b.err == nil {
-		node = int(book.tree[node][b.read(1)])
+	for b.Err == nil {
+		node = int(book.tree[node][b.Int(1)])
 		switch {
 		case node < 0:
 			return -node - 1
 		case node == 0:
-			if b.err == nil {
-				b.err = errInvalidCodeword
+			if b.Err == nil {
+				b.Err = errInvalidCodeword
 			}
 		}
 	}
@@ -178,11 +178,11 @@ var tuplePrefixes = func() [len(spectralBooks)][1 << prefixBits]tuplePrefix {
 func readTuple(b *bitReader, bookID int) (values [4]int, width int) {
 	shape := spectralBookShapes[bookID]
 	width = shape.width
-	head, ok := b.peekByte()
+	head, ok := peekByte(b)
 	if ok {
 		prefix := tuplePrefixes[bookID][head]
 		if prefix.bits != 0 {
-			b.pos += int(prefix.bits)
+			b.Pos += int(prefix.bits)
 			v := prefix.values
 			return [4]int{int(v[0]), int(v[1]), int(v[2]), int(v[3])}, width
 		}
@@ -200,7 +200,7 @@ func readTuple(b *bitReader, bookID int) (values [4]int, width int) {
 	if signCount == 0 {
 		return values, width
 	}
-	signs := b.read(signCount)
+	signs := b.Int(signCount)
 	for i, value := range values[:width] {
 		if value == 0 {
 			continue
@@ -219,14 +219,14 @@ func readTuple(b *bitReader, bookID int) (values [4]int, width int) {
 
 func readEscape(b *bitReader) int {
 	length := 4
-	for b.read(1) != 0 {
+	for b.Int(1) != 0 {
 		length++
 		if length > 12 {
-			b.err = errInvalidCodeword
+			b.Err = errInvalidCodeword
 			return 0
 		}
 	}
-	return 1<<length | b.read(length)
+	return 1<<length | b.Int(length)
 }
 
 type spectralSuffix struct {
@@ -269,7 +269,7 @@ func skipTuple(b *bitReader, bookID int) {
 		return
 	}
 	suffix := suffixes[symbol]
-	b.skip(int(suffix.signs))
+	b.Skip(int(suffix.signs))
 	for range suffix.escapes {
 		readEscape(b)
 	}

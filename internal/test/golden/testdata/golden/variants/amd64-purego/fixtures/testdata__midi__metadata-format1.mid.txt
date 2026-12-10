@@ -1,0 +1,19 @@
+decode.sha256 = f849b666df0952e3dd89e3c19edae311a3c2b88e167f2bc10ac38f7a7d560128
+seek.middle.tail.sha256 = 063a6f81c7f7b5e4f8ae5442a0f5ef657f7bf9f4f7603729a5adc9180f7eb448
+seek.one.tail.sha256 = 890a8cbb534079c6673c8d7d32eea82979c9237d2fce9c9e94fff4a175f4cf6b
+seek.start.tail.sha256 = f849b666df0952e3dd89e3c19edae311a3c2b88e167f2bc10ac38f7a7d560128
+seek.third.tail.sha256 = 71f1afc2b4f0cecc4c5b7432cc0740ba3a9312339c9f9e27a0a4980ff0e6e97e
+seek.recover.tail.sha256 = 6d9da4d226bbfd8076f6ebd7bfdf283d0230fd8900c25c39f002a3f8dba431ac
+convert.float32.sha256 = f849b666df0952e3dd89e3c19edae311a3c2b88e167f2bc10ac38f7a7d560128
+convert.int16.sha256 = c2b662a8c1bb7d5a6134065b6b336bf9950b785307d847077424a61914cd9057
+resample.decode.sha256 = 8a625c512c26d6e691e005d694fb9000a70feb50ef2211c8e9c4ceeed4c7d495
+resample.seek.middle.tail.sha256 = 58f1835ecfe64a4541a057bbea0912e50539b5ef553437abad61f7a33a254465
+resample.seek.one.tail.sha256 = b184ed2338731be1e321f552bcb0705520d4c1394994ad1acc310e4e39da38b3
+resample.seek.start.tail.sha256 = 8a625c512c26d6e691e005d694fb9000a70feb50ef2211c8e9c4ceeed4c7d495
+resample.seek.third.tail.sha256 = 37eafa68e6a029ffac3156dfb97c29217d275aaea52050ed2b3b73319fa89fad
+resample.seek.recover.tail.sha256 = c2f217b9e0b903b72b0b192072389455a8c50f393fe53a833ccf6c06f7deecee
+truncated.nine-tenths.open = decoder="MIDI" rate=48000 channels=2 float32 count=unavailable frames=524288 end=limit sha256=48a227f9547cb888fba2c708c53c7c843f6731f04cd985d49c209519163a07a5 close=ok
+truncated.minus-one.open = decoder="MIDI" rate=48000 channels=2 float32 count=unavailable frames=143873 end=eof sha256=f849b666df0952e3dd89e3c19edae311a3c2b88e167f2bc10ac38f7a7d560128 close=ok
+id3-prefix.open = decoder="MIDI" rate=48000 channels=2 float32 count=unavailable frames=143873 end=eof sha256=f849b666df0952e3dd89e3c19edae311a3c2b88e167f2bc10ac38f7a7d560128 close=ok
+id3-prefix.forward = decoder="MIDI" rate=48000 channels=2 float32 count=unavailable frames=143873 end=eof sha256=f849b666df0952e3dd89e3c19edae311a3c2b88e167f2bc10ac38f7a7d560128 close=ok
+option.packet-limit-1 = decoder="MIDI" rate=48000 channels=2 float32 count=unavailable frames=143873 end=eof sha256=f849b666df0952e3dd89e3c19edae311a3c2b88e167f2bc10ac38f7a7d560128 close=ok

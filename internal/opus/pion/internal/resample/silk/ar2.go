@@ -1,6 +1,3 @@
-// SPDX-FileCopyrightText: 2026 The Pion community <https://pion.ly>
-// SPDX-License-Identifier: MIT
-
 package silkresample
 
 func silkResamplerPrivateAR2(state []int32, outQ8 []int32, in []int16, aQ14 []int16) {

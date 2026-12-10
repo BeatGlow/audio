@@ -1,0 +1,29 @@
+name: CI image
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - ci/image/**
+      - .pre-commit-config.yaml
+      - go.sum
+
+jobs:
+  image:
+    name: Build and publish the CI image
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build and push
+        env:
+          REGISTRY_USER: ${{ vars.CI_IMAGE_USER }}
+          REGISTRY_TOKEN: ${{ secrets.CI_IMAGE_TOKEN }}
+        run: |
+          set -eu
+          image=git.maze.io/beatglow/audio-ci:go1.27.4-trixie-$(date -u +%Y%m%d)
+          printf '%s' "$REGISTRY_TOKEN" | docker login git.maze.io -u "$REGISTRY_USER" --password-stdin
+          docker build -f ci/image/Dockerfile -t "$image" .
+          docker push "$image"
+          echo "Published $image. Point the container images in checks.yaml at it."

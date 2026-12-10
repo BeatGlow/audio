@@ -1,11 +1,13 @@
+// Package dsd reads and decodes DSD audio.
 package dsd
 
 // This decoder follows the clean-room DST syntax in aclater/sacd-spec,
 // licensed CC BY 4.0. The conformance vectors are CC0 1.0.
 
 import (
-	"errors"
 	"math/bits"
+
+	"github.com/BeatGlow/audio/media"
 )
 
 const (
@@ -13,24 +15,7 @@ const (
 	dstFrameBytes = dstFrameBits / 8
 )
 
-var errInvalidDST = errors.New("invalid DST frame")
-
-type dstBitReader struct {
-	data []byte
-	pos  int
-}
-
-func (r *dstBitReader) read(width int) (int, error) {
-	if width < 0 || width > 32 || r.pos+width > len(r.data)*8 {
-		return 0, errInvalidDST
-	}
-	value := 0
-	for range width {
-		value = value<<1 | int((r.data[r.pos/8]>>(7-r.pos%8))&1)
-		r.pos++
-	}
-	return value, nil
-}
+var errInvalidDST = media.Corruptf("invalid DST frame")
 
 func (r *dstBitReader) bit() (int, error) { return r.read(1) }
 
@@ -385,7 +370,7 @@ func DecodeDSTFrame(frame []byte, channels int) ([]byte, error) {
 		return nil, errInvalidDST
 	}
 	out := make([]byte, dstFrameBytes*channels)
-	r := dstBitReader{data: frame}
+	r := newDSTBitReader(frame)
 	coded, err := r.bit()
 	if err != nil {
 		return nil, err
@@ -457,7 +442,7 @@ func DecodeDSTFrame(frame []byte, channels int) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	headerBits := r.pos
+	headerBits := r.Pos
 	codeWidth := len(frame)*8 - headerBits
 	if codeWidth > 0 && (frame[headerBits/8]>>(7-headerBits%8))&1 != 0 {
 		return nil, errInvalidDST

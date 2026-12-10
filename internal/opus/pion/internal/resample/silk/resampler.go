@@ -1,7 +1,4 @@
-// SPDX-FileCopyrightText: 2026 The Pion community <https://pion.ly>
-// SPDX-License-Identifier: MIT
-
-// Package silkresample ports the RFC 6716 SILK resampler.
+// Package silkresample resamples SILK audio.
 package silkresample
 
 import (

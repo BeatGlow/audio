@@ -1,6 +1,4 @@
-// Package crc computes FLAC frame and Ogg page checksums.
-//
-// Derived from github.com/tphakala/simd/crc v1.16.0. See LICENSE.
+// Package crc computes FLAC and Ogg checksums.
 package crc
 
 // poly16 is the CRC-16 generator polynomial x^16+x^15+x^2+1 (0x8005) without its

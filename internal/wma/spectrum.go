@@ -126,7 +126,7 @@ func (d *Decoder) readNoise(r *bitReader, shape blockShape, coded [2]bool) {
 	for i := range d.channels {
 		if coded[i] {
 			for j := range shape.high {
-				d.channels[i].noisy[j] = r.read(1) != 0
+				d.channels[i].noisy[j] = r.Int(1) != 0
 			}
 		}
 	}
@@ -142,7 +142,7 @@ func (d *Decoder) readNoise(r *bitReader, shape blockShape, coded [2]bool) {
 				continue
 			}
 			if first {
-				gain = r.read(7) - 19
+				gain = r.Int(7) - 19
 				first = false
 			} else {
 				gain += books().gain.read(r) - 18
@@ -153,7 +153,7 @@ func (d *Decoder) readNoise(r *bitReader, shape blockShape, coded [2]bool) {
 }
 
 func (d *Decoder) readExponents(r *bitReader, shape blockShape, coded [2]bool) error {
-	present := shape.size == 1<<d.frameBits || r.read(1) != 0
+	present := shape.size == 1<<d.frameBits || r.Int(1) != 0
 	for i := range d.channels {
 		if !coded[i] {
 			continue
@@ -175,7 +175,7 @@ func (d *Decoder) readExponents(r *bitReader, shape blockShape, coded [2]bool) e
 		}
 		d.readLSP(r, channel)
 	}
-	return r.err
+	return r.Err
 }
 
 var exponentValues = func() [156]float64 {
@@ -189,15 +189,15 @@ var exponentValues = func() [156]float64 {
 func (d *Decoder) readScaleBands(r *bitReader, shape blockShape, channel *channelState) error {
 	index := 36
 	if d.version == 1 {
-		index = r.read(5) + 10
+		index = r.Int(5) + 10
 	}
 	codebook := books().scale
 	for i, band := range shape.bands {
 		if i != 0 || d.version == 2 {
 			index += codebook.read(r) - 60
 		}
-		if r.err != nil {
-			return r.err
+		if r.Err != nil {
+			return r.Err
 		}
 		if index < -60 || index > 95 {
 			return malformed("exponent index %d is out of range", index)
@@ -218,7 +218,7 @@ func (d *Decoder) readLSP(r *bitReader, channel *channelState) {
 		if i == 0 || i >= 8 {
 			width = 3
 		}
-		points[i] = lspCoefficients[i][r.read(width)]
+		points[i] = lspCoefficients[i][r.Int(width)]
 	}
 	for i := range channel.scaleSize {
 		w := 2 * math.Cos(math.Pi*float64(i)/float64(uint64(1)<<d.frameBits))
@@ -255,23 +255,23 @@ func (d *Decoder) readCoefficients(r *bitReader, shape blockShape, channel *chan
 	codes, symbols := books().coeff[book], books().symbols[book]
 	for pos := 0; pos < count; pos++ {
 		index := codes.read(r)
-		if r.err != nil {
-			return r.err
+		if r.Err != nil {
+			return r.Err
 		}
 		if index == 1 {
 			break
 		}
 		var symbol coefficient
 		if index == 0 {
-			symbol.level = r.read(width)
-			symbol.skip = r.read(d.frameBits)
+			symbol.level = r.Int(width)
+			symbol.skip = r.Int(d.frameBits)
 		} else {
 			symbol = symbols[index]
 		}
 		pos += symbol.skip
-		sign := r.read(1)
-		if r.err != nil {
-			return r.err
+		sign := r.Int(1)
+		if r.Err != nil {
+			return r.Err
 		}
 		if pos >= count {
 			return malformed("coefficient run exceeds the block")

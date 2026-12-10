@@ -1,8 +1,7 @@
-// Package synth generates typed PCM sources.
 package synth
 
 import (
-	"errors"
+	"fmt"
 	"math"
 	"time"
 
@@ -27,11 +26,11 @@ func NewTone[T audio.Sample](format audio.Format, hz, gain float64) (*Tone[T], e
 		return nil, err
 	}
 	if len(format.Layout) != 1 || !(hz > 0 && hz < float64(format.RateHz)/2) || !(gain >= 0 && gain <= 1) {
-		return nil, errors.New("invalid mono tone configuration")
+		return nil, invalidf("invalid mono tone configuration")
 	}
 	step := sineStep(hz, format.RateHz)
 	if step == 0 {
-		return nil, errors.New("tone frequency is below phase resolution")
+		return nil, invalidf("tone frequency is below phase resolution")
 	}
 	half, offset := pcmLevels(format.Encoding)
 	return &Tone[T]{
@@ -49,7 +48,7 @@ func (t *Tone[T]) PCMFormat() audio.Format { return t.format.Clone() }
 // ReadFrames fills the caller's mono plane, maintaining phase across reads.
 func (t *Tone[T]) ReadFrames(dst audio.Buffer[T]) (int, error) {
 	if len(dst) != 1 {
-		return 0, errors.New("tone requires one destination channel")
+		return 0, fmt.Errorf("synth: %w: tone requires one destination channel", audio.ErrFormat)
 	}
 	if t.format.Encoding.Kind == audio.FloatPCM {
 		for i := range dst[0] {
@@ -71,11 +70,11 @@ func (t *Tone[T]) ReadFrames(dst audio.Buffer[T]) (int, error) {
 func (t *Tone[T]) SeekTime(at time.Duration) (time.Duration, error) {
 	frame, ok := audio.FrameAt(at, t.format.RateHz)
 	if !ok {
-		return 0, errors.New("invalid tone seek time")
+		return 0, invalidf("invalid tone seek time")
 	}
 	actual, ok := audio.TimeAtFrame(frame, t.format.RateHz)
 	if !ok {
-		return 0, errors.New("tone seek time overflow")
+		return 0, invalidf("tone seek time overflow")
 	}
 	return actual, t.SeekFrame(frame)
 }
@@ -83,7 +82,7 @@ func (t *Tone[T]) SeekTime(at time.Duration) (time.Duration, error) {
 // SeekFrame restores the phase at a zero-based output frame.
 func (t *Tone[T]) SeekFrame(frame int64) error {
 	if frame < 0 {
-		return errors.New("invalid tone seek frame")
+		return invalidf("invalid tone seek frame")
 	}
 	t.phase = uint64(frame) * t.step
 	return nil
@@ -104,6 +103,9 @@ func pcmLevels(encoding audio.Encoding) (half, offset float64) {
 	return half, offset
 }
 
+// roundIntegerPCM rounds a scaled sample to its integer code and saturates
+// it. Exact ties round half away from zero, as the audio package's PCM
+// conversion does (tag C: one rounding rule for all integer PCM output).
 func roundIntegerPCM(value, half, offset float64) float64 {
 	return max(-half, min(half-1, math.Round(value))) + offset
 }

@@ -16,11 +16,9 @@ input PCM is signed 16-bit, with samples
 The channel order is L, C, R, Ls, Rs, LFE, Lrs, Rrs, with respective
 frequencies 733, 869, 1,009, 1,223, 1,357, 79, 1,499, and 1,637 Hz.
 
-The generator and independent reference decoder use MIT-licensed
-OxideAV AC-3 0.0.11 at `d6cf66663135119cf5f2da9604d5fee3909b86c4`,
+The generator and independent reference decoder use OxideAV AC-3 0.0.11 at `d6cf66663135119cf5f2da9604d5fee3909b86c4`,
 with oxideav-core 0.1.41 and Rust 1.93.0.
 [OxideAV AC-3 source](https://github.com/OxideAV/oxideav-ac3/tree/d6cf66663135119cf5f2da9604d5fee3909b86c4)
-and [OxideAV license](https://github.com/OxideAV/oxideav-ac3/blob/d6cf66663135119cf5f2da9604d5fee3909b86c4/LICENSE)
 
 - `tones-7.1-additive.eac3` uses the standard OxideAV encoder at 768 kb/s.
   Each packet contains two 1,536-byte syncframes. The stereo dependent

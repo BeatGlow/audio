@@ -41,26 +41,26 @@ func parseCore(data []byte) (Frame, int, error) {
 		return Frame{}, 0, io.ErrUnexpectedEOF
 	}
 	r := bitsIn(data[:min(len(data), 16)])
-	r.skip(32)
-	normal := r.flag()
-	short := int(r.read(5))
-	crc := r.flag()
-	blocks := int(r.read(7)) + 1
-	size := int(r.read(14)) + 1
-	mode := int(r.read(6))
-	rate := coreSampleRates[r.read(4)]
-	r.skip(10) // Rate, fixed bit, DYNF, TIMEF, AUXF, HDCD.
-	extensionID, extension := r.read(3), r.flag()
-	r.skip(1) // ASPF.
-	lfe := r.read(2)
-	r.skip(1)
+	r.Skip(32)
+	normal := r.Flag()
+	short := int(r.Read(5))
+	crc := r.Flag()
+	blocks := int(r.Read(7)) + 1
+	size := int(r.Read(14)) + 1
+	mode := int(r.Read(6))
+	rate := coreSampleRates[r.Read(4)]
+	r.Skip(10) // Rate, fixed bit, DYNF, TIMEF, AUXF, HDCD.
+	extensionID, extension := r.Read(3), r.Flag()
+	r.Skip(1) // ASPF.
+	lfe := r.Read(2)
+	r.Skip(1)
 	if crc {
-		r.skip(16)
+		r.Skip(16)
 	}
-	r.skip(7)
-	depth := [...]int{16, 16, 20, 20, 0, 24, 24, 0}[r.read(3)]
-	if r.err != nil {
-		return Frame{}, 0, r.err
+	r.Skip(7)
+	depth := [...]int{16, 16, 20, 20, 0, 24, 24, 0}[r.Read(3)]
+	if r.Err != nil {
+		return Frame{}, 0, r.Err
 	}
 	if size < 96 || blocks < 6 || normal != (short == 31) || rate == 0 || lfe == 3 || depth == 0 {
 		return Frame{}, 0, fmt.Errorf("%w: Core header", ErrInvalid)

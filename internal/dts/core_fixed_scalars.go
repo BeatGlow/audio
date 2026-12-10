@@ -22,18 +22,18 @@ func coreBandScale(channel coreChannelCoding, index int, rms uint32, fixed bool)
 
 func coreScalar(quantum int, scale float64, fixed bool) float64 {
 	if !fixed {
-		return float64(quantum) * scale
+		return clipCoreSampleFloat(float64(quantum) * scale)
 	}
 	return float64(clipCoreSample((int64(quantum)*int64(scale) + (1 << 21)) >> 22))
 }
 
 func readCoreLFEFixed(r *bitReader, dst []float64) error {
 	for i := range dst {
-		dst[i] = float64(int8(r.read(8)))
+		dst[i] = float64(int8(r.Read(8)))
 	}
-	index := int(r.read(8))
-	if r.err != nil {
-		return r.err
+	index := int(r.Read(8))
+	if r.Err != nil {
+		return r.Err
 	}
 	if index >= len(coreRMS7) {
 		return fmt.Errorf("%w: DTS Core LFE scale factor %d", ErrInvalid, index)
@@ -69,3 +69,7 @@ func restoreCoreADPCMFixed(h *coreChannelHistory, samples [][coreSubbands]float6
 	}
 	clear(h[bands:])
 }
+
+// Subband samples are limited to signed 24 bits after dequantization and
+// after prediction, as in the fixed-point path.
+func clipCoreSampleFloat(v float64) float64 { return max(-(1 << 23), min((1<<23)-1, v)) }

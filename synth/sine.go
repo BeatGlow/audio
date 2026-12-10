@@ -1,7 +1,6 @@
 package synth
 
 import (
-	"errors"
 	"fmt"
 	"math"
 
@@ -90,7 +89,7 @@ func (v *sineVoice[T]) Schedule(event VoiceEvent) error {
 
 func (v *sineVoice[T]) ReadFrames(dst audio.Buffer[T]) (int, error) {
 	if dst.Channels() != len(v.format.Layout) {
-		return 0, fmt.Errorf("%w: %s buffer has wrong channel count", audio.ErrFormat, v.kind())
+		return 0, fmt.Errorf("synth: %w: %s buffer has wrong channel count", audio.ErrFormat, v.kind())
 	}
 	frames := dst.Frames()
 	if err := v.timeline.validateRead(frames); err != nil {
@@ -116,50 +115,55 @@ func (v *sineVoice[T]) validateControl(control Control) error {
 	switch c := control.(type) {
 	case Trigger:
 		if c.OffsetSourceFrame != 0 {
-			return fmt.Errorf("%s trigger requires a zero source offset", v.kind())
+			return invalidf("%s trigger requires a zero source offset", v.kind())
 		}
-		if !(c.Gain >= 0 && c.Gain <= 1) {
-			return fmt.Errorf("%s voice gain must be in [0, 1]", v.kind())
+		if err := v.validateGain(c.Gain); err != nil {
+			return err
 		}
 		return v.validatePitch(c.Pitch)
 	case Retrigger:
 		if c.OffsetSourceFrame != 0 {
-			return fmt.Errorf("%s retrigger requires a zero source offset", v.kind())
+			return invalidf("%s retrigger requires a zero source offset", v.kind())
 		}
 	case SetPitch:
 		return v.validatePitch(c.Pitch)
 	case SetGain:
-		if !(c.Gain >= 0 && c.Gain <= 1) {
-			return fmt.Errorf("%s voice gain must be in [0, 1]", v.kind())
-		}
+		return v.validateGain(c.Gain)
 	case SetPan:
 		if !(c.Pan >= -1 && c.Pan <= 1) {
-			return fmt.Errorf("%s voice pan must be in [-1, 1]", v.kind())
+			return invalidf("%s voice pan must be in [-1, 1]", v.kind())
 		}
 	case Fade:
 		if c.Frames <= 0 {
-			return fmt.Errorf("%s fade requires a positive frame count", v.kind())
+			return invalidf("%s fade requires a positive frame count", v.kind())
 		}
 	case Release, Cut:
 	default:
-		return fmt.Errorf("unsupported %s voice control %T", v.kind(), control)
+		return unsupportedf("unsupported %s voice control %T", v.kind(), control)
+	}
+	return nil
+}
+
+func (v *sineVoice[T]) validateGain(gain float64) error {
+	if !(gain >= 0 && gain <= 1) {
+		return invalidf("%s voice gain must be in [0, 1]", v.kind())
 	}
 	return nil
 }
 
 func (v *sineVoice[T]) validatePitch(pitch Pitch) error {
 	if pitch.Kind != PitchHz {
-		return fmt.Errorf("%s voice requires a Hertz pitch", v.kind())
+		return invalidf("%s voice requires a Hertz pitch", v.kind())
 	}
 	hz, rate := pitch.Value, v.format.RateHz
 	if fm := v.fm; fm != nil {
 		hz *= fm.carrierRatio
 		if !canOscillate(pitch.Value*fm.modulatorRatio, rate) {
-			return errors.New("FM modulator pitch must be representable and below Nyquist")
+			return invalidf("FM modulator pitch must be representable and below Nyquist")
 		}
 	}
 	if !canOscillate(hz, rate) {
-		return fmt.Errorf("%s pitch must be representable and below Nyquist", v.kind())
+		return invalidf("%s pitch must be representable and below Nyquist", v.kind())
 	}
 	return nil
 }
@@ -281,6 +285,6 @@ func frontLeftChannel(layout audio.Layout) (int, error) {
 	case len(layout) == 2 && layout[0] == audio.FrontRight && layout[1] == audio.FrontLeft:
 		return 1, nil
 	default:
-		return 0, fmt.Errorf("%w: voice requires mono or front stereo", audio.ErrFormat)
+		return 0, fmt.Errorf("synth: %w: voice requires mono or front stereo", audio.ErrFormat)
 	}
 }

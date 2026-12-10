@@ -1,3 +1,4 @@
+// Package heaac decodes HE-AAC v1 and v2.
 package heaac
 
 import (
@@ -5,9 +6,11 @@ import (
 	"fmt"
 	"math"
 
+	"github.com/BeatGlow/audio/media"
+
 	"github.com/BeatGlow/audio"
-	"github.com/BeatGlow/audio/codec/aac/config"
 	"github.com/BeatGlow/audio/internal/aaclc"
+	"github.com/BeatGlow/audio/internal/mpeg4audio"
 )
 
 const SamplesPerFrame = aaclc.SamplesPerFrame
@@ -37,12 +40,12 @@ type heElement struct {
 }
 
 func unsupportedf(format string, args ...any) error {
-	return fmt.Errorf("%w: AAC: %s", errors.ErrUnsupported, fmt.Sprintf(format, args...))
+	return media.Unsupportedf("%w: AAC: %s", errors.ErrUnsupported, fmt.Sprintf(format, args...))
 }
 
 // NewDecoder configures packet decoding for an AAC-LC core with optional
 // spectral band replication and parametric stereo.
-func NewDecoder(a *config.ASC) (*Decoder, error) {
+func NewDecoder(a *mpeg4audio.ASC) (*Decoder, error) {
 	core, err := NewCoreDecoder(a)
 	if err != nil {
 		return nil, err
@@ -52,7 +55,7 @@ func NewDecoder(a *config.ASC) (*Decoder, error) {
 
 // NewDecoderWithCore uses the AAC-LC decoder built by NewCoreDecoder.
 // The core can have probed extension data before its first decode.
-func NewDecoderWithCore(a *config.ASC, core *aaclc.Decoder) (*Decoder, error) {
+func NewDecoderWithCore(a *mpeg4audio.ASC, core *aaclc.Decoder) (*Decoder, error) {
 	d := &Decoder{core: core, format: core.PCMFormat(), frames: SamplesPerFrame}
 	if a.SBR != 1 {
 		return d, nil
@@ -93,9 +96,6 @@ func NewDecoderWithCore(a *config.ASC, core *aaclc.Decoder) (*Decoder, error) {
 // PCMFormat reports the presentation sample rate and channel order.
 func (d *Decoder) PCMFormat() audio.Format { return d.format.Clone() }
 
-// OutputChannels reports the number of decoded PCM channels.
-func (d *Decoder) OutputChannels() int { return len(d.format.Layout) }
-
 // Decode converts one access unit to planar full-scale PCM. Its output is
 // valid until the next decode.
 func (d *Decoder) Decode(au []byte) (audio.Buffer[float32], error) {
@@ -118,9 +118,9 @@ func (d *Decoder) Decode(au []byte) (audio.Buffer[float32], error) {
 			if hits[i] {
 				return nil, fmt.Errorf("%w: duplicate SBR payload", errSBR)
 			}
-			payload := config.NewBitWindow(fill.Data)
-			_, _ = payload.ReadBits(4)
-			if err := element.reconstruction.parseExtension(payload, extension == extensionSBRCRC); err != nil {
+			payload := newBitReader(fill.Data)
+			payload.Skip(4)
+			if err := element.reconstruction.parseExtension(&payload, extension == extensionSBRCRC); err != nil {
 				return nil, err
 			}
 			hits[i] = true

@@ -4,21 +4,25 @@ import "math"
 
 //nolint:gochecknoglobals // immutable map linking window sizes to its corresponding precomputed window slices
 var hammingMap = map[int]Window{
-	8:    Hamming8,
-	16:   Hamming16,
-	32:   Hamming32,
-	64:   Hamming64,
-	128:  Hamming128,
-	256:  Hamming256,
-	512:  Hamming512,
-	1024: Hamming1024,
-	2048: Hamming2048,
-	4096: Hamming4096,
-	8192: Hamming8192,
+	8:    hamming8,
+	16:   hamming16,
+	32:   hamming32,
+	64:   hamming64,
+	128:  hamming128,
+	256:  hamming256,
+	512:  hamming512,
+	1024: hamming1024,
+	2048: hamming2048,
+	4096: hamming4096,
+	8192: hamming8192,
 }
 
-// Hamming returns an L-point symmetric Hamming window.
+// Hamming returns an L-point symmetric Hamming window. [PeriodicHamming] is the
+// periodic form.
 // Reference: http://www.mathworks.com/help/signal/ref/hamming.html
+//
+// For powers of two from 8 through 8192 the result is a shared precomputed
+// slice. Treat it as read-only.
 func Hamming(i int) Window {
 	w, ok := hammingMap[i]
 	if !ok {
@@ -48,22 +52,6 @@ func newHamming(i int) Window {
 		return r
 	}
 }
-
-// Precomputed Hamming windows for common transform sizes. Treat the
-// coefficients as read-only.
-var (
-	Hamming8    = hamming8
-	Hamming16   = hamming16
-	Hamming32   = hamming32
-	Hamming64   = hamming64
-	Hamming128  = hamming128
-	Hamming256  = hamming256
-	Hamming512  = hamming512
-	Hamming1024 = hamming1024
-	Hamming2048 = hamming2048
-	Hamming4096 = hamming4096
-	Hamming8192 = hamming8192
-)
 
 var (
 	hamming8 = []float64{

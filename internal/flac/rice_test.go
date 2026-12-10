@@ -11,7 +11,7 @@ import (
 
 	"github.com/icza/bitio"
 
-	"github.com/BeatGlow/audio/codec/flac/header"
+	"github.com/BeatGlow/audio/internal/crc"
 )
 
 func TestDecodeRiceFrameAcrossBufferRefills(t *testing.T) {
@@ -48,7 +48,7 @@ func TestDecodeRiceFrameAcrossBufferRefills(t *testing.T) {
 
 			var frame Frame
 			input := NewReaderSize(bytes.NewReader(data), 16)
-			err := Decode(input, header.StreamInfo{SampleRate: 44100, Channels: 1, BitDepth: 32}, &frame)
+			err := Decode(input, StreamInfo{SampleRate: 44100, Channels: 1, BitDepth: 32}, &frame)
 			if !errors.Is(err, test.wantError) {
 				t.Fatalf("Decode error = %v, want %v", err, test.wantError)
 			}
@@ -92,9 +92,5 @@ func riceFrame(t *testing.T, samples []int32, k uint8, oversized bool) []byte {
 	if _, err := wire.Align(); err != nil {
 		t.Fatal(err)
 	}
-	var crc16 uint16
-	for _, b := range output.Bytes() {
-		crc16 = Update16(crc16, b)
-	}
-	return binary.BigEndian.AppendUint16(output.Bytes(), crc16)
+	return binary.BigEndian.AppendUint16(output.Bytes(), crc.Checksum16(output.Bytes()))
 }

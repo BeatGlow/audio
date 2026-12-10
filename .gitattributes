@@ -4,10 +4,12 @@
 **/testdata/**/*.ac3 -text
 **/testdata/**/*.adts -text
 **/testdata/**/*.bin -text
+**/testdata/**/*.caf -text
 **/testdata/**/*.csv.gz -text
 **/testdata/**/*.dff -text
 **/testdata/**/*.dsf -text
 **/testdata/**/*.dts -text
+**/testdata/**/*.dtshd -text
 **/testdata/**/*.eac3 -text
 **/testdata/**/*.f32le -text
 **/testdata/**/*.f32le.gz -text
@@ -16,6 +18,7 @@
 **/testdata/**/*.iso.gz -text
 **/testdata/**/*.m4a -text
 **/testdata/**/*.mka -text
+**/testdata/**/*.mid -text
 **/testdata/**/*.mod -text
 **/testdata/**/*.mp3 -text
 **/testdata/**/*.mp4 -text
@@ -24,11 +27,15 @@
 **/testdata/**/*.ogg -text
 **/testdata/**/*.opus -text
 **/testdata/**/*.opuspack -text
+**/testdata/**/*.rmi -text
 **/testdata/**/*.s16le -text
 **/testdata/**/*.s16le.gz -text
 **/testdata/**/*.s3m -text
+**/testdata/**/*.sf2 -text
+**/testdata/**/*.sid -text
 **/testdata/**/*.stm -text
 **/testdata/**/*.thd -text
+**/testdata/**/*.tta -text
 **/testdata/**/*.wav -text
 **/testdata/**/*.webm -text
 **/testdata/**/*.wma -text
@@ -62,6 +69,7 @@
 **/testdata/heavy/**/*.s16le filter=lfs diff=lfs merge=lfs -text
 **/testdata/heavy/**/*.s16le.gz filter=lfs diff=lfs merge=lfs -text
 **/testdata/heavy/**/*.s3m filter=lfs diff=lfs merge=lfs -text
+**/testdata/heavy/**/*.sid filter=lfs diff=lfs merge=lfs -text
 **/testdata/heavy/**/*.stm filter=lfs diff=lfs merge=lfs -text
 **/testdata/heavy/**/*.thd filter=lfs diff=lfs merge=lfs -text
 **/testdata/heavy/**/*.wav filter=lfs diff=lfs merge=lfs -text
@@ -72,3 +80,6 @@
 
 # Tracker modules share the .mod extension with Go module manifests.
 **/testdata/**/go.mod !filter !diff !merge !text
+
+# HVSC database keeps its CRLF line endings so go generate sees the original bytes.
+/media/sequencer/sid/internal/songlengths/Songlengths.md5 -text

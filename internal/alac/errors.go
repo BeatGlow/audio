@@ -16,21 +16,25 @@
 
 package alac
 
-import "errors"
+import (
+	"errors"
+
+	"github.com/BeatGlow/audio/media"
+)
 
 // ALAC decoder error sentinels.
 //
 //revive:disable:exported
 var (
 	ErrUnsupportedElement = errors.New("alac: unsupported element type (CCE/PCE)")
-	ErrInvalidHeader      = errors.New("alac: invalid frame header")
-	ErrInvalidShift       = errors.New("alac: invalid bytesShifted value")
-	ErrBitstreamOverrun   = errors.New("alac: bitstream overrun")
-	ErrSampleOverrun      = errors.New("alac: sample count exceeds buffer")
+	ErrInvalidHeader      = media.Corruptf("alac: invalid frame header")
+	ErrInvalidShift       = media.Corruptf("alac: invalid bytesShifted value")
+	ErrBitstreamOverrun   = media.Corruptf("alac: bitstream overrun")
+	ErrSampleOverrun      = media.Corruptf("alac: sample count exceeds buffer")
 	ErrBitDepth           = errors.New("alac: unsupported bit depth")
 	ErrChannels           = errors.New("alac: channel count out of range")
 	ErrFrameLength        = errors.New("alac: frame length out of range")
 	ErrSampleRate         = errors.New("alac: sample rate is zero")
-	ErrMissingChannels    = errors.New("alac: fewer channels decoded than declared")
-	ErrElementLayout      = errors.New("alac: channel pair element past the channel layout")
+	ErrMissingChannels    = media.Corruptf("alac: fewer channels decoded than declared")
+	ErrElementLayout      = media.Corruptf("alac: channel pair element past the channel layout")
 )

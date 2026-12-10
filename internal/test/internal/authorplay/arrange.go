@@ -1,4 +1,4 @@
-// Package authorplay builds the authored Korobeiniki demo score.
+// Package authorplay builds the Korobeiniki demo score.
 package authorplay
 
 import (
@@ -12,8 +12,8 @@ import (
 	"github.com/BeatGlow/audio"
 
 	"github.com/BeatGlow/audio/internal/test/internal/demoplay"
+	"github.com/BeatGlow/audio/media/sequencer"
 	"github.com/BeatGlow/audio/synth"
-	"github.com/BeatGlow/audio/tracker"
 )
 
 const (
@@ -41,7 +41,7 @@ func Arrange(
 	if err != nil {
 		return nil, 0, err
 	}
-	pitch, err := tracker.KeyToFrequency(69)
+	pitch, err := sequencer.KeyToFrequency(69)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -54,7 +54,7 @@ func Arrange(
 	if err := preview.Schedule(synth.ReleaseAt(int64(at(130*time.Millisecond, format)))); err != nil {
 		return nil, 0, err
 	}
-	intro, err := synth.NewSequencer(format, introDuration,
+	intro, err := synth.NewScore(format, introDuration,
 		synth.Track[float32]{
 			Instrument: bank[leadFM],
 			Notes: []synth.Note{
@@ -85,13 +85,13 @@ func Arrange(
 		return nil, 0, err
 	}
 
-	click, err := tracker.NewReplayPlayer(format, previewReplay{}, tracker.ReplayConfig[float32]{
+	click, err := sequencer.NewReplayPlayer(format, previewReplay{}, sequencer.ReplayConfig[float32]{
 		Channels:    1,
 		VoiceLimit:  1,
 		RepeatCount: 1,
 		OrderRows:   []int{1},
-		Instruments: map[tracker.InstrumentID]synth.Instrument[float32]{1: bank[pluck]},
-		InitialTiming: tracker.TickTiming{
+		Instruments: map[sequencer.InstrumentID]synth.Instrument[float32]{1: bank[pluck]},
+		InitialTiming: sequencer.TickTiming{
 			SecondsPerTick: .1,
 			TicksPerRow:    1,
 		},
@@ -100,12 +100,12 @@ func Arrange(
 		return nil, 0, err
 	}
 
-	player, err := tracker.NewSongPlayer(song, format)
+	player, err := sequencer.NewSongPlayer(song, format)
 	if err != nil {
 		return nil, 0, err
 	}
 	if log != nil {
-		name, err := tracker.FormatNoteName(69)
+		name, err := sequencer.FormatNoteName(69)
 		if err != nil {
 			return nil, 0, err
 		}
@@ -128,18 +128,18 @@ func at(duration time.Duration, format audio.Format) int {
 type previewReplay struct{}
 
 func (previewReplay) Reset() error { return nil }
-func (previewReplay) StepTick(ctx *tracker.TickContext) error {
+func (previewReplay) StepTick(ctx *sequencer.TickContext) error {
 	_, err := ctx.StartVoice(0, 1, synth.Trigger{
 		Pitch: synth.Pitch{
 			Kind:  synth.PitchHz,
 			Value: 220,
 		},
 		Gain: .17,
-	}, tracker.CutPrior)
+	}, sequencer.CutPrior)
 	return err
 }
 
-func showRestart(player *tracker.Player[float32], format audio.Format, out io.Writer) error {
+func showRestart(player *sequencer.Player[float32], format audio.Format, out io.Writer) error {
 	frames := at(360*time.Millisecond, format)
 	a, b := make(audio.Buffer[float32], len(format.Layout)), make(audio.Buffer[float32], len(format.Layout))
 	for i := range a {

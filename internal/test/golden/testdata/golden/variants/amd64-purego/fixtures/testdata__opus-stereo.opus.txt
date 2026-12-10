@@ -1,0 +1,22 @@
+decode.sha256 = 3e6f7fb187089469380265dd7c1097ef8d18d28646b0a74b00b9509a0e44ea54
+seek.middle.tail.sha256 = 377de78745869cf686c021ee25ef163e3862f667d4ec4f91187e7aac67a0b2b2
+seek.one.tail.sha256 = c7682174650e27e55130048993aa563aff61b6045aac36eadc4b8ac257356501
+seek.last.tail.sha256 = a4b57d148ca912b1dce37584d8024443ec994e3b4e7179cf51161981640488ee
+seek.start.tail.sha256 = 3e6f7fb187089469380265dd7c1097ef8d18d28646b0a74b00b9509a0e44ea54
+seek.third.tail.sha256 = 70151ab9c14148fd69af8f66717a0d87deb9f42dee6285d2421a76375725675a
+seek.recover.tail.sha256 = 09de9136238b309ac60a9d9f16f915d4fc85d8228a6411e152389dc27d1a195f
+convert.float32.sha256 = 3e6f7fb187089469380265dd7c1097ef8d18d28646b0a74b00b9509a0e44ea54
+convert.int16.sha256 = 0fae3b7061057ee1a7c45e683649df85858170c13ff5ea51f11dd70662e0ee0e
+resample.decode.sha256 = 7af13f0224b4b3a51a152bc28ce910abbe98e4062c7d82290cdb5062be7a5b43
+resample.seek.middle.tail.sha256 = 22479adb6e9cdd146dd88ee643792c9651e4611acea539730dfe882cb21e0be5
+resample.seek.one.tail.sha256 = 1b0997e09ff49988af056c06b1d6b683e3d9194c90ebc61ffce724a4540febc7
+resample.seek.last.tail.sha256 = c888eee29b2c64fd67224279a29872db5127852992973f332744cddacbe877b7
+resample.seek.start.tail.sha256 = 7af13f0224b4b3a51a152bc28ce910abbe98e4062c7d82290cdb5062be7a5b43
+resample.seek.third.tail.sha256 = 3caa44d66636aa44acb6a795726dcb67283d11a9220b91b849c7cdea97008b59
+resample.seek.recover.tail.sha256 = 49eea2317dee0407552a66ba0ec135d8621b45acc6722e73ca816466aa84cfd7
+truncated.half.open = decoder="ogg" rate=48000 channels=2 float32 count=unknown frames=3720 end=unexpected-eof sha256=d1aba44024e5009157b986dd49b47ec8f41f8892d8215f8c77f44b92775e6487 close=ok
+truncated.nine-tenths.open = decoder="ogg" rate=48000 channels=2 float32 count=unknown frames=11400 end=unexpected-eof sha256=34a5813aaaf7a8698f31981cee1805150a30c4a6e627d4e6fc8a7d1956bc3ff4 close=ok
+truncated.minus-one.open = decoder="ogg" rate=48000 channels=2 float32 count=unknown frames=11400 end=unexpected-eof sha256=34a5813aaaf7a8698f31981cee1805150a30c4a6e627d4e6fc8a7d1956bc3ff4 close=ok
+id3-prefix.open = decoder="ogg" rate=48000 channels=2 float32 count=15216 frames=15216 end=eof sha256=3e6f7fb187089469380265dd7c1097ef8d18d28646b0a74b00b9509a0e44ea54 close=ok
+id3-prefix.forward = decoder="ogg" rate=48000 channels=2 float32 count=unavailable frames=15216 end=eof sha256=3e6f7fb187089469380265dd7c1097ef8d18d28646b0a74b00b9509a0e44ea54 close=ok
+option.packet-limit-1 = decoder="ogg" rate=48000 channels=2 float32 count=15216 frames=840 end=packet-limit sha256=b047b0f0f15618330bf6f0ce42fbc66b480dc48a4d459b2dfa94c4698202fa9d close=ok

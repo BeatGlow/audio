@@ -6,14 +6,14 @@ type codebook map[uint32]int
 
 func (book codebook) read(r *bitReader) int {
 	key := uint32(1)
-	for width := 1; width <= 24 && r.err == nil; width++ {
-		key = key<<1 | uint32(r.read(1))
-		if value, found := book[key]; found && r.err == nil {
+	for width := 1; width <= 24 && r.Err == nil; width++ {
+		key = key<<1 | uint32(r.Int(1))
+		if value, found := book[key]; found && r.Err == nil {
 			return value
 		}
 	}
-	if r.err == nil {
-		r.err = malformed("invalid Huffman code")
+	if r.Err == nil {
+		r.Err = malformed("invalid Huffman code")
 	}
 	return 0
 }

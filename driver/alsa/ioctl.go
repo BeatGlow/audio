@@ -6,47 +6,18 @@ import (
 	"syscall"
 )
 
-//nolint:unused
 const (
 	cmdWrite = 1
 	cmdRead  = 2
 
-	cmdPCMInfo              uintptr = 0x4101
-	cmdPCMVersion           uintptr = 0x4100
-	cmdPCMTimestamp         uintptr = 0x4102
-	cmdPCMTimestampType     uintptr = 0x4103
-	cmdPCMHwRefine          uintptr = 0x4110
-	cmdPCMHwParams          uintptr = 0x4111
-	cmdPCMSwParams          uintptr = 0x4113
-	cmdPCMStatus            uintptr = 0x4120
-	cmdPCMPrepare           uintptr = 0x4140
-	cmdPCMReset             uintptr = 0x4141
-	cmdPCMStart             uintptr = 0x4142
-	cmdPCMDrop              uintptr = 0x4143
-	cmdPCMDrain             uintptr = 0x4144
-	cmdPCMPause             uintptr = 0x4145 // int
-	cmdPCMRewind            uintptr = 0x4146 // snd_pcm_uframes_t
-	cmdPCMResume            uintptr = 0x4147
-	cmdPCMXrun              uintptr = 0x4148
-	cmdPCMForward           uintptr = 0x4149
-	cmdPCMWriteIFrames      uintptr = 0x4150 // snd_xferi
-	cmdPCMReadIFrames       uintptr = 0x4151 // snd_xferi
-	cmdPCMWriteNFrames      uintptr = 0x4152 // snd_xfern
-	cmdPCMReadNFrames       uintptr = 0x4153 // snd_xfern
-	cmdPCMLink              uintptr = 0x4160 // int
-	cmdPCMUnlink            uintptr = 0x4161
 	cmdControlVersion       uintptr = 0x5500
 	cmdControlCardInfo      uintptr = 0x5501
 	cmdControlPCMNextDevice uintptr = 0x5530
 	cmdControlPCMInfo       uintptr = 0x5531
-)
 
-//nolint:unused
-const (
-	pcmTimestampTypeGettimeofday = iota
-	pcmTimestampTypeMonotonic
-	pcmTimestampTypeMonotonicRaw
-	pcmTimestampTypeLast
+	cmdControlRawMIDINextDevice      uintptr = 0x5540
+	cmdControlRawMIDIInfo            uintptr = 0x5541
+	cmdControlRawMIDIPreferSubdevice uintptr = 0x5542
 )
 
 type ioctlCommand uintptr

@@ -1,6 +1,9 @@
-// Package window generates weights for time-domain samples. [Hann], [Hamming],
-// and [Blackman] construct windows, and [Window.Apply] multiplies a sample
-// slice by its window weights in place.
+// Package window generates window functions.
+//
+// [Hann], [Hamming] and [Blackman] construct symmetric windows, for example for
+// filter design. [PeriodicHann] and [PeriodicHamming] construct periodic windows
+// for spectrum analysis, and [Rectangular] weights every sample equally.
+// [Window.Apply] multiplies a sample slice by its window weights in place.
 package window
 
 import (
@@ -21,7 +24,7 @@ func (w GeneratorFunc) Generate(size int) Window {
 	return w(size)
 }
 
-// Window is a custom type for a slice of float64, that repesents a Window that shapes
+// Window is a custom type for a slice of float64, that represents a Window that shapes
 // input signal.
 type Window []float64
 
@@ -36,13 +39,9 @@ func (w Window) Apply(value []float64) {
 //nolint:gochecknoglobals // immutable slice that contains supported block sizes
 var blockSizes = []int{8, 16, 32, 64, 128, 256, 512, 1024, 2048, 4096, 8192}
 
-// New creates a new Window from the input GeneratorFunc and size
-//
-// The size should be a power of two supported in the fft package's BlockSize.
-//
-// In case the input size `int` is not a power of two, it will fallback to the next
-// available block size, with a series of bit-shifting operations on the input size
-// to derive the closest element in the (private) blockSizes slice of ints.
+// New creates a Window from w for the largest supported size that does not
+// exceed size. The supported sizes are the powers of two from 8 to 8192, and a
+// size below 8 gives 8. New panics if size is 16384 or more.
 func New(w GeneratorFunc, size int) Window {
 	var (
 		count     int

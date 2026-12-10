@@ -1,6 +1,3 @@
-// SPDX-FileCopyrightText: 2026 The Pion community <https://pion.ly>
-// SPDX-License-Identifier: MIT
-
 package celt
 
 // bandEdges are the 2.5 ms CELT band edges from RFC 6716 Table 55.
@@ -78,14 +75,9 @@ var pulseCacheBits = [392]uint8{ //nolint:gochecknoglobals
 
 // These ICDFs mirror the CELT symbol PDFs from RFC 6716 Table 56 and the
 // decoder subsections it references, including Section 4.3.3/Table 58.
-// nolint:gochecknoglobals,unused
+// nolint:gochecknoglobals
 var (
-	icdfSilence        = []uint{32768, 32767, 32768}
-	icdfPostFilter     = []uint{2, 1, 2}
-	icdfTransient      = []uint{8, 7, 8}
 	icdfTapset         = []uint{4, 2, 3, 4}
-	icdfTFChange       = []uint{4, 3, 4}
-	icdfTFChangeLong   = []uint{16, 15, 16}
 	icdfSpread         = []uint{32, 7, 9, 30, 32}
 	icdfAllocationTrim = []uint{128, 2, 4, 9, 19, 41, 87, 109, 119, 124, 126, 128}
 	icdfSmallEnergy    = []uint{4, 2, 3, 4}

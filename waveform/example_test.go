@@ -8,12 +8,13 @@ import (
 	"os"
 	"testing"
 
-	"github.com/BeatGlow/audio"
-	_ "github.com/BeatGlow/audio/codec/all"
+	"github.com/BeatGlow/audio/media"
+	_ "github.com/BeatGlow/audio/media/codec/all"
+	_ "github.com/BeatGlow/audio/media/container/all"
 	"github.com/BeatGlow/audio/waveform"
 )
 
-func ExampleWaveForm() {
+func ExampleFile() {
 	ctx := context.Background()
 	input, err := os.Open("../testdata/aac-lc-stereo-44100.m4a")
 	if err != nil {
@@ -25,17 +26,24 @@ func ExampleWaveForm() {
 	if err != nil {
 		panic(err)
 	}
-	peaks, err := waveform.WaveForm(ctx, input, info.Size(), waveform.Options{})
+	peaks, err := waveform.File(ctx, input, info.Size(), waveform.Options{})
 	if err != nil {
 		panic(err)
 	}
 
-	formatCodec, formatRate := audio.ReadSourceFormat(input)
-	fmt.Printf("%s at %d Hz, %d stereo peaks\n", formatCodec, formatRate, len(peaks))
-	// Output: AAC at 44100 Hz, 2048 stereo peaks
+	if _, err := input.Seek(0, io.SeekStart); err != nil {
+		panic(err)
+	}
+	probe, err := media.Probe(ctx, input)
+	if err != nil {
+		panic(err)
+	}
+	stream := probe.Streams[0]
+	fmt.Printf("%s at %d Hz, %d stereo peaks\n", stream.Codec, stream.Format.RateHz, len(peaks))
+	// Output: aac at 44100 Hz, 2048 stereo peaks
 }
 
-func ExampleWaveFormWithMatroskaPacketLimit() {
+func ExampleOptions_packetLimit() {
 	ctx := context.Background()
 	input, err := os.Open("../testdata/matroska-pcm-back-right.mka")
 	if err != nil {
@@ -48,13 +56,7 @@ func ExampleWaveFormWithMatroskaPacketLimit() {
 		panic(err)
 	}
 	// Allow this fixture's single audio packet.
-	peaks, err := waveform.WaveFormWithMatroskaPacketLimit(
-		ctx,
-		input,
-		info.Size(),
-		waveform.Options{},
-		1,
-	)
+	peaks, err := waveform.File(ctx, input, info.Size(), waveform.Options{PacketLimit: 1})
 	if err != nil {
 		panic(err)
 	}
@@ -68,7 +70,7 @@ func TestWaveFormReportsCancellationDuringRemoteRead(t *testing.T) {
 	input := blockedWaveformInput{entered: make(chan struct{}, 1), resume: make(chan struct{})}
 	done := make(chan error, 1)
 	go func() {
-		_, err := waveform.WaveForm(ctx, input, 64, waveform.Options{})
+		_, err := waveform.File(ctx, input, 64, waveform.Options{})
 		done <- err
 	}()
 	<-input.entered

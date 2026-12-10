@@ -11,8 +11,6 @@ import (
 	"github.com/BeatGlow/audio/dsp/fourier"
 )
 
-var errProUnboundedFrame = errors.New("WMA Pro frame has no exact length prefix")
-
 type Pro struct {
 	format                                   audio.Format
 	align, depth, frame, tileDepth, sizeBits int
@@ -123,11 +121,11 @@ func (d *Pro) walkPacket(packet []byte, takeFrame func(*bitReader) (bool, bool, 
 		return malformed("Pro packet length %d, expected %d", len(packet), d.align)
 	}
 	r := packetBits(packet)
-	seq := r.read(4)
-	r.read(2)
-	continued := min(r.read(d.sizeBits), r.end-r.pos)
-	if r.err != nil {
-		return r.err
+	seq := r.Int(4)
+	r.Int(2)
+	continued := min(r.Int(d.sizeBits), r.End-r.Pos)
+	if r.Err != nil {
+		return r.Err
 	}
 	if d.seq >= 0 && seq != (d.seq+1)&15 {
 		d.carry.clear()
@@ -141,23 +139,23 @@ func (d *Pro) walkPacket(packet []byte, takeFrame func(*bitReader) (bool, bool, 
 	if continued == 0 {
 		d.carry.clear()
 	} else if d.carry.size == 0 {
-		r.pos += continued
+		r.Pos += continued
 	} else {
 		if err := d.carry.append(&r, continued); err != nil {
 			return err
 		}
-		carry := bitReader{data: d.carry.data, end: d.carry.size}
+		carry := bitReader{Data: d.carry.data, End: d.carry.size}
 		_, complete, err := takeFrame(&carry)
 		if err != nil {
 			return err
 		}
 		if complete {
 			d.carry.clear()
-		} else if r.pos < r.end {
+		} else if r.Pos < r.End {
 			return malformed("incomplete Pro continuation")
 		}
 	}
-	for r.pos < r.end {
+	for r.Pos < r.End {
 		more, complete, err := takeFrame(&r)
 		if err != nil {
 			return err
@@ -166,7 +164,7 @@ func (d *Pro) walkPacket(packet []byte, takeFrame func(*bitReader) (bool, bool, 
 			break
 		}
 	}
-	return d.carry.append(&r, r.end-r.pos)
+	return d.carry.append(&r, r.End-r.Pos)
 }
 
 // Pro frame overlap is held for the following frame. At EOF it is lead-out.
@@ -177,52 +175,20 @@ func (d *Pro) frameReader(r *bitReader) (frame bitReader, declared int, ready bo
 	if d.flags&0x40 == 0 {
 		return frame, 0, true, nil
 	}
-	if frame.end-frame.pos <= d.sizeBits {
+	if frame.End-frame.Pos <= d.sizeBits {
 		return frame, 0, false, nil
 	}
-	declared = frame.read(d.sizeBits)
-	if declared == 0 || declared > r.end-r.pos {
+	declared = frame.Int(d.sizeBits)
+	if declared == 0 || declared > r.End-r.Pos {
 		return frame, declared, false, nil
 	}
 	if declared > d.align*8 || declared <= d.sizeBits+1 {
 		return frame, declared, false, malformed("invalid Pro frame length")
 	}
 	if declared < d.align*8 {
-		frame.end = r.pos + declared - 1
+		frame.End = r.Pos + declared - 1
 	}
 	return frame, declared, true, nil
-}
-
-// SkipBlock counts frames using their length and trim fields, keeping the
-// packet reservoir. Unbounded frame lengths require a normal decode.
-func (d *Pro) SkipBlock(packet []byte) (int, bool) {
-	if d.flags&0x40 == 0 {
-		return 0, false
-	}
-	var frames int
-	err := d.walkPacket(packet, func(r *bitReader) (bool, bool, error) {
-		frame, length, ready, err := d.frameReader(r)
-		if err != nil || !ready {
-			return false, false, err
-		}
-		if length == d.align*8 {
-			return false, false, errProUnboundedFrame
-		}
-		_, start, end, err := d.frameHeader(&frame)
-		if err != nil {
-			return false, false, err
-		}
-		frame.pos, frame.end = frame.end, frame.end+1
-		more := frame.read(1) != 0
-		r.pos = frame.pos
-		if d.first {
-			d.first = false
-		} else {
-			frames += max(0, d.frame-start-end)
-		}
-		return more, true, nil
-	})
-	return frames, err == nil
 }
 
 func (d *Pro) takeFrame(r *bitReader, emit func(audio.Buffer[float32]) error) (more, complete bool, err error) {
@@ -243,24 +209,24 @@ func (d *Pro) takeFrame(r *bitReader, emit func(audio.Buffer[float32]) error) (m
 	}
 	switch declared {
 	case 0:
-		for frame.err == nil {
-			if frame.read(1) != 0 {
+		for frame.Err == nil {
+			if frame.Int(1) != 0 {
 				more = true
 				break
 			}
 		}
 	case d.align * 8:
-		frame.read(1)
-		more = frame.read(1) != 0
+		frame.Int(1)
+		more = frame.Int(1) != 0
 	default:
-		frame.pos = frame.end
-		frame.end++
-		more = frame.read(1) != 0
+		frame.Pos = frame.End
+		frame.End++
+		more = frame.Int(1) != 0
 	}
-	if frame.err != nil {
+	if frame.Err != nil {
 		return false, false, nil
 	}
-	r.pos = frame.pos
+	r.Pos = frame.Pos
 	d.previous = previous
 	for c := range d.past {
 		copy(d.past[c], d.time[c][d.frame:])
@@ -281,13 +247,13 @@ func (d *Pro) takeFrame(r *bitReader, emit func(audio.Buffer[float32]) error) (m
 func (d *Pro) tiling(r *bitReader) (tiles [8][]int, err error) {
 	channels := len(d.past)
 	minLength := d.frame >> d.tileDepth
-	uniform := d.tileDepth == 0 || r.read(1) != 0
+	uniform := d.tileDepth == 0 || r.Int(1) != 0
 	atFrontier := channels
 	var placed [8]int
-	for frontier := 0; frontier < d.frame && r.err == nil; {
+	for frontier := 0; frontier < d.frame && r.Err == nil; {
 		var takes [8]bool
 		for c := range channels {
-			takes[c] = placed[c] == frontier && (uniform || atFrontier == 1 || frontier == d.frame-minLength || r.read(1) != 0)
+			takes[c] = placed[c] == frontier && (uniform || atFrontier == 1 || frontier == d.frame-minLength || r.Int(1) != 0)
 		}
 		shift := d.tileDepth
 		if frontier != d.frame-minLength {
@@ -295,11 +261,11 @@ func (d *Pro) tiling(r *bitReader) (tiles [8][]int, err error) {
 			switch d.tileDepth {
 			case 2, 4:
 				shift = 0
-				if r.read(1) != 0 {
-					shift = 1 + r.read(width-1)
+				if r.Int(1) != 0 {
+					shift = 1 + r.Int(width-1)
 				}
 			default:
-				shift = r.read(width)
+				shift = r.Int(width)
 			}
 		}
 		if shift > d.tileDepth {
@@ -323,7 +289,7 @@ func (d *Pro) tiling(r *bitReader) (tiles [8][]int, err error) {
 			}
 		}
 	}
-	return tiles, r.err
+	return tiles, r.Err
 }
 
 func (d *Pro) frameHeader(r *bitReader) (tiles [8][]int, start, end int, err error) {
@@ -332,22 +298,22 @@ func (d *Pro) frameHeader(r *bitReader) (tiles [8][]int, start, end int, err err
 		return tiles, 0, 0, err
 	}
 	channels := len(d.past)
-	if channels > 1 && r.read(1) != 0 && r.read(1) != 0 {
-		r.read(4 * channels * channels)
+	if channels > 1 && r.Int(1) != 0 && r.Int(1) != 0 {
+		r.Int(4 * channels * channels)
 	}
 	if d.flags&0x80 != 0 {
-		r.read(8)
+		r.Int(8)
 	}
-	if r.read(1) != 0 {
+	if r.Int(1) != 0 {
 		width := bits.Len(uint(d.frame))
-		if r.read(1) != 0 {
-			start = r.read(width)
+		if r.Int(1) != 0 {
+			start = r.Int(width)
 		}
-		if r.read(1) != 0 {
-			end = r.read(width)
+		if r.Int(1) != 0 {
+			end = r.Int(width)
 		}
 	}
-	return tiles, start, end, r.err
+	return tiles, start, end, r.Err
 }
 
 func (d *Pro) readFrame(r *bitReader, previous *[8]int) (int, int, error) {
@@ -358,7 +324,7 @@ func (d *Pro) readFrame(r *bitReader, previous *[8]int) (int, int, error) {
 	channels := len(d.past)
 	var offset [8]int
 	var scale [8]proScale
-	for r.err == nil {
+	for r.Err == nil {
 		next, length := d.frame, 0
 		for c := range channels {
 			if offset[c] < next {
@@ -382,7 +348,7 @@ func (d *Pro) readFrame(r *bitReader, previous *[8]int) (int, int, error) {
 			return 0, 0, err
 		}
 	}
-	return start, end, r.err
+	return start, end, r.Err
 }
 
 func (d *Pro) synthesize(c, offset, length int, shape *proShape, previous *[8]int, coded bool) {

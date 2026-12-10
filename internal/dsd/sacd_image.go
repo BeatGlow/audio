@@ -3,17 +3,18 @@ package dsd
 import (
 	"context"
 	"encoding/binary"
+	"errors"
 	"fmt"
 	"io"
 	"math"
 
 	"github.com/BeatGlow/audio"
+	"github.com/BeatGlow/audio/media"
 )
 
 const (
 	sacdLogicalSectorBytes = 2048
 	sacdFrameCountPerSec   = 75
-	sacdPlainFrameBytes    = 4704
 	sacdMaxFrameBytes      = 65536
 )
 
@@ -60,7 +61,7 @@ func openSACDImage(input io.ReaderAt, size int64) (*sacdImage, error) {
 		}
 	}
 	if format.storedBytes == 0 {
-		return nil, fmt.Errorf("%w: not a SACD image", audio.ErrUnsupportedFormat)
+		return nil, fmt.Errorf("%w: not a SACD image", media.ErrUnsupported)
 	}
 	return &sacdImage{input: input, format: format}, nil
 }
@@ -85,52 +86,46 @@ func (i *sacdImage) readSectors(first uint32, count uint16) ([]byte, error) {
 	return data, nil
 }
 
-func (i *sacdImage) area(options SACDOptions) (sacdImageArea, error) {
+func (i *sacdImage) readMaster() ([]byte, error) {
 	master, err := i.readSectors(510, 10)
 	if err != nil || len(master) < 10*sacdLogicalSectorBytes || string(master[:8]) != "SACDMTOC" || master[8] > 1 {
-		return sacdImageArea{}, fmt.Errorf("%w: invalid SACD master TOC", audio.ErrUnsupportedFormat)
+		return nil, fmt.Errorf("%w: invalid SACD master TOC", media.ErrUnsupported)
 	}
-	var slots []uint32
-	if options.Multichannel {
-		slots = []uint32{1}
-	} else {
-		slots = []uint32{0, 1}
+	return master, nil
+}
+
+// readArea reads the area TOC of one slot of the master TOC, from its
+// backup when the first copy is unreadable.
+func (i *sacdImage) readArea(master []byte, slot uint32) (sacdImageArea, error) {
+	base := 64 + int(slot)*8
+	first := binary.BigEndian.Uint32(master[base:])
+	backup := binary.BigEndian.Uint32(master[base+4:])
+	sizeOffset := 84 + int(slot)*2
+	tocSectors := binary.BigEndian.Uint16(master[sizeOffset:])
+	if first == 0 || tocSectors == 0 || tocSectors > 128 {
+		return sacdImageArea{}, errors.New("no area TOC")
 	}
-	for _, slot := range slots {
-		base := 64 + int(slot)*8
-		first := binary.BigEndian.Uint32(master[base:])
-		backup := binary.BigEndian.Uint32(master[base+4:])
-		sizeOffset := 84 + int(slot)*2
-		tocSectors := binary.BigEndian.Uint16(master[sizeOffset:])
-		if first == 0 || tocSectors == 0 || tocSectors > 128 {
-			continue
-		}
-		toc, err := i.readSectors(first, tocSectors)
-		if err != nil && backup != 0 {
-			toc, err = i.readSectors(backup, tocSectors)
-		}
-		if err != nil || len(toc) < sacdLogicalSectorBytes {
-			continue
-		}
-		area, err := parseSACDAreaTOC(toc, slot)
-		if err == nil {
-			return area, nil
-		}
+	toc, err := i.readSectors(first, tocSectors)
+	if err != nil && backup != 0 {
+		toc, err = i.readSectors(backup, tocSectors)
 	}
-	return sacdImageArea{}, fmt.Errorf("%w: requested SACD audio area unavailable", audio.ErrUnsupportedFormat)
+	if err != nil || len(toc) < sacdLogicalSectorBytes {
+		return sacdImageArea{}, errors.New("unreadable area TOC")
+	}
+	return parseSACDAreaTOC(toc, slot)
 }
 
 func parseSACDAreaTOC(toc []byte, slot uint32) (sacdImageArea, error) {
 	if len(toc) < sacdLogicalSectorBytes || string(toc[:8]) != "TWOCHTOC" && string(toc[:8]) != "MULCHTOC" {
-		return sacdImageArea{}, fmt.Errorf("%w: invalid SACD area TOC", audio.ErrUnsupportedFormat)
+		return sacdImageArea{}, fmt.Errorf("%w: invalid SACD area TOC", media.ErrUnsupported)
 	}
 	channels := int(toc[32])
 	if channels < 1 || channels > 6 {
-		return sacdImageArea{}, fmt.Errorf("%w: unsupported SACD channel count", audio.ErrUnsupportedFormat)
+		return sacdImageArea{}, fmt.Errorf("%w: unsupported SACD channel count", media.ErrUnsupported)
 	}
 	frames := uint64(sacdTimecodeFrame(toc[64:67]))
 	if frames == 0 {
-		return sacdImageArea{}, fmt.Errorf("%w: empty SACD audio area", audio.ErrUnsupportedFormat)
+		return sacdImageArea{}, fmt.Errorf("%w: empty SACD audio area", media.ErrUnsupported)
 	}
 	count := int(toc[69])
 	trackTable := -1
@@ -154,12 +149,12 @@ func parseSACDAreaTOC(toc []byte, slot uint32) (sacdImageArea, error) {
 		}
 	}
 	if trackTable < 0 || timeTable < 0 || timeTable+1032 > len(toc) || toc[72] == 0 && toc[73] == 0 && toc[74] == 0 && toc[75] == 0 {
-		return sacdImageArea{}, fmt.Errorf("%w: area track list or audio range missing", audio.ErrUnsupportedFormat)
+		return sacdImageArea{}, fmt.Errorf("%w: area track list or audio range missing", media.ErrUnsupported)
 	}
 	firstSector := binary.BigEndian.Uint32(toc[72:])
 	lastSector := binary.BigEndian.Uint32(toc[76:])
 	if lastSector < firstSector {
-		return sacdImageArea{}, fmt.Errorf("%w: reversed SACD audio sector range", audio.ErrUnsupportedFormat)
+		return sacdImageArea{}, fmt.Errorf("%w: reversed SACD audio sector range", media.ErrUnsupported)
 	}
 	area := sacdImageArea{
 		slot: slot, channels: channels, frames: frames,
@@ -184,55 +179,6 @@ func parseSACDAreaTOC(toc []byte, slot uint32) (sacdImageArea, error) {
 
 func sacdTimecodeFrame(timecode []byte) uint32 {
 	return (uint32(timecode[0])*60+uint32(timecode[1]))*sacdFrameCountPerSec + uint32(timecode[2])
-}
-
-func openSACD(ctx context.Context, input io.ReaderAt, size int64, options SACDOptions, selection sacdTrackSelection) (*sacdSource, error) {
-	if err := ctx.Err(); err != nil {
-		return nil, err
-	}
-	image, err := openSACDImage(input, size)
-	if err != nil {
-		return nil, err
-	}
-	area, err := image.area(options)
-	if err != nil {
-		return nil, err
-	}
-	start, end, err := sacdImageTrackRange(area, selection)
-	if err != nil {
-		return nil, err
-	}
-	frames := end - start
-	format := audio.DSDFormat{RateHz: sacdRate, SampleCount: int64(frames) * sacdFrameBytes * 8, Layout: audio.LayoutFromMask(area.channels, 0)}
-	reader := &sacdFrameReader{ctx: ctx, image: image, area: area, position: start, end: end}
-	return &sacdSource{
-		ctx: ctx, input: reader, format: format,
-		remaining: int64(frames) * int64(area.channels*sacdFrameBytes),
-		metadata:  sacdTrackMetadata(uint32(len(area.trackStarts)), selection),
-	}, nil
-}
-
-func sacdImageTrackRange(area sacdImageArea, selection sacdTrackSelection) (uint64, uint64, error) {
-	if !selection.selected {
-		return 0, area.frames, nil
-	}
-	if selection.number == 0 {
-		if len(area.trackStarts) == 0 || area.trackStarts[0] == 0 {
-			return 0, 0, fmt.Errorf("%w: SACD area has no first pregap", audio.ErrInvalidTrack)
-		}
-		return 0, area.trackStarts[0], nil
-	}
-	if selection.number > uint32(len(area.trackStarts)) {
-		return 0, 0, fmt.Errorf("%w: no SACD track %d", audio.ErrInvalidTrack, selection.number)
-	}
-	index := selection.number - 1
-	start := area.trackStarts[index]
-	duration := area.trackFrames[index]
-	if duration == 0 || start > area.frames || duration > area.frames-start {
-		return 0, 0, fmt.Errorf("%w: SACD track %d has no playable extent", audio.ErrInvalidTrack, selection.number)
-	}
-	end := start + duration
-	return start, end, nil
 }
 
 type sacdStoredFrame struct {
@@ -293,6 +239,27 @@ func (r *sacdFrameReader) Read(p []byte) (int, error) {
 }
 
 func (r *sacdFrameReader) frameAtPosition() (sacdStoredFrame, bool, error) {
+	frame, ok, err := r.storedFrameAtPosition()
+	if err != nil || !ok {
+		return sacdStoredFrame{}, false, err
+	}
+	if frame.dst {
+		decoded, err := DecodeDSTFrame(frame.data, r.area.channels)
+		if err != nil {
+			frame.data = make([]byte, r.area.channels*sacdFrameBytes)
+			for i := range frame.data {
+				frame.data[i] = 0x55
+			}
+		} else {
+			frame.data = decoded
+		}
+	}
+	return frame, true, nil
+}
+
+// storedFrameAtPosition returns the frame at the read position as stored,
+// still DST coded when it is.
+func (r *sacdFrameReader) storedFrameAtPosition() (sacdStoredFrame, bool, error) {
 	for {
 		var frame sacdStoredFrame
 		if r.lookahead != nil {
@@ -317,17 +284,6 @@ func (r *sacdFrameReader) frameAtPosition() (sacdStoredFrame, bool, error) {
 			return sacdStoredFrame{}, false, nil
 		}
 		r.lookahead = nil
-		if frame.dst {
-			decoded, err := DecodeDSTFrame(frame.data, r.area.channels)
-			if err != nil {
-				frame.data = make([]byte, r.area.channels*sacdFrameBytes)
-				for i := range frame.data {
-					frame.data[i] = 0x55
-				}
-			} else {
-				frame.data = decoded
-			}
-		}
 		return frame, true, nil
 	}
 }

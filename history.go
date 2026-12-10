@@ -241,3 +241,17 @@ func (h *History[T]) copyEndingAt(dst Buffer[T], frames int, end uint64) bool {
 	}
 	return true
 }
+
+// validPlanes reports whether planes has one plane per channel, each frames
+// long.
+func validPlanes[T Sample](planes [][]T, channels, frames int) bool {
+	if len(planes) != channels {
+		return false
+	}
+	for _, plane := range planes {
+		if len(plane) != frames {
+			return false
+		}
+	}
+	return true
+}

@@ -14,9 +14,11 @@ import (
 	"github.com/mewkiz/flac/frame"
 	"github.com/mewkiz/flac/meta"
 
-	"github.com/BeatGlow/audio"
-	_ "github.com/BeatGlow/audio/codec/all"
+	"github.com/BeatGlow/audio/internal/crc"
 	core "github.com/BeatGlow/audio/internal/flac"
+	"github.com/BeatGlow/audio/media"
+	_ "github.com/BeatGlow/audio/media/codec/all"
+	_ "github.com/BeatGlow/audio/media/container/all"
 	"github.com/BeatGlow/audio/waveform"
 )
 
@@ -86,7 +88,7 @@ func benchmarkFLACWaveForm(b *testing.B, format flacWaveformFormat, prediction f
 	b.ReportAllocs()
 	for b.Loop() {
 		reader := bytes.NewReader(data)
-		if _, err := waveform.WaveForm(b.Context(), reader, reader.Size(), waveform.Options{}); err != nil {
+		if _, err := waveform.File(b.Context(), reader, reader.Size(), waveform.Options{}); err != nil {
 			b.Fatal(err)
 		}
 	}
@@ -108,11 +110,11 @@ func TestFLACWaveFormMatchesOriginalPCM(t *testing.T) {
 			data, samples := encodeFLACWaveform(t, format, 8192+97, prediction)
 			assertFLACPCM(t, format, data, samples)
 			wav := testPCMWAVE(format.rate, int(format.bits), int(format.layout.Count()), samples)
-			want, err := waveform.WaveForm(t.Context(), bytes.NewReader(wav), int64(len(wav)), waveform.Options{})
+			want, err := waveform.File(t.Context(), bytes.NewReader(wav), int64(len(wav)), waveform.Options{})
 			if err != nil {
 				t.Fatal(err)
 			}
-			got, err := waveform.WaveForm(t.Context(), bytes.NewReader(data), int64(len(data)), waveform.Options{})
+			got, err := waveform.File(t.Context(), bytes.NewReader(data), int64(len(data)), waveform.Options{})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -155,7 +157,7 @@ func assertFLACPCM(t *testing.T, format flacWaveformFormat, data []byte, samples
 	t.Helper()
 	// Supply only io.Reader to exercise format detection on a stream.
 	stream := struct{ io.Reader }{bytes.NewReader(data)}
-	decoder, err := audio.NewDecoder[int32](t.Context(), stream)
+	decoder, err := media.NewReader[int32](t.Context(), stream)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -188,7 +190,7 @@ func assertFLACPCM(t *testing.T, format flacWaveformFormat, data []byte, samples
 	}
 }
 
-func decodeTestPCM(decoder audio.Decoder[int32], consume func([][]int32)) (err error) {
+func decodeTestPCM(decoder media.Reader[int32], consume func([][]int32)) (err error) {
 	defer func() { err = errors.Join(err, decoder.Close()) }()
 	for {
 		block, err := decoder.NextBlock()
@@ -216,10 +218,7 @@ func TestFLACWaveFormRejectsDamagedAudio(t *testing.T) {
 	// This fixed-size frame uses coded number zero and no rate or size extension.
 	// Repair the body checksum so the header CRC alone rejects it.
 	badHeader[frameStart+5] ^= 1
-	var repairedCRC uint16
-	for _, b := range badHeader[frameStart:frameEnd] {
-		repairedCRC = core.Update16(repairedCRC, b)
-	}
+	repairedCRC := crc.Checksum16(badHeader[frameStart:frameEnd])
 	binary.BigEndian.PutUint16(badHeader[frameEnd:], repairedCRC)
 	badPrefix := bytes.Clone(data)
 	badPrefix[frameStart+128] ^= 1 // Changes PCM in a buffer discarded before the footer.
@@ -252,7 +251,7 @@ func TestFLACWaveFormRejectsDamagedAudio(t *testing.T) {
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			peaks, err := waveform.WaveForm(t.Context(), bytes.NewReader(tc.data), int64(len(tc.data)), waveform.Options{})
+			peaks, err := waveform.File(t.Context(), bytes.NewReader(tc.data), int64(len(tc.data)), waveform.Options{})
 			if peaks != nil || err == nil || (tc.want != nil && !errors.Is(err, tc.want)) {
 				t.Fatalf("waveform accepted damaged audio or returned the wrong error: %v", err)
 			}

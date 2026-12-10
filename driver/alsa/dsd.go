@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/BeatGlow/audio"
+	"github.com/BeatGlow/audio/media"
 )
 
 // DSDMode selects the hardware transport for a packed DSD stream.
@@ -21,7 +22,7 @@ const (
 // and drains the device. Specify an explicit hw: device and its supported
 // mode. The requested rate and channel order must match exactly. The caller
 // owns source. Native DSD and DoP bypass the mixer, volume and resampler.
-func PlayDSD(ctx context.Context, device string, source audio.DSDSource, mode DSDMode) error {
+func PlayDSD(ctx context.Context, device string, source media.DSDSource, mode DSDMode) error {
 	if ctx == nil {
 		return audio.ErrNilContext
 	}

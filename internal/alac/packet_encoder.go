@@ -3,8 +3,6 @@ package alac
 import (
 	"encoding/binary"
 	"math"
-
-	"github.com/BeatGlow/audio/codec/alac/header"
 )
 
 const (
@@ -28,7 +26,7 @@ func ValidDepth(depth int) bool {
 
 // MagicCookie builds the ALACSpecificConfig used by the MP4 sample entry.
 func MagicCookie(depth, channels, rate int, maxPacketSize uint32) []byte {
-	cookie := make([]byte, header.ConfigSize)
+	cookie := make([]byte, ConfigSize)
 	binary.BigEndian.PutUint32(cookie, FramesPerPacket)
 	cookie[5] = byte(depth)
 	cookie[6], cookie[7], cookie[8] = historyFactor, initialHistory, riceLimit

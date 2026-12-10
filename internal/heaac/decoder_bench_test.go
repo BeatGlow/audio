@@ -2,12 +2,14 @@ package heaac_test
 
 import (
 	"bytes"
+	"errors"
+	"io"
 	"os"
 	"testing"
 
-	"github.com/BeatGlow/audio/codec/aac/config"
-	"github.com/BeatGlow/audio/internal/alac/mp4"
 	"github.com/BeatGlow/audio/internal/heaac"
+	"github.com/BeatGlow/audio/internal/m4a"
+	"github.com/BeatGlow/audio/internal/mpeg4audio"
 )
 
 // BenchmarkDecodeHEAAC measures playback decoding on the same fixtures used
@@ -19,22 +21,17 @@ func BenchmarkDecodeHEAAC(b *testing.B) {
 			if err != nil {
 				b.Fatal(err)
 			}
-			track, err := mp4.FindAACTrack(b.Context(), bytes.NewReader(data))
-			if err != nil {
-				b.Fatal(err)
-			}
-			asc, err := config.ParseASC(track.Config)
+			config, packets := readPackets(b, data)
+			asc, err := mpeg4audio.ParseASC(config)
 			if err != nil {
 				b.Fatal(err)
 			}
 			if asc.AllowsImplicitPS() {
 				asc.PS = 1
 			}
-			packets := make([][]byte, 0, len(track.Samples))
 			var size int64
-			for _, sample := range track.Samples {
-				packets = append(packets, data[sample.Offset:sample.Offset+uint64(sample.Size)])
-				size += int64(sample.Size)
+			for _, packet := range packets {
+				size += int64(len(packet))
 			}
 
 			b.SetBytes(size)
@@ -52,4 +49,31 @@ func BenchmarkDecodeHEAAC(b *testing.B) {
 			}
 		})
 	}
+}
+
+// readPackets returns the codec configuration and the access units of the
+// first audio track in an MP4 file.
+func readPackets(tb testing.TB, data []byte) ([]byte, [][]byte) {
+	tb.Helper()
+	rd, err := m4a.NewReader(bytes.NewReader(data), m4a.WithAudioTrack(0))
+	if err != nil {
+		tb.Fatal(err)
+	}
+	var packets [][]byte
+	buf := make([]byte, 1<<16)
+	for {
+		n, err := rd.ReadFrameInto(buf)
+		if errors.Is(err, io.ErrShortBuffer) {
+			buf = make([]byte, n)
+			continue
+		}
+		if errors.Is(err, io.EOF) {
+			break
+		}
+		if err != nil {
+			tb.Fatal(err)
+		}
+		packets = append(packets, bytes.Clone(buf[:n]))
+	}
+	return rd.Info().Config, packets
 }

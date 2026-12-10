@@ -23,6 +23,19 @@ type Encoding struct {
 	Bits int // Valid integer depth or IEEE float width.
 }
 
+// NaturalEncoding returns the PCM encoding that uses every bit of T: float
+// for a float type, unsigned for an unsigned integer type, otherwise signed.
+func NaturalEncoding[T Sample]() Encoding {
+	switch t := reflect.TypeFor[T](); t.Kind() {
+	case reflect.Float32, reflect.Float64:
+		return Encoding{Kind: FloatPCM, Bits: t.Bits()}
+	case reflect.Uint8, reflect.Uint16, reflect.Uint32:
+		return Encoding{Kind: UnsignedPCM, Bits: t.Bits()}
+	default:
+		return Encoding{Kind: SignedPCM, Bits: t.Bits()}
+	}
+}
+
 // Format describes the samples crossing a PCM endpoint.
 type Format struct {
 	RateHz   int    // Samples per second per channel.

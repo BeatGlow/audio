@@ -7,20 +7,20 @@ import (
 	"os"
 	"testing"
 
-	"github.com/BeatGlow/audio/codec/truehd/header"
+	"github.com/BeatGlow/audio/internal/truehd"
 )
 
 func TestParserIdentifiesNativePresentationInEveryAccessUnit(t *testing.T) {
 	for _, tc := range []struct {
 		fixture     string
-		format      header.Format
+		format      truehd.Format
 		units       int
 		restarts    int
 		maxChannels [2]uint8
 	}{
 		{
 			fixture: "48000-51.thd",
-			format: header.Format{
+			format: truehd.Format{
 				SampleRate:             48000,
 				SamplesPerAccessUnit:   40,
 				SubstreamCount:         2,
@@ -34,7 +34,7 @@ func TestParserIdentifiesNativePresentationInEveryAccessUnit(t *testing.T) {
 		},
 		{
 			fixture: "96000-stereo.thd",
-			format: header.Format{
+			format: truehd.Format{
 				SampleRate:             96000,
 				SamplesPerAccessUnit:   80,
 				SubstreamCount:         1,
@@ -49,7 +49,7 @@ func TestParserIdentifiesNativePresentationInEveryAccessUnit(t *testing.T) {
 	} {
 		t.Run(tc.fixture, func(t *testing.T) {
 			data := fixture(t, tc.fixture)
-			var parser header.Parser
+			var parser truehd.Parser
 			var restarts, units int
 			for len(data) > 0 {
 				frame := firstUnit(t, data)
@@ -120,12 +120,12 @@ func TestParserRejectsCorruptUnitsBeforeUpdatingStreamFormat(t *testing.T) {
 		{
 			"bytes beyond declared unit",
 			func(data []byte) []byte { return append(data, 0, 0) },
-			header.ErrMalformed,
+			truehd.ErrMalformed,
 		},
 		{
 			"zero length",
 			func(data []byte) []byte { data[0], data[1] = 0, 0; return data },
-			header.ErrMalformed,
+			truehd.ErrMalformed,
 		},
 		{
 			"oversized declaration",
@@ -135,17 +135,17 @@ func TestParserRejectsCorruptUnitsBeforeUpdatingStreamFormat(t *testing.T) {
 		{
 			"FBB syntax",
 			func(data []byte) []byte { data[7] = 0xbb; return data },
-			header.ErrUnsupported,
+			truehd.ErrUnsupported,
 		},
 		{
 			"major sync CRC",
 			func(data []byte) []byte { data[30] ^= 1; return data },
-			header.ErrMalformed,
+			truehd.ErrMalformed,
 		},
 		{
 			"directory parity",
 			func(data []byte) []byte { data[firstDirectory] ^= 1; return data },
-			header.ErrMalformed,
+			truehd.ErrMalformed,
 		},
 		{
 			"directory end beyond unit",
@@ -154,17 +154,17 @@ func TestParserRejectsCorruptUnitsBeforeUpdatingStreamFormat(t *testing.T) {
 				data[0] ^= 0x10 // Preserve nibble parity to exercise the bounds check.
 				return data
 			},
-			header.ErrMalformed,
+			truehd.ErrMalformed,
 		},
 		{
 			"protected segment parity",
 			func(data []byte) []byte { data[firstSegment] ^= 1; return data },
-			header.ErrMalformed,
+			truehd.ErrMalformed,
 		},
 		{
 			"protected segment CRC",
 			func(data []byte) []byte { data[firstSegmentEnd-1] ^= 1; return data },
-			header.ErrMalformed,
+			truehd.ErrMalformed,
 		},
 		{
 			"restart header CRC",
@@ -175,11 +175,11 @@ func TestParserRejectsCorruptUnitsBeforeUpdatingStreamFormat(t *testing.T) {
 				data[firstSegmentEnd-1] = 0x19
 				return data
 			},
-			header.ErrMalformed,
+			truehd.ErrMalformed,
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			var p header.Parser
+			var p truehd.Parser
 			initial, err := p.Parse(firstStereo)
 			if err != nil {
 				t.Fatal(err)
@@ -211,7 +211,7 @@ func fixture(t *testing.T, name string) []byte {
 
 func firstUnit(t *testing.T, data []byte) []byte {
 	t.Helper()
-	n, err := header.AccessUnitSize(data)
+	n, err := truehd.AccessUnitSize(data)
 	if err != nil || n > len(data) {
 		t.Fatalf("access unit size = %d, error = %v, bytes left = %d", n, err, len(data))
 	}

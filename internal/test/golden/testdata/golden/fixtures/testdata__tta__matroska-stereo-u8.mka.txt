@@ -1,0 +1,202 @@
+fixture.kind = container
+fixture.bytes = 4017
+fixture.sha256 = ab04817df38217e04940d2a39c27cd595059497b38b2162b1bc66122d066543e
+inspect = codec="tta" rate=8000
+inspect.forward = codec="tta" rate=8000
+read-metadata.error = ok
+read-metadata.tags = 3
+read-metadata.tag000 = namespace="matroska" name="DURATION" qualifier="" values=["00:00:00.375000000"] normalized=none language="" locale=0 scope=album key=unknown
+read-metadata.tag001 = namespace="matroska" name="ENCODER" qualifier="" values=["Lavf63.1.102"] normalized=none language="" locale=0 scope=album key=unknown
+read-metadata.tag002 = namespace="matroska:ebml" name="DocType" qualifier="" values=["matroska"] normalized=none language="" locale=0 scope=file key=unknown
+read-metadata.artwork = 0
+open.error = ok
+open.decoder = "matroska"
+open.format = rate=8000 channels=2 layout=FL,FR encoding=signed8
+open.can-seek = true
+open.frame-count = unknown
+open.duration = unavailable
+metadata.open.tags = 3
+metadata.open.tag000 = namespace="matroska" name="DURATION" qualifier="" values=["00:00:00.375000000"] normalized=none language="" locale=0 scope=album key=unknown
+metadata.open.tag001 = namespace="matroska" name="ENCODER" qualifier="" values=["Lavf63.1.102"] normalized=none language="" locale=0 scope=album key=unknown
+metadata.open.tag002 = namespace="matroska:ebml" name="DocType" qualifier="" values=["matroska"] normalized=none language="" locale=0 scope=file key=unknown
+metadata.open.artwork = 0
+decode.frames = 3000
+decode.end = eof
+decode.sha256 = ebbae27d86417866f0db1daa7a968c3512c1bb9a2bbc432eb2d3ef6043cb0b88
+metadata.end.tags = 3
+metadata.end.tag000 = namespace="matroska" name="DURATION" qualifier="" values=["00:00:00.375000000"] normalized=none language="" locale=0 scope=album key=unknown
+metadata.end.tag001 = namespace="matroska" name="ENCODER" qualifier="" values=["Lavf63.1.102"] normalized=none language="" locale=0 scope=album key=unknown
+metadata.end.tag002 = namespace="matroska:ebml" name="DocType" qualifier="" values=["matroska"] normalized=none language="" locale=0 scope=file key=unknown
+metadata.end.artwork = 0
+updates.count = 0
+decode.after-end = frames=0 error=eof
+close = ok
+close.again = ok
+close.read-after = frames=0 error=closed-pipe
+decode.next-block = same-as-decode
+forward.can-seek = false
+forward.frame-count = unavailable
+forward.decode = same-as-decode
+seek.middle = frame=1501 error=ok
+seek.middle.update = count=1 frame=1501 exact=true
+seek.middle.tail.frames = 1499
+seek.middle.tail.end = eof
+seek.middle.tail.sha256 = dd677a90cbf34290ff5217fe44e366bacc2dbfab783e06d4da98dea131da6f32
+seek.middle.tail.matches-linear = true
+seek.one = frame=1 error=ok
+seek.one.update = count=1 frame=1 exact=true
+seek.one.tail.frames = 2999
+seek.one.tail.end = eof
+seek.one.tail.sha256 = c60cccd5bdc1010db4460e0685ebf1e71800e26108d91c257198c00030cbc820
+seek.one.tail.matches-linear = true
+seek.last = frame=2999 error=ok
+seek.last.update = count=1 frame=2999 exact=true
+seek.last.tail.frames = 1
+seek.last.tail.end = eof
+seek.last.tail.sha256 = 245befe424128c70496be3f1c321db6ac34ee0e1549c40871296ac4ab5f11d70
+seek.last.tail.matches-linear = true
+seek.start = frame=0 error=ok
+seek.start.update = count=1 frame=0 exact=true
+seek.start.tail.frames = 3000
+seek.start.tail.end = eof
+seek.start.tail.sha256 = ebbae27d86417866f0db1daa7a968c3512c1bb9a2bbc432eb2d3ef6043cb0b88
+seek.start.tail.matches-linear = true
+seek.third = frame=1000 error=ok
+seek.third.update = count=1 frame=1000 exact=true
+seek.third.tail.frames = 2000
+seek.third.tail.end = eof
+seek.third.tail.sha256 = 23ce5c886e86c9dce0f6ed64609e7272f21346b898862d7bc2fae732e8e23582
+seek.third.tail.matches-linear = true
+seek.end = frame=3000 error=ok
+seek.end.update = count=1 frame=3000 exact=true
+seek.end.tail.frames = 0
+seek.end.tail.end = eof
+seek.end.tail.sha256 = e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+seek.end.tail.matches-linear = true
+seek.past-end = frame=3001 error=ok
+seek.past-end.update = count=1 frame=3001 exact=true
+seek.past-end.tail.frames = 0
+seek.past-end.tail.end = eof
+seek.past-end.tail.sha256 = e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+seek.past-end.tail.matches-linear = uncompared
+seek.negative = frame=-1 error=other
+seek.recover = frame=750 error=ok
+seek.recover.update = count=1 frame=750 exact=true
+seek.recover.tail.frames = 2250
+seek.recover.tail.end = eof
+seek.recover.tail.sha256 = 8efe28fc5388844a99c1ac09c044d306b1e70481fca1e0b7f143139d3c4e7001
+seek.recover.tail.matches-linear = true
+convert.float32.format = rate=8000 channels=2 layout=FL,FR encoding=float32
+convert.float32.frames = 3000
+convert.float32.end = eof
+convert.float32.sha256 = a7e8c004abed5afabe23809ecc6eaae6934b045499b35971826d727ad3d968ed
+convert.float32.ch0.stats = 0.3809001 0.7187500 0.0020495 0
+convert.float32.ch1.stats = 0.3812422 0.7187500 0.0002656 0
+convert.int16.format = rate=8000 channels=2 layout=FL,FR encoding=signed8
+convert.int16.frames = 3000
+convert.int16.end = eof
+convert.int16.sha256 = 8fcd93d5fe80384590f49fbe520bdeb6c0a288782f4197c97c53306f926e22b3
+resample.decoder = "matroska"
+resample.format = rate=48000 channels=2 layout=FL,FR encoding=signed8
+resample.can-seek = true
+resample.frame-count = unknown
+resample.duration = unavailable
+resample.decode.frames = 18000
+resample.decode.end = eof
+resample.decode.sha256 = e222368e17da5fc2a10a4c7047eef92ca5d76d06e4d9614cde5a9b6ffc2cfa7c
+resample.seek.middle = frame=9001 error=ok
+resample.seek.middle.update = count=1 frame=9001 exact=true
+resample.seek.middle.tail.frames = 8999
+resample.seek.middle.tail.end = eof
+resample.seek.middle.tail.sha256 = fc01a813ba93b61e7ce5b2e394f58454224ef9dca64c2b647b834141a618d464
+resample.seek.middle.tail.matches-linear = true
+resample.seek.one = frame=1 error=ok
+resample.seek.one.update = count=1 frame=1 exact=true
+resample.seek.one.tail.frames = 17999
+resample.seek.one.tail.end = eof
+resample.seek.one.tail.sha256 = d58fa86fd4411a4bf7c3fbeeaa0212501a95001654826f69f6f99116b3322468
+resample.seek.one.tail.matches-linear = true
+resample.seek.last = frame=17999 error=ok
+resample.seek.last.update = count=1 frame=17999 exact=true
+resample.seek.last.tail.frames = 1
+resample.seek.last.tail.end = eof
+resample.seek.last.tail.sha256 = cb3cbb17a72ddd0f108663bfc72931616f6015cab7ca21d1b3ed030769d3e71c
+resample.seek.last.tail.matches-linear = true
+resample.seek.start = frame=0 error=ok
+resample.seek.start.update = count=1 frame=0 exact=true
+resample.seek.start.tail.frames = 18000
+resample.seek.start.tail.end = eof
+resample.seek.start.tail.sha256 = e222368e17da5fc2a10a4c7047eef92ca5d76d06e4d9614cde5a9b6ffc2cfa7c
+resample.seek.start.tail.matches-linear = true
+resample.seek.third = frame=6000 error=ok
+resample.seek.third.update = count=1 frame=6000 exact=true
+resample.seek.third.tail.frames = 12000
+resample.seek.third.tail.end = eof
+resample.seek.third.tail.sha256 = 0c732bd2754816ed595903fdad3fac148051569a15f2a0676fc9521f307472fe
+resample.seek.third.tail.matches-linear = true
+resample.seek.end = frame=18000 error=ok
+resample.seek.end.update = count=1 frame=18000 exact=true
+resample.seek.end.tail.frames = 0
+resample.seek.end.tail.end = eof
+resample.seek.end.tail.sha256 = e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+resample.seek.end.tail.matches-linear = true
+resample.seek.past-end = frame=18001 error=ok
+resample.seek.past-end.update = count=1 frame=18001 exact=true
+resample.seek.past-end.tail.frames = 0
+resample.seek.past-end.tail.end = eof
+resample.seek.past-end.tail.sha256 = e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+resample.seek.past-end.tail.matches-linear = uncompared
+resample.seek.negative = frame=-1 error=other
+resample.seek.recover = frame=4500 error=ok
+resample.seek.recover.update = count=1 frame=4500 exact=true
+resample.seek.recover.tail.frames = 13500
+resample.seek.recover.tail.end = eof
+resample.seek.recover.tail.sha256 = 240980bf51dc09bd8a9d45e8a4e1cbf33bbce5686d482fabfa7fbbe03ed613ac
+resample.seek.recover.tail.matches-linear = true
+truncated.0.open = open-error=unsupported-format
+truncated.0.inspect = codec="" rate=0 metadata-error=eof
+truncated.1.open = open-error=unexpected-eof
+truncated.1.inspect = codec="" rate=0 metadata-error=eof
+truncated.4.open = open-error=unsupported-format
+truncated.4.inspect = codec="" rate=0 metadata-error=unsupported-format
+truncated.16.open = open-error=unsupported-format
+truncated.16.inspect = codec="" rate=0 metadata-error=unsupported-format
+truncated.64.open = open-error=unsupported-format
+truncated.64.inspect = codec="" rate=0 metadata-error=unsupported-format
+truncated.quarter.open = decoder="matroska" rate=8000 channels=2 signed8 count=unknown frames=0 end=unexpected-eof sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 close=ok
+truncated.quarter.inspect = codec="tta" rate=8000 metadata-error=ok
+truncated.half.open = decoder="matroska" rate=8000 channels=2 signed8 count=unknown frames=0 end=unexpected-eof sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 close=ok
+truncated.half.inspect = codec="tta" rate=8000 metadata-error=ok
+truncated.nine-tenths.open = decoder="matroska" rate=8000 channels=2 signed8 count=unknown frames=0 end=unexpected-eof sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 close=ok
+truncated.nine-tenths.inspect = codec="tta" rate=8000 metadata-error=ok
+truncated.minus-one.open = decoder="matroska" rate=8000 channels=2 signed8 count=unknown frames=3000 end=eof sha256=ebbae27d86417866f0db1daa7a968c3512c1bb9a2bbc432eb2d3ef6043cb0b88 close=ok
+truncated.minus-one.inspect = codec="tta" rate=8000 metadata-error=ok
+id3-prefix.open = decoder="matroska" rate=8000 channels=2 signed8 count=unknown frames=3000 end=eof sha256=ebbae27d86417866f0db1daa7a968c3512c1bb9a2bbc432eb2d3ef6043cb0b88 close=ok
+id3-prefix.forward = decoder="matroska" rate=8000 channels=2 signed8 count=unavailable frames=3000 end=eof sha256=ebbae27d86417866f0db1daa7a968c3512c1bb9a2bbc432eb2d3ef6043cb0b88 close=ok
+id3-prefix.inspect = codec="tta" rate=8000
+id3-prefix.read-metadata.error = ok
+id3-prefix.read-metadata.tags = 5
+id3-prefix.read-metadata.tag000 = namespace="matroska" name="DURATION" qualifier="" values=["00:00:00.375000000"] normalized=none language="" locale=0 scope=album key=unknown
+id3-prefix.read-metadata.tag001 = namespace="matroska" name="ENCODER" qualifier="" values=["Lavf63.1.102"] normalized=none language="" locale=0 scope=album key=unknown
+id3-prefix.read-metadata.tag002 = namespace="matroska:ebml" name="DocType" qualifier="" values=["matroska"] normalized=none language="" locale=0 scope=file key=unknown
+id3-prefix.read-metadata.tag003 = namespace="id3" name="TIT2" qualifier="" values=["Golden leading title"] normalized=none language="" locale=0 scope=file key=title
+id3-prefix.read-metadata.tag004 = namespace="id3" name="TPE1" qualifier="" values=["Golden leading artist"] normalized=none language="" locale=0 scope=file key=artists
+id3-prefix.read-metadata.key.title = first="Golden leading title" values=["Golden leading title"]
+id3-prefix.read-metadata.key.artists = first="Golden leading artist" values=["Golden leading artist"]
+id3-prefix.read-metadata.artwork = 0
+id3-prefix.metadata.tags = 5
+id3-prefix.metadata.tag000 = namespace="matroska" name="DURATION" qualifier="" values=["00:00:00.375000000"] normalized=none language="" locale=0 scope=album key=unknown
+id3-prefix.metadata.tag001 = namespace="matroska" name="ENCODER" qualifier="" values=["Lavf63.1.102"] normalized=none language="" locale=0 scope=album key=unknown
+id3-prefix.metadata.tag002 = namespace="matroska:ebml" name="DocType" qualifier="" values=["matroska"] normalized=none language="" locale=0 scope=file key=unknown
+id3-prefix.metadata.tag003 = namespace="id3" name="TIT2" qualifier="" values=["Golden leading title"] normalized=none language="" locale=0 scope=file key=title
+id3-prefix.metadata.tag004 = namespace="id3" name="TPE1" qualifier="" values=["Golden leading artist"] normalized=none language="" locale=0 scope=file key=artists
+id3-prefix.metadata.key.title = first="Golden leading title" values=["Golden leading title"]
+id3-prefix.metadata.key.artists = first="Golden leading artist" values=["Golden leading artist"]
+id3-prefix.metadata.artwork = 0
+option.track-1 = open-error=track-selection-unsupported
+option.packet-limit-1 = decoder="matroska" rate=8000 channels=2 signed8 count=unknown frames=3000 end=eof sha256=ebbae27d86417866f0db1daa7a968c3512c1bb9a2bbc432eb2d3ef6043cb0b88 close=ok
+canceled.open = open-error=canceled
+canceled.read-metadata = canceled
+canceled.read = frames=0 error=canceled
+canceled.seek = canceled
+canceled.close = ok

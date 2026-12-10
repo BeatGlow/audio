@@ -1,0 +1,372 @@
+matrix.s16.2ch.48000 = open=ok written=1024 write=ok finish=ok again=ok bytes=131164 sha256=72e9ed366926cde81c8061258c2fd285c714e89c8b265533c6aec1398130cad3
+matrix.s16.2ch.44100 = open=ok written=1024 write=ok finish=ok again=ok bytes=131164 sha256=08cc5d29173470dea166496d5338cce84dabab3f41c4ac143ce496e94536ff5a
+matrix.s16.1ch.48000 = open=ok written=1024 write=ok finish=ok again=ok bytes=65628 sha256=1a6727e42704692b9fd742e72deb8423dfbb939455a29bb534be1e2e93c196ac
+matrix.s16.1ch.44100 = open=ok written=1024 write=ok finish=ok again=ok bytes=65628 sha256=ed814c283e7e176507bc3787030d043b2559853bb36122cec819efdd064f7c89
+matrix.s16.6ch.48000 = open=ok written=1024 write=ok finish=ok again=ok bytes=393308 sha256=38348bf567eec2d294746653c320f9213ae03278662af8201ddcee5155d5529f
+matrix.s16.6ch.44100 = open=ok written=1024 write=ok finish=ok again=ok bytes=393308 sha256=78866bb130f5f817e368cea0bc3d7fb6140fe5763d54402c4da79b64e86ba730
+matrix.s24.2ch.48000 = open=ok written=1024 write=ok finish=ok again=ok bytes=131164 sha256=8d7345ff28d8ccad704e3bfee1c08edf1fc0b5ef13e7f789f91dcfb993159628
+matrix.s24.2ch.44100 = open=ok written=1024 write=ok finish=ok again=ok bytes=131164 sha256=0c63c95642062ee62a1cd1ecaa0ca035b534e414ba226f59e8d3aeb0ce282b7f
+matrix.s24.1ch.48000 = open=ok written=1024 write=ok finish=ok again=ok bytes=65628 sha256=da0f6efb10e8418f10ac2cd2d1229f3c23fed346eba24e4857fb0ff44e306adc
+matrix.s24.1ch.44100 = open=ok written=1024 write=ok finish=ok again=ok bytes=65628 sha256=147f1356b365bf6a5c76f0270190c45128b7700f61e0c61a6278088ada9329cc
+matrix.s24.6ch.48000 = open=ok written=1024 write=ok finish=ok again=ok bytes=393308 sha256=89ec5908d9d06ead8305b88cea106b806519fc18ebc1f4b94d508a502d096223
+matrix.s24.6ch.44100 = open=ok written=1024 write=ok finish=ok again=ok bytes=393308 sha256=b1d6a619addf0eec2075b9f043c97ce000a3051badbb0493849a62f36376560e
+matrix.f32.2ch.48000 = open=ok written=1024 write=ok finish=ok again=ok bytes=131164 sha256=b5ace86e9a307cd126e1a57edbb219fe835a9d453e5e488c069004ca67697eee
+matrix.f32.2ch.44100 = open=ok written=1024 write=ok finish=ok again=ok bytes=131164 sha256=782576f8b1ca23dff6031bf9e328446bf84e22ea13ac17fefdd3a1f1bb7a1a6a
+matrix.f32.1ch.48000 = open=ok written=1024 write=ok finish=ok again=ok bytes=65628 sha256=b74fc4722ff538ab687bc5927bb474c11875724947ef04ba6e6b37a96d26d1fd
+matrix.f32.1ch.44100 = open=ok written=1024 write=ok finish=ok again=ok bytes=65628 sha256=01e48093bf35f8f885948ef26426488f7f9f806ddfd7030abe811430802b3b83
+matrix.f32.6ch.48000 = open=ok written=1024 write=ok finish=ok again=ok bytes=393308 sha256=9766c102f6107c8df6b16440a60edf360be58c27c517258cb8d17b3482b6879b
+matrix.f32.6ch.44100 = open=ok written=1024 write=ok finish=ok again=ok bytes=393308 sha256=d361dd303ed49e2626f3174e6d7454e03596d9094630ecb33c107c00273d40b5
+matrix.f64.2ch.48000 = open=ok written=1024 write=ok finish=ok again=ok bytes=131164 sha256=fad25a5d21cd49f4eb16a36a61b44c4d63baf48da276f1bbadc8d94df0a1676b
+matrix.f64.2ch.44100 = open=ok written=1024 write=ok finish=ok again=ok bytes=131164 sha256=9ddf513c1f9f255ca07006eb69a0a75aee013243cd4cf9522f8fc9c5a02bb805
+matrix.f64.1ch.48000 = open=ok written=1024 write=ok finish=ok again=ok bytes=65628 sha256=ed07533af68a5b144f218eca405a78f117e317534be9ff126a1c452b762fd479
+matrix.f64.1ch.44100 = open=ok written=1024 write=ok finish=ok again=ok bytes=65628 sha256=cce17b08de3c6a2529a7fcac7d2803f325ad7e7f9b1c725784e76d8a595403fd
+matrix.f64.6ch.48000 = open=ok written=1024 write=ok finish=ok again=ok bytes=393308 sha256=e53541990e9370d93505601918ae0e4b9579128f41e4bb6db2f8ba4b8d8d06b1
+matrix.f64.6ch.44100 = open=ok written=1024 write=ok finish=ok again=ok bytes=393308 sha256=e972e9e0b5a617f5255b27895b774d1d1507e9316879d0789fbf09b2e0717d7f
+matrix.s32.2ch.48000 = open=ok written=1024 write=ok finish=ok again=ok bytes=131164 sha256=fad25a5d21cd49f4eb16a36a61b44c4d63baf48da276f1bbadc8d94df0a1676b
+matrix.s32.2ch.44100 = open=ok written=1024 write=ok finish=ok again=ok bytes=131164 sha256=9ddf513c1f9f255ca07006eb69a0a75aee013243cd4cf9522f8fc9c5a02bb805
+matrix.s32.1ch.48000 = open=ok written=1024 write=ok finish=ok again=ok bytes=65628 sha256=ed07533af68a5b144f218eca405a78f117e317534be9ff126a1c452b762fd479
+matrix.s32.1ch.44100 = open=ok written=1024 write=ok finish=ok again=ok bytes=65628 sha256=cce17b08de3c6a2529a7fcac7d2803f325ad7e7f9b1c725784e76d8a595403fd
+matrix.s32.6ch.48000 = open=ok written=1024 write=ok finish=ok again=ok bytes=393308 sha256=e53541990e9370d93505601918ae0e4b9579128f41e4bb6db2f8ba4b8d8d06b1
+matrix.s32.6ch.44100 = open=ok written=1024 write=ok finish=ok again=ok bytes=393308 sha256=e972e9e0b5a617f5255b27895b774d1d1507e9316879d0789fbf09b2e0717d7f
+matrix.s20.2ch.48000 = open=ok written=1024 write=ok finish=ok again=ok bytes=131164 sha256=6291883dafb06886aeb46dad8e7312588d74b3b1b1950bfb59ed420f481903b9
+matrix.s20.2ch.44100 = open=ok written=1024 write=ok finish=ok again=ok bytes=131164 sha256=5139063084bd16001e99d9bd16323392f7284f4b99355addc0502ce9a251c73e
+matrix.s20.1ch.48000 = open=ok written=1024 write=ok finish=ok again=ok bytes=65628 sha256=9cc1f94ceb9e968bceb59265d337ec889bc1d0399273eb2c01ffdac82c498caf
+matrix.s20.1ch.44100 = open=ok written=1024 write=ok finish=ok again=ok bytes=65628 sha256=5a832b9999c2453f4ac476ee5e38cca0ae2a2cd0323b664655118e441c350171
+matrix.s20.6ch.48000 = open=ok written=1024 write=ok finish=ok again=ok bytes=393308 sha256=880e5d8d149db2fe8577665004aafd1be4f1267362d01d0f8bdd65b0a02afa06
+matrix.s20.6ch.44100 = open=ok written=1024 write=ok finish=ok again=ok bytes=393308 sha256=1cf176259808a67d20edb38512df868f079b29299a0132cf0c4cb7a7e33a93b5
+matrix.s8.2ch.48000 = open=ok written=1024 write=ok finish=ok again=ok bytes=131164 sha256=ced737513a13c1ab5ead982fb74d0b32fe7cef0f0b0977cde71ab487f6b98be7
+matrix.s8.2ch.44100 = open=ok written=1024 write=ok finish=ok again=ok bytes=131164 sha256=d8c99d8b79f1996d0f8049e46fcbc835f965618a6c90d23bb2aea1e259867a63
+matrix.s8.1ch.48000 = open=ok written=1024 write=ok finish=ok again=ok bytes=65628 sha256=878926c03d2225c43675d170daaa04195b636ea7af32633d867e2857f65cd8de
+matrix.s8.1ch.44100 = open=ok written=1024 write=ok finish=ok again=ok bytes=65628 sha256=c669a8c49f6ff65ee3f9eaa6f5ddacf837b6592c65ec7f10c983554ddcb2cd23
+matrix.s8.6ch.48000 = open=ok written=1024 write=ok finish=ok again=ok bytes=393308 sha256=964fc278f653bf254fdbb3d499350bf8a2a002783b3953e1ecba5aaaaecb82fd
+matrix.s8.6ch.44100 = open=ok written=1024 write=ok finish=ok again=ok bytes=393308 sha256=fab81cc4994a9b9bf88d0d8744b852e579beb65960cbc633d9ced4d50104f3b0
+matrix.u8.2ch.48000 = open=ok written=1024 write=ok finish=ok again=ok bytes=131164 sha256=ced737513a13c1ab5ead982fb74d0b32fe7cef0f0b0977cde71ab487f6b98be7
+matrix.u8.2ch.44100 = open=ok written=1024 write=ok finish=ok again=ok bytes=131164 sha256=d8c99d8b79f1996d0f8049e46fcbc835f965618a6c90d23bb2aea1e259867a63
+matrix.u8.1ch.48000 = open=ok written=1024 write=ok finish=ok again=ok bytes=65628 sha256=878926c03d2225c43675d170daaa04195b636ea7af32633d867e2857f65cd8de
+matrix.u8.1ch.44100 = open=ok written=1024 write=ok finish=ok again=ok bytes=65628 sha256=c669a8c49f6ff65ee3f9eaa6f5ddacf837b6592c65ec7f10c983554ddcb2cd23
+matrix.u8.6ch.48000 = open=ok written=1024 write=ok finish=ok again=ok bytes=393308 sha256=964fc278f653bf254fdbb3d499350bf8a2a002783b3953e1ecba5aaaaecb82fd
+matrix.u8.6ch.44100 = open=ok written=1024 write=ok finish=ok again=ok bytes=393308 sha256=fab81cc4994a9b9bf88d0d8744b852e579beb65960cbc633d9ced4d50104f3b0
+rate.8000 = open=pcm-format bytes=0
+rate.22050 = open=pcm-format bytes=0
+rate.32000 = open=ok written=512 write=ok finish=ok again=ok bytes=98396 sha256=3a91be53bfe8b93fbfcbd5b872fe790fa23248aca42ea20c57d998572280a163
+rate.88200 = open=ok written=512 write=ok finish=ok again=ok bytes=32860 sha256=4333ff294b1d467bdeb4ae22224398188a7d711b203e623f64bdd45bd72a0153
+rate.96000 = open=ok written=512 write=ok finish=ok again=ok bytes=32860 sha256=caa59ce6377180d093e9416e0381031976ee4d7094404b182ff12d15ae3fb15f
+rate.176400 = open=ok written=512 write=ok finish=ok again=ok bytes=16476 sha256=18523329309f8e9d2b643e2766ec4912fdd58ba7bf032eb31eabaf6b0bb24217
+rate.192000 = open=ok written=512 write=ok finish=ok again=ok bytes=16476 sha256=450e87c0125d434e3423e7ac4002e030cfbf98f1b349df18965443e959f03cbc
+rate.384000 = open=ok written=512 write=ok finish=ok again=ok bytes=8284 sha256=bdef88bcc716eb321179eca501f3faddc925cf3800a963ba355451eafb83eed1
+channels.3 = open=ok written=512 write=ok finish=ok again=ok bytes=98396 sha256=c438ad6011d3c315fe519f8a3c7a42306435e43a7803c2193588cc247886c488
+channels.4 = open=ok written=512 write=ok finish=ok again=ok bytes=131164 sha256=f1781dbbf867f64dcc05221392e16c213dae02c880d7e89bdca6916978dac2b1
+channels.8 = open=pcm-format bytes=0
+primary = rate=48000 channels=2 encoding=signed16
+case.known-count = open=ok written=2049 write=ok finish=ok again=ok bytes=270428 sha256=2793fe835b38f874cc114c1b272b0c628c8b9f20d6cf15d3a9153169768c825f
+case.known-count.decoded.decoder = "dsf"
+case.known-count.decoded.format = rate=96000 channels=2 layout=FL,FR encoding=float64
+case.known-count.decoded.can-seek = true
+case.known-count.decoded.frame-count = 4098
+case.known-count.decoded.duration = 42687500ns
+case.known-count.decoded.metadata.tags = 0
+case.known-count.decoded.metadata.artwork = 0
+case.known-count.decoded.pcm.frames = 4098
+case.known-count.decoded.pcm.end = eof
+case.known-count.decoded.pcm.sha256 = 84b8fbce03ea6007b08d4f021c1b65d20782292b2ed3330d66a507f89938125f
+case.known-count.decoded.pcm.ch0.stats = 0.1463939 1.0174038 0.0003171 0
+case.known-count.decoded.pcm.ch1.stats = 0.1461201 1.0173962 -0.0013828 0
+case.known-count.decoded.inspect = codec="dsd" rate=24576000
+case.known-count.decoded.read-metadata.error = ok
+case.known-count.decoded.read-metadata.tags = 0
+case.known-count.decoded.read-metadata.artwork = 0
+case.known-count.decoded.forward.can-seek = false
+case.known-count.decoded.forward.frame-count = 4098
+case.known-count.decoded.forward.decode = same-as-decode
+case.known-count.decoded.seek.middle = frame=2050 error=ok
+case.known-count.decoded.seek.middle.update = count=1 frame=2050 exact=true
+case.known-count.decoded.seek.middle.tail.frames = 2048
+case.known-count.decoded.seek.middle.tail.end = eof
+case.known-count.decoded.seek.middle.tail.sha256 = fa71f961082583bf29f3823dd1b3d1534624e3303a9f4aa154332f9b0cca403f
+case.known-count.decoded.seek.middle.tail.ch0.stats = 0.1449382 0.2514239 -0.0000517 0
+case.known-count.decoded.seek.middle.tail.ch1.stats = 0.1431859 0.2516258 -0.0015084 0
+case.known-count.decoded.seek.middle.tail.matches-linear = true
+case.known-count.decoded.seek.one = frame=1 error=ok
+case.known-count.decoded.seek.one.update = count=1 frame=1 exact=true
+case.known-count.decoded.seek.one.tail.frames = 4097
+case.known-count.decoded.seek.one.tail.end = eof
+case.known-count.decoded.seek.one.tail.sha256 = 5d63098d064b082624aa6eebd137c115bc4d2594719a4ad3997f4524331b967b
+case.known-count.decoded.seek.one.tail.ch0.stats = 0.1464118 1.0174038 0.0003172 0
+case.known-count.decoded.seek.one.tail.ch1.stats = 0.1461379 1.0173962 -0.0013832 0
+case.known-count.decoded.seek.one.tail.matches-linear = true
+case.known-count.decoded.seek.last = frame=4097 error=ok
+case.known-count.decoded.seek.last.update = count=1 frame=4097 exact=true
+case.known-count.decoded.seek.last.tail.frames = 1
+case.known-count.decoded.seek.last.tail.end = eof
+case.known-count.decoded.seek.last.tail.sha256 = 84a7b370a1c682fc93e3dd3f9abad6ac2a97bd7aa6506be6be9afae3818d855c
+case.known-count.decoded.seek.last.tail.ch0.stats = 0.2230187 0.2230187 -0.2230187 0
+case.known-count.decoded.seek.last.tail.ch1.stats = 0.0100378 0.0100378 0.0100378 0
+case.known-count.decoded.seek.last.tail.matches-linear = true
+case.known-count.decoded.seek.start = frame=0 error=ok
+case.known-count.decoded.seek.start.update = count=1 frame=0 exact=true
+case.known-count.decoded.seek.start.tail.frames = 4098
+case.known-count.decoded.seek.start.tail.end = eof
+case.known-count.decoded.seek.start.tail.sha256 = 84b8fbce03ea6007b08d4f021c1b65d20782292b2ed3330d66a507f89938125f
+case.known-count.decoded.seek.start.tail.ch0.stats = 0.1463939 1.0174038 0.0003171 0
+case.known-count.decoded.seek.start.tail.ch1.stats = 0.1461201 1.0173962 -0.0013828 0
+case.known-count.decoded.seek.start.tail.matches-linear = true
+case.known-count.decoded.seek.third = frame=1366 error=ok
+case.known-count.decoded.seek.third.update = count=1 frame=1366 exact=true
+case.known-count.decoded.seek.third.tail.frames = 2732
+case.known-count.decoded.seek.third.tail.end = eof
+case.known-count.decoded.seek.third.tail.sha256 = 6541137ad9365a541dee308491c45aa5c7e67298b81d8865ffdb34de8102b41d
+case.known-count.decoded.seek.third.tail.ch0.stats = 0.1448939 0.2514239 -0.0014166 0
+case.known-count.decoded.seek.third.tail.ch1.stats = 0.1438656 0.2516258 -0.0064305 0
+case.known-count.decoded.seek.third.tail.matches-linear = true
+case.known-count.decoded.seek.end = frame=4098 error=ok
+case.known-count.decoded.seek.end.update = count=1 frame=4098 exact=true
+case.known-count.decoded.seek.end.tail.frames = 0
+case.known-count.decoded.seek.end.tail.end = eof
+case.known-count.decoded.seek.end.tail.sha256 = e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+case.known-count.decoded.seek.end.tail.matches-linear = true
+case.known-count.decoded.seek.past-end = frame=4099 error=other
+case.known-count.decoded.seek.negative = frame=-1 error=other
+case.known-count.decoded.seek.recover = frame=1024 error=ok
+case.known-count.decoded.seek.recover.update = count=1 frame=1024 exact=true
+case.known-count.decoded.seek.recover.tail.frames = 3074
+case.known-count.decoded.seek.recover.tail.end = eof
+case.known-count.decoded.seek.recover.tail.sha256 = c1bf91d04853062374cdef8a7a54140ada07f200f4cd9793868abbf8dbe29818
+case.known-count.decoded.seek.recover.tail.ch0.stats = 0.1441788 0.2514239 0.0013027 0
+case.known-count.decoded.seek.recover.tail.ch1.stats = 0.1439973 0.2516258 -0.0031991 0
+case.known-count.decoded.seek.recover.tail.matches-linear = true
+case.single-write = open=ok written=2049 write=ok finish=ok again=ok bytes=270428 sha256=2793fe835b38f874cc114c1b272b0c628c8b9f20d6cf15d3a9153169768c825f
+case.small-writes = open=ok written=2049 write=ok finish=ok again=ok bytes=270428 sha256=2793fe835b38f874cc114c1b272b0c628c8b9f20d6cf15d3a9153169768c825f
+case.unknown-count = open=ok written=2049 write=ok finish=ok again=ok bytes=270428 sha256=2793fe835b38f874cc114c1b272b0c628c8b9f20d6cf15d3a9153169768c825f
+case.unknown-count.decoded.decoder = "dsf"
+case.unknown-count.decoded.format = rate=96000 channels=2 layout=FL,FR encoding=float64
+case.unknown-count.decoded.can-seek = true
+case.unknown-count.decoded.frame-count = 4098
+case.unknown-count.decoded.duration = 42687500ns
+case.unknown-count.decoded.metadata.tags = 0
+case.unknown-count.decoded.metadata.artwork = 0
+case.unknown-count.decoded.pcm.frames = 4098
+case.unknown-count.decoded.pcm.end = eof
+case.unknown-count.decoded.pcm.sha256 = 84b8fbce03ea6007b08d4f021c1b65d20782292b2ed3330d66a507f89938125f
+case.unknown-count.decoded.pcm.ch0.stats = 0.1463939 1.0174038 0.0003171 0
+case.unknown-count.decoded.pcm.ch1.stats = 0.1461201 1.0173962 -0.0013828 0
+case.unknown-count.decoded.inspect = codec="dsd" rate=24576000
+case.unknown-count.decoded.read-metadata.error = ok
+case.unknown-count.decoded.read-metadata.tags = 0
+case.unknown-count.decoded.read-metadata.artwork = 0
+case.forward = open=ok written=2049 write=ok finish=ok again=ok bytes=270428 sha256=2793fe835b38f874cc114c1b272b0c628c8b9f20d6cf15d3a9153169768c825f
+case.forward.decoded.decoder = "dsf"
+case.forward.decoded.format = rate=96000 channels=2 layout=FL,FR encoding=float64
+case.forward.decoded.can-seek = true
+case.forward.decoded.frame-count = 4098
+case.forward.decoded.duration = 42687500ns
+case.forward.decoded.metadata.tags = 0
+case.forward.decoded.metadata.artwork = 0
+case.forward.decoded.pcm.frames = 4098
+case.forward.decoded.pcm.end = eof
+case.forward.decoded.pcm.sha256 = 84b8fbce03ea6007b08d4f021c1b65d20782292b2ed3330d66a507f89938125f
+case.forward.decoded.pcm.ch0.stats = 0.1463939 1.0174038 0.0003171 0
+case.forward.decoded.pcm.ch1.stats = 0.1461201 1.0173962 -0.0013828 0
+case.forward.decoded.inspect = codec="dsd" rate=24576000
+case.forward.decoded.read-metadata.error = ok
+case.forward.decoded.read-metadata.tags = 0
+case.forward.decoded.read-metadata.artwork = 0
+case.forward-unknown-count = open=seek-required bytes=0
+case.offset-output = open=ok written=2049 write=ok finish=ok again=ok bytes=270465 sha256=3286a9806dc9c73a7daf0ba34e5f687ef52b32b8f952689e9f920a0b4c213c99
+case.offset-output.decoded.decoder = "dsf"
+case.offset-output.decoded.format = rate=96000 channels=2 layout=FL,FR encoding=float64
+case.offset-output.decoded.can-seek = true
+case.offset-output.decoded.frame-count = 4098
+case.offset-output.decoded.duration = 42687500ns
+case.offset-output.decoded.metadata.tags = 0
+case.offset-output.decoded.metadata.artwork = 0
+case.offset-output.decoded.pcm.frames = 4098
+case.offset-output.decoded.pcm.end = eof
+case.offset-output.decoded.pcm.sha256 = 84b8fbce03ea6007b08d4f021c1b65d20782292b2ed3330d66a507f89938125f
+case.offset-output.decoded.pcm.ch0.stats = 0.1463939 1.0174038 0.0003171 0
+case.offset-output.decoded.pcm.ch1.stats = 0.1461201 1.0173962 -0.0013828 0
+case.offset-output.decoded.inspect = codec="dsd" rate=24576000
+case.offset-output.decoded.read-metadata.error = ok
+case.offset-output.decoded.read-metadata.tags = 0
+case.offset-output.decoded.read-metadata.artwork = 0
+case.zero-frames = open=ok written=0 write=ok finish=ok again=ok bytes=92 sha256=3ca975d7fd52135ad3b0b663f1d8949a5690b92461353b258606ab28ed1d0733
+case.zero-frames.decoded.decoder = "dsf"
+case.zero-frames.decoded.format = rate=96000 channels=2 layout=FL,FR encoding=float64
+case.zero-frames.decoded.can-seek = true
+case.zero-frames.decoded.frame-count = 0
+case.zero-frames.decoded.duration = 0ns
+case.zero-frames.decoded.metadata.tags = 0
+case.zero-frames.decoded.metadata.artwork = 0
+case.zero-frames.decoded.pcm.frames = 0
+case.zero-frames.decoded.pcm.end = eof
+case.zero-frames.decoded.pcm.sha256 = e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+case.zero-frames.decoded.inspect = codec="dsd" rate=24576000
+case.zero-frames.decoded.read-metadata.error = ok
+case.zero-frames.decoded.read-metadata.tags = 0
+case.zero-frames.decoded.read-metadata.artwork = 0
+case.zero-frames-unknown = open=ok written=0 write=ok finish=ok again=ok bytes=92 sha256=3ca975d7fd52135ad3b0b663f1d8949a5690b92461353b258606ab28ed1d0733
+case.one-frame = open=ok written=1 write=ok finish=ok again=ok bytes=8284 sha256=2214a5058ac1500d71edef63b1f983c264223ae8578c3e765a886e7c9e8698b3
+case.one-frame.decoded.decoder = "dsf"
+case.one-frame.decoded.format = rate=96000 channels=2 layout=FL,FR encoding=float64
+case.one-frame.decoded.can-seek = true
+case.one-frame.decoded.frame-count = 2
+case.one-frame.decoded.duration = 20834ns
+case.one-frame.decoded.metadata.tags = 0
+case.one-frame.decoded.metadata.artwork = 0
+case.one-frame.decoded.pcm.frames = 2
+case.one-frame.decoded.pcm.end = eof
+case.one-frame.decoded.pcm.sha256 = bc741781e7e727fb4970ea565e7b90e80e7d02ef493fe3ba1a16f219aa9c6be4
+case.one-frame.decoded.pcm.ch0.stats = 0.0000084 0.0000119 0.0000060 0
+case.one-frame.decoded.pcm.ch1.stats = 0.0000084 0.0000119 0.0000060 0
+case.one-frame.decoded.inspect = codec="dsd" rate=24576000
+case.one-frame.decoded.read-metadata.error = ok
+case.one-frame.decoded.read-metadata.tags = 0
+case.one-frame.decoded.read-metadata.artwork = 0
+case.too-few-frames = open=ok written=2048 write=ok finish=encode-frame-count again=encode-frame-count bytes=262236 sha256=5a20f8f5017d223a619c462b759e84ecb16776acd38540e7d3199d5da9d7c0ed
+case.too-many-frames = open=ok written=2000 write=encode-frame-count finish=encode-frame-count again=encode-frame-count bytes=254044 sha256=101e76e6e1dea69435fcc8ac94f3b8f8d4f3f84114b934eef411a613d7578984
+case.negative-count = open=encode-frame-count bytes=0
+case.abort = open=ok written=2049 write=ok finish=ok again=encoder-aborted bytes=262236 sha256=5a20f8f5017d223a619c462b759e84ecb16776acd38540e7d3199d5da9d7c0ed
+case.strict-empty = open=ok written=2049 write=ok finish=ok again=ok bytes=270428 sha256=2793fe835b38f874cc114c1b272b0c628c8b9f20d6cf15d3a9153169768c825f
+case.metadata = open=ok written=2049 write=ok finish=ok again=ok bytes=270428 sha256=2793fe835b38f874cc114c1b272b0c628c8b9f20d6cf15d3a9153169768c825f
+case.metadata.decoded.decoder = "dsf"
+case.metadata.decoded.format = rate=96000 channels=2 layout=FL,FR encoding=float64
+case.metadata.decoded.can-seek = true
+case.metadata.decoded.frame-count = 4098
+case.metadata.decoded.duration = 42687500ns
+case.metadata.decoded.metadata.tags = 0
+case.metadata.decoded.metadata.artwork = 0
+case.metadata.decoded.pcm.frames = 4098
+case.metadata.decoded.pcm.end = eof
+case.metadata.decoded.pcm.sha256 = 84b8fbce03ea6007b08d4f021c1b65d20782292b2ed3330d66a507f89938125f
+case.metadata.decoded.pcm.ch0.stats = 0.1463939 1.0174038 0.0003171 0
+case.metadata.decoded.pcm.ch1.stats = 0.1461201 1.0173962 -0.0013828 0
+case.metadata.decoded.inspect = codec="dsd" rate=24576000
+case.metadata.decoded.read-metadata.error = ok
+case.metadata.decoded.read-metadata.tags = 0
+case.metadata.decoded.read-metadata.artwork = 0
+case.metadata-strict = open=unsupported-encode-option bytes=0
+case.title = open=ok written=2049 write=ok finish=ok again=ok bytes=270428 sha256=2793fe835b38f874cc114c1b272b0c628c8b9f20d6cf15d3a9153169768c825f
+case.title.decoded.decoder = "dsf"
+case.title.decoded.format = rate=96000 channels=2 layout=FL,FR encoding=float64
+case.title.decoded.can-seek = true
+case.title.decoded.frame-count = 4098
+case.title.decoded.duration = 42687500ns
+case.title.decoded.metadata.tags = 0
+case.title.decoded.metadata.artwork = 0
+case.title.decoded.pcm.frames = 4098
+case.title.decoded.pcm.end = eof
+case.title.decoded.pcm.sha256 = 84b8fbce03ea6007b08d4f021c1b65d20782292b2ed3330d66a507f89938125f
+case.title.decoded.pcm.ch0.stats = 0.1463939 1.0174038 0.0003171 0
+case.title.decoded.pcm.ch1.stats = 0.1461201 1.0173962 -0.0013828 0
+case.title.decoded.inspect = codec="dsd" rate=24576000
+case.title.decoded.read-metadata.error = ok
+case.title.decoded.read-metadata.tags = 0
+case.title.decoded.read-metadata.artwork = 0
+case.title-strict = open=unsupported-encode-option bytes=0
+surround.decoded.decoder = "dsf"
+surround.decoded.format = rate=96000 channels=6 layout=FL,FR,FC,LFE,BL,BR encoding=float64
+surround.decoded.can-seek = true
+surround.decoded.frame-count = 4098
+surround.decoded.duration = 42687500ns
+surround.decoded.metadata.tags = 0
+surround.decoded.metadata.artwork = 0
+surround.decoded.pcm.frames = 4098
+surround.decoded.pcm.end = eof
+surround.decoded.pcm.sha256 = 6fa0036e593f81dfbb1af4bbbb3edc5a9a5dafa8d6e95f4dcc7b66f33f64a465
+surround.decoded.pcm.ch0.stats = 0.1463954 1.0174047 0.0003579 0
+surround.decoded.pcm.ch1.stats = 0.1462150 1.0173932 -0.0014093 0
+surround.decoded.pcm.ch2.stats = 0.1459758 1.0173884 0.0034875 0
+surround.decoded.pcm.ch3.stats = 0.1467554 1.0173890 0.0040053 0
+surround.decoded.pcm.ch4.stats = 0.1461433 1.0173864 -0.0035468 0
+surround.decoded.pcm.ch5.stats = 0.1463269 1.0173829 -0.0041757 0
+surround.decoded.inspect = codec="dsd" rate=24576000
+surround.decoded.read-metadata.error = ok
+surround.decoded.read-metadata.tags = 0
+surround.decoded.read-metadata.artwork = 0
+surround.decoded.forward.can-seek = false
+surround.decoded.forward.frame-count = 4098
+surround.decoded.forward.decode = same-as-decode
+surround.decoded.seek.middle = frame=2050 error=ok
+surround.decoded.seek.middle.update = count=1 frame=2050 exact=true
+surround.decoded.seek.middle.tail.frames = 2048
+surround.decoded.seek.middle.tail.end = eof
+surround.decoded.seek.middle.tail.sha256 = eea3950b256d9a13caef7b6f6eb566956d6197d517415b6fa4a2cf2c480a463c
+surround.decoded.seek.middle.tail.ch0.stats = 0.1449784 0.2514563 0.0000125 0
+surround.decoded.seek.middle.tail.ch1.stats = 0.1432172 0.2518943 -0.0014544 0
+surround.decoded.seek.middle.tail.ch2.stats = 0.1449881 0.2524477 0.0098367 0
+surround.decoded.seek.middle.tail.ch3.stats = 0.1464958 0.2509365 0.0129994 0
+surround.decoded.seek.middle.tail.ch4.stats = 0.1422182 0.2522477 -0.0145713 0
+surround.decoded.seek.middle.tail.ch5.stats = 0.1422933 0.2512579 -0.0033534 0
+surround.decoded.seek.middle.tail.matches-linear = true
+surround.decoded.seek.one = frame=1 error=ok
+surround.decoded.seek.one.update = count=1 frame=1 exact=true
+surround.decoded.seek.one.tail.frames = 4097
+surround.decoded.seek.one.tail.end = eof
+surround.decoded.seek.one.tail.sha256 = ae7c681e70befe1bacd041e699a422cca5fa6f275e3e4d6ac0cd2d60d78edf96
+surround.decoded.seek.one.tail.ch0.stats = 0.1464133 1.0174047 0.0003580 0
+surround.decoded.seek.one.tail.ch1.stats = 0.1462329 1.0173932 -0.0014096 0
+surround.decoded.seek.one.tail.ch2.stats = 0.1459936 1.0173884 0.0034884 0
+surround.decoded.seek.one.tail.ch3.stats = 0.1467733 1.0173890 0.0040063 0
+surround.decoded.seek.one.tail.ch4.stats = 0.1461612 1.0173864 -0.0035476 0
+surround.decoded.seek.one.tail.ch5.stats = 0.1463448 1.0173829 -0.0041767 0
+surround.decoded.seek.one.tail.matches-linear = true
+surround.decoded.seek.last = frame=4097 error=ok
+surround.decoded.seek.last.update = count=1 frame=4097 exact=true
+surround.decoded.seek.last.tail.frames = 1
+surround.decoded.seek.last.tail.end = eof
+surround.decoded.seek.last.tail.sha256 = 5b54a3f18ac7260e9b32497e02725e7abc06c761fcb375b2ff27cefe9494cebe
+surround.decoded.seek.last.tail.ch0.stats = 0.2247513 0.2247513 -0.2247513 0
+surround.decoded.seek.last.tail.ch1.stats = 0.0096536 0.0096536 0.0096536 0
+surround.decoded.seek.last.tail.ch2.stats = 0.0388900 0.0388900 -0.0388900 0
+surround.decoded.seek.last.tail.ch3.stats = 0.0730366 0.0730366 0.0730366 0
+surround.decoded.seek.last.tail.ch4.stats = 0.0066085 0.0066085 0.0066085 0
+surround.decoded.seek.last.tail.ch5.stats = 0.0166997 0.0166997 -0.0166997 0
+surround.decoded.seek.last.tail.matches-linear = true
+surround.decoded.seek.start = frame=0 error=ok
+surround.decoded.seek.start.update = count=1 frame=0 exact=true
+surround.decoded.seek.start.tail.frames = 4098
+surround.decoded.seek.start.tail.end = eof
+surround.decoded.seek.start.tail.sha256 = 6fa0036e593f81dfbb1af4bbbb3edc5a9a5dafa8d6e95f4dcc7b66f33f64a465
+surround.decoded.seek.start.tail.ch0.stats = 0.1463954 1.0174047 0.0003579 0
+surround.decoded.seek.start.tail.ch1.stats = 0.1462150 1.0173932 -0.0014093 0
+surround.decoded.seek.start.tail.ch2.stats = 0.1459758 1.0173884 0.0034875 0
+surround.decoded.seek.start.tail.ch3.stats = 0.1467554 1.0173890 0.0040053 0
+surround.decoded.seek.start.tail.ch4.stats = 0.1461433 1.0173864 -0.0035468 0
+surround.decoded.seek.start.tail.ch5.stats = 0.1463269 1.0173829 -0.0041757 0
+surround.decoded.seek.start.tail.matches-linear = true
+surround.decoded.seek.third = frame=1366 error=ok
+surround.decoded.seek.third.update = count=1 frame=1366 exact=true
+surround.decoded.seek.third.tail.frames = 2732
+surround.decoded.seek.third.tail.end = eof
+surround.decoded.seek.third.tail.sha256 = 90610877f1c8e2017f0bf3e4ebc119eff99d7dcd8a32c57f98f9531141511126
+surround.decoded.seek.third.tail.ch0.stats = 0.1448972 0.2514563 -0.0013678 0
+surround.decoded.seek.third.tail.ch1.stats = 0.1439534 0.2522715 -0.0064391 0
+surround.decoded.seek.third.tail.ch2.stats = 0.1430499 0.2528957 0.0021927 0
+surround.decoded.seek.third.tail.ch3.stats = 0.1462947 0.2529348 0.0006103 0
+surround.decoded.seek.third.tail.ch4.stats = 0.1455938 0.2522477 -0.0022539 0
+surround.decoded.seek.third.tail.ch5.stats = 0.1430518 0.2514314 -0.0042958 0
+surround.decoded.seek.third.tail.matches-linear = true
+surround.decoded.seek.end = frame=4098 error=ok
+surround.decoded.seek.end.update = count=1 frame=4098 exact=true
+surround.decoded.seek.end.tail.frames = 0
+surround.decoded.seek.end.tail.end = eof
+surround.decoded.seek.end.tail.sha256 = e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+surround.decoded.seek.end.tail.matches-linear = true
+surround.decoded.seek.past-end = frame=4099 error=other
+surround.decoded.seek.negative = frame=-1 error=other
+surround.decoded.seek.recover = frame=1024 error=ok
+surround.decoded.seek.recover.update = count=1 frame=1024 exact=true
+surround.decoded.seek.recover.tail.frames = 3074
+surround.decoded.seek.recover.tail.end = eof
+surround.decoded.seek.recover.tail.sha256 = 5e9da01527426a9391f303fe6d1a0e0438ae8dc78ec969fb6e88f43989841aad
+surround.decoded.seek.recover.tail.ch0.stats = 0.1441919 0.2515022 0.0013455 0
+surround.decoded.seek.recover.tail.ch1.stats = 0.1440637 0.2522715 -0.0032167 0
+surround.decoded.seek.recover.tail.ch2.stats = 0.1432407 0.2528957 0.0003259 0
+surround.decoded.seek.recover.tail.ch3.stats = 0.1441230 0.2529348 0.0081314 0
+surround.decoded.seek.recover.tail.ch4.stats = 0.1447072 0.2522477 -0.0113171 0
+surround.decoded.seek.recover.tail.ch5.stats = 0.1435380 0.2514314 -0.0084379 0
+surround.decoded.seek.recover.tail.matches-linear = true
+error.nil-context = nil-context
+error.nil-writer = other
+error.canceled = canceled bytes=0
+error.canceled-write = frames=0 error=canceled
+error.canceled-close = canceled

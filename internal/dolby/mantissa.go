@@ -2,8 +2,6 @@ package dolby
 
 import (
 	"fmt"
-
-	"github.com/BeatGlow/audio/codec/dolby/header"
 )
 
 // The mantissa values of the symmetric quantizers, of Tables 7.19 to 7.23,
@@ -61,9 +59,9 @@ func (d *coreDecoder) mantissas(g *groups, ch *channel, dither bool) error {
 			}
 		case 1:
 			if g.n1 == 0 {
-				code := r.Read(5)
+				code := r.Int(5)
 				if code > 26 {
-					return fmt.Errorf("%w: 3-level mantissa group %d", header.ErrFormat, code)
+					return fmt.Errorf("%w: 3-level mantissa group %d", ErrFormat, code)
 				}
 				g.v1 = [3]float32{levels3[code/9], levels3[code%9/3], levels3[code%3]}
 				g.n1 = 3
@@ -72,9 +70,9 @@ func (d *coreDecoder) mantissas(g *groups, ch *channel, dither bool) error {
 			g.n1--
 		case 2:
 			if g.n2 == 0 {
-				code := r.Read(7)
+				code := r.Int(7)
 				if code > 124 {
-					return fmt.Errorf("%w: 5-level mantissa group %d", header.ErrFormat, code)
+					return fmt.Errorf("%w: 5-level mantissa group %d", ErrFormat, code)
 				}
 				g.v2 = [3]float32{levels5[code/25], levels5[code%25/5], levels5[code%5]}
 				g.n2 = 3
@@ -82,16 +80,16 @@ func (d *coreDecoder) mantissas(g *groups, ch *channel, dither bool) error {
 			m = g.v2[3-g.n2]
 			g.n2--
 		case 3:
-			code := r.Read(3)
+			code := r.Int(3)
 			if code == 7 {
-				return fmt.Errorf("%w: 7-level mantissa 7", header.ErrFormat)
+				return fmt.Errorf("%w: 7-level mantissa 7", ErrFormat)
 			}
 			m = levels7[code]
 		case 4:
 			if g.n4 == 0 {
-				code := r.Read(7)
+				code := r.Int(7)
 				if code > 120 {
-					return fmt.Errorf("%w: 11-level mantissa group %d", header.ErrFormat, code)
+					return fmt.Errorf("%w: 11-level mantissa group %d", ErrFormat, code)
 				}
 				g.v4 = [2]float32{levels11[code/11], levels11[code%11]}
 				g.n4 = 2
@@ -99,9 +97,9 @@ func (d *coreDecoder) mantissas(g *groups, ch *channel, dither bool) error {
 			m = g.v4[2-g.n4]
 			g.n4--
 		case 5:
-			code := r.Read(4)
+			code := r.Int(4)
 			if code == 15 {
-				return fmt.Errorf("%w: 15-level mantissa 15", header.ErrFormat)
+				return fmt.Errorf("%w: 15-level mantissa 15", ErrFormat)
 			}
 			m = levels15[code]
 		default:
@@ -126,7 +124,7 @@ func (d *coreDecoder) decouple() {
 		ch := &d.ch[c]
 		for s := d.cplbegf; s < d.cplendf+3; s++ {
 			co := d.cplco[c][s] * 8
-			if c == 1 && d.h.Mode == header.ModeStereo && d.phsflg[s] {
+			if c == 1 && d.h.Mode == ModeStereo && d.phsflg[s] {
 				co = -co
 			}
 			for bin := 37 + 12*s; bin < 49+12*s; bin++ {
@@ -171,7 +169,7 @@ func (d *coreDecoder) rematrix() {
 func (d *coreDecoder) compress(gain float32) {
 	for c := range d.h.FullChannels {
 		g := gain
-		if c == 1 && d.h.Mode == header.ModeDualMono {
+		if c == 1 && d.h.Mode == ModeDualMono {
 			g = d.dynrng2
 		}
 		scale(&d.ch[c].coef, g)

@@ -10,7 +10,7 @@ import (
 	"testing"
 
 	"github.com/BeatGlow/audio"
-	"github.com/BeatGlow/audio/codec/aac/adts"
+	"github.com/BeatGlow/audio/media"
 	"github.com/BeatGlow/audio/waveform"
 )
 
@@ -49,9 +49,9 @@ func TestMP4HEAACProducesNativePCMAndWaveforms(t *testing.T) {
 				data = bytes.Replace(data, asc, replacement, 1)
 			}
 
-			probeCodec, probeRate := audio.ReadSourceFormat(bytes.NewReader(data))
-			if probeCodec != adts.Identifier || probeRate != tc.signaledRate {
-				t.Fatalf("source format = %q at %d Hz, want AAC at %d Hz", probeCodec, probeRate, tc.signaledRate)
+			probeCodec, probeRate := sourceFormat(t, bytes.NewReader(data))
+			if probeCodec != "aac" || probeRate != tc.decodedRate {
+				t.Fatalf("source format = %q at %d Hz, want aac at %d Hz", probeCodec, probeRate, tc.decodedRate)
 			}
 			layout := audio.Layout{audio.FrontLeft, audio.FrontRight}
 			ref, err := os.ReadFile(base[:len(base)-4] + ".f32le")
@@ -60,8 +60,8 @@ func TestMP4HEAACProducesNativePCMAndWaveforms(t *testing.T) {
 			}
 			checkMP4HEAACPCM(t, data, ref, decodedFormat(tc.decodedRate, layout, audio.FloatPCM, 32), tc.frames)
 
-			peaks, err := waveform.WaveFormWithMatroskaPacketLimit(
-				t.Context(), bytes.NewReader(data), int64(len(data)), waveform.Options{}, 1<<20,
+			peaks, err := waveform.File(
+				t.Context(), bytes.NewReader(data), int64(len(data)), waveform.Options{PacketLimit: 1 << 20},
 			)
 			if err != nil || len(peaks) != waveform.DefaultPoints {
 				t.Fatalf("waveform returned %d points: %v", len(peaks), err)
@@ -82,7 +82,7 @@ func TestMP4HEAACProducesNativePCMAndWaveforms(t *testing.T) {
 
 func checkMP4HEAACPCM(t *testing.T, data, ref []byte, format audio.Format, frames int) {
 	t.Helper()
-	d, err := audio.NewDecoder[float32](t.Context(), bytes.NewReader(data))
+	d, err := media.NewReader[float32](t.Context(), bytes.NewReader(data))
 	if err != nil {
 		t.Fatal(err)
 	}

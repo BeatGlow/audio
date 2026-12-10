@@ -22,13 +22,15 @@ const (
 	pcmCapture
 )
 
+// Card is an open handle to the control device of an ALSA sound card. Close it
+// when done.
 type Card struct {
-	Path    string
-	ID      string
-	Name    string
-	Driver  string
-	Index   int
-	Version Version
+	Path    string  // Control device node, such as /dev/snd/controlC0.
+	ID      string  // Short identifier of the card, such as "PCH".
+	Name    string  // Name of the card as the driver reports it.
+	Driver  string  // Name of the kernel driver, such as "snd_hda_intel".
+	Index   int     // Card number, as in hw:Index.
+	Version Version // Version of the ALSA control interface.
 
 	fh   *os.File
 	fd   uintptr

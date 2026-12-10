@@ -1,3 +1,8 @@
+# Commits run the fast checks on staged files. Pushes run the tests for every
+# package the pushed commits can affect and the linter. Race tests run in CI.
+# Install both with `pre-commit install`.
+default_install_hook_types: [pre-commit, pre-push]
+default_stages: [pre-commit]
 repos:
   - repo: https://github.com/TekWizely/pre-commit-golang
     rev: v1.0.0-rc.4
@@ -5,36 +10,54 @@ repos:
       - id: go-imports
         name: Check Go import grouping and formatting
         args: [--hook:env:CGO_ENABLED=0, --hook:env:GOTOOLCHAIN=local, -local, github.com/BeatGlow/audio]
-      - id: go-vet-repo-mod
-        name: Vet Go packages with CGO disabled
-        files: '\.(go|s)$|^go\.(mod|sum)$'
-        args: [--hook:env:CGO_ENABLED=0, --hook:env:GOTOOLCHAIN=local, -mod=readonly]
-      - id: go-test-repo-mod
-        name: Test Go packages with CGO disabled
-        files: '\.(go|s)$|^go\.(mod|sum)$|^testdata/'
-        args: [--hook:env:CGO_ENABLED=0, --hook:env:GOTOOLCHAIN=local, -mod=readonly, -count=1]
+        stages: [pre-push]
+  - repo: local
+    hooks:
+      - id: go-imports-fix
+        name: Format Go files with goimports
+        entry: env CGO_ENABLED=0 GOTOOLCHAIN=local goimports -local github.com/BeatGlow/audio -w
+        language: system
+        types: [go]
+        exclude: '(^|/)vendor/'
+      - id: go-vet
+        name: Vet changed Go packages
+        entry: env CGO_ENABLED=0 GOTOOLCHAIN=local sh scripts/check-go.sh vet
+        language: system
+        pass_filenames: false
+        files: '\.(go|s)$|^go\.(mod|sum)$|(^|/)testdata/|^\.pre-commit-config\.yaml$|^scripts/(check-go\.sh|go-packages\.py)$'
+      - id: go-unit
+        name: Test changed Go packages
+        entry: env CGO_ENABLED=0 GOTOOLCHAIN=local sh scripts/check-go.sh unit
+        language: system
+        pass_filenames: false
+        files: '\.(go|s)$|^go\.(mod|sum)$|(^|/)testdata/|^\.pre-commit-config\.yaml$|^scripts/(check-go\.sh|go-packages\.py)$'
+      - id: go-test
+        name: Test affected Go packages
+        entry: env CGO_ENABLED=0 GOTOOLCHAIN=local sh scripts/check-go.sh test
+        language: system
+        pass_filenames: false
+        stages: [pre-push]
+        files: '\.(go|s)$|^go\.(mod|sum)$|(^|/)testdata/|^\.pre-commit-config\.yaml$|^scripts/(check-go\.sh|go-packages\.py)$'
   - repo: https://github.com/golangci/golangci-lint
     rev: v2.15.0
     hooks:
       - id: golangci-lint-full
-        name: Strict Go lint with CGO disabled
-        entry: env CGO_ENABLED=0 GOTOOLCHAIN=local golangci-lint run
-        types: [file]
-        files: '\.(go|s)$|^go\.(mod|sum)$|^\.golangci\.yaml$'
-  - repo: local
-    hooks:
-      - id: go-race
-        name: Race or scheduler checks with CGO disabled
-        entry: env CGO_ENABLED=0 GOTOOLCHAIN=local sh scripts/check-go-race.sh
-        language: system
+        name: Lint changed Go packages
+        entry: env CGO_ENABLED=0 GOTOOLCHAIN=local sh scripts/check-go.sh lint
         pass_filenames: false
-        files: '\.(go|s)$|^go\.(mod|sum)$'
+        stages: [pre-push]
+        types: [file]
+        files: '\.(go|s)$|^go\.(mod|sum)$|^\.golangci\.yaml$|^\.pre-commit-config\.yaml$|^scripts/(check-go\.sh|go-packages\.py)$'
   - repo: https://github.com/igorshubovych/markdownlint-cli
     rev: v0.50.1
     hooks:
       - id: markdownlint
         language_version: 24.12.0
         exclude: '(^|/)(LICENSE|NOTICE)\.md$'
+  - repo: https://github.com/shellcheck-py/shellcheck-py
+    rev: v0.11.0.1
+    hooks:
+      - id: shellcheck
   - repo: https://github.com/adrienverge/yamllint
     rev: v1.38.0
     hooks:

@@ -5,7 +5,6 @@ import (
 	"io"
 	"math/bits"
 
-	"github.com/BeatGlow/audio/codec/flac/header"
 	"github.com/BeatGlow/audio/internal/crc"
 )
 
@@ -127,7 +126,7 @@ func (r *Reader) ReadBits(width uint) (uint64, error) {
 
 func (r *Reader) readAcrossWords(width uint) (uint64, error) {
 	if width > 64 {
-		return 0, header.ErrUnsupported
+		return 0, ErrUnsupported
 	}
 	value := r.word >> (64 - r.bits)
 	width -= r.bits
@@ -227,4 +226,16 @@ func readAlignedPCM[T frameSample](r *Reader, samples []T, width uint) (bool, er
 		samples = samples[count:]
 	}
 	return true, nil
+}
+
+// eofSource is the source of a Reader over a byte slice.
+type eofSource struct{}
+
+func (eofSource) Read([]byte) (int, error) { return 0, io.EOF }
+
+// ResetBytes starts reading from data without copying it. The Reader reads
+// data until it ends and then reports io.EOF. Data must not change while the
+// Reader uses it, and the Reader stops using its own buffer.
+func (r *Reader) ResetBytes(data []byte) {
+	*r = Reader{source: eofSource{}, input: data, end: len(data)}
 }

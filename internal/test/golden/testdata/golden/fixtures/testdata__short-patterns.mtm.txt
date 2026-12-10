@@ -1,0 +1,187 @@
+fixture.kind = container
+fixture.bytes = 1767
+fixture.sha256 = 874dc1d09bd9d76f6e9a1990cd0a2436e8f6e657c4208f3c57fad8f707515cde
+inspect = codec="" rate=0
+inspect.forward = codec="" rate=0
+read-metadata.error = ok
+read-metadata.tags = 1
+read-metadata.tag000 = namespace="MTM" name="title" qualifier="" values=["Short pattern probe"] normalized=none language="" locale=0 scope=file key=title
+read-metadata.key.title = first="Short pattern probe" values=["Short pattern probe"]
+read-metadata.artwork = 0
+open.error = ok
+open.decoder = "MTM"
+open.format = rate=48000 channels=2 layout=FL,FR encoding=signed16
+open.can-seek = true
+open.frame-count = unavailable
+open.duration = unavailable
+metadata.open.tags = 1
+metadata.open.tag000 = namespace="MTM" name="title" qualifier="" values=["Short pattern probe"] normalized=none language="" locale=0 scope=file key=title
+metadata.open.key.title = first="Short pattern probe" values=["Short pattern probe"]
+metadata.open.artwork = 0
+decode.frames = 92160
+decode.end = eof
+decode.sha256 = 096ba7471b991934a8b5baa4666c001ef8df8a089f178ae6d9c62063e60efd11
+metadata.end.tags = 1
+metadata.end.tag000 = namespace="MTM" name="title" qualifier="" values=["Short pattern probe"] normalized=none language="" locale=0 scope=file key=title
+metadata.end.key.title = first="Short pattern probe" values=["Short pattern probe"]
+metadata.end.artwork = 0
+updates.count = 0
+decode.after-end = frames=0 error=eof
+close = ok
+close.again = ok
+close.read-after = frames=0 error=closed-pipe
+decode.next-block = same-as-decode
+forward.can-seek = true
+forward.frame-count = unavailable
+forward.decode = same-as-decode
+forward.seek-to-start = ok
+forward.after-seek = frames=16 error=ok
+seek.middle = frame=46081 error=ok
+seek.middle.update = count=1 frame=46081 exact=true
+seek.middle.tail.frames = 46079
+seek.middle.tail.end = eof
+seek.middle.tail.sha256 = 86cbb12bab77105804ff7c9f2144cac8c3f4cb9ad8b7eaea65ae690db714a8ce
+seek.middle.tail.matches-linear = true
+seek.one = frame=1 error=ok
+seek.one.update = count=1 frame=1 exact=true
+seek.one.tail.frames = 92159
+seek.one.tail.end = eof
+seek.one.tail.sha256 = 60da132bfe8b197ca7c9b2757cb6f16da03fb4b11a5e7113875e726a23cc89f1
+seek.one.tail.matches-linear = true
+seek.last = frame=92159 error=ok
+seek.last.update = count=1 frame=92159 exact=true
+seek.last.tail.frames = 1
+seek.last.tail.end = eof
+seek.last.tail.sha256 = 25c4174bda17c37f67e10a5683b375b43dda56fb0e3d47594849693393590749
+seek.last.tail.matches-linear = true
+seek.start = frame=0 error=ok
+seek.start.update = count=1 frame=0 exact=true
+seek.start.tail.frames = 92160
+seek.start.tail.end = eof
+seek.start.tail.sha256 = 096ba7471b991934a8b5baa4666c001ef8df8a089f178ae6d9c62063e60efd11
+seek.start.tail.matches-linear = true
+seek.third = frame=30720 error=ok
+seek.third.update = count=1 frame=30720 exact=true
+seek.third.tail.frames = 61440
+seek.third.tail.end = eof
+seek.third.tail.sha256 = dce25b55ad994b5c2b750d42383805d142b63445e3ffda52f3814aeb0dd31e25
+seek.third.tail.matches-linear = true
+seek.end = frame=92160 error=ok
+seek.end.update = count=1 frame=92160 exact=true
+seek.end.tail.frames = 0
+seek.end.tail.end = eof
+seek.end.tail.sha256 = e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+seek.end.tail.matches-linear = true
+seek.past-end = frame=92161 error=eof
+seek.negative = frame=-1 error=other
+seek.recover = frame=23040 error=ok
+seek.recover.update = count=1 frame=23040 exact=true
+seek.recover.tail.frames = 69120
+seek.recover.tail.end = eof
+seek.recover.tail.sha256 = 153fbc9e191fc14f68954b11ff08f03f3280309c9abb94e6f35d302ac0affac9
+seek.recover.tail.matches-linear = true
+convert.float32.format = rate=48000 channels=2 layout=FL,FR encoding=float32
+convert.float32.frames = 92160
+convert.float32.end = eof
+convert.float32.sha256 = dc7e6327ebce1f2521dfed4b3927fdaf20c53c867fcfa28dd08efa0d0859ee59
+convert.float32.ch0.stats = 0.1574823 0.2224731 0.0003173 0
+convert.float32.ch1.stats = 0.0291647 0.0411987 0.0000588 0
+convert.int16.format = rate=48000 channels=2 layout=FL,FR encoding=signed16
+convert.int16.frames = 92160
+convert.int16.end = eof
+convert.int16.sha256 = 6c07d75b284a8589d89fa0e7870b7bf61a27fcc677d84dda89515a28ef976418
+resample.decoder = "MTM"
+resample.format = rate=44100 channels=2 layout=FL,FR encoding=signed16
+resample.can-seek = true
+resample.frame-count = unavailable
+resample.duration = unavailable
+resample.decode.frames = 84672
+resample.decode.end = eof
+resample.decode.sha256 = 9e1ad604c9d982917299aee0a114ab3b5e473aaffcfdffc0cd43b87a7106f440
+resample.seek.middle = frame=42337 error=ok
+resample.seek.middle.update = count=1 frame=42337 exact=true
+resample.seek.middle.tail.frames = 42335
+resample.seek.middle.tail.end = eof
+resample.seek.middle.tail.sha256 = cb570c5b8087967c4160d268bb3d121e663bd2db3e26ef51640fdc191b0ef27f
+resample.seek.middle.tail.matches-linear = true
+resample.seek.one = frame=1 error=ok
+resample.seek.one.update = count=1 frame=1 exact=true
+resample.seek.one.tail.frames = 84671
+resample.seek.one.tail.end = eof
+resample.seek.one.tail.sha256 = 7df5f496cf2bb47d84d3b2c8bc6682f07085f26347080f213903bc6d2a893dff
+resample.seek.one.tail.matches-linear = true
+resample.seek.last = frame=84671 error=ok
+resample.seek.last.update = count=1 frame=84671 exact=true
+resample.seek.last.tail.frames = 1
+resample.seek.last.tail.end = eof
+resample.seek.last.tail.sha256 = a9a9bab3dedb5ffc58b7898772cd135e888c376cce117b9c24039f02b984997d
+resample.seek.last.tail.matches-linear = true
+resample.seek.start = frame=0 error=ok
+resample.seek.start.update = count=1 frame=0 exact=true
+resample.seek.start.tail.frames = 84672
+resample.seek.start.tail.end = eof
+resample.seek.start.tail.sha256 = 9e1ad604c9d982917299aee0a114ab3b5e473aaffcfdffc0cd43b87a7106f440
+resample.seek.start.tail.matches-linear = true
+resample.seek.third = frame=28224 error=ok
+resample.seek.third.update = count=1 frame=28224 exact=true
+resample.seek.third.tail.frames = 56448
+resample.seek.third.tail.end = eof
+resample.seek.third.tail.sha256 = 4988fb5746cc10ea0aa96dfb109a0c38dd18cc34171e93d600b35fdc9e419612
+resample.seek.third.tail.matches-linear = true
+resample.seek.end = frame=84672 error=ok
+resample.seek.end.update = count=1 frame=84672 exact=true
+resample.seek.end.tail.frames = 0
+resample.seek.end.tail.end = eof
+resample.seek.end.tail.sha256 = e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+resample.seek.end.tail.matches-linear = true
+resample.seek.past-end = frame=84673 error=eof
+resample.seek.negative = frame=-1 error=other
+resample.seek.recover = frame=21168 error=ok
+resample.seek.recover.update = count=1 frame=21168 exact=true
+resample.seek.recover.tail.frames = 63504
+resample.seek.recover.tail.end = eof
+resample.seek.recover.tail.sha256 = aa56e3199315c406c71fe264e87c6ec5ae6f8e78fad47e4a0ada9a160cee01ab
+resample.seek.recover.tail.matches-linear = true
+truncated.0.open = open-error=unsupported-format
+truncated.0.inspect = codec="" rate=0 metadata-error=eof
+truncated.1.open = open-error=unexpected-eof
+truncated.1.inspect = codec="" rate=0 metadata-error=eof
+truncated.4.open = open-error=other
+truncated.4.inspect = codec="" rate=0 metadata-error=other
+truncated.16.open = open-error=other
+truncated.16.inspect = codec="" rate=0 metadata-error=other
+truncated.64.open = open-error=other
+truncated.64.inspect = codec="" rate=0 metadata-error=other
+truncated.quarter.open = open-error=other
+truncated.quarter.inspect = codec="" rate=0 metadata-error=other
+truncated.half.open = open-error=other
+truncated.half.inspect = codec="" rate=0 metadata-error=other
+truncated.nine-tenths.open = open-error=other
+truncated.nine-tenths.inspect = codec="" rate=0 metadata-error=other
+truncated.minus-one.open = open-error=other
+truncated.minus-one.inspect = codec="" rate=0 metadata-error=other
+id3-prefix.open = decoder="MTM" rate=48000 channels=2 signed16 count=unavailable frames=92160 end=eof sha256=096ba7471b991934a8b5baa4666c001ef8df8a089f178ae6d9c62063e60efd11 close=ok
+id3-prefix.forward = decoder="MTM" rate=48000 channels=2 signed16 count=unavailable frames=92160 end=eof sha256=096ba7471b991934a8b5baa4666c001ef8df8a089f178ae6d9c62063e60efd11 close=ok
+id3-prefix.inspect = codec="" rate=0
+id3-prefix.read-metadata.error = ok
+id3-prefix.read-metadata.tags = 3
+id3-prefix.read-metadata.tag000 = namespace="MTM" name="title" qualifier="" values=["Short pattern probe"] normalized=none language="" locale=0 scope=file key=title
+id3-prefix.read-metadata.tag001 = namespace="id3" name="TIT2" qualifier="" values=["Golden leading title"] normalized=none language="" locale=0 scope=file key=title
+id3-prefix.read-metadata.tag002 = namespace="id3" name="TPE1" qualifier="" values=["Golden leading artist"] normalized=none language="" locale=0 scope=file key=artists
+id3-prefix.read-metadata.key.title = first="Short pattern probe" values=["Short pattern probe"]
+id3-prefix.read-metadata.key.artists = first="Golden leading artist" values=["Golden leading artist"]
+id3-prefix.read-metadata.artwork = 0
+id3-prefix.metadata.tags = 3
+id3-prefix.metadata.tag000 = namespace="MTM" name="title" qualifier="" values=["Short pattern probe"] normalized=none language="" locale=0 scope=file key=title
+id3-prefix.metadata.tag001 = namespace="id3" name="TIT2" qualifier="" values=["Golden leading title"] normalized=none language="" locale=0 scope=file key=title
+id3-prefix.metadata.tag002 = namespace="id3" name="TPE1" qualifier="" values=["Golden leading artist"] normalized=none language="" locale=0 scope=file key=artists
+id3-prefix.metadata.key.title = first="Short pattern probe" values=["Short pattern probe"]
+id3-prefix.metadata.key.artists = first="Golden leading artist" values=["Golden leading artist"]
+id3-prefix.metadata.artwork = 0
+option.track-1 = open-error=track-selection-unsupported
+option.packet-limit-1 = decoder="MTM" rate=48000 channels=2 signed16 count=unavailable frames=92160 end=eof sha256=096ba7471b991934a8b5baa4666c001ef8df8a089f178ae6d9c62063e60efd11 close=ok
+canceled.open = open-error=canceled
+canceled.read-metadata = canceled
+canceled.read = frames=0 error=canceled
+canceled.seek = canceled
+canceled.close = ok

@@ -1,8 +1,6 @@
 package synth
 
 import (
-	"errors"
-	"fmt"
 	"math"
 
 	"github.com/BeatGlow/audio"
@@ -21,8 +19,8 @@ const (
 
 // SampleLoop describes a half-open range of source frames.
 type SampleLoop struct {
-	StartFrame int64
-	EndFrame   int64
+	StartFrame int64 // first source frame of the loop.
+	EndFrame   int64 // source frame after the loop, exclusive.
 	Mode       LoopMode
 }
 
@@ -94,17 +92,17 @@ func NewPCMInstrument[T, Stored audio.Sample](
 		return nil, err
 	}
 	if !(config.RootHz > 0) || math.IsInf(config.RootHz, 0) {
-		return nil, errors.New("PCM instrument root frequency must be finite and positive")
+		return nil, errRootHz
 	}
 	if config.PanLaw > PCMSquareRootPan {
-		return nil, errors.New("synth: invalid PCM panning law")
+		return nil, invalidf("invalid PCM panning law")
 	}
 	if config.Mixer > PCMImpulseTracker {
-		return nil, errors.New("synth: invalid PCM instrument mixer")
+		return nil, invalidf("invalid PCM instrument mixer")
 	}
 	frames := config.Samples.Frames()
 	if frames == 0 || config.Samples.Channels() != len(config.Format.Layout) {
-		return nil, errors.New("PCM instrument requires a nonempty clip matching its format")
+		return nil, invalidf("PCM instrument requires a nonempty clip matching its format")
 	}
 	loop, err := copySampleLoop(config.Loop, int64(frames))
 	if err != nil {
@@ -114,22 +112,18 @@ func NewPCMInstrument[T, Stored audio.Sample](
 	if err != nil {
 		return nil, err
 	}
-	half, offset := pcmLevels(config.Format.Encoding)
-	if half == 0 {
-		half = 1
-	}
-	samples := make(audio.Buffer[float64], config.Samples.Channels())
+	samples := audio.NewBuffer[float64](config.Samples.Channels(), frames)
 	for ch, plane := range config.Samples {
 		if len(plane) != frames {
-			return nil, errors.New("PCM instrument clip planes must have equal lengths")
+			return nil, invalidf("PCM instrument clip planes must have equal lengths")
 		}
-		samples[ch] = make([]float64, frames)
-		for frame, sample := range plane {
-			level := (float64(sample) - offset) / half
+		if _, err := audio.Samples[Stored](plane).ToFloatWithEncoding(samples[ch], config.Format.Encoding); err != nil {
+			return nil, err
+		}
+		for _, level := range samples[ch] {
 			if math.IsNaN(level) || math.IsInf(level, 0) {
-				return nil, errors.New("PCM instrument clip contains a nonfinite sample")
+				return nil, invalidf("PCM instrument clip contains a nonfinite sample")
 			}
-			samples[ch][frame] = level
 		}
 	}
 	return &PCMInstrument[T, Stored]{
@@ -164,7 +158,7 @@ func copySampleLoop(loop *SampleLoop, frames int64) (*SampleLoop, error) {
 	}
 	if loop.StartFrame < 0 || loop.EndFrame <= loop.StartFrame || loop.EndFrame > frames ||
 		loop.Mode > LoopPingPongExclusiveEnd {
-		return nil, errors.New("invalid PCM instrument sample loop")
+		return nil, invalidf("invalid PCM instrument sample loop")
 	}
 	copied := *loop
 	return &copied, nil
@@ -179,6 +173,8 @@ const (
 
 // NewVoice allocates independent playback and envelope state. Returned PCM
 // voices implement TickVoice. Stereo clips are averaged for mono output.
+// Integer output rounds as [audio.RoundPCM] does, so a NaN sample renders as
+// silence.
 func (i *PCMInstrument[T, Stored]) NewVoice(format audio.Format) (Voice[T], error) {
 	if err := audio.ValidateFormat[T](format); err != nil {
 		return nil, err
@@ -190,22 +186,22 @@ func (i *PCMInstrument[T, Stored]) NewVoice(format audio.Format) (Voice[T], erro
 	v := &pcmVoice[T]{
 		format:      format.Clone(),
 		left:        left,
+		round:       audio.NewPCMRounder(format.Encoding),
 		pcmClip:     i.pcmClip,
 		mixer:       i.mixer,
 		trackerMono: i.trackerMono,
 		declickEnd:  i.declickEnd,
 	}
-	v.half, v.offset = pcmLevels(format.Encoding)
 	for target, envelope := range i.envelopes {
 		if envelope == nil {
 			continue
 		}
 		state, err := envelope.NewState(format.RateHz)
 		if err != nil {
-			return nil, fmt.Errorf("create PCM envelope: %w", err)
+			return nil, wrapf(err, "create PCM envelope")
 		}
 		if state == nil {
-			return nil, errors.New("PCM envelope returned no state")
+			return nil, invalidf("PCM envelope returned no state")
 		}
 		v.envelopes[target] = state
 	}

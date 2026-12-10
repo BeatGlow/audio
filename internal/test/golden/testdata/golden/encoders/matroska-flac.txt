@@ -1,0 +1,362 @@
+matrix.s16.2ch.48000 = open=ok written=1024 write=ok finish=ok again=ok bytes=2984 sha256=a0c8f932f8639f7533d9ea8993eb660092847386dda91203c4cb79db16b87b09
+matrix.s16.2ch.44100 = open=ok written=1024 write=ok finish=ok again=ok bytes=2984 sha256=e25cfd0862a5d7d4f651790cd7849a416e786f9971e9ea1ba0eea075abfbe1dc
+matrix.s16.1ch.48000 = open=ok written=1024 write=ok finish=ok again=ok bytes=1607 sha256=3ed9271830dac28c117e9d7ff206c5c6ca690e789c2ec248b57d2b111a027277
+matrix.s16.1ch.44100 = open=ok written=1024 write=ok finish=ok again=ok bytes=1607 sha256=cf4ec22638db668d7d3b44137343d3231e621dfa944ff3b2b9bdd313001a9ffe
+matrix.s16.6ch.48000 = open=ok written=1024 write=ok finish=ok again=ok bytes=8346 sha256=7db8610ffd7d834ffeb915f16e4a75ea9b5d95f2fb9a8abffe845ee82d87ccae
+matrix.s16.6ch.44100 = open=ok written=1024 write=ok finish=ok again=ok bytes=8346 sha256=d1a9aae4b584ca083e6c6e9b1d6aef2a65f64353c70f88aff202dc24d148ff5b
+matrix.s24.2ch.48000 = open=ok written=1024 write=ok finish=ok again=ok bytes=5032 sha256=db76efd176ed64e90a727e91463c1d59ce520ddcc4f64470a4606c03011743ce
+matrix.s24.2ch.44100 = open=ok written=1024 write=ok finish=ok again=ok bytes=5032 sha256=26136426ad91e0be8d4e1d6dd3830853669bbd0479bbff6772b972cb12acecc1
+matrix.s24.1ch.48000 = open=ok written=1024 write=ok finish=ok again=ok bytes=2631 sha256=1e23ce1f83dd9325d5e342b1e50b53488161b5dbbf4463535659a30dc17bee9e
+matrix.s24.1ch.44100 = open=ok written=1024 write=ok finish=ok again=ok bytes=2631 sha256=5352b48615cc5b27eac6f289fea7690d8857e4511f314ce96bff6040f10ed9e9
+matrix.s24.6ch.48000 = open=ok written=1024 write=ok finish=ok again=ok bytes=14490 sha256=1872c42d359ae6b43970dbe5694a32026d2ce649ef09ad5c83b0632fa8250c63
+matrix.s24.6ch.44100 = open=ok written=1024 write=ok finish=ok again=ok bytes=14490 sha256=4849c1d0fa50b2313d067aef30c2ba3ae11b71443539da1d90472fbf1e1f05f5
+matrix.f32.2ch.48000 = open=pcm-format bytes=0
+matrix.f32.2ch.44100 = open=pcm-format bytes=0
+matrix.f32.1ch.48000 = open=pcm-format bytes=0
+matrix.f32.1ch.44100 = open=pcm-format bytes=0
+matrix.f32.6ch.48000 = open=pcm-format bytes=0
+matrix.f32.6ch.44100 = open=pcm-format bytes=0
+matrix.f64.2ch.48000 = open=pcm-format bytes=0
+matrix.f64.2ch.44100 = open=pcm-format bytes=0
+matrix.f64.1ch.48000 = open=pcm-format bytes=0
+matrix.f64.1ch.44100 = open=pcm-format bytes=0
+matrix.f64.6ch.48000 = open=pcm-format bytes=0
+matrix.f64.6ch.44100 = open=pcm-format bytes=0
+matrix.s32.2ch.48000 = open=ok written=1024 write=ok finish=ok again=ok bytes=8421 sha256=15a76a4a9d51c85a72cbfdf40727b2c7ca3d6a1ed159333b64b0c67da337b6f5
+matrix.s32.2ch.44100 = open=ok written=1024 write=ok finish=ok again=ok bytes=8421 sha256=6a29760582f8788b7960597d57ca8e31854aeea7052c76d20dd21ff07aa9e8b0
+matrix.s32.1ch.48000 = open=ok written=1024 write=ok finish=ok again=ok bytes=4324 sha256=bd1e981eb655ac988067dc59b12cc5ed27d84e0a59d72dcd9e6218e75048340a
+matrix.s32.1ch.44100 = open=ok written=1024 write=ok finish=ok again=ok bytes=4324 sha256=c375309840fe367389443d394c4f379614a5d254edff733ed98c4a5efbeacf6a
+matrix.s32.6ch.48000 = open=ok written=1024 write=ok finish=ok again=ok bytes=24811 sha256=7953f7f4aa36b0017eba32e9fdc04c58e502f3cf296c6fe3f605498c12b77b26
+matrix.s32.6ch.44100 = open=ok written=1024 write=ok finish=ok again=ok bytes=24811 sha256=689ea52fcfd88e94b680254bf3ca9e48f0af741d1504a0481e96c4747acb3873
+matrix.s20.2ch.48000 = open=ok written=1024 write=ok finish=ok again=ok bytes=4008 sha256=5bf8ee3b28da0dd3fcab7e4b555039223af21f96858c8530b1a35269ed8283ae
+matrix.s20.2ch.44100 = open=ok written=1024 write=ok finish=ok again=ok bytes=4008 sha256=a666d6c66b04ee11d3e59eb6d877c1b3ab2b3d915b21976dceb540693a447283
+matrix.s20.1ch.48000 = open=ok written=1024 write=ok finish=ok again=ok bytes=2119 sha256=c52b6cadbcec440548b9a850fa8e0ca95ad9a7cdf9765f7733cc5ad20ee37ce7
+matrix.s20.1ch.44100 = open=ok written=1024 write=ok finish=ok again=ok bytes=2119 sha256=96236cd3fa2cc20e94eaedb7e64a674abf63775a4948f6570a3dcad279443815
+matrix.s20.6ch.48000 = open=ok written=1024 write=ok finish=ok again=ok bytes=11417 sha256=90c206f38f984140a31c83eb9769078e5c09d4293dfeaaff099a0112d3de2105
+matrix.s20.6ch.44100 = open=ok written=1024 write=ok finish=ok again=ok bytes=11417 sha256=5002d1a307a2827acf14b5ecf1aeeff972bf08c5261c1c1e6f3bad58d07a66c8
+matrix.s8.2ch.48000 = open=ok written=1024 write=ok finish=ok again=ok bytes=988 sha256=b9c35328f56f57a30c416e141551670210fb8c114ae5272ce41e716b2117d61d
+matrix.s8.2ch.44100 = open=ok written=1024 write=ok finish=ok again=ok bytes=988 sha256=c59e1f6bd7d758ec59f60745bb34e8b67c34ea4c2c3462e222e1da6128cea16d
+matrix.s8.1ch.48000 = open=ok written=1024 write=ok finish=ok again=ok bytes=613 sha256=4922951c263148f5ed47cdda090f162be71678208f4dc45f9c9c73aabdd679aa
+matrix.s8.1ch.44100 = open=ok written=1024 write=ok finish=ok again=ok bytes=613 sha256=f680cb9292314c2b6b2c370dce29be85d7eba6f7c7e951191e371e316c3aa77c
+matrix.s8.6ch.48000 = open=ok written=1024 write=ok finish=ok again=ok bytes=2357 sha256=644ca73a3809508f9d71301318037e7c0d6554f174e241ea0a8f1eb52728ab91
+matrix.s8.6ch.44100 = open=ok written=1024 write=ok finish=ok again=ok bytes=2357 sha256=a78a9da8861be660902e5e83188da747e606ab7b053b7ec49bb315b1b74f81a1
+matrix.u8.2ch.48000 = open=pcm-format bytes=0
+matrix.u8.2ch.44100 = open=pcm-format bytes=0
+matrix.u8.1ch.48000 = open=pcm-format bytes=0
+matrix.u8.1ch.44100 = open=pcm-format bytes=0
+matrix.u8.6ch.48000 = open=pcm-format bytes=0
+matrix.u8.6ch.44100 = open=pcm-format bytes=0
+rate.8000 = open=ok written=512 write=ok finish=ok again=ok bytes=1671 sha256=a5d45f29e7d6f6e7fdc6e8593b1014fc611df158030086771ca9a008a3b96ccd
+rate.22050 = open=ok written=512 write=ok finish=ok again=ok bytes=1671 sha256=5006327430e75d83ee6dfaeef803f34f4881253f2abb730b2beabd79d51e8e32
+rate.32000 = open=ok written=512 write=ok finish=ok again=ok bytes=1671 sha256=55ec055a2851836d84071c2e4f58b6f81c8a9cf40850e76a40f57befa26ec81e
+rate.88200 = open=ok written=512 write=ok finish=ok again=ok bytes=1671 sha256=1de4b7b464aaa919d8fec7f5fa091f12b2b9122a63c2c6e74ce045990d69e366
+rate.96000 = open=ok written=512 write=ok finish=ok again=ok bytes=1671 sha256=f66f223d4e53f745aedc02ff09ada129ad732e27bae8942697d3b7eca13a47b6
+rate.176400 = open=ok written=512 write=ok finish=ok again=ok bytes=1671 sha256=663beb7afc31cc5b7d4c858bbe94a559f6d3e48189776c5cb34bc2c7942a0187
+rate.192000 = open=ok written=512 write=ok finish=ok again=ok bytes=1671 sha256=2520ddc1aa3d1909f39c654ed52b3fe66ba95e2f61b4bc55cc167e143b0e216c
+rate.384000 = open=ok written=512 write=ok finish=ok again=ok bytes=1673 sha256=7f8ff7b177a16b469fae184082ed769cf1e107bb25975dcd7e9914bef967a22c
+channels.3 = open=ok written=512 write=ok finish=ok again=ok bytes=2385 sha256=8823b1aa904fdd9872cddc2068609469fedfad83163cb1be8fbe2bf7c395c99d
+channels.4 = open=ok written=512 write=ok finish=ok again=ok bytes=3087 sha256=98c44604f17163b3bab81400b2f8190c1784fe400055fdd94c7354ffa6f962a9
+channels.8 = open=ok written=512 write=ok finish=ok again=ok bytes=5880 sha256=cc504218bdfa8d9555fbef0ec26b3c68d37f98e68722fc0aeb511aa5db396fde
+primary = rate=48000 channels=2 encoding=signed16
+case.known-count = open=ok written=9001 write=ok finish=ok again=ok bytes=22526 sha256=b8d620a04d64b514bf38bf8ea83c94bb9af313d48c3e6f90a31c64e6e66652bd
+case.known-count.decoded.decoder = "matroska"
+case.known-count.decoded.format = rate=48000 channels=2 layout=FL,FR encoding=signed16
+case.known-count.decoded.can-seek = true
+case.known-count.decoded.frame-count = 9001
+case.known-count.decoded.duration = 187520834ns
+case.known-count.decoded.metadata.tags = 1
+case.known-count.decoded.metadata.tag000 = namespace="matroska:ebml" name="DocType" qualifier="" values=["matroska"] normalized=none language="" locale=0 scope=file key=unknown
+case.known-count.decoded.metadata.artwork = 0
+case.known-count.decoded.pcm.frames = 9001
+case.known-count.decoded.pcm.end = eof
+case.known-count.decoded.pcm.sha256 = ef9fe7db047795ef564a14269963127fb550a4bf4fc8d20c385fdd961c99a643
+case.known-count.decoded.inspect = codec="flac" rate=48000
+case.known-count.decoded.read-metadata.error = ok
+case.known-count.decoded.read-metadata.tags = 1
+case.known-count.decoded.read-metadata.tag000 = namespace="matroska:ebml" name="DocType" qualifier="" values=["matroska"] normalized=none language="" locale=0 scope=file key=unknown
+case.known-count.decoded.read-metadata.artwork = 0
+case.known-count.decoded.forward.can-seek = false
+case.known-count.decoded.forward.frame-count = 9001
+case.known-count.decoded.forward.decode = same-as-decode
+case.known-count.decoded.seek.middle = frame=4501 error=ok
+case.known-count.decoded.seek.middle.update = count=1 frame=4501 exact=true
+case.known-count.decoded.seek.middle.tail.frames = 4500
+case.known-count.decoded.seek.middle.tail.end = eof
+case.known-count.decoded.seek.middle.tail.sha256 = 9f1b491053672409eb41523974831c007ec0ef43664bebb2516db654756c4182
+case.known-count.decoded.seek.middle.tail.matches-linear = true
+case.known-count.decoded.seek.one = frame=1 error=ok
+case.known-count.decoded.seek.one.update = count=1 frame=1 exact=true
+case.known-count.decoded.seek.one.tail.frames = 9000
+case.known-count.decoded.seek.one.tail.end = eof
+case.known-count.decoded.seek.one.tail.sha256 = c21854c13db9c3a95eca7d544f3581d2cd2f22f857319c848380b61bb75bd979
+case.known-count.decoded.seek.one.tail.matches-linear = true
+case.known-count.decoded.seek.last = frame=9000 error=ok
+case.known-count.decoded.seek.last.update = count=1 frame=9000 exact=true
+case.known-count.decoded.seek.last.tail.frames = 1
+case.known-count.decoded.seek.last.tail.end = eof
+case.known-count.decoded.seek.last.tail.sha256 = b9bf982e8f59ca29bceb3129a449f31951815f2659ca6033e8aff3f1ee7580b9
+case.known-count.decoded.seek.last.tail.matches-linear = true
+case.known-count.decoded.seek.start = frame=0 error=ok
+case.known-count.decoded.seek.start.update = count=1 frame=0 exact=true
+case.known-count.decoded.seek.start.tail.frames = 9001
+case.known-count.decoded.seek.start.tail.end = eof
+case.known-count.decoded.seek.start.tail.sha256 = ef9fe7db047795ef564a14269963127fb550a4bf4fc8d20c385fdd961c99a643
+case.known-count.decoded.seek.start.tail.matches-linear = true
+case.known-count.decoded.seek.third = frame=3000 error=ok
+case.known-count.decoded.seek.third.update = count=1 frame=3000 exact=true
+case.known-count.decoded.seek.third.tail.frames = 6001
+case.known-count.decoded.seek.third.tail.end = eof
+case.known-count.decoded.seek.third.tail.sha256 = 3ac0fe8cdf8a6bc14a014bf8608a06e38df8aa2f5132d5a4cbf97cf42bceb2bb
+case.known-count.decoded.seek.third.tail.matches-linear = true
+case.known-count.decoded.seek.end = frame=9001 error=ok
+case.known-count.decoded.seek.end.update = count=1 frame=9001 exact=true
+case.known-count.decoded.seek.end.tail.frames = 0
+case.known-count.decoded.seek.end.tail.end = eof
+case.known-count.decoded.seek.end.tail.sha256 = e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+case.known-count.decoded.seek.end.tail.matches-linear = true
+case.known-count.decoded.seek.past-end = frame=9002 error=other
+case.known-count.decoded.seek.negative = frame=-1 error=other
+case.known-count.decoded.seek.recover = frame=2250 error=ok
+case.known-count.decoded.seek.recover.update = count=1 frame=2250 exact=true
+case.known-count.decoded.seek.recover.tail.frames = 6751
+case.known-count.decoded.seek.recover.tail.end = eof
+case.known-count.decoded.seek.recover.tail.sha256 = 007ed9a6c98c9c3bd9cfd3bc7da973935d6b1b78149506dbec29e01812279c64
+case.known-count.decoded.seek.recover.tail.matches-linear = true
+case.single-write = open=ok written=9001 write=ok finish=ok again=ok bytes=22526 sha256=b8d620a04d64b514bf38bf8ea83c94bb9af313d48c3e6f90a31c64e6e66652bd
+case.small-writes = open=ok written=9001 write=ok finish=ok again=ok bytes=22526 sha256=b8d620a04d64b514bf38bf8ea83c94bb9af313d48c3e6f90a31c64e6e66652bd
+case.unknown-count = open=ok written=9001 write=ok finish=ok again=ok bytes=22526 sha256=c838dba34c860f29c33de4b859314d1a114715d21e487afb71871c5e35bf80b6
+case.unknown-count.decoded.decoder = "matroska"
+case.unknown-count.decoded.format = rate=48000 channels=2 layout=FL,FR encoding=signed16
+case.unknown-count.decoded.can-seek = true
+case.unknown-count.decoded.frame-count = 9001
+case.unknown-count.decoded.duration = 187520834ns
+case.unknown-count.decoded.metadata.tags = 1
+case.unknown-count.decoded.metadata.tag000 = namespace="matroska:ebml" name="DocType" qualifier="" values=["matroska"] normalized=none language="" locale=0 scope=file key=unknown
+case.unknown-count.decoded.metadata.artwork = 0
+case.unknown-count.decoded.pcm.frames = 9001
+case.unknown-count.decoded.pcm.end = eof
+case.unknown-count.decoded.pcm.sha256 = ef9fe7db047795ef564a14269963127fb550a4bf4fc8d20c385fdd961c99a643
+case.unknown-count.decoded.inspect = codec="flac" rate=48000
+case.unknown-count.decoded.read-metadata.error = ok
+case.unknown-count.decoded.read-metadata.tags = 1
+case.unknown-count.decoded.read-metadata.tag000 = namespace="matroska:ebml" name="DocType" qualifier="" values=["matroska"] normalized=none language="" locale=0 scope=file key=unknown
+case.unknown-count.decoded.read-metadata.artwork = 0
+case.forward = open=ok written=9001 write=ok finish=ok again=ok bytes=22515 sha256=4ab83a5fce03797e6fa4f0c74f44da5ce9427f28e28708cd1bd0c0a6253a02d7
+case.forward.decoded.decoder = "matroska"
+case.forward.decoded.format = rate=48000 channels=2 layout=FL,FR encoding=signed16
+case.forward.decoded.can-seek = true
+case.forward.decoded.frame-count = 9001
+case.forward.decoded.duration = 187520834ns
+case.forward.decoded.metadata.tags = 1
+case.forward.decoded.metadata.tag000 = namespace="matroska:ebml" name="DocType" qualifier="" values=["matroska"] normalized=none language="" locale=0 scope=file key=unknown
+case.forward.decoded.metadata.artwork = 0
+case.forward.decoded.pcm.frames = 9001
+case.forward.decoded.pcm.end = eof
+case.forward.decoded.pcm.sha256 = ef9fe7db047795ef564a14269963127fb550a4bf4fc8d20c385fdd961c99a643
+case.forward.decoded.inspect = codec="flac" rate=48000
+case.forward.decoded.read-metadata.error = ok
+case.forward.decoded.read-metadata.tags = 1
+case.forward.decoded.read-metadata.tag000 = namespace="matroska:ebml" name="DocType" qualifier="" values=["matroska"] normalized=none language="" locale=0 scope=file key=unknown
+case.forward.decoded.read-metadata.artwork = 0
+case.forward-unknown-count = open=ok written=9001 write=ok finish=ok again=ok bytes=22515 sha256=1a27a88e9c5d19a9dcdcade337bab1b6c9d09ed18d5c8f0b6038152566b01070
+case.offset-output = open=ok written=9001 write=ok finish=ok again=ok bytes=22563 sha256=e36302d6cb881b7648f1023dfd6aca6359005ca0aa8daeb5708e1aeaae31c6b7
+case.offset-output.decoded.decoder = "matroska"
+case.offset-output.decoded.format = rate=48000 channels=2 layout=FL,FR encoding=signed16
+case.offset-output.decoded.can-seek = true
+case.offset-output.decoded.frame-count = 9001
+case.offset-output.decoded.duration = 187520834ns
+case.offset-output.decoded.metadata.tags = 1
+case.offset-output.decoded.metadata.tag000 = namespace="matroska:ebml" name="DocType" qualifier="" values=["matroska"] normalized=none language="" locale=0 scope=file key=unknown
+case.offset-output.decoded.metadata.artwork = 0
+case.offset-output.decoded.pcm.frames = 9001
+case.offset-output.decoded.pcm.end = eof
+case.offset-output.decoded.pcm.sha256 = ef9fe7db047795ef564a14269963127fb550a4bf4fc8d20c385fdd961c99a643
+case.offset-output.decoded.inspect = codec="flac" rate=48000
+case.offset-output.decoded.read-metadata.error = ok
+case.offset-output.decoded.read-metadata.tags = 1
+case.offset-output.decoded.read-metadata.tag000 = namespace="matroska:ebml" name="DocType" qualifier="" values=["matroska"] normalized=none language="" locale=0 scope=file key=unknown
+case.offset-output.decoded.read-metadata.artwork = 0
+case.zero-frames = open=ok written=0 write=ok finish=ok again=ok bytes=209 sha256=0390ec6c19e1c64f2a405f0a222dd96db0b36e540f1eacef4d9288ecd8675fd0
+case.zero-frames.decoded.decoder = "matroska"
+case.zero-frames.decoded.format = rate=48000 channels=2 layout=FL,FR encoding=signed16
+case.zero-frames.decoded.can-seek = true
+case.zero-frames.decoded.frame-count = 0
+case.zero-frames.decoded.duration = 0ns
+case.zero-frames.decoded.metadata.tags = 1
+case.zero-frames.decoded.metadata.tag000 = namespace="matroska:ebml" name="DocType" qualifier="" values=["matroska"] normalized=none language="" locale=0 scope=file key=unknown
+case.zero-frames.decoded.metadata.artwork = 0
+case.zero-frames.decoded.pcm.frames = 0
+case.zero-frames.decoded.pcm.end = eof
+case.zero-frames.decoded.pcm.sha256 = e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+case.zero-frames.decoded.inspect = codec="flac" rate=48000
+case.zero-frames.decoded.read-metadata.error = ok
+case.zero-frames.decoded.read-metadata.tags = 1
+case.zero-frames.decoded.read-metadata.tag000 = namespace="matroska:ebml" name="DocType" qualifier="" values=["matroska"] normalized=none language="" locale=0 scope=file key=unknown
+case.zero-frames.decoded.read-metadata.artwork = 0
+case.zero-frames-unknown = open=ok written=0 write=ok finish=ok again=ok bytes=209 sha256=0390ec6c19e1c64f2a405f0a222dd96db0b36e540f1eacef4d9288ecd8675fd0
+case.one-frame = open=ok written=1 write=ok finish=ok again=ok bytes=230 sha256=d56e641aad13deb0a70b7cdf556616c90d96e97f840a864e4ef620c175483c92
+case.one-frame.decoded.decoder = "matroska"
+case.one-frame.decoded.format = rate=48000 channels=2 layout=FL,FR encoding=signed16
+case.one-frame.decoded.can-seek = true
+case.one-frame.decoded.frame-count = 1
+case.one-frame.decoded.duration = 20834ns
+case.one-frame.decoded.metadata.tags = 1
+case.one-frame.decoded.metadata.tag000 = namespace="matroska:ebml" name="DocType" qualifier="" values=["matroska"] normalized=none language="" locale=0 scope=file key=unknown
+case.one-frame.decoded.metadata.artwork = 0
+case.one-frame.decoded.pcm.frames = 1
+case.one-frame.decoded.pcm.end = eof
+case.one-frame.decoded.pcm.sha256 = a1c3178e68a1b20161f21e063a0b51b2ed37d1bf43cd420f5ba16f4816ae476c
+case.one-frame.decoded.inspect = codec="flac" rate=48000
+case.one-frame.decoded.read-metadata.error = ok
+case.one-frame.decoded.read-metadata.tags = 1
+case.one-frame.decoded.read-metadata.tag000 = namespace="matroska:ebml" name="DocType" qualifier="" values=["matroska"] normalized=none language="" locale=0 scope=file key=unknown
+case.one-frame.decoded.read-metadata.artwork = 0
+case.too-few-frames = open=ok written=9000 write=ok finish=encode-frame-count again=encode-frame-count bytes=201 sha256=f6103c3da20852d1ee05a8b2da801ac7aefee1c0729d2d21267e2c8a9cc17506
+case.too-many-frames = open=ok written=9000 write=encode-frame-count finish=ok again=ok bytes=22524 sha256=c6d13946ee4be929301b0275641210e3ed1b87bafd5e16f6b3544b3a06bff4ce
+case.negative-count = open=encode-frame-count bytes=0
+case.abort = open=ok written=9001 write=ok finish=ok again=encoder-aborted bytes=201 sha256=f6103c3da20852d1ee05a8b2da801ac7aefee1c0729d2d21267e2c8a9cc17506
+case.strict-empty = open=ok written=9001 write=ok finish=ok again=ok bytes=22526 sha256=b8d620a04d64b514bf38bf8ea83c94bb9af313d48c3e6f90a31c64e6e66652bd
+case.metadata = open=ok written=9001 write=ok finish=ok again=ok bytes=22804 sha256=f4000d99b48b8eaabb6183b2e92b2a1b042a908d42f2929d70e898b0ec843bdb
+case.metadata.decoded.decoder = "matroska"
+case.metadata.decoded.format = rate=48000 channels=2 layout=FL,FR encoding=signed16
+case.metadata.decoded.can-seek = true
+case.metadata.decoded.frame-count = 9001
+case.metadata.decoded.duration = 187520834ns
+case.metadata.decoded.metadata.tags = 11
+case.metadata.decoded.metadata.tag000 = namespace="matroska" name="TITLE" qualifier="" values=["Golden title"] normalized=none language="" locale=0 scope=track key=title
+case.metadata.decoded.metadata.tag001 = namespace="matroska" name="ARTIST" qualifier="" values=["First artist"] normalized=none language="" locale=0 scope=track key=artists
+case.metadata.decoded.metadata.tag002 = namespace="matroska" name="ARTIST" qualifier="" values=["Second artist"] normalized=none language="" locale=0 scope=track key=artists
+case.metadata.decoded.metadata.tag003 = namespace="matroska" name="ALBUM" qualifier="" values=["Golden album"] normalized=none language="" locale=0 scope=track key=album
+case.metadata.decoded.metadata.tag004 = namespace="matroska" name="ALBUMARTIST" qualifier="" values=["Album artist"] normalized=none language="" locale=0 scope=track key=album-artists
+case.metadata.decoded.metadata.tag005 = namespace="matroska" name="GENRE" qualifier="" values=["Ambient"] normalized=none language="" locale=0 scope=track key=genres
+case.metadata.decoded.metadata.tag006 = namespace="matroska" name="GENRE" qualifier="" values=["Electronic"] normalized=none language="" locale=0 scope=track key=genres
+case.metadata.decoded.metadata.tag007 = namespace="matroska" name="DATE_RELEASED" qualifier="" values=["2026-01-02"] normalized=none language="" locale=0 scope=track key=date
+case.metadata.decoded.metadata.tag008 = namespace="matroska" name="TRACKNUMBER" qualifier="" values=["3"] normalized=none language="" locale=0 scope=track key=track-number
+case.metadata.decoded.metadata.tag009 = namespace="matroska" name="DISCNUMBER" qualifier="" values=["1"] normalized=none language="" locale=0 scope=track key=disc-number
+case.metadata.decoded.metadata.tag010 = namespace="matroska:ebml" name="DocType" qualifier="" values=["matroska"] normalized=none language="" locale=0 scope=file key=unknown
+case.metadata.decoded.metadata.key.title = first="Golden title" values=["Golden title"]
+case.metadata.decoded.metadata.key.artists = first="First artist" values=["First artist" "Second artist"]
+case.metadata.decoded.metadata.key.album = first="Golden album" values=["Golden album"]
+case.metadata.decoded.metadata.key.album-artists = first="Album artist" values=["Album artist"]
+case.metadata.decoded.metadata.key.genres = first="Ambient" values=["Ambient" "Electronic"]
+case.metadata.decoded.metadata.key.date = first="2026-01-02" values=["2026-01-02"]
+case.metadata.decoded.metadata.key.track-number = first="3" values=["3"]
+case.metadata.decoded.metadata.key.disc-number = first="1" values=["1"]
+case.metadata.decoded.metadata.artwork = 0
+case.metadata.decoded.pcm.frames = 9001
+case.metadata.decoded.pcm.end = eof
+case.metadata.decoded.pcm.sha256 = ef9fe7db047795ef564a14269963127fb550a4bf4fc8d20c385fdd961c99a643
+case.metadata.decoded.inspect = codec="flac" rate=48000
+case.metadata.decoded.read-metadata.error = ok
+case.metadata.decoded.read-metadata.tags = 11
+case.metadata.decoded.read-metadata.tag000 = namespace="matroska" name="TITLE" qualifier="" values=["Golden title"] normalized=none language="" locale=0 scope=track key=title
+case.metadata.decoded.read-metadata.tag001 = namespace="matroska" name="ARTIST" qualifier="" values=["First artist"] normalized=none language="" locale=0 scope=track key=artists
+case.metadata.decoded.read-metadata.tag002 = namespace="matroska" name="ARTIST" qualifier="" values=["Second artist"] normalized=none language="" locale=0 scope=track key=artists
+case.metadata.decoded.read-metadata.tag003 = namespace="matroska" name="ALBUM" qualifier="" values=["Golden album"] normalized=none language="" locale=0 scope=track key=album
+case.metadata.decoded.read-metadata.tag004 = namespace="matroska" name="ALBUMARTIST" qualifier="" values=["Album artist"] normalized=none language="" locale=0 scope=track key=album-artists
+case.metadata.decoded.read-metadata.tag005 = namespace="matroska" name="GENRE" qualifier="" values=["Ambient"] normalized=none language="" locale=0 scope=track key=genres
+case.metadata.decoded.read-metadata.tag006 = namespace="matroska" name="GENRE" qualifier="" values=["Electronic"] normalized=none language="" locale=0 scope=track key=genres
+case.metadata.decoded.read-metadata.tag007 = namespace="matroska" name="DATE_RELEASED" qualifier="" values=["2026-01-02"] normalized=none language="" locale=0 scope=track key=date
+case.metadata.decoded.read-metadata.tag008 = namespace="matroska" name="TRACKNUMBER" qualifier="" values=["3"] normalized=none language="" locale=0 scope=track key=track-number
+case.metadata.decoded.read-metadata.tag009 = namespace="matroska" name="DISCNUMBER" qualifier="" values=["1"] normalized=none language="" locale=0 scope=track key=disc-number
+case.metadata.decoded.read-metadata.tag010 = namespace="matroska:ebml" name="DocType" qualifier="" values=["matroska"] normalized=none language="" locale=0 scope=file key=unknown
+case.metadata.decoded.read-metadata.key.title = first="Golden title" values=["Golden title"]
+case.metadata.decoded.read-metadata.key.artists = first="First artist" values=["First artist" "Second artist"]
+case.metadata.decoded.read-metadata.key.album = first="Golden album" values=["Golden album"]
+case.metadata.decoded.read-metadata.key.album-artists = first="Album artist" values=["Album artist"]
+case.metadata.decoded.read-metadata.key.genres = first="Ambient" values=["Ambient" "Electronic"]
+case.metadata.decoded.read-metadata.key.date = first="2026-01-02" values=["2026-01-02"]
+case.metadata.decoded.read-metadata.key.track-number = first="3" values=["3"]
+case.metadata.decoded.read-metadata.key.disc-number = first="1" values=["1"]
+case.metadata.decoded.read-metadata.artwork = 0
+case.metadata-strict = open=ok written=4000 write=unsupported-encode-option finish=unsupported-encode-option again=unsupported-encode-option bytes=0 sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+case.title = open=ok written=9001 write=ok finish=ok again=ok bytes=22571 sha256=3b41f21abb8a6136c2e33e9a3a7730c054081e0e2e3669b896e891a5c2bbd2ae
+case.title.decoded.decoder = "matroska"
+case.title.decoded.format = rate=48000 channels=2 layout=FL,FR encoding=signed16
+case.title.decoded.can-seek = true
+case.title.decoded.frame-count = 9001
+case.title.decoded.duration = 187520834ns
+case.title.decoded.metadata.tags = 2
+case.title.decoded.metadata.tag000 = namespace="matroska" name="TITLE" qualifier="" values=["Golden title"] normalized=none language="" locale=0 scope=track key=title
+case.title.decoded.metadata.tag001 = namespace="matroska:ebml" name="DocType" qualifier="" values=["matroska"] normalized=none language="" locale=0 scope=file key=unknown
+case.title.decoded.metadata.key.title = first="Golden title" values=["Golden title"]
+case.title.decoded.metadata.artwork = 0
+case.title.decoded.pcm.frames = 9001
+case.title.decoded.pcm.end = eof
+case.title.decoded.pcm.sha256 = ef9fe7db047795ef564a14269963127fb550a4bf4fc8d20c385fdd961c99a643
+case.title.decoded.inspect = codec="flac" rate=48000
+case.title.decoded.read-metadata.error = ok
+case.title.decoded.read-metadata.tags = 2
+case.title.decoded.read-metadata.tag000 = namespace="matroska" name="TITLE" qualifier="" values=["Golden title"] normalized=none language="" locale=0 scope=track key=title
+case.title.decoded.read-metadata.tag001 = namespace="matroska:ebml" name="DocType" qualifier="" values=["matroska"] normalized=none language="" locale=0 scope=file key=unknown
+case.title.decoded.read-metadata.key.title = first="Golden title" values=["Golden title"]
+case.title.decoded.read-metadata.artwork = 0
+case.title-strict = open=ok written=9001 write=ok finish=ok again=ok bytes=22571 sha256=3b41f21abb8a6136c2e33e9a3a7730c054081e0e2e3669b896e891a5c2bbd2ae
+surround.decoded.decoder = "matroska"
+surround.decoded.format = rate=48000 channels=6 layout=FL,FR,FC,LFE,BL,BR encoding=signed16
+surround.decoded.can-seek = true
+surround.decoded.frame-count = 9001
+surround.decoded.duration = 187520834ns
+surround.decoded.metadata.tags = 1
+surround.decoded.metadata.tag000 = namespace="matroska:ebml" name="DocType" qualifier="" values=["matroska"] normalized=none language="" locale=0 scope=file key=unknown
+surround.decoded.metadata.artwork = 0
+surround.decoded.pcm.frames = 9001
+surround.decoded.pcm.end = eof
+surround.decoded.pcm.sha256 = 307a434896c5d753dad106d3e3f0db170f69084a2dafda7930efe8bc4f661e25
+surround.decoded.inspect = codec="flac" rate=48000
+surround.decoded.read-metadata.error = ok
+surround.decoded.read-metadata.tags = 1
+surround.decoded.read-metadata.tag000 = namespace="matroska:ebml" name="DocType" qualifier="" values=["matroska"] normalized=none language="" locale=0 scope=file key=unknown
+surround.decoded.read-metadata.artwork = 0
+surround.decoded.forward.can-seek = false
+surround.decoded.forward.frame-count = 9001
+surround.decoded.forward.decode = same-as-decode
+surround.decoded.seek.middle = frame=4501 error=ok
+surround.decoded.seek.middle.update = count=1 frame=4501 exact=true
+surround.decoded.seek.middle.tail.frames = 4500
+surround.decoded.seek.middle.tail.end = eof
+surround.decoded.seek.middle.tail.sha256 = 90ee6cc3928a9fdd8cff16951ebf59b4765f82163a84b2ca6f4416848b8fe660
+surround.decoded.seek.middle.tail.matches-linear = true
+surround.decoded.seek.one = frame=1 error=ok
+surround.decoded.seek.one.update = count=1 frame=1 exact=true
+surround.decoded.seek.one.tail.frames = 9000
+surround.decoded.seek.one.tail.end = eof
+surround.decoded.seek.one.tail.sha256 = b999803bc0e10bef77179de94c0f8e72043d8be1279cc1805ec6adc25f8e2151
+surround.decoded.seek.one.tail.matches-linear = true
+surround.decoded.seek.last = frame=9000 error=ok
+surround.decoded.seek.last.update = count=1 frame=9000 exact=true
+surround.decoded.seek.last.tail.frames = 1
+surround.decoded.seek.last.tail.end = eof
+surround.decoded.seek.last.tail.sha256 = ee48447d606de41fc805d2fecb3cbbe7253af1ac77773c12665c067b9cba2f37
+surround.decoded.seek.last.tail.matches-linear = true
+surround.decoded.seek.start = frame=0 error=ok
+surround.decoded.seek.start.update = count=1 frame=0 exact=true
+surround.decoded.seek.start.tail.frames = 9001
+surround.decoded.seek.start.tail.end = eof
+surround.decoded.seek.start.tail.sha256 = 307a434896c5d753dad106d3e3f0db170f69084a2dafda7930efe8bc4f661e25
+surround.decoded.seek.start.tail.matches-linear = true
+surround.decoded.seek.third = frame=3000 error=ok
+surround.decoded.seek.third.update = count=1 frame=3000 exact=true
+surround.decoded.seek.third.tail.frames = 6001
+surround.decoded.seek.third.tail.end = eof
+surround.decoded.seek.third.tail.sha256 = b5c60956515b15acb08b4f2d72e85dd921019e64eb8600b4ba9fdc4c645b657b
+surround.decoded.seek.third.tail.matches-linear = true
+surround.decoded.seek.end = frame=9001 error=ok
+surround.decoded.seek.end.update = count=1 frame=9001 exact=true
+surround.decoded.seek.end.tail.frames = 0
+surround.decoded.seek.end.tail.end = eof
+surround.decoded.seek.end.tail.sha256 = e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+surround.decoded.seek.end.tail.matches-linear = true
+surround.decoded.seek.past-end = frame=9002 error=other
+surround.decoded.seek.negative = frame=-1 error=other
+surround.decoded.seek.recover = frame=2250 error=ok
+surround.decoded.seek.recover.update = count=1 frame=2250 exact=true
+surround.decoded.seek.recover.tail.frames = 6751
+surround.decoded.seek.recover.tail.end = eof
+surround.decoded.seek.recover.tail.sha256 = 112c608b0e6b75d061196f142c6a1071a061b6edcf74163b703e6bdfa84a97b5
+surround.decoded.seek.recover.tail.matches-linear = true
+error.nil-context = nil-context
+error.nil-writer = other
+error.canceled = canceled bytes=0
+error.canceled-write = frames=0 error=canceled
+error.canceled-close = canceled

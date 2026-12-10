@@ -8,11 +8,11 @@ const lfeInterpolation = 64
 // ETSI TS 102 114 Table 5-29.
 func readCoreLFE(r *bitReader, dst []float64) error {
 	for i := range dst {
-		dst[i] = float64(int8(r.read(8)))
+		dst[i] = float64(int8(r.Read(8)))
 	}
-	index := int(r.read(8))
-	if r.err != nil {
-		return r.err
+	index := int(r.Read(8))
+	if r.Err != nil {
+		return r.Err
 	}
 	if index >= len(coreRMS7) {
 		return fmt.Errorf("%w: DTS Core LFE scale factor %d", ErrInvalid, index)

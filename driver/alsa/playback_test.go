@@ -3,6 +3,7 @@ package alsa
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"slices"
 	"testing"
@@ -114,4 +115,102 @@ func ExamplePlaybackSample() {
 	}
 
 	// Output:
+}
+
+// A sample type opens only the widths it can carry; the hardware format
+// numbers are fixed by ALSA.
+func TestPlaybackEncoding_RefusesWidthsTheSampleTypeCannotCarry(t *testing.T) {
+	type pcm = audio.Encoding
+	signed := func(bits int) pcm { return pcm{Kind: audio.SignedPCM, Bits: bits} }
+	for _, tc := range []struct {
+		name   string
+		bits   int
+		got    func(int) (audio.Encoding, error)
+		want   pcm
+		format sampleFormat
+		fail   bool
+	}{
+		{"int16 default", 0, playbackEncoding[int16], signed(16), formatInt16, false},
+		{"int16 explicit", 16, playbackEncoding[int16], signed(16), formatInt16, false},
+		{"int16 wide", 24, playbackEncoding[int16], pcm{}, 0, true},
+		{"int32 default", 0, playbackEncoding[int32], signed(32), formatInt32, false},
+		{"int32 24", 24, playbackEncoding[int32], signed(24), formatInt24, false},
+		{"int32 32", 32, playbackEncoding[int32], signed(32), formatInt32, false},
+		{"int32 16", 16, playbackEncoding[int32], pcm{}, 0, true},
+		{"float default", 0, playbackEncoding[float32], pcm{Kind: audio.FloatPCM, Bits: 32}, formatFloat32, false},
+		{"float 24", 24, playbackEncoding[float32], pcm{}, 0, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := tc.got(tc.bits)
+			if (err != nil) != tc.fail || got != tc.want {
+				t.Fatalf("playbackEncoding(%d) = %+v, %v; want %+v, fail=%v", tc.bits, got, err, tc.want, tc.fail)
+			}
+			if !tc.fail && playbackSampleFormat(got) != tc.format {
+				t.Fatalf("playbackSampleFormat(%+v) = %v, want %v", got, playbackSampleFormat(got), tc.format)
+			}
+		})
+	}
+	if formatInt24 != 6 || formatInt32 != 10 || formatFloat32 != 14 {
+		t.Fatal("hardware format numbers differ from ALSA S24_LE=6, S32_LE=10, FLOAT_LE=14")
+	}
+}
+
+func TestPlaybackWriteFrames_PacksInt32SamplesAtTheConfiguredWidth(t *testing.T) {
+	for _, tc := range []struct {
+		bits int
+		want []int32
+	}{
+		{32, []int32{1 << 30, -(1 << 30), 5, -6}},
+		{24, []int32{1<<23 - 1, -(1 << 23), 5, -6}},
+	} {
+		t.Run(fmt.Sprintf("%d-bit", tc.bits), func(t *testing.T) {
+			device := &int32PlaybackPCM{}
+			format := audio.Format{
+				RateHz:   48000,
+				Layout:   audio.Layout{audio.FrontLeft, audio.FrontRight},
+				Encoding: audio.Encoding{Kind: audio.SignedPCM, Bits: tc.bits},
+			}
+			playback := newPlayback[int32](t.Context(), device, format, 4)
+			t.Cleanup(func() { _ = playback.Close() })
+			n, err := playback.WriteFrames(audio.Buffer[int32]{{1 << 30, 5}, {-(1 << 30), -6}})
+			if n != 2 || err != nil || !slices.Equal(device.played, tc.want) {
+				t.Fatalf("WriteFrames() = %d, %v, audio %v; want 2, nil, %v", n, err, device.played, tc.want)
+			}
+			if playback.HasChannelMap() {
+				t.Fatal("HasChannelMap() = true before OpenPlayback set it")
+			}
+		})
+	}
+}
+
+type int32PlaybackPCM struct{ played []int32 }
+
+func (p *int32PlaybackPCM) writeFrames(_ context.Context, frames unsafe.Pointer, count int) (int, error) {
+	p.played = append(p.played, unsafe.Slice((*int32)(frames), count*2)...)
+	return count, nil
+}
+
+func (*int32PlaybackPCM) drain(ctx context.Context) error { return ctx.Err() }
+func (*int32PlaybackPCM) close() error                    { return nil }
+
+func TestLayoutFromPositions_RejectsDriverSpecificAndRepeatedPositions(t *testing.T) {
+	got, err := layoutFromPositions([]uint32{3, 4, 7, 8})
+	want := audio.Layout{audio.FrontLeft, audio.FrontRight, audio.FrontCenter, audio.Subwoofer}
+	if err != nil || !slices.Equal(got, want) {
+		t.Fatalf("layoutFromPositions() = %v, %v; want %v", got, err, want)
+	}
+	for _, bad := range [][]uint32{{3, 3}, {1}, {1 << 17}, {99}} {
+		if _, err := layoutFromPositions(bad); err == nil {
+			t.Fatalf("layoutFromPositions(%v) succeeded", bad)
+		}
+	}
+}
+
+func TestDeviceLayout_RejectsNilContextAndNULName(t *testing.T) {
+	if _, err := DeviceLayout(nil, ""); !errors.Is(err, audio.ErrNilContext) { //nolint:staticcheck
+		t.Fatalf("nil context error = %v", err)
+	}
+	if _, err := DeviceLayout(t.Context(), "a\x00b"); err == nil {
+		t.Fatal("NUL name accepted")
+	}
 }

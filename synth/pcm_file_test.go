@@ -9,7 +9,8 @@ import (
 	"slices"
 	"testing"
 
-	_ "github.com/BeatGlow/audio/codec/wave"
+	_ "github.com/BeatGlow/audio/media/codec/pcm"
+	_ "github.com/BeatGlow/audio/media/container/wave"
 
 	"github.com/BeatGlow/audio"
 

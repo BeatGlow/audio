@@ -1,0 +1,20 @@
+nil-context = open-error=nil-context
+rate-zero = open-error=unsupported-sample-rate
+rate-negative = open-error=unsupported-sample-rate
+rate-native = decoder="mp3" rate=44100 channels=2 float32 count=14976 frames=14976 end=eof sha256=b0e9eb98b534ae4728e5a1406ad64b43b1bd6a06cc7ef60eb3241bd3d1fbfc79 close=ok
+rate-1 = open-error=pcm-format+unsupported-sample-rate
+rate-8000 = decoder="mp3" rate=8000 channels=2 float32 count=2717 frames=2717 end=eof sha256=33e9fa449fe23d99824e9a454150c27d7c290aed6816ce8a24a6b26c4dc75013 close=ok
+rate-192000 = decoder="mp3" rate=192000 channels=2 float32 count=65202 frames=65202 end=eof sha256=92e7f50add2a8d7feeed85b19eff5d2ecd3226176eb7e07bf86cef45cb04e867 close=ok
+track-negative = open-error=invalid-track
+track-zero = open-error=track-selection-unsupported
+icy-zero = open-error=other
+icy-negative = open-error=other
+packet-limit-negative = open-error=packet-limit
+packet-limit-zero = decoder="mp3" rate=44100 channels=2 float32 count=14976 frames=14976 end=eof sha256=b0e9eb98b534ae4728e5a1406ad64b43b1bd6a06cc7ef60eb3241bd3d1fbfc79 close=ok
+rate-huge.open = ok
+rate-huge.decoder = "mp3"
+rate-huge.format = rate=1073741824 channels=2 layout=FL,FR encoding=float32
+rate-huge.can-seek = true
+rate-huge.frame-count = 364633959
+rate-huge.duration = 339591838ns
+rate-huge.read = frames=16 error=ok

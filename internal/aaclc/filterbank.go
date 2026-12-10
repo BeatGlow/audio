@@ -11,7 +11,7 @@ const (
 )
 
 const (
-	onlyLong = iota
+	_ = iota
 	longStart
 	eightShort
 	longStop

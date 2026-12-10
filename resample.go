@@ -37,7 +37,7 @@ type resampleSource[T Sample] struct {
 
 // ResampleSource changes a source's sample rate while preserving its channel
 // order and encoding. It returns the original source when rates already match.
-// For a source with N input frames, the adapter emits ceil(N*outputHz/inputHz)
+// For a source with N input frames, the adapter emits ceil(N*outputRateHz/inputRateHz)
 // frames. The causal filter starts with silent history, delays the signal by
 // half its filter length in input frames, and does not append a filter tail.
 // The adapter preserves advertised media duration. A source with exact frame
@@ -45,7 +45,7 @@ type resampleSource[T Sample] struct {
 // and must read it exclusively through the adapter while resampling.
 // If a context-aware read is canceled,
 // the next read can resume with a fresh context and retain buffered PCM.
-func ResampleSource[T Sample](source Source[T], outputHz int) (Source[T], error) {
+func ResampleSource[T Sample](source Source[T], outputRateHz int) (Source[T], error) {
 	if source == nil {
 		return nil, errors.New("audio: PCM resampler requires a source")
 	}
@@ -53,15 +53,15 @@ func ResampleSource[T Sample](source Source[T], outputHz int) (Source[T], error)
 	if err := ValidateFormat[T](format); err != nil {
 		return nil, err
 	}
-	if outputHz <= 0 {
-		return nil, fmt.Errorf("%w: invalid resampling rate %d", ErrFormat, outputHz)
+	if outputRateHz <= 0 {
+		return nil, fmt.Errorf("%w: invalid resampling rate %d", ErrFormat, outputRateHz)
 	}
-	inputHz := format.RateHz
-	if inputHz == outputHz {
+	inputRateHz := format.RateHz
+	if inputRateHz == outputRateHz {
 		return source, nil
 	}
 	format = format.Clone()
-	format.RateHz = outputHz
+	format.RateHz = outputRateHz
 	channels := len(format.Layout)
 	if channels > math.MaxInt/(resampleBlockFrames*8) {
 		return nil, fmt.Errorf("%w: resampling block too large", ErrFormat)
@@ -69,16 +69,16 @@ func ResampleSource[T Sample](source Source[T], outputHz int) (Source[T], error)
 
 	// Preserve 20 kHz when the lower rate is 44.1 kHz, scaling the
 	// passband proportionally at other rates.
-	lowerRate := min(inputHz, outputHz)
+	lowerRate := min(inputRateHz, outputRateHz)
 	passbandHz := lowerRate/441*200 + lowerRate%441*200/441
 	s := &resampleSource[T]{
 		source: source,
 		format: format,
 	}
-	if inputHz > outputHz && channels == 2 && format.Encoding.Kind == FloatPCM && format.Encoding.Bits == 32 {
+	if inputRateHz > outputRateHz && channels == 2 && format.Encoding.Kind == FloatPCM && format.Encoding.Bits == 32 {
 		s.decimator, _ = dsp.NewDecimator(dsp.DecimationProfile{
-			InputHz:    inputHz,
-			OutputHz:   outputHz,
+			InputHz:    inputRateHz,
+			OutputHz:   outputRateHz,
 			PassbandHz: passbandHz,
 		})
 	}
@@ -86,7 +86,7 @@ func ResampleSource[T Sample](source Source[T], outputHz int) (Source[T], error)
 		s.stereoIn = make([]dsp.Stereo, resampleBlockFrames)
 		s.stereoOut = make([]dsp.Stereo, resampleBlockFrames)
 	} else {
-		resampler, err := dsp.NewPlanarResampler(inputHz, outputHz, passbandHz, channels)
+		resampler, err := dsp.NewPlanarResampler(inputRateHz, outputRateHz, passbandHz, channels)
 		if err != nil {
 			return nil, fmt.Errorf("%w: %v", ErrFormat, err)
 		}

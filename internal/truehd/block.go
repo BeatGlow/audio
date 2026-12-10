@@ -1,11 +1,9 @@
-// BeatGlow port from truehdd's truehd crate. See LICENSE.md and UPSTREAM.md.
+// BeatGlow port from truehdd's truehd crate. See LICENSE.md.
 
 package truehd
 
 import (
 	"fmt"
-
-	"github.com/BeatGlow/audio/codec/truehd/header"
 )
 
 const (
@@ -41,14 +39,14 @@ type filter struct {
 	history [8]int32
 }
 
-func (s *channelLayer) readBlockHeader(r *header.BitReader, frames int) error {
+func (s *channelLayer) readBlockHeader(r *bitReader, frames int) error {
 	if s.update(r, guardFlags) {
 		s.guards = uint8(r.Read(8))
 	}
 	if s.update(r, guardBlockSize) {
 		s.blockSize = int(r.Read(9))
 		if s.blockSize < 8 || s.blockSize > frames {
-			return fmt.Errorf("%w: block size %d", header.ErrMalformed, s.blockSize)
+			return fmt.Errorf("%w: block size %d", ErrMalformed, s.blockSize)
 		}
 	}
 	if s.update(r, guardMatrix) {
@@ -58,9 +56,9 @@ func (s *channelLayer) readBlockHeader(r *header.BitReader, frames int) error {
 	}
 	if s.update(r, guardOutputShift) {
 		for ch := uint8(0); ch <= s.restart.MaxMatrixChannel; ch++ {
-			shift := int8(r.Signed(4))
+			shift := int8(signed(r, 4))
 			if shift > int8(s.restart.MaxShift) {
-				return fmt.Errorf("%w: matrix output shift %d", header.ErrMalformed, shift)
+				return fmt.Errorf("%w: matrix output shift %d", ErrMalformed, shift)
 			}
 			s.outputShift[ch] = shift
 		}
@@ -77,24 +75,24 @@ func (s *channelLayer) readBlockHeader(r *header.BitReader, frames int) error {
 			}
 		}
 	}
-	if r.Short {
-		return fmt.Errorf("%w: truncated block header", header.ErrMalformed)
+	if r.Err != nil {
+		return fmt.Errorf("%w: truncated block header", ErrMalformed)
 	}
 	return nil
 }
 
-func (s *channelLayer) update(r *header.BitReader, field uint8) bool {
+func (s *channelLayer) update(r *bitReader, field uint8) bool {
 	return s.guards&field != 0 && r.Read(1) != 0
 }
 
-func (s *channelLayer) readMatrices(r *header.BitReader) error {
+func (s *channelLayer) readMatrices(r *bitReader) error {
 	s.matrixCount = int(r.Read(4))
 	for i := range s.matrices[:s.matrixCount] {
 		channel := uint8(r.Read(4))
 		fraction := int(r.Read(4))
 		bypass := r.Read(1) != 0
 		if channel > s.restart.MaxMatrixChannel || fraction > 14 {
-			return fmt.Errorf("%w: invalid inverse matrix", header.ErrMalformed)
+			return fmt.Errorf("%w: invalid inverse matrix", ErrMalformed)
 		}
 		matrix := matrix{
 			channel: channel,
@@ -102,10 +100,10 @@ func (s *channelLayer) readMatrices(r *header.BitReader) error {
 		}
 		for ch := range matrix.weights[:s.matrixInputCount()] {
 			if r.Read(1) != 0 {
-				matrix.weights[ch] = r.Signed(fraction+2) << (18 - fraction)
+				matrix.weights[ch] = signed(r, fraction+2) << (18 - fraction)
 			}
 		}
-		if s.restart.SyncWord == header.RestartSyncB {
+		if s.restart.SyncWord == RestartSyncB {
 			matrix.ditherScale = uint8(r.Read(4))
 		}
 		s.matrices[i] = matrix
@@ -115,13 +113,13 @@ func (s *channelLayer) readMatrices(r *header.BitReader) error {
 
 func (s *channelLayer) matrixInputCount() int {
 	channels := int(s.restart.MaxMatrixChannel) + 1
-	if s.restart.SyncWord == header.RestartSyncA {
+	if s.restart.SyncWord == RestartSyncA {
 		channels += 2
 	}
 	return channels
 }
 
-func (s *channelLayer) readPredictor(r *header.BitReader, p *predictor) error {
+func (s *channelLayer) readPredictor(r *bitReader, p *predictor) error {
 	if s.update(r, guardFIR) {
 		if err := p.fir.read(r, false); err != nil {
 			return err
@@ -134,20 +132,20 @@ func (s *channelLayer) readPredictor(r *header.BitReader, p *predictor) error {
 	}
 	if p.fir.order+p.iir.order > 8 ||
 		p.fir.order != 0 && p.iir.order != 0 && p.fir.q != p.iir.q {
-		return fmt.Errorf("%w: incompatible prediction filters", header.ErrMalformed)
+		return fmt.Errorf("%w: incompatible prediction filters", ErrMalformed)
 	}
 	if s.update(r, guardHuffOffset) {
-		p.huffOffset = r.Signed(15)
+		p.huffOffset = signed(r, 15)
 	}
 	p.huffType = int(r.Read(2))
 	p.huffLSBs = uint8(r.Read(5))
 	return nil
 }
 
-func (f *filter) read(r *header.BitReader, iir bool) error {
+func (f *filter) read(r *bitReader, iir bool) error {
 	f.order = int(r.Read(4))
 	if f.order > 8 || iir && f.order > 4 {
-		return fmt.Errorf("%w: prediction filter order %d", header.ErrMalformed, f.order)
+		return fmt.Errorf("%w: prediction filter order %d", ErrMalformed, f.order)
 	}
 	if f.order == 0 {
 		return nil
@@ -159,16 +157,16 @@ func (f *filter) read(r *header.BitReader, iir bool) error {
 	if width == 0 || width+int(shift) > 16 {
 		return fmt.Errorf(
 			"%w: invalid prediction coefficient Q %d, width %d, shift %d",
-			header.ErrMalformed,
+			ErrMalformed,
 			f.q,
 			width,
 			shift,
 		)
 	}
 	for i := range f.coeff[:f.order] {
-		coefficient := r.Signed(width) << shift
+		coefficient := signed(r, width) << shift
 		if coefficient == -32768 {
-			return fmt.Errorf("%w: invalid prediction coefficient", header.ErrMalformed)
+			return fmt.Errorf("%w: invalid prediction coefficient", ErrMalformed)
 		}
 		f.coeff[i] = coefficient
 	}
@@ -176,25 +174,25 @@ func (f *filter) read(r *header.BitReader, iir bool) error {
 		return nil
 	}
 	if !iir {
-		return fmt.Errorf("%w: new FIR history", header.ErrMalformed)
+		return fmt.Errorf("%w: new FIR history", ErrMalformed)
 	}
 	width, shift = int(r.Read(4)), r.Read(4)
 	for i := range f.history[:f.order] {
-		sample := r.Signed(width) << shift
+		sample := signed(r, width) << shift
 		if sample < -sampleLimit || sample >= sampleLimit {
-			return fmt.Errorf("%w: IIR history is outside signed 24-bit range", header.ErrMalformed)
+			return fmt.Errorf("%w: IIR history is outside signed 24-bit range", ErrMalformed)
 		}
 		f.history[i] = sample
 	}
 	return nil
 }
 
-func (d *Decoder) decodeBlock(r *header.BitReader, index int, mask uint8, top, start, end int) error {
+func (d *Decoder) decodeBlock(r *bitReader, index int, mask uint8, top, start, end int) error {
 	layer := &d.layers[index]
 	for ch := layer.restart.MinChannel; ch <= layer.restart.MaxChannel; ch++ {
 		lsbs := layer.channels[ch].huffLSBs
 		if lsbs > 24 || lsbs > layer.restart.MaxLSBs || layer.quantiser[ch] > lsbs {
-			return fmt.Errorf("%w: residual width for channel %d", header.ErrMalformed, ch)
+			return fmt.Errorf("%w: residual width for channel %d", ErrMalformed, ch)
 		}
 	}
 	for frame := start; frame < end; frame++ {
@@ -217,14 +215,14 @@ func (d *Decoder) decodeBlock(r *header.BitReader, index int, mask uint8, top, s
 			}
 		}
 	}
-	if r.Short {
-		return fmt.Errorf("%w: truncated residual block", header.ErrMalformed)
+	if r.Err != nil {
+		return fmt.Errorf("%w: truncated residual block", ErrMalformed)
 	}
 	return nil
 }
 
-func (p *predictor) decode(r *header.BitReader, quantiser uint8) (int32, error) {
-	first := r.Position
+func (p *predictor) decode(r *bitReader, quantiser uint8) (int32, error) {
+	first := r.Pos
 	width := int(p.huffLSBs - quantiser)
 	var residual int64
 	if p.huffType == 0 {
@@ -235,7 +233,7 @@ func (p *predictor) decode(r *header.BitReader, quantiser uint8) (int32, error) 
 	} else {
 		code, valid := readHuffman(r, p.huffType)
 		if !valid {
-			return 0, fmt.Errorf("%w: invalid residual Huffman code", header.ErrMalformed)
+			return 0, fmt.Errorf("%w: invalid residual Huffman code", ErrMalformed)
 		}
 		offset := width + 2 - p.huffType
 		residual = int64(code)<<width + int64(r.Read(width))
@@ -244,8 +242,8 @@ func (p *predictor) decode(r *header.BitReader, quantiser uint8) (int32, error) 
 		}
 	}
 	residual = (residual + int64(p.huffOffset)) << quantiser
-	if r.Short || r.Position-first > 29 || residual < -sampleLimit || residual >= sampleLimit {
-		return 0, fmt.Errorf("%w: residual is outside its coded bounds", header.ErrMalformed)
+	if r.Err != nil || r.Pos-first > 29 || residual < -sampleLimit || residual >= sampleLimit {
+		return 0, fmt.Errorf("%w: residual is outside its coded bounds", ErrMalformed)
 	}
 
 	q := p.fir.q
@@ -256,7 +254,7 @@ func (p *predictor) decode(r *header.BitReader, quantiser uint8) (int32, error) 
 	sample := residual + predicted&^((1<<quantiser)-1)
 	iir := sample - predicted
 	if sample < -sampleLimit || sample >= sampleLimit || iir < -sampleLimit || iir >= sampleLimit {
-		return 0, fmt.Errorf("%w: prediction is outside signed 24-bit range", header.ErrMalformed)
+		return 0, fmt.Errorf("%w: prediction is outside signed 24-bit range", ErrMalformed)
 	}
 	p.fir.push(int32(sample))
 	p.iir.push(int32(iir))
@@ -288,7 +286,7 @@ func (d *Decoder) rematrix(frame int, mask uint8, top int, bypassed [matrixSlots
 		copy(samples[first:end], input.samples[frame][first:end])
 	}
 	maxChannel := layer.restart.MaxMatrixChannel
-	if layer.restart.SyncWord == header.RestartSyncA {
+	if layer.restart.SyncWord == RestartSyncA {
 		seedShift := layer.seed >> 7
 		samples[maxChannel+1] = int32(int8(layer.seed>>15)) << layer.restart.DitherShift
 		samples[maxChannel+2] = int32(int8(seedShift)) << layer.restart.DitherShift
@@ -308,7 +306,7 @@ func (d *Decoder) rematrix(frame int, mask uint8, top int, bypassed [matrixSlots
 		value := (sum >> 18) &^ ((1 << layer.quantiser[ch]) - 1)
 		value += int64(bypassed[i])
 		if value < -sampleLimit || value >= sampleLimit {
-			return fmt.Errorf("%w: matrix output is outside signed 24-bit range", header.ErrMalformed)
+			return fmt.Errorf("%w: matrix output is outside signed 24-bit range", ErrMalformed)
 		}
 		samples[ch] = int32(value)
 	}
@@ -321,7 +319,7 @@ func (d *Decoder) rematrix(frame int, mask uint8, top int, bypassed [matrixSlots
 			value <<= shift
 		}
 		if value < -sampleLimit || value >= sampleLimit {
-			return fmt.Errorf("%w: shifted output is outside signed 24-bit range", header.ErrMalformed)
+			return fmt.Errorf("%w: shifted output is outside signed 24-bit range", ErrMalformed)
 		}
 		d.output[layer.restart.ChannelAssignment[ch]][frame] = int32(value)
 	}

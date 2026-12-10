@@ -1,11 +1,11 @@
-// SPDX-License-Identifier: MIT
-
 package box
 
 import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+
+	"github.com/BeatGlow/audio/media"
 )
 
 // errParse is the base error every parser in this file returns on malformed
@@ -13,7 +13,10 @@ import (
 // the public sentinel while the descriptive message survives via %v. Keeping a
 // package-local base error lets the box unit tests assert malformed input is
 // rejected without importing the m4a package.
-var errParse = errors.New("box: malformed")
+var errParse = media.Corruptf("box: malformed")
+
+// errNoDescriptor marks a descriptor that a run of siblings does not hold.
+var errNoDescriptor = errors.New("box: descriptor not found")
 
 const (
 	tagESDescriptor        = 0x03
@@ -184,13 +187,14 @@ func nextDescriptor(b []byte) (tag byte, body, rest []byte, err error) {
 	return tag, b[start : start+int(size)], b[start+int(size):], nil
 }
 
-// ParseEsds extracts the AudioSpecificConfig and the DecoderConfigDescriptor
-// objectTypeIndication from an esds box body (the bytes after the 8-byte box
-// header). It walks ES_Descriptor(0x03) > DecoderConfigDescriptor(0x04) >
-// DecoderSpecificInfo(0x05), tolerating the optional ES_Descriptor dependency,
-// URL, and OCR fields and any sibling descriptors (for example the mandatory
-// SLConfigDescriptor). The returned asc aliases payload; the caller copies it.
-func ParseEsds(payload []byte) (asc []byte, objectType byte, err error) {
+// ParseEsdsAny is ParseEsds for a track of any codec. A DecoderConfigDescriptor
+// without a DecoderSpecificInfo is accepted, as the descriptors of DTS in
+// MP4 are, and returns a nil config.
+func ParseEsdsAny(payload []byte) (asc []byte, objectType byte, err error) {
+	return parseEsds(payload, true)
+}
+
+func parseEsds(payload []byte, lenient bool) (asc []byte, objectType byte, err error) {
 	if len(payload) < 4 {
 		return nil, 0, fmt.Errorf("esds: %d bytes, need version/flags: %w", len(payload), errParse)
 	}
@@ -238,6 +242,9 @@ func ParseEsds(payload []byte) (asc []byte, objectType byte, err error) {
 	objectType = dcd[0]
 
 	asc, err = findDescriptor(dcd[dcdFixed:], tagDecoderSpecificInfo)
+	if err != nil && lenient && len(dcd) >= dcdFixed && errors.Is(err, errNoDescriptor) {
+		return nil, objectType, nil
+	}
 	if err != nil {
 		return nil, 0, fmt.Errorf("esds DecoderSpecificInfo: %w", err)
 	}
@@ -257,7 +264,7 @@ func findDescriptor(b []byte, want byte) ([]byte, error) {
 		}
 		b = rest
 	}
-	return nil, fmt.Errorf("descriptor %#x not found: %w", want, errParse)
+	return nil, fmt.Errorf("descriptor %#x not found: %w: %w", want, errNoDescriptor, errParse)
 }
 
 // ParseAudioSampleEntry reads the fixed AudioSampleEntry fields from an mp4a box
@@ -508,4 +515,58 @@ func parseMediaHeader(payload []byte, name string) (timescale uint32, duration u
 		return 0, 0, fmt.Errorf("%s v0: %d bytes: %w", name, len(payload), errParse)
 	}
 	return binary.BigEndian.Uint32(payload[12:]), uint64(binary.BigEndian.Uint32(payload[16:])), nil
+}
+
+// WalkChildrenAt is WalkChildren with the offset of each child's header inside
+// payload.
+func WalkChildrenAt(payload []byte, fn func(typ FourCC, body []byte, start int64) error) error {
+	n := int64(len(payload))
+	for off := int64(0); off < n; {
+		h, err := ParseHeader(payload[off:])
+		if err != nil {
+			return err
+		}
+		total := h.Total
+		if h.ToEnd {
+			total = n - off
+		}
+		if total < h.HeaderLen || off+total > n {
+			return fmt.Errorf("child box %q runs past parent: %w", h.Type, errParse)
+		}
+		if err := fn(h.Type, payload[off+h.HeaderLen:off+total], off); err != nil {
+			return err
+		}
+		off += total
+	}
+	return nil
+}
+
+// CttsRun gives a run of samples that share one composition time offset.
+type CttsRun struct {
+	Count  uint32
+	Offset int64
+}
+
+// ParseCtts decodes a ctts (composition time to sample) FullBox body. Version 0
+// offsets are unsigned and version 1 offsets signed. The entry count is bounded
+// by the body length before the allocation.
+func ParseCtts(payload []byte) ([]CttsRun, error) {
+	if len(payload) < 8 {
+		return nil, fmt.Errorf("ctts: %d bytes: %w", len(payload), errParse)
+	}
+	entries := binary.BigEndian.Uint32(payload[4:])
+	if 8+8*int64(entries) > int64(len(payload)) {
+		return nil, fmt.Errorf("ctts entry_count %d overruns %d bytes: %w", entries, len(payload), errParse)
+	}
+	runs := make([]CttsRun, entries)
+	for i := range runs {
+		o := 8 + 8*i
+		raw := binary.BigEndian.Uint32(payload[o+4:])
+		offset := int64(raw)
+		if payload[0] == 1 {
+			offset = int64(int32(raw))
+		}
+		runs[i] = CttsRun{Count: binary.BigEndian.Uint32(payload[o:]), Offset: offset}
+	}
+	return runs, nil
 }

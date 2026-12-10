@@ -7,13 +7,13 @@ import (
 	"slices"
 	"testing"
 
-	_ "github.com/BeatGlow/audio/codec/aac"
+	_ "github.com/BeatGlow/audio/media/codec/aac"
 	"github.com/BeatGlow/audio/waveform"
 )
 
 func TestWaveFormRoutesAACLC51MP4SpeakerPeaksToStereo(t *testing.T) {
 	data := readMediaFixture(t, "aac-lc-51.m4a")
-	points, err := waveform.WaveForm(t.Context(), bytes.NewReader(data), int64(len(data)), waveform.Options{})
+	points, err := waveform.File(t.Context(), bytes.NewReader(data), int64(len(data)), waveform.Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -70,7 +70,7 @@ func TestWaveFormRoutesAACLC51MP4SpeakerPeaksToStereo(t *testing.T) {
 
 func TestWaveFormAACLC51MP4KeepsPCMWithLargeMovieMetadata(t *testing.T) {
 	data := readMediaFixture(t, "aac-lc-51.m4a")
-	want, err := waveform.WaveForm(t.Context(), bytes.NewReader(data), int64(len(data)), waveform.Options{})
+	want, err := waveform.File(t.Context(), bytes.NewReader(data), int64(len(data)), waveform.Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -93,7 +93,7 @@ func TestWaveFormAACLC51MP4KeepsPCMWithLargeMovieMetadata(t *testing.T) {
 	binary.BigEndian.PutUint32(free, extra)
 	copy(free[4:], "free")
 
-	got, err := waveform.WaveForm(t.Context(), bytes.NewReader(large), int64(len(large)), waveform.Options{})
+	got, err := waveform.File(t.Context(), bytes.NewReader(large), int64(len(large)), waveform.Options{})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -1,6 +1,4 @@
-// SPDX-License-Identifier: MIT
-
-// Package box parses ISO Base Media File Format boxes for the AAC demuxer.
+// Package box parses ISO base media file format boxes.
 package box
 
 // FourCC is a four-character box or brand code, stored as raw bytes.

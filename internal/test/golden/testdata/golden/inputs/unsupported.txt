@@ -1,0 +1,138 @@
+empty.open = open-error=unsupported-format
+empty.forward = open-error=unsupported-format
+empty.inspect = codec="" rate=0 metadata-error=eof tags=0
+one-byte.open = open-error=unexpected-eof
+one-byte.forward = open-error=unexpected-eof
+one-byte.inspect = codec="" rate=0 metadata-error=eof tags=0
+three-bytes.open = open-error=unexpected-eof
+three-bytes.forward = open-error=unexpected-eof
+three-bytes.inspect = codec="" rate=0 metadata-error=unexpected-eof tags=0
+four-bytes.open = open-error=unsupported-format
+four-bytes.forward = open-error=unsupported-format
+four-bytes.inspect = codec="" rate=0 metadata-error=unsupported-format tags=0
+text.open = open-error=unsupported-format
+text.forward = open-error=unsupported-format
+text.inspect = codec="" rate=0 metadata-error=unsupported-format tags=0
+zeros.open = open-error=unsupported-format
+zeros.forward = open-error=unsupported-format
+zeros.inspect = codec="" rate=0 metadata-error=unsupported-format tags=0
+noise.open = open-error=unsupported-format
+noise.forward = open-error=unsupported-format
+noise.inspect = codec="" rate=0 metadata-error=unsupported-format tags=0
+id3-only.open = open-error=unsupported-format
+id3-only.forward = open-error=unsupported-format
+id3-only.inspect = codec="" rate=0 metadata-error=unsupported-format tags=0
+id3-then-text.open = open-error=unsupported-format
+id3-then-text.forward = open-error=unsupported-format
+id3-then-text.inspect = codec="" rate=0 metadata-error=unsupported-format tags=0
+png.open = open-error=unsupported-format
+png.forward = open-error=unsupported-format
+png.inspect = codec="" rate=0 metadata-error=unsupported-format tags=0
+signature-flac.open = open-error=unexpected-eof
+signature-flac.forward = open-error=unexpected-eof
+signature-flac.inspect = codec="" rate=0 metadata-error=unexpected-eof tags=0
+signature-flac-zeros.open = open-error=unsupported-format
+signature-flac-zeros.forward = open-error=unsupported-format
+signature-flac-zeros.inspect = codec="" rate=0 metadata-error=unsupported-format tags=0
+signature-ogg.open = open-error=unexpected-eof
+signature-ogg.forward = open-error=unexpected-eof
+signature-ogg.inspect = codec="" rate=0 metadata-error=unexpected-eof tags=0
+signature-ogg-zeros.open = open-error=unsupported-format
+signature-ogg-zeros.forward = open-error=unsupported-format
+signature-ogg-zeros.inspect = codec="" rate=0 metadata-error=unsupported-format tags=0
+signature-wave.open = open-error=unsupported-format
+signature-wave.forward = open-error=unsupported-format
+signature-wave.inspect = codec="" rate=0 metadata-error=unsupported-format tags=0
+signature-wave-zeros.open = open-error=unsupported-format
+signature-wave-zeros.forward = open-error=unsupported-format
+signature-wave-zeros.inspect = codec="" rate=0 metadata-error=unsupported-format tags=0
+signature-aiff.open = open-error=unsupported-format
+signature-aiff.forward = open-error=unsupported-format
+signature-aiff.inspect = codec="" rate=0 metadata-error=unsupported-format tags=0
+signature-aiff-zeros.open = open-error=unsupported-format
+signature-aiff-zeros.forward = open-error=unsupported-format
+signature-aiff-zeros.inspect = codec="" rate=0 metadata-error=unsupported-format tags=0
+signature-aifc.open = open-error=unsupported-format
+signature-aifc.forward = open-error=unsupported-format
+signature-aifc.inspect = codec="" rate=0 metadata-error=unsupported-format tags=0
+signature-aifc-zeros.open = open-error=unsupported-format
+signature-aifc-zeros.forward = open-error=unsupported-format
+signature-aifc-zeros.inspect = codec="" rate=0 metadata-error=unsupported-format tags=0
+signature-mp4.open = open-error=unsupported-format
+signature-mp4.forward = open-error=unsupported-format
+signature-mp4.inspect = codec="" rate=0 metadata-error=unsupported-format tags=0
+signature-mp4-zeros.open = open-error=unsupported-format
+signature-mp4-zeros.forward = open-error=unsupported-format
+signature-mp4-zeros.inspect = codec="" rate=0 metadata-error=unsupported-format tags=0
+signature-matroska.open = open-error=unsupported-format
+signature-matroska.forward = open-error=unsupported-format
+signature-matroska.inspect = codec="" rate=0 metadata-error=unsupported-format tags=0
+signature-matroska-zeros.open = open-error=unsupported-format
+signature-matroska-zeros.forward = open-error=unsupported-format
+signature-matroska-zeros.inspect = codec="" rate=0 metadata-error=unsupported-format tags=0
+signature-ape.open = open-error=unexpected-eof
+signature-ape.forward = open-error=seek-required
+signature-ape.inspect = codec="" rate=0 metadata-error=unexpected-eof tags=0
+signature-ape-zeros.open = open-error=unsupported-format
+signature-ape-zeros.forward = open-error=unsupported-format
+signature-ape-zeros.inspect = codec="" rate=0 metadata-error=unsupported-format tags=0
+signature-dsf.open = open-error=unexpected-eof
+signature-dsf.forward = open-error=unexpected-eof
+signature-dsf.inspect = codec="" rate=0 metadata-error=unexpected-eof tags=0
+signature-dsf-zeros.open = open-error=unsupported-format
+signature-dsf-zeros.forward = open-error=unsupported-format
+signature-dsf-zeros.inspect = codec="" rate=0 metadata-error=unsupported-format tags=0
+signature-dsdiff.open = open-error=unsupported-format
+signature-dsdiff.forward = open-error=unsupported-format
+signature-dsdiff.inspect = codec="" rate=0 metadata-error=unsupported-format tags=0
+signature-dsdiff-zeros.open = open-error=unsupported-format
+signature-dsdiff-zeros.forward = open-error=unsupported-format
+signature-dsdiff-zeros.inspect = codec="" rate=0 metadata-error=unsupported-format tags=0
+signature-wavpack.open = open-error=unexpected-eof
+signature-wavpack.forward = open-error=unexpected-eof
+signature-wavpack.inspect = codec="" rate=0 metadata-error=unexpected-eof tags=0
+signature-wavpack-zeros.open = open-error=unsupported-format
+signature-wavpack-zeros.forward = open-error=unsupported-format
+signature-wavpack-zeros.inspect = codec="" rate=0 metadata-error=unsupported-format tags=0
+signature-asf.open = open-error=unexpected-eof
+signature-asf.forward = open-error=unexpected-eof
+signature-asf.inspect = codec="" rate=0 metadata-error=unexpected-eof tags=0
+signature-asf-zeros.open = open-error=unsupported-format
+signature-asf-zeros.forward = open-error=unsupported-format
+signature-asf-zeros.inspect = codec="" rate=0 metadata-error=unsupported-format tags=0
+signature-adts.open = open-error=unsupported-format
+signature-adts.forward = open-error=unsupported-format
+signature-adts.inspect = codec="" rate=0 metadata-error=unsupported-format tags=0
+signature-adts-zeros.open = open-error=unsupported-format
+signature-adts-zeros.forward = open-error=unsupported-format
+signature-adts-zeros.inspect = codec="" rate=0 metadata-error=unsupported-format tags=0
+signature-mp3.open = open-error=unsupported-format
+signature-mp3.forward = open-error=unsupported-format
+signature-mp3.inspect = codec="" rate=0 metadata-error=unsupported-format tags=0
+signature-mp3-zeros.open = open-error=unsupported-format
+signature-mp3-zeros.forward = open-error=unsupported-format
+signature-mp3-zeros.inspect = codec="" rate=0 metadata-error=unsupported-format tags=0
+signature-ac3.open = open-error=unexpected-eof
+signature-ac3.forward = open-error=unexpected-eof
+signature-ac3.inspect = codec="" rate=0 metadata-error=unexpected-eof tags=0
+signature-ac3-zeros.open = decoder="ac3" rate=48000 channels=2 float32 count=unavailable frames=0 end=other sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 close=ok
+signature-ac3-zeros.forward = decoder="ac3" rate=48000 channels=2 float32 count=unavailable frames=0 end=other sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 close=ok
+signature-ac3-zeros.inspect = codec="ac3" rate=48000 metadata-error=ok tags=0
+signature-truehd.open = open-error=other
+signature-truehd.forward = open-error=other
+signature-truehd.inspect = codec="" rate=0 metadata-error=other tags=0
+signature-truehd-zeros.open = open-error=other
+signature-truehd-zeros.forward = open-error=other
+signature-truehd-zeros.inspect = codec="" rate=0 metadata-error=other tags=0
+signature-it.open = open-error=other
+signature-it.forward = open-error=other
+signature-it.inspect = codec="" rate=0 metadata-error=other tags=0
+signature-it-zeros.open = open-error=other
+signature-it-zeros.forward = open-error=other
+signature-it-zeros.inspect = codec="" rate=0 metadata-error=other tags=0
+signature-xm.open = open-error=other
+signature-xm.forward = open-error=other
+signature-xm.inspect = codec="" rate=0 metadata-error=other tags=0
+signature-xm-zeros.open = open-error=other
+signature-xm-zeros.forward = open-error=other
+signature-xm-zeros.inspect = codec="" rate=0 metadata-error=other tags=0

@@ -25,26 +25,26 @@ type PlanarResampler struct {
 // NewPlanarResampler designs a unity-gain filter with a stopband at the lower
 // Nyquist frequency. The input and output rates must be positive and unequal.
 // The filter has at most 32,766 coefficients per phase.
-func NewPlanarResampler(inputHz, outputHz, passbandHz, channels int) (*PlanarResampler, error) {
-	if inputHz <= 0 || outputHz <= 0 || inputHz == outputHz || channels <= 0 {
-		return nil, fmt.Errorf("invalid resampling geometry: %d Hz to %d Hz, %d channels", inputHz, outputHz, channels)
+func NewPlanarResampler(inputRateHz, outputRateHz, passbandHz, channels int) (*PlanarResampler, error) {
+	if inputRateHz <= 0 || outputRateHz <= 0 || inputRateHz == outputRateHz || channels <= 0 {
+		return nil, fmt.Errorf("invalid resampling geometry: %d Hz to %d Hz, %d channels", inputRateHz, outputRateHz, channels)
 	}
-	nyquist := float64(min(inputHz, outputHz)) / 2
+	nyquist := float64(min(inputRateHz, outputRateHz)) / 2
 	transition := nyquist - float64(passbandHz)
 	if passbandHz < 0 || transition <= 0 {
 		return nil, fmt.Errorf("passband %d Hz needs a transition below %.1f Hz Nyquist", passbandHz, nyquist)
 	}
-	width := math.Ceil(6 * float64(inputHz) / transition)
+	width := math.Ceil(6 * float64(inputRateHz) / transition)
 	if width > 32_765 {
-		return nil, fmt.Errorf("resampling transition %.1f Hz is too narrow for %d Hz input", transition, inputHz)
+		return nil, fmt.Errorf("resampling transition %.1f Hz is too narrow for %d Hz input", transition, inputRateHz)
 	}
 	activeTaps := int(width) | 1
 	taps := activeTaps + 1
 	if channels > math.MaxInt/(2*taps*8) {
 		return nil, fmt.Errorf("resampling history is too large for %d channels", channels)
 	}
-	divisor := gcd(inputHz, outputHz)
-	up, down := outputHz/divisor, inputHz/divisor
+	divisor := gcd(inputRateHz, outputRateHz)
+	up, down := outputRateHz/divisor, inputRateHz/divisor
 	// Use every exact phase when it fits. For larger ratios the table includes
 	// both endpoints of a regular fractional grid for interpolation.
 	phaseLimit := min(513, (1<<20)/taps)
@@ -61,7 +61,7 @@ func NewPlanarResampler(inputHz, outputHz, passbandHz, channels int) (*PlanarRes
 		stepRem: uint64(down % up),
 		needed:  1,
 	}
-	cutoff := (nyquist + float64(passbandHz)) / (2 * float64(inputHz))
+	cutoff := (nyquist + float64(passbandHz)) / (2 * float64(inputRateHz))
 	weights := make([]float64, entries*taps)
 	for phase := range r.weights {
 		row := weights[phase*taps : (phase+1)*taps]

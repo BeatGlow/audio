@@ -1,8 +1,6 @@
 package synth
 
 import (
-	"errors"
-	"fmt"
 	"math"
 	"slices"
 	"sort"
@@ -16,14 +14,14 @@ type voiceTimeline struct {
 
 func (t *voiceTimeline) validateFrame(frame int64) error {
 	if frame < t.frame || frame == math.MaxInt64 {
-		return fmt.Errorf("voice control frame %d is outside the remaining timeline", frame)
+		return invalidf("voice control frame %d is outside the remaining timeline", frame)
 	}
 	return nil
 }
 
 func (t *voiceTimeline) validateRead(frames int) error {
 	if int64(frames) > math.MaxInt64-t.frame {
-		return errors.New("voice frame position overflow")
+		return invalidf("voice frame position overflow")
 	}
 	return nil
 }

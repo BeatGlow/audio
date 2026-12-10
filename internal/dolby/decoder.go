@@ -2,8 +2,6 @@ package dolby
 
 import (
 	"fmt"
-
-	"github.com/BeatGlow/audio/codec/dolby/header"
 )
 
 // The channels of a stream's state, by their index in it: its
@@ -57,8 +55,8 @@ type channel struct {
 
 // coreDecoder decodes an AC-3 stream. It is not safe for concurrent use.
 type coreDecoder struct {
-	r  header.Bits
-	h  header.Frame
+	r  bitReader
+	h  Frame
 	ch [maxStates]channel
 
 	// The dynamic range gains of the block: of the program, and of Ch2 of

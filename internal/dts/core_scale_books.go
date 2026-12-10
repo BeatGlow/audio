@@ -1,6 +1,6 @@
-// The scale books and RMS table adapt the published ETSI rows transcribed
-// by OxideAV. See CORE.md and LICENSE.md for source and attribution.
 package dts
+
+// The scale books and RMS table hold the published ETSI rows. See CORE.md.
 
 import "fmt"
 
@@ -19,22 +19,22 @@ func readCoreScale(r *bitReader, book uint32, previous *int) (uint32, error) {
 	table := coreRMS6[:]
 	switch book {
 	case 5:
-		*previous = int(r.read(6))
+		*previous = int(r.Read(6))
 	case 6:
 		table = coreRMS7[:]
-		*previous = int(r.read(7))
+		*previous = int(r.Read(7))
 	default:
 		node := readCoreHuffmanLeaf(r, coreScaleTrees[book][:])
-		if r.err != nil {
-			return 0, r.err
+		if r.Err != nil {
+			return 0, r.Err
 		}
 		if node == 0 {
 			return 0, fmt.Errorf("%w: DTS Core scale-factor codeword", ErrInvalid)
 		}
 		*previous += -int(node) - 65
 	}
-	if r.err != nil {
-		return 0, r.err
+	if r.Err != nil {
+		return 0, r.Err
 	}
 	if *previous < 0 || *previous >= len(table) {
 		return 0, fmt.Errorf("%w: DTS Core scale factor %d", ErrInvalid, *previous)

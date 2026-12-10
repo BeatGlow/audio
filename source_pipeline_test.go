@@ -7,7 +7,9 @@ import (
 	"slices"
 	"testing"
 
-	_ "github.com/BeatGlow/audio/codec/all"
+	"github.com/BeatGlow/audio/media"
+	_ "github.com/BeatGlow/audio/media/codec/all"
+	_ "github.com/BeatGlow/audio/media/container/all"
 
 	"github.com/BeatGlow/audio"
 	"github.com/BeatGlow/audio/synth"
@@ -23,7 +25,7 @@ func TestPCMAdaptersConnectADecoderToADifferentSinkFormat(t *testing.T) {
 	for i := range input {
 		input[i] = 8192
 	}
-	decoder, err := audio.NewDecoder[float32](t.Context(), bytes.NewReader(pcmTestWAVE([][]int32{input}, 16)))
+	decoder, err := media.NewReader[float32](t.Context(), bytes.NewReader(pcmTestWAVE([][]int32{input}, 16)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -131,7 +133,7 @@ func TestDecodedSeekThroughConversionMappingAndResamplingMatchesContinuousPCM(t 
 		input[i] = int32(i%317-158) * 64
 	}
 	data := pcmTestWAVE([][]int32{input}, 16)
-	decoder, err := audio.NewDecoder[int16](t.Context(), bytes.NewReader(data))
+	decoder, err := media.NewReader[int16](t.Context(), bytes.NewReader(data))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -168,5 +170,48 @@ func TestDecodedSeekThroughConversionMappingAndResamplingMatchesContinuousPCM(t 
 		if !slices.Equal(got[ch], want[ch][start:]) {
 			t.Fatalf("seeked channel %d differs from continuous playback", ch)
 		}
+	}
+}
+
+func pcmTestWAVE(pcm [][]int32, depth int) []byte {
+	width := (depth + 7) / 8
+	channels := len(pcm)
+	stride := width * channels
+	size := stride * len(pcm[0])
+	wav := make([]byte, size+44)
+	le := binary.LittleEndian
+	copy(wav, "RIFF")
+	le.PutUint32(wav[4:], uint32(len(wav)-8))
+	copy(wav[8:], "WAVEfmt ")
+	le.PutUint32(wav[16:], 16)
+	le.PutUint16(wav[20:], 1)
+	le.PutUint16(wav[22:], uint16(channels))
+	le.PutUint32(wav[24:], 48000)
+	le.PutUint32(wav[28:], uint32(48000*stride))
+	le.PutUint16(wav[32:], uint16(stride))
+	le.PutUint16(wav[34:], uint16(width*8))
+	copy(wav[36:], "data")
+	le.PutUint32(wav[40:], uint32(size))
+	pos := 44
+	for i := range pcm[0] {
+		for ch := range pcm {
+			sample := uint32(pcm[ch][i]) << (width*8 - depth)
+			for j := range width {
+				wav[pos] = byte(sample >> (j * 8))
+				pos++
+			}
+		}
+	}
+	return wav
+}
+
+func streamFormat(rate int, layout audio.Layout, kind audio.Kind, depth int) audio.Format {
+	return audio.Format{
+		RateHz: rate,
+		Layout: layout,
+		Encoding: audio.Encoding{
+			Kind: kind,
+			Bits: depth,
+		},
 	}
 }

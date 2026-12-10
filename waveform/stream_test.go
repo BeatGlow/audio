@@ -7,8 +7,8 @@ import (
 	"github.com/BeatGlow/audio/waveform"
 )
 
-func TestStreamWaveFormDropsOldPeaksAndClearsWhenCaptureRestarts(t *testing.T) {
-	var wave waveform.StreamWaveForm
+func TestStreamDropsOldPeaksAndClearsWhenCaptureRestarts(t *testing.T) {
+	var wave waveform.Stream
 	pcm := audio.Buffer[float32]{
 		make([]float32, waveform.DefaultLiveFramesPerPoint),
 		make([]float32, waveform.DefaultLiveFramesPerPoint),
@@ -41,11 +41,11 @@ func TestStreamWaveFormDropsOldPeaksAndClearsWhenCaptureRestarts(t *testing.T) {
 	}
 }
 
-func TestStreamWaveFormOptionsKeepFractionalTimingAcrossDrops(t *testing.T) {
-	wave, err := waveform.NewStreamWaveForm(waveform.Options{
-		SampleRate:          5,
-		LivePointsPerSecond: 2,
-		LiveWindowPoints:    2,
+func TestStreamOptionsKeepFractionalTimingAcrossDrops(t *testing.T) {
+	wave, err := waveform.NewStream(waveform.StreamOptions{
+		RateHz:          5,
+		PointsPerSecond: 2,
+		WindowPoints:    2,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -82,11 +82,11 @@ func TestStreamWaveFormOptionsKeepFractionalTimingAcrossDrops(t *testing.T) {
 	}
 }
 
-func TestStreamWaveFormKeepsCompleteStereoBatches(t *testing.T) {
-	wave, err := waveform.NewStreamWaveForm(waveform.Options{
-		SampleRate:          4,
-		LivePointsPerSecond: 4,
-		LiveWindowPoints:    4,
+func TestStreamKeepsCompleteStereoBatches(t *testing.T) {
+	wave, err := waveform.NewStream(waveform.StreamOptions{
+		RateHz:          4,
+		PointsPerSecond: 4,
+		WindowPoints:    4,
 	})
 	if err != nil {
 		t.Fatal(err)

@@ -1,6 +1,3 @@
-// SPDX-FileCopyrightText: 2026 The Pion community <https://pion.ly>
-// SPDX-License-Identifier: MIT
-
 package rangecoding
 
 import "math/bits"
@@ -377,16 +374,6 @@ func (r *Decoder) update(scale, low, high, total uint32) {
 	r.normalize()
 }
 
-// SetInternalValues is used when using the RangeDecoder when testing.
-func (r *Decoder) SetInternalValues(data []byte, bitsRead uint, rangeSize uint32, highAndCodedDifference uint32) {
-	r.data = data
-	r.bitsRead = bitsRead
-	r.rawBitsRead = 0
-	r.nbitsTotal = bitsRead
-	r.rangeSize = rangeSize
-	r.highAndCodedDifference = highAndCodedDifference
-}
-
 // DecodeRawBits decodes raw bits packed from the end of the frame.
 // RFC 6716 Section 4.1.4 defines this LSB-first tail packing for CELT.
 func (r *Decoder) DecodeRawBits(n uint) uint32 {
@@ -434,12 +421,6 @@ func (r *Decoder) TellFrac() uint {
 	}
 
 	return total - lg
-}
-
-// RemainingBits reports a conservative estimate of the unread payload bits.
-// RFC 6716 Section 4.1.4 allows range and raw-bit cursor overlap.
-func (r *Decoder) RemainingBits() int {
-	return len(r.data)*8 - int(r.bitsRead) - int(r.rawBitsRead) //nolint:gosec // G115: decode cursors are frame-sized.
 }
 
 // FinalRange exposes the current range coder range state for tests.

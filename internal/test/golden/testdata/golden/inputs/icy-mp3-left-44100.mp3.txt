@@ -1,0 +1,84 @@
+seekable.decoder = "mp3"
+seekable.format = rate=44100 channels=2 layout=FL,FR encoding=float32
+seekable.can-seek = false
+seekable.frame-count = unavailable
+seekable.duration = unavailable
+seekable.metadata.open.tags = 1
+seekable.metadata.open.tag000 = namespace="icy" name="icy-name" qualifier="" values=["Golden station"] normalized=none language="" locale=0 scope=stream key=station
+seekable.metadata.open.key.station = first="Golden station" values=["Golden station"]
+seekable.metadata.open.artwork = 0
+seekable.decode.frames = 14976
+seekable.decode.end = eof
+seekable.decode.sha256 = b0e9eb98b534ae4728e5a1406ad64b43b1bd6a06cc7ef60eb3241bd3d1fbfc79
+seekable.decode.ch0.stats = 0.3227647 0.4766754 0.0000621 0
+seekable.decode.ch1.stats = 0.0000000 0.0000000 0.0000000 0
+seekable.metadata.end.tags = 2
+seekable.metadata.end.tag000 = namespace="icy" name="icy-name" qualifier="" values=["Golden station"] normalized=none language="" locale=0 scope=stream key=station
+seekable.metadata.end.tag001 = namespace="icy" name="StreamTitle" qualifier="" values=["Artist 2 - Title 2"] normalized=none language="" locale=0 scope=stream key=now-playing
+seekable.metadata.end.key.now-playing = first="Artist 2 - Title 2" values=["Artist 2 - Title 2"]
+seekable.metadata.end.key.station = first="Golden station" values=["Golden station"]
+seekable.metadata.end.artwork = 0
+seekable.updates.count = 3
+seekable.updates.00.at = frame=2304 exact=false
+seekable.updates.00.tags = 2
+seekable.updates.00.tag000 = namespace="icy" name="icy-name" qualifier="" values=["Golden station"] normalized=none language="" locale=0 scope=stream key=station
+seekable.updates.00.tag001 = namespace="icy" name="StreamTitle" qualifier="" values=["Artist 0 - Title 0"] normalized=none language="" locale=0 scope=stream key=now-playing
+seekable.updates.00.key.now-playing = first="Artist 0 - Title 0" values=["Artist 0 - Title 0"]
+seekable.updates.00.key.station = first="Golden station" values=["Golden station"]
+seekable.updates.00.artwork = 0
+seekable.updates.01.at = frame=8064 exact=false
+seekable.updates.01.tags = 2
+seekable.updates.01.tag000 = namespace="icy" name="icy-name" qualifier="" values=["Golden station"] normalized=none language="" locale=0 scope=stream key=station
+seekable.updates.01.tag001 = namespace="icy" name="StreamTitle" qualifier="" values=["Artist 1 - Title 1"] normalized=none language="" locale=0 scope=stream key=now-playing
+seekable.updates.01.key.now-playing = first="Artist 1 - Title 1" values=["Artist 1 - Title 1"]
+seekable.updates.01.key.station = first="Golden station" values=["Golden station"]
+seekable.updates.01.artwork = 0
+seekable.updates.02.at = frame=13824 exact=false
+seekable.updates.02.tags = 2
+seekable.updates.02.tag000 = namespace="icy" name="icy-name" qualifier="" values=["Golden station"] normalized=none language="" locale=0 scope=stream key=station
+seekable.updates.02.tag001 = namespace="icy" name="StreamTitle" qualifier="" values=["Artist 2 - Title 2"] normalized=none language="" locale=0 scope=stream key=now-playing
+seekable.updates.02.key.now-playing = first="Artist 2 - Title 2" values=["Artist 2 - Title 2"]
+seekable.updates.02.key.station = first="Golden station" values=["Golden station"]
+seekable.updates.02.artwork = 0
+forward.decoder = "mp3"
+forward.format = rate=44100 channels=2 layout=FL,FR encoding=float32
+forward.can-seek = false
+forward.frame-count = unavailable
+forward.duration = unavailable
+forward.metadata.open.tags = 1
+forward.metadata.open.tag000 = namespace="icy" name="icy-name" qualifier="" values=["Golden station"] normalized=none language="" locale=0 scope=stream key=station
+forward.metadata.open.key.station = first="Golden station" values=["Golden station"]
+forward.metadata.open.artwork = 0
+forward.decode.frames = 14976
+forward.decode.end = eof
+forward.decode.sha256 = b0e9eb98b534ae4728e5a1406ad64b43b1bd6a06cc7ef60eb3241bd3d1fbfc79
+forward.decode.ch0.stats = 0.3227647 0.4766754 0.0000621 0
+forward.decode.ch1.stats = 0.0000000 0.0000000 0.0000000 0
+forward.metadata.end.tags = 2
+forward.metadata.end.tag000 = namespace="icy" name="icy-name" qualifier="" values=["Golden station"] normalized=none language="" locale=0 scope=stream key=station
+forward.metadata.end.tag001 = namespace="icy" name="StreamTitle" qualifier="" values=["Artist 2 - Title 2"] normalized=none language="" locale=0 scope=stream key=now-playing
+forward.metadata.end.key.now-playing = first="Artist 2 - Title 2" values=["Artist 2 - Title 2"]
+forward.metadata.end.key.station = first="Golden station" values=["Golden station"]
+forward.metadata.end.artwork = 0
+forward.updates.count = 3
+forward.updates.00.at = frame=2304 exact=false
+forward.updates.00.tags = 2
+forward.updates.00.tag000 = namespace="icy" name="icy-name" qualifier="" values=["Golden station"] normalized=none language="" locale=0 scope=stream key=station
+forward.updates.00.tag001 = namespace="icy" name="StreamTitle" qualifier="" values=["Artist 0 - Title 0"] normalized=none language="" locale=0 scope=stream key=now-playing
+forward.updates.00.key.now-playing = first="Artist 0 - Title 0" values=["Artist 0 - Title 0"]
+forward.updates.00.key.station = first="Golden station" values=["Golden station"]
+forward.updates.00.artwork = 0
+forward.updates.01.at = frame=8064 exact=false
+forward.updates.01.tags = 2
+forward.updates.01.tag000 = namespace="icy" name="icy-name" qualifier="" values=["Golden station"] normalized=none language="" locale=0 scope=stream key=station
+forward.updates.01.tag001 = namespace="icy" name="StreamTitle" qualifier="" values=["Artist 1 - Title 1"] normalized=none language="" locale=0 scope=stream key=now-playing
+forward.updates.01.key.now-playing = first="Artist 1 - Title 1" values=["Artist 1 - Title 1"]
+forward.updates.01.key.station = first="Golden station" values=["Golden station"]
+forward.updates.01.artwork = 0
+forward.updates.02.at = frame=13824 exact=false
+forward.updates.02.tags = 2
+forward.updates.02.tag000 = namespace="icy" name="icy-name" qualifier="" values=["Golden station"] normalized=none language="" locale=0 scope=stream key=station
+forward.updates.02.tag001 = namespace="icy" name="StreamTitle" qualifier="" values=["Artist 2 - Title 2"] normalized=none language="" locale=0 scope=stream key=now-playing
+forward.updates.02.key.now-playing = first="Artist 2 - Title 2" values=["Artist 2 - Title 2"]
+forward.updates.02.key.station = first="Golden station" values=["Golden station"]
+forward.updates.02.artwork = 0

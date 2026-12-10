@@ -1,6 +1,3 @@
-// SPDX-FileCopyrightText: 2026 The Pion community <https://pion.ly>
-// SPDX-License-Identifier: MIT
-
 package opus
 
 type (
@@ -123,7 +120,6 @@ func (t tableOfContentsHeader) isStereo() bool {
 }
 
 const (
-	frameCodeOneFrame           frameCode = 0
 	frameCodeTwoEqualFrames     frameCode = 1
 	frameCodeTwoDifferentFrames frameCode = 2
 	frameCodeArbitraryFrames    frameCode = 3

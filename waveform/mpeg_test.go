@@ -8,11 +8,11 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/BeatGlow/audio"
-	"github.com/BeatGlow/audio/codec/aac/adts"
-	_ "github.com/BeatGlow/audio/codec/all"
-	"github.com/BeatGlow/audio/codec/mp3/header"
 	"github.com/BeatGlow/audio/internal/m4a"
+	"github.com/BeatGlow/audio/internal/mpeg4audio"
+	"github.com/BeatGlow/audio/media"
+	_ "github.com/BeatGlow/audio/media/codec/all"
+	_ "github.com/BeatGlow/audio/media/container/all"
 	"github.com/BeatGlow/audio/waveform"
 )
 
@@ -26,54 +26,54 @@ func TestWaveFormDecodesCompressedLibraryTracks(t *testing.T) {
 		t.Fatal(err)
 	}
 	rawADTS := readMediaFixture(t, "aac-48000.adts")
-	first, err := adts.Parse(rawADTS)
+	first, err := mpeg4audio.ParseADTS(rawADTS)
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, tc := range []struct {
 		name  string
-		codec string
+		codec media.CodecID
 		rate  int
 		data  []byte
 	}{
 		{
 			"stereo MP3",
-			header.Identifier,
+			"mp3",
 			44_100,
 			readMediaFixture(t, "mp3-left-44100.mp3"),
 		},
 		{
 			"fragmented M4A",
-			adts.Identifier,
+			"aac",
 			48_000,
 			m4a,
 		},
 		{
 			"progressive M4A",
-			adts.Identifier,
+			"aac",
 			48_000,
 			progressive,
 		},
 		{
 			"raw ADTS AAC",
-			adts.Identifier,
+			"aac",
 			48_000,
 			rawADTS,
 		},
 		{
 			"single ADTS frame",
-			adts.Identifier,
+			"aac",
 			48_000,
 			rawADTS[:first.FrameLength],
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			reader := bytes.NewReader(tc.data)
-			formatCodec, formatRate := audio.ReadSourceFormat(reader)
+			formatCodec, formatRate := sourceFormat(t, reader)
 			if formatCodec != tc.codec || formatRate != tc.rate {
 				t.Fatalf("format = %q at %d Hz, want %s at %d Hz", formatCodec, formatRate, tc.codec, tc.rate)
 			}
-			peaks, err := waveform.WaveForm(t.Context(), reader, reader.Size(), waveform.Options{})
+			peaks, err := waveform.File(t.Context(), reader, reader.Size(), waveform.Options{})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -86,7 +86,7 @@ func TestWaveFormDecodesCompressedLibraryTracks(t *testing.T) {
 				maxLeft = max(maxLeft, peak[0])
 				maxRight = max(maxRight, peak[1])
 			}
-			if tc.codec == header.Identifier {
+			if tc.codec == "mp3" {
 				if maxLeft < 0.35 || maxRight > 0.05 {
 					t.Fatalf("left-only MP3 decoded to peaks %g and %g", maxLeft, maxRight)
 				}
@@ -115,10 +115,10 @@ func TestWaveFormRejectsOversizedAACSampleTable(t *testing.T) {
 			binary.BigEndian.PutUint32(data[table+8:], 1)
 			binary.BigEndian.PutUint32(data[table+12:], 1<<31)
 			reader := bytes.NewReader(data)
-			peaks, err := waveform.WaveForm(t.Context(), reader, reader.Size(), waveform.Options{})
+			peaks, err := waveform.File(t.Context(), reader, reader.Size(), waveform.Options{})
 			if !errors.Is(err, m4a.ErrSampleLimit) || peaks != nil {
 				t.Fatalf(
-					"WaveForm returned %d peaks and error %v for an oversized AAC sample table",
+					"File returned %d peaks and error %v for an oversized AAC sample table",
 					len(peaks),
 					err,
 				)
@@ -133,7 +133,7 @@ func TestWaveFormBudgetsOnlyTheSelectedAACFragmentTrack(t *testing.T) {
 		t.Fatal(err)
 	}
 	original := bytes.NewReader(data)
-	want, err := waveform.WaveForm(t.Context(), original, original.Size(), waveform.Options{})
+	want, err := waveform.File(t.Context(), original, original.Size(), waveform.Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -172,11 +172,11 @@ func TestWaveFormBudgetsOnlyTheSelectedAACFragmentTrack(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			reader := bytes.NewReader(addFragment(tc.trackID))
-			peaks, err := waveform.WaveForm(t.Context(), reader, reader.Size(), waveform.Options{})
+			peaks, err := waveform.File(t.Context(), reader, reader.Size(), waveform.Options{})
 			if tc.wantLimit {
 				if !errors.Is(err, m4a.ErrSampleLimit) || peaks != nil {
 					t.Fatalf(
-						"WaveForm returned %d peaks and error %v after exceeding the AAC track budget",
+						"File returned %d peaks and error %v after exceeding the AAC track budget",
 						len(peaks),
 						err,
 					)
@@ -191,7 +191,7 @@ func TestWaveFormBudgetsOnlyTheSelectedAACFragmentTrack(t *testing.T) {
 func TestWaveFormKeepsTaggedMP3Mono(t *testing.T) {
 	data := readMediaFixture(t, "mp3-gapless-mono-44100.mp3")
 	reader := bytes.NewReader(data)
-	peaks, err := waveform.WaveForm(t.Context(), reader, reader.Size(), waveform.Options{})
+	peaks, err := waveform.File(t.Context(), reader, reader.Size(), waveform.Options{})
 	if err != nil || len(peaks) != waveform.DefaultPoints {
 		t.Fatalf("waveform has %d points and error %v", len(peaks), err)
 	}

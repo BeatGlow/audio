@@ -32,7 +32,7 @@ var (
 
 func readVoiceLSF(r *bitReader, out []float64, book []uint8, stages []voiceQuantizer) {
 	for _, stage := range stages {
-		start := len(out) * r.read(stage.width)
+		start := len(out) * r.Int(stage.width)
 		for k, q := range book[start : start+len(out)] {
 			out[k] += math.Pi*stage.offset + stage.scale*float64(q)
 		}
@@ -52,7 +52,7 @@ func (d *Voice) readIndependentLSF(r *bitReader, out []float64) {
 
 func (d *Voice) readResidualLSF(r *bitReader, sets *[3][16]float64) {
 	d.readIndependentLSF(r, sets[2][:d.order])
-	index := r.read(5)
+	index := r.Int(5)
 	var residual [32]float64
 	if d.order == 10 {
 		readVoiceLSF(r, residual[:20], voiceLSP10r[:], voiceResidual10[:])

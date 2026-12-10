@@ -5,8 +5,9 @@ import (
 	"reflect"
 )
 
-// MixBuffer holds one reusable mix block in the negotiated encoding.
-type MixBuffer[T sample] struct {
+// MixBuffer holds one reusable mix block in the negotiated encoding. Its type
+// parameter is any [Sample] type.
+type MixBuffer[T Sample] struct {
 	frames                       int
 	floats                       []float64
 	ints                         []int64
@@ -15,7 +16,7 @@ type MixBuffer[T sample] struct {
 
 // NewMixBuffer allocates accumulation space for one planar PCM block.
 // The caller supplies positive dimensions and a valid sample depth for T.
-func NewMixBuffer[T sample](channels, frames, sampleBits int) MixBuffer[T] {
+func NewMixBuffer[T Sample](channels, frames, sampleBits int) MixBuffer[T] {
 	s := MixBuffer[T]{frames: frames}
 	size := channels * frames
 	kind := reflect.TypeFor[T]().Kind()
@@ -79,6 +80,9 @@ func (s *MixBuffer[T]) Scale(gain float64, frames int) {
 
 // Wrap folds the first frames of each accumulated plane into [-limit, limit)
 // in normalized PCM units. The caller supplies a positive power of two.
+//
+// Wrap emulates the integer overflow of a tracker WAV driver's mix
+// accumulator. Other callers want [MixBuffer.Render], which clips.
 func (s *MixBuffer[T]) Wrap(limit, frames int) {
 	if s.floats != nil {
 		magnitude := float64(limit)
@@ -127,7 +131,11 @@ func (s *MixBuffer[T]) Render(dst [][]T, frames int) {
 	}
 }
 
-// AddNormalized adds a linear PCM sample to the mix before clipping.
+// AddNormalized adds a linear PCM sample to the mix before clipping. The
+// value is in normalized units, where 1 is full scale.
+//
+// AddNormalized emulates a tracker WAV driver mixing one sample at a time,
+// rounding to its integer accumulator. Bulk callers want [MixBuffer.Add].
 func (s *MixBuffer[T]) AddNormalized(channel, frame int, value float64) {
 	index := channel*s.frames + frame
 	if s.floats != nil {
@@ -136,6 +144,3 @@ func (s *MixBuffer[T]) AddNormalized(channel, frame int, value float64) {
 		s.ints[index] += int64(math.Round(value * float64(-s.minValue)))
 	}
 }
-
-// TrackerClickDecay approximates the WAV driver's integer click-removal decay.
-const TrackerClickDecay = 4095.0 / 4096

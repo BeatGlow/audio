@@ -11,7 +11,7 @@ func ExampleStreamBatch() {
 	// Each captured batch contains 25 ms of normalized 48 kHz stereo PCM.
 	const framesPerBatch = waveform.DefaultLiveFramesPerPoint
 	history, err := audio.NewHistory[float32](audio.Format{
-		RateHz: waveform.DefaultLiveSampleRate,
+		RateHz: waveform.DefaultLiveRateHz,
 		Layout: audio.StereoLayout,
 		Encoding: audio.Encoding{
 			Kind: audio.FloatPCM,
@@ -21,7 +21,7 @@ func ExampleStreamBatch() {
 	if err != nil {
 		panic(err)
 	}
-	var live waveform.StreamWaveForm
+	var live waveform.Stream
 	epoch, firstFrame := uint64(1), uint64(0)
 	planes := audio.Buffer[float32]{
 		make([]float32, framesPerBatch),

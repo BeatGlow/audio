@@ -7,11 +7,11 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/BeatGlow/audio"
+	"github.com/BeatGlow/audio/media"
 	"github.com/BeatGlow/audio/waveform"
 )
 
-func TestWaveFormWithMatroskaPacketLimit(t *testing.T) {
+func TestWaveFormPacketLimit(t *testing.T) {
 	first := bytes.Repeat([]byte{0, 64}, 64)
 	second := bytes.Repeat([]byte{0, 32}, 64)
 	// One unknown-sized Segment, two tracks, and two clusters. The first
@@ -34,7 +34,7 @@ func TestWaveFormWithMatroskaPacketLimit(t *testing.T) {
 	data = append(data, second...)
 	src := bytes.NewReader(data)
 	opts := waveform.Options{Points: 2}
-	want, err := waveform.WaveForm(t.Context(), src, src.Size(), opts)
+	want, err := waveform.File(t.Context(), src, src.Size(), opts)
 	if err != nil || len(want) != 2 || want[0] != [2]float32{0.5, 0.5} || want[1] != [2]float32{0.25, 0.25} {
 		t.Fatalf("unlimited waveform = %v, %v", want, err)
 	}
@@ -45,11 +45,11 @@ func TestWaveFormWithMatroskaPacketLimit(t *testing.T) {
 	}{
 		{name: "zero is unlimited"},
 		{name: "exact limit ignores video", limit: 2},
-		{name: "limit includes opening packet", limit: 1, err: audio.ErrMatroskaPacketLimit},
+		{name: "limit includes opening packet", limit: 1, err: media.ErrPacketLimit},
 		{name: "negative limit", limit: -1, err: waveform.ErrOptions},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			got, err := waveform.WaveFormWithMatroskaPacketLimit(t.Context(), src, src.Size(), opts, tc.limit)
+			got, err := waveform.File(t.Context(), src, src.Size(), withLimit(opts, tc.limit))
 			if !errors.Is(err, tc.err) || (tc.err != nil && got != nil) || (tc.err == nil && !slices.Equal(got, want)) {
 				t.Fatalf("waveform = %v, %v, want error %v or complete peaks %v", got, err, tc.err, want)
 			}
@@ -67,7 +67,7 @@ func TestWaveFormWithMatroskaPacketLimit(t *testing.T) {
 			cancel: cancel,
 			offset: int64(offset),
 		}
-		got, err := waveform.WaveFormWithMatroskaPacketLimit(ctx, input, src.Size(), opts, 1)
+		got, err := waveform.File(ctx, input, src.Size(), withLimit(opts, 1))
 		if got != nil || !errors.Is(err, context.Canceled) {
 			t.Fatalf("waveform = %v, %v, want cancellation with no peaks", got, err)
 		}
@@ -81,9 +81,14 @@ type cancelMatroskaScan struct {
 }
 
 func (r *cancelMatroskaScan) ReadAt(p []byte, off int64) (int, error) {
-	// The selected SimpleBlock's short header is immediately before its payload.
-	if off >= r.offset-6 && off < r.offset {
+	// Cancel when a read reaches the second audio payload.
+	if off < r.offset && off+int64(len(p)) > r.offset {
 		r.cancel()
 	}
 	return r.Reader.ReadAt(p, off)
+}
+
+func withLimit(o waveform.Options, limit int) waveform.Options {
+	o.PacketLimit = limit
+	return o
 }

@@ -9,7 +9,7 @@ import (
 	"testing"
 
 	"github.com/BeatGlow/audio"
-	"github.com/BeatGlow/audio/codec/truehd/header"
+
 	"github.com/BeatGlow/audio/internal/truehd"
 )
 
@@ -254,7 +254,7 @@ func TestDecoderChecksObjectSubstreamBoundsAndChecksums(t *testing.T) {
 			tc.damage(corrupt)
 			var decoder truehd.Decoder
 			block, err := decoder.Decode(corrupt)
-			if block.Frames() != 0 || !errors.Is(err, header.ErrMalformed) {
+			if block.Frames() != 0 || !errors.Is(err, truehd.ErrMalformed) {
 				t.Fatalf(
 					"damaged object-bearing unit returned %d frames and %v, want malformed error",
 					block.Frames(),

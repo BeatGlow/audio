@@ -1,0 +1,246 @@
+matrix.s16.2ch.48000 = open=pcm-format bytes=0
+matrix.s16.2ch.44100 = open=pcm-format bytes=0
+matrix.s16.1ch.48000 = open=pcm-format bytes=0
+matrix.s16.1ch.44100 = open=pcm-format bytes=0
+matrix.s16.6ch.48000 = open=pcm-format bytes=0
+matrix.s16.6ch.44100 = open=pcm-format bytes=0
+matrix.s24.2ch.48000 = open=pcm-format bytes=0
+matrix.s24.2ch.44100 = open=pcm-format bytes=0
+matrix.s24.1ch.48000 = open=pcm-format bytes=0
+matrix.s24.1ch.44100 = open=pcm-format bytes=0
+matrix.s24.6ch.48000 = open=pcm-format bytes=0
+matrix.s24.6ch.44100 = open=pcm-format bytes=0
+matrix.f32.2ch.48000 = open=ok written=1024 write=ok finish=ok again=ok bytes=1001 sha256=47c1dcbb46b1b93031d77e86a4901a0ea7dbc2ab212b1933f422b4b12386f1d0
+matrix.f32.2ch.44100 = open=ok written=1024 write=ok finish=ok again=ok bytes=1107 sha256=c5c6ec1609ac04f976ede4cedd33072c670c51b50eaf8f74770686a42248011a
+matrix.f32.1ch.48000 = open=ok written=1024 write=ok finish=ok again=ok bytes=524 sha256=2ceb98f3b0c81e9b3981c243c8b5d9e20b680ea40c6d816b973909719b5930b3
+matrix.f32.1ch.44100 = open=ok written=1024 write=ok finish=ok again=ok bytes=553 sha256=11a3fee5f8bf211789ab31200882e333d8317147fad2cf0248ffd96a117858c6
+matrix.f32.6ch.48000 = open=pcm-format bytes=0
+matrix.f32.6ch.44100 = open=pcm-format bytes=0
+matrix.f64.2ch.48000 = open=pcm-format bytes=0
+matrix.f64.2ch.44100 = open=pcm-format bytes=0
+matrix.f64.1ch.48000 = open=pcm-format bytes=0
+matrix.f64.1ch.44100 = open=pcm-format bytes=0
+matrix.f64.6ch.48000 = open=pcm-format bytes=0
+matrix.f64.6ch.44100 = open=pcm-format bytes=0
+matrix.s32.2ch.48000 = open=pcm-format bytes=0
+matrix.s32.2ch.44100 = open=pcm-format bytes=0
+matrix.s32.1ch.48000 = open=pcm-format bytes=0
+matrix.s32.1ch.44100 = open=pcm-format bytes=0
+matrix.s32.6ch.48000 = open=pcm-format bytes=0
+matrix.s32.6ch.44100 = open=pcm-format bytes=0
+matrix.s20.2ch.48000 = open=pcm-format bytes=0
+matrix.s20.2ch.44100 = open=pcm-format bytes=0
+matrix.s20.1ch.48000 = open=pcm-format bytes=0
+matrix.s20.1ch.44100 = open=pcm-format bytes=0
+matrix.s20.6ch.48000 = open=pcm-format bytes=0
+matrix.s20.6ch.44100 = open=pcm-format bytes=0
+matrix.s8.2ch.48000 = open=pcm-format bytes=0
+matrix.s8.2ch.44100 = open=pcm-format bytes=0
+matrix.s8.1ch.48000 = open=pcm-format bytes=0
+matrix.s8.1ch.44100 = open=pcm-format bytes=0
+matrix.s8.6ch.48000 = open=pcm-format bytes=0
+matrix.s8.6ch.44100 = open=pcm-format bytes=0
+matrix.u8.2ch.48000 = open=pcm-format bytes=0
+matrix.u8.2ch.44100 = open=pcm-format bytes=0
+matrix.u8.1ch.48000 = open=pcm-format bytes=0
+matrix.u8.1ch.44100 = open=pcm-format bytes=0
+matrix.u8.6ch.48000 = open=pcm-format bytes=0
+matrix.u8.6ch.44100 = open=pcm-format bytes=0
+rate.8000 = open=ok written=512 write=ok finish=ok again=ok bytes=2975 sha256=fa141186d3bc2ea3a6cac47b2e2034dbc0b2ec7da72a85428c5f850bc730a5f7
+rate.22050 = open=ok written=512 write=ok finish=ok again=ok bytes=2198 sha256=21998f034b26ad26cb217949193c29619a4a043d3a5cda7760ffbbf57135dd7e
+rate.32000 = open=ok written=512 write=ok finish=ok again=ok bytes=1480 sha256=b722ced4909c7add60187493f446a231f2204b7b99430c12ebebf22c4025a3f6
+rate.88200 = open=ok written=512 write=ok finish=ok again=ok bytes=497 sha256=0eef6a0d2e11bf7156ae7f6a17429c5bb68867f798b17795d36c99362ab0990e
+rate.96000 = open=ok written=512 write=ok finish=ok again=ok bytes=512 sha256=fb17673ec46d56c2b1466a8d9de7eb4467ebfa55fd2212c3cd86030a1e25ef33
+rate.176400 = open=pcm-format bytes=0
+rate.192000 = open=pcm-format bytes=0
+rate.384000 = open=pcm-format bytes=0
+channels.3 = open=pcm-format bytes=0
+channels.4 = open=pcm-format bytes=0
+channels.8 = open=pcm-format bytes=0
+primary = rate=48000 channels=2 encoding=float32
+case.known-count = open=ok written=9001 write=ok finish=ok again=ok bytes=5023 sha256=7ddf2b47b812fbc28cf6e6e6ddde6a99ae1263dbc91e6a462e9f3f6a90b5f2c1
+case.known-count.decoded.decoder = "adts"
+case.known-count.decoded.format = rate=48000 channels=2 layout=FL,FR encoding=float32
+case.known-count.decoded.can-seek = false
+case.known-count.decoded.frame-count = unavailable
+case.known-count.decoded.duration = unavailable
+case.known-count.decoded.metadata.tags = 0
+case.known-count.decoded.metadata.artwork = 0
+case.known-count.decoded.pcm.frames = 10240
+case.known-count.decoded.pcm.end = eof
+case.known-count.decoded.pcm.sha256 = bc9bc4a163f6f9bd6ed2510d6519791ddd2b4a917dfdf13e1a26411ff8393600
+case.known-count.decoded.pcm.ch0.stats = 0.1358288 0.5318164 0.0003490 0
+case.known-count.decoded.pcm.ch1.stats = 0.1361417 0.5559023 0.0003000 0
+case.known-count.decoded.inspect = codec="aac" rate=48000
+case.known-count.decoded.read-metadata.error = ok
+case.known-count.decoded.read-metadata.tags = 0
+case.known-count.decoded.read-metadata.artwork = 0
+case.known-count.decoded.forward.can-seek = false
+case.known-count.decoded.forward.frame-count = unavailable
+case.known-count.decoded.forward.decode = same-as-decode
+case.single-write = open=ok written=9001 write=ok finish=ok again=ok bytes=5023 sha256=7ddf2b47b812fbc28cf6e6e6ddde6a99ae1263dbc91e6a462e9f3f6a90b5f2c1
+case.small-writes = open=ok written=9001 write=ok finish=ok again=ok bytes=5023 sha256=7ddf2b47b812fbc28cf6e6e6ddde6a99ae1263dbc91e6a462e9f3f6a90b5f2c1
+case.unknown-count = open=ok written=9001 write=ok finish=ok again=ok bytes=5023 sha256=7ddf2b47b812fbc28cf6e6e6ddde6a99ae1263dbc91e6a462e9f3f6a90b5f2c1
+case.unknown-count.decoded.decoder = "adts"
+case.unknown-count.decoded.format = rate=48000 channels=2 layout=FL,FR encoding=float32
+case.unknown-count.decoded.can-seek = false
+case.unknown-count.decoded.frame-count = unavailable
+case.unknown-count.decoded.duration = unavailable
+case.unknown-count.decoded.metadata.tags = 0
+case.unknown-count.decoded.metadata.artwork = 0
+case.unknown-count.decoded.pcm.frames = 10240
+case.unknown-count.decoded.pcm.end = eof
+case.unknown-count.decoded.pcm.sha256 = bc9bc4a163f6f9bd6ed2510d6519791ddd2b4a917dfdf13e1a26411ff8393600
+case.unknown-count.decoded.pcm.ch0.stats = 0.1358288 0.5318164 0.0003490 0
+case.unknown-count.decoded.pcm.ch1.stats = 0.1361417 0.5559023 0.0003000 0
+case.unknown-count.decoded.inspect = codec="aac" rate=48000
+case.unknown-count.decoded.read-metadata.error = ok
+case.unknown-count.decoded.read-metadata.tags = 0
+case.unknown-count.decoded.read-metadata.artwork = 0
+case.forward = open=ok written=9001 write=ok finish=ok again=ok bytes=5023 sha256=7ddf2b47b812fbc28cf6e6e6ddde6a99ae1263dbc91e6a462e9f3f6a90b5f2c1
+case.forward.decoded.decoder = "adts"
+case.forward.decoded.format = rate=48000 channels=2 layout=FL,FR encoding=float32
+case.forward.decoded.can-seek = false
+case.forward.decoded.frame-count = unavailable
+case.forward.decoded.duration = unavailable
+case.forward.decoded.metadata.tags = 0
+case.forward.decoded.metadata.artwork = 0
+case.forward.decoded.pcm.frames = 10240
+case.forward.decoded.pcm.end = eof
+case.forward.decoded.pcm.sha256 = bc9bc4a163f6f9bd6ed2510d6519791ddd2b4a917dfdf13e1a26411ff8393600
+case.forward.decoded.pcm.ch0.stats = 0.1358288 0.5318164 0.0003490 0
+case.forward.decoded.pcm.ch1.stats = 0.1361417 0.5559023 0.0003000 0
+case.forward.decoded.inspect = codec="aac" rate=48000
+case.forward.decoded.read-metadata.error = ok
+case.forward.decoded.read-metadata.tags = 0
+case.forward.decoded.read-metadata.artwork = 0
+case.forward-unknown-count = open=ok written=9001 write=ok finish=ok again=ok bytes=5023 sha256=7ddf2b47b812fbc28cf6e6e6ddde6a99ae1263dbc91e6a462e9f3f6a90b5f2c1
+case.offset-output = open=ok written=9001 write=ok finish=ok again=ok bytes=5060 sha256=b3b22b000b581a9d10e32b4dfe7bc4f2462c081769dce54d410f22b11ac7a77e
+case.offset-output.decoded.decoder = "adts"
+case.offset-output.decoded.format = rate=48000 channels=2 layout=FL,FR encoding=float32
+case.offset-output.decoded.can-seek = false
+case.offset-output.decoded.frame-count = unavailable
+case.offset-output.decoded.duration = unavailable
+case.offset-output.decoded.metadata.tags = 0
+case.offset-output.decoded.metadata.artwork = 0
+case.offset-output.decoded.pcm.frames = 10240
+case.offset-output.decoded.pcm.end = eof
+case.offset-output.decoded.pcm.sha256 = bc9bc4a163f6f9bd6ed2510d6519791ddd2b4a917dfdf13e1a26411ff8393600
+case.offset-output.decoded.pcm.ch0.stats = 0.1358288 0.5318164 0.0003490 0
+case.offset-output.decoded.pcm.ch1.stats = 0.1361417 0.5559023 0.0003000 0
+case.offset-output.decoded.inspect = codec="aac" rate=48000
+case.offset-output.decoded.read-metadata.error = ok
+case.offset-output.decoded.read-metadata.tags = 0
+case.offset-output.decoded.read-metadata.artwork = 0
+case.zero-frames = open=ok written=0 write=ok finish=ok again=ok bytes=0 sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+case.zero-frames.decoded.open.error = unsupported-format
+case.zero-frames-unknown = open=ok written=0 write=ok finish=ok again=ok bytes=0 sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+case.one-frame = open=ok written=1 write=ok finish=ok again=ok bytes=963 sha256=a70537b09dd60001c7083270da40f9fe647604a62b063e5f385ab98f24f7a9a2
+case.one-frame.decoded.decoder = "adts"
+case.one-frame.decoded.format = rate=48000 channels=2 layout=FL,FR encoding=float32
+case.one-frame.decoded.can-seek = false
+case.one-frame.decoded.frame-count = unavailable
+case.one-frame.decoded.duration = unavailable
+case.one-frame.decoded.metadata.tags = 0
+case.one-frame.decoded.metadata.artwork = 0
+case.one-frame.decoded.pcm.frames = 2048
+case.one-frame.decoded.pcm.end = eof
+case.one-frame.decoded.pcm.sha256 = 750949d8deb6e5a97ec24a595d7d69a0747a1bf76cc18a20052c4177b8c7de7b
+case.one-frame.decoded.pcm.ch0.stats = 0.0182929 0.7099179 0.0006148 0
+case.one-frame.decoded.pcm.ch1.stats = 0.0182929 0.7099179 0.0006148 0
+case.one-frame.decoded.inspect = codec="aac" rate=48000
+case.one-frame.decoded.read-metadata.error = ok
+case.one-frame.decoded.read-metadata.tags = 0
+case.one-frame.decoded.read-metadata.artwork = 0
+case.too-few-frames = open=ok written=9000 write=ok finish=encode-frame-count again=encode-frame-count bytes=4022 sha256=1b3317c3ee651c5945a5132e7ce4c13fe2ac297fedee9d15a6c606d4554093e3
+case.too-many-frames = open=ok written=9000 write=encode-frame-count finish=ok again=ok bytes=5040 sha256=0d8693ba28ed946806c0117b0f16945cfdedc8af304a94b4d810536fc96b9b9b
+case.negative-count = open=encode-frame-count bytes=0
+case.abort = open=ok written=9001 write=ok finish=ok again=encoder-aborted bytes=4022 sha256=1b3317c3ee651c5945a5132e7ce4c13fe2ac297fedee9d15a6c606d4554093e3
+case.strict-empty = open=ok written=9001 write=ok finish=ok again=ok bytes=5023 sha256=7ddf2b47b812fbc28cf6e6e6ddde6a99ae1263dbc91e6a462e9f3f6a90b5f2c1
+case.metadata = open=ok written=9001 write=ok finish=ok again=ok bytes=5325 sha256=de79ff1ca891213811018f95d2b3b4844a5cace2dc10d4a0852f953d1f28fa19
+case.metadata.decoded.decoder = "adts"
+case.metadata.decoded.format = rate=48000 channels=2 layout=FL,FR encoding=float32
+case.metadata.decoded.can-seek = false
+case.metadata.decoded.frame-count = unavailable
+case.metadata.decoded.duration = unavailable
+case.metadata.decoded.metadata.tags = 10
+case.metadata.decoded.metadata.tag000 = namespace="id3" name="TIT2" qualifier="" values=["Golden title"] normalized=none language="" locale=0 scope=file key=title
+case.metadata.decoded.metadata.tag001 = namespace="id3" name="TPE1" qualifier="" values=["First artist" "Second artist"] normalized=none language="" locale=0 scope=file key=artists
+case.metadata.decoded.metadata.tag002 = namespace="id3" name="TALB" qualifier="" values=["Golden album"] normalized=none language="" locale=0 scope=file key=album
+case.metadata.decoded.metadata.tag003 = namespace="id3" name="TPE2" qualifier="" values=["Album artist"] normalized=none language="" locale=0 scope=file key=album-artists
+case.metadata.decoded.metadata.tag004 = namespace="id3" name="TCON" qualifier="" values=["Ambient" "Electronic"] normalized=["Ambient" "Electronic"] language="" locale=0 scope=file key=genres
+case.metadata.decoded.metadata.tag005 = namespace="id3" name="TDRC" qualifier="" values=["2026-01-02"] normalized=none language="" locale=0 scope=file key=date
+case.metadata.decoded.metadata.tag006 = namespace="id3" name="TRCK" qualifier="" values=["3/12"] normalized=none language="" locale=0 scope=file key=track-number
+case.metadata.decoded.metadata.tag007 = namespace="id3" name="TXXX" qualifier="TRACKTOTAL" values=["12"] normalized=none language="" locale=0 scope=file key=track-count
+case.metadata.decoded.metadata.tag008 = namespace="id3" name="TPOS" qualifier="" values=["1/2"] normalized=none language="" locale=0 scope=file key=disc-number
+case.metadata.decoded.metadata.tag009 = namespace="id3" name="TXXX" qualifier="DISCTOTAL" values=["2"] normalized=none language="" locale=0 scope=file key=disc-count
+case.metadata.decoded.metadata.key.title = first="Golden title" values=["Golden title"]
+case.metadata.decoded.metadata.key.artists = first="First artist" values=["First artist" "Second artist"]
+case.metadata.decoded.metadata.key.album = first="Golden album" values=["Golden album"]
+case.metadata.decoded.metadata.key.album-artists = first="Album artist" values=["Album artist"]
+case.metadata.decoded.metadata.key.genres = first="Ambient" values=["Ambient" "Electronic"]
+case.metadata.decoded.metadata.key.date = first="2026-01-02" values=["2026-01-02"]
+case.metadata.decoded.metadata.key.track-number = first="3" values=["3"]
+case.metadata.decoded.metadata.key.disc-number = first="1" values=["1"]
+case.metadata.decoded.metadata.key.track-count = first="12" values=["12"]
+case.metadata.decoded.metadata.key.disc-count = first="2" values=["2"]
+case.metadata.decoded.metadata.artwork = 1
+case.metadata.decoded.metadata.art00 = mime="image/png" role=front description="cover" size=33 bytes=33 sha256=9eaf66cb2ab9389f42744617015dfdbfa9a382221513149241ab355a2bd32ea4 error=""
+case.metadata.decoded.pcm.frames = 10240
+case.metadata.decoded.pcm.end = eof
+case.metadata.decoded.pcm.sha256 = bc9bc4a163f6f9bd6ed2510d6519791ddd2b4a917dfdf13e1a26411ff8393600
+case.metadata.decoded.pcm.ch0.stats = 0.1358288 0.5318164 0.0003490 0
+case.metadata.decoded.pcm.ch1.stats = 0.1361417 0.5559023 0.0003000 0
+case.metadata.decoded.inspect = codec="aac" rate=48000
+case.metadata.decoded.read-metadata.error = ok
+case.metadata.decoded.read-metadata.tags = 10
+case.metadata.decoded.read-metadata.tag000 = namespace="id3" name="TIT2" qualifier="" values=["Golden title"] normalized=none language="" locale=0 scope=file key=title
+case.metadata.decoded.read-metadata.tag001 = namespace="id3" name="TPE1" qualifier="" values=["First artist" "Second artist"] normalized=none language="" locale=0 scope=file key=artists
+case.metadata.decoded.read-metadata.tag002 = namespace="id3" name="TALB" qualifier="" values=["Golden album"] normalized=none language="" locale=0 scope=file key=album
+case.metadata.decoded.read-metadata.tag003 = namespace="id3" name="TPE2" qualifier="" values=["Album artist"] normalized=none language="" locale=0 scope=file key=album-artists
+case.metadata.decoded.read-metadata.tag004 = namespace="id3" name="TCON" qualifier="" values=["Ambient" "Electronic"] normalized=["Ambient" "Electronic"] language="" locale=0 scope=file key=genres
+case.metadata.decoded.read-metadata.tag005 = namespace="id3" name="TDRC" qualifier="" values=["2026-01-02"] normalized=none language="" locale=0 scope=file key=date
+case.metadata.decoded.read-metadata.tag006 = namespace="id3" name="TRCK" qualifier="" values=["3/12"] normalized=none language="" locale=0 scope=file key=track-number
+case.metadata.decoded.read-metadata.tag007 = namespace="id3" name="TXXX" qualifier="TRACKTOTAL" values=["12"] normalized=none language="" locale=0 scope=file key=track-count
+case.metadata.decoded.read-metadata.tag008 = namespace="id3" name="TPOS" qualifier="" values=["1/2"] normalized=none language="" locale=0 scope=file key=disc-number
+case.metadata.decoded.read-metadata.tag009 = namespace="id3" name="TXXX" qualifier="DISCTOTAL" values=["2"] normalized=none language="" locale=0 scope=file key=disc-count
+case.metadata.decoded.read-metadata.key.title = first="Golden title" values=["Golden title"]
+case.metadata.decoded.read-metadata.key.artists = first="First artist" values=["First artist" "Second artist"]
+case.metadata.decoded.read-metadata.key.album = first="Golden album" values=["Golden album"]
+case.metadata.decoded.read-metadata.key.album-artists = first="Album artist" values=["Album artist"]
+case.metadata.decoded.read-metadata.key.genres = first="Ambient" values=["Ambient" "Electronic"]
+case.metadata.decoded.read-metadata.key.date = first="2026-01-02" values=["2026-01-02"]
+case.metadata.decoded.read-metadata.key.track-number = first="3" values=["3"]
+case.metadata.decoded.read-metadata.key.disc-number = first="1" values=["1"]
+case.metadata.decoded.read-metadata.key.track-count = first="12" values=["12"]
+case.metadata.decoded.read-metadata.key.disc-count = first="2" values=["2"]
+case.metadata.decoded.read-metadata.artwork = 1
+case.metadata.decoded.read-metadata.art00 = mime="image/png" role=front description="cover" size=33 bytes=33 sha256=9eaf66cb2ab9389f42744617015dfdbfa9a382221513149241ab355a2bd32ea4 error=""
+case.metadata-strict = open=unsupported-encode-option bytes=0
+case.title = open=ok written=9001 write=ok finish=ok again=ok bytes=5056 sha256=a06325c1a5344453433ac837484852087faa60c833055fa5081f36df35bef8a6
+case.title.decoded.decoder = "adts"
+case.title.decoded.format = rate=48000 channels=2 layout=FL,FR encoding=float32
+case.title.decoded.can-seek = false
+case.title.decoded.frame-count = unavailable
+case.title.decoded.duration = unavailable
+case.title.decoded.metadata.tags = 1
+case.title.decoded.metadata.tag000 = namespace="id3" name="TIT2" qualifier="" values=["Golden title"] normalized=none language="" locale=0 scope=file key=title
+case.title.decoded.metadata.key.title = first="Golden title" values=["Golden title"]
+case.title.decoded.metadata.artwork = 0
+case.title.decoded.pcm.frames = 10240
+case.title.decoded.pcm.end = eof
+case.title.decoded.pcm.sha256 = bc9bc4a163f6f9bd6ed2510d6519791ddd2b4a917dfdf13e1a26411ff8393600
+case.title.decoded.pcm.ch0.stats = 0.1358288 0.5318164 0.0003490 0
+case.title.decoded.pcm.ch1.stats = 0.1361417 0.5559023 0.0003000 0
+case.title.decoded.inspect = codec="aac" rate=48000
+case.title.decoded.read-metadata.error = ok
+case.title.decoded.read-metadata.tags = 1
+case.title.decoded.read-metadata.tag000 = namespace="id3" name="TIT2" qualifier="" values=["Golden title"] normalized=none language="" locale=0 scope=file key=title
+case.title.decoded.read-metadata.key.title = first="Golden title" values=["Golden title"]
+case.title.decoded.read-metadata.artwork = 0
+case.title-strict = open=ok written=9001 write=ok finish=ok again=ok bytes=5056 sha256=a06325c1a5344453433ac837484852087faa60c833055fa5081f36df35bef8a6
+error.nil-context = nil-context
+error.nil-writer = other
+error.canceled = canceled bytes=0
+error.canceled-write = frames=0 error=canceled
+error.canceled-close = canceled

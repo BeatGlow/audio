@@ -1,5 +1,4 @@
-// Package gf1 provides the fixed-point sample and mixer operations shared
-// by tracker drivers that target the Gravis Ultrasound GF1.
+// Package gf1 mixes samples for the Gravis Ultrasound GF1.
 package gf1
 
 const (

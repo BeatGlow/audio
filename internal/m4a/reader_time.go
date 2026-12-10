@@ -1,81 +1,12 @@
-// SPDX-License-Identifier: MIT
-
 package m4a
 
 import (
-	"fmt"
 	"math"
 	"math/bits"
-	"time"
 
+	"github.com/BeatGlow/audio"
 	"github.com/BeatGlow/audio/internal/m4a/box"
 )
-
-// SeekTime moves the running cursor to the access unit that holds presentation
-// time d, so the next ReadFrameInto call returns it, and
-// reports how many decoded samples per channel to drop from the start of that
-// unit's output to land exactly on d. It does no I/O: the unit comes from the
-// timing table built at open (stts for a plain file, the trun durations for a
-// fragmented stream) and the cursor move is SeekSample's.
-//
-// Presentation time 0 is the first presented sample: media tick
-// Info().EncoderDelay, the priming the edit list skips, after any leading empty
-// edits (whose length is Info().StartOffset and is not part of the time axis). A
-// seek to 0 selects the first sample a gapless player presents and SeekTime(d)
-// selects the same sample as decoding from the start and dropping EncoderDelay
-// plus d's worth of samples. d is rounded to the nearest media tick (halves up),
-// so a time derived from a tick through a float or a truncated nanosecond count
-// still lands on that tick's unit.
-//
-// skip counts samples at Info().SampleRate. It equals the offset in media ticks
-// whenever the media timescale equals the sample rate. Otherwise it is rescaled
-// and rounded down. A unit with a
-// zero duration is never returned.
-//
-// The valid range is [0, Info().Duration): the window the edit list presents,
-// the same one Info().Duration reports, so trailing padding is excluded. A d
-// outside it, including the last half tick before the end, returns an error
-// wrapping ErrOutOfRange with the cursor unchanged. A track with no sample
-// timing, or whose edit list does not reduce to one presented window (more than
-// one non-empty edit, a trailing empty edit, a non-unit media rate, no non-empty
-// edit, a media_time below -1), returns an error wrapping ErrUnsupported for any
-// d >= 0, also with the cursor unchanged; a negative d is always ErrOutOfRange. On any error the
-// results are 0, 0.
-//
-// SeekTime can be repeated or called after the end of the stream. For clean AAC
-// output after a seek, start a new decoder a few access units earlier and discard
-// the pre-roll as well as skip samples.
-func (rd *Reader) SeekTime(d time.Duration) (sample int, skip int64, err error) {
-	if d < 0 {
-		return 0, 0, fmt.Errorf("go-m4a: seek to negative time %v: %w", d, ErrOutOfRange)
-	}
-	if rd.window.seekErr != nil {
-		return 0, 0, rd.window.seekErr
-	}
-	ticks, ok := rescaleTicks(uint64(d), uint32(time.Second), rd.timescale)
-	if !ok {
-		return 0, 0, fmt.Errorf("go-m4a: seek time %v overflows the media timescale: %w", d, ErrOutOfRange)
-	}
-	target, carry := bits.Add64(rd.window.start, ticks, 0)
-	if carry != 0 || target >= rd.window.end {
-		return 0, 0, fmt.Errorf("go-m4a: seek time %v is at or past the presented end: %w", d, ErrOutOfRange)
-	}
-	idx, off, ok := locateTick(rd.timeRuns, target)
-	// Unreachable while target < window.end <= the summed durations and the runs
-	// cover every sample; kept so a table inconsistency is an error, not a wrong unit.
-	if !ok || idx >= int64(rd.sampleCount) {
-		return 0, 0, fmt.Errorf("go-m4a: seek time %v is beyond the timing table: %w", d, ErrOutOfRange)
-	}
-	if err := rd.SeekSample(int(idx)); err != nil {
-		return 0, 0, err
-	}
-	// off is below one unit's uint32 delta and the rate below 2^32, so the product
-	// fits uint64.
-	if rate := uint64(rd.info.SampleRate); rate > 0 && rate != uint64(rd.timescale) {
-		off = off * rate / uint64(rd.timescale)
-	}
-	return int(idx), int64(off), nil
-}
 
 // appendTimeRun appends count samples of the given duration to runs, dropping an
 // empty run, merging into the previous run when the duration is equal and
@@ -117,18 +48,7 @@ func sumTicks(runs []box.SttsRun) uint64 {
 // rounding to nearest with halves up. ok is false when from is zero or the result
 // does not fit uint64.
 func rescaleTicks(v uint64, from, to uint32) (uint64, bool) {
-	if from == 0 {
-		return 0, false
-	}
-	hi, lo := bits.Mul64(v, uint64(to))
-	var carry uint64
-	lo, carry = bits.Add64(lo, uint64(from/2), 0)
-	hi += carry // hi < 2^32, so this cannot wrap
-	if hi >= uint64(from) {
-		return 0, false
-	}
-	q, _ := bits.Div64(hi, lo, uint64(from))
-	return q, true
+	return audio.Rescale(v, uint64(to), uint64(from), audio.RoundNearest)
 }
 
 // locateTick finds the sample whose duration span holds target, returning its
@@ -152,69 +72,4 @@ func locateTick(runs []box.SttsRun, target uint64) (sample int64, off uint64, ok
 		idx += uint64(r.Count)
 	}
 	return 0, 0, false
-}
-
-// PresentationFrames returns the start and length of the presented media
-// window in PCM frames. The caller decodes from the beginning to prime codec
-// state before dropping the leading frames.
-func (rd *Reader) PresentationFrames() (start, count int64, err error) {
-	return rd.presentationFrames(rd.info.SampleRate, false)
-}
-
-// PresentationFramesAt expresses the edit window at the decoder's PCM rate,
-// which can differ from the configured rate for implicitly signalled codecs.
-func (rd *Reader) PresentationFramesAt(sampleRate int) (start, count int64, err error) {
-	return rd.presentationFrames(sampleRate, true)
-}
-
-func (rd *Reader) presentationFrames(sampleRate int, exactEdit bool) (start, count int64, err error) {
-	if rd.window.seekErr != nil {
-		return 0, 0, rd.window.seekErr
-	}
-	if sampleRate <= 0 || uint64(sampleRate) > math.MaxUint32 {
-		return 0, 0, ErrOutOfRange
-	}
-	rate := uint32(sampleRate)
-	first, okFirst := rescaleTicks(rd.window.start, rd.timescale, rate)
-	if exactEdit && rd.window.movieTimescale > 0 && okFirst && first <= math.MaxInt64 {
-		mediaEnd, okEnd := rescaleTicks(rd.window.mediaEnd, rd.timescale, rate)
-		length, okLength := rescaleTicks(rd.window.segmentDuration, rd.window.movieTimescale, rate)
-		if okEnd && okLength {
-			count := min(length, max(first, mediaEnd)-first)
-			if count <= math.MaxInt64 {
-				return int64(first), int64(count), nil
-			}
-		}
-	}
-	end, okEnd := rescaleTicks(rd.window.end, rd.timescale, rate)
-	if !okFirst || !okEnd || end > math.MaxInt64 || end < first {
-		return 0, 0, fmt.Errorf("go-m4a: presentation frame count out of range: %w", ErrCorrupt)
-	}
-	return int64(first), int64(end - first), nil
-}
-
-// SeekMediaFrame moves to the packet containing an absolute, decoded PCM frame
-// and returns the PCM position at the packet's start. Media frames include the
-// priming and padding outside the presentation window.
-func (rd *Reader) SeekMediaFrame(frame int64) (int64, error) {
-	rate := uint32(rd.info.SampleRate)
-	if frame < 0 || rate == 0 {
-		return 0, ErrOutOfRange
-	}
-	tick, ok := rescaleTicks(uint64(frame), rate, rd.timescale)
-	if !ok {
-		return 0, ErrOutOfRange
-	}
-	index, offset, ok := locateTick(rd.timeRuns, tick)
-	if !ok || index >= int64(rd.sampleCount) {
-		return 0, ErrOutOfRange
-	}
-	start, ok := rescaleTicks(tick-offset, rd.timescale, rate)
-	if !ok || start > uint64(frame) {
-		return 0, ErrOutOfRange
-	}
-	if err := rd.SeekSample(int(index)); err != nil {
-		return 0, err
-	}
-	return int64(start), nil
 }

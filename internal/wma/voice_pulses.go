@@ -7,10 +7,10 @@ type voicePulseWindow struct {
 }
 
 func (w *voicePulseWindow) readIndex(r *bitReader) {
-	w.index = r.read(6)
+	w.index = r.Int(6)
 	if w.index >= 54 {
 		w.extended = true
-		w.index += (w.index-54)*3 + r.read(2)
+		w.index += (w.index-54)*3 + r.Int(2)
 	}
 }
 
@@ -55,7 +55,7 @@ func (w *voicePulseWindow) readPulses(r *bitReader, pulses []float32, block, pit
 	if w.extended && block == 0 {
 		width = 10
 	}
-	field := r.read(width)
+	field := r.Int(width)
 	from := w.first[block]
 	if w.count[block] > 0 {
 		tracks, group := 3, 4
@@ -85,7 +85,7 @@ func (w *voicePulseWindow) readPulses(r *bitReader, pulses []float32, block, pit
 			pulses[second-distance] += sign
 			pulses[second] += sign * float32(1-2*(field&1))
 		} else {
-			r.err = malformed("invalid Voice pulse position")
+			r.Err = malformed("invalid Voice pulse position")
 			return false
 		}
 	}
@@ -116,7 +116,7 @@ func (w *voicePulseWindow) readPulses(r *bitReader, pulses []float32, block, pit
 	if w.count[0] > 0 {
 		width = 5 - 2*block
 	}
-	wanted := r.read(width)
+	wanted := r.Int(width)
 	selected := 0
 	for i := start; wanted >= 0; i++ {
 		p := i
@@ -129,7 +129,7 @@ func (w *voicePulseWindow) readPulses(r *bitReader, pulses []float32, block, pit
 				p++
 			}
 			if p == len(pulses) {
-				r.read(8)
+				r.Int(8)
 				return false
 			}
 		}
@@ -139,7 +139,7 @@ func (w *voicePulseWindow) readPulses(r *bitReader, pulses []float32, block, pit
 			wanted--
 		}
 	}
-	voiceRepeat(pulses, selected, pitch, float32(1-2*r.read(1)))
+	voiceRepeat(pulses, selected, pitch, float32(1-2*r.Int(1)))
 	w.next = (pitch - (len(pulses)-selected)%pitch) % pitch
 	return true
 }

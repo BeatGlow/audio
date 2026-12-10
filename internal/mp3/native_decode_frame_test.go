@@ -19,7 +19,7 @@ func TestMPEG1FrameParserKeepsGranulesAndAudioBitsAligned(t *testing.T) {
 	input := make([]byte, 418)
 	copy(input, nativeFrameBytes(t, header+side+"123456789a"))
 	var parser mp3.LayerIIIFrameParser
-	frame, err := parser.Parse(append(input, 0xff, 0xfb))
+	frame, err := parser.ParseSized(append(input, 0xff, 0xfb), 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -71,8 +71,8 @@ func TestMPEG1FrameParserKeepsGranulesAndAudioBitsAligned(t *testing.T) {
 		{name: "reserved sample rate", data: nativeFrameBytes(t, "fffb9cc0"), err: mp3.ErrCorruptStream},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			if _, err := parser.Parse(tc.data); !errors.Is(err, tc.err) {
-				t.Fatalf("Parse() error = %v, want %v", err, tc.err)
+			if _, err := parser.ParseSized(tc.data, 0); !errors.Is(err, tc.err) {
+				t.Fatalf("ParseSized() error = %v, want %v", err, tc.err)
 			}
 		})
 	}
@@ -92,14 +92,14 @@ func TestMPEG1FrameParserReadsReservoirAcrossFrameBoundaries(t *testing.T) {
 
 	var parser mp3.LayerIIIFrameParser
 	for _, value := range []byte{0x11, 0x22} {
-		if _, err := parser.Parse(makeFrame(sideEmpty, value)); err != nil {
+		if _, err := parser.ParseSized(makeFrame(sideEmpty, value), 0); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if _, err := parser.Parse(makeFrame(sideOverflow, 0xff)); !errors.Is(err, mp3.ErrCorruptStream) {
+	if _, err := parser.ParseSized(makeFrame(sideOverflow, 0xff), 0); !errors.Is(err, mp3.ErrCorruptStream) {
 		t.Fatalf("overlong main data error = %v, want corrupt stream", err)
 	}
-	frame, err := parser.Parse(makeFrame(sideBack511, 0x33))
+	frame, err := parser.ParseSized(makeFrame(sideBack511, 0x33), 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -110,12 +110,12 @@ func TestMPEG1FrameParserReadsReservoirAcrossFrameBoundaries(t *testing.T) {
 			frame.MainDataBits, len(frame.MainData))
 	}
 
-	parser.Reset()
-	frame, err = parser.Parse(makeFrame(sideBack511, 0x44))
+	parser = mp3.LayerIIIFrameParser{}
+	frame, err = parser.ParseSized(makeFrame(sideBack511, 0x44), 0)
 	if !errors.Is(err, mp3.ErrLayerIIIReservoir) || frame.Bytes != 384 {
 		t.Fatalf("reset frame = %+v, error = %v, want missing history and frame length", frame, err)
 	}
-	frame, err = parser.Parse(makeFrame(sideBack1, 0x55))
+	frame, err = parser.ParseSized(makeFrame(sideBack1, 0x55), 0)
 	if err != nil || frame.MainDataBits != 8 || !bytes.Equal(frame.MainData, []byte{0x44}) {
 		t.Fatalf("frame after unavailable reservoir = %+v, error = %v", frame, err)
 	}

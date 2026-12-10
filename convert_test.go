@@ -160,6 +160,8 @@ func assertSampleConversions[T audio.Sample](
 	}
 }
 
+// Ties (here -2 and 2 of 18 bits, half a 16-bit code) round half away from
+// zero: tag C, the user's choice of 2026-12-08.
 func TestSamplesNarrowUsingValidBitsAndRoundTies(t *testing.T) {
 	type sample18 int32
 	samples := audio.Samples[sample18]{-131072, -2, -1, 0, 1, 2, 131071}
@@ -170,6 +172,8 @@ func TestSamplesNarrowUsingValidBitsAndRoundTies(t *testing.T) {
 	}
 }
 
+// halfLSB is an exact tie and rounds half away from zero (tag C, the user's
+// choice of 2026-12-08).
 func TestSamplesConvertFloatToInt32WithRoundingAndSaturation(t *testing.T) {
 	const halfLSB = 0.5 / (1 << 31)
 	samples := audio.Samples[float64]{

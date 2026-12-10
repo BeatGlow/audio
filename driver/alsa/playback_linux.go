@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"math"
 	"runtime"
-	"slices"
 	"sync"
 	"syscall"
 	"time"
@@ -33,6 +32,9 @@ type playbackAPI struct {
 	prepare   func(uintptr) int32
 	resume    func(uintptr) int32
 	drain     func(uintptr) int32
+	state     func(uintptr) int32
+	silence   func(int32, unsafe.Pointer, uint) int32
+	toBytes   func(uintptr, int) int
 	getParams func(uintptr, *uint, *uint) int32
 	getChmap  func(uintptr) *uint32
 	free      func(unsafe.Pointer)
@@ -59,6 +61,13 @@ type playbackAPI struct {
 	swSetStart      func(uintptr, uintptr, uint) int32
 	swSetAvailMin   func(uintptr, uintptr, uint) int32
 	swApply         func(uintptr, uintptr) int32
+
+	hwGetChannelsMax func(uintptr, *uint32) int32
+
+	// Optional: absent from libasound older than 1.0.27.
+	queryChmaps func(uintptr) *unsafe.Pointer
+	freeChmaps  func(*unsafe.Pointer)
+	pcmType     func(uintptr) int32
 }
 
 // Keep the library loaded for as long as these function pointers are reachable.
@@ -99,6 +108,18 @@ var loadPlaybackAPI = sync.OnceValues(func() (*playbackAPI, error) {
 		{
 			"snd_pcm_drain",
 			&api.drain,
+		},
+		{
+			"snd_pcm_state",
+			&api.state,
+		},
+		{
+			"snd_pcm_format_set_silence",
+			&api.silence,
+		},
+		{
+			"snd_pcm_frames_to_bytes",
+			&api.toBytes,
 		},
 		{
 			"snd_pcm_get_params",
@@ -173,6 +194,10 @@ var loadPlaybackAPI = sync.OnceValues(func() (*playbackAPI, error) {
 			&api.hwGetRate,
 		},
 		{
+			"snd_pcm_hw_params_get_channels_max",
+			&api.hwGetChannelsMax,
+		},
+		{
 			"snd_pcm_sw_params_malloc",
 			&api.swAlloc,
 		},
@@ -204,28 +229,140 @@ var loadPlaybackAPI = sync.OnceValues(func() (*playbackAPI, error) {
 		}
 		purego.RegisterFunc(fn.ptr, address)
 	}
+	for _, fn := range []struct {
+		name string
+		ptr  any
+	}{
+		{"snd_pcm_query_chmaps", &api.queryChmaps},
+		{"snd_pcm_free_chmaps", &api.freeChmaps},
+		{"snd_pcm_type", &api.pcmType},
+	} {
+		if address, err := purego.Dlsym(library, fn.name); err == nil {
+			purego.RegisterFunc(fn.ptr, address)
+		}
+	}
 	return api, nil
 })
 
 type alsaPlaybackPCM struct {
 	api    *playbackAPI
 	handle uintptr
+
+	// sample, channels and tail describe the silence written before a drain.
+	sample   sampleFormat
+	channels int
+	tail     int
+	// written reports frames written since the last drain.
+	written bool
 }
 
-func openPlaybackPCM(ctx context.Context, config PlaybackConfig, encoding audio.Encoding) (_ playbackPCM, _ audio.Format, _ int, err error) {
-	sample := formatInt16
-	if encoding.Kind == audio.FloatPCM {
-		sample = formatFloat32
-	}
-	device, rate, period, err := openPlaybackDevice(ctx, config, sample)
+// pcmStateDraining is SND_PCM_STATE_DRAINING.
+const pcmStateDraining = 5
+
+func openPlaybackPCM(ctx context.Context, config PlaybackConfig, encoding audio.Encoding) (_ playbackPCM, _ audio.Format, _ int, _ bool, err error) {
+	device, rate, period, err := openPlaybackDevice(ctx, config, playbackSampleFormat(encoding))
 	if err != nil {
-		return nil, audio.Format{}, 0, err
+		return nil, audio.Format{}, 0, false, err
 	}
-	layout, err := device.channelLayout(config.Channels)
+	layout, chmap, err := device.channelLayout(config.Channels)
 	if err != nil {
-		return nil, audio.Format{}, 0, errors.Join(fmt.Errorf("read ALSA playback PCM %q channel map: %w", config.Device, err), device.close())
+		return nil, audio.Format{}, 0, false, errors.Join(fmt.Errorf("read ALSA playback PCM %q channel map: %w", config.Device, err), device.close())
 	}
-	return device, audio.Format{RateHz: rate, Layout: layout, Encoding: encoding}, period, nil
+	chmap = chmap && !device.soundServer()
+	return device, audio.Format{RateHz: rate, Layout: layout, Encoding: encoding}, period, chmap, nil
+}
+
+// pcmTypeIOPlug is SND_PCM_TYPE_IOPLUG, the type of external I/O plugins such
+// as pipewire and pulse.
+const pcmTypeIOPlug = 28
+
+// soundServer reports whether the PCM is an external I/O plugin. Sound server
+// plugins accept any standard channel map and mix to their sink themselves,
+// so their maps do not describe the device.
+func (p *alsaPlaybackPCM) soundServer() bool {
+	return p.api.pcmType != nil && p.api.pcmType(p.handle) == pcmTypeIOPlug
+}
+
+// deviceLayout opens the PCM only to read its channel map, then closes it.
+func deviceLayout(ctx context.Context, name string) (_ audio.Layout, err error) {
+	api, err := loadPlaybackAPI()
+	if err != nil {
+		return nil, err
+	}
+	var handle uintptr
+	var pin runtime.Pinner
+	pin.Pin(&handle)
+	defer pin.Unpin()
+	if code := api.open(&handle, name, pcmPlayback, pcmNonblock); code < 0 {
+		return nil, fmt.Errorf("open ALSA playback PCM %q: %w", name, syscall.Errno(-code))
+	}
+	device := &alsaPlaybackPCM{api: api, handle: handle}
+	defer func() {
+		if cerr := device.close(); err == nil {
+			err = cerr
+		}
+	}()
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	if !device.soundServer() {
+		if layout := device.queryLayout(); layout != nil {
+			return layout, nil
+		}
+	}
+
+	// No usable channel map: use the widest channel count the PCM accepts.
+	var hw uintptr
+	var most uint32
+	pin.Pin(&hw)
+	pin.Pin(&most)
+	if code := api.hwAlloc(&hw); code < 0 {
+		return nil, playbackErr("allocate hardware parameters", int(code))
+	}
+	defer api.hwFree(hw)
+	if code := api.hwAny(handle, hw); code < 0 {
+		return nil, playbackErr("read hardware constraints", int(code))
+	}
+	if code := api.hwGetChannelsMax(hw, &most); code < 0 {
+		return nil, playbackErr("read channel count", int(code))
+	}
+	if most < 2 {
+		return audio.Layout{audio.Mono}, nil
+	}
+	return audio.Layout{audio.FrontLeft, audio.FrontRight}, nil
+}
+
+// queryLayout returns the largest layout among the PCM's channel maps, or nil
+// when it offers none that can be represented.
+func (p *alsaPlaybackPCM) queryLayout() audio.Layout {
+	if p.api.queryChmaps == nil || p.api.freeChmaps == nil {
+		return nil
+	}
+	list := p.api.queryChmaps(p.handle)
+	if list == nil {
+		return nil
+	}
+	defer p.api.freeChmaps(list)
+
+	// The result is a NULL-terminated array of snd_pcm_chmap_query_t: a type
+	// followed by a snd_pcm_chmap_t, which holds a count and that many positions.
+	var best audio.Layout
+	for i := 0; ; i++ {
+		entry := *(*unsafe.Pointer)(unsafe.Add(unsafe.Pointer(list), i*int(unsafe.Sizeof(uintptr(0)))))
+		if entry == nil {
+			break
+		}
+		header := unsafe.Slice((*uint32)(entry), 2)
+		count := int(header[1])
+		if count < 1 || count > maxPlaybackChannels || count <= len(best) {
+			continue
+		}
+		layout, err := layoutFromPositions(unsafe.Slice((*uint32)(entry), 2+count)[2:])
+		if err == nil {
+			best = layout
+		}
+	}
+	return best
 }
 
 func openPlaybackDevice(ctx context.Context, config PlaybackConfig, sample sampleFormat) (_ *alsaPlaybackPCM, _ int, _ int, err error) {
@@ -372,55 +509,36 @@ func (p *alsaPlaybackPCM) configure(ctx context.Context, config PlaybackConfig, 
 			return 0, 0, playbackErr(step.op, int(code))
 		}
 	}
+	p.sample, p.channels = sample, config.Channels
+	p.tail = max(int(period), int(rate)/50)
 	return int(rate), int(period), nil
 }
 
-func (p *alsaPlaybackPCM) channelLayout(channels int) (audio.Layout, error) {
+// channelLayout reads the opened PCM's channel map. The second result reports
+// whether the layout came from a map rather than the mono and stereo defaults.
+func (p *alsaPlaybackPCM) channelLayout(channels int) (audio.Layout, bool, error) {
 	mapping := p.api.getChmap(p.handle)
 	if mapping == nil {
 		switch channels {
 		case 1:
-			return audio.Layout{audio.Mono}, nil
+			return audio.Layout{audio.Mono}, false, nil
 		case 2:
-			return audio.Layout{
-				audio.FrontLeft,
-				audio.FrontRight,
-			}, nil
+			return audio.Layout{audio.FrontLeft, audio.FrontRight}, false, nil
 		default:
-			return nil, fmt.Errorf("PCM provided no channel map for %d channels", channels)
+			return nil, false, fmt.Errorf("PCM provided no channel map for %d channels", channels)
 		}
 	}
 	defer p.api.free(unsafe.Pointer(mapping))
 
 	// snd_pcm_chmap_t contains a count followed by that many position values.
-	positions := [...]audio.Channel{
-		2:  audio.Mono,
-		3:  audio.FrontLeft,
-		4:  audio.FrontRight,
-		5:  audio.BackLeft,
-		6:  audio.BackRight,
-		7:  audio.FrontCenter,
-		8:  audio.Subwoofer,
-		9:  audio.SideLeft,
-		10: audio.SideRight,
-		11: audio.BackCenter,
-	}
 	if int(*mapping) != channels {
-		return nil, fmt.Errorf("unsupported channel map of %d positions for %d channels", *mapping, channels)
+		return nil, false, fmt.Errorf("unsupported channel map of %d positions for %d channels", *mapping, channels)
 	}
-	layout := make(audio.Layout, channels)
-	for i, position := range unsafe.Slice(mapping, channels+1)[1:] {
-		// The driver-specific flag means the low bits are not a standard position.
-		if position&(1<<17) != 0 {
-			return nil, fmt.Errorf("driver-specific channel position %#x", position)
-		}
-		index := position & 0xffff // SND_CHMAP_POSITION_MASK
-		if index < 2 || index >= uint32(len(positions)) || slices.Contains(layout[:i], positions[index]) {
-			return nil, fmt.Errorf("unsupported or repeated channel position %#x", position)
-		}
-		layout[i] = positions[index]
+	layout, err := layoutFromPositions(unsafe.Slice(mapping, channels+1)[1:])
+	if err != nil {
+		return nil, false, err
 	}
-	return layout, nil
+	return layout, true, nil
 }
 
 func (p *alsaPlaybackPCM) writeFrames(ctx context.Context, frames unsafe.Pointer, count int) (int, error) {
@@ -430,6 +548,7 @@ func (p *alsaPlaybackPCM) writeFrames(ctx context.Context, frames unsafe.Pointer
 		}
 		code := p.api.writei(p.handle, frames, uint(count))
 		if code > 0 {
+			p.written = true
 			return code, nil
 		}
 		op := "write"
@@ -481,7 +600,17 @@ func (p *alsaPlaybackPCM) resume(ctx context.Context) error {
 	}
 }
 
+// drain plays the written frames, then prepares the PCM for new ones. It
+// first writes p.tail frames of silence, because some devices stop before the
+// last frames reach the output. snd-aloop drops up to one timer tick, 4 ms at
+// HZ=250, from what its capture side receives.
 func (p *alsaPlaybackPCM) drain(ctx context.Context) error {
+	if p.written {
+		if err := p.writeSilence(ctx); err != nil {
+			return err
+		}
+		p.written = false
+	}
 	for {
 		if err := ctx.Err(); err != nil {
 			return err
@@ -492,7 +621,11 @@ func (p *alsaPlaybackPCM) drain(ctx context.Context) error {
 		case -int32(syscall.EINTR):
 			continue
 		case -int32(syscall.EAGAIN):
-			// A writable PCM can still be draining. Retry without polling for writability.
+			// A nonblocking hw PCM returns EAGAIN even once draining has
+			// finished, so the state tells when it is done.
+			if p.api.state(p.handle) != pcmStateDraining {
+				return playbackErr("prepare after drain", int(p.api.prepare(p.handle)))
+			}
 			if err := waitPlaybackRetry(ctx); err != nil {
 				return err
 			}
@@ -504,6 +637,29 @@ func (p *alsaPlaybackPCM) drain(ctx context.Context) error {
 			return playbackErr("drain", int(code))
 		}
 	}
+}
+
+func (p *alsaPlaybackPCM) writeSilence(ctx context.Context) error {
+	if p.tail <= 0 {
+		return nil
+	}
+	size := p.api.toBytes(p.handle, p.tail)
+	if size <= 0 {
+		return playbackErr("size drain silence", min(size, -int(syscall.EINVAL)))
+	}
+	silence := make([]byte, size)
+	if code := p.api.silence(int32(p.sample), unsafe.Pointer(&silence[0]), uint(p.tail*p.channels)); code < 0 {
+		return playbackErr("fill drain silence", int(code))
+	}
+	frameBytes := size / p.tail
+	for offset := 0; offset < p.tail; {
+		n, err := p.writeFrames(ctx, unsafe.Pointer(&silence[offset*frameBytes]), p.tail-offset)
+		if err != nil {
+			return err
+		}
+		offset += n
+	}
+	return nil
 }
 
 func (p *alsaPlaybackPCM) close() error {

@@ -1,0 +1,23 @@
+decode.sha256 = 64bcf5af50d8ab7cfe99258d199738171dd375701cc16015c186fb886b4319e0
+seek.middle.tail.sha256 = 8279c8f1166f4b2d5cd5ee9ee1dee960dcb84407ba222891191fdb029e18e337
+seek.one.tail.sha256 = 25ae7a2e09faef5b89e3b4dc4ed9bb8911f7ac98cc13210ee4017d52f94239e9
+seek.last.tail.sha256 = 1734c674fef7b2fb75de6d3db0958f1ce3f25eef0bbe41e95859725275cd767b
+seek.start.tail.sha256 = 64bcf5af50d8ab7cfe99258d199738171dd375701cc16015c186fb886b4319e0
+seek.third.tail.sha256 = 0364bb0b2a406d1b256e8459abd0e41371e3d14c657e6084a039f1303b85b02a
+seek.recover.tail.sha256 = d99ffdc2f10729772d1b485c37c0bdb25c07eedc88f54f308f5b2f2711c2cca7
+convert.float32.sha256 = 64bcf5af50d8ab7cfe99258d199738171dd375701cc16015c186fb886b4319e0
+convert.int16.sha256 = 072a4ccbc90abf1f9ccbe81fd4673764471e00972a163d9215f989e250adbeb6
+resample.decode.sha256 = 09bcdd9fa342270ded9ab00aca4ccc5cd8432f2d3311f0ac7530f5fd47ff7fa6
+resample.seek.middle.tail.sha256 = f4687de5ef1bc4c70fdcb1a6fd6cf0558c55bfc79078f36c655a8ea8bb0be79c
+resample.seek.one.tail.sha256 = 1efe78af65aa0db67335f751fd984050cab22bc5ba43403379830072055158b9
+resample.seek.last.tail.sha256 = 8221b4a0b9c04239f05765089cdac7b5adbde14966186ba0902b446f90545ab7
+resample.seek.start.tail.sha256 = 09bcdd9fa342270ded9ab00aca4ccc5cd8432f2d3311f0ac7530f5fd47ff7fa6
+resample.seek.third.tail.sha256 = 63ccbda10a6a97422dc79423964fd16242c7cccaba03d4159c2ea50cf3980079
+resample.seek.recover.tail.sha256 = 8945b3b3893d768ae63f911d94f5bd2312ff746c690f07ebebe046d1cf3c0824
+truncated.quarter.open = decoder="matroska" rate=48000 channels=2 float32 count=unknown frames=2816 end=unexpected-eof sha256=53c65043111aaacf312b1be97923f3c993a3870308b5043d4fa0d0d731fada4a close=ok
+truncated.half.open = decoder="matroska" rate=48000 channels=2 float32 count=unknown frames=7424 end=unexpected-eof sha256=4c1b3f11d91a3acd81d34d1a6476f50d19b85cb6e2b10e8add693a7f42db1f6b close=ok
+truncated.nine-tenths.open = decoder="matroska" rate=48000 channels=2 float32 count=unknown frames=15104 end=unexpected-eof sha256=1b377eed5564a6c67a7f27e13889e925a67cb0cc7083ac88e5ffdab435a08d7b close=ok
+truncated.minus-one.open = decoder="matroska" rate=48000 channels=2 float32 count=18176 frames=18176 end=eof sha256=64bcf5af50d8ab7cfe99258d199738171dd375701cc16015c186fb886b4319e0 close=ok
+id3-prefix.open = decoder="matroska" rate=48000 channels=2 float32 count=18176 frames=18176 end=eof sha256=64bcf5af50d8ab7cfe99258d199738171dd375701cc16015c186fb886b4319e0 close=ok
+id3-prefix.forward = decoder="matroska" rate=48000 channels=2 float32 count=unavailable frames=18176 end=eof sha256=64bcf5af50d8ab7cfe99258d199738171dd375701cc16015c186fb886b4319e0 close=ok
+option.packet-limit-1 = decoder="matroska" rate=48000 channels=2 float32 count=18176 frames=1280 end=packet-limit sha256=46aa05101d2a606d1681682f805374338094fbece29c1ad6b8ac523d9bbb535e close=ok

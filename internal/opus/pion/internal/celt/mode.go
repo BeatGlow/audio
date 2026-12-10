@@ -1,6 +1,3 @@
-// SPDX-FileCopyrightText: 2026 The Pion community <https://pion.ly>
-// SPDX-License-Identifier: MIT
-
 package celt
 
 // Mode describes the static 48 kHz CELT mode from RFC 6716 Section 4.3.
@@ -23,34 +20,9 @@ func DefaultMode() *Mode {
 	return &defaultMode
 }
 
-// SampleRate returns the CELT synthesis sample rate.
-func (m *Mode) SampleRate() int {
-	return m.sampleRate
-}
-
 // BandCount returns the number of CELT energy bands.
 func (m *Mode) BandCount() int {
 	return len(m.bandEdges) - 1
-}
-
-// MaxLM returns the maximum CELT frame-size shift.
-func (m *Mode) MaxLM() int {
-	return m.maxLM
-}
-
-// ShortBlockSampleCount returns the CELT 2.5 ms block size at 48 kHz.
-func (m *Mode) ShortBlockSampleCount() int {
-	return m.shortBlockSampleCount
-}
-
-// FrameSampleCount returns the sample count per channel for a CELT LM.
-// RFC 6716 Section 4.3.3 defines LM as log2(frame_size/120).
-func (m *Mode) FrameSampleCount(lm int) (int, error) {
-	if lm < 0 || lm > m.maxLM {
-		return 0, errInvalidLM
-	}
-
-	return m.shortBlockSampleCount << lm, nil
 }
 
 // LMForFrameSampleCount maps a sample count per channel to a CELT LM.
@@ -62,34 +34,6 @@ func (m *Mode) LMForFrameSampleCount(frameSampleCount int) (int, error) {
 	}
 
 	return 0, errInvalidFrameSize
-}
-
-// BandEdges returns the RFC 6716 Table 55 MDCT bin edges scaled for a CELT LM.
-func (m *Mode) BandEdges(lm int) ([]int, error) {
-	if lm < 0 || lm > m.maxLM {
-		return nil, errInvalidLM
-	}
-
-	edges := make([]int, len(m.bandEdges))
-	for i, edge := range m.bandEdges {
-		edges[i] = int(edge) << lm
-	}
-
-	return edges, nil
-}
-
-// BandWidth returns the number of MDCT bins in one energy band for a CELT LM.
-func (m *Mode) BandWidth(band, lm int) (int, error) {
-	if band < 0 || band >= m.BandCount() {
-		return 0, errInvalidBand
-	}
-
-	edges, err := m.BandEdges(lm)
-	if err != nil {
-		return 0, err
-	}
-
-	return edges[band+1] - edges[band], nil
 }
 
 // BandRangeForSampleRate returns the coded CELT band range for an Opus bandwidth sample rate.

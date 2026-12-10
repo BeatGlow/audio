@@ -3,8 +3,6 @@ package heaac
 import (
 	"fmt"
 	"io"
-
-	"github.com/BeatGlow/audio/codec/aac/config"
 )
 
 // The PS payload syntax is defined by ISO/IEC 14496-3, Tables 8.9-8.14.
@@ -53,37 +51,37 @@ var (
 	psEnvelopeCount  = [2][4]int{{0, 1, 2, 4}, {1, 2, 3, 4}}
 )
 
-func (p *psDecoder) parse(b *config.Bits, bitsLeft int) error {
+func (p *psDecoder) parse(b *bitReader, bitsLeft int) error {
 	if b.Err != nil {
 		return b.Err
 	}
-	start := b.Position()
+	start := b.Pos
 	f := psFrame{header: p.frame.header}
-	headerPresent := b.Uint(1) != 0
+	headerPresent := b.Int(1) != 0
 	if headerPresent {
-		f.header.iid = b.Uint(1) != 0
+		f.header.iid = b.Int(1) != 0
 		f.header.iidMode = 0
 		if f.header.iid {
-			f.header.iidMode = b.Uint(3)
+			f.header.iidMode = b.Int(3)
 		}
-		f.header.icc = b.Uint(1) != 0
+		f.header.icc = b.Int(1) != 0
 		f.header.iccMode = 0
 		if f.header.icc {
-			f.header.iccMode = b.Uint(3)
+			f.header.iccMode = b.Int(3)
 		}
-		f.header.extension = b.Uint(1) != 0
+		f.header.extension = b.Int(1) != 0
 	}
 	if f.header.iidMode >= len(psParameterCount) || f.header.iccMode >= len(psParameterCount) {
 		return fmt.Errorf("%w: reserved PS parameter mode", errSBR)
 	}
 
-	frameClass := b.Uint(1)
-	f.count = psEnvelopeCount[frameClass][b.Uint(2)]
+	frameClass := b.Int(1)
+	f.count = psEnvelopeCount[frameClass][b.Int(2)]
 	for i := range f.count {
 		if frameClass == 0 {
 			f.end[i] = sbrSlots * (i + 1) / f.count
 		} else {
-			f.end[i] = b.Uint(5) + 1
+			f.end[i] = b.Int(5) + 1
 			if i != 0 && f.end[i] <= f.end[i-1] {
 				return fmt.Errorf("%w: unordered PS envelope borders", errSBR)
 			}
@@ -134,7 +132,7 @@ func (p *psDecoder) parse(b *config.Bits, bitsLeft int) error {
 	if b.Err != nil {
 		return b.Err
 	}
-	if b.Position()-start > bitsLeft {
+	if b.Pos-start > bitsLeft {
 		return io.ErrUnexpectedEOF
 	}
 
@@ -162,25 +160,24 @@ func (p *psDecoder) parse(b *config.Bits, bitsLeft int) error {
 	return nil
 }
 
-func (f *psFrame) readExtension(b *config.Bits, previous psParameters) (bool, error) {
-	length := b.Uint(4)
+func (f *psFrame) readExtension(b *bitReader, previous psParameters) (bool, error) {
+	length := b.Int(4)
 	if length == 15 {
-		length += b.Uint(8)
+		length += b.Int(8)
 	}
 	if b.Err != nil {
 		return false, b.Err
 	}
-	data, err := b.Reader.Take(8 * length)
-	if err != nil {
-		return false, err
+	extension, ok := b.Sub(8 * length)
+	if !ok {
+		return false, io.ErrUnexpectedEOF
 	}
-	extension := config.Bits{Reader: data}
 	independent := true
-	for data.Remaining() >= 8 && extension.Err == nil {
-		if extension.Uint(2) != 0 { // reserved extension version
+	for extension.Remaining() >= 8 && extension.Err == nil {
+		if extension.Int(2) != 0 { // reserved extension version
 			break
 		}
-		f.phase = extension.Uint(1) != 0
+		f.phase = extension.Int(1) != 0
 		if f.phase {
 			if !f.header.iid {
 				return false, fmt.Errorf("%w: PS phase data requires IID", errSBR)
@@ -195,7 +192,7 @@ func (f *psFrame) readExtension(b *config.Bits, previous psParameters) (bool, er
 				lastIPD, lastOPD = &next.ipd, &next.opd
 			}
 		}
-		extension.Uint(1) // reserved_ps
+		extension.Int(1) // reserved_ps
 	}
 	return independent, extension.Err
 }
@@ -203,9 +200,9 @@ func (f *psFrame) readExtension(b *config.Bits, previous psParameters) (bool, er
 // readPSValues reconstructs differentially coded indices. A phase book has
 // unsigned deltas and wraps the accumulated index to an eighth of a turn.
 func readPSValues(
-	b *config.Bits, books *[2]psHuffman, dst []int, previous *[psMaxBands]int, low, high int,
+	b *bitReader, books *[2]psHuffman, dst []int, previous *[psMaxBands]int, low, high int,
 ) (frequency bool) {
-	time := b.Uint(1)
+	time := b.Int(1)
 	book := &books[time]
 	var last int
 	for i := range dst {

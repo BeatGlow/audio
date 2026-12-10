@@ -1,0 +1,217 @@
+fixture.kind = container
+fixture.bytes = 124
+fixture.sha256 = 1b7a040623eb58057a74c7855cfeb1428141dd2c877b26fcd5ae4e00447ab51f
+inspect = codec="" rate=0
+inspect.forward = codec="" rate=0
+read-metadata.error = ok
+read-metadata.tags = 0
+read-metadata.artwork = 0
+open.error = ok
+open.decoder = "MIDI"
+open.format = rate=48000 channels=2 layout=FL,FR encoding=float32
+open.can-seek = true
+open.frame-count = unavailable
+open.duration = unavailable
+metadata.open.tags = 0
+metadata.open.artwork = 0
+decode.frames = 306241
+decode.end = eof
+decode.sha256 = 0e3974d89cbae53f5f3837b2ba3c845bd279c693ca8e50a283f6c41c849d7ccc
+decode.ch0.stats = 0.0152179 0.0961746 0.0000001 0
+decode.ch1.stats = 0.0152179 0.0961746 0.0000001 0
+metadata.end.tags = 0
+metadata.end.artwork = 0
+updates.count = 0
+decode.after-end = frames=0 error=eof
+close = ok
+close.again = ok
+close.read-after = frames=0 error=closed-pipe
+decode.next-block = same-as-decode
+forward.can-seek = true
+forward.frame-count = unavailable
+forward.decode = same-as-decode
+forward.seek-to-start = ok
+forward.after-seek = frames=16 error=ok
+seek.middle = frame=153121 error=ok
+seek.middle.update = count=1 frame=153121 exact=true
+seek.middle.tail.frames = 153120
+seek.middle.tail.end = eof
+seek.middle.tail.sha256 = dccb640f4f4425c1b490e2c22ab0f7a703d196aa17812335f1a69c892e98031a
+seek.middle.tail.ch0.stats = 0.0140517 0.0925946 -0.0005100 0
+seek.middle.tail.ch1.stats = 0.0140517 0.0925946 -0.0005100 0
+seek.middle.tail.matches-linear = true
+seek.one = frame=1 error=ok
+seek.one.update = count=1 frame=1 exact=true
+seek.one.tail.frames = 306240
+seek.one.tail.end = eof
+seek.one.tail.sha256 = 63ddd3badba7d7bbc4b34e1cd43d0bbe23b9eac2045a55c7bba9c7f963d61a12
+seek.one.tail.ch0.stats = 0.0152180 0.0961746 0.0000001 0
+seek.one.tail.ch1.stats = 0.0152180 0.0961746 0.0000001 0
+seek.one.tail.matches-linear = true
+seek.last = frame=306240 error=ok
+seek.last.update = count=1 frame=306240 exact=true
+seek.last.tail.frames = 1
+seek.last.tail.end = eof
+seek.last.tail.sha256 = cca19da66b294ecc5522771b9bf136822b227cc7c54647faf7fde32a159b83d4
+seek.last.tail.ch0.stats = 0.0000119 0.0000119 -0.0000119 0
+seek.last.tail.ch1.stats = 0.0000119 0.0000119 -0.0000119 0
+seek.last.tail.matches-linear = true
+seek.start = frame=0 error=ok
+seek.start.update = count=1 frame=0 exact=true
+seek.start.tail.frames = 306241
+seek.start.tail.end = eof
+seek.start.tail.sha256 = 0e3974d89cbae53f5f3837b2ba3c845bd279c693ca8e50a283f6c41c849d7ccc
+seek.start.tail.ch0.stats = 0.0152179 0.0961746 0.0000001 0
+seek.start.tail.ch1.stats = 0.0152179 0.0961746 0.0000001 0
+seek.start.tail.matches-linear = true
+seek.third = frame=102080 error=ok
+seek.third.update = count=1 frame=102080 exact=true
+seek.third.tail.frames = 204161
+seek.third.tail.end = eof
+seek.third.tail.sha256 = 52116a9c81d7936a249079c0f27e623b65d54d318a7147b6309d8ccda47c117b
+seek.third.tail.ch0.stats = 0.0148564 0.0933034 -0.0003435 0
+seek.third.tail.ch1.stats = 0.0148564 0.0933034 -0.0003435 0
+seek.third.tail.matches-linear = true
+seek.end = frame=306241 error=ok
+seek.end.update = count=1 frame=306241 exact=true
+seek.end.tail.frames = 0
+seek.end.tail.end = eof
+seek.end.tail.sha256 = e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+seek.end.tail.matches-linear = true
+seek.past-end = frame=306242 error=ok
+seek.past-end.update = count=1 frame=306242 exact=true
+seek.past-end.tail.frames = 0
+seek.past-end.tail.end = eof
+seek.past-end.tail.sha256 = e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+seek.past-end.tail.matches-linear = uncompared
+seek.negative = frame=-1 error=other
+seek.recover = frame=76560 error=ok
+seek.recover.update = count=1 frame=76560 exact=true
+seek.recover.tail.frames = 229681
+seek.recover.tail.end = eof
+seek.recover.tail.sha256 = 444cc86615756bd971f9b5e0c08f9ac5b3ddb50db15c037c72b3f9925df8aefb
+seek.recover.tail.ch0.stats = 0.0147074 0.0961746 -0.0000429 0
+seek.recover.tail.ch1.stats = 0.0147074 0.0961746 -0.0000429 0
+seek.recover.tail.matches-linear = true
+convert.float32.format = rate=48000 channels=2 layout=FL,FR encoding=float32
+convert.float32.frames = 306241
+convert.float32.end = eof
+convert.float32.sha256 = 0e3974d89cbae53f5f3837b2ba3c845bd279c693ca8e50a283f6c41c849d7ccc
+convert.float32.ch0.stats = 0.0152179 0.0961746 0.0000001 0
+convert.float32.ch1.stats = 0.0152179 0.0961746 0.0000001 0
+convert.int16.format = rate=48000 channels=2 layout=FL,FR encoding=signed16
+convert.int16.frames = 306241
+convert.int16.end = eof
+convert.int16.sha256 = 301251731880fbc607e8e86a1272fe9e3bae909d5aacc8e52da44ae6d3884211
+resample.decoder = "MIDI"
+resample.format = rate=44100 channels=2 layout=FL,FR encoding=float32
+resample.can-seek = true
+resample.frame-count = unavailable
+resample.duration = unavailable
+resample.decode.frames = 281463
+resample.decode.end = eof
+resample.decode.sha256 = a4134095d7b5d1649b12d025cfdeda462f8c19736ca453028382b04bdfc47357
+resample.decode.ch0.stats = 0.0152151 0.0961147 0.0000001 0
+resample.decode.ch1.stats = 0.0152151 0.0961147 0.0000001 0
+resample.seek.middle = frame=140732 error=ok
+resample.seek.middle.update = count=1 frame=140732 exact=true
+resample.seek.middle.tail.frames = 140731
+resample.seek.middle.tail.end = eof
+resample.seek.middle.tail.sha256 = 387a239047825178f4e28b8d38cc521eeb35411218282374c33aaf5b855a5b8c
+resample.seek.middle.tail.ch0.stats = 0.0140395 0.0925962 -0.0005005 0
+resample.seek.middle.tail.ch1.stats = 0.0140395 0.0925962 -0.0005005 0
+resample.seek.middle.tail.matches-linear = true
+resample.seek.one = frame=1 error=ok
+resample.seek.one.update = count=1 frame=1 exact=true
+resample.seek.one.tail.frames = 281462
+resample.seek.one.tail.end = eof
+resample.seek.one.tail.sha256 = 58dd93cfcc6683ec895af25ddee59b2a00634f6bf4e25d39a8f49ebd72aeb68c
+resample.seek.one.tail.ch0.stats = 0.0152152 0.0961147 0.0000001 0
+resample.seek.one.tail.ch1.stats = 0.0152152 0.0961147 0.0000001 0
+resample.seek.one.tail.matches-linear = true
+resample.seek.last = frame=281462 error=ok
+resample.seek.last.update = count=1 frame=281462 exact=true
+resample.seek.last.tail.frames = 1
+resample.seek.last.tail.end = eof
+resample.seek.last.tail.sha256 = 3e7070ecf0ee5763e20dc6473b9e3cffad5eaa41e5a777318f7743a20da61c6f
+resample.seek.last.tail.ch0.stats = 0.0000114 0.0000114 -0.0000114 0
+resample.seek.last.tail.ch1.stats = 0.0000114 0.0000114 -0.0000114 0
+resample.seek.last.tail.matches-linear = true
+resample.seek.start = frame=0 error=ok
+resample.seek.start.update = count=1 frame=0 exact=true
+resample.seek.start.tail.frames = 281463
+resample.seek.start.tail.end = eof
+resample.seek.start.tail.sha256 = a4134095d7b5d1649b12d025cfdeda462f8c19736ca453028382b04bdfc47357
+resample.seek.start.tail.ch0.stats = 0.0152151 0.0961147 0.0000001 0
+resample.seek.start.tail.ch1.stats = 0.0152151 0.0961147 0.0000001 0
+resample.seek.start.tail.matches-linear = true
+resample.seek.third = frame=93821 error=ok
+resample.seek.third.update = count=1 frame=93821 exact=true
+resample.seek.third.tail.frames = 187642
+resample.seek.third.tail.end = eof
+resample.seek.third.tail.sha256 = aba5fc10daf92c5526ab659655bd36c04f6db07ec0aa9d2372c0d4312f537154
+resample.seek.third.tail.ch0.stats = 0.0148520 0.0932554 -0.0003425 0
+resample.seek.third.tail.ch1.stats = 0.0148520 0.0932554 -0.0003425 0
+resample.seek.third.tail.matches-linear = true
+resample.seek.end = frame=281463 error=ok
+resample.seek.end.update = count=1 frame=281463 exact=true
+resample.seek.end.tail.frames = 0
+resample.seek.end.tail.end = eof
+resample.seek.end.tail.sha256 = e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+resample.seek.end.tail.matches-linear = true
+resample.seek.past-end = frame=281464 error=ok
+resample.seek.past-end.update = count=1 frame=281464 exact=true
+resample.seek.past-end.tail.frames = 0
+resample.seek.past-end.tail.end = eof
+resample.seek.past-end.tail.sha256 = e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+resample.seek.past-end.tail.matches-linear = uncompared
+resample.seek.negative = frame=-1 error=other
+resample.seek.recover = frame=70365 error=ok
+resample.seek.recover.update = count=1 frame=70365 exact=true
+resample.seek.recover.tail.frames = 211098
+resample.seek.recover.tail.end = eof
+resample.seek.recover.tail.sha256 = 4064e6184803fcc4ef020e5c37aab113d58ef91dec05fb6ffdf2f72201c75c40
+resample.seek.recover.tail.ch0.stats = 0.0147046 0.0961147 -0.0000425 0
+resample.seek.recover.tail.ch1.stats = 0.0147046 0.0961147 -0.0000425 0
+resample.seek.recover.tail.matches-linear = true
+truncated.0.open = open-error=unsupported-format
+truncated.0.inspect = codec="" rate=0 metadata-error=eof
+truncated.1.open = open-error=unexpected-eof
+truncated.1.inspect = codec="" rate=0 metadata-error=eof
+truncated.4.open = open-error=unsupported-format
+truncated.4.inspect = codec="" rate=0 metadata-error=unsupported-format
+truncated.16.open = open-error=unexpected-eof
+truncated.16.inspect = codec="" rate=0 metadata-error=unexpected-eof
+truncated.64.open = decoder="MIDI" rate=48000 channels=2 float32 count=unavailable frames=264001 end=eof sha256=d3627bb00db22e270ccb10e5cef9330c722a675e8fd3550dcadcdc989bc6db09 close=ok
+truncated.64.inspect = codec="" rate=0 metadata-error=ok
+truncated.quarter.open = decoder="MIDI" rate=48000 channels=2 float32 count=unavailable frames=1 end=eof sha256=af5570f5a1810b7af78caf4bc70a660f0df51e42baf91d4de5b2328de0e83dfc close=ok
+truncated.quarter.inspect = codec="" rate=0 metadata-error=ok
+truncated.half.open = decoder="MIDI" rate=48000 channels=2 float32 count=unavailable frames=264001 end=eof sha256=d3627bb00db22e270ccb10e5cef9330c722a675e8fd3550dcadcdc989bc6db09 close=ok
+truncated.half.inspect = codec="" rate=0 metadata-error=ok
+truncated.nine-tenths.open = decoder="MIDI" rate=48000 channels=2 float32 count=unavailable frames=264001 end=eof sha256=b161129a2847b109ce3b05f07af0a634ac41d05e6eef22ce9751a29a583f6e72 close=ok
+truncated.nine-tenths.inspect = codec="" rate=0 metadata-error=ok
+truncated.minus-one.open = decoder="MIDI" rate=48000 channels=2 float32 count=unavailable frames=306241 end=eof sha256=0e3974d89cbae53f5f3837b2ba3c845bd279c693ca8e50a283f6c41c849d7ccc close=ok
+truncated.minus-one.inspect = codec="" rate=0 metadata-error=ok
+id3-prefix.open = decoder="MIDI" rate=48000 channels=2 float32 count=unavailable frames=306241 end=eof sha256=0e3974d89cbae53f5f3837b2ba3c845bd279c693ca8e50a283f6c41c849d7ccc close=ok
+id3-prefix.forward = decoder="MIDI" rate=48000 channels=2 float32 count=unavailable frames=306241 end=eof sha256=0e3974d89cbae53f5f3837b2ba3c845bd279c693ca8e50a283f6c41c849d7ccc close=ok
+id3-prefix.inspect = codec="" rate=0
+id3-prefix.read-metadata.error = ok
+id3-prefix.read-metadata.tags = 2
+id3-prefix.read-metadata.tag000 = namespace="id3" name="TIT2" qualifier="" values=["Golden leading title"] normalized=none language="" locale=0 scope=file key=title
+id3-prefix.read-metadata.tag001 = namespace="id3" name="TPE1" qualifier="" values=["Golden leading artist"] normalized=none language="" locale=0 scope=file key=artists
+id3-prefix.read-metadata.key.title = first="Golden leading title" values=["Golden leading title"]
+id3-prefix.read-metadata.key.artists = first="Golden leading artist" values=["Golden leading artist"]
+id3-prefix.read-metadata.artwork = 0
+id3-prefix.metadata.tags = 2
+id3-prefix.metadata.tag000 = namespace="id3" name="TIT2" qualifier="" values=["Golden leading title"] normalized=none language="" locale=0 scope=file key=title
+id3-prefix.metadata.tag001 = namespace="id3" name="TPE1" qualifier="" values=["Golden leading artist"] normalized=none language="" locale=0 scope=file key=artists
+id3-prefix.metadata.key.title = first="Golden leading title" values=["Golden leading title"]
+id3-prefix.metadata.key.artists = first="Golden leading artist" values=["Golden leading artist"]
+id3-prefix.metadata.artwork = 0
+option.track-1 = open-error=track-selection-unsupported
+option.packet-limit-1 = decoder="MIDI" rate=48000 channels=2 float32 count=unavailable frames=306241 end=eof sha256=0e3974d89cbae53f5f3837b2ba3c845bd279c693ca8e50a283f6c41c849d7ccc close=ok
+canceled.open = open-error=canceled
+canceled.read-metadata = canceled
+canceled.read = frames=0 error=canceled
+canceled.seek = canceled
+canceled.close = ok

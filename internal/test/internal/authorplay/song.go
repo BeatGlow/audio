@@ -3,8 +3,8 @@ package authorplay
 import (
 	"time"
 
+	"github.com/BeatGlow/audio/media/sequencer"
 	"github.com/BeatGlow/audio/synth"
-	"github.com/BeatGlow/audio/tracker"
 )
 
 type event struct {
@@ -154,15 +154,15 @@ const (
 )
 
 func compose(bank [instrumentCount]synth.Instrument[float32]) (
-	*tracker.Song[float32], [instrumentCount]tracker.InstrumentID, error,
+	*sequencer.Song[float32], [instrumentCount]sequencer.InstrumentID, error,
 ) {
-	var ids [instrumentCount]tracker.InstrumentID
-	initial := tracker.Timing{
+	var ids [instrumentCount]sequencer.InstrumentID
+	initial := sequencer.Timing{
 		BPM:         150,
 		RowsPerBeat: 2,
 		TicksPerRow: 4,
 	}
-	song, err := tracker.NewSong[float32](8, initial)
+	song, err := sequencer.NewSong[float32](8, initial)
 	if err != nil {
 		return nil, ids, err
 	}
@@ -180,13 +180,13 @@ func compose(bank [instrumentCount]synth.Instrument[float32]) (
 	if err != nil {
 		return nil, ids, err
 	}
-	if err := song.SetOrder([]tracker.PatternID{a, b, a}); err != nil {
+	if err := song.SetOrder([]sequencer.PatternID{a, b, a}); err != nil {
 		return nil, ids, err
 	}
 	if err := song.SetRowTiming(a, 1, initial); err != nil {
 		return nil, ids, err
 	}
-	if err := song.SetRowTiming(b, 0, tracker.Timing{
+	if err := song.SetRowTiming(b, 0, sequencer.Timing{
 		BPM:         187.5,
 		RowsPerBeat: 2,
 		TicksPerRow: 4,
@@ -217,7 +217,7 @@ func compose(bank [instrumentCount]synth.Instrument[float32]) (
 	if err := appendEffects(song, a, 9, melodyChannel, dimmer); err != nil {
 		return nil, ids, err
 	}
-	if err := appendEffects(song, a, 17, melodyChannel, tracker.Volume{Gain: .50}); err != nil {
+	if err := appendEffects(song, a, 17, melodyChannel, sequencer.Volume{Gain: .50}); err != nil {
 		return nil, ids, err
 	}
 	if err := appendEffects(
@@ -225,16 +225,16 @@ func compose(bank [instrumentCount]synth.Instrument[float32]) (
 		b,
 		0,
 		melodyChannel,
-		tracker.NoteDelay{Ticks: 1},
-		tracker.PitchSlide{SemitonesPerTick: .08},
+		sequencer.NoteDelay{Ticks: 1},
+		sequencer.PitchSlide{SemitonesPerTick: .08},
 	); err != nil {
 		return nil, ids, err
 	}
 
 	for _, phrase := range []struct {
-		id    tracker.PatternID
+		id    sequencer.PatternID
 		start int
-		drum  tracker.InstrumentID
+		drum  sequencer.InstrumentID
 	}{
 		{
 			a,
@@ -266,13 +266,13 @@ func compose(bank [instrumentCount]synth.Instrument[float32]) (
 			if i%8 == 4 {
 				gain = .25
 			}
-			if err := song.SetCell(phrase.id, row, drumChannel, tracker.Cell{
-				Effects: []tracker.EffectSpec{rawNote{
+			if err := song.SetCell(phrase.id, row, drumChannel, sequencer.Cell{
+				Effects: []sequencer.EffectSpec{rawNote{
 					id:         phrase.drum,
 					gain:       gain,
 					sourceRate: clipRate,
 					ratio:      1,
-					prior:      tracker.CutPrior,
+					prior:      sequencer.CutPrior,
 				}},
 			}); err != nil {
 				return nil, ids, err
@@ -280,7 +280,7 @@ func compose(bank [instrumentCount]synth.Instrument[float32]) (
 		}
 	}
 
-	ornament, err := noteCell("D5", ids[pluck], .135, tracker.Retrigger{
+	ornament, err := noteCell("D5", ids[pluck], .135, sequencer.Retrigger{
 		Every:         2,
 		ResetEnvelope: true,
 	})
@@ -290,7 +290,7 @@ func compose(bank [instrumentCount]synth.Instrument[float32]) (
 	if err := song.SetCell(b, 6, ornamentChannel, ornament); err != nil {
 		return nil, ids, err
 	}
-	for i, prior := range []tracker.PriorVoice{tracker.CutPrior, tracker.KeepPrior, tracker.ReleasePrior} {
+	for i, prior := range []sequencer.PriorVoice{sequencer.CutPrior, sequencer.KeepPrior, sequencer.ReleasePrior} {
 		if err := appendEffects(song, b, 8+i, overlayChannel, rawNote{
 			id:           ids[sustain],
 			gain:         .09,
@@ -306,10 +306,10 @@ func compose(bank [instrumentCount]synth.Instrument[float32]) (
 	if err := appendEffects(song, b, 11, overlayChannel, fadeEffect(28*time.Millisecond)); err != nil {
 		return nil, ids, err
 	}
-	if err := song.SetCell(b, 12, overlayChannel, tracker.Cell{Action: tracker.NoteCut}); err != nil {
+	if err := song.SetCell(b, 12, overlayChannel, sequencer.Cell{Action: sequencer.NoteCut}); err != nil {
 		return nil, ids, err
 	}
-	if err := appendEffects(song, a, 33, bassChannel, tracker.Volume{Gain: 0}); err != nil {
+	if err := appendEffects(song, a, 33, bassChannel, sequencer.Volume{Gain: 0}); err != nil {
 		return nil, ids, err
 	}
 	if err := appendEffects(song, a, 33, flowChannel, tailLoopSpec{row: 33}); err != nil {
@@ -325,13 +325,13 @@ func compose(bank [instrumentCount]synth.Instrument[float32]) (
 }
 
 func putLead(
-	song *tracker.Song[float32], id tracker.PatternID, start int, melody []event,
-	instruments [instrumentCount]tracker.InstrumentID, pcm bool,
+	song *sequencer.Song[float32], id sequencer.PatternID, start int, melody []event,
+	instruments [instrumentCount]sequencer.InstrumentID, pcm bool,
 ) error {
 	row := start
 	for _, event := range melody {
 		if event.note == "" {
-			if err := song.SetCell(id, row, melodyChannel, tracker.Cell{Action: tracker.NoteRelease}); err != nil {
+			if err := song.SetCell(id, row, melodyChannel, sequencer.Cell{Action: sequencer.NoteRelease}); err != nil {
 				return err
 			}
 			row += event.rows
@@ -368,14 +368,14 @@ func putLead(
 }
 
 func noteCell(
-	name string, instrument tracker.InstrumentID, gain float64, effects ...tracker.EffectSpec,
-) (tracker.Cell, error) {
-	key, err := tracker.ParseNoteName(name)
+	name string, instrument sequencer.InstrumentID, gain float64, effects ...sequencer.EffectSpec,
+) (sequencer.Cell, error) {
+	key, err := sequencer.ParseNoteName(name)
 	if err != nil {
-		return tracker.Cell{}, err
+		return sequencer.Cell{}, err
 	}
-	return tracker.Cell{
-		Action:     tracker.NoteTrigger,
+	return sequencer.Cell{
+		Action:     sequencer.NoteTrigger,
 		Key:        key,
 		Instrument: instrument,
 		Gain:       &gain,
@@ -384,7 +384,7 @@ func noteCell(
 }
 
 func appendEffects(
-	song *tracker.Song[float32], id tracker.PatternID, row, channel int, effects ...tracker.EffectSpec,
+	song *sequencer.Song[float32], id sequencer.PatternID, row, channel int, effects ...sequencer.EffectSpec,
 ) error {
 	cell, err := song.Cell(id, row, channel)
 	if err != nil {

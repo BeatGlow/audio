@@ -5,9 +5,9 @@ package driver
 import "context"
 
 func listPlaybackOutputs(context.Context) ([]PlaybackOutput, error) {
-	return nil, ErrPlaybackUnsupported
+	return nil, ErrUnsupported
 }
 
-func openPlayback(context.Context, string, int, int) (Playback, error) {
-	return nil, ErrPlaybackUnsupported
+func platformBackend(context.Context, string) (backend, error) {
+	return nil, ErrUnsupported
 }

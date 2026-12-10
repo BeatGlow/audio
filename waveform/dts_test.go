@@ -9,7 +9,9 @@ import (
 	"testing"
 
 	"github.com/BeatGlow/audio"
-	_ "github.com/BeatGlow/audio/codec/all"
+	"github.com/BeatGlow/audio/media"
+	_ "github.com/BeatGlow/audio/media/codec/all"
+	_ "github.com/BeatGlow/audio/media/container/all"
 	"github.com/BeatGlow/audio/waveform"
 )
 
@@ -18,7 +20,7 @@ func TestMatroskaCorelessDTSHDProducesNativePCMAndWaveform(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	d, err := audio.NewDecoder[int32](t.Context(), bytes.NewReader(data))
+	d, err := media.NewReader[int32](t.Context(), bytes.NewReader(data))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -62,7 +64,7 @@ func TestMatroskaCorelessDTSHDProducesNativePCMAndWaveform(t *testing.T) {
 			hash,
 		)
 	}
-	wave, err := waveform.WaveForm(t.Context(), bytes.NewReader(data), int64(len(data)), waveform.Options{})
+	wave, err := waveform.File(t.Context(), bytes.NewReader(data), int64(len(data)), waveform.Options{})
 	if err != nil || len(wave) != waveform.DefaultPoints {
 		t.Fatalf("waveform returned %d points: %v", len(wave), err)
 	}
@@ -92,7 +94,7 @@ func TestMatroskaDTSCoreSurroundProducesCompleteWaveform(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			points, err := waveform.WaveForm(t.Context(), bytes.NewReader(data), int64(len(data)), waveform.Options{})
+			points, err := waveform.File(t.Context(), bytes.NewReader(data), int64(len(data)), waveform.Options{})
 			if err != nil || len(points) != waveform.DefaultPoints {
 				t.Fatalf("waveform returned %d points: %v", len(points), err)
 			}
@@ -111,7 +113,7 @@ func TestMatroskaDTSHDCombinesCoreAndResidualForWaveform(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	points, err := waveform.WaveForm(t.Context(), bytes.NewReader(data), int64(len(data)), waveform.Options{})
+	points, err := waveform.File(t.Context(), bytes.NewReader(data), int64(len(data)), waveform.Options{})
 	if err != nil || len(points) != waveform.DefaultPoints {
 		t.Fatalf("waveform returned %d points: %v", len(points), err)
 	}

@@ -12,47 +12,6 @@ import (
 // MaxVorbisComments bounds the number of fields in a Vorbis comment block.
 const MaxVorbisComments = 4096
 
-// ReadVorbisComments reads the little-endian comment payload shared by Vorbis
-// and FLAC. It preserves fields parsed before any malformed comment.
-func ReadVorbisComments(block *io.SectionReader, result *Result) error {
-	vendor, err := readCommentSize(block)
-	if err != nil {
-		return err
-	}
-	if int64(vendor) > block.Size()-8 {
-		return io.ErrUnexpectedEOF
-	}
-	if _, err := block.Seek(int64(vendor), io.SeekCurrent); err != nil {
-		return err
-	}
-	count, err := readCommentSize(block)
-	if err != nil {
-		return err
-	}
-	if count > MaxVorbisComments {
-		return errors.New("too many Vorbis comments")
-	}
-	for range count {
-		length, err := readCommentSize(block)
-		if err != nil {
-			return err
-		}
-		position, err := block.Seek(0, io.SeekCurrent)
-		if err != nil {
-			return err
-		}
-		if int64(length) > block.Size()-position {
-			return io.ErrUnexpectedEOF
-		}
-		field := make([]byte, length)
-		if _, err := io.ReadFull(block, field); err != nil {
-			return err
-		}
-		appendVorbisField(result, string(field))
-	}
-	return nil
-}
-
 // ReadVorbisCommentBytes parses a complete comment payload already in memory.
 // It copies field text because a container can reuse the input buffer.
 func ReadVorbisCommentBytes(data []byte, result *Result) error {
@@ -89,16 +48,10 @@ func appendVorbisField(result *Result, field string) {
 	if !ok || name == "" {
 		return
 	}
-	result.Texts = append(result.Texts, Text{
-		SourceTag: SourceTag{Namespace: "vorbis", Name: name, Values: []string{value}},
-		Key:       vorbisKey(name),
+	result.Texts = append(result.Texts, tag.SourceTag{
+		Namespace: "vorbis", Name: name, Values: []string{value},
+		Key: vorbisKey(name),
 	})
-}
-
-func readCommentSize(r io.Reader) (uint32, error) {
-	var value [4]byte
-	_, err := io.ReadFull(r, value[:])
-	return binary.LittleEndian.Uint32(value[:]), err
 }
 
 func vorbisKey(name string) tag.Key {

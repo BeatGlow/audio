@@ -680,3 +680,25 @@ func checkPCMEncoding[T audio.Sample](t *testing.T, samples audio.Samples[T], da
 		t.Errorf("decoded samples %v, want %v", decoded, samples)
 	}
 }
+
+// NaturalEncoding gives the encoding that fills every bit of the Go type.
+func TestNaturalEncoding(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		got  audio.Encoding
+		want audio.Encoding
+	}{
+		{"int8", audio.NaturalEncoding[int8](), audio.Encoding{Kind: audio.SignedPCM, Bits: 8}},
+		{"int16", audio.NaturalEncoding[int16](), audio.Encoding{Kind: audio.SignedPCM, Bits: 16}},
+		{"int32", audio.NaturalEncoding[int32](), audio.Encoding{Kind: audio.SignedPCM, Bits: 32}},
+		{"uint8", audio.NaturalEncoding[uint8](), audio.Encoding{Kind: audio.UnsignedPCM, Bits: 8}},
+		{"uint16", audio.NaturalEncoding[uint16](), audio.Encoding{Kind: audio.UnsignedPCM, Bits: 16}},
+		{"uint32", audio.NaturalEncoding[uint32](), audio.Encoding{Kind: audio.UnsignedPCM, Bits: 32}},
+		{"float32", audio.NaturalEncoding[float32](), audio.Encoding{Kind: audio.FloatPCM, Bits: 32}},
+		{"float64", audio.NaturalEncoding[float64](), audio.Encoding{Kind: audio.FloatPCM, Bits: 64}},
+	} {
+		if tc.got != tc.want {
+			t.Errorf("NaturalEncoding[%s]() = %+v, want %+v", tc.name, tc.got, tc.want)
+		}
+	}
+}

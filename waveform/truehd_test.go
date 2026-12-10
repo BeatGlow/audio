@@ -9,7 +9,9 @@ import (
 	"testing"
 
 	"github.com/BeatGlow/audio"
-	_ "github.com/BeatGlow/audio/codec/all"
+	"github.com/BeatGlow/audio/media"
+	_ "github.com/BeatGlow/audio/media/codec/all"
+	_ "github.com/BeatGlow/audio/media/container/all"
 	"github.com/BeatGlow/audio/waveform"
 )
 
@@ -19,7 +21,7 @@ func TestMatroskaTrueHDDecodesLosslessPCMAndProducesStereoWaveform(t *testing.T)
 	if err != nil {
 		t.Fatal(err)
 	}
-	d, err := audio.NewDecoder[int32](t.Context(), bytes.NewReader(data))
+	d, err := media.NewReader[int32](t.Context(), bytes.NewReader(data))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -68,7 +70,7 @@ func TestMatroskaTrueHDDecodesLosslessPCMAndProducesStereoWaveform(t *testing.T)
 		t.Fatal(err)
 	}
 	defer func() { _ = file.Close() }()
-	wave, err := waveform.WaveForm(t.Context(), file, int64(len(data)), waveform.Options{})
+	wave, err := waveform.File(t.Context(), file, int64(len(data)), waveform.Options{})
 	if err != nil || len(wave) != waveform.DefaultPoints {
 		t.Fatalf("waveform returned %d points: %v", len(wave), err)
 	}

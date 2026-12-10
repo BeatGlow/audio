@@ -67,9 +67,9 @@ func (d *xllDownmixPlan) configure(lower []losslessSet, set *losslessSet) error 
 	// destination column. Speaker order within each set follows its mask.
 	r := set.downmix.matrix
 	for target := range d.targetCount {
-		code := r.read(9)
+		code := r.Read(9)
 		index := int(code&0xff) - 1
-		if r.err != nil || index < xllInverseScaleFirst || index >= len(xllDownmixQ15) {
+		if r.Err != nil || index < xllInverseScaleFirst || index >= len(xllDownmixQ15) {
 			return fmt.Errorf("%w: invalid XLL downmix scale %#x", ErrInvalid, code)
 		}
 		if code&0x100 == 0 {
@@ -101,9 +101,9 @@ func appendXLLMatrixSpeakers(dst []int, mask uint32) int {
 }
 
 func readXLLDownmixCoefficient(r *bitReader) (int64, error) {
-	code := r.read(9)
+	code := r.Read(9)
 	index := int(code&0xff) - 1
-	if r.err != nil || index >= len(xllDownmixQ15) {
+	if r.Err != nil || index >= len(xllDownmixQ15) {
 		return 0, fmt.Errorf("%w: invalid XLL downmix coefficient %#x", ErrInvalid, code)
 	}
 	if index < 0 {

@@ -1,5 +1,7 @@
-// Package dts inspects DTS Core and DTS-HD Master Audio access units and
-// decodes self-contained, single-band XLL channel sets.
+// Package dts decodes DTS audio.
+//
+// It inspects DTS Core and DTS-HD Master Audio access units and decodes XLL channel
+// sets that are self-contained and single-band.
 package dts
 
 import (
@@ -9,6 +11,8 @@ import (
 	"io"
 
 	"github.com/BeatGlow/audio"
+	"github.com/BeatGlow/audio/internal/bits"
+	"github.com/BeatGlow/audio/media"
 )
 
 const (
@@ -19,7 +23,7 @@ const (
 )
 
 var (
-	ErrInvalid     = errors.New("invalid DTS frame")
+	ErrInvalid     = media.Corruptf("invalid DTS frame")
 	ErrUnsupported = errors.New("unsupported DTS frame")
 )
 
@@ -37,12 +41,6 @@ type Frame struct {
 	asset         assetDescriptor
 }
 
-// ParsePacket inspects a packet containing exactly one DTS access unit.
-func ParsePacket(packet []byte) (Frame, error) {
-	frame, size, err := ParseFrame(packet)
-	return exactPacket(frame, size, err, len(packet))
-}
-
 func exactPacket(frame Frame, size int, err error, length int) (Frame, error) {
 	if err != nil {
 		return Frame{}, err
@@ -56,26 +54,6 @@ func exactPacket(frame Frame, size int, err error, length int) (Frame, error) {
 func parseDecoderPacket(packet []byte) (Frame, error) {
 	frame, size, err := parseAccessUnit(packet)
 	return exactPacket(frame, size, err, len(packet))
-}
-
-// ParseFrame inspects the first access unit in data and returns its byte length.
-// When a complete Core frame ends at the end of data, it is classified as Core.
-func ParseFrame(data []byte) (Frame, int, error) {
-	f, size, err := parseAccessUnit(data)
-	if err != nil || len(f.XLL) == 0 {
-		return f, size, err
-	}
-	if f.asset.syncAt != 0 || f.asset.delay != 0 {
-		return Frame{}, 0, fmt.Errorf("%w: XLL packet requires decoder buffering", ErrUnsupported)
-	}
-	xll, err := f.parseXLL(f.XLL, false)
-	if err != nil {
-		return Frame{}, 0, err
-	}
-	if err := validateXLLPending(f.XLL[len(xll.XLL):]); err != nil {
-		return Frame{}, 0, err
-	}
-	return xll, size, nil
 }
 
 func parseAccessUnit(data []byte) (Frame, int, error) {
@@ -107,49 +85,10 @@ func parseAccessUnit(data []byte) (Frame, int, error) {
 	return extension, size + n, nil
 }
 
-type bitReader struct {
-	data []byte
-	pos  int
-	end  int
-	err  error
-}
+// bitReader reads the MSB-first fields of the stream.
+type bitReader = bits.Reader
 
-func bitsIn(data []byte) bitReader {
-	return bitReader{
-		data: data,
-		end:  len(data) * 8,
-	}
-}
-
-func (r *bitReader) skip(n int) {
-	if r.err != nil {
-		return
-	}
-	if n < 0 || n > r.end-r.pos {
-		r.err = io.ErrUnexpectedEOF
-		return
-	}
-	r.pos += n
-}
-
-func (r *bitReader) read(n int) uint32 {
-	start := r.pos
-	r.skip(n)
-	if r.err != nil {
-		return 0
-	}
-	var out uint32
-	for start < r.pos {
-		remaining := 8 - start%8
-		take := min(remaining, r.pos-start)
-		value := uint32(r.data[start/8] >> (remaining - take))
-		out = out<<take | value&((1<<take)-1)
-		start += take
-	}
-	return out
-}
-
-func (r *bitReader) flag() bool { return r.read(1) != 0 }
+func bitsIn(data []byte) bitReader { return bits.New(data) }
 
 // Header CRCs in clauses 7 and 8 use the Annex B CCITT polynomial and
 // an all-ones initial register. Including the stored CRC yields zero.

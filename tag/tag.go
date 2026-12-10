@@ -1,5 +1,7 @@
-// Package tag describes audio metadata, including normalized fields, native
-// tags, embedded artwork, and snapshots delivered during playback.
+// Package tag defines audio metadata.
+//
+// A [Metadata] holds normalized fields, native [SourceTag] values and [Artwork].
+// An [Update] delivers a snapshot during playback.
 package tag
 
 // Key identifies a normalized metadata field.

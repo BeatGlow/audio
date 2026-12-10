@@ -1,0 +1,218 @@
+fixture.kind = container
+fixture.bytes = 6221
+fixture.sha256 = a9b971abd8a3c8ca806c40bd9aa7fa76749adea90ad5d1928fdce0da35c108b1
+inspect = codec="opus" rate=48000
+inspect.forward = codec="opus" rate=48000
+read-metadata.error = ok
+read-metadata.tags = 2
+read-metadata.tag000 = namespace="vorbis" name="encoder" qualifier="" values=["Lavc63.1.102 libopus"] normalized=none language="" locale=0 scope=file key=unknown
+read-metadata.tag001 = namespace="vorbis" name="title" qualifier="" values=["Opus tones"] normalized=none language="" locale=0 scope=file key=title
+read-metadata.key.title = first="Opus tones" values=["Opus tones"]
+read-metadata.artwork = 0
+open.error = ok
+open.decoder = "ogg"
+open.format = rate=48000 channels=2 layout=FL,FR encoding=float32
+open.can-seek = true
+open.frame-count = 15216
+open.duration = 317000000ns
+metadata.open.tags = 2
+metadata.open.tag000 = namespace="vorbis" name="encoder" qualifier="" values=["Lavc63.1.102 libopus"] normalized=none language="" locale=0 scope=file key=unknown
+metadata.open.tag001 = namespace="vorbis" name="title" qualifier="" values=["Opus tones"] normalized=none language="" locale=0 scope=file key=title
+metadata.open.key.title = first="Opus tones" values=["Opus tones"]
+metadata.open.artwork = 0
+decode.frames = 15216
+decode.end = eof
+decode.sha256 = 9528c2f021cd5169e3c360e10393ce062cc69a2718977c9486b8db4b45db2ccb
+decode.ch0.stats = 0.1412186 0.2035240 0.0002225 0
+decode.ch1.stats = 0.0706693 0.1057302 -0.0000117 0
+metadata.end.tags = 2
+metadata.end.tag000 = namespace="vorbis" name="encoder" qualifier="" values=["Lavc63.1.102 libopus"] normalized=none language="" locale=0 scope=file key=unknown
+metadata.end.tag001 = namespace="vorbis" name="title" qualifier="" values=["Opus tones"] normalized=none language="" locale=0 scope=file key=title
+metadata.end.key.title = first="Opus tones" values=["Opus tones"]
+metadata.end.artwork = 0
+updates.count = 0
+decode.after-end = frames=0 error=eof
+close = ok
+close.again = ok
+close.read-after = frames=0 error=closed-pipe
+decode.next-block = same-as-decode
+forward.can-seek = false
+forward.frame-count = unavailable
+forward.decode = same-as-decode
+seek.middle = frame=7609 error=ok
+seek.middle.update = count=1 frame=7609 exact=true
+seek.middle.tail.frames = 7607
+seek.middle.tail.end = eof
+seek.middle.tail.sha256 = 879f69f10726888c401dd2441f9737bb572b19446c1bc120dfd706e8b8589482
+seek.middle.tail.ch0.stats = 0.1413224 0.2029520 0.0003713 0
+seek.middle.tail.ch1.stats = 0.0706530 0.1057302 -0.0001341 0
+seek.middle.tail.matches-linear = true
+seek.one = frame=1 error=ok
+seek.one.update = count=1 frame=1 exact=true
+seek.one.tail.frames = 15215
+seek.one.tail.end = eof
+seek.one.tail.sha256 = 4e6ece8739285db58e5f6a072c1c4d8d1c87ea800aa5fe8729a72b3c317dd0a5
+seek.one.tail.ch0.stats = 0.1412232 0.2035240 0.0002227 0
+seek.one.tail.ch1.stats = 0.0706717 0.1057302 -0.0000118 0
+seek.one.tail.matches-linear = true
+seek.last = frame=15215 error=ok
+seek.last.update = count=1 frame=15215 exact=true
+seek.last.tail.frames = 1
+seek.last.tail.end = eof
+seek.last.tail.sha256 = 51d3fd78bbf2b52d0dc34c7e6891948b7178a37a39fb573ad6eb48c840913018
+seek.last.tail.ch0.stats = 0.0118657 0.0118657 0.0118657 0
+seek.last.tail.ch1.stats = 0.0877006 0.0877006 -0.0877006 0
+seek.last.tail.matches-linear = false
+seek.start = frame=0 error=ok
+seek.start.update = count=1 frame=0 exact=true
+seek.start.tail.frames = 15216
+seek.start.tail.end = eof
+seek.start.tail.sha256 = 9528c2f021cd5169e3c360e10393ce062cc69a2718977c9486b8db4b45db2ccb
+seek.start.tail.ch0.stats = 0.1412186 0.2035240 0.0002225 0
+seek.start.tail.ch1.stats = 0.0706693 0.1057302 -0.0000117 0
+seek.start.tail.matches-linear = true
+seek.third = frame=5072 error=ok
+seek.third.update = count=1 frame=5072 exact=true
+seek.third.tail.frames = 10144
+seek.third.tail.end = eof
+seek.third.tail.sha256 = 5ce94f28984b1c3ddc7008485cbc83be5ad11cce6a02fdacfb814c944dadab15
+seek.third.tail.ch0.stats = 0.1412807 0.2029520 0.0004070 0
+seek.third.tail.ch1.stats = 0.0706729 0.1057302 -0.0000432 0
+seek.third.tail.matches-linear = true
+seek.end = frame=15216 error=ok
+seek.end.update = count=1 frame=15216 exact=true
+seek.end.tail.frames = 0
+seek.end.tail.end = eof
+seek.end.tail.sha256 = e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+seek.end.tail.matches-linear = true
+seek.past-end = frame=15217 error=other
+seek.negative = frame=-1 error=other
+seek.recover = frame=3804 error=ok
+seek.recover.update = count=1 frame=3804 exact=true
+seek.recover.tail.frames = 11412
+seek.recover.tail.end = eof
+seek.recover.tail.sha256 = 7f5eb221754930ec4a32fa374404da20af213689894ffde16d7444b4b83119e5
+seek.recover.tail.ch0.stats = 0.1413765 0.2029520 0.0000149 0
+seek.recover.tail.ch1.stats = 0.0706818 0.1057302 -0.0000644 0
+seek.recover.tail.matches-linear = true
+convert.float32.format = rate=48000 channels=2 layout=FL,FR encoding=float32
+convert.float32.frames = 15216
+convert.float32.end = eof
+convert.float32.sha256 = 9528c2f021cd5169e3c360e10393ce062cc69a2718977c9486b8db4b45db2ccb
+convert.float32.ch0.stats = 0.1412186 0.2035240 0.0002225 0
+convert.float32.ch1.stats = 0.0706693 0.1057302 -0.0000117 0
+convert.int16.format = rate=48000 channels=2 layout=FL,FR encoding=signed16
+convert.int16.frames = 15216
+convert.int16.end = eof
+convert.int16.sha256 = ecd0d1b9387c945afad31ca91e941d1cc96a1ae3e1dbff114fcb0d47c52fd291
+resample.decoder = "ogg"
+resample.format = rate=44100 channels=2 layout=FL,FR encoding=float32
+resample.can-seek = true
+resample.frame-count = 13980
+resample.duration = 317006803ns
+resample.decode.frames = 13980
+resample.decode.end = eof
+resample.decode.sha256 = dfbd5b04a2493e4909d25761a0a7c2fbf8ac5597287432ed3d224a58163f9955
+resample.decode.ch0.stats = 0.1408867 0.2035113 0.0000080 0
+resample.decode.ch1.stats = 0.0705063 0.1021579 0.0000542 0
+resample.seek.middle = frame=6991 error=ok
+resample.seek.middle.update = count=1 frame=6991 exact=true
+resample.seek.middle.tail.frames = 6989
+resample.seek.middle.tail.end = eof
+resample.seek.middle.tail.sha256 = 9d879837be6fcf7a8e48f2d27a7c779201c02eb6c344941caa51da3bcb34e828
+resample.seek.middle.tail.ch0.stats = 0.1413419 0.2029226 -0.0004370 0
+resample.seek.middle.tail.ch1.stats = 0.0706872 0.1013236 0.0001953 0
+resample.seek.middle.tail.matches-linear = true
+resample.seek.one = frame=1 error=ok
+resample.seek.one.update = count=1 frame=1 exact=true
+resample.seek.one.tail.frames = 13979
+resample.seek.one.tail.end = eof
+resample.seek.one.tail.sha256 = 4dfd0112a7f45f1698aa9b844c84211465c2ab993886423d4edd65b39a7911b0
+resample.seek.one.tail.ch0.stats = 0.1408917 0.2035113 0.0000080 0
+resample.seek.one.tail.ch1.stats = 0.0705089 0.1021579 0.0000542 0
+resample.seek.one.tail.matches-linear = true
+resample.seek.last = frame=13979 error=ok
+resample.seek.last.update = count=1 frame=13979 exact=true
+resample.seek.last.tail.frames = 1
+resample.seek.last.tail.end = eof
+resample.seek.last.tail.sha256 = 5702891b52aecd42a0fddfdd6de56519c57939f95c69900dec99b8b65489f894
+resample.seek.last.tail.ch0.stats = 0.2007062 0.2007062 -0.2007062 0
+resample.seek.last.tail.ch1.stats = 0.0484429 0.0484429 0.0484429 0
+resample.seek.last.tail.matches-linear = false
+resample.seek.start = frame=0 error=ok
+resample.seek.start.update = count=1 frame=0 exact=true
+resample.seek.start.tail.frames = 13980
+resample.seek.start.tail.end = eof
+resample.seek.start.tail.sha256 = dfbd5b04a2493e4909d25761a0a7c2fbf8ac5597287432ed3d224a58163f9955
+resample.seek.start.tail.ch0.stats = 0.1408867 0.2035113 0.0000080 0
+resample.seek.start.tail.ch1.stats = 0.0705063 0.1021579 0.0000542 0
+resample.seek.start.tail.matches-linear = true
+resample.seek.third = frame=4660 error=ok
+resample.seek.third.update = count=1 frame=4660 exact=true
+resample.seek.third.tail.frames = 9320
+resample.seek.third.tail.end = eof
+resample.seek.third.tail.sha256 = 0cd57f47ce1dd1bd3b2722505f85d105c627b57bc635ade6a920c410fe05b52e
+resample.seek.third.tail.ch0.stats = 0.1413702 0.2029226 0.0001958 0
+resample.seek.third.tail.ch1.stats = 0.0706615 0.1013236 0.0001227 0
+resample.seek.third.tail.matches-linear = true
+resample.seek.end = frame=13980 error=ok
+resample.seek.end.update = count=1 frame=13980 exact=true
+resample.seek.end.tail.frames = 0
+resample.seek.end.tail.end = eof
+resample.seek.end.tail.sha256 = e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+resample.seek.end.tail.matches-linear = true
+resample.seek.past-end = frame=13981 error=other
+resample.seek.negative = frame=-1 error=other
+resample.seek.recover = frame=3495 error=ok
+resample.seek.recover.update = count=1 frame=3495 exact=true
+resample.seek.recover.tail.frames = 10485
+resample.seek.recover.tail.end = eof
+resample.seek.recover.tail.sha256 = 4c08b690b9d5a4ed295a0184822cca1fd8512ac74a08dcd93cdf3ba7fd1b59df
+resample.seek.recover.tail.ch0.stats = 0.1412788 0.2029226 0.0001180 0
+resample.seek.recover.tail.ch1.stats = 0.0706672 0.1013236 0.0000179 0
+resample.seek.recover.tail.matches-linear = true
+truncated.0.open = open-error=unsupported-format
+truncated.0.inspect = codec="" rate=0 metadata-error=eof
+truncated.1.open = open-error=unexpected-eof
+truncated.1.inspect = codec="" rate=0 metadata-error=eof
+truncated.4.open = open-error=unexpected-eof
+truncated.4.inspect = codec="" rate=0 metadata-error=unexpected-eof
+truncated.16.open = open-error=unexpected-eof
+truncated.16.inspect = codec="" rate=0 metadata-error=unexpected-eof
+truncated.64.open = open-error=unexpected-eof
+truncated.64.inspect = codec="" rate=0 metadata-error=unexpected-eof
+truncated.quarter.open = decoder="ogg" rate=48000 channels=2 float32 count=unknown frames=0 end=unexpected-eof sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 close=ok
+truncated.quarter.inspect = codec="opus" rate=48000 metadata-error=ok
+truncated.half.open = decoder="ogg" rate=48000 channels=2 float32 count=unknown frames=3720 end=unexpected-eof sha256=418d973bfc6e2fae9f7810865ab21c0c5b438dc47152d6cfe8444d40486cf8f5 close=ok
+truncated.half.inspect = codec="opus" rate=48000 metadata-error=ok
+truncated.nine-tenths.open = decoder="ogg" rate=48000 channels=2 float32 count=unknown frames=11400 end=unexpected-eof sha256=fd65b071f05fa41dc7af6f00c79a60a33e2c7f03e1ab3949353583169e1517d6 close=ok
+truncated.nine-tenths.inspect = codec="opus" rate=48000 metadata-error=ok
+truncated.minus-one.open = decoder="ogg" rate=48000 channels=2 float32 count=unknown frames=11400 end=unexpected-eof sha256=fd65b071f05fa41dc7af6f00c79a60a33e2c7f03e1ab3949353583169e1517d6 close=ok
+truncated.minus-one.inspect = codec="opus" rate=48000 metadata-error=ok
+id3-prefix.open = decoder="ogg" rate=48000 channels=2 float32 count=15216 frames=15216 end=eof sha256=9528c2f021cd5169e3c360e10393ce062cc69a2718977c9486b8db4b45db2ccb close=ok
+id3-prefix.forward = decoder="ogg" rate=48000 channels=2 float32 count=unavailable frames=15216 end=eof sha256=9528c2f021cd5169e3c360e10393ce062cc69a2718977c9486b8db4b45db2ccb close=ok
+id3-prefix.inspect = codec="opus" rate=48000
+id3-prefix.read-metadata.error = ok
+id3-prefix.read-metadata.tags = 4
+id3-prefix.read-metadata.tag000 = namespace="vorbis" name="encoder" qualifier="" values=["Lavc63.1.102 libopus"] normalized=none language="" locale=0 scope=file key=unknown
+id3-prefix.read-metadata.tag001 = namespace="vorbis" name="title" qualifier="" values=["Opus tones"] normalized=none language="" locale=0 scope=file key=title
+id3-prefix.read-metadata.tag002 = namespace="id3" name="TIT2" qualifier="" values=["Golden leading title"] normalized=none language="" locale=0 scope=file key=title
+id3-prefix.read-metadata.tag003 = namespace="id3" name="TPE1" qualifier="" values=["Golden leading artist"] normalized=none language="" locale=0 scope=file key=artists
+id3-prefix.read-metadata.key.title = first="Opus tones" values=["Opus tones"]
+id3-prefix.read-metadata.key.artists = first="Golden leading artist" values=["Golden leading artist"]
+id3-prefix.read-metadata.artwork = 0
+id3-prefix.metadata.tags = 4
+id3-prefix.metadata.tag000 = namespace="vorbis" name="encoder" qualifier="" values=["Lavc63.1.102 libopus"] normalized=none language="" locale=0 scope=file key=unknown
+id3-prefix.metadata.tag001 = namespace="vorbis" name="title" qualifier="" values=["Opus tones"] normalized=none language="" locale=0 scope=file key=title
+id3-prefix.metadata.tag002 = namespace="id3" name="TIT2" qualifier="" values=["Golden leading title"] normalized=none language="" locale=0 scope=file key=title
+id3-prefix.metadata.tag003 = namespace="id3" name="TPE1" qualifier="" values=["Golden leading artist"] normalized=none language="" locale=0 scope=file key=artists
+id3-prefix.metadata.key.title = first="Opus tones" values=["Opus tones"]
+id3-prefix.metadata.key.artists = first="Golden leading artist" values=["Golden leading artist"]
+id3-prefix.metadata.artwork = 0
+option.track-1 = open-error=track-selection-unsupported
+option.packet-limit-1 = decoder="ogg" rate=48000 channels=2 float32 count=15216 frames=840 end=packet-limit sha256=c7697079ad9bb5f6da4d47066d655b545940428b673ddecd2c3acffd667bb04d close=ok
+canceled.open = open-error=canceled
+canceled.read-metadata = canceled
+canceled.read = frames=0 error=canceled
+canceled.seek = canceled
+canceled.close = ok
