@@ -21,7 +21,7 @@ EVERYTHING = (
     "go.sum",
     ".golangci.yaml",
     ".pre-commit-config.yaml",
-    ".gitea/workflows/checks.yaml",
+    ".github/workflows/checks.yaml",
     "scripts/check-go.sh",
     "scripts/go-packages.py",
 )

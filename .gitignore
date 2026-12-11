@@ -13,9 +13,8 @@
 !/AGENTS.md
 !/THIRD-PARTY.md
 !/.pre-commit-config.yaml
-!/.gitea/workflows/checks.yaml
-!/.gitea/workflows/ci-image.yaml
-!/ci/image/Dockerfile
+!/.github/workflows/checks.yaml
+!/.github/actions/setup/action.yaml
 !/scripts/check-go.sh
 !/scripts/go-packages.py
 !/scripts/mp3-iso-fixtures.py
