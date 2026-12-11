@@ -77,6 +77,9 @@ func vorbisKey(name string) tag.Key {
 	case "DISCTOTAL", "TOTALDISCS":
 		return tag.DiscCount
 	default:
-		return tag.Unknown
+		if key := ReplayGainKey(name); key != tag.Unknown {
+			return key
+		}
+		return R128Key(name)
 	}
 }

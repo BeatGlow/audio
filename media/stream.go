@@ -35,6 +35,24 @@ type Stream struct {
 	Sampler *SamplerInfo
 }
 
+// OutputGain returns the output gain of an Opus stream, RFC 7845 section 5.1,
+// in dB: the Q7.8 value of the OpusHead in Config divided by 256. ok is false
+// for other streams and for an invalid header. Config holds the OpusHead for
+// Opus in Ogg, in MP4 (translated from the dOps box) and in Matroska or
+// WebM (the CodecPrivate).
+//
+// The decoder already applies this gain, so the value is information only
+// and must not be applied again. An R128 tag gain, see [tag.Metadata], applies
+// on top of it. The header is read here and not with internal/xiph, which
+// imports this package.
+func (s Stream) OutputGain() (db float64, ok bool) {
+	h := s.Config
+	if s.Codec != "" && s.Codec != "opus" || len(h) < 19 || string(h[:8]) != "OpusHead" || h[8]&0xf0 != 0 {
+		return 0, false
+	}
+	return float64(int16(uint16(h[16])|uint16(h[17])<<8)) / 256, true
+}
+
 // SamplerInfo is the playback data a sampled sound stores for a sampler.
 type SamplerInfo struct {
 	// UnityNote is the MIDI note at which the sound plays at its recorded

@@ -13,6 +13,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/BeatGlow/audio"
+	"github.com/BeatGlow/audio/internal/tagdata"
 	"github.com/BeatGlow/audio/media"
 	"github.com/BeatGlow/audio/tag"
 )
@@ -420,6 +421,7 @@ func (m *muxer) tags() ([]byte, error) {
 			for _, name := range tagNames {
 				supported = supported || field.Key == name.key
 			}
+			supported = supported || tagdata.IsReplayGainKey(field.Key)
 			if supported {
 				continue
 			}
@@ -452,17 +454,47 @@ func (m *muxer) tags() ([]byte, error) {
 			data = writeElement(data, idSimpleTag, simple)
 		}
 	}
-	if len(data) == 0 {
+	gain := metadata.ReplayGain()
+	data = appendGainTags(data, gain.Track)
+	albumData := appendGainTags(nil, gain.Album)
+	if len(data) == 0 && len(albumData) == 0 {
 		return nil, nil
 	}
 	uid := uint64(1)
 	if len(m.tracks) > 1 {
 		uid = 0
 	}
-	target := writeUint(nil, idTargetTypeValue, targetTrack)
-	target = writeUint(target, idTagTrackUID, uid)
-	entry := writeMaster(idTag, writeElement(nil, idTargets, target), data)
-	return writeElement(nil, idTags, entry), nil
+	var entries []byte
+	if len(data) != 0 {
+		target := writeUint(nil, idTargetTypeValue, targetTrack)
+		target = writeUint(target, idTagTrackUID, uid)
+		entries = writeMaster(idTag, writeElement(nil, idTargets, target), data)
+	}
+	if len(albumData) != 0 {
+		// Album gain applies to the whole file, at the ALBUM target level.
+		target := writeUint(nil, idTargetTypeValue, targetAlbum)
+		entries = append(entries, writeMaster(idTag, writeElement(nil, idTargets, target), albumData)...)
+	}
+	return writeElement(nil, idTags, entries), nil
+}
+
+// appendGainTags adds REPLAYGAIN_GAIN and REPLAYGAIN_PEAK simple tags. The
+// target level of the enclosing Tag says whether they describe a track or
+// the album.
+func appendGainTags(dst []byte, g tag.Gain) []byte {
+	add := func(name, value string) {
+		simple := writeElement(nil, idTagName, []byte(name))
+		simple = writeElement(simple, idTagString, []byte(value))
+		dst = writeElement(dst, idSimpleTag, simple)
+	}
+	for _, f := range tagdata.ReplayGainFields(tag.ReplayGain{Track: g}) {
+		if strings.HasSuffix(f.Name, "_GAIN") {
+			add("REPLAYGAIN_GAIN", f.Value)
+		} else {
+			add("REPLAYGAIN_PEAK", f.Value)
+		}
+	}
+	return dst
 }
 
 // Reserve an entire packet at once. Large appends otherwise copy the cluster
