@@ -373,7 +373,9 @@ func Sequencers() []Sequencer
 ### Opening and writing
 
 ```go
-func Probe(ctx context.Context, r io.Reader) (Info, error)
+func Probe(ctx context.Context, r io.Reader, o ...ReaderOption) (Info, error)
+func ProbeReader(ctx context.Context, r io.Reader,
+    o ...ReaderOption) (Info, io.Reader, error) // Replays forward-only input.
 type Info struct { Container string; Streams []Stream; Metadata tag.Metadata }
 
 func NewReader[T audio.Sample](ctx context.Context, r io.Reader,
@@ -388,6 +390,9 @@ func WithTrack(number int) ReaderOption
 func WithStream(index int) ReaderOption // Choose among Streams(); default is the first decodable.
 func WithICY(interval int, station string) ReaderOption
 func WithPacketLimit(n int) ReaderOption
+func WithReadLimit(n int64) ReaderOption
+func WithMetadataMode(mode MetadataMode) ReaderOption
+func WithoutFullScan() ReaderOption // No whole-file scans for lengths or seeks.
 func WithFrameCount(n int64) WriterOption
 func WithMetadata(m tag.Metadata) WriterOption
 func WithStrictMetadata() WriterOption

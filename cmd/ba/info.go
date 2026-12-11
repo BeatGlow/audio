@@ -137,6 +137,7 @@ func newInfoStream(index int, s media.Stream) infoStream {
 	}
 	if s.Frames != media.NoTime && s.TimeBase > 0 {
 		item.setDuration(time.Duration(s.Frames) * time.Second / time.Duration(s.TimeBase))
+		item.DurationEstimated = s.FramesEstimated
 	}
 	if s.Sampler != nil {
 		item.addSampler(*s.Sampler, s.TimeBase)
