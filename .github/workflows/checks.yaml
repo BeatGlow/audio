@@ -97,13 +97,36 @@ jobs:
         with:
           go-version: ${{ env.GO_VERSION }}
           packages: gcc libc6-dev
+      # The race detector only finds races between goroutines, so it runs
+      # the tests of the selected packages whose own code imports sync or
+      # sync/atomic or starts goroutines. The checks job runs every test
+      # without it.
       - name: Race tests
         run: |
           set -eu
           selected=$(python3 scripts/go-packages.py)
-          if [ -n "$selected" ]; then
-            go test -mod=readonly -race -count=1 $selected
+          if [ -z "$selected" ]; then
+            echo "No Go packages to test."
+            exit 0
           fi
+          packages=$(go list -mod=readonly -f '{{.ImportPath}}|{{.Dir}}|{{join .GoFiles " "}} {{join .CgoFiles " "}}|{{join .Imports " "}}' $selected |
+            while IFS='|' read -r path dir files imports; do
+              case " $imports " in
+                *" sync "* | *" sync/atomic "*)
+                  echo "$path"
+                  continue
+                  ;;
+              esac
+              files=$(echo $files)
+              if [ -n "$files" ] && (cd "$dir" && grep -qE '(^|[^[:alnum:]_.])go (func|[[:alnum:]_.]+\()' $files); then
+                echo "$path"
+              fi
+            done)
+          if [ -z "$packages" ]; then
+            echo "No selected package uses goroutines or sync."
+            exit 0
+          fi
+          go test -mod=readonly -race -count=1 $packages
 
   cross:
     name: Go tests for ${{ matrix.goarch }}
