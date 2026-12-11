@@ -2,12 +2,17 @@ package media
 
 import (
 	"context"
+	"errors"
 	"io"
 	"slices"
 
 	"github.com/BeatGlow/audio"
 	"github.com/BeatGlow/audio/tag"
 )
+
+// ErrReadLimit reports a read that would pass the limit set by
+// WithReadLimit.
+var ErrReadLimit = errors.New("media: read limit exceeded")
 
 // Info describes what Probe found in an input.
 type Info struct {

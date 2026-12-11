@@ -30,6 +30,11 @@ type Stream struct {
 	Frames   int64 // Presented length in ticks, or NoTime.
 	Metadata tag.Metadata
 
+	// FramesEstimated reports that Frames is an estimate, such as the
+	// length of a constant bitrate MP3 file without a frame count, worked
+	// out from its byte size and bitrate.
+	FramesEstimated bool
+
 	// Sampler is the playback data a file stores for a sampler, such as
 	// a WAVE smpl chunk or AIFF INST and MARK chunks, or nil.
 	Sampler *SamplerInfo

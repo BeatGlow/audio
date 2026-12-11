@@ -110,6 +110,12 @@ type DemuxOptions struct {
 	PacketLimit int // Bound on packets read, or zero for none.
 	Metadata    MetadataMode
 
+	// NoFullScan asks the demuxer not to read the whole input to count
+	// frames or build a seek index. A length then comes from the header or
+	// an estimate, and a seek may land near the requested time instead of
+	// on it.
+	NoFullScan bool
+
 	// Open opens a nested input, such as the audio after a leading tag. The
 	// reader binds it and limits the nesting depth.
 	Open func(ctx context.Context, in Input) (Demuxer, error)
