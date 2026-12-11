@@ -40,12 +40,12 @@ signature-ogg.inspect = codec="" rate=0 metadata-error=unexpected-eof tags=0
 signature-ogg-zeros.open = open-error=unsupported-format
 signature-ogg-zeros.forward = open-error=unsupported-format
 signature-ogg-zeros.inspect = codec="" rate=0 metadata-error=unsupported-format tags=0
-signature-wave.open = open-error=unsupported-format
-signature-wave.forward = open-error=unsupported-format
-signature-wave.inspect = codec="" rate=0 metadata-error=unsupported-format tags=0
-signature-wave-zeros.open = open-error=unsupported-format
-signature-wave-zeros.forward = open-error=unsupported-format
-signature-wave-zeros.inspect = codec="" rate=0 metadata-error=unsupported-format tags=0
+signature-wave.open = open-error=no-audio
+signature-wave.forward = open-error=no-audio
+signature-wave.inspect = codec="" rate=0 metadata-error=no-audio tags=0
+signature-wave-zeros.open = open-error=no-audio
+signature-wave-zeros.forward = open-error=no-audio
+signature-wave-zeros.inspect = codec="" rate=0 metadata-error=no-audio tags=0
 signature-aiff.open = open-error=unsupported-format
 signature-aiff.forward = open-error=unsupported-format
 signature-aiff.inspect = codec="" rate=0 metadata-error=unsupported-format tags=0

@@ -45,6 +45,7 @@ var sentinels = []struct {
 	errs []error
 }{
 	{"unsupported-format", []error{media.ErrUnsupported}},
+	{"no-audio", []error{media.ErrNoAudio}},
 	{"seek-required", []error{media.ErrSeekRequired}},
 	{"pcm-format", []error{audio.ErrFormat}},
 	{"unsupported-sample-rate", []error{audio.ErrUnsupportedSampleRate}},
