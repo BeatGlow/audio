@@ -32,10 +32,12 @@ files, and set `version` to the tag you are preparing, such as `v1.1.0`.
 Use the Go version pinned as `GO_VERSION` in
 [the checks workflow](../.github/workflows/checks.yaml), Go 1.27.5 for v1.1.0. CI runs the
 pre-commit checks and the scalar (`purego` tag) tests with CGO disabled,
-cross-builds the supported targets, runs the Linux race detector with CGO
-enabled, and scans for reachable Go vulnerabilities. Pull requests check only
-the files and packages they affect. Pushes to `main` check everything, so
-verify the release commit's push run. Repeat the race suite on macOS ARM64:
+vets the other supported targets, runs the arm64 tests under QEMU, runs the
+Linux race detector with CGO enabled on the packages that use goroutines or
+`sync`, and scans for reachable Go vulnerabilities. Pull requests check only
+the files and packages they affect, and run the arm64 tests only when they
+change arm64 code. Pushes to `main` check everything, so verify the release
+commit's push run. Repeat the full race suite on macOS ARM64:
 
 ```sh
 CGO_ENABLED=0 go test -mod=readonly -race -count=1 ./...
