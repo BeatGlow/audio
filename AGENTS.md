@@ -102,10 +102,12 @@ CLI and README updates in the same change.
   5. Rare. Containers: TTA. Codecs: TTA.
 - Order sequencer rows by the same method, with these tiers:
   1. The big four. Sequencers: MOD, XM, IT, S3M.
-  2. Amiga and retro synth, such as MED, OKT, AHX and HVL. Sequencers: none
-     yet.
+  2. Amiga and chip-music trackers, such as MED, OKT, AHX and HVL.
+     Sequencers: none yet.
   3. Modern, such as MPTM and MO3. Sequencers: none yet.
   4. Legacy PC, such as 669, MTM, ULT, FAR and STM. Sequencers: STM, MTM.
+  5. Scores and chip music that are not tracker modules. Sequencers: MIDI,
+     SID.
 - Update the lists above in the same change as the table.
 - In the references column, use short standard identifiers or profile names
   for the parts implemented, such as `RFC 9639` or `ISO/IEC 14496-12`, each
