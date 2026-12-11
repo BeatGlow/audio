@@ -22,6 +22,14 @@ type Info struct {
 // A seekable input is left at its starting position, because the reader
 // works on a view of it. A forward-only input is consumed. A tracker module
 // reports one stream at the default render format.
+//
+// Probe checks ctx before each read of the input. As with [NewReader], a read
+// already blocked in r returns only when r returns, so pass an input bound to
+// ctx when it can stall.
+//
+// A recognized file that holds no audio yet, such as one still being written
+// or copied, reports [ErrNoAudio]. A header cut short reports
+// io.ErrUnexpectedEOF.
 func Probe(ctx context.Context, r io.Reader) (Info, error) {
 	if ctx == nil {
 		return Info{}, audio.ErrNilContext
