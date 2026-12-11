@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"math"
+	"time"
 
 	"github.com/BeatGlow/audio"
 	"github.com/BeatGlow/audio/media"
@@ -29,6 +30,9 @@ var ErrFormat = media.Unsupportedf("waveform: unsupported audio format")
 //
 // Options.PacketLimit bounds the cumulative packets read. If another packet
 // would exceed it, File returns [media.ErrPacketLimit] and no peaks.
+// Options.MaxDuration bounds the decoded audio. If the stream decodes to
+// more frames than that duration holds at the output rate, File stops reading
+// and returns [ErrDurationLimit] and no peaks.
 func File(ctx context.Context, stream io.ReaderAt, size int64, options Options) ([][Channels]float32, error) {
 	if ctx == nil {
 		return nil, audio.ErrNilContext
@@ -59,6 +63,16 @@ func File(ctx context.Context, stream io.ReaderAt, size int64, options Options) 
 	}
 	defer func() { _ = decoder.Close() }()
 	cursor := newWaveformCursor(decoder)
+	if options.MaxDuration > 0 {
+		// The budget is in decoded frames at the output rate, so it means
+		// the same for every codec. A budget that overflows int64 is
+		// unreachable, so it sets no limit.
+		rate := uint64(decoder.PCMFormat().RateHz)
+		budget, ok := audio.Rescale(int64(options.MaxDuration), rate, uint64(time.Second), audio.RoundDown)
+		if ok && budget < math.MaxInt64 {
+			cursor.limit = budget + 1
+		}
+	}
 	peaks, err := cursor.measure(ctx, 0, -1, options.Points)
 	if err != nil {
 		// A canceled context outranks the error it caused or raced with.
@@ -88,6 +102,7 @@ type waveformCursor struct {
 	block   audio.Buffer[float32]
 	offset  int
 	frame   int64
+	limit   int64 // Frames at which measure fails; zero is unset.
 	mix     []stereoSample
 }
 
@@ -134,6 +149,9 @@ func (c *waveformCursor) measure(ctx context.Context, start, count int64, points
 		first := c.offset + int(discard)
 		c.offset = first + int(take)
 		c.frame += discard + take
+		if c.limit > 0 && c.frame >= c.limit {
+			return nil, ErrDurationLimit
+		}
 		addMixedWaveform(&wave, c.block, first, c.offset, c.mix)
 	}
 	if err := ctx.Err(); err != nil {

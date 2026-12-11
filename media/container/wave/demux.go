@@ -46,6 +46,8 @@ func (Container) Probe(ctx context.Context, r io.ReaderAt, size int64) (bool, er
 		return true, nil // The header outgrows the probe window.
 	case errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF):
 		return false, io.ErrUnexpectedEOF // The input ends inside the header.
+	case errors.Is(err, media.ErrNoAudio):
+		return false, err
 	}
 	return false, nil
 }

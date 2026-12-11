@@ -153,7 +153,7 @@ case.offset-output.decoded.read-metadata.error = ok
 case.offset-output.decoded.read-metadata.tags = 0
 case.offset-output.decoded.read-metadata.artwork = 0
 case.zero-frames = open=ok written=0 write=ok finish=ok again=ok bytes=569 sha256=d008586232a1f97d6f73020c1b5875286bb7935fc0991edebe6aee0458230226
-case.zero-frames.decoded.open.error = unsupported-format
+case.zero-frames.decoded.open.error = no-audio
 case.zero-frames-unknown = open=ok written=0 write=ok finish=ok again=ok bytes=569 sha256=d008586232a1f97d6f73020c1b5875286bb7935fc0991edebe6aee0458230226
 case.one-frame = open=ok written=1 write=ok finish=ok again=ok bytes=609 sha256=177894a86a2d7ded58e5f392bee26abe3726e111b83b1bbd29d4985128564e93
 case.one-frame.decoded.decoder = "mp4"

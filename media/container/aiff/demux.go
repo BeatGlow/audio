@@ -103,6 +103,11 @@ func open(ctx context.Context, at io.ReaderAt, size int64, o media.DemuxOptions)
 	}
 	channels := int(binary.BigEndian.Uint16(common[:]))
 	rate := sampleRate(common[:])
+	if channels == 0 && rate == 0 {
+		// A zero COMM chunk is space reserved for a file that is still being
+		// written or copied.
+		return nil, fmt.Errorf("empty COMM chunk: %w", media.ErrNoAudio)
+	}
 	if channels < 1 || channels > maxChannels || rate == 0 {
 		return nil, fmt.Errorf("%w: %d channels at %d Hz", media.ErrUnsupported, channels, rate)
 	}
