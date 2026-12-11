@@ -16,8 +16,17 @@ const (
 	preferredLayout = 0x73726e64 // 'srnd', kAudioDevicePropertyPreferredChannelLayout
 	queueLayout     = 0x6171636c // 'aqcl', kAudioQueueProperty_ChannelLayout
 
-	// useDescriptions is kAudioChannelLayoutTag_UseChannelDescriptions.
+	// useDescriptions is kAudioChannelLayoutTag_UseChannelDescriptions and
+	// useBitmap is kAudioChannelLayoutTag_UseChannelBitmap. Every other tag
+	// names a standard layout.
 	useDescriptions = 0
+	useBitmap       = 1 << 16
+
+	// layoutForTag and layoutForBitmap are kAudioFormatProperty_ChannelLayoutForTag
+	// and kAudioFormatProperty_ChannelLayoutForBitmap, which expand a tag or
+	// bitmap to channel descriptions.
+	layoutForTag    = 0x636d706c // 'cmpl'
+	layoutForBitmap = 0x636d7062 // 'cmpb'
 	// layoutHeader and descriptionSize are the sizes of the AudioChannelLayout
 	// fields before mChannelDescriptions and of one AudioChannelDescription.
 	layoutHeader    = 12
@@ -159,6 +168,42 @@ func encodeLayout(layout audio.Layout) ([]byte, error) {
 	return data, nil
 }
 
+// expandLayout returns an AudioChannelLayout with channel descriptions. A
+// device can report its layout as a standard tag, such as
+// kAudioChannelLayoutTag_Stereo, or as a channel bitmap; AudioToolbox
+// expands both to the descriptions decodeLayout reads.
+func (api *nativeAPI) expandLayout(data []byte) ([]byte, error) {
+	if len(data) < layoutHeader {
+		return nil, fmt.Errorf("CoreAudio channel layout has %d bytes", len(data))
+	}
+	tag := binary.NativeEndian.Uint32(data)
+	if tag == useDescriptions {
+		return data, nil
+	}
+	property, specifier := uint32(layoutForTag), tag
+	if tag == useBitmap {
+		property, specifier = layoutForBitmap, binary.NativeEndian.Uint32(data[4:])
+	}
+	var size uint32
+	if err := statusError("AudioFormatGetPropertyInfo(ChannelLayout)",
+		api.formatPropertySize(property, 4, unsafe.Pointer(&specifier), &size)); err != nil {
+		return nil, fmt.Errorf("CoreAudio channel layout tag %#x: %w", tag, err)
+	}
+	if size < layoutHeader {
+		return nil, fmt.Errorf("CoreAudio channel layout tag %#x expands to %d bytes", tag, size)
+	}
+	expanded := make([]byte, size)
+	if err := statusError("AudioFormatGetProperty(ChannelLayout)",
+		api.formatProperty(property, 4, unsafe.Pointer(&specifier), &size, unsafe.Pointer(&expanded[0]))); err != nil {
+		return nil, fmt.Errorf("CoreAudio channel layout tag %#x: %w", tag, err)
+	}
+	// The expanded layout lists the channels but keeps the tag it came from.
+	// Mark it as described so decodeLayout reads the descriptions.
+	expanded = expanded[:min(int(size), len(expanded))]
+	binary.NativeEndian.PutUint32(expanded, useDescriptions)
+	return expanded, nil
+}
+
 // PlaybackLayout reports the preferred channel layout of the output
 // identified by a [PlaybackDevice.UID], or of the system default when uid is
 // empty. Pass a layout with more than two channels to [OpenPlaybackDevice] to
@@ -205,5 +250,9 @@ func PlaybackLayout(ctx context.Context, uid string) (audio.Layout, error) {
 		api.objectData(id, &address, 0, nil, &size, unsafe.Pointer(&data[0]))); err != nil {
 		return nil, err
 	}
-	return decodeLayout(data[:min(int(size), len(data))])
+	expanded, err := api.expandLayout(data[:min(int(size), len(data))])
+	if err != nil {
+		return nil, err
+	}
+	return decodeLayout(expanded)
 }

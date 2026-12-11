@@ -68,6 +68,11 @@ type nativeAPI struct {
 	setOfflineFormat func(uintptr, *audioDescription, unsafe.Pointer) int32
 	offlineRender    func(uintptr, *audioTimeStamp, *audioQueueBuffer, uint32) int32
 
+	// AudioFormatGetPropertyInfo and AudioFormatGetProperty expand channel
+	// layout tags and bitmaps to channel descriptions.
+	formatPropertySize func(uint32, uint32, unsafe.Pointer, *uint32) int32
+	formatProperty     func(uint32, uint32, unsafe.Pointer, *uint32, unsafe.Pointer) int32
+
 	objectDataSize func(uint32, *objectPropertyAddress, uint32, unsafe.Pointer, *uint32) int32
 	objectData     func(uint32, *objectPropertyAddress, uint32, unsafe.Pointer, *uint32, unsafe.Pointer) int32
 
@@ -132,6 +137,14 @@ var loadNative = sync.OnceValues(func() (*nativeAPI, error) {
 		{
 			"AudioQueueOfflineRender",
 			&api.offlineRender,
+		},
+		{
+			"AudioFormatGetPropertyInfo",
+			&api.formatPropertySize,
+		},
+		{
+			"AudioFormatGetProperty",
+			&api.formatProperty,
 		},
 	})
 	if err != nil {
