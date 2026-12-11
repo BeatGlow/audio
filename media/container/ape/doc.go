@@ -13,4 +13,16 @@
 // and the ID3v1 tag at the end of the file. The stored WAVE or AIFF header gives
 // the channel layout. A leading ID3v2 tag is read through
 // [github.com/BeatGlow/audio/media/container/id3].
+//
+// Probing reads the 6-byte magic and the header: the 52-byte descriptor and
+// 24-byte header, or for versions before 3.98 the 32-byte header and the tag
+// trailer at the end of the file. Opening reads the header again, the first
+// 4 bytes of the seek table, the stored WAVE or AIFF header and, unless
+// [media.MetadataNone] is set, the APE footer, the ID3v1 tag and the whole
+// APE item area at the end of the file (up to 16 MiB, cover art included).
+// The seek table is read in full only for files over 4 GiB, so the cost
+// depends on the file size only there. [media.MetadataTextOnly] drops the
+// pictures after reading them. [media.StreamLengther] returns the header's
+// count and reads nothing. Forward-only input is described from its first 64
+// KiB.
 package ape

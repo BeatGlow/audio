@@ -28,4 +28,16 @@
 //
 // The DTS-HD file info is not read as metadata. A leading ID3v2 tag is read
 // through [github.com/BeatGlow/audio/media/container/id3].
+//
+// Probing reads the first 64 KiB, enough to frame the first access unit and
+// see the next sync word. Opening reads from the start in 64 KiB blocks. For
+// a DTS-HD file it reads through every chunk before STRMDATA, then in both
+// cases the access units up to the first one a decoder can start from (at
+// most 4096 before it are dropped). The cost depends on the size of the
+// chunks before the stream and not on the file size. The demuxer reads no
+// tags, so [media.MetadataTextOnly] and [media.MetadataNone] change nothing.
+// [media.StreamLengther] returns the AUPR-HDR length without reading.
+// Otherwise, on random-access input, it scans every access unit of the
+// stream once, which grows with the file size. Forward-only input has no
+// length.
 package dts

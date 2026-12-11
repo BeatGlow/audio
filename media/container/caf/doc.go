@@ -21,4 +21,16 @@
 //
 // Any destination works for writing. Variable-size packets cannot stream, so the
 // muxer holds that audio in memory until Finish.
+//
+// Probing reads the 8-byte file header and the first chunk header and its
+// 32-byte desc body. Opening walks every chunk header of the file (12 bytes
+// each, at most 4096), skipping over the audio, and reads the desc, chan,
+// kuki, info and pakt chunks in full (up to 256 MiB each). The pakt table of
+// a variable-packet format such as ALAC grows with the audio length, so the
+// cost depends on the file size for those formats and not for PCM, G.711 or
+// IMA4. The info chunk is read in every mode, and [media.MetadataNone] only
+// skips parsing it. CAF has no artwork, so [media.MetadataTextOnly] changes
+// nothing, and there is no [media.StreamLengther]. Forward-only input reads
+// the chunks up to the start of the data chunk, and a format that needs the
+// pakt table fails with [media.ErrSeekRequired].
 package caf
