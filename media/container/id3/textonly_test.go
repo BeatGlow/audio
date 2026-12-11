@@ -128,7 +128,7 @@ func TestTextOnlyForwardDoesNotBufferArtwork(t *testing.T) {
 			t.Errorf("v2.%d: open allocated %d bytes, want well under the %d byte APIC", version, got, apicSize)
 		}
 		checkTextOnly(t, d, len(tg))
-		d.Close()
+		_ = d.Close()
 	}
 }
 
@@ -150,7 +150,7 @@ func TestTextOnlyRandomAccessSkipsImageBytes(t *testing.T) {
 			t.Errorf("v2.%d: read %d bytes while opening, want fewer than the %d byte APIC", version, n, apicSize)
 		}
 		checkTextOnly(t, d, len(tg))
-		d.Close()
+		_ = d.Close()
 	}
 }
 
@@ -173,7 +173,7 @@ func TestTextOnlyForwardLargeTag(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer d.Close()
+	defer func() { _ = d.Close() }()
 	if got := after.TotalAlloc - before.TotalAlloc; got > 512<<10 {
 		t.Errorf("open allocated %d bytes for a 15 MiB image", got)
 	}

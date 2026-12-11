@@ -28,6 +28,9 @@ type readerConfig struct {
 	// describe asks for stream descriptions only, which lets a container
 	// answer forward-only input that it could not decode.
 	describe bool
+
+	// cacheReads caches small reads of a random-access input, for Probe.
+	cacheReads bool
 }
 
 // ReaderOption configures NewReader.

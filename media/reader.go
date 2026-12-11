@@ -459,7 +459,7 @@ func (r *packetReader[T]) setStream(i int) error {
 	r.preSkip = r.ticksToFrames(max(s.PreSkip, 0))
 	r.dropUntil = r.preSkip
 	r.left = -1
-	if s.Frames >= 0 {
+	if s.Frames >= 0 && !s.FramesEstimated {
 		r.left = r.lengthFrames(s.Frames)
 	}
 	return nil
@@ -492,6 +492,12 @@ func (r *packetReader[T]) recompose() {
 
 // frameCount reports the presented length in frames.
 func (r *packetReader[T]) frameCount() (int64, bool) {
+	if r.stream.FramesEstimated && r.counter != nil && !r.cfg.noFullScan {
+		// Prefer the exact length to the estimate.
+		if ticks, ok := r.counter.StreamLength(r.sel); ok && ticks >= 0 {
+			return r.lengthFrames(ticks), true
+		}
+	}
 	if r.stream.Frames >= 0 {
 		return r.lengthFrames(r.stream.Frames), true
 	}
@@ -926,7 +932,7 @@ func (r *packetReader[T]) seekFrame(frame int64) error {
 	r.accN, r.lent, r.nblk, r.taken = 0, nil, 0, 0
 	r.produced, r.delivered, r.queue = frame, frame, nil
 	r.left = -1
-	if r.stream.Frames >= 0 {
+	if r.stream.Frames >= 0 && !r.stream.FramesEstimated {
 		r.left = max(r.lengthFrames(r.stream.Frames)-frame, 0)
 	}
 	for _, source := range r.sources {

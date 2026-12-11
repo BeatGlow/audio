@@ -28,7 +28,7 @@ func (Container) NewDemuxer(ctx context.Context, in media.Input, o media.DemuxOp
 	if in.Reader == nil {
 		return nil, errorf("nil input")
 	}
-	d := &demuxer{ctx: ctx, limit: o.PacketLimit, tail: -1}
+	d := &demuxer{ctx: ctx, limit: o.PacketLimit, tail: -1, noFull: o.NoFullScan}
 	d.fr.ctx = ctx
 	random := in.RandomAccess()
 	if random {
@@ -73,6 +73,17 @@ type demuxer struct {
 	closed   bool
 
 	index *index
+
+	noFull bool // Do not scan the whole input for a length or a seek.
+	info   core.Frame
+	end    int64 // Offset where the audio ends, before any trailer.
+	total  int64 // Ticks of all frames, or zero when the count is unknown.
+
+	// Seek data from the tag frame, for approximate seeks.
+	tagAt    int64
+	tagBytes int64
+	toc      [100]byte
+	hasTOC   bool
 }
 
 var _ media.Demuxer = (*demuxer)(nil)
@@ -90,14 +101,17 @@ func (d *demuxer) start() error {
 		delay   int
 		padding int
 	)
-	var lame int
-	xing := false
-	if frames, lame, xing = core.ParseXing(frame, info.SampleRate, info.Channels); xing {
-		counted = true
+	if tag, ok := core.ParseXingTag(frame, info.SampleRate, info.Channels); ok {
+		counted, frames = true, tag.Frames
+		d.tagAt, d.tagBytes = at, int64(tag.Bytes)
+		d.toc, d.hasTOC = tag.TOC, tag.HasTOC
 		if frames != 0 && frames <= core.MaxFrames {
-			delay, padding, gapless = core.ParseLAME(frame, lame)
+			delay, padding, gapless = core.ParseLAME(frame, tag.LAMEOffset)
 		}
-	} else if frames, counted = core.ParseVBRI(frame); !counted {
+	} else if tag, ok := core.ParseVBRITag(frame); ok {
+		counted, frames = true, tag.Frames
+		d.tagAt, d.tagBytes = at, int64(tag.Bytes)
+	} else {
 		// Not a tag: the first frame is audio.
 		d.hold(frame, at)
 	}
@@ -108,7 +122,7 @@ func (d *demuxer) start() error {
 		}
 		d.hold(frame, at)
 	}
-	d.spf = int64(info.Samples)
+	d.spf, d.info = int64(info.Samples), info
 	format := audio.Format{
 		RateHz:   info.SampleRate,
 		Layout:   audio.LayoutFromMask(info.Channels, 0),
@@ -120,6 +134,9 @@ func (d *demuxer) start() error {
 	}
 	d.stream = stream
 	d.firstAt = d.pendingAt
+	if d.at != nil {
+		d.end = audioEnd(d.at, d.size, d.firstAt)
+	}
 	if counted && frames != 0 && frames <= core.MaxFrames {
 		// The frames in the tag are of this stream's size, so the count of
 		// the first frame's header applies.
@@ -132,6 +149,9 @@ func (d *demuxer) start() error {
 			samples = max(samples-head-tail, 0)
 		}
 		d.stream.Frames = samples
+		d.total = int64(frames) * d.spf
+	} else if d.at != nil {
+		d.estimate(info)
 	}
 	return nil
 }
@@ -236,6 +256,9 @@ func (d *seekDemuxer) SeekPacket(stream int, pts int64) (int64, error) {
 	if stream != 0 || pts < 0 {
 		return 0, errorf("%w: invalid seek to %d in stream %d", media.ErrUnsupported, pts, stream)
 	}
+	if d.noFull && d.index == nil {
+		return d.seekNear(pts)
+	}
 	idx, err := d.buildIndex()
 	if err != nil {
 		return 0, err
@@ -257,8 +280,14 @@ func (d *seekDemuxer) StreamLength(stream int) (int64, bool) {
 	if stream != 0 || d.closed {
 		return 0, false
 	}
-	if d.stream.Frames >= 0 {
+	if d.stream.Frames >= 0 && !d.stream.FramesEstimated {
 		return d.stream.Frames, true
+	}
+	if d.index != nil && d.index.complete {
+		return int64(len(d.index.offsets)) * d.spf, true
+	}
+	if d.noFull {
+		return d.stream.Frames, d.stream.Frames >= 0
 	}
 	idx, err := d.buildIndex()
 	if err != nil || !idx.complete {
