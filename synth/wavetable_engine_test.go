@@ -314,7 +314,7 @@ func TestWavetableExtremePitchRendersPromptly(t *testing.T) {
 		{"negative infinite tune", func(r *Region) { r.Tune = math.Inf(-1) }, 0},
 		{"NaN tune", func(r *Region) { r.Tune = math.NaN() }, 0},
 		{"NaN scale tuning", func(r *Region) { r.ScaleTuning = math.NaN() }, 0},
-		{"sample rate of 4 GHz", func(r *Region) {}, 4_000_000_000},
+		{"sample rate at the int32 limit", func(r *Region) {}, math.MaxInt32},
 		{"vibrato beyond the range", func(r *Region) { r.VibLFOToPitch, r.VibratoLFO = 1e9, LFO{Frequency: 5} }, 0},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
