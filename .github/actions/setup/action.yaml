@@ -1,0 +1,140 @@
+name: Set up the checks
+description: >-
+  Install the Debian packages, Go and the check tools, fetch the Git LFS
+  fixtures and restore the Go module cache. Runs on Debian and Ubuntu runners
+  of Forgejo and GitHub.
+inputs:
+  go-version:
+    description: Go version to install.
+    required: true
+  packages:
+    description: Extra Debian packages to install when missing.
+    default: ""
+  warm:
+    description: >-
+      Only fill the caches: check whether the entries exist, install and save
+      them when they do not, and skip the LFS fixtures. The setup job runs
+      this once before the check jobs, so they do not all fill the same
+      missing entry.
+    default: "false"
+runs:
+  using: composite
+  steps:
+    - name: Install Debian packages
+      shell: bash
+      env:
+        PACKAGES: git-lfs python3 python3-venv ${{ inputs.packages }}
+      run: |
+        set -eu
+        missing=
+        for package in $PACKAGES; do
+          if ! dpkg-query -W -f '${Status}' "$package" 2>/dev/null | grep -q 'ok installed'; then
+            missing="$missing $package"
+          fi
+        done
+        if [ -n "$missing" ]; then
+          sudo=
+          if [ "$(id -u)" -ne 0 ]; then
+            sudo=sudo
+          fi
+          $sudo apt-get update -qq
+          $sudo apt-get install -y -qq --no-install-recommends $missing >/dev/null
+        fi
+
+    # Checkout may drop its credentials, so the pull sends the job token.
+    # Tests skip fixtures that are still LFS pointers, so a host without the
+    # LFS objects gets a warning.
+    - name: Fetch Git LFS fixtures
+      if: inputs.warm != 'true'
+      shell: bash
+      env:
+        TOKEN: ${{ github.token }}
+      run: |
+        set -eu
+        git lfs install --local
+        auth=$(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)
+        if ! git -c "http.extraheader=AUTHORIZATION: basic $auth" lfs pull; then
+          echo "::warning::Git LFS fixtures are missing; tests that need them skip."
+        fi
+
+    # The setup cache holds the Go toolchain, pre-commit, goimports,
+    # govulncheck and the pre-commit hook environments. Its key changes with
+    # the Go version, the python3 version, this file (the tool versions) and
+    # the hook config. Go modules depend only on go.sum.
+    - name: Compute the cache keys
+      id: keys
+      shell: bash
+      env:
+        PREFIX: ${{ runner.os }}-${{ runner.arch }}-setup-go${{ inputs.go-version }}
+        FILES: ${{ hashFiles('.github/actions/setup/action.yaml', '.pre-commit-config.yaml') }}
+        MODULES: ${{ runner.os }}-go-mod-${{ hashFiles('go.sum') }}
+      run: |
+        python=$(python3 -c 'import sys; print("%d.%d" % sys.version_info[:2])')
+        echo "setup=$PREFIX-py$python-${FILES:0:16}" >>"$GITHUB_OUTPUT"
+        echo "modules=$MODULES" >>"$GITHUB_OUTPUT"
+    # In warm mode the restores only check that the entries exist.
+    - name: Restore the setup
+      id: setup-cache
+      uses: actions/cache/restore@v6
+      with:
+        path: |
+          ${{ runner.tool_cache }}/go/${{ inputs.go-version }}
+          ~/.cache/beatglow-ci
+          ~/.cache/pre-commit
+        key: ${{ steps.keys.outputs.setup }}
+        lookup-only: ${{ inputs.warm }}
+    - name: Restore Go modules
+      id: mod-cache
+      uses: actions/cache/restore@v6
+      with:
+        path: ~/go/pkg/mod
+        key: ${{ steps.keys.outputs.modules }}
+        lookup-only: ${{ inputs.warm }}
+
+    - uses: actions/setup-go@v7
+      if: >-
+        inputs.warm != 'true' ||
+        steps.setup-cache.outputs.cache-hit != 'true' ||
+        steps.mod-cache.outputs.cache-hit != 'true'
+      with:
+        go-version: ${{ inputs.go-version }}
+        # The module cache is restored above.
+        cache: false
+    - name: Install the tools
+      if: steps.setup-cache.outputs.cache-hit != 'true'
+      shell: bash
+      run: |
+        set -eu
+        root=$HOME/.cache/beatglow-ci
+        python3 -m venv "$root/pre-commit"
+        "$root/pre-commit/bin/pip" install -q pre-commit==4.7.0
+        # go install takes several packages only from one module.
+        GOBIN=$root/bin go install golang.org/x/tools/cmd/goimports@v0.54.0
+        GOBIN=$root/bin go install golang.org/x/vuln/cmd/govulncheck@v1.11.0
+        "$root/pre-commit/bin/pre-commit" install-hooks
+    - name: Save the setup
+      if: steps.setup-cache.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v6
+      with:
+        path: |
+          ${{ runner.tool_cache }}/go/${{ inputs.go-version }}
+          ~/.cache/beatglow-ci
+          ~/.cache/pre-commit
+        key: ${{ steps.keys.outputs.setup }}
+    - name: Add the tools to the path
+      if: inputs.warm != 'true'
+      shell: bash
+      run: |
+        echo "$HOME/.cache/beatglow-ci/bin" >>"$GITHUB_PATH"
+        echo "$HOME/.cache/beatglow-ci/pre-commit/bin" >>"$GITHUB_PATH"
+
+    - name: Download Go modules
+      if: steps.mod-cache.outputs.cache-hit != 'true'
+      shell: bash
+      run: go mod download
+    - name: Save Go modules
+      if: steps.mod-cache.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v6
+      with:
+        path: ~/go/pkg/mod
+        key: ${{ steps.keys.outputs.modules }}

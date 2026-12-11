@@ -30,7 +30,7 @@ files, and set `version` to the tag you are preparing, such as `v1.1.0`.
 ## Check the candidate
 
 Use the Go version pinned as `GO_VERSION` in
-[the checks workflow](../.gitea/workflows/checks.yaml), Go 1.27.4 for v1.1.0. CI runs the
+[the checks workflow](../.github/workflows/checks.yaml), Go 1.27.5 for v1.1.0. CI runs the
 pre-commit checks and the scalar (`purego` tag) tests with CGO disabled,
 cross-builds the supported targets, runs the Linux race detector with CGO
 enabled, and scans for reachable Go vulnerabilities. Pull requests check only
