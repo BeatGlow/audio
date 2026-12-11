@@ -7,9 +7,14 @@ import (
 	"fmt"
 	"slices"
 	"sync"
+	"time"
 
 	"github.com/BeatGlow/audio"
 )
+
+// ErrDropped reports that [Playback.Drop] discarded the frames of a write or
+// drain that was in progress.
+var ErrDropped = errors.New("driver: playback was dropped")
 
 // ErrUnsupported reports that the host has no supported playback backend.
 // Playback functions return it when the platform cannot open an output.
@@ -76,14 +81,35 @@ type Playback interface {
 	// encoding the device opened.
 	// The first call fixes the format and an equal call changes nothing.
 	// A different format reopens the stream, but only before any write or
-	// after Drain.
+	// after Drain or Drop.
 	Configure(format audio.Format) (audio.Format, error)
 	// PCMFormat is the negotiated format, or the zero Format before Configure.
 	PCMFormat() audio.Format
 	// Drain waits for the device to play frames it already accepted.
 	Drain() error
 	// Close releases the device. Call Drain first to let queued audio finish.
+	// It wakes a write or Drain that is blocked by Pause.
 	Close() error
+
+	// Pause stops output at once and keeps the queued frames, which play
+	// after Resume. It causes no underrun. While paused, a write or Drain
+	// blocks until Resume, Drop or Close. Pausing a paused playback does
+	// nothing. Pause fails before Configure.
+	Pause() error
+	// Resume continues output after Pause. Resuming a playback that is not
+	// paused does nothing.
+	Resume() error
+	// Drop discards every queued frame at once and ends a pause. The stream
+	// stays open in the same format, and the next write starts playback
+	// without waiting for older audio. A write or Drain that is in progress
+	// when Drop runs returns [ErrDropped]. After Drop, Configure may change
+	// the format.
+	Drop() error
+	// Position reports the frames played since Configure opened the stream
+	// or since the last Drop, and delay, the time until a frame written now
+	// is heard. Frames never decrease until the next Drop or reopen, and stay
+	// fixed while paused. Before Configure it returns zero.
+	Position() (frames int64, delay time.Duration, err error)
 }
 
 // backend is an output resolved by the platform.
@@ -102,11 +128,17 @@ type stream interface {
 	PCMFormat() audio.Format
 	// Sink is an [audio.Sink] of int16, int32 or float32, by the encoding.
 	Sink() any
-	// ReportsPositions reports whether the backend names a channel position
+	// NamesChannels reports whether the backend names a channel position
 	// for every channel of a layout it opened above stereo.
-	ReportsPositions() bool
+	NamesChannels() bool
 	Drain() error
 	Close() error
+	// Pause, Resume, Drop and Position implement the methods of [Playback].
+	// They are safe to call while a write or Drain is blocked.
+	Pause() error
+	Resume() error
+	Drop() error
+	Position() (int64, time.Duration, error)
 }
 
 // openBackend resolves id on the platform. Tests replace it.
@@ -128,6 +160,9 @@ type playback struct {
 	format    audio.Format // Negotiated rate and layout, with the requested encoding.
 	encoding  audio.Encoding
 	gen       uint64
+	drops     uint64 // Counts Drop calls, so a write can tell it was dropped.
+	paused    bool
+	last      int64 // Last frames Position returned for the current stream.
 	written   bool
 	drained   bool
 	closed    bool
@@ -228,7 +263,7 @@ func (p *playback) Configure(format audio.Format) (audio.Format, error) {
 	p.encoding = got.Encoding
 	p.format = audio.Format{RateHz: got.RateHz, Layout: slices.Clone(got.Layout), Encoding: got.Encoding}
 	p.gen++
-	p.written, p.drained = false, false
+	p.written, p.drained, p.paused, p.last = false, false, false, 0
 	return p.format.Clone(), nil
 }
 
@@ -281,7 +316,7 @@ func (p *playback) accepts(source, candidate audio.Layout, s stream) bool {
 	if !slices.Equal(got, source) && !audio.CanConvertLayout(source, got) {
 		return false
 	}
-	return p.mixing != MixAuto || len(got) <= 2 || s.ReportsPositions()
+	return p.mixing != MixAuto || len(got) <= 2 || s.NamesChannels()
 }
 
 // negotiate opens the first acceptable stream. The caller holds p.mu.
@@ -321,7 +356,7 @@ func (p *playback) negotiate(format audio.Format) (stream, audio.Format, error) 
 
 func (p *playback) Drain() error {
 	p.mu.Lock()
-	s, closed := p.stream, p.closed
+	s, closed, drops := p.stream, p.closed, p.drops
 	p.mu.Unlock()
 	if closed {
 		return errClosed
@@ -330,7 +365,7 @@ func (p *playback) Drain() error {
 		return nil
 	}
 	if err := s.Drain(); err != nil {
-		return err
+		return p.dropped(drops, err)
 	}
 	p.mu.Lock()
 	p.drained = true
@@ -354,21 +389,108 @@ func (p *playback) Close() error {
 	return s.Close()
 }
 
-// beginWrite checks that a sink of generation gen is current and records
-// that the stream has received audio.
-func (p *playback) beginWrite(gen uint64) error {
-	p.mu.Lock()
-	defer p.mu.Unlock()
+// configured returns the open stream. The caller holds p.mu.
+func (p *playback) configured() (stream, error) {
 	switch {
 	case p.closed:
-		return errClosed
+		return nil, errClosed
 	case p.stream == nil:
-		return fmt.Errorf("%w: playback is not configured", audio.ErrFormat)
-	case p.gen != gen:
-		return fmt.Errorf("%w: playback was reconfigured", audio.ErrFormat)
+		return nil, fmt.Errorf("%w: playback is not configured", audio.ErrFormat)
+	}
+	return p.stream, nil
+}
+
+func (p *playback) Pause() error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	s, err := p.configured()
+	if err != nil || p.paused {
+		return err
+	}
+	if err := s.Pause(); err != nil {
+		return err
+	}
+	p.paused = true
+	return nil
+}
+
+func (p *playback) Resume() error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	s, err := p.configured()
+	if err != nil || !p.paused {
+		return err
+	}
+	if err := s.Resume(); err != nil {
+		return err
+	}
+	p.paused = false
+	return nil
+}
+
+func (p *playback) Drop() error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	s, err := p.configured()
+	if err != nil {
+		return err
+	}
+	// Count the drop first: a write that wakes with an error once the
+	// backend drops must see it.
+	p.drops++
+	if err := s.Drop(); err != nil {
+		return err
+	}
+	p.paused, p.last = false, 0
+	// Nothing is queued any more, so the format may change.
+	p.drained = true
+	return nil
+}
+
+func (p *playback) Position() (int64, time.Duration, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.closed {
+		return 0, 0, errClosed
+	}
+	if p.stream == nil {
+		return 0, 0, nil
+	}
+	frames, delay, err := p.stream.Position()
+	if err != nil {
+		return 0, 0, err
+	}
+	p.last = max(p.last, frames)
+	return p.last, max(delay, 0), nil
+}
+
+// dropped replaces err with [ErrDropped] when Drop ran after the operation
+// that failed with err began at drop count drops.
+func (p *playback) dropped(drops uint64, err error) error {
+	if err == nil {
+		return nil
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.drops != drops {
+		return fmt.Errorf("%w: %w", ErrDropped, err)
+	}
+	return err
+}
+
+// beginWrite checks that a sink of generation gen is current, records that
+// the stream has received audio and returns the drop count.
+func (p *playback) beginWrite(gen uint64) (uint64, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if _, err := p.configured(); err != nil {
+		return 0, err
+	}
+	if p.gen != gen {
+		return 0, fmt.Errorf("%w: playback was reconfigured", audio.ErrFormat)
 	}
 	p.written, p.drained = true, false
-	return nil
+	return p.drops, nil
 }
 
 // current returns the stream state a new sink needs.

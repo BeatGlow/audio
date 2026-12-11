@@ -44,7 +44,7 @@ const (
 
 // PCMs with a 5.1 channel map. The map sits on the null slave, because the
 // file plugin rejects a chmap field.
-var alsaFileMapped = []string{"pass_s16", "pass_s24", "pass_f32", "pass_loop", "reorder"}
+var alsaFileMapped = []string{"pass_s16", "pass_s24", "pass_f32", "pass_loop", "reorder", "pause"}
 
 // PCMs without a channel map.
 var alsaFilePlain = []string{"down", "backend"}
@@ -146,6 +146,7 @@ func TestALSAFilePlaybackChild(t *testing.T) {
 	})
 	t.Run("downmix", func(t *testing.T) { alsaFileDownmix(t, dir, f32) })
 	t.Run("mixbackend refuses", func(t *testing.T) { alsaFileBackendRefuses(t) })
+	t.Run("pause, resume and drop", func(t *testing.T) { alsaFilePause(t, dir, s16) })
 }
 
 // alsaFileKind describes how one sample type is generated and serialized.
@@ -422,4 +423,79 @@ func alsaFileBackendRefuses(t *testing.T) {
 	if !errors.Is(err, audio.ErrFormat) {
 		t.Fatalf("Connect error = %v, want audio.ErrFormat", err)
 	}
+}
+
+// alsaFilePause pauses and resumes between two writes, then drops and writes
+// again. The file must hold every frame once, in order: a pause neither loses
+// nor repeats frames and inserts no silence. Position must not go back and
+// must stay fixed while paused.
+func alsaFilePause(t *testing.T, dir string, k alsaFileKind[int16]) {
+	pb, path := openAlsaFile(t, dir, "pause")
+	src := newAlsaFileSource(alsaFileSourceDevice, k)
+	_, sink, err := Connect[int16](pb, audio.Source[int16](src))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var last int64
+	position := func(when string) int64 {
+		t.Helper()
+		frames, delay, err := pb.Position()
+		if err != nil {
+			t.Fatalf("Position %s: %v", when, err)
+		}
+		if frames < last || delay < 0 {
+			t.Fatalf("Position %s = %d, %v; after %d", when, frames, delay, last)
+		}
+		last = frames
+		return frames
+	}
+	write := func(from, to int) {
+		t.Helper()
+		chunk := make(audio.Buffer[int16], len(src.data))
+		for c := range chunk {
+			chunk[c] = src.data[c][from:to]
+		}
+		if n, err := sink.WriteFrames(chunk); n != to-from || err != nil {
+			t.Fatalf("WriteFrames(%d:%d) = %d, %v", from, to, n, err)
+		}
+	}
+	half := alsaFileFrames / 2
+	write(0, half)
+	position("before pause")
+	if err := pb.Pause(); err != nil {
+		t.Fatal(err)
+	}
+	paused := position("at pause")
+	time.Sleep(50 * time.Millisecond)
+	if got := position("while paused"); got != paused {
+		t.Fatalf("Position moved from %d to %d while paused", paused, got)
+	}
+	if err := pb.Resume(); err != nil {
+		t.Fatal(err)
+	}
+	write(half, alsaFileFrames)
+	if err := pb.Drain(); err != nil {
+		t.Fatal(err)
+	}
+	if got := position("after drain"); got != alsaFileFrames {
+		t.Fatalf("Position after drain = %d, want %d", got, alsaFileFrames)
+	}
+
+	if err := pb.Drop(); err != nil {
+		t.Fatal(err)
+	}
+	if frames, _, err := pb.Position(); frames != 0 || err != nil {
+		t.Fatalf("Position after Drop = %d, %v; want 0", frames, err)
+	}
+	if err := pb.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	var want []byte
+	for i := range alsaFileFrames {
+		for c := range alsaFileDeviceLayout {
+			want = k.put(want, src.data[c][i])
+		}
+	}
+	alsaFileCompare(t, path, want, len(alsaFileDeviceLayout))
 }

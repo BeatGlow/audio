@@ -7,6 +7,7 @@ import (
 	"errors"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/BeatGlow/audio"
 )
@@ -35,14 +36,31 @@ type fakeStream struct {
 	positions bool
 	drains    int
 	closed    bool
+
+	pauses, resumes, drops int
+	onDrop                 func()
+	frames                 int64 // Reported by Position.
+	delay                  time.Duration
 }
 
 func (s *fakeStream) PCMFormat() audio.Format   { return s.format }
 func (s *fakeStream) PreferredBlockFrames() int { return 4 }
 func (s *fakeStream) Sink() any                 { return s.sink }
-func (s *fakeStream) ReportsPositions() bool    { return s.positions }
+func (s *fakeStream) NamesChannels() bool       { return s.positions }
 func (s *fakeStream) Drain() error              { s.drains++; return nil }
 func (s *fakeStream) Close() error              { s.closed = true; return nil }
+func (s *fakeStream) Pause() error              { s.pauses++; return nil }
+func (s *fakeStream) Resume() error             { s.resumes++; return nil }
+
+func (s *fakeStream) Drop() error {
+	s.drops++
+	if s.onDrop != nil {
+		s.onDrop()
+	}
+	return nil
+}
+
+func (s *fakeStream) Position() (int64, time.Duration, error) { return s.frames, s.delay, nil }
 
 // fakeBackend opens streams that follow its knobs.
 type fakeBackend struct {

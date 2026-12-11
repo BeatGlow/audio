@@ -1,12 +1,18 @@
 //go:build !ios
 
 // Package coreaudio plays PCM through macOS audio output devices.
+//
+// [Playback] also offers transport control: [Playback.Pause] and
+// [Playback.Resume] stop and restart output without losing queued audio,
+// [Playback.Drop] discards queued audio, and [Playback.Position] reports the
+// frames heard so far.
 package coreaudio
 
 import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"os"
 	"runtime"
 	"slices"
@@ -47,14 +53,30 @@ type Playback[T PlaybackSample] struct {
 	ctx      context.Context
 	cancel   context.CancelCauseFunc
 	gate     chan struct{}
+	writer   chan struct{} // Serializes WriteFrames and Drain; held across waits.
 	free     chan *audioQueueBuffer
 	done     chan struct{}
 	closeErr error // Published by closing done.
 
-	// gate serializes operations that access the queue after initialization.
+	queued atomic.Int32  // Buffers handed to the native queue and not yet returned.
+	gen    atomic.Uint64 // Drop generation; written under gate.
+
+	// gate serializes native queue calls and the state below. It is never held
+	// across a wait for a free buffer, a pause or a drain, except by Drop while
+	// it waits for the native queue to return its buffers.
 	queue   uintptr
-	started bool
+	started bool          // The native queue was started and not yet stopped.
+	paused  bool          // Pause was called and Resume or Drop has not followed.
+	wake    chan struct{} // Closed and replaced when pause state or generation changes.
+	written int64         // Frames enqueued since open or the last Drop.
+	base    int64         // Frames played in native timelines that ended with a drain.
+	segment int64         // Frames enqueued since the native queue last started.
+	last    int64         // Last frame position returned.
+	latency float64       // Output device latency in queue frames; 0 if unknown.
 }
+
+// ErrDropped reports that Drop discarded the frames of a write or drain that was in progress.
+var ErrDropped = errors.New("coreaudio: playback was dropped")
 
 var (
 	_ audio.Sink[float32] = (*Playback[float32])(nil)
@@ -193,6 +215,8 @@ func OpenPlaybackDevice[T PlaybackSample](
 		ctx:    playbackCtx,
 		cancel: cancel,
 		gate:   make(chan struct{}, 1),
+		writer: make(chan struct{}, 1),
+		wake:   make(chan struct{}),
 		free:   make(chan *audioQueueBuffer, options.QueueBuffers),
 		done:   make(chan struct{}),
 	}
@@ -274,6 +298,10 @@ func (p *Playback[T]) run(ready chan<- error, uid string, channelLayout []byte) 
 		p.free <- buffer
 	}
 
+	// The latency is read once. When it cannot be read, Position does not
+	// subtract it and reports frames handed to the device instead of heard.
+	p.latency = p.outputLatencyFrames(uid)
+
 	ready <- nil
 	for p.ctx.Err() == nil {
 		if p.api.runInMode(mode, runLoopInterval.Seconds(), 0) == cfRunFinished {
@@ -307,6 +335,7 @@ func returnOutputBuffer(id, _ uintptr, buffer *audioQueueBuffer) {
 }
 
 func (p *Playback[T]) returnBuffer(buffer *audioQueueBuffer) {
+	p.queued.Add(-1)
 	select {
 	case p.free <- buffer:
 	default:
@@ -320,6 +349,10 @@ func (p *Playback[T]) PCMFormat() audio.Format { return p.format.Clone() }
 func (p *Playback[T]) PreferredBlockFrames() int { return p.block }
 
 // WriteFrames copies PCM to the native queue, waiting for space when needed.
+// While the playback is paused it blocks before enqueuing anything, until
+// [Playback.Resume], [Playback.Drop], Close or cancellation of the playback
+// context. Drop makes a write in progress return the frames written so far and
+// [ErrDropped]. A write that starts after Drop returns is unaffected.
 func (p *Playback[T]) WriteFrames(src audio.Buffer[T]) (int, error) {
 	if err := context.Cause(p.ctx); err != nil {
 		return 0, err
@@ -342,13 +375,14 @@ func (p *Playback[T]) WriteFrames(src audio.Buffer[T]) (int, error) {
 		return 0, nil
 	}
 
-	if err := p.lock(); err != nil {
+	if err := p.lockWriter(); err != nil {
 		return 0, err
 	}
-	defer p.unlock()
+	defer p.unlockWriter()
 
+	gen := p.gen.Load()
 	for written := 0; ; {
-		n, err := p.writeBlock(src, written, min(p.block, frames-written))
+		n, err := p.writeBlock(gen, src, written, min(p.block, frames-written))
 		written += n
 		if err != nil || written == frames {
 			return written, err
@@ -356,17 +390,67 @@ func (p *Playback[T]) WriteFrames(src audio.Buffer[T]) (int, error) {
 	}
 }
 
-func (p *Playback[T]) writeBlock(src audio.Buffer[T], offset, frames int) (int, error) {
-	var buffer *audioQueueBuffer
-	select {
-	case <-p.ctx.Done():
-		return 0, context.Cause(p.ctx)
-	case buffer = <-p.free:
-	}
-	if err := context.Cause(p.ctx); err != nil {
-		return 0, err
-	}
+// writeBlock enqueues one block. It holds the gate only to inspect or change
+// state and to call the native queue, never while it waits.
+func (p *Playback[T]) writeBlock(gen uint64, src audio.Buffer[T], offset, frames int) (int, error) {
+	for {
+		if err := p.lock(); err != nil {
+			return 0, err
+		}
+		if p.gen.Load() != gen {
+			p.unlock()
+			return 0, ErrDropped
+		}
+		paused, wake := p.paused, p.wake
+		p.unlock()
 
+		var buffer *audioQueueBuffer
+		if paused {
+			select {
+			case <-p.ctx.Done():
+				return 0, context.Cause(p.ctx)
+			case <-wake:
+			}
+			continue
+		}
+		select {
+		case <-p.ctx.Done():
+			return 0, context.Cause(p.ctx)
+		case <-wake:
+			continue // Pause, resume or drop while waiting for a buffer.
+		case buffer = <-p.free:
+		}
+
+		if err := p.lock(); err != nil {
+			return 0, err
+		}
+		if p.gen.Load() != gen {
+			p.recycle(buffer)
+			p.unlock()
+			return 0, ErrDropped
+		}
+		if p.paused {
+			p.recycle(buffer)
+			p.unlock()
+			continue
+		}
+		n, err := p.enqueue(buffer, src, offset, frames)
+		p.unlock()
+		return n, err
+	}
+}
+
+// recycle puts back a buffer that was never enqueued.
+func (p *Playback[T]) recycle(buffer *audioQueueBuffer) {
+	select {
+	case p.free <- buffer:
+	default:
+	}
+}
+
+// enqueue fills and enqueues buffer, and starts the queue when it is stopped.
+// The caller holds the gate.
+func (p *Playback[T]) enqueue(buffer *audioQueueBuffer, src audio.Buffer[T], offset, frames int) (int, error) {
 	samples := unsafe.Slice((*T)(buffer.data), frames*len(src))
 	for channel, plane := range src {
 		for frame, sample := range plane[offset : offset+frames] {
@@ -374,10 +458,14 @@ func (p *Playback[T]) writeBlock(src audio.Buffer[T], offset, frames int) (int, 
 		}
 	}
 	buffer.size = uint32(len(samples)) * uint32(unsafe.Sizeof(*new(T)))
+	p.queued.Add(1)
 	if err := statusError("AudioQueueEnqueueBuffer", p.api.enqueue(p.queue, buffer, 0, 0)); err != nil {
+		p.queued.Add(-1)
 		p.cancel(err)
 		return 0, err
 	}
+	p.written += int64(frames)
+	p.segment += int64(frames)
 	if !p.started {
 		if err := statusError("AudioQueueStart", p.api.start(p.queue, 0)); err != nil {
 			p.cancel(err)
@@ -389,27 +477,67 @@ func (p *Playback[T]) writeBlock(src audio.Buffer[T], offset, frames int) (int, 
 }
 
 // Drain waits until AudioQueue plays all accepted frames and stops. Writes can
-// resume afterward. Canceling the playback context interrupts this wait.
+// resume afterward. Canceling the playback context interrupts this wait. While
+// the playback is paused Drain blocks before it stops the queue, and a pause
+// during the wait extends it. [Playback.Drop] makes Drain return [ErrDropped].
 func (p *Playback[T]) Drain() error {
-	if err := p.lock(); err != nil {
+	if err := p.lockWriter(); err != nil {
 		return err
 	}
-	defer p.unlock()
+	defer p.unlockWriter()
 
-	if !p.started {
-		return nil
-	}
-	if err := statusError("AudioQueueStop", p.api.stop(p.queue, 0)); err != nil {
-		p.cancel(err)
-		return err
+	gen := p.gen.Load()
+	for {
+		if err := p.lock(); err != nil {
+			return err
+		}
+		if p.gen.Load() != gen {
+			p.unlock()
+			return ErrDropped
+		}
+		if !p.started {
+			p.unlock()
+			if p.isPaused() {
+				// Nothing is queued. Wait out the pause so Drain
+				// returns once playback may continue.
+				if err := p.waitUnpaused(gen); err != nil {
+					return err
+				}
+				continue
+			}
+			return nil
+		}
+		if p.paused {
+			wake := p.wake
+			p.unlock()
+			select {
+			case <-p.ctx.Done():
+				return context.Cause(p.ctx)
+			case <-wake:
+			}
+			continue
+		}
+		err := statusError("AudioQueueStop", p.api.stop(p.queue, 0))
+		if err != nil {
+			p.cancel(err)
+		}
+		p.unlock()
+		if err != nil {
+			return err
+		}
+		break
 	}
 
 	ticker := time.NewTicker(5 * time.Millisecond)
 	defer ticker.Stop()
 
 	for {
-		if err := context.Cause(p.ctx); err != nil {
+		if err := p.lock(); err != nil {
 			return err
+		}
+		if p.gen.Load() != gen {
+			p.unlock()
+			return ErrDropped
 		}
 		// Buffer callbacks return reusable input memory before downstream
 		// conversion and hardware playback have necessarily finished.
@@ -421,19 +549,195 @@ func (p *Playback[T]) Drain() error {
 				p.api.getProperty(p.queue, isRunning, &running, &size),
 			); err != nil {
 				p.cancel(err)
+				p.unlock()
 				return err
 			}
 			if running == 0 {
+				// The queue timeline restarts at the next start.
 				p.started = false
+				p.base += p.segment
+				p.segment = 0
+				p.unlock()
 				return nil
 			}
 		}
+		p.unlock()
 		select {
 		case <-p.ctx.Done():
 			return context.Cause(p.ctx)
 		case <-ticker.C:
 		}
 	}
+}
+
+func (p *Playback[T]) isPaused() bool {
+	if err := p.lock(); err != nil {
+		return false
+	}
+	defer p.unlock()
+	return p.paused
+}
+
+// waitUnpaused blocks until the pause ends, which Drop does too.
+func (p *Playback[T]) waitUnpaused(gen uint64) error {
+	for {
+		if err := p.lock(); err != nil {
+			return err
+		}
+		if p.gen.Load() != gen {
+			p.unlock()
+			return ErrDropped
+		}
+		paused, wake := p.paused, p.wake
+		p.unlock()
+		if !paused {
+			return nil
+		}
+		select {
+		case <-p.ctx.Done():
+			return context.Cause(p.ctx)
+		case <-wake:
+		}
+	}
+}
+
+// signal wakes every goroutine waiting for a change of pause state or
+// generation. The caller holds the gate.
+func (p *Playback[T]) signal() {
+	close(p.wake)
+	p.wake = make(chan struct{})
+}
+
+// Pause stops output at once. Queued buffers are kept and play after
+// [Playback.Resume]. While paused, WriteFrames and Drain block before they
+// enqueue anything. Pause is idempotent and is allowed before the first write,
+// where it only marks the playback paused and leaves the queue stopped. It can
+// be called from any goroutine, also while a write or drain is blocked.
+func (p *Playback[T]) Pause() error {
+	if err := p.lock(); err != nil {
+		return err
+	}
+	defer p.unlock()
+
+	if p.paused {
+		return nil
+	}
+	if p.started {
+		if err := statusError("AudioQueuePause", p.api.pause(p.queue)); err != nil {
+			return err
+		}
+	}
+	p.paused = true
+	p.signal()
+	return nil
+}
+
+// Resume restarts output after [Playback.Pause]; queued buffers play from
+// where they stopped and blocked writes continue. Resume is idempotent. When
+// nothing was ever started it only clears the paused flag.
+func (p *Playback[T]) Resume() error {
+	if err := p.lock(); err != nil {
+		return err
+	}
+	defer p.unlock()
+
+	if !p.paused {
+		return nil
+	}
+	if p.started {
+		// AudioQueueStart resumes a paused queue.
+		if err := statusError("AudioQueueStart", p.api.start(p.queue, 0)); err != nil {
+			return err
+		}
+	}
+	p.paused = false
+	p.signal()
+	return nil
+}
+
+// dropWait bounds the wait for the native queue to return its buffers.
+const dropWait = 2 * time.Second
+
+// Drop discards every queued buffer at once and ends a pause. The queue and
+// its format are kept, and the next write starts playback right away. A write
+// or drain in progress, including one blocked by a pause or by a full queue,
+// returns [ErrDropped] with the frames it wrote before. A write that starts
+// after Drop returns is unaffected. Position restarts from zero.
+//
+// Drop stops the AudioQueue immediately rather than resetting it. Observed
+// on macOS with a running 44.1 kHz queue: AudioQueueReset returned all
+// buffers in about 3 ms and left the queue running, but its sample time kept
+// advancing through the silence, so a later Position could not tell silence
+// from audio. AudioQueueStop with immediate set returned the buffers in about
+// 12 ms, and the sample time restarted at the next AudioQueueStart, which
+// costs the next write about 20 ms to become audible.
+func (p *Playback[T]) Drop() error {
+	if err := p.lock(); err != nil {
+		return err
+	}
+	defer p.unlock()
+
+	p.gen.Add(1)
+	p.paused = false
+	p.signal()
+	if p.started {
+		if err := statusError("AudioQueueStop", p.api.stop(p.queue, 1)); err != nil {
+			p.cancel(err)
+			return err
+		}
+		p.started = false
+	}
+	p.written, p.base, p.segment, p.last = 0, 0, 0, 0
+
+	// The gate stays held so no write enqueues before every buffer is back.
+	// The output callback runs on the run loop goroutine and needs no gate.
+	deadline := time.NewTimer(dropWait)
+	defer deadline.Stop()
+	tick := time.NewTicker(time.Millisecond)
+	defer tick.Stop()
+	for p.queued.Load() > 0 {
+		select {
+		case <-p.ctx.Done():
+			return context.Cause(p.ctx)
+		case <-deadline.C:
+			return errors.New("CoreAudio did not return the dropped buffers")
+		case <-tick.C:
+		}
+	}
+	return nil
+}
+
+// Position reports the frames heard since open or the last [Playback.Drop],
+// and the delay until a frame written now is heard. The frame count never
+// decreases between drops and stays fixed while paused. It is the queue's
+// current sample time plus the frames of earlier drained timelines, minus the
+// output device latency, limited to the frames written. Position can be
+// called from any goroutine, also while a write or drain is blocked.
+func (p *Playback[T]) Position() (frames int64, delay time.Duration, err error) {
+	if err := p.lock(); err != nil {
+		return 0, 0, err
+	}
+	defer p.unlock()
+
+	heard := p.base
+	if p.started {
+		var stamp audioTimeStamp
+		var discontinuity uint8
+		status := p.api.currentTime(p.queue, 0, &stamp, &discontinuity)
+		switch {
+		case status == 0 && stamp.flags&sampleTimeValid != 0:
+			heard = p.base + int64(math.Floor(stamp.sampleTime-p.latency))
+		default:
+			// The timeline is unavailable, for example before the first
+			// buffer plays. Keep the last position.
+			heard = p.last
+		}
+	}
+	heard = min(heard, p.written)
+	heard = max(heard, 0, p.last)
+	p.last = heard
+	pending := p.written - heard
+	return heard, time.Duration(float64(pending) / float64(p.format.RateHz) * float64(time.Second)), nil
 }
 
 // Close aborts playback and releases its native resources. It is safe to call
@@ -444,6 +748,23 @@ func (p *Playback[T]) Close() error {
 	return p.closeErr
 }
 
+func (p *Playback[T]) lockWriter() error {
+	select {
+	case <-p.ctx.Done():
+		return context.Cause(p.ctx)
+	case p.writer <- struct{}{}:
+	}
+	if err := context.Cause(p.ctx); err != nil {
+		p.unlockWriter()
+		return err
+	}
+	return nil
+}
+
+func (p *Playback[T]) unlockWriter() { <-p.writer }
+
+// lock takes the gate unless the playback context is done. No native call may
+// run after the run goroutine took the gate to dispose the queue.
 func (p *Playback[T]) lock() error {
 	select {
 	case <-p.ctx.Done():

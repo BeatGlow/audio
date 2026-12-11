@@ -136,7 +136,7 @@ func writeDoP(ctx context.Context, device playbackPCM, carrier io.Reader, channe
 			}
 		}
 		if err == io.EOF || err == io.ErrUnexpectedEOF {
-			return device.drain(ctx)
+			return device.drain(ctx, device.generation())
 		}
 		if err != nil {
 			return err
@@ -193,7 +193,7 @@ func writeNativeDSD(ctx context.Context, device playbackPCM, source io.Reader, f
 			return err
 		}
 	}
-	return device.drain(ctx)
+	return device.drain(ctx, device.generation())
 }
 
 func writeDSDFrames(ctx context.Context, device playbackPCM, data []byte, frameBytes int) error {
@@ -205,7 +205,7 @@ func writeDSDFrames(ctx context.Context, device playbackPCM, data []byte, frameB
 	defer pin.Unpin()
 	for len(data) > 0 {
 		frames := len(data) / frameBytes
-		n, err := device.writeFrames(ctx, unsafe.Pointer(&data[0]), frames)
+		n, err := device.writeFrames(ctx, device.generation(), unsafe.Pointer(&data[0]), frames)
 		if err != nil {
 			return err
 		}
