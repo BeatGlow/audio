@@ -11,6 +11,12 @@
 // not start at an MP3 frame but has one within the first 4 KiB, such as audio
 // after padding, is still found.
 //
+// While probing on random access input, the container reads the 10-byte tag
+// headers, the frame headers and text frames of each tag, and only the picture
+// header of each APIC frame. On forward-only input every tag byte passes
+// through. With [media.MetadataTextOnly] images are discarded as they stream
+// past; otherwise each tag up to 16 MiB is held in memory.
+//
 // The AAC, AC-3, AIFF, APE, ASF, DSDIFF, DSF, DTS, FLAC, MP3, TTA, TrueHD, WAVE
 // and WavPack containers import this package, so a leading tag works when only
 // one of them is imported. CAF, Matroska, MP4, Ogg, SACD and audio CD do not,

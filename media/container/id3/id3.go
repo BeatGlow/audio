@@ -195,7 +195,22 @@ func openForward(ctx context.Context, in media.Input, o media.DemuxOptions) (med
 		if !ok || size > maxStreamScan-offset {
 			return nil, errorf("%w: invalid ID3v2 header", media.ErrUnsupported)
 		}
-		if size <= maxStreamTags-offset && o.Metadata != media.MetadataNone {
+		if o.Metadata == media.MetadataTextOnly {
+			// Parse through the stream so artwork bytes are discarded as they
+			// pass instead of being held in memory.
+			src := &forwardAt{r: buffered, size: size}
+			m, _, err := tagid3.Parse(ctx, src, size)
+			if err != nil {
+				if cancelled := ctx.Err(); cancelled != nil {
+					return nil, cancelled
+				}
+			} else {
+				l.add(m)
+			}
+			if _, err := io.CopyN(io.Discard, buffered, size-src.pos); err != nil {
+				return nil, errorf("%w", tagEOF(err))
+			}
+		} else if size <= maxStreamTags-offset && o.Metadata != media.MetadataNone {
 			data := make([]byte, size)
 			if _, err := io.ReadFull(buffered, data); err != nil {
 				return nil, errorf("%w", tagEOF(err))
@@ -435,6 +450,66 @@ func (p *peeker) Read(b []byte) (int, error) {
 		return n, nil
 	}
 	return p.r.Read(b)
+}
+
+// forwardWindow is how much of the most recent read a forwardAt keeps.
+const forwardWindow = 4 << 10
+
+// forwardAt presents one tag of a forward-only stream as an io.ReaderAt. A
+// read ahead of the position discards the gap. A read behind it works only
+// inside the last forwardWindow bytes. It never reads past size. Nothing may
+// use it after the tag was parsed.
+type forwardAt struct {
+	r    io.Reader
+	size int64
+	pos  int64  // Tag bytes consumed.
+	win  []byte // The last bytes read, ending at pos.
+}
+
+func (f *forwardAt) ReadAt(p []byte, off int64) (int, error) {
+	if off < 0 {
+		return 0, errorf("negative offset")
+	}
+	if off >= f.size {
+		return 0, io.EOF
+	}
+	var short bool
+	if off+int64(len(p)) > f.size {
+		p = p[:f.size-off]
+		short = true
+	}
+	if off < f.pos {
+		start := f.pos - int64(len(f.win))
+		if off < start || off+int64(len(p)) > f.pos {
+			return 0, errorf("read at %d behind the stream position %d", off, f.pos)
+		}
+		n := copy(p, f.win[off-start:])
+		if short {
+			return n, io.EOF
+		}
+		return n, nil
+	}
+	if gap := off - f.pos; gap > 0 {
+		n, err := io.CopyN(io.Discard, f.r, gap)
+		f.pos += n
+		f.win = f.win[:0]
+		if err != nil {
+			return 0, err
+		}
+	}
+	n, err := io.ReadFull(f.r, p)
+	f.pos += int64(n)
+	f.win = append(f.win, p[:n]...)
+	if extra := len(f.win) - forwardWindow; extra > 0 {
+		f.win = f.win[:copy(f.win, f.win[extra:])]
+	}
+	if err == nil && short {
+		err = io.EOF
+	}
+	if errors.Is(err, io.ErrUnexpectedEOF) {
+		err = io.EOF
+	}
+	return n, err
 }
 
 // countReader checks the context before each read.
