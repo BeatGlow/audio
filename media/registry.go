@@ -42,6 +42,14 @@ var (
 	// ErrPacketLimit reports a read that would pass the limit set by
 	// WithPacketLimit.
 	ErrPacketLimit = errors.New("media: packet limit exceeded")
+
+	// ErrNoAudio reports a recognized container that holds no audio stream or
+	// audio data yet: the header ends before the audio, or the bytes where it
+	// should be are zero, as in a file that is still being written or copied.
+	// Retry such a file later. A header cut short by the end of the input
+	// reports io.ErrUnexpectedEOF instead, which is also worth a retry.
+	// ErrUnsupported and ErrCorrupt describe files that will not change.
+	ErrNoAudio = errors.New("media: no audio data")
 )
 
 // marked is an error with its own message that also matches a shared sentinel.

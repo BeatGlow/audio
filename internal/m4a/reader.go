@@ -10,6 +10,7 @@ import (
 
 	"github.com/BeatGlow/audio/internal/m4a/box"
 	"github.com/BeatGlow/audio/internal/mpeg4audio"
+	"github.com/BeatGlow/audio/media"
 )
 
 // Info describes the selected MP4 audio track.
@@ -396,6 +397,14 @@ func scanTopLevel(src *openReader, maxBoxBuffer int64) (brand string, moovPayloa
 		if rerr := src.read(off, head); rerr != nil {
 			return "", nil, 0, nil, fmt.Errorf("go-m4a: read box header at %d: %w", off, rerr)
 		}
+		if allZero(head[:8]) {
+			// A box type is printable. Zeros are space reserved for a file
+			// that is still being written or copied.
+			if moov == nil {
+				return "", nil, 0, nil, fmt.Errorf("go-m4a: zero bytes at %d before moov: %w", off, media.ErrNoAudio)
+			}
+			break
+		}
 		h, perr := box.ParseHeader(head)
 		if perr != nil {
 			return "", nil, 0, nil, fmt.Errorf("go-m4a: %w: %w", perr, ErrCorrupt)
@@ -404,8 +413,12 @@ func scanTopLevel(src *openReader, maxBoxBuffer int64) (brand string, moovPayloa
 		if h.ToEnd {
 			total = remaining
 		}
-		if total < h.HeaderLen || total > remaining {
-			return "", nil, 0, nil, fmt.Errorf("go-m4a: box %q at %d runs past stream: %w", h.Type, off, ErrCorrupt)
+		if total < h.HeaderLen {
+			return "", nil, 0, nil, fmt.Errorf("go-m4a: box %q at %d shorter than its header: %w", h.Type, off, ErrCorrupt)
+		}
+		if total > remaining {
+			// The input ends inside the box, as in a file still being copied.
+			return "", nil, 0, nil, fmt.Errorf("go-m4a: box %q at %d runs past stream: %w: %w", h.Type, off, ErrCorrupt, io.ErrUnexpectedEOF)
 		}
 
 		switch h.Type {
@@ -1294,3 +1307,13 @@ const objectTypeMP4Audio = 0x40
 // conversion, so a hostile value cannot truncate to a negative int or panic
 // make() on a 32-bit target (BirdNET-Go ships on 32-bit ARM).
 const maxInt = int64(^uint(0) >> 1)
+
+// allZero reports whether every byte of b is zero.
+func allZero(b []byte) bool {
+	for _, c := range b {
+		if c != 0 {
+			return false
+		}
+	}
+	return true
+}
