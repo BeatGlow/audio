@@ -1,7 +1,9 @@
 package main
 
 import (
+	"io"
 	"os"
+	"strings"
 	"testing"
 
 	"github.com/BeatGlow/audio"
@@ -53,5 +55,24 @@ func TestPlaybackSampleFor_MIDIIsFloat(t *testing.T) {
 		if got := playbackSampleFor(info); got != playFloat32 {
 			t.Errorf("%s: playback sample = %d, want float32 (%d)", path, got, playFloat32)
 		}
+	}
+}
+
+func TestPlayReplayGainRejectsBadArguments(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		args []string
+		want string
+	}{
+		{"unknown mode", []string{"play", "--replaygain", "loud", "song.flac"}, "--replaygain must be off, track or album"},
+		{"preamp without mode", []string{"play", "--replaygain-preamp", "3", "song.flac"}, "--replaygain-preamp applies to --replaygain"},
+		{"live input", []string{"play", "--midi-in", "hw:0,0,0", "--replaygain", "track"}, "--replaygain applies to file playback only"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			err := newCommand(io.Discard, io.Discard).Run(t.Context(), append([]string{"ba"}, tc.args...))
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("error = %v, want it to contain %q", err, tc.want)
+			}
+		})
 	}
 }

@@ -206,6 +206,7 @@ compatibility policy and updating from earlier APIs.
 ```sh
 ba info song.flac                 # container, streams and tags
 ba play song.flac                 # play on the default output
+ba play --replaygain album song.flac  # play at the tagged album ReplayGain
 ba play --midi-in hw:1,0,0        # play a MIDI keyboard live (Linux); --midi-in list shows ports
 ba play song.mid --midi-bank bank.sf2  # play MIDI with a SoundFont
 ba transcode song.flac song.m4a   # ALAC in MP4, chosen by extension
