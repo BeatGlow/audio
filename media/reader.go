@@ -62,6 +62,13 @@ const maxUpdates = 64
 // before each read and seek of the input, keeping its io.Seeker and
 // io.ReaderAt. A nil ctx returns audio.ErrNilContext.
 //
+// Canceling ctx stops the reader at its next read or seek of the input. A
+// read that is already blocked in r returns only when r returns, so for an
+// input that can stall, such as a network file system, pass r bound to the
+// same context, for example fs.NewReader(ctx, f) from
+// github.com/BeatGlow/fs. An input that implements io.Seeker and
+// io.ReaderAt keeps random access through such a wrapper.
+//
 // The caller owns r. Closing the reader leaves it open.
 func NewReader[T audio.Sample](ctx context.Context, r io.Reader, o ...ReaderOption) (Reader[T], error) {
 	if ctx == nil {

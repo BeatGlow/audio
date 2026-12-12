@@ -10,6 +10,7 @@ import (
 
 	"github.com/BeatGlow/audio/internal/m4a/box"
 	"github.com/BeatGlow/audio/internal/mpeg4audio"
+	"github.com/BeatGlow/audio/media"
 )
 
 // Info describes the selected MP4 audio track.
@@ -396,6 +397,14 @@ func scanTopLevel(src *openReader, maxBoxBuffer int64) (brand string, moovPayloa
 		if rerr := src.read(off, head); rerr != nil {
 			return "", nil, 0, nil, fmt.Errorf("go-m4a: read box header at %d: %w", off, rerr)
 		}
+		if allZero(head[:8]) {
+			// A box type is printable. Zeros are space reserved for a file
+			// that is still being written or copied.
+			if moov == nil {
+				return "", nil, 0, nil, fmt.Errorf("go-m4a: zero bytes at %d before moov: %w", off, media.ErrNoAudio)
+			}
+			break
+		}
 		h, perr := box.ParseHeader(head)
 		if perr != nil {
 			return "", nil, 0, nil, fmt.Errorf("go-m4a: %w: %w", perr, ErrCorrupt)
@@ -404,8 +413,12 @@ func scanTopLevel(src *openReader, maxBoxBuffer int64) (brand string, moovPayloa
 		if h.ToEnd {
 			total = remaining
 		}
-		if total < h.HeaderLen || total > remaining {
-			return "", nil, 0, nil, fmt.Errorf("go-m4a: box %q at %d runs past stream: %w", h.Type, off, ErrCorrupt)
+		if total < h.HeaderLen {
+			return "", nil, 0, nil, fmt.Errorf("go-m4a: box %q at %d shorter than its header: %w", h.Type, off, ErrCorrupt)
+		}
+		if total > remaining {
+			// The input ends inside the box, as in a file still being copied.
+			return "", nil, 0, nil, fmt.Errorf("go-m4a: box %q at %d runs past stream: %w: %w", h.Type, off, ErrCorrupt, io.ErrUnexpectedEOF)
 		}
 
 		switch h.Type {
@@ -494,7 +507,7 @@ type track struct {
 	stco []byte
 	co64 []byte
 	stts []byte
-	seen struct{ stsc, stsz, stz2, stco, co64 bool }
+	seen struct{ stbl, stsc, stsz, stz2, stco, co64 bool }
 
 	mdhdTS  uint32
 	mdhdDur uint64
@@ -517,6 +530,7 @@ type selector struct {
 
 	chosen  *track
 	sawSoun bool
+	noStbl  bool // An audio track without sample tables was seen.
 	all     []*track
 }
 
@@ -538,6 +552,9 @@ func (sel *selector) add(trak []byte, start int64) error {
 	// an audio codec the reader knows.
 	if tr.handler == fourccSoun || sel.any && tr.handler == (box.FourCC{}) && knownAudioEntry(tr.codec) {
 		sel.sawSoun = true
+		if !tr.seen.stbl {
+			sel.noStbl = true
+		}
 		switch {
 		case sel.any:
 			sel.all = append(sel.all, tr)
@@ -570,6 +587,9 @@ func (sel *selector) result() (*track, error) {
 		return sel.all[sel.index], nil
 	}
 	if sel.chosen == nil {
+		if sel.noStbl {
+			return nil, errNoTables
+		}
 		return nil, errNoSupportedSoun(sel.sawSoun)
 	}
 	return sel.chosen, nil
@@ -687,6 +707,7 @@ func parseMdia(mdia []byte, tr *track, codec box.FourCC) error {
 			if !found {
 				return nil
 			}
+			tr.seen.stbl = true
 			return parseStbl(stbl, tr, codec)
 		}
 		return nil
@@ -838,6 +859,9 @@ func parseMp4aConfig(children []byte, tr *track) error {
 // applyTrack validates the selected track's tables, fills Info, and builds the
 // sample geometry (per-sample sizes plus per-chunk sample counts and offsets).
 func (rd *Reader) applyTrack(tr *track, movieTS uint32) error {
+	if !tr.seen.stbl {
+		return errNoTables
+	}
 	// Codec-specific configuration must be present and, for AAC, the object type
 	// must be MPEG-4 Audio. The sample geometry below is codec-agnostic.
 	if !rd.sel.any {
@@ -856,6 +880,11 @@ func (rd *Reader) applyTrack(tr *track, movieTS uint32) error {
 	}
 	if !tr.seen.stco && !tr.seen.co64 {
 		return fmt.Errorf("go-m4a: missing chunk offsets (stco/co64): %w", ErrCorrupt)
+	}
+	if empty, err := emptyTables(tr); err != nil {
+		return err
+	} else if empty {
+		return fmt.Errorf("go-m4a: sample tables are empty: %w", media.ErrNoAudio)
 	}
 
 	if err := rd.buildGeometry(tr); err != nil {
@@ -973,6 +1002,48 @@ func (rd *Reader) buildGeometry(tr *track) error {
 	rd.samplesPerChunk = perChunk
 
 	return rd.validateOffsets()
+}
+
+// errNoTables reports an audio track without a sample table box. A writer
+// that adds the tables when it finishes leaves a track like this until then.
+var errNoTables = fmt.Errorf("go-m4a: audio track has no sample tables: %w", media.ErrNoAudio)
+
+// emptyTables reports whether every sample table of a progressive track lists
+// no samples: stsz and stts count none, and stsc and stco or co64 have no
+// entries (ISO/IEC 14496-12, 8.6.1.2, 8.7.3, 8.7.4 and 8.7.5). Such a track
+// holds no audio yet. Tables that list samples, or that disagree, are left to
+// the geometry checks.
+func emptyTables(tr *track) (bool, error) {
+	_, count, _, err := box.ParseStsz(tr.stsz)
+	if err != nil {
+		return false, wrapParse(err)
+	}
+	if count != 0 {
+		return false, nil
+	}
+	stsc, err := box.ParseStsc(tr.stsc)
+	if err != nil {
+		return false, wrapParse(err)
+	}
+	offsets, err := chunkOffsetTable(tr)
+	if err != nil {
+		return false, err
+	}
+	if len(stsc) != 0 || len(offsets) != 0 {
+		return false, nil
+	}
+	if tr.stts != nil {
+		runs, err := box.ParseSttsRuns(tr.stts)
+		if err != nil {
+			return false, wrapParse(err)
+		}
+		for _, r := range runs {
+			if r.Count != 0 {
+				return false, nil
+			}
+		}
+	}
+	return true, nil
 }
 
 // chunkOffsetTable returns the chunk offsets from stco or co64 as int64 file
@@ -1294,3 +1365,13 @@ const objectTypeMP4Audio = 0x40
 // conversion, so a hostile value cannot truncate to a negative int or panic
 // make() on a 32-bit target (BirdNET-Go ships on 32-bit ARM).
 const maxInt = int64(^uint(0) >> 1)
+
+// allZero reports whether every byte of b is zero.
+func allZero(b []byte) bool {
+	for _, c := range b {
+		if c != 0 {
+			return false
+		}
+	}
+	return true
+}

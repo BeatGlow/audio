@@ -60,12 +60,20 @@ func TestProbe(t *testing.T) {
 	c := wave.Container{}
 	for _, f := range append(repoFixtures(t), handFixtures()...) {
 		got, err := c.Probe(t.Context(), bytes.NewReader(f.data), int64(len(f.data)))
+		if f.name == "no-data" {
+			// The RIFF chunks end before a data chunk: a file still being
+			// written, which a scanner can retry.
+			if got || !errors.Is(err, media.ErrNoAudio) {
+				t.Errorf("%s: Probe = %v, %v; want false and ErrNoAudio", f.name, got, err)
+			}
+			continue
+		}
 		if err != nil {
 			t.Fatal(err)
 		}
 		want := true
 		switch f.name {
-		case "not-wave", "no-data", "truncated-header":
+		case "not-wave", "truncated-header":
 			want = false
 		}
 		if got != want {

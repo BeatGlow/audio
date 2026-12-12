@@ -47,6 +47,10 @@ var errInvalidHeader = media.Corruptf("invalid WAVE header")
 // errMetadataLimit means the decoder did not find audio within its metadata budget.
 var errMetadataLimit = errors.New("WAVE metadata limit exceeded")
 
+// errNoData means the RIFF chunks end, or turn into zero bytes, before the
+// data chunk.
+var errNoData = fmt.Errorf("no data chunk: %w", media.ErrNoAudio)
+
 // streamFormat describes the geometry of the WAVE audio data.
 type streamFormat struct {
 	Tag         uint16
@@ -116,13 +120,18 @@ func (h *waveHeaderReader) read() (streamFormat, int64, error) {
 			break
 		}
 		if h.offset > h.end-iff.HeaderSize {
-			return streamFormat{}, 0, errInvalidHeader
+			return streamFormat{}, 0, errNoData
 		}
 		if _, err := io.ReadFull(h.r, chunk[:]); err != nil {
 			return streamFormat{}, 0, err
 		}
 		h.offset += iff.HeaderSize
 		id := string(chunk[:4])
+		if id == "\x00\x00\x00\x00" {
+			// A chunk ID is printable ASCII. Zeros are space reserved for a
+			// file that is still being written or copied.
+			return streamFormat{}, 0, errNoData
+		}
 		length := int64(binary.LittleEndian.Uint32(chunk[4:]))
 		if length == size64 {
 			var err error

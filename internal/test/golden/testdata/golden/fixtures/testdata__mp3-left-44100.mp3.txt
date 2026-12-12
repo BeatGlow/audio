@@ -172,13 +172,13 @@ truncated.16.open = open-error=unsupported-format
 truncated.16.inspect = codec="" rate=0 metadata-error=unsupported-format
 truncated.64.open = open-error=unsupported-format
 truncated.64.inspect = codec="" rate=0 metadata-error=unsupported-format
-truncated.quarter.open = decoder="mp3" rate=44100 channels=2 float32 count=unknown frames=3456 end=other sha256=2db1181585477fd2ee3958b2a08ae665094d5771f16f8a89cfaa9b32a5a3492c close=ok
+truncated.quarter.open = decoder="mp3" rate=44100 channels=2 float32 count=3456 frames=3456 end=other sha256=2db1181585477fd2ee3958b2a08ae665094d5771f16f8a89cfaa9b32a5a3492c close=ok
 truncated.quarter.inspect = codec="mp3" rate=44100 metadata-error=ok
-truncated.half.open = decoder="mp3" rate=44100 channels=2 float32 count=unknown frames=6912 end=other sha256=2516aaa7c139bdc2a00e7d934c4a989e6c549ede108f52af925eafc677d57e1e close=ok
+truncated.half.open = decoder="mp3" rate=44100 channels=2 float32 count=6912 frames=6912 end=other sha256=2516aaa7c139bdc2a00e7d934c4a989e6c549ede108f52af925eafc677d57e1e close=ok
 truncated.half.inspect = codec="mp3" rate=44100 metadata-error=ok
-truncated.nine-tenths.open = decoder="mp3" rate=44100 channels=2 float32 count=unknown frames=12672 end=other sha256=59df2d8f92f7dae4f871938da9fefa4aec9e8d2efffe7b7334d76937267de4b2 close=ok
+truncated.nine-tenths.open = decoder="mp3" rate=44100 channels=2 float32 count=13824 frames=12672 end=other sha256=59df2d8f92f7dae4f871938da9fefa4aec9e8d2efffe7b7334d76937267de4b2 close=ok
 truncated.nine-tenths.inspect = codec="mp3" rate=44100 metadata-error=ok
-truncated.minus-one.open = decoder="mp3" rate=44100 channels=2 float32 count=unknown frames=13824 end=other sha256=9f0101a544d2a0bb361caaa5ce79715b080f3f9176e07665d2c81ab50c202b51 close=ok
+truncated.minus-one.open = decoder="mp3" rate=44100 channels=2 float32 count=14976 frames=13824 end=other sha256=9f0101a544d2a0bb361caaa5ce79715b080f3f9176e07665d2c81ab50c202b51 close=ok
 truncated.minus-one.inspect = codec="mp3" rate=44100 metadata-error=ok
 id3-prefix.open = decoder="mp3" rate=44100 channels=2 float32 count=14976 frames=14976 end=eof sha256=b0e9eb98b534ae4728e5a1406ad64b43b1bd6a06cc7ef60eb3241bd3d1fbfc79 close=ok
 id3-prefix.forward = decoder="mp3" rate=44100 channels=2 float32 count=unavailable frames=14976 end=eof sha256=b0e9eb98b534ae4728e5a1406ad64b43b1bd6a06cc7ef60eb3241bd3d1fbfc79 close=ok

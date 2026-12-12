@@ -5,8 +5,10 @@
 package waveform
 
 import (
+	"errors"
 	"fmt"
 	"math"
+	"time"
 
 	"github.com/BeatGlow/audio"
 )
@@ -21,6 +23,10 @@ const (
 	DefaultLiveFramesPerPoint = DefaultLiveRateHz / DefaultLivePointsPerSecond // Frames per peak.
 	DefaultLiveWindowPoints   = 8 * DefaultLivePointsPerSecond                 // Eight seconds of live peaks.
 )
+
+// ErrDurationLimit indicates that a file decodes to more audio than
+// [Options.MaxDuration] allows.
+var ErrDurationLimit = errors.New("waveform: duration limit exceeded")
 
 // ErrOptions indicates an invalid waveform size or rate. It matches
 // [audio.ErrFormat].
@@ -42,6 +48,10 @@ type Options struct {
 	// PacketLimit bounds the cumulative packets read from a file. Zero leaves
 	// it unset. A negative limit is invalid. CUE tracks ignore it.
 	PacketLimit int
+
+	// MaxDuration bounds the decoded audio of a file. Zero leaves it unset. A
+	// negative duration is invalid. CUE tracks ignore it.
+	MaxDuration time.Duration
 }
 
 // StreamOptions configures [NewStream]. Zero fields use the corresponding
@@ -55,8 +65,8 @@ type StreamOptions struct {
 }
 
 func (o Options) fileOptions() (Options, error) {
-	if o.Points < 0 || o.Points > math.MaxInt/16 || o.RateHz < 0 || o.PacketLimit < 0 {
-		return Options{}, fmt.Errorf("%w: %d points at %d Hz with packet limit %d", ErrOptions, o.Points, o.RateHz, o.PacketLimit)
+	if o.Points < 0 || o.Points > math.MaxInt/16 || o.RateHz < 0 || o.PacketLimit < 0 || o.MaxDuration < 0 {
+		return Options{}, fmt.Errorf("%w: %d points at %d Hz with packet limit %d and max duration %v", ErrOptions, o.Points, o.RateHz, o.PacketLimit, o.MaxDuration)
 	}
 	if o.Points == 0 {
 		o.Points = DefaultPoints

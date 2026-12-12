@@ -29,6 +29,14 @@ type Info struct {
 // works on a view of it. A forward-only input is consumed. A tracker module
 // reports one stream at the default render format.
 //
+// Probe checks ctx before each read of the input. As with [NewReader], a read
+// already blocked in r returns only when r returns, so pass an input bound to
+// ctx when it can stall.
+//
+// A recognized file that holds no audio yet, such as one still being written
+// or copied, reports [ErrNoAudio]. A header cut short reports
+// io.ErrUnexpectedEOF.
+//
 // WithICY, WithTrack, WithOpenFile, WithInputName, WithReadLimit,
 // WithMetadataMode and WithoutFullScan apply. WithRateHz, WithOutputEncoding,
 // WithStream and WithPacketLimit have no effect.

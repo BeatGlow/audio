@@ -142,18 +142,18 @@ truncated.1.open = open-error=unexpected-eof
 truncated.1.inspect = codec="" rate=0 metadata-error=eof
 truncated.4.open = open-error=unsupported-format
 truncated.4.inspect = codec="" rate=0 metadata-error=unsupported-format
-truncated.16.open = open-error=other
-truncated.16.inspect = codec="" rate=0 metadata-error=other
-truncated.64.open = open-error=other
-truncated.64.inspect = codec="" rate=0 metadata-error=other
-truncated.quarter.open = open-error=other
-truncated.quarter.inspect = codec="" rate=0 metadata-error=other
-truncated.half.open = open-error=other
-truncated.half.inspect = codec="" rate=0 metadata-error=other
-truncated.nine-tenths.open = open-error=other
-truncated.nine-tenths.inspect = codec="" rate=0 metadata-error=other
-truncated.minus-one.open = open-error=other
-truncated.minus-one.inspect = codec="" rate=0 metadata-error=other
+truncated.16.open = open-error=unexpected-eof
+truncated.16.inspect = codec="" rate=0 metadata-error=unexpected-eof
+truncated.64.open = open-error=unexpected-eof
+truncated.64.inspect = codec="" rate=0 metadata-error=unexpected-eof
+truncated.quarter.open = open-error=unexpected-eof
+truncated.quarter.inspect = codec="" rate=0 metadata-error=unexpected-eof
+truncated.half.open = open-error=unexpected-eof
+truncated.half.inspect = codec="" rate=0 metadata-error=unexpected-eof
+truncated.nine-tenths.open = open-error=unexpected-eof
+truncated.nine-tenths.inspect = codec="" rate=0 metadata-error=unexpected-eof
+truncated.minus-one.open = open-error=unexpected-eof
+truncated.minus-one.inspect = codec="" rate=0 metadata-error=unexpected-eof
 id3-prefix.open = decoder="mp4" rate=48000 channels=6 signed24 count=3072 frames=3072 end=eof sha256=1f3b2365ed80dd841a5cbd76f841ee39a21883e7050eb2f6da87fc7050412b79 close=ok
 id3-prefix.forward = open-error=seek-required
 id3-prefix.inspect = codec="dts" rate=48000
