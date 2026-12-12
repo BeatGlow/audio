@@ -151,6 +151,10 @@ func parseSimpleTag(body []byte, scope tag.Scope, level uint64, parent string, d
 			key = canonicalTag(name, scope, level)
 		} else if strings.EqualFold(name, "SORT_WITH") {
 			key = sortWithKey(parent, scope)
+		} else if strings.EqualFold(parent, "ORIGINAL") && strings.EqualFold(name, "DATE_RELEASED") {
+			// The Matroska tagging specification nests the tags of the
+			// original work under ORIGINAL.
+			key = tag.OriginalDate
 		}
 		if bcp47 != "" {
 			language = bcp47

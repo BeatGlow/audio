@@ -70,7 +70,8 @@ type Options struct {
 
 // Encode builds an ID3v2.4 tag from the metadata, or returns nil when the
 // metadata has nothing the tag can hold. With Options.Strict set, metadata
-// the tag cannot store fails the call.
+// the tag cannot store fails the call. TBPM holds an integer (ID3v2.4
+// section 4.2.3): a fractional BPM is rounded, or fails in strict mode.
 func Encode(ctx context.Context, m tag.Metadata, o Options) ([]byte, error) {
 	if ctx == nil {
 		return nil, audio.ErrNilContext

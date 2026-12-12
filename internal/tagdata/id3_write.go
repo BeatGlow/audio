@@ -79,6 +79,16 @@ func EncodeID3(ctx context.Context, metadata tag.Metadata, strict bool) ([]byte,
 	builder := id3Builder{data: []byte("ID3\x04\x00\x00\x00\x00\x00\x00")}
 	for _, field := range id3EncodeText {
 		values := metadata.Values(field.key)
+		if field.key == tag.BPM && len(values) != 0 {
+			text, err := id3BPMText(values[0], strict)
+			if err != nil {
+				return nil, err
+			}
+			values = nil
+			if text != "" {
+				values = []string{text}
+			}
+		}
 		if len(values) == 0 {
 			continue
 		}

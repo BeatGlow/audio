@@ -1,6 +1,9 @@
 package tagdata
 
 import (
+	"fmt"
+	"math"
+	"strconv"
 	"strings"
 
 	"github.com/BeatGlow/audio/tag"
@@ -10,9 +13,52 @@ import (
 // recording ID, from the Picard tag mapping table (MusicBrainz Recording ID).
 const id3MusicBrainzOwner = "http://musicbrainz.org"
 
-// Language written in COMM frames. ID3v2.4 section 4.10 asks for an
-// ISO 639-2 code, and "und" is the code for undetermined.
-const id3UnknownLanguage = "und"
+// Language written in COMM frames when it is not known. The ID3v2.4 main
+// structure document, section 4, asks for "XXX" there.
+const id3UnknownLanguage = "XXX"
+
+// id3SlashList reports whether the ID3v2.3 or ID3v2.2 frame separates several
+// people with "/": the composer, lyricist, original lyricist and original
+// artist frames (ID3v2.3 section 4.2.1, ID3v2.2 section 4.2.1). TPE1 is left
+// whole although the same sections list it, because an artist credit such as
+// "AC/DC" contains a slash and Picard writes TPE1 as one credit string.
+func id3SlashList(name id3FrameID) bool {
+	switch name {
+	case id3Composer, id3V22Composer, "TEXT", "TXT", "TOLY", "TOL", "TOPE", "TOA":
+		return true
+	}
+	return false
+}
+
+// splitID3Slash splits each value on "/" and drops empty names.
+func splitID3Slash(values []string) []string {
+	var out []string
+	for _, value := range values {
+		for name := range strings.SplitSeq(value, "/") {
+			if name = strings.TrimSpace(name); name != "" {
+				out = append(out, name)
+			}
+		}
+	}
+	return out
+}
+
+// id3BPMText returns the TBPM text for a BPM value. ID3v2.4 section 4.2.3
+// says "The BPM is an integer", so a fractional BPM is rounded to the
+// nearest integer, or rejected in strict mode.
+func id3BPMText(value string, strict bool) (string, error) {
+	bpm, err := strconv.ParseFloat(strings.TrimSpace(value), 64)
+	if err != nil || bpm < 0 || math.IsInf(bpm, 0) || math.IsNaN(bpm) {
+		if strict {
+			return "", fmt.Errorf("%w: ID3 frame %s requires an integer BPM, not %q", ErrUnsupportedID3, id3BPM, value)
+		}
+		return "", nil
+	}
+	if bpm != math.Trunc(bpm) && strict {
+		return "", fmt.Errorf("%w: ID3 frame %s requires an integer BPM, not %q", ErrUnsupportedID3, id3BPM, value)
+	}
+	return strconv.FormatFloat(math.Round(bpm), 'f', 0, 64), nil
+}
 
 // TXXX descriptions of the Picard tag mapping table, ID3v2.3 and ID3v2.4
 // columns.

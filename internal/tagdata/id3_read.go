@@ -190,7 +190,7 @@ func ReadID3Tags(source io.ReaderAt, size int64) (Result, error) {
 						return result, nil
 					}
 				}
-			} else if err := readID3TextFrame(&result, &frames, offset+extra, length-extra, name, unsync); err != nil {
+			} else if err := readID3TextFrame(&result, &frames, offset+extra, length-extra, name, version, unsync); err != nil {
 				return result, err
 			}
 		}
@@ -234,7 +234,7 @@ func synchsafe(value []byte) (int64, bool) {
 	return size, true
 }
 
-func readID3TextFrame(result *Result, source *id3TagReader, at, size int64, name id3FrameID, unsync bool) error {
+func readID3TextFrame(result *Result, source *id3TagReader, at, size int64, name id3FrameID, version byte, unsync bool) error {
 	if name[0] != id3TextPrefix && !id3NonTextFrame(name) {
 		return nil
 	}
@@ -276,6 +276,9 @@ func readID3TextFrame(result *Result, source *id3TagReader, at, size int64, name
 			break
 		}
 		body = rest
+	}
+	if version < 4 && id3SlashList(name) {
+		field.Values = splitID3Slash(field.Values)
 	}
 	field.Key = id3Key(name)
 	if field.Key == tag.Genres {

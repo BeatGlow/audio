@@ -205,7 +205,8 @@ func TestExtendedRoundTrip(t *testing.T) {
 		atom string // The atom that must hold the tempo.
 	}{
 		{"120", 120, "tmpo"},
-		{"65535", 65535, "tmpo"},
+		{"32767", 32767, "tmpo"},
+		{"32768", 32768, "BPM"}, // tmpo is signed (data type 21).
 		{"120.5", 120.5, "BPM"},
 		{"65536", 65536, "BPM"},
 	} {

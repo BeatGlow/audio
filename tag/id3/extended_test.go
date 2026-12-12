@@ -2,9 +2,11 @@ package id3_test
 
 import (
 	"bytes"
+	"errors"
 	"reflect"
 	"testing"
 
+	"github.com/BeatGlow/audio/media"
 	"github.com/BeatGlow/audio/tag"
 	"github.com/BeatGlow/audio/tag/id3"
 )
@@ -110,7 +112,7 @@ func checkExtended(t *testing.T, m tag.Metadata) {
 	if !m.Compilation() {
 		t.Error("Compilation = false")
 	}
-	if m.BPM() != 120.5 {
+	if m.BPM() != 120 {
 		t.Errorf("BPM = %v", m.BPM())
 	}
 }
@@ -126,7 +128,7 @@ func common(v byte) [][]byte {
 		text(v, "TSO2", 3, "Pink Floyd Sort"),
 		text(v, "TCMP", 3, "1"),
 		text(v, "TPUB", 3, "Harvest", "EMI"),
-		text(v, "TBPM", 3, "120.5"),
+		text(v, "TBPM", 3, "120"),
 		text(v, "TKEY", 3, "Am"),
 		userText(v, "CATALOGNUMBER", "SHDW 411"),
 		userText(v, "MusicBrainz Release Track Id", mbReleaseTrk),
@@ -166,6 +168,67 @@ func TestExtendedV23(t *testing.T) {
 		text(3, "TSST", 3, "The Trial"),
 	)
 	checkExtended(t, parse(t, tagOf(3, frames...)))
+}
+
+// ID3v2.3 and ID3v2.2 separate several people in a text frame with "/"
+// (ID3v2.3 section 4.2.1, ID3v2.2 section 4.2.1), as Picard writes them to
+// v2.3. TPE1 stays whole so that a credit such as "AC/DC" survives. ID3v2.4
+// separates values with NUL (section 4.2) and keeps "/" in a name.
+func TestSlashSeparatedPeople(t *testing.T) {
+	for _, c := range []struct {
+		version   byte
+		composer  string
+		composers []string
+	}{
+		{3, "Ludwig van Beethoven/Franz Liszt", []string{"Ludwig van Beethoven", "Franz Liszt"}},
+		{4, "Ludwig van Beethoven/Franz Liszt", []string{"Ludwig van Beethoven/Franz Liszt"}},
+	} {
+		m := parse(t, tagOf(c.version,
+			text(c.version, "TCOM", 3, c.composer),
+			text(c.version, "TPE1", 3, "AC/DC"),
+		))
+		if got := m.Composers(); !reflect.DeepEqual(got, c.composers) {
+			t.Errorf("v2.%d: Composers = %q, want %q", c.version, got, c.composers)
+		}
+		if got := m.Artists(); !reflect.DeepEqual(got, []string{"AC/DC"}) {
+			t.Errorf("v2.%d: Artists = %q", c.version, got)
+		}
+	}
+	// ID3v2.2 TCM: a 6 byte frame header of identifier and size (section 3.2).
+	body := append([]byte{0}, "A/B"...)
+	frame22 := append([]byte{'T', 'C', 'M', 0, 0, byte(len(body))}, body...)
+	if got := parse(t, tagOf(2, frame22)).Composers(); !reflect.DeepEqual(got, []string{"A", "B"}) {
+		t.Errorf("v2.2: Composers = %q", got)
+	}
+}
+
+// TBPM holds an integer (ID3v2.4 section 4.2.3). Strict mode refuses a
+// fractional BPM, and the lenient mode rounds it.
+func TestFractionalBPM(t *testing.T) {
+	src := tag.NewMetadata([]tag.SourceTag{{Key: tag.BPM, Values: []string{"120.5"}}}, nil)
+	if _, err := id3.Encode(t.Context(), src, id3.Options{Strict: true}); !errors.Is(err, media.ErrUnsupportedOption) {
+		t.Fatalf("strict: %v", err)
+	}
+	data, err := id3.Encode(t.Context(), src, id3.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := parse(t, data).BPM(); got != 121 {
+		t.Errorf("BPM = %v, want 121", got)
+	}
+}
+
+// A written comment has no known language, which the ID3v2.4 main structure
+// document, section 4, marks "XXX".
+func TestCommentLanguageUnknown(t *testing.T) {
+	src := tag.NewMetadata([]tag.SourceTag{{Key: tag.Comment, Values: []string{"hi"}}}, nil)
+	data, err := id3.Encode(t.Context(), src, id3.Options{Strict: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Contains(data, []byte("COMM")) || !bytes.Contains(data, []byte("\x03XXX\x00hi")) {
+		t.Errorf("COMM frame lacks language XXX: %q", data)
+	}
 }
 
 // A comment in a second language is taken when it is the first without a

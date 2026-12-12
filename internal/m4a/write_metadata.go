@@ -210,10 +210,12 @@ func addExtended(items *[]byte, budget *int, m tag.Metadata) error {
 			}
 		}
 	}
-	// tmpo holds a uint16. Other tempos, such as 120.5, use the freeform atom.
+	// tmpo holds an integer with data type 21, which is signed, so it takes
+	// tempos from 0 to 32767 that every reader sees as positive. Other
+	// tempos, such as 120.5 or 40000, use the freeform atom.
 	for _, value := range m.Values(tag.BPM) {
 		text := strings.TrimSpace(value)
-		if n, err := strconv.ParseUint(text, 10, 16); err == nil {
+		if n, err := strconv.ParseUint(text, 10, 15); err == nil {
 			var data [2]byte
 			binary.BigEndian.PutUint16(data[:], uint16(n))
 			if err := addMetadata(items, budget, iTunesTempo, iTunesIntegerType, data[:]); err != nil {
