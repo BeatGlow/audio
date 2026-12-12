@@ -76,11 +76,18 @@ type Options struct {
 // An image that is empty, is not an image/ type, has a size that differs from
 // its declared size, or does not fit the limit is dropped, or fails in strict
 // mode.
+//
+// The ReplayGain of the metadata is written as REPLAYGAIN_* fields. See
+// EncodeOpus for Opus.
 func Encode(ctx context.Context, m tag.Metadata, o Options) ([]byte, error) {
+	return encode(ctx, m, o, false)
+}
+
+func encode(ctx context.Context, m tag.Metadata, o Options, opus bool) ([]byte, error) {
 	if ctx == nil {
 		return nil, audio.ErrNilContext
 	}
-	c, err := build(m, o)
+	c, err := build(m, o, opus)
 	if err != nil {
 		return nil, err
 	}
@@ -106,8 +113,14 @@ func EncodeVorbis(ctx context.Context, m tag.Metadata, o Options) ([]byte, error
 
 // EncodeOpus builds a complete Opus comment header packet, with its
 // signature.
+//
+// RFC 7845 section 5.2.1 gives Opus R128_TRACK_GAIN and R128_ALBUM_GAIN
+// fields, Q7.8 integers relative to -23 LUFS, and says the comments should
+// not carry REPLAYGAIN fields. The track and album gain of the metadata is
+// written as R128 fields and no REPLAYGAIN field is written. Opus has no
+// field for a peak, so a peak is dropped, or fails in strict mode.
 func EncodeOpus(ctx context.Context, m tag.Metadata, o Options) ([]byte, error) {
-	payload, err := Encode(ctx, m, o)
+	payload, err := encode(ctx, m, o, true)
 	if err != nil {
 		return nil, err
 	}
@@ -140,7 +153,7 @@ func unsupported(format string, args ...any) error {
 
 // build collects the canonical and custom text fields after the reserved
 // values.
-func build(m tag.Metadata, o Options) (*comments, error) {
+func build(m tag.Metadata, o Options, opus bool) (*comments, error) {
 	vendor := o.Vendor
 	if vendor == "" {
 		vendor = DefaultVendor
@@ -169,6 +182,21 @@ func build(m tag.Metadata, o Options) (*comments, error) {
 		}
 	}
 	fields := m.SourceTags()
+	gain := m.ReplayGain()
+	var gainFields []tagdata.ReplayGainField
+	if opus {
+		if o.Strict && tagdata.HasReplayGainPeak(gain) {
+			return nil, unsupported("Opus has no field for a ReplayGain peak")
+		}
+		gainFields = tagdata.R128Fields(gain)
+	} else {
+		gainFields = tagdata.ReplayGainFields(gain)
+	}
+	for _, field := range gainFields {
+		if err := appendComment(field.Name, field.Value, false); err != nil {
+			return nil, err
+		}
+	}
 	for index, name := range commentNames {
 		if name == "" {
 			continue
@@ -206,6 +234,9 @@ func build(m tag.Metadata, o Options) (*comments, error) {
 				}
 			}
 			continue
+		}
+		if tagdata.IsReplayGainKey(field.Key) {
+			continue // Written from the typed gain.
 		}
 		if field.Key > tag.Unknown && int(field.Key) < len(commentNames) && commentNames[field.Key] != "" {
 			continue // Already written from the canonical metadata.

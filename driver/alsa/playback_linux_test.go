@@ -56,6 +56,9 @@ func TestPlaybackCanContinueAfterAnUnderrunWhileWaiting(t *testing.T) {
 	})
 
 	n, err := playback.WriteFrames(audio.Buffer[int16]{{1, 2}, {-3, -4}})
+	if got := backend.xruns.Load(); got != 1 {
+		t.Fatalf("recovered %d underruns, want 1", got)
+	}
 	want := []int16{1, -3, 2, -4}
 	if n != 2 || err != nil || !slices.Equal(played, want) {
 		t.Fatalf(
@@ -111,7 +114,7 @@ func TestDrain_ReturnsOnceHWPCMLeavesDraining(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
 	defer cancel()
 
-	if err := backend.drain(ctx); err != nil {
+	if err := backend.drain(ctx, 0); err != nil {
 		t.Fatalf("drain() = %v, want nil once the PCM is back in SETUP", err)
 	}
 	if !prepared {
@@ -149,13 +152,13 @@ func TestDrain_PadsWrittenAudioWithSilence(t *testing.T) {
 	ctx := t.Context()
 
 	audio := []int16{1, -1, 2, -2}
-	if _, err := backend.writeFrames(ctx, unsafe.Pointer(&audio[0]), 2); err != nil {
+	if _, err := backend.writeFrames(ctx, 0, unsafe.Pointer(&audio[0]), 2); err != nil {
 		t.Fatal(err)
 	}
-	if err := backend.drain(ctx); err != nil {
+	if err := backend.drain(ctx, 0); err != nil {
 		t.Fatal(err)
 	}
-	if err := backend.drain(ctx); err != nil {
+	if err := backend.drain(ctx, 0); err != nil {
 		t.Fatal(err)
 	}
 

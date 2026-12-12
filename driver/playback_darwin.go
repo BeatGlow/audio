@@ -66,7 +66,7 @@ type coreStream[T coreaudio.PlaybackSample] struct {
 
 func (s coreStream[T]) Sink() any { return s.Playback }
 
-func (s coreStream[T]) ReportsPositions() bool {
+func (s coreStream[T]) NamesChannels() bool {
 	return deviceHasAllChannels(s.device, s.PCMFormat().Layout)
 }
 

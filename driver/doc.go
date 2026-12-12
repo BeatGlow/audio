@@ -30,10 +30,34 @@
 // A plain loop over source.ReadFrames and sink.WriteFrames works as well.
 // [audio.BufferFor] sizes its buffer.
 //
-// The format is fixed until [Playback.Drain]. Use [PlaybackSource] to play
-// more sources on the device at the same time. Each is converted to the open
-// format. A source in another format can reopen the stream after [Playback.Drain], so a
-// format change between tracks is not gapless.
+// The format is fixed until [Playback.Drain] or [Playback.Drop]. Use
+// [PlaybackSource] to play more sources on the device at the same time. Each
+// is converted to the open format. A source in another format can reopen the
+// stream after [Playback.Drain], so a format change between tracks is not
+// gapless. For gapless playback across format changes, play an [audio.Chain]
+// with a fixed Format set to the open format of the device.
+//
+// # Transport
+//
+// [Playback.Pause] stops output at once and keeps the queued frames, and
+// [Playback.Resume] plays them. Neither causes an underrun. While paused, a
+// write or [Playback.Drain] blocks until Resume, [Playback.Drop] or
+// [Playback.Close], so a feeding loop such as [audio.Mixer.Run] just stalls.
+//
+// [Playback.Drop] discards the queued frames, ends a pause and keeps the
+// stream open, so a seek is Drop followed by writes from the new position.
+// A write or Drain still in progress returns [ErrDropped]. Stop the feeding
+// loop on that error and start a new one for the new position.
+//
+// [Playback.Position] reports the frames played since the stream opened or
+// the last Drop, and the delay until a frame written now is heard. It never
+// goes back until the next Drop and stays fixed while paused. These methods
+// are safe to call from another goroutine while a write is blocked.
+//
+// ALSA pauses in hardware when the PCM supports it. Otherwise Pause keeps a
+// copy of the frames still queued, stops the PCM and writes them again on
+// Resume. A few milliseconds held inside the device or sound server are
+// lost then. CoreAudio pauses the AudioQueue.
 //
 // # DSD
 //

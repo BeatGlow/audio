@@ -7,7 +7,9 @@ import (
 	"fmt"
 	"io"
 	"strconv"
+	"strings"
 
+	"github.com/BeatGlow/audio/internal/tagdata"
 	"github.com/BeatGlow/audio/media"
 	"github.com/BeatGlow/audio/tag"
 )
@@ -41,6 +43,9 @@ func EncodeMetadata(ctx context.Context, metadata tag.Metadata, strict bool) ([]
 	artwork := metadata.Artwork()
 	if strict {
 		for _, field := range metadata.SourceTags() {
+			if tagdata.IsReplayGainKey(field.Key) {
+				continue // Written from the typed gain.
+			}
 			if _, ok := metadataAtom(field.Key); !ok {
 				return nil, fmt.Errorf("%w: MP4 metadata %q", media.ErrUnsupportedOption, field.Name)
 			}
@@ -66,6 +71,11 @@ func EncodeMetadata(ctx context.Context, metadata tag.Metadata, strict bool) ([]
 		{key: tag.DiscNumber, total: tag.DiscCount},
 	} {
 		if err := addIndexMetadata(&items, &budget, metadata, pair.key, pair.total); err != nil {
+			return nil, err
+		}
+	}
+	for _, field := range tagdata.ReplayGainFields(metadata.ReplayGain()) {
+		if err := addFreeform(&items, &budget, strings.ToLower(field.Name), field.Value); err != nil {
 			return nil, err
 		}
 	}
@@ -155,6 +165,26 @@ func addCover(ctx context.Context, items *[]byte, budget *int, image tag.Artwork
 		return err
 	}
 	return addMetadata(items, budget, metadataCoverBox, kind, data)
+}
+
+// addFreeform adds a "----" item in the "com.apple.iTunes" namespace, the
+// de facto home of the ReplayGain fields.
+func addFreeform(items *[]byte, budget *int, name, value string) error {
+	const overhead = 24 // Item header, data box header, data type and locale.
+	const mean = "com.apple.iTunes"
+	size := overhead + len(mean) + len(name) + len(value) + 24
+	if size > *budget {
+		return fmt.Errorf("%w: MP4 metadata exceeds %d bytes", media.ErrUnsupportedOption, metadataBudget)
+	}
+	*budget -= size
+	var version [4]byte
+	var kind [8]byte
+	binary.BigEndian.PutUint32(kind[:], 1)
+	payload := AppendBox(nil, "mean", version[:], []byte(mean))
+	payload = AppendBox(payload, "name", version[:], []byte(name))
+	payload = AppendBox(payload, metadataDataBox, kind[:], []byte(value))
+	*items = AppendBox(*items, "----", payload)
+	return nil
 }
 
 func addMetadata(items *[]byte, budget *int, name string, kind uint32, data []byte) error {

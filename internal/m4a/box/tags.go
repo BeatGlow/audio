@@ -434,6 +434,9 @@ func mp4MetadataKey(native string, name metadataName) tag.Key {
 	case quickTimeAlbum:
 		return tag.Album
 	default:
+		if native == freeformAtom && strings.EqualFold(name.namespace, "com.apple.iTunes") {
+			return tagdata.ReplayGainKey(name.name)
+		}
 		return legacyTextKey(native)
 	}
 }

@@ -65,6 +65,12 @@ func EncodeID3(ctx context.Context, metadata tag.Metadata, strict bool) ([]byte,
 		return nil, err
 	}
 
+	for _, field := range ReplayGainFields(metadata.ReplayGain()) {
+		if err := builder.addUserText(field.Name, field.Value); err != nil {
+			return nil, err
+		}
+	}
+
 	if err := builder.addPictures(ctx, metadata.Artwork(), strict); err != nil {
 		return nil, err
 	}
@@ -148,6 +154,9 @@ func validateID3Text(metadata tag.Metadata, fields []tag.SourceTag) error {
 		case tag.TrackNumber, tag.TrackCount, tag.DiscNumber, tag.DiscCount:
 			continue
 		}
+		if IsReplayGainKey(field.Key) {
+			continue // Written from the typed gain.
+		}
 		supported := false
 		for _, mapping := range id3EncodeText {
 			if mapping.key == field.Key {
@@ -227,6 +236,11 @@ func (b *id3Builder) addPositions(id id3FrameID, qualifier string, positions, to
 		return b.addText(id3UserText, append([]string{qualifier}, totals...))
 	}
 	return nil
+}
+
+// addUserText adds a TXXX frame with the description and one value.
+func (b *id3Builder) addUserText(description, value string) error {
+	return b.addText(id3UserText, []string{description, value})
 }
 
 func (b *id3Builder) addText(id id3FrameID, values []string) error {

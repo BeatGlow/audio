@@ -72,4 +72,4 @@ type alsaStream[T alsa.PlaybackSample] struct{ *alsa.Playback[T] }
 
 func (s alsaStream[T]) Sink() any { return s.Playback }
 
-func (s alsaStream[T]) ReportsPositions() bool { return s.HasChannelMap() }
+func (s alsaStream[T]) NamesChannels() bool { return s.HasChannelMap() }

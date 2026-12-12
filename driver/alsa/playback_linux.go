@@ -7,8 +7,10 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"os"
 	"runtime"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 	"unsafe"
@@ -38,6 +40,9 @@ type playbackAPI struct {
 	getParams func(uintptr, *uint, *uint) int32
 	getChmap  func(uintptr) *uint32
 	free      func(unsafe.Pointer)
+	pause     func(uintptr, int32) int32
+	drop      func(uintptr) int32
+	delay     func(uintptr, *int64) int32 // snd_pcm_sframes_t is long, 64 bits here
 
 	nameHint     func(int32, string, **unsafe.Pointer) int32
 	getNameHint  func(unsafe.Pointer, string) *byte
@@ -55,6 +60,7 @@ type playbackAPI struct {
 	hwSetBufferNear func(uintptr, uintptr, *uint) int32
 	hwApply         func(uintptr, uintptr) int32
 	hwGetRate       func(uintptr, *uint32, *int32) int32
+	hwCanPause      func(uintptr) int32
 	swAlloc         func(*uintptr) int32
 	swFree          func(uintptr)
 	swCurrent       func(uintptr, uintptr) int32
@@ -108,6 +114,22 @@ var loadPlaybackAPI = sync.OnceValues(func() (*playbackAPI, error) {
 		{
 			"snd_pcm_drain",
 			&api.drain,
+		},
+		{
+			"snd_pcm_pause",
+			&api.pause,
+		},
+		{
+			"snd_pcm_drop",
+			&api.drop,
+		},
+		{
+			"snd_pcm_delay",
+			&api.delay,
+		},
+		{
+			"snd_pcm_hw_params_can_pause",
+			&api.hwCanPause,
 		},
 		{
 			"snd_pcm_state",
@@ -252,12 +274,54 @@ type alsaPlaybackPCM struct {
 	sample   sampleFormat
 	channels int
 	tail     int
-	// written reports frames written since the last drain.
+
+	// Set by configure and read-only afterward.
+	rate         int
+	bufferFrames int
+	frameBytes   int
+	canPause     bool // snd_pcm_hw_params_can_pause
+
+	// forceFallback makes Pause drop and replay even when the hardware can
+	// pause. Tests set it before use.
+	forceFallback bool
+	// blocked, when set, is called just before a write or drain waits for a
+	// resume. Tests set it before use.
+	blocked func()
+
+	// xruns counts recoveries from EPIPE in the write and drain paths.
+	xruns atomic.Int64
+
+	// ctl guards the handle's native calls and the fields below. It is never
+	// held across snd_pcm_wait, a timer, or a wait for wake.
+	ctl sync.Mutex
+	// closed reports that the handle is released.
+	closed bool
+	// written reports that user frames await their drain padding.
 	written bool
+	// gen counts drops. wake is closed and replaced on every state change.
+	gen  uint64
+	wake chan struct{}
+
+	paused      bool
+	pauseMode   pauseMode
+	pausedPos   int64
+	pausedDelay time.Duration
+
+	userFrames  int64 // user frames written to the device and not replayed
+	tailPending int64 // drain padding frames written since the last drain
+	lastPos     int64 // last position returned
+	ring        frameRing
+	replay      []byte // frames to write back at Resume, fallback only
 }
 
-// pcmStateDraining is SND_PCM_STATE_DRAINING.
-const pcmStateDraining = 5
+// PCM states from snd_pcm_state_t.
+const (
+	pcmStatePrepared = 2
+	pcmStateRunning  = 3
+	pcmStateXRun     = 4
+	pcmStateDraining = 5
+	pcmStatePaused   = 6
+)
 
 func openPlaybackPCM(ctx context.Context, config PlaybackConfig, encoding audio.Encoding) (_ playbackPCM, _ audio.Format, _ int, _ bool, err error) {
 	device, rate, period, err := openPlaybackDevice(ctx, config, playbackSampleFormat(encoding))
@@ -402,6 +466,7 @@ func (p *alsaPlaybackPCM) configure(ctx context.Context, config PlaybackConfig, 
 	api, handle := p.api, p.handle
 	var hw, sw uintptr
 	var buffer uint
+	var canPause bool
 	rate, period := uint32(config.RateHz), uint(config.PeriodFrames)
 	var pin runtime.Pinner
 	pin.Pin(&hw)
@@ -466,6 +531,13 @@ func (p *alsaPlaybackPCM) configure(ctx context.Context, config PlaybackConfig, 
 			func() int32 { return api.hwApply(handle, hw) },
 		},
 		{
+			"read pause support",
+			func() int32 {
+				canPause = api.hwCanPause(hw) == 1
+				return 0
+			},
+		},
+		{
 			"read sample rate",
 			func() int32 { return api.hwGetRate(hw, &rate, nil) },
 		},
@@ -511,6 +583,11 @@ func (p *alsaPlaybackPCM) configure(ctx context.Context, config PlaybackConfig, 
 	}
 	p.sample, p.channels = sample, config.Channels
 	p.tail = max(int(period), int(rate)/50)
+	p.rate, p.bufferFrames, p.canPause = int(rate), int(buffer), canPause
+	if p.frameBytes = api.toBytes(handle, 1); p.frameBytes <= 0 {
+		return 0, 0, playbackErr("size a frame", min(p.frameBytes, -int(syscall.EINVAL)))
+	}
+	p.ring = newFrameRing(p.bufferFrames, p.frameBytes)
 	return int(rate), int(period), nil
 }
 
@@ -541,38 +618,64 @@ func (p *alsaPlaybackPCM) channelLayout(channels int) (audio.Layout, bool, error
 	return layout, true, nil
 }
 
-func (p *alsaPlaybackPCM) writeFrames(ctx context.Context, frames unsafe.Pointer, count int) (int, error) {
+func (p *alsaPlaybackPCM) writeFrames(ctx context.Context, gen uint64, frames unsafe.Pointer, count int) (int, error) {
+	return p.write(ctx, gen, frames, count, false)
+}
+
+// write queues frames. With tail set they are drain padding, not user frames.
+// After every wait it takes ctl again and checks the drop generation before it
+// acts on a return code, so an EPIPE caused by a Drop is not recovered.
+func (p *alsaPlaybackPCM) write(ctx context.Context, gen uint64, frames unsafe.Pointer, count int, tail bool) (int, error) {
 	for {
 		if err := ctx.Err(); err != nil {
 			return 0, err
 		}
+		if err := p.enter(gen); err != nil {
+			return 0, err
+		}
+		if p.paused {
+			if err := p.waitPaused(ctx); err != nil {
+				return 0, err
+			}
+			continue
+		}
 		code := p.api.writei(p.handle, frames, uint(count))
 		if code > 0 {
-			p.written = true
+			p.noteWritten(frames, code, tail)
+			p.ctl.Unlock()
 			return code, nil
 		}
 		op := "write"
 		if code == 0 || code == -int(syscall.EAGAIN) {
 			op = "wait"
+			p.ctl.Unlock()
 			code = int(p.api.wait(p.handle, int32(playbackWait/time.Millisecond)))
+			if err := p.enter(gen); err != nil {
+				return 0, err
+			}
+			if p.paused {
+				p.ctl.Unlock()
+				continue
+			}
 		}
 		switch code {
 		case -int(syscall.EPIPE):
-			if code := p.api.prepare(p.handle); code < 0 {
-				return 0, playbackErr("recover from underrun", int(code))
+			p.xruns.Add(1)
+			p.tailPending = 0
+			prepared := int(p.api.prepare(p.handle))
+			p.ctl.Unlock()
+			if prepared < 0 {
+				return 0, playbackErr("recover from underrun", prepared)
 			}
 		case -int(syscall.ESTRPIPE):
-			if err := p.resume(ctx); err != nil {
-				if ctx.Err() != nil {
-					return 0, err
-				}
-				if code := p.api.prepare(p.handle); code < 0 {
-					return 0, errors.Join(err, playbackErr("recover from suspend", int(code)))
-				}
+			p.ctl.Unlock()
+			if err := p.recoverSuspend(ctx, gen, true); err != nil {
+				return 0, err
 			}
 		case -int(syscall.EINTR), -int(syscall.EAGAIN):
-			continue
+			p.ctl.Unlock()
 		default:
+			p.ctl.Unlock()
 			if code < 0 {
 				return 0, playbackErr(op, code)
 			}
@@ -580,12 +683,87 @@ func (p *alsaPlaybackPCM) writeFrames(ctx context.Context, frames unsafe.Pointer
 	}
 }
 
-func (p *alsaPlaybackPCM) resume(ctx context.Context) error {
+// noteWritten records frames that writei accepted. ctl is held.
+func (p *alsaPlaybackPCM) noteWritten(frames unsafe.Pointer, n int, tail bool) {
+	if tail {
+		p.tailPending += int64(n)
+		if p.tailPending >= int64(p.tail) {
+			p.written = false
+		}
+		return
+	}
+	p.userFrames += int64(n)
+	p.written = true
+	if p.frameBytes > 0 && len(p.ring.buf) > 0 {
+		p.ring.write(unsafe.Slice((*byte)(frames), n*p.frameBytes))
+	}
+}
+
+// enter takes ctl. It returns an error, with ctl released, when the PCM is
+// closed or a drop has advanced the generation past gen.
+func (p *alsaPlaybackPCM) enter(gen uint64) error {
+	p.ctl.Lock()
+	if p.closed {
+		p.ctl.Unlock()
+		return os.ErrClosed
+	}
+	if p.gen != gen {
+		p.ctl.Unlock()
+		return ErrDropped
+	}
+	return nil
+}
+
+func (p *alsaPlaybackPCM) generation() uint64 {
+	p.ctl.Lock()
+	defer p.ctl.Unlock()
+	return p.gen
+}
+
+// wakeLocked returns the channel that the next state change closes.
+func (p *alsaPlaybackPCM) wakeLocked() chan struct{} {
+	if p.wake == nil {
+		p.wake = make(chan struct{})
+	}
+	return p.wake
+}
+
+// wakeAll wakes every waiter. ctl is held.
+func (p *alsaPlaybackPCM) wakeAll() {
+	if p.wake != nil {
+		close(p.wake)
+		p.wake = nil
+	}
+}
+
+// waitPaused releases ctl and waits for a state change or cancellation.
+func (p *alsaPlaybackPCM) waitPaused(ctx context.Context) error {
+	wake, hook := p.wakeLocked(), p.blocked
+	p.ctl.Unlock()
+	if hook != nil {
+		hook()
+	}
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-wake:
+		return nil
+	}
+}
+
+// recoverSuspend resumes a suspended PCM. With prepare set, a failed resume
+// falls back to prepare. ctl must not be held.
+func (p *alsaPlaybackPCM) recoverSuspend(ctx context.Context, gen uint64, prepare bool) error {
 	for {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		switch code := p.api.resume(p.handle); code {
+		if err := p.enter(gen); err != nil {
+			return err
+		}
+		code := p.api.resume(p.handle)
+		p.ctl.Unlock()
+		switch code {
 		case 0:
 			return nil
 		case -int32(syscall.EINTR):
@@ -594,9 +772,24 @@ func (p *alsaPlaybackPCM) resume(ctx context.Context) error {
 			if err := waitPlaybackRetry(ctx); err != nil {
 				return err
 			}
-		default:
-			return playbackErr("resume", int(code))
+			continue
 		}
+		err := playbackErr("resume", int(code))
+		if !prepare {
+			return err
+		}
+		if cerr := ctx.Err(); cerr != nil {
+			return cerr
+		}
+		if gerr := p.enter(gen); gerr != nil {
+			return gerr
+		}
+		prepared := int(p.api.prepare(p.handle))
+		p.ctl.Unlock()
+		if prepared < 0 {
+			return errors.Join(err, playbackErr("recover from suspend", prepared))
+		}
+		return nil
 	}
 }
 
@@ -604,43 +797,72 @@ func (p *alsaPlaybackPCM) resume(ctx context.Context) error {
 // first writes p.tail frames of silence, because some devices stop before the
 // last frames reach the output. snd-aloop drops up to one timer tick, 4 ms at
 // HZ=250, from what its capture side receives.
-func (p *alsaPlaybackPCM) drain(ctx context.Context) error {
-	if p.written {
-		if err := p.writeSilence(ctx); err != nil {
-			return err
-		}
-		p.written = false
-	}
+func (p *alsaPlaybackPCM) drain(ctx context.Context, gen uint64) error {
 	for {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
+		if err := p.enter(gen); err != nil {
+			return err
+		}
+		if p.paused {
+			if err := p.waitPaused(ctx); err != nil {
+				return err
+			}
+			continue
+		}
+		if p.written {
+			p.ctl.Unlock()
+			if err := p.writeSilence(ctx, gen); err != nil {
+				return err
+			}
+			continue // a pause may have come in; check again before draining
+		}
 		switch code := p.api.drain(p.handle); code {
 		case 0:
-			return playbackErr("prepare after drain", int(p.api.prepare(p.handle)))
+			return p.finishDrain()
 		case -int32(syscall.EINTR):
-			continue
+			p.ctl.Unlock()
 		case -int32(syscall.EAGAIN):
 			// A nonblocking hw PCM returns EAGAIN even once draining has
 			// finished, so the state tells when it is done.
 			if p.api.state(p.handle) != pcmStateDraining {
-				return playbackErr("prepare after drain", int(p.api.prepare(p.handle)))
+				return p.finishDrain()
 			}
-			if err := waitPlaybackRetry(ctx); err != nil {
+			wake := p.wakeLocked()
+			p.ctl.Unlock()
+			if err := sleepPlayback(ctx, wake); err != nil {
 				return err
 			}
 		case -int32(syscall.ESTRPIPE):
-			if err := p.resume(ctx); err != nil {
+			p.ctl.Unlock()
+			if err := p.recoverSuspend(ctx, gen, false); err != nil {
 				return err
 			}
 		default:
+			p.ctl.Unlock()
 			return playbackErr("drain", int(code))
 		}
 	}
 }
 
-func (p *alsaPlaybackPCM) writeSilence(ctx context.Context) error {
+// finishDrain prepares the PCM after a drain and releases ctl.
+func (p *alsaPlaybackPCM) finishDrain() error {
+	code := int(p.api.prepare(p.handle))
+	if code >= 0 {
+		p.tailPending, p.written = 0, false
+	}
+	p.ctl.Unlock()
+	return playbackErr("prepare after drain", code)
+}
+
+// writeSilence writes the drain padding that the queue still lacks. A fallback
+// pause drops the padding, so each round computes what is missing.
+func (p *alsaPlaybackPCM) writeSilence(ctx context.Context, gen uint64) error {
 	if p.tail <= 0 {
+		p.ctl.Lock()
+		p.written = false
+		p.ctl.Unlock()
 		return nil
 	}
 	size := p.api.toBytes(p.handle, p.tail)
@@ -651,18 +873,32 @@ func (p *alsaPlaybackPCM) writeSilence(ctx context.Context) error {
 	if code := p.api.silence(int32(p.sample), unsafe.Pointer(&silence[0]), uint(p.tail*p.channels)); code < 0 {
 		return playbackErr("fill drain silence", int(code))
 	}
-	frameBytes := size / p.tail
-	for offset := 0; offset < p.tail; {
-		n, err := p.writeFrames(ctx, unsafe.Pointer(&silence[offset*frameBytes]), p.tail-offset)
-		if err != nil {
+	for {
+		if err := p.enter(gen); err != nil {
 			return err
 		}
-		offset += n
+		if !p.written || p.tailPending >= int64(p.tail) {
+			p.written = false
+			p.ctl.Unlock()
+			return nil
+		}
+		need := p.tail - int(p.tailPending)
+		p.ctl.Unlock()
+		if _, err := p.write(ctx, gen, unsafe.Pointer(&silence[0]), need, true); err != nil {
+			return err
+		}
 	}
-	return nil
 }
 
+// close releases the handle once. Later calls on the PCM return os.ErrClosed.
 func (p *alsaPlaybackPCM) close() error {
+	p.ctl.Lock()
+	defer p.ctl.Unlock()
+	if p.closed {
+		return nil
+	}
+	p.closed = true
+	p.wakeAll()
 	return playbackErr("close", int(p.api.close(p.handle)))
 }
 
@@ -672,6 +908,20 @@ func waitPlaybackRetry(ctx context.Context) error {
 	select {
 	case <-ctx.Done():
 		return ctx.Err()
+	case <-timer.C:
+		return nil
+	}
+}
+
+// sleepPlayback waits one playbackWait, or until wake closes or ctx ends.
+func sleepPlayback(ctx context.Context, wake <-chan struct{}) error {
+	timer := time.NewTimer(playbackWait)
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-wake:
+		return nil
 	case <-timer.C:
 		return nil
 	}

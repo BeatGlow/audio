@@ -21,6 +21,10 @@ const (
 	deviceStreams = 0x73746d23 // 'stm#'
 	deviceUID     = 0x75696420 // 'uid '
 	objectName    = 0x6c6e616d // 'lnam'
+	translateUID  = 0x75696464 // 'uidd', kAudioHardwarePropertyTranslateUIDToDevice
+	deviceLatency = 0x6c746e63 // 'ltnc', kAudioDevicePropertyLatency
+	safetyOffset  = 0x73616674 // 'saft', kAudioDevicePropertySafetyOffset
+	nominalRate   = 0x6e737274 // 'nsrt', kAudioDevicePropertyNominalSampleRate
 )
 
 type objectPropertyAddress struct {
@@ -130,4 +134,50 @@ func (a *nativeAPI) objectString(id, selector uint32) string {
 	}
 	text, _, _ := bytes.Cut(buffer, []byte{0})
 	return string(text)
+}
+
+// outputLatencyFrames returns the latency of the queue's output device in
+// frames at the queue rate: kAudioDevicePropertyLatency plus
+// kAudioDevicePropertySafetyOffset in the output scope, converted from the
+// device's nominal rate. It returns 0 when a property cannot be read; Position
+// then reports frames handed to the device. Stream latency and the device's
+// IO buffer size are not included.
+func (p *Playback[T]) outputLatencyFrames(uid string) float64 {
+	a := p.api
+	id := a.defaultPlaybackID()
+	if uid != "" {
+		id = 0
+		value := a.createString(0, uid, cfUTF8)
+		if value == 0 {
+			return 0
+		}
+		defer a.release(value)
+		address := objectPropertyAddress{selector: translateUID, scope: scopeGlobal}
+		size := uint32(unsafe.Sizeof(id))
+		if status := a.objectData(
+			systemObject, &address, uint32(unsafe.Sizeof(value)), unsafe.Pointer(&value), &size, unsafe.Pointer(&id),
+		); status != 0 {
+			return 0
+		}
+	}
+	if id == 0 {
+		return 0
+	}
+	var frames uint32
+	for _, selector := range []uint32{deviceLatency, safetyOffset} {
+		address := objectPropertyAddress{selector: selector, scope: scopeOutput}
+		var value uint32
+		size := uint32(unsafe.Sizeof(value))
+		if status := a.objectData(id, &address, 0, nil, &size, unsafe.Pointer(&value)); status != 0 {
+			return 0
+		}
+		frames += value
+	}
+	var deviceRate float64
+	address := objectPropertyAddress{selector: nominalRate, scope: scopeGlobal}
+	size := uint32(unsafe.Sizeof(deviceRate))
+	if status := a.objectData(id, &address, 0, nil, &size, unsafe.Pointer(&deviceRate)); status != 0 || deviceRate <= 0 {
+		return 0
+	}
+	return float64(frames) * float64(p.format.RateHz) / deviceRate
 }

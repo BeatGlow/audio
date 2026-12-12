@@ -206,8 +206,19 @@ func canonicalTag(name string, scope tag.Scope, level uint64) tag.Key {
 		return tag.Album
 	case "ALBUMARTIST", "ALBUM ARTIST":
 		return tag.AlbumArtists
+	case "REPLAYGAIN_GAIN":
+		// The target level says what the gain describes.
+		if scope == tag.ScopeAlbum {
+			return tag.ReplayGainAlbumGain
+		}
+		return tag.ReplayGainTrackGain
+	case "REPLAYGAIN_PEAK":
+		if scope == tag.ScopeAlbum {
+			return tag.ReplayGainAlbumPeak
+		}
+		return tag.ReplayGainTrackPeak
 	}
-	return tag.Unknown
+	return tagdata.ReplayGainKey(name)
 }
 
 // readHeaderAt reads an element header at off from a random-access input. The

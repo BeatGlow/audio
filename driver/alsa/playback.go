@@ -4,6 +4,8 @@
 // [OpenPlayback] opens an int16, int32 or float32 sink on Linux AMD64 and ARM64.
 // Read the negotiated format with [Playback.PCMFormat]. Call [Playback.Drain] to
 // play queued frames before releasing the device with [Playback.Close].
+// [Playback.Pause], [Playback.Resume], [Playback.Drop] and [Playback.Position]
+// control the transport from another goroutine while a write or drain waits.
 //
 // [MIDIInputs] lists raw MIDI input ports on Linux and [OpenMIDIInput] opens one
 // by its ALSA name, such as hw:1,0,0, as an [io.Reader] of MIDI bytes. Wrap it in
@@ -23,6 +25,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"time"
 	"unsafe"
 
 	"github.com/BeatGlow/audio"
@@ -49,19 +52,35 @@ type PlaybackConfig struct {
 	Bits int
 }
 
+// ErrDropped reports that [Playback.Drop] discarded the frames of a write or
+// drain that was in progress.
+var ErrDropped = errors.New("alsa: playback was dropped")
+
+// playbackPCM is the device behind a [Playback]. The write and drain methods
+// take the drop generation that the caller read before it started. They return
+// [ErrDropped] once [playbackPCM.drop] has advanced it. After close, every
+// method returns [os.ErrClosed].
 type playbackPCM interface {
-	writeFrames(context.Context, unsafe.Pointer, int) (int, error)
-	drain(context.Context) error
+	generation() uint64
+	writeFrames(ctx context.Context, gen uint64, frames unsafe.Pointer, count int) (int, error)
+	drain(ctx context.Context, gen uint64) error
+	pause() error
+	resume() error
+	drop() error
+	position() (int64, time.Duration, error)
 	close() error
 }
 
 // Playback is a planar sink whose channels follow the device's negotiated order.
 // A Playback must be closed when it is no longer needed.
 type Playback[T PlaybackSample] struct {
+	// mu serializes writers and guards packed and closed. The transport
+	// controls never take it, so they work while a write is blocked.
 	mu     sync.Mutex
+	closed bool
 	ctx    context.Context
 	cancel context.CancelFunc
-	pcm    playbackPCM
+	pcm    playbackPCM // never nil; the PCM itself reports that it is closed
 	format audio.Format
 	period int
 	packed []T
@@ -246,10 +265,15 @@ func (p *Playback[T]) PreferredBlockFrames() int {
 
 // WriteFrames writes complete frames from equal-length channel slices. On
 // cancellation or device failure it returns the number accepted before the error.
+// While the playback is paused it blocks until [Playback.Resume],
+// [Playback.Drop], [Playback.Close] or cancellation of the playback context.
+// If [Playback.Drop] runs during the call, WriteFrames discards the rest of its
+// frames and returns the count written before, with [ErrDropped]. A call that
+// starts after Drop returns is unaffected.
 func (p *Playback[T]) WriteFrames(src audio.Buffer[T]) (int, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	if p.pcm == nil {
+	if p.closed {
 		return 0, os.ErrClosed
 	}
 	if err := p.ctx.Err(); err != nil {
@@ -273,6 +297,8 @@ func (p *Playback[T]) WriteFrames(src audio.Buffer[T]) (int, error) {
 	pin.Pin(&p.packed[0])
 	defer pin.Unpin()
 
+	// A Drop after this point discards the rest of this call.
+	gen := p.pcm.generation()
 	written := 0
 	for written < frames {
 		if err := p.ctx.Err(); err != nil {
@@ -291,7 +317,7 @@ func (p *Playback[T]) WriteFrames(src audio.Buffer[T]) (int, error) {
 		}
 		for offset := 0; offset < chunk; {
 			remaining := chunk - offset
-			n, err := p.pcm.writeFrames(p.ctx, unsafe.Pointer(&p.packed[offset*channels]), remaining)
+			n, err := p.pcm.writeFrames(p.ctx, gen, unsafe.Pointer(&p.packed[offset*channels]), remaining)
 			if n < 0 || n > remaining || n == 0 && err == nil {
 				return written, fmt.Errorf("alsa: playback made invalid write progress %d of %d frames", n, remaining)
 			}
@@ -309,26 +335,68 @@ func (p *Playback[T]) WriteFrames(src audio.Buffer[T]) (int, error) {
 // If frames were written since the last Drain, it first adds 20 ms of silence,
 // or one period if that is longer. Some devices stop a few milliseconds early,
 // and the silence keeps that from cutting off the end of the audio.
+// While the playback is paused, Drain blocks until [Playback.Resume],
+// [Playback.Drop], [Playback.Close] or cancellation of the playback context.
+// A [Playback.Drop] during the call ends it with [ErrDropped].
 func (p *Playback[T]) Drain() error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	if p.pcm == nil {
+	if p.closed {
 		return os.ErrClosed
 	}
-	return p.pcm.drain(p.ctx)
+	return p.pcm.drain(p.ctx, p.pcm.generation())
+}
+
+// Pause stops output at once and keeps the queued frames, which play after
+// [Playback.Resume]. It causes no underrun. Pause is idempotent, and is allowed
+// before the first write, when it only marks the stream paused. While paused,
+// [Playback.WriteFrames] and [Playback.Drain] block. Pause, Resume, Drop and
+// Position are safe to call from another goroutine during a write or drain.
+//
+// A device that can pause in hardware does so. Any other device is stopped by
+// dropping its queue and prepared again, and Resume writes back the frames that
+// were queued, up to the hardware buffer size.
+func (p *Playback[T]) Pause() error {
+	return p.pcm.pause()
+}
+
+// Resume restarts output after [Playback.Pause] and wakes blocked writers.
+// It is idempotent, and does nothing when the playback is not paused.
+func (p *Playback[T]) Resume() error {
+	return p.pcm.resume()
+}
+
+// Drop discards every queued frame at once and ends a pause. The PCM stays
+// prepared in the same format, so the next write starts playback normally.
+// A [Playback.WriteFrames] or [Playback.Drain] in progress returns
+// [ErrDropped]. A write that starts after Drop returns is unaffected.
+// [Playback.Position] counts from zero again.
+func (p *Playback[T]) Drop() error {
+	return p.pcm.drop()
+}
+
+// Position returns the frames played since open or the last [Playback.Drop],
+// and the delay: the time until a frame written now is heard. The count never
+// decreases between drops and stays fixed while paused. It counts only frames
+// from [Playback.WriteFrames], never the silence that [Playback.Drain] adds.
+// Frames still queued at a pause on a device that cannot pause in hardware
+// count as played when they no longer fit the replay copy.
+func (p *Playback[T]) Position() (frames int64, delay time.Duration, err error) {
+	return p.pcm.position()
 }
 
 // Close cancels pending operations and releases the PCM. Use Drain first to wait
-// for queued frames to play. Close is safe to call more than once.
+// for queued frames to play. Close wakes a write or drain that pause blocks.
+// Close is safe to call more than once. The transport controls return
+// [os.ErrClosed] afterward.
 func (p *Playback[T]) Close() error {
 	p.cancel()
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	if p.pcm == nil {
+	if p.closed {
 		return nil
 	}
-	err := p.pcm.close()
-	p.pcm = nil
+	p.closed = true
 	p.packed = nil
-	return err
+	return p.pcm.close()
 }

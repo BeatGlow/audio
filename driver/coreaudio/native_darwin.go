@@ -18,7 +18,9 @@ const (
 	isRunning     = 0x6171726e  // 'aqrn'
 	currentDevice = 0x61716364  // 'aqcd'
 	cfUTF8        = 0x08000100
-	cfRunFinished = 1
+
+	sampleTimeValid = 1 << 0 // kAudioTimeStampSampleTimeValid
+	cfRunFinished   = 1
 )
 
 // audioDescription mirrors AudioStreamBasicDescription.
@@ -60,6 +62,8 @@ type nativeAPI struct {
 	enqueue     func(uintptr, *audioQueueBuffer, uint32, uintptr) int32
 	start       func(uintptr, uintptr) int32
 	stop        func(uintptr, uint8) int32
+	pause       func(uintptr) int32
+	currentTime func(uintptr, uintptr, *audioTimeStamp, *uint8) int32
 	getProperty func(uintptr, uint32, *uint32, *uint32) int32
 	setProperty func(uintptr, uint32, *uintptr, uint32) int32
 	setData     func(uintptr, uint32, unsafe.Pointer, uint32) int32
@@ -117,6 +121,14 @@ var loadNative = sync.OnceValues(func() (*nativeAPI, error) {
 		{
 			"AudioQueueStop",
 			&api.stop,
+		},
+		{
+			"AudioQueuePause",
+			&api.pause,
+		},
+		{
+			"AudioQueueGetCurrentTime",
+			&api.currentTime,
 		},
 		{
 			"AudioQueueGetProperty",

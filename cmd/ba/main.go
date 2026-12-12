@@ -130,8 +130,8 @@ func newCommand(stdout, stderr io.Writer) *cli.Command {
 			{
 				Name:        "play",
 				Usage:       "Play an audio file",
-				Description: "Use - to read the input from standard input.\n\nMIDI and RMI input play with a built-in General MIDI bank. Use --midi-bank to render them with a SoundFont 2 or 3, DLS, SFZ or GUS bank.\n\nSID input (PSID and RSID tunes) plays its start subtune, or the one --sid-subtune names, and ends where the Songlengths database says. A tune with no entry, other than one for the FM Sound Expander, is scanned in the background and ends at the silence or after one pass of the loop the scan finds, and plays on without end if it finds none. Use --duration to stop after a set time, or Ctrl-C. RSID tunes run on the C64 ROMs, which ba does not ship: pass --sid-roms or set BEATGLOW_SID_ROMS.\n\nWith --midi-in, play a MIDI keyboard live instead of a file, on Linux. Name an ALSA raw MIDI port such as hw:1,0,0, or use list to show the ports. Stop with Ctrl-C.",
-				UsageText: "ba play [--output <id>] [--duration <time>] [--midi-bank <file.sf2|file.sf3|file.dls|file.sfz|file.cfg|file.pat>] <filename>\n" +
+				Description: "Use - to read the input from standard input.\n\nMIDI and RMI input play with a built-in General MIDI bank. Use --midi-bank to render them with a SoundFont 2 or 3, DLS, SFZ or GUS bank.\n\nSID input (PSID and RSID tunes) plays its start subtune, or the one --sid-subtune names, and ends where the Songlengths database says. A tune with no entry, other than one for the FM Sound Expander, is scanned in the background and ends at the silence or after one pass of the loop the scan finds, and plays on without end if it finds none. Use --duration to stop after a set time, or Ctrl-C. RSID tunes run on the C64 ROMs, which ba does not ship: pass --sid-roms or set BEATGLOW_SID_ROMS.\n\nWith --midi-in, play a MIDI keyboard live instead of a file, on Linux. Name an ALSA raw MIDI port such as hw:1,0,0, or use list to show the ports. Stop with Ctrl-C.\n\nWith --replaygain track or album, play at the ReplayGain 2.0 level of -18 LUFS from the file's ReplayGain or Opus R128 tags, raised by --replaygain-preamp. The gain never lifts the tagged peak above full scale. A file without a gain tag is measured first, which reads it to the end before playback starts.",
+				UsageText: "ba play [--output <id>] [--duration <time>] [--replaygain <off|track|album>] [--replaygain-preamp <dB>] [--midi-bank <file.sf2|file.sf3|file.dls|file.sfz|file.cfg|file.pat>] <filename>\n" +
 					"   ba play --output list\n" +
 					"   ba play --midi-in <port|list> [--output <id>] [--midi-bank <file.sf2|file.sf3|file.dls|file.sfz|file.cfg|file.pat>] [--midi-latency <duration>]",
 				Flags: append([]cli.Flag{
@@ -148,6 +148,15 @@ func newCommand(stdout, stderr io.Writer) *cli.Command {
 						Name:  "midi-latency",
 						Value: liveLatency,
 						Usage: "Latency target for --midi-in. Output buffering adds to it.",
+					},
+					&cli.StringFlag{
+						Name:  "replaygain",
+						Value: "off",
+						Usage: "Apply the ReplayGain of the file: off, track or album. The other level is used when the chosen one is missing.",
+					},
+					&cli.FloatFlag{
+						Name:  "replaygain-preamp",
+						Usage: "Gain in dB added to --replaygain, limited so that peaks stay at or below full scale.",
 					},
 					bankFlag(),
 				}, sidFlags()...),
