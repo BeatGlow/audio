@@ -124,7 +124,7 @@ func TestALSAFileCaptureChild(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		defer c.Close()
+		defer func() { _ = c.Close() }()
 		format := c.PCMFormat()
 		if format.RateHz != alsaCapRate || !slices.Equal(format.Layout, stereo) || format.Encoding != s16 {
 			t.Fatalf("PCMFormat = %+v, want %d Hz stereo S16", format, alsaCapRate)
@@ -166,7 +166,7 @@ func TestALSAFileCaptureChild(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		defer c.Close()
+		defer func() { _ = c.Close() }()
 		if got := c.PCMFormat(); got.Encoding.Kind != audio.FloatPCM || got.RateHz != alsaCapRate {
 			t.Fatalf("PCMFormat = %+v, want float32 at %d Hz", got, alsaCapRate)
 		}
@@ -182,7 +182,7 @@ func TestALSAFileCaptureChild(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		defer c.Close()
+		defer func() { _ = c.Close() }()
 		time.Sleep(300 * time.Millisecond) // longer than the 80 ms buffer
 		ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 		defer cancel()
