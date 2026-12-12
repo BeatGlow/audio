@@ -7,6 +7,7 @@ import (
 	"os"
 	"slices"
 	"testing"
+	"time"
 	"unsafe"
 
 	"github.com/BeatGlow/audio"
@@ -81,13 +82,23 @@ func TestPlaybackKeepsChannelOrderAcrossShortWrites(t *testing.T) {
 	}
 }
 
+// noTransportPCM supplies the transport methods that the write tests do not use.
+type noTransportPCM struct{}
+
+func (noTransportPCM) generation() uint64                      { return 0 }
+func (noTransportPCM) pause() error                            { return nil }
+func (noTransportPCM) resume() error                           { return nil }
+func (noTransportPCM) drop() error                             { return nil }
+func (noTransportPCM) position() (int64, time.Duration, error) { return 0, 0, nil }
+
 type shortPlaybackPCM struct {
+	noTransportPCM
 	cancel   context.CancelFunc
 	cancelAt int
 	played   []float32
 }
 
-func (p *shortPlaybackPCM) writeFrames(ctx context.Context, frames unsafe.Pointer, _ int) (int, error) {
+func (p *shortPlaybackPCM) writeFrames(ctx context.Context, _ uint64, frames unsafe.Pointer, _ int) (int, error) {
 	if p.cancelAt > 0 && len(p.played)/2 >= p.cancelAt {
 		p.cancel()
 		return 0, ctx.Err()
@@ -96,8 +107,8 @@ func (p *shortPlaybackPCM) writeFrames(ctx context.Context, frames unsafe.Pointe
 	return 1, nil
 }
 
-func (*shortPlaybackPCM) drain(ctx context.Context) error { return ctx.Err() }
-func (*shortPlaybackPCM) close() error                    { return nil }
+func (*shortPlaybackPCM) drain(ctx context.Context, _ uint64) error { return ctx.Err() }
+func (*shortPlaybackPCM) close() error                              { return nil }
 
 func ExamplePlaybackSample() {
 	// A named int16 type selects the device's signed 16-bit encoding.
@@ -183,15 +194,18 @@ func TestPlaybackWriteFrames_PacksInt32SamplesAtTheConfiguredWidth(t *testing.T)
 	}
 }
 
-type int32PlaybackPCM struct{ played []int32 }
+type int32PlaybackPCM struct {
+	noTransportPCM
+	played []int32
+}
 
-func (p *int32PlaybackPCM) writeFrames(_ context.Context, frames unsafe.Pointer, count int) (int, error) {
+func (p *int32PlaybackPCM) writeFrames(_ context.Context, _ uint64, frames unsafe.Pointer, count int) (int, error) {
 	p.played = append(p.played, unsafe.Slice((*int32)(frames), count*2)...)
 	return count, nil
 }
 
-func (*int32PlaybackPCM) drain(ctx context.Context) error { return ctx.Err() }
-func (*int32PlaybackPCM) close() error                    { return nil }
+func (*int32PlaybackPCM) drain(ctx context.Context, _ uint64) error { return ctx.Err() }
+func (*int32PlaybackPCM) close() error                              { return nil }
 
 func TestLayoutFromPositions_RejectsDriverSpecificAndRepeatedPositions(t *testing.T) {
 	got, err := layoutFromPositions([]uint32{3, 4, 7, 8})

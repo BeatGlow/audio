@@ -38,10 +38,12 @@ func (s *directSink[T]) PCMFormat() audio.Format   { return s.format.Clone() }
 func (s *directSink[T]) PreferredBlockFrames() int { return s.hint }
 
 func (s *directSink[T]) WriteFrames(src audio.Buffer[T]) (int, error) {
-	if err := s.p.beginWrite(s.gen); err != nil {
+	drops, err := s.p.beginWrite(s.gen)
+	if err != nil {
 		return 0, err
 	}
-	return s.out.WriteFrames(src)
+	n, err := s.out.WriteFrames(src)
+	return n, s.p.dropped(drops, err)
 }
 
 type convertSink[T, B audio.Sample] struct {
@@ -77,7 +79,8 @@ func (s *convertSink[T, B]) PCMFormat() audio.Format   { return s.format.Clone()
 func (s *convertSink[T, B]) PreferredBlockFrames() int { return s.hint }
 
 func (s *convertSink[T, B]) WriteFrames(src audio.Buffer[T]) (int, error) {
-	if err := s.p.beginWrite(s.gen); err != nil {
+	drops, err := s.p.beginWrite(s.gen)
+	if err != nil {
 		return 0, err
 	}
 	var block audio.Block = src
@@ -90,7 +93,8 @@ func (s *convertSink[T, B]) WriteFrames(src audio.Buffer[T]) (int, error) {
 		return 0, err
 	}
 	s.scratch = converted
-	return s.out.WriteFrames(converted)
+	n, err := s.out.WriteFrames(converted)
+	return n, s.p.dropped(drops, err)
 }
 
 // widenBlock copies integer planes into int32 planes, reusing dst.
