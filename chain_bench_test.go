@@ -103,3 +103,17 @@ func BenchmarkCrossfade(b *testing.B) {
 		benchDrain(b, s)
 	}
 }
+
+// BenchmarkChainResampleBaseline resamples one 44.1 kHz source into 48 kHz with
+// ResampleSource, the baseline of BenchmarkChainResample.
+func BenchmarkChainResampleBaseline(b *testing.B) {
+	b.ReportAllocs()
+	b.SetBytes(benchFrames * 2 * 4)
+	for range b.N {
+		s, err := audio.ResampleSource[float32](newBenchSource(44100), 48000)
+		if err != nil {
+			b.Fatal(err)
+		}
+		benchDrain(b, s)
+	}
+}
