@@ -39,7 +39,7 @@ func samples(t testing.TB) map[string]tag.Metadata {
 			canonical(tag.TrackCount, "TRACKTOTAL", "12"),
 			canonical(tag.DiscNumber, "DISCNUMBER", "1"),
 			canonical(tag.Genres, "GENRE", "Test"),
-			field("REPLAYGAIN_TRACK_GAIN", "-3.2 dB"),
+			canonical(tag.ReplayGainTrackGain, "REPLAYGAIN_TRACK_GAIN", "-3.20 dB"),
 			field("BAD=NAME", "x"),
 			field("METADATA_BLOCK_PICTURE", "AAAA"),
 			{Namespace: "id3", Name: "TXXX", Values: []string{"elsewhere"}},
@@ -72,6 +72,21 @@ func TestPacketsHaveTheirFraming(t *testing.T) {
 	}
 	if !bytes.Equal(v, append(append([]byte("\x03vorbis"), payload...), 1)) {
 		t.Error("Vorbis packet")
+	}
+	if _, err := vorbis.EncodeOpus(t.Context(), m, vorbis.Options{}); err != nil {
+		t.Fatal(err)
+	}
+	// Opus writes R128 fields where the other packets write REPLAYGAIN, so
+	// compare the packets of metadata without a gain.
+	var plain []tag.SourceTag
+	for _, f := range m.SourceTags() {
+		if f.Key < tag.ReplayGainTrackGain || f.Key > tag.R128AlbumGain {
+			plain = append(plain, f)
+		}
+	}
+	m = tag.NewMetadata(plain, nil)
+	if payload, err = vorbis.Encode(t.Context(), m, vorbis.Options{}); err != nil {
+		t.Fatal(err)
 	}
 	o, err := vorbis.EncodeOpus(t.Context(), m, vorbis.Options{})
 	if err != nil {

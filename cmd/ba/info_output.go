@@ -79,6 +79,13 @@ var infoTagLabels = map[tag.Key]struct{ key, label string }{
 	tag.DiscNumber:   {key: "disc_number", label: "Disc number"},
 	tag.TrackCount:   {key: "track_count", label: "Track count"},
 	tag.DiscCount:    {key: "disc_count", label: "Disc count"},
+
+	tag.ReplayGainTrackGain: {key: "replaygain_track_gain", label: "ReplayGain track gain"},
+	tag.ReplayGainTrackPeak: {key: "replaygain_track_peak", label: "ReplayGain track peak"},
+	tag.ReplayGainAlbumGain: {key: "replaygain_album_gain", label: "ReplayGain album gain"},
+	tag.ReplayGainAlbumPeak: {key: "replaygain_album_peak", label: "ReplayGain album peak"},
+	tag.R128TrackGain:       {key: "r128_track_gain", label: "R128 track gain"},
+	tag.R128AlbumGain:       {key: "r128_album_gain", label: "R128 album gain"},
 }
 
 func (r *infoReport) addMetadata(metadata tag.Metadata) {

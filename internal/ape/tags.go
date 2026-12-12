@@ -254,6 +254,6 @@ func apeTagKey(name string) tag.Key {
 	case "DISC", "DISCNUMBER":
 		return tag.DiscNumber
 	default:
-		return tag.Unknown
+		return tagdata.ReplayGainKey(name)
 	}
 }

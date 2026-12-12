@@ -34,7 +34,8 @@
 // [PlaybackSource] to play more sources on the device at the same time. Each
 // is converted to the open format. A source in another format can reopen the
 // stream after [Playback.Drain], so a format change between tracks is not
-// gapless.
+// gapless. For gapless playback across format changes, play an [audio.Chain]
+// with a fixed Format set to the open format of the device.
 //
 // # Transport
 //

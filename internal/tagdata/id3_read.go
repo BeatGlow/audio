@@ -247,6 +247,8 @@ func readID3TextFrame(result *Result, source *id3TagReader, at, size int64, name
 			field.Key = tag.TrackCount
 		case id3DiscTotal, "TOTALDISCS":
 			field.Key = tag.DiscCount
+		default:
+			field.Key = ReplayGainKey(field.Qualifier)
 		}
 	}
 	result.Texts = append(result.Texts, field)

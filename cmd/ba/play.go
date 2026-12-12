@@ -14,6 +14,7 @@ import (
 
 	"github.com/BeatGlow/audio"
 	"github.com/BeatGlow/audio/driver"
+	"github.com/BeatGlow/audio/dsp/loudness"
 	"github.com/BeatGlow/audio/media"
 )
 
@@ -22,7 +23,14 @@ func play(ctx context.Context, cmd *cli.Command) (err error) {
 	if cmd.IsSet("midi-latency") && !cmd.IsSet("midi-in") {
 		return cli.Exit("--midi-latency applies to --midi-in only", 2)
 	}
+	gain, err := replayGainFrom(cmd)
+	if err != nil {
+		return err
+	}
 	if cmd.IsSet("midi-in") {
+		if gain.enabled {
+			return cli.Exit("--replaygain applies to file playback only", 2)
+		}
 		if outputID == "list" || outputID == "?" {
 			return listPlayOutputs(ctx, cmd.Root().Writer)
 		}
@@ -66,11 +74,11 @@ func play(ctx context.Context, cmd *cli.Command) (err error) {
 	// the same float mix as the registered MIDI reader.
 	switch playbackSampleFor(info) {
 	case playInt16:
-		return playAs[int16](ctx, cmd, file, outputID, in)
+		return playAs[int16](ctx, cmd, file, outputID, in, gain)
 	case playInt32:
-		return playAs[int32](ctx, cmd, file, outputID, in)
+		return playAs[int32](ctx, cmd, file, outputID, in, gain)
 	}
-	return playAs[float32](ctx, cmd, file, outputID, in)
+	return playAs[float32](ctx, cmd, file, outputID, in, gain)
 }
 
 type playSample int
@@ -107,7 +115,35 @@ func playbackSample(encoding audio.Encoding) playSample {
 	return playFloat32
 }
 
-func playAs[T audio.Sample](ctx context.Context, cmd *cli.Command, file *audioInputFile, outputID string, in inputSettings) (err error) {
+// replayGainSettings holds --replaygain and --replaygain-preamp.
+type replayGainSettings struct {
+	enabled  bool
+	mode     loudness.GainMode
+	preampDB float64
+}
+
+func replayGainFrom(cmd *cli.Command) (replayGainSettings, error) {
+	var s replayGainSettings
+	switch mode := cmd.String("replaygain"); mode {
+	case "off":
+	case "track":
+		s.enabled, s.mode = true, loudness.TrackMode
+	case "album":
+		s.enabled, s.mode = true, loudness.AlbumMode
+	default:
+		return s, cli.Exit(fmt.Sprintf("--replaygain must be off, track or album, not %q", mode), 2)
+	}
+	s.preampDB = cmd.Float("replaygain-preamp")
+	if cmd.IsSet("replaygain-preamp") && !s.enabled {
+		return s, cli.Exit("--replaygain-preamp applies to --replaygain track or album only", 2)
+	}
+	if math.IsNaN(s.preampDB) || math.IsInf(s.preampDB, 0) {
+		return s, cli.Exit("--replaygain-preamp must be a finite number of dB", 2)
+	}
+	return s, nil
+}
+
+func playAs[T audio.Sample](ctx context.Context, cmd *cli.Command, file *audioInputFile, outputID string, in inputSettings, gain replayGainSettings) (err error) {
 	decoder, err := openReader[T](ctx, file, in, 0, audio.Encoding{})
 	if err != nil {
 		return fmt.Errorf("decode %q: %w", file.Name(), err)
@@ -123,6 +159,12 @@ func playAs[T audio.Sample](ctx context.Context, cmd *cli.Command, file *audioIn
 	}()
 
 	var input audio.Source[T] = decoder
+	if gain.enabled {
+		input, err = loudness.ReplayGain(ctx, input, decoder.Metadata(), gain.mode, gain.preampDB)
+		if err != nil {
+			return fmt.Errorf("replay gain %q: %w", file.Name(), err)
+		}
+	}
 	if in.sids.durationSet {
 		input = limitFrames(input, in.sids.duration, decoder.PCMFormat().RateHz)
 	}
