@@ -3,6 +3,7 @@ package tag
 import (
 	"context"
 	"io"
+	"math"
 	"slices"
 	"strconv"
 	"strings"
@@ -291,6 +292,78 @@ func (m Metadata) count(key Key) int {
 	}
 	return count
 }
+
+// Composers returns the composers of the work.
+func (m Metadata) Composers() []string { return m.Values(Composers) }
+
+// Performers returns the performers, each with its instrument or role when
+// the source gives one.
+func (m Metadata) Performers() []string { return m.Values(Performers) }
+
+// Conductors returns the conductors.
+func (m Metadata) Conductors() []string { return m.Values(Conductors) }
+
+// SortTitle returns the title as it sorts.
+func (m Metadata) SortTitle() string { return m.First(SortTitle) }
+
+// SortArtist returns the artist as it sorts.
+func (m Metadata) SortArtist() string { return m.First(SortArtist) }
+
+// SortAlbumArtist returns the album artist as it sorts.
+func (m Metadata) SortAlbumArtist() string { return m.First(SortAlbumArtist) }
+
+// Compilation reports whether the source marks the release as a compilation.
+func (m Metadata) Compilation() bool {
+	v := strings.TrimSpace(m.First(Compilation))
+	return v != "" && v != "0" && !strings.EqualFold(v, "false") && !strings.EqualFold(v, "no")
+}
+
+// OriginalDate returns the date of the original release.
+func (m Metadata) OriginalDate() string { return m.First(OriginalDate) }
+
+// DiscSubtitle returns the title of the disc.
+func (m Metadata) DiscSubtitle() string { return m.First(DiscSubtitle) }
+
+// Labels returns the record labels.
+func (m Metadata) Labels() []string { return m.Values(Labels) }
+
+// CatalogNumbers returns the catalog numbers.
+func (m Metadata) CatalogNumbers() []string { return m.Values(CatalogNumbers) }
+
+// Comment returns the first comment.
+func (m Metadata) Comment() string { return m.First(Comment) }
+
+// MusicBrainzTrackID returns the MusicBrainz release track ID.
+func (m Metadata) MusicBrainzTrackID() string { return m.First(MusicBrainzTrackID) }
+
+// MusicBrainzRecordingID returns the MusicBrainz recording ID.
+func (m Metadata) MusicBrainzRecordingID() string { return m.First(MusicBrainzRecordingID) }
+
+// MusicBrainzReleaseID returns the MusicBrainz release ID.
+func (m Metadata) MusicBrainzReleaseID() string { return m.First(MusicBrainzReleaseID) }
+
+// MusicBrainzReleaseGroupID returns the MusicBrainz release group ID.
+func (m Metadata) MusicBrainzReleaseGroupID() string { return m.First(MusicBrainzReleaseGroupID) }
+
+// MusicBrainzArtistIDs returns the MusicBrainz IDs of the recording's artists.
+func (m Metadata) MusicBrainzArtistIDs() []string { return m.Values(MusicBrainzArtistIDs) }
+
+// MusicBrainzAlbumArtistIDs returns the MusicBrainz IDs of the release's
+// artists.
+func (m Metadata) MusicBrainzAlbumArtistIDs() []string { return m.Values(MusicBrainzAlbumArtistIDs) }
+
+// BPM returns the tempo in beats per minute, or 0 when it is absent or not a
+// positive number.
+func (m Metadata) BPM() float64 {
+	v, err := strconv.ParseFloat(strings.TrimSpace(m.First(BPM)), 64)
+	if err != nil || !(v > 0) || math.IsInf(v, 0) {
+		return 0
+	}
+	return v
+}
+
+// InitialKey returns the musical key at the start of the recording.
+func (m Metadata) InitialKey() string { return m.First(InitialKey) }
 
 // SourceTags returns copies of all parsed text tags, including empty values.
 func (m Metadata) SourceTags() []SourceTag { return cloneTags(m.texts) }
