@@ -280,23 +280,21 @@ func TestProbeCostVBR(t *testing.T) {
 	pinReads(t, f)
 }
 
-// pinReads checks the exact reads of a probe of the one-hour files. Five
-// ReadAt calls and 66072 bytes make up the whole cost, in order:
+// pinReads checks the exact reads of a probe of the one-hour files. Two
+// ReadAt calls and 66048 bytes make up the whole cost, in order:
 //
-//   - three reads of 8 bytes: the SACD input container looks for its
-//     signature on the caller's handle before any probe runs;
 //   - 64 KiB at offset 0: the probe read cache takes the head of the input
-//     once, and serves the CAF and DTS probes and the MP3 frame reader's
-//     16 KiB buffer, which holds the first frame and the frame headers the
-//     estimate samples;
+//     once, and serves the signature probes of every container and the MP3
+//     frame reader's 16 KiB buffer, which holds the first frame and the frame
+//     headers the estimate samples;
 //   - 512 bytes at size-512: the one read at the end of the input, for the
 //     trailers (ID3v1, Lyrics3v2, APEv2) that end the audio.
 //
-// The first four belong to media and to other containers, so a change there
-// moves this pin; the last read is the MP3 cost beyond the head.
+// SACD, whose signature lies at sector 510, probes only when no other format
+// matches, so it reads nothing here.
 func pinReads(t *testing.T, f *countingFile) {
 	t.Helper()
-	const wantReads, wantBytes = 5, 3*8 + 64<<10 + 512
+	const wantReads, wantBytes = 2, 64<<10 + 512
 	if f.readAtCall != wantReads || f.reads != wantReads || f.bytesRead != wantBytes {
 		t.Errorf("%d ReadAt calls and %d reads, %d bytes, want %d, %d, %d: %v",
 			f.readAtCall, f.reads, f.bytesRead, wantReads, wantReads, wantBytes, f.log)

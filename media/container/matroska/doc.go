@@ -35,7 +35,8 @@
 // on the file size. [media.MetadataTextOnly] drops the picture entries
 // without reading less. [media.StreamLengther] reads every packet of the
 // file to add up the durations for codecs with an exact packet length, and
-// reads nothing for the others. Forward-only input reads from the start up
+// reads nothing for the others. [media.Probe] does not call it, so a probe
+// reports only the length the Info element gives. Forward-only input reads from the start up
 // to the first cluster, parses the Tags and Cues it passes and does not
 // walk.
 package matroska

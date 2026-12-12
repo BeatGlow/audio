@@ -16,8 +16,11 @@
 // track number.
 //
 // Probing reads 8 bytes at each of three candidate offsets for the master
-// TOC signature at sector 510. Opening needs random access. It reads the
-// master TOC (10 sectors), the area TOC of each of the two areas (up to 128
+// TOC signature at sector 510. The container is a [media.DeepProber], so
+// [media.Probe] and [media.NewReader] look there only after every other
+// format. Under [media.Probe] the three offsets cost one cached read. A
+// [Remote] handle is claimed by its type and reads nothing. Opening needs
+// random access. It reads the master TOC (10 sectors), the area TOC of each of the two areas (up to 128
 // sectors each, 2048 bytes a sector) and the first audio sector of each
 // area, and up to 256 sectors when the first ones carry no frame. The cost
 // does not depend on the image size. The metadata is the track count, which

@@ -40,6 +40,8 @@
 // has no artwork, so [media.MetadataTextOnly] changes nothing.
 // [media.StreamLengther] reads every packet of the data object to count the
 // frames of a version 1 or 2 stream, which grows with the file size, and
-// reads nothing for other formats. Forward-only input fails with
+// reads nothing for other formats. [media.Probe] does not call it, so a probe
+// of a version 1 or 2 stream reports the length as [media.NoTime].
+// Forward-only input fails with
 // [media.ErrSeekRequired].
 package asf

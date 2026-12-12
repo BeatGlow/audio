@@ -19,7 +19,8 @@
 // bitrate, with [media.Stream.FramesEstimated] set. A variable bitrate file
 // without a count is estimated from the sampled frames only when the demuxer is
 // opened with NoFullScan; otherwise [media.Stream.Frames] is unknown and a
-// request for the length reads every frame header.
+// request for the length reads every frame header. [media.Probe]
+// makes no such request, so it reports the length as [media.NoTime].
 //
 // A random-access input also supports seeks. By default the first seek reads
 // the frame headers of the whole file into an index and lands on the frame that

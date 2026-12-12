@@ -55,7 +55,9 @@ func (s snapshot) decodeCodec(id CodecID) (DecodeCodec, bool) {
 }
 
 // detect runs the container probes in registration order, then the sequencer
-// probes when withSequencers is set.
+// probes when withSequencers is set, then the probes of containers that are
+// DeepProbers, so an input another format recognizes costs no read far into
+// it.
 // minSignature is the length of the shortest signature among the formats.
 const minSignature = 4
 
@@ -64,27 +66,33 @@ func (s snapshot) detect(ctx context.Context, at io.ReaderAt, size int64, withSe
 	// reports io.ErrUnexpectedEOF. Another format may still match, so the
 	// first such error waits until nothing does.
 	var truncated error
-	for _, c := range s.containers {
-		d, ok := c.(DemuxContainer)
-		if !ok {
-			continue
-		}
-		if err := ctx.Err(); err != nil {
-			return nil, nil, err
-		}
-		found, err := d.Probe(ctx, at, size)
-		if errors.Is(err, io.ErrUnexpectedEOF) {
-			if truncated == nil {
-				truncated = fmt.Errorf("media: probe %s: %w", d.Name(), err)
+	probe := func(deep bool) (DemuxContainer, error) {
+		for _, c := range s.containers {
+			d, ok := c.(DemuxContainer)
+			if !ok || isDeep(d) != deep {
+				continue
 			}
-			continue
+			if err := ctx.Err(); err != nil {
+				return nil, err
+			}
+			found, err := d.Probe(ctx, at, size)
+			if errors.Is(err, io.ErrUnexpectedEOF) {
+				if truncated == nil {
+					truncated = fmt.Errorf("media: probe %s: %w", d.Name(), err)
+				}
+				continue
+			}
+			if err != nil {
+				return nil, fmt.Errorf("media: probe %s: %w", d.Name(), err)
+			}
+			if found {
+				return d, nil
+			}
 		}
-		if err != nil {
-			return nil, nil, fmt.Errorf("media: probe %s: %w", d.Name(), err)
-		}
-		if found {
-			return d, nil, nil
-		}
+		return nil, nil
+	}
+	if d, err := probe(false); d != nil || err != nil {
+		return d, nil, err
 	}
 	if withSequencers {
 		for _, t := range s.sequencers {
@@ -100,6 +108,9 @@ func (s snapshot) detect(ctx context.Context, at io.ReaderAt, size int64, withSe
 			}
 		}
 	}
+	if d, err := probe(true); d != nil || err != nil {
+		return d, nil, err
+	}
 	if truncated != nil {
 		return nil, nil, truncated
 	}
@@ -108,6 +119,11 @@ func (s snapshot) detect(ctx context.Context, at io.ReaderAt, size int64, withSe
 		return nil, nil, fmt.Errorf("media: input of %d bytes: %w", size, io.ErrUnexpectedEOF)
 	}
 	return nil, nil, ErrUnsupported
+}
+
+func isDeep(d DemuxContainer) bool {
+	p, ok := d.(DeepProber)
+	return ok && p.ProbesDeep()
 }
 
 // ctxReader checks the context before each read.

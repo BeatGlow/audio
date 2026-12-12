@@ -390,16 +390,21 @@ func TestProbeAndMatch(t *testing.T) {
 		if err != nil || !ok {
 			t.Errorf("%s: probe = %v, %v", dc.name, ok, err)
 		}
+		// An image at the current position of a seekable input is found by
+		// Probe through the reader's view, not by MatchInput.
 		r := bytes.NewReader(append([]byte("prefix"), dc.image...))
 		_, _ = r.Seek(6, io.SeekStart)
-		if !c.MatchInput(r) {
-			t.Errorf("%s: no match at an offset", dc.name)
+		if c.MatchInput(r) {
+			t.Errorf("%s: MatchInput claimed an image", dc.name)
+		}
+		if info, err := media.Probe(t.Context(), r); err != nil || info.Container != sacd.Name {
+			t.Errorf("%s: probe at an offset = %q, %v", dc.name, info.Container, err)
 		}
 		if pos, _ := r.Seek(0, io.SeekCurrent); pos != 6 {
-			t.Errorf("%s: match moved the input to %d", dc.name, pos)
+			t.Errorf("%s: probe moved the input to %d", dc.name, pos)
 		}
-		if c.MatchInput(bytes.NewBuffer(dc.image)) {
-			t.Errorf("%s: matched forward-only input", dc.name)
+		if _, err := media.Probe(t.Context(), struct{ io.Reader }{bytes.NewReader(dc.image)}); err == nil {
+			t.Errorf("%s: recognized forward-only input", dc.name)
 		}
 	}
 	short := bytes.Repeat([]byte{1}, 3<<20)

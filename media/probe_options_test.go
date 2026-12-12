@@ -50,7 +50,27 @@ func (pkContainer) NewDemuxer(_ context.Context, in media.Input, o media.DemuxOp
 	return newRDDemuxer(rdLookup(head[4]), media.Input{Reader: bytes.NewReader(nil), Size: -1}, o)
 }
 
-func init() { media.RegisterContainer(pkContainer{}) }
+func init() {
+	// The deep container registers first, and still probes last.
+	media.RegisterContainer(deepContainer{})
+	media.RegisterContainer(pkContainer{})
+}
+
+// deepContainer is a DeepProber that never matches and counts its probes.
+type deepContainer struct{}
+
+var deepProbes atomic.Int64
+
+func (deepContainer) Name() string         { return "deep-test" }
+func (deepContainer) Extensions() []string { return nil }
+func (deepContainer) ProbesDeep() bool     { return true }
+func (deepContainer) Probe(context.Context, io.ReaderAt, int64) (bool, error) {
+	deepProbes.Add(1)
+	return false, nil
+}
+func (deepContainer) NewDemuxer(context.Context, media.Input, media.DemuxOptions) (media.Demuxer, error) {
+	return nil, media.ErrUnsupported
+}
 
 // pkFile returns a PKHD file of size bytes whose demuxer reads offsets.
 func pkFile(size int, offsets ...int64) []byte {
@@ -280,5 +300,23 @@ func TestProbeReadCache(t *testing.T) {
 	}
 	if got, bytes := in.calls.Load(), in.bytes.Load(); got != 2 || bytes != 65536+100000-99980 {
 		t.Fatalf("%d reads of %d bytes, want 2 of %d", got, bytes, 65536+100000-99980)
+	}
+}
+
+// A DeepProber is tried after every other container and sequencer, so an
+// input another format recognizes never reaches it.
+func TestDeepProberRunsLast(t *testing.T) {
+	deepProbes.Store(0)
+	if _, err := media.Probe(context.Background(), bytes.NewReader(pkFile(1000))); err != nil {
+		t.Fatal(err)
+	}
+	if n := deepProbes.Load(); n != 0 {
+		t.Fatalf("deep probe ran %d times for a recognized input", n)
+	}
+	if _, err := media.Probe(context.Background(), bytes.NewReader(bytes.Repeat([]byte{0x5a}, 1000))); !errors.Is(err, media.ErrUnsupported) {
+		t.Fatalf("unknown input: %v", err)
+	}
+	if n := deepProbes.Load(); n != 1 {
+		t.Fatalf("deep probe ran %d times for an unknown input, want 1", n)
 	}
 }

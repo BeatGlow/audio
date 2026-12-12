@@ -7,7 +7,6 @@ import (
 
 	"github.com/BeatGlow/audio"
 	"github.com/BeatGlow/audio/internal/dsd"
-	"github.com/BeatGlow/audio/internal/tagdata"
 	"github.com/BeatGlow/audio/media"
 )
 
@@ -43,6 +42,7 @@ type Container struct {
 var (
 	_ media.DemuxContainer = Container{}
 	_ media.InputContainer = Container{}
+	_ media.DeepProber     = Container{}
 )
 
 func init() {
@@ -75,7 +75,8 @@ func hasSignature(r io.ReaderAt, base, size int64) bool {
 }
 
 // Probe implements media.DemuxContainer. It reads the master TOC signature
-// at sector 510, which lies beyond the usual probe window.
+// at sector 510, which lies beyond the usual probe window, in one read when
+// the input caches small reads, as media.Probe does.
 func (Container) Probe(ctx context.Context, r io.ReaderAt, size int64) (bool, error) {
 	if err := ctx.Err(); err != nil {
 		return false, err
@@ -83,25 +84,16 @@ func (Container) Probe(ctx context.Context, r io.ReaderAt, size int64) (bool, er
 	return hasSignature(r, 0, size), nil
 }
 
-// MatchInput implements media.InputContainer. It claims a Remote handle and
-// a seekable input that holds an SACD image at its current position.
+// ProbesDeep implements media.DeepProber, so the reader looks at sector 510
+// only when no other format recognizes the input.
+func (Container) ProbesDeep() bool { return true }
+
+// MatchInput implements media.InputContainer. It claims a Remote handle. An
+// image or a disc device is found by Probe, through the reader's view of the
+// input, which keeps its reads under the read limit.
 func (Container) MatchInput(r io.Reader) bool {
-	if remote, ok := r.(*Remote); ok {
-		return remote != nil
-	}
-	seeker, ok := r.(io.ReadSeeker)
-	if !ok {
-		return false
-	}
-	start, err := seeker.Seek(0, io.SeekCurrent)
-	if err != nil || start < 0 {
-		return false
-	}
-	end, err := seeker.Seek(0, io.SeekEnd)
-	if _, restore := seeker.Seek(start, io.SeekStart); err != nil || restore != nil || end < start {
-		return false
-	}
-	return hasSignature(tagdata.ReaderAt(seeker), start, end-start)
+	remote, ok := r.(*Remote)
+	return ok && remote != nil
 }
 
 func errorf(format string, args ...any) error {

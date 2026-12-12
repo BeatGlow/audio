@@ -47,9 +47,8 @@
 //     and TTA read their seek tables.
 //   - A sequencer loads the whole module.
 //
-// Before any container probes, input containers inspect the caller's handle
-// directly: SACD reads three 8-byte signatures of a seekable input there,
-// outside the read limit and the shared head read.
+// SACD, whose signature lies at sector 510, is a [DeepProber]: it probes only
+// when no other format recognizes the input, with one read there.
 //
 // A length that takes a full scan, such as an Ogg file's last granule
 // position or the frame count of a variable bitrate MP3 file without a tag,

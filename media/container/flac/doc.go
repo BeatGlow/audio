@@ -27,7 +27,8 @@
 // entries without reading less. The frames are not read.
 // [media.StreamLengther] returns the STREAMINFO count without reading. When
 // STREAMINFO has none it reads the whole file once to index the frames,
-// which grows with the file size. Forward-only input reads the metadata
+// which grows with the file size. [media.Probe] does not call it, so a probe
+// of such a file reports the length as [media.NoTime]. Forward-only input reads the metadata
 // blocks from the start, buffers picture blocks only for [media.MetadataAll]
 // and has no length.
 package flac

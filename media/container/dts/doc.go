@@ -38,6 +38,8 @@
 // tags, so [media.MetadataTextOnly] and [media.MetadataNone] change nothing.
 // [media.StreamLengther] returns the AUPR-HDR length without reading.
 // Otherwise, on random-access input, it scans every access unit of the
-// stream once, which grows with the file size. Forward-only input has no
+// stream once, which grows with the file size. [media.Probe] does not call
+// it, so a probe of such a file reports the length as [media.NoTime].
+// Forward-only input has no
 // length.
 package dts

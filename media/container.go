@@ -45,6 +45,15 @@ type InputContainer interface {
 	MatchInput(r io.Reader) bool
 }
 
+// DeepProber is an optional DemuxContainer capability for a container whose
+// signature lies far past the start of the input, such as the master TOC of an
+// SACD image at sector 510. When ProbesDeep reports true, the reader tries the
+// container after the other containers and the sequencers, so that an input
+// they recognize costs no read that far in.
+type DeepProber interface {
+	ProbesDeep() bool
+}
+
 // ForwardDescriber is implemented by a container whose demuxer needs random
 // access, but whose streams can be described from the start of a forward-only
 // input. Probe calls it when NewDemuxer fails with ErrSeekRequired. The

@@ -28,6 +28,7 @@
 // drop what was read. [media.StreamLengther] reads the page header and
 // lacing table of every page of the link (27 to 282 bytes each) to find the
 // last granule position, which grows with the file size, and reads no packet
-// data. Forward-only input reads the same headers from the start and has no
-// length.
+// data. [media.Probe] does not call it, so a probe reports the length as
+// [media.NoTime]. Forward-only input reads the same headers from the start
+// and has no length.
 package ogg
