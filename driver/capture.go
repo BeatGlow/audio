@@ -70,7 +70,7 @@ var openCaptureStream = platformCapture
 // The device keeps recording while nobody reads. When the reader falls behind
 // by more than the device buffer, Capture discards the oldest frames and
 // continues with the newest audio, so a read never returns audio older than
-// one buffer. [Capture.Dropped] counts the frames discarded. This is the only
+// one buffer. [Capture.Dropped] counts the frames discarded, as a lower bound. This is the only
 // policy: capture is meant for live use such as a level meter or visualizer.
 //
 // Methods are safe to call from another goroutine, except that reads must not
@@ -85,14 +85,19 @@ type Capture[T audio.Sample] struct {
 
 // OpenCapture opens the input id, as listed by [ListCaptureInputs], in format
 // or the closest format the device offers. A zero RateHz or an empty Layout
-// takes the device default. The returned source converts the device encoding
-// to T. ctx bounds only the open.
+// takes the device default, and a zero Encoding asks for T. The device may
+// open another rate, layout or encoding: [Capture.PCMFormat] reports the
+// rate and layout, and reads convert the device encoding to T. ctx bounds
+// only the open.
 func OpenCapture[T audio.Sample](ctx context.Context, id string, format audio.Format) (*Capture[T], error) {
 	if ctx == nil {
 		return nil, audio.ErrNilContext
 	}
 	if err := context.Cause(ctx); err != nil {
 		return nil, err
+	}
+	if format.Encoding == (audio.Encoding{}) {
+		format.Encoding = audio.NaturalEncoding[T]()
 	}
 	s, err := openCaptureStream(ctx, id, format)
 	if err != nil {
@@ -147,7 +152,8 @@ func (c *Capture[T]) ReadFramesContext(ctx context.Context, dst audio.Buffer[T])
 }
 
 // Dropped reports the frames discarded so far because reads fell behind the
-// device.
+// device. It is a lower bound: after an ALSA overrun the device does not
+// report how many frames it lost, so Dropped adds one buffer.
 func (c *Capture[T]) Dropped() int64 { return c.stream.Dropped() }
 
 // Close stops recording and releases the device. A blocked read returns.

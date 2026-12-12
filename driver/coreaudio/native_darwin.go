@@ -56,6 +56,7 @@ type audioQueueBuffer struct {
 }
 
 type nativeAPI struct {
+	newInput    func(*audioDescription, uintptr, uintptr, uintptr, uintptr, uint32, *uintptr) int32
 	newOutput   func(*audioDescription, uintptr, uintptr, uintptr, uintptr, uint32, *uintptr) int32
 	dispose     func(uintptr, uint8) int32
 	allocate    func(uintptr, uint32, **audioQueueBuffer) int32
@@ -88,6 +89,7 @@ type nativeAPI struct {
 	stringCString  func(uintptr, *byte, int, uint32) uint8
 	release        func(uintptr)
 	callback       uintptr
+	inputCallback  uintptr
 }
 
 type nativeSymbol struct {
@@ -98,6 +100,10 @@ type nativeSymbol struct {
 var loadNative = sync.OnceValues(func() (*nativeAPI, error) {
 	api := &nativeAPI{}
 	audioToolbox, err := loadFramework("AudioToolbox", []nativeSymbol{
+		{
+			"AudioQueueNewInput",
+			&api.newInput,
+		},
 		{
 			"AudioQueueNewOutput",
 			&api.newOutput,
@@ -213,6 +219,7 @@ var loadNative = sync.OnceValues(func() (*nativeAPI, error) {
 	}
 	// The framework handles and this callback stay valid for the process.
 	api.callback = purego.NewCallback(returnOutputBuffer)
+	api.inputCallback = purego.NewCallback(receiveInputBuffer)
 	return api, nil
 })
 
