@@ -392,14 +392,62 @@ func appendTrack(dst []byte, t *muxTrack, notDefault bool) []byte {
 }
 
 // Metadata fields the muxer writes.
+// level is the TargetTypeValue the tag is written at, zero meaning the track.
+// COMPOSER, CONDUCTOR, LEAD_PERFORMER, LABEL, CATALOG_NUMBER, COMMENT, BPM
+// and INITIAL_KEY are official names of the Matroska tagging specification.
+// It has no names for the compilation flag, the original date, the
+// MusicBrainz IDs and the disc subtitle: they take the Vorbis names of the
+// MusicBrainz Picard tag mapping table, and the disc subtitle SUBTITLE at the
+// disc level. Release level data goes to the album target (50), as the
+// specification's inheritance rule lets it apply to every track.
 var tagNames = []struct {
-	key  tag.Key
-	name string
+	key   tag.Key
+	name  string
+	level uint64
 }{
-	{tag.Title, "TITLE"}, {tag.Artists, "ARTIST"},
-	{tag.Album, "ALBUM"}, {tag.AlbumArtists, "ALBUMARTIST"},
-	{tag.Genres, "GENRE"}, {tag.Date, "DATE_RELEASED"},
-	{tag.TrackNumber, "TRACKNUMBER"}, {tag.DiscNumber, "DISCNUMBER"},
+	{tag.Title, "TITLE", 0}, {tag.Artists, "ARTIST", 0},
+	{tag.Album, "ALBUM", 0}, {tag.AlbumArtists, "ALBUMARTIST", 0},
+	{tag.Genres, "GENRE", 0}, {tag.Date, "DATE_RELEASED", 0},
+	{tag.TrackNumber, "TRACKNUMBER", 0}, {tag.DiscNumber, "DISCNUMBER", 0},
+
+	{tag.Composers, "COMPOSER", 0}, {tag.Performers, "LEAD_PERFORMER", 0},
+	{tag.Conductors, "CONDUCTOR", 0}, {tag.Comment, "COMMENT", 0},
+	{tag.BPM, "BPM", 0}, {tag.InitialKey, "INITIAL_KEY", 0},
+	{tag.MusicBrainzTrackID, "MUSICBRAINZ_RELEASETRACKID", 0},
+	{tag.MusicBrainzRecordingID, "MUSICBRAINZ_TRACKID", 0},
+	{tag.MusicBrainzArtistIDs, "MUSICBRAINZ_ARTISTID", 0},
+
+	{tag.DiscSubtitle, "SUBTITLE", targetDisc},
+
+	{tag.Labels, "LABEL", targetAlbum}, {tag.CatalogNumbers, "CATALOG_NUMBER", targetAlbum},
+	{tag.Compilation, "COMPILATION", targetAlbum}, {tag.OriginalDate, "ORIGINALDATE", targetAlbum},
+	{tag.MusicBrainzReleaseID, "MUSICBRAINZ_ALBUMID", targetAlbum},
+	{tag.MusicBrainzReleaseGroupID, "MUSICBRAINZ_RELEASEGROUPID", targetAlbum},
+	{tag.MusicBrainzAlbumArtistIDs, "MUSICBRAINZ_ALBUMARTISTID", targetAlbum},
+}
+
+// sortTags are the sort forms, written as a SORT_WITH child of the tag they
+// sort. The specification's example nests it under ARTIST; ALBUMARTIST is
+// not an official name either, so the sort form of the album artist hangs off
+// the ALBUMARTIST tag the muxer already writes.
+var sortTags = []struct {
+	parent, sort tag.Key
+	name         string
+}{
+	{tag.Title, tag.SortTitle, "TITLE"},
+	{tag.Artists, tag.SortArtist, "ARTIST"},
+	{tag.AlbumArtists, tag.SortAlbumArtist, "ALBUMARTIST"},
+}
+
+func simpleTag(name, value string, hasValue bool, children ...[]byte) []byte {
+	e := writeElement(nil, idTagName, []byte(name))
+	if hasValue {
+		e = writeElement(e, idTagString, []byte(value))
+	}
+	for _, c := range children {
+		e = append(e, c...)
+	}
+	return writeElement(nil, idSimpleTag, e)
 }
 
 // tags builds the Tags element. One track holds the tags as its own. With
@@ -421,6 +469,9 @@ func (m *muxer) tags() ([]byte, error) {
 			for _, name := range tagNames {
 				supported = supported || field.Key == name.key
 			}
+			for _, sort := range sortTags {
+				supported = supported || field.Key == sort.sort
+			}
 			supported = supported || tagdata.IsReplayGainKey(field.Key)
 			if supported {
 				continue
@@ -437,27 +488,67 @@ func (m *muxer) tags() ([]byte, error) {
 			}
 		}
 	}
-	var data []byte
+	var data, discData, albumData []byte
+	total := 0
+	valid := func(name, value string) (bool, error) {
+		if !utf8.ValidString(value) || strings.ContainsRune(value, 0) {
+			if strict {
+				return false, fmt.Errorf("%w: invalid Matroska tag %s", media.ErrUnsupportedOption, name)
+			}
+			return false, nil
+		}
+		if total += len(value); total > maxTagText {
+			return false, errLimit
+		}
+		return true, nil
+	}
 	for _, field := range tagNames {
-		for _, value := range metadata.Values(field.key) {
-			if !utf8.ValidString(value) || strings.ContainsRune(value, 0) {
-				if strict {
-					return nil, fmt.Errorf("%w: invalid Matroska tag %s", media.ErrUnsupportedOption, field.name)
-				}
+		dst := &data
+		switch field.level {
+		case targetDisc:
+			dst = &discData
+		case targetAlbum:
+			dst = &albumData
+		}
+		for i, value := range metadata.Values(field.key) {
+			ok, err := valid(field.name, value)
+			if err != nil {
+				return nil, err
+			}
+			if !ok {
 				continue
 			}
-			if len(value) > maxTagText-len(data) {
-				return nil, errLimit
+			var children [][]byte
+			for _, sort := range sortTags {
+				if sort.parent == field.key && i == 0 {
+					if v := metadata.First(sort.sort); v != "" {
+						if ok, err := valid("SORT_WITH", v); err != nil {
+							return nil, err
+						} else if ok {
+							children = append(children, simpleTag("SORT_WITH", v, true))
+						}
+					}
+				}
 			}
-			simple := writeElement(nil, idTagName, []byte(field.name))
-			simple = writeElement(simple, idTagString, []byte(value))
-			data = writeElement(data, idSimpleTag, simple)
+			*dst = append(*dst, simpleTag(field.name, value, true, children...)...)
+		}
+	}
+	for _, sort := range sortTags {
+		// A sort form without the tag it sorts still needs its parent.
+		if len(metadata.Values(sort.parent)) != 0 || metadata.First(sort.sort) == "" {
+			continue
+		}
+		v := metadata.First(sort.sort)
+		if ok, err := valid("SORT_WITH", v); err != nil {
+			return nil, err
+		} else if ok {
+			data = append(data, simpleTag(sort.name, "", false, simpleTag("SORT_WITH", v, true))...)
 		}
 	}
 	gain := metadata.ReplayGain()
 	data = appendGainTags(data, gain.Track)
-	albumData := appendGainTags(nil, gain.Album)
-	if len(data) == 0 && len(albumData) == 0 {
+	albumData = appendGainTags(albumData, gain.Album)
+	if len(data) == 0 && len(discData) == 0 && len(albumData) == 0 {
 		return nil, nil
 	}
 	uid := uint64(1)
@@ -470,8 +561,12 @@ func (m *muxer) tags() ([]byte, error) {
 		target = writeUint(target, idTagTrackUID, uid)
 		entries = writeMaster(idTag, writeElement(nil, idTargets, target), data)
 	}
+	if len(discData) != 0 {
+		target := writeUint(nil, idTargetTypeValue, targetDisc)
+		entries = append(entries, writeMaster(idTag, writeElement(nil, idTargets, target), discData)...)
+	}
 	if len(albumData) != 0 {
-		// Album gain applies to the whole file, at the ALBUM target level.
+		// Album gain and release data apply to the whole file, at the ALBUM target level.
 		target := writeUint(nil, idTargetTypeValue, targetAlbum)
 		entries = append(entries, writeMaster(idTag, writeElement(nil, idTargets, target), albumData)...)
 	}

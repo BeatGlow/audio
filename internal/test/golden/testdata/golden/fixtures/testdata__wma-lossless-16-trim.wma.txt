@@ -4,9 +4,10 @@ fixture.sha256 = e3fd38b7cac13bdadfe9a75bfe082ba934e769a3329d1ef12d373f3a71d5d8b
 inspect = codec="wma" rate=44100
 inspect.forward = codec="wma" rate=44100
 read-metadata.error = ok
-read-metadata.tags = 2
+read-metadata.tags = 3
 read-metadata.tag000 = namespace="asf" name="WMFSDKVersion" qualifier="" values=["12.0.26100.9278"] normalized=none language="" locale=0 scope=file key=unknown
 read-metadata.tag001 = namespace="asf" name="WMFSDKNeeded" qualifier="" values=["0.0.0.0000"] normalized=none language="" locale=0 scope=file key=unknown
+read-metadata.tag002 = namespace="asf" name="IsVBR" qualifier="" values=["1"] normalized=none language="" locale=0 scope=file key=unknown
 read-metadata.artwork = 0
 open.error = ok
 open.decoder = "asf"
@@ -14,16 +15,18 @@ open.format = rate=44100 channels=2 layout=FL,FR encoding=signed16
 open.can-seek = true
 open.frame-count = unknown
 open.duration = unavailable
-metadata.open.tags = 2
+metadata.open.tags = 3
 metadata.open.tag000 = namespace="asf" name="WMFSDKVersion" qualifier="" values=["12.0.26100.9278"] normalized=none language="" locale=0 scope=file key=unknown
 metadata.open.tag001 = namespace="asf" name="WMFSDKNeeded" qualifier="" values=["0.0.0.0000"] normalized=none language="" locale=0 scope=file key=unknown
+metadata.open.tag002 = namespace="asf" name="IsVBR" qualifier="" values=["1"] normalized=none language="" locale=0 scope=file key=unknown
 metadata.open.artwork = 0
 decode.frames = 15000
 decode.end = eof
 decode.sha256 = 503d3a0439a180674593d3a7bee3ef6557e040fc1ed97a6cbd0d77a683e5ca6b
-metadata.end.tags = 2
+metadata.end.tags = 3
 metadata.end.tag000 = namespace="asf" name="WMFSDKVersion" qualifier="" values=["12.0.26100.9278"] normalized=none language="" locale=0 scope=file key=unknown
 metadata.end.tag001 = namespace="asf" name="WMFSDKNeeded" qualifier="" values=["0.0.0.0000"] normalized=none language="" locale=0 scope=file key=unknown
+metadata.end.tag002 = namespace="asf" name="IsVBR" qualifier="" values=["1"] normalized=none language="" locale=0 scope=file key=unknown
 metadata.end.artwork = 0
 updates.count = 0
 decode.after-end = frames=0 error=eof
@@ -170,19 +173,21 @@ id3-prefix.open = decoder="asf" rate=44100 channels=2 signed16 count=unknown fra
 id3-prefix.forward = open-error=seek-required
 id3-prefix.inspect = codec="wma" rate=44100
 id3-prefix.read-metadata.error = ok
-id3-prefix.read-metadata.tags = 4
+id3-prefix.read-metadata.tags = 5
 id3-prefix.read-metadata.tag000 = namespace="asf" name="WMFSDKVersion" qualifier="" values=["12.0.26100.9278"] normalized=none language="" locale=0 scope=file key=unknown
 id3-prefix.read-metadata.tag001 = namespace="asf" name="WMFSDKNeeded" qualifier="" values=["0.0.0.0000"] normalized=none language="" locale=0 scope=file key=unknown
-id3-prefix.read-metadata.tag002 = namespace="id3" name="TIT2" qualifier="" values=["Golden leading title"] normalized=none language="" locale=0 scope=file key=title
-id3-prefix.read-metadata.tag003 = namespace="id3" name="TPE1" qualifier="" values=["Golden leading artist"] normalized=none language="" locale=0 scope=file key=artists
+id3-prefix.read-metadata.tag002 = namespace="asf" name="IsVBR" qualifier="" values=["1"] normalized=none language="" locale=0 scope=file key=unknown
+id3-prefix.read-metadata.tag003 = namespace="id3" name="TIT2" qualifier="" values=["Golden leading title"] normalized=none language="" locale=0 scope=file key=title
+id3-prefix.read-metadata.tag004 = namespace="id3" name="TPE1" qualifier="" values=["Golden leading artist"] normalized=none language="" locale=0 scope=file key=artists
 id3-prefix.read-metadata.key.title = first="Golden leading title" values=["Golden leading title"]
 id3-prefix.read-metadata.key.artists = first="Golden leading artist" values=["Golden leading artist"]
 id3-prefix.read-metadata.artwork = 0
-id3-prefix.metadata.tags = 4
+id3-prefix.metadata.tags = 5
 id3-prefix.metadata.tag000 = namespace="asf" name="WMFSDKVersion" qualifier="" values=["12.0.26100.9278"] normalized=none language="" locale=0 scope=file key=unknown
 id3-prefix.metadata.tag001 = namespace="asf" name="WMFSDKNeeded" qualifier="" values=["0.0.0.0000"] normalized=none language="" locale=0 scope=file key=unknown
-id3-prefix.metadata.tag002 = namespace="id3" name="TIT2" qualifier="" values=["Golden leading title"] normalized=none language="" locale=0 scope=file key=title
-id3-prefix.metadata.tag003 = namespace="id3" name="TPE1" qualifier="" values=["Golden leading artist"] normalized=none language="" locale=0 scope=file key=artists
+id3-prefix.metadata.tag002 = namespace="asf" name="IsVBR" qualifier="" values=["1"] normalized=none language="" locale=0 scope=file key=unknown
+id3-prefix.metadata.tag003 = namespace="id3" name="TIT2" qualifier="" values=["Golden leading title"] normalized=none language="" locale=0 scope=file key=title
+id3-prefix.metadata.tag004 = namespace="id3" name="TPE1" qualifier="" values=["Golden leading artist"] normalized=none language="" locale=0 scope=file key=artists
 id3-prefix.metadata.key.title = first="Golden leading title" values=["Golden leading title"]
 id3-prefix.metadata.key.artists = first="Golden leading artist" values=["Golden leading artist"]
 id3-prefix.metadata.artwork = 0

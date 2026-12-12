@@ -74,7 +74,9 @@
 //
 //   - Encoding: int16 opens S16, int32 opens S24 or S32 by the encoding's
 //     bits, and float32 opens F32. Other encodings open F32. If the backend
-//     lacks an encoding, the sink converts each block with [audio.ConvertBlock].
+//     refuses that encoding, Configure tries F32, S32, S24 and S16 in turn, as
+//     a hw: ALSA device opens only the encodings of its hardware, and the
+//     sink converts each block with [audio.ConvertBlock].
 //   - Rate: when the backend opens another rate, the source is resampled
 //     with [audio.ResampleSource].
 //   - Layout: when the backend opens another layout, the source is converted

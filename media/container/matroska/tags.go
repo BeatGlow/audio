@@ -149,6 +149,12 @@ func parseSimpleTag(body []byte, scope tag.Scope, level uint64, parent string, d
 		key := tag.Unknown
 		if parent == "" {
 			key = canonicalTag(name, scope, level)
+		} else if strings.EqualFold(name, "SORT_WITH") {
+			key = sortWithKey(parent, scope)
+		} else if strings.EqualFold(parent, "ORIGINAL") && strings.EqualFold(name, "DATE_RELEASED") {
+			// The Matroska tagging specification nests the tags of the
+			// original work under ORIGINAL.
+			key = tag.OriginalDate
 		}
 		if bcp47 != "" {
 			language = bcp47
@@ -218,7 +224,84 @@ func canonicalTag(name string, scope tag.Scope, level uint64) tag.Key {
 		}
 		return tag.ReplayGainTrackPeak
 	}
-	return tagdata.ReplayGainKey(name)
+	if key := tagdata.ReplayGainKey(name); key != tag.Unknown {
+		return key
+	}
+	return extendedTag(name, level)
+}
+
+// sortWithKey maps SORT_WITH, the child SimpleTag that holds the sort form of
+// its parent (Matroska tagging specification, "Nested Information"). Its
+// example puts SORT_WITH under ARTIST at the ALBUM level, which is the album
+// artist. The title of an album has no key for its sort form.
+func sortWithKey(parent string, scope tag.Scope) tag.Key {
+	switch strings.ToUpper(parent) {
+	case "TITLE":
+		if scope != tag.ScopeAlbum {
+			return tag.SortTitle
+		}
+	case "ARTIST":
+		if scope == tag.ScopeAlbum {
+			return tag.SortAlbumArtist
+		}
+		return tag.SortArtist
+	case "ALBUMARTIST", "ALBUM ARTIST":
+		return tag.SortAlbumArtist
+	}
+	return tag.Unknown
+}
+
+// extendedTag maps the names of the extended keys. COMPOSER, CONDUCTOR,
+// LEAD_PERFORMER, LABEL, PUBLISHER, CATALOG_NUMBER, COMMENT, BPM and
+// INITIAL_KEY are official names in the Matroska tagging specification, and
+// SUBTITLE at the disc level (40) is its nearest name for a disc subtitle.
+// The specification has no names for the rest. They use the Vorbis column of
+// the MusicBrainz Picard tag mapping table, as taggers do: PERFORMER,
+// COMPILATION, ORIGINALDATE, DISCSUBTITLE and the MUSICBRAINZ_* IDs, where
+// MUSICBRAINZ_TRACKID is the recording and MUSICBRAINZ_RELEASETRACKID the
+// release track. DATE_RELEASED stays the date, as the specification defines it.
+func extendedTag(name string, level uint64) tag.Key {
+	switch strings.ToUpper(name) {
+	case "COMPOSER":
+		return tag.Composers
+	case "LEAD_PERFORMER", "PERFORMER":
+		return tag.Performers
+	case "CONDUCTOR":
+		return tag.Conductors
+	case "LABEL", "PUBLISHER":
+		return tag.Labels
+	case "CATALOG_NUMBER":
+		return tag.CatalogNumbers
+	case "COMMENT":
+		return tag.Comment
+	case "BPM":
+		return tag.BPM
+	case "INITIAL_KEY":
+		return tag.InitialKey
+	case "COMPILATION":
+		return tag.Compilation
+	case "ORIGINALDATE":
+		return tag.OriginalDate
+	case "DISCSUBTITLE":
+		return tag.DiscSubtitle
+	case "SUBTITLE":
+		if level == targetDisc {
+			return tag.DiscSubtitle
+		}
+	case "MUSICBRAINZ_RELEASETRACKID":
+		return tag.MusicBrainzTrackID
+	case "MUSICBRAINZ_TRACKID":
+		return tag.MusicBrainzRecordingID
+	case "MUSICBRAINZ_ALBUMID":
+		return tag.MusicBrainzReleaseID
+	case "MUSICBRAINZ_RELEASEGROUPID":
+		return tag.MusicBrainzReleaseGroupID
+	case "MUSICBRAINZ_ARTISTID":
+		return tag.MusicBrainzArtistIDs
+	case "MUSICBRAINZ_ALBUMARTISTID":
+		return tag.MusicBrainzAlbumArtistIDs
+	}
+	return tag.Unknown
 }
 
 // readHeaderAt reads an element header at off from a random-access input. The

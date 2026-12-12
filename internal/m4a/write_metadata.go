@@ -32,6 +32,14 @@ const (
 	iTunesDate            = "\xa9day"
 	iTunesTrackNumber     = "trkn"
 	iTunesDiscNumber      = "disk"
+	iTunesComposer        = "\xa9wrt"
+	iTunesComment         = "\xa9cmt"
+	iTunesSortTitle       = "sonm"
+	iTunesSortArtist      = "soar"
+	iTunesSortAlbumArtist = "soaa"
+	iTunesCompilation     = "cpil"
+	iTunesTempo           = "tmpo"
+	iTunesIntegerType     = 21 // Big-endian signed integer, as for cpil and tmpo.
 	mimeJPEG              = "image/jpeg"
 	mimePNG               = "image/png"
 )
@@ -46,7 +54,7 @@ func EncodeMetadata(ctx context.Context, metadata tag.Metadata, strict bool) ([]
 			if tagdata.IsReplayGainKey(field.Key) {
 				continue // Written from the typed gain.
 			}
-			if _, ok := metadataAtom(field.Key); !ok {
+			if _, ok := metadataAtom(field.Key); !ok && freeformName(field.Key) == "" {
 				return nil, fmt.Errorf("%w: MP4 metadata %q", media.ErrUnsupportedOption, field.Name)
 			}
 		}
@@ -78,6 +86,9 @@ func EncodeMetadata(ctx context.Context, metadata tag.Metadata, strict bool) ([]
 		if err := addFreeform(&items, &budget, strings.ToLower(field.Name), field.Value); err != nil {
 			return nil, err
 		}
+	}
+	if err := addExtended(&items, &budget, metadata); err != nil {
+		return nil, err
 	}
 	for _, image := range artwork {
 		if err := addCover(ctx, &items, &budget, image); err != nil {
@@ -111,9 +122,112 @@ func metadataAtom(key tag.Key) (string, bool) {
 		return iTunesTrackNumber, true
 	case tag.DiscNumber, tag.DiscCount:
 		return iTunesDiscNumber, true
+	case tag.Composers:
+		return iTunesComposer, true
+	case tag.Comment:
+		return iTunesComment, true
+	case tag.SortTitle:
+		return iTunesSortTitle, true
+	case tag.SortArtist:
+		return iTunesSortArtist, true
+	case tag.SortAlbumArtist:
+		return iTunesSortAlbumArtist, true
+	case tag.Compilation:
+		return iTunesCompilation, true
+	case tag.BPM:
+		return iTunesTempo, true
 	default:
 		return "", false
 	}
+}
+
+// freeformName returns the "com.apple.iTunes" freeform atom name of a key, or
+// "" when the key has none. The names are those of the MusicBrainz Picard tag
+// mapping table (iTunes MP4 column). The table lists no atom for the original
+// date; ORIGINALDATE follows the Vorbis name. BPM is the fallback for tempos
+// that tmpo cannot hold.
+func freeformName(key tag.Key) string {
+	switch key {
+	case tag.Conductors:
+		return "CONDUCTOR"
+	case tag.Labels:
+		return "LABEL"
+	case tag.CatalogNumbers:
+		return "CATALOGNUMBER"
+	case tag.DiscSubtitle:
+		return "DISCSUBTITLE"
+	case tag.OriginalDate:
+		return "ORIGINALDATE"
+	case tag.InitialKey:
+		return "initialkey"
+	case tag.BPM:
+		return "BPM"
+	case tag.MusicBrainzTrackID:
+		return "MusicBrainz Release Track Id"
+	case tag.MusicBrainzRecordingID:
+		return "MusicBrainz Track Id"
+	case tag.MusicBrainzReleaseID:
+		return "MusicBrainz Album Id"
+	case tag.MusicBrainzReleaseGroupID:
+		return "MusicBrainz Release Group Id"
+	case tag.MusicBrainzArtistIDs:
+		return "MusicBrainz Artist Id"
+	case tag.MusicBrainzAlbumArtistIDs:
+		return "MusicBrainz Album Artist Id"
+	default:
+		return ""
+	}
+}
+
+// addExtended writes the extended keys. Performers have no iTunes atom in the
+// Picard table and are not written; strict mode rejects them.
+func addExtended(items *[]byte, budget *int, m tag.Metadata) error {
+	for _, key := range []tag.Key{tag.Composers, tag.Comment, tag.SortTitle, tag.SortArtist, tag.SortAlbumArtist} {
+		name, _ := metadataAtom(key)
+		for _, value := range m.Values(key) {
+			if err := addMetadata(items, budget, name, 1, []byte(value)); err != nil {
+				return err
+			}
+		}
+	}
+	if v := m.First(tag.Compilation); v != "" {
+		flag := []byte{0}
+		if m.Compilation() {
+			flag[0] = 1
+		}
+		if err := addMetadata(items, budget, iTunesCompilation, iTunesIntegerType, flag); err != nil {
+			return err
+		}
+	}
+	for _, key := range []tag.Key{
+		tag.Conductors, tag.Labels, tag.CatalogNumbers, tag.DiscSubtitle, tag.OriginalDate, tag.InitialKey,
+		tag.MusicBrainzTrackID, tag.MusicBrainzRecordingID, tag.MusicBrainzReleaseID,
+		tag.MusicBrainzReleaseGroupID, tag.MusicBrainzArtistIDs, tag.MusicBrainzAlbumArtistIDs,
+	} {
+		for _, value := range m.Values(key) {
+			if err := addFreeform(items, budget, freeformName(key), value); err != nil {
+				return err
+			}
+		}
+	}
+	// tmpo holds an integer with data type 21, which is signed, so it takes
+	// tempos from 0 to 32767 that every reader sees as positive. Other
+	// tempos, such as 120.5 or 40000, use the freeform atom.
+	for _, value := range m.Values(tag.BPM) {
+		text := strings.TrimSpace(value)
+		if n, err := strconv.ParseUint(text, 10, 15); err == nil {
+			var data [2]byte
+			binary.BigEndian.PutUint16(data[:], uint16(n))
+			if err := addMetadata(items, budget, iTunesTempo, iTunesIntegerType, data[:]); err != nil {
+				return err
+			}
+			continue
+		}
+		if err := addFreeform(items, budget, freeformName(tag.BPM), text); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func addIndexMetadata(items *[]byte, budget *int, m tag.Metadata, key, total tag.Key) error {

@@ -80,6 +80,9 @@ func vorbisKey(name string) tag.Key {
 		if key := ReplayGainKey(name); key != tag.Unknown {
 			return key
 		}
-		return R128Key(name)
+		if key := R128Key(name); key != tag.Unknown {
+			return key
+		}
+		return CommonKey(name)
 	}
 }

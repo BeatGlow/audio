@@ -227,6 +227,28 @@ func backendEncoding(e audio.Encoding) audio.Encoding {
 	return float32Encoding
 }
 
+// encodingPasses lists the encodings to open, in passes over the layouts.
+// The first pass asks for the requested encoding, then F32. A hw: ALSA device
+// opens only the encodings of its hardware, so when no layout opens, a second
+// pass tries the integer encodings that remain, from the most precise down.
+func encodingPasses(requested audio.Encoding) [][]audio.Encoding {
+	first := []audio.Encoding{backendEncoding(requested)}
+	if first[0] != float32Encoding {
+		first = append(first, float32Encoding)
+	}
+	var second []audio.Encoding
+	for _, e := range []audio.Encoding{
+		{Kind: audio.SignedPCM, Bits: 32},
+		{Kind: audio.SignedPCM, Bits: 24},
+		{Kind: audio.SignedPCM, Bits: 16},
+	} {
+		if !slices.Contains(first, e) {
+			second = append(second, e)
+		}
+	}
+	return [][]audio.Encoding{first, second}
+}
+
 func (p *playback) Configure(format audio.Format) (audio.Format, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -321,37 +343,42 @@ func (p *playback) accepts(source, candidate audio.Layout, s stream) bool {
 
 // negotiate opens the first acceptable stream. The caller holds p.mu.
 func (p *playback) negotiate(format audio.Format) (stream, audio.Format, error) {
-	native := backendEncoding(format.Encoding)
-	encodings := []audio.Encoding{native}
-	if native != float32Encoding {
-		encodings = append(encodings, float32Encoding)
-	}
 	lastErr := fmt.Errorf("%w: no usable playback layout for %v", audio.ErrFormat, format.Layout)
-	for _, layout := range p.layoutCandidates(format.Layout) {
-		for _, encoding := range encodings {
-			s, err := p.dev.open(p.ctx, audio.Format{RateHz: format.RateHz, Layout: layout, Encoding: encoding})
-			if err != nil {
-				if cause := context.Cause(p.ctx); cause != nil {
-					return nil, audio.Format{}, cause
-				}
-				lastErr = err
-				continue
-			}
-			if !p.accepts(format.Layout, layout, s) {
-				lastErr = fmt.Errorf("%w: playback refused layout %v", audio.ErrFormat, layout)
-				if err := s.Close(); err != nil {
-					return nil, audio.Format{}, err
-				}
-				break
-			}
-			got := s.PCMFormat()
-			return s, got, nil
+	for _, encodings := range encodingPasses(format.Encoding) {
+		if s, got, err, ok := p.negotiatePass(format, encodings, &lastErr); ok {
+			return s, got, err
 		}
 	}
 	if p.mixing == MixBackend {
 		lastErr = fmt.Errorf("%w: playback refused layout %v: %w", audio.ErrFormat, format.Layout, lastErr)
 	}
 	return nil, audio.Format{}, lastErr
+}
+
+// negotiatePass tries each layout with encodings. ok reports a result to
+// return: an opened stream or a fatal error.
+func (p *playback) negotiatePass(format audio.Format, encodings []audio.Encoding, lastErr *error) (stream, audio.Format, error, bool) {
+	for _, layout := range p.layoutCandidates(format.Layout) {
+		for _, encoding := range encodings {
+			s, err := p.dev.open(p.ctx, audio.Format{RateHz: format.RateHz, Layout: layout, Encoding: encoding})
+			if err != nil {
+				if cause := context.Cause(p.ctx); cause != nil {
+					return nil, audio.Format{}, cause, true
+				}
+				*lastErr = err
+				continue
+			}
+			if !p.accepts(format.Layout, layout, s) {
+				*lastErr = fmt.Errorf("%w: playback refused layout %v", audio.ErrFormat, layout)
+				if err := s.Close(); err != nil {
+					return nil, audio.Format{}, err, true
+				}
+				break
+			}
+			return s, s.PCMFormat(), nil, true
+		}
+	}
+	return nil, audio.Format{}, nil, false
 }
 
 func (p *playback) Drain() error {

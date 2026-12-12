@@ -70,10 +70,16 @@ type playbackAPI struct {
 
 	hwGetChannelsMax func(uintptr, *uint32) int32
 
+	// Capture.
+	readi       func(uintptr, unsafe.Pointer, uint) int
+	availUpdate func(uintptr) int
+	start       func(uintptr) int32
+
 	// Optional: absent from libasound older than 1.0.27.
 	queryChmaps func(uintptr) *unsafe.Pointer
 	freeChmaps  func(*unsafe.Pointer)
 	pcmType     func(uintptr) int32
+	forward     func(uintptr, uint) int // snd_pcm_forward, used by capture
 }
 
 // Keep the library loaded for as long as these function pointers are reachable.
@@ -220,6 +226,18 @@ var loadPlaybackAPI = sync.OnceValues(func() (*playbackAPI, error) {
 			&api.hwGetChannelsMax,
 		},
 		{
+			"snd_pcm_readi",
+			&api.readi,
+		},
+		{
+			"snd_pcm_avail_update",
+			&api.availUpdate,
+		},
+		{
+			"snd_pcm_start",
+			&api.start,
+		},
+		{
 			"snd_pcm_sw_params_malloc",
 			&api.swAlloc,
 		},
@@ -258,6 +276,7 @@ var loadPlaybackAPI = sync.OnceValues(func() (*playbackAPI, error) {
 		{"snd_pcm_query_chmaps", &api.queryChmaps},
 		{"snd_pcm_free_chmaps", &api.freeChmaps},
 		{"snd_pcm_type", &api.pcmType},
+		{"snd_pcm_forward", &api.forward},
 	} {
 		if address, err := purego.Dlsym(library, fn.name); err == nil {
 			purego.RegisterFunc(fn.ptr, address)
@@ -594,7 +613,12 @@ func (p *alsaPlaybackPCM) configure(ctx context.Context, config PlaybackConfig, 
 // channelLayout reads the opened PCM's channel map. The second result reports
 // whether the layout came from a map rather than the mono and stereo defaults.
 func (p *alsaPlaybackPCM) channelLayout(channels int) (audio.Layout, bool, error) {
-	mapping := p.api.getChmap(p.handle)
+	return pcmChannelLayout(p.api, p.handle, channels)
+}
+
+// pcmChannelLayout reads an opened PCM's channel map, for either direction.
+func pcmChannelLayout(api *playbackAPI, handle uintptr, channels int) (audio.Layout, bool, error) {
+	mapping := api.getChmap(handle)
 	if mapping == nil {
 		switch channels {
 		case 1:
@@ -605,7 +629,7 @@ func (p *alsaPlaybackPCM) channelLayout(channels int) (audio.Layout, bool, error
 			return nil, false, fmt.Errorf("PCM provided no channel map for %d channels", channels)
 		}
 	}
-	defer p.api.free(unsafe.Pointer(mapping))
+	defer api.free(unsafe.Pointer(mapping))
 
 	// snd_pcm_chmap_t contains a count followed by that many position values.
 	if int(*mapping) != channels {

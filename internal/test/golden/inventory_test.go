@@ -49,8 +49,8 @@ func classify(path string) (kind fixtureKind, ok bool) {
 	}
 	switch strings.ToLower(filepath.Ext(name)) {
 	case ".ac3", ".adts", ".aif", ".aifc", ".aiff", ".ape", ".caf", ".dff", ".dsf", ".dtshd", ".eac3", ".flac",
-		".it", ".m4a", ".mid", ".mka", ".mod", ".mp3", ".mp4", ".mtm", ".oga", ".ogg", ".opus",
-		".rmi", ".s3m", ".stm", ".thd", ".tta", ".wav", ".webm", ".wma", ".wv", ".xm":
+		".it", ".loas", ".m2ts", ".m4a", ".mid", ".mka", ".mod", ".mp3", ".mp4", ".mtm", ".oga", ".ogg", ".opus",
+		".rmi", ".s3m", ".stm", ".thd", ".ts", ".tta", ".wav", ".webm", ".wma", ".wv", ".xm":
 		return containerFixture, true
 	case ".dts":
 		return dtsFixture, true

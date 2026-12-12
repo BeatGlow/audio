@@ -1,0 +1,38 @@
+fixture.kind = container
+fixture.bytes = 24576
+fixture.sha256 = e90367ec90f2dd098ab42fdb11243b7705fac7e81d867dfe1855d3fe1026cfd8
+inspect = codec="" rate=0
+inspect.forward = codec="" rate=0
+read-metadata.error = no-audio
+read-metadata.tags = 0
+read-metadata.artwork = 0
+open.error = no-audio
+open.forward = open-error=no-audio
+truncated.0.open = open-error=unsupported-format
+truncated.0.inspect = codec="" rate=0 metadata-error=eof
+truncated.1.open = open-error=unexpected-eof
+truncated.1.inspect = codec="" rate=0 metadata-error=eof
+truncated.4.open = open-error=unsupported-format
+truncated.4.inspect = codec="" rate=0 metadata-error=unsupported-format
+truncated.16.open = open-error=unsupported-format
+truncated.16.inspect = codec="" rate=0 metadata-error=unsupported-format
+truncated.64.open = open-error=unsupported-format
+truncated.64.inspect = codec="" rate=0 metadata-error=unsupported-format
+truncated.quarter.open = open-error=no-audio
+truncated.quarter.inspect = codec="" rate=0 metadata-error=no-audio
+truncated.half.open = open-error=no-audio
+truncated.half.inspect = codec="" rate=0 metadata-error=no-audio
+truncated.nine-tenths.open = open-error=no-audio
+truncated.nine-tenths.inspect = codec="" rate=0 metadata-error=no-audio
+truncated.minus-one.open = open-error=no-audio
+truncated.minus-one.inspect = codec="" rate=0 metadata-error=no-audio
+id3-prefix.open = open-error=no-audio
+id3-prefix.forward = open-error=no-audio
+id3-prefix.inspect = codec="" rate=0
+id3-prefix.read-metadata.error = no-audio
+id3-prefix.read-metadata.tags = 0
+id3-prefix.read-metadata.artwork = 0
+option.track-1 = open-error=track-selection-unsupported
+option.packet-limit-1 = open-error=no-audio
+canceled.open = open-error=canceled
+canceled.read-metadata = canceled

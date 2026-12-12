@@ -4,8 +4,9 @@ fixture.sha256 = 60a74dd52afa64d56d867f4937051690e36d422be55175011b3061be67cd9ac
 inspect = codec="wma" rate=8000
 inspect.forward = codec="wma" rate=8000
 read-metadata.error = ok
-read-metadata.tags = 1
-read-metadata.tag000 = namespace="asf" name="MediaFoundationVersion" qualifier="" values=["2.112"] normalized=none language="" locale=0 scope=file key=unknown
+read-metadata.tags = 2
+read-metadata.tag000 = namespace="asf" name="IsVBR" qualifier="" values=["0"] normalized=none language="" locale=0 scope=file key=unknown
+read-metadata.tag001 = namespace="asf" name="MediaFoundationVersion" qualifier="" values=["2.112"] normalized=none language="" locale=0 scope=file key=unknown
 read-metadata.artwork = 0
 open.error = ok
 open.decoder = "asf"
@@ -13,15 +14,17 @@ open.format = rate=8000 channels=1 layout=M encoding=float32
 open.can-seek = true
 open.frame-count = unknown
 open.duration = unavailable
-metadata.open.tags = 1
-metadata.open.tag000 = namespace="asf" name="MediaFoundationVersion" qualifier="" values=["2.112"] normalized=none language="" locale=0 scope=file key=unknown
+metadata.open.tags = 2
+metadata.open.tag000 = namespace="asf" name="IsVBR" qualifier="" values=["0"] normalized=none language="" locale=0 scope=file key=unknown
+metadata.open.tag001 = namespace="asf" name="MediaFoundationVersion" qualifier="" values=["2.112"] normalized=none language="" locale=0 scope=file key=unknown
 metadata.open.artwork = 0
 decode.frames = 31863
 decode.end = eof
 decode.sha256 = 3be675d7e07fee4de33f20f03e9e23050ec9b12bae8bc6ee74dd22b6f8fcc2c0
 decode.ch0.stats = 0.1096327 0.7567111 -0.0007287 0
-metadata.end.tags = 1
-metadata.end.tag000 = namespace="asf" name="MediaFoundationVersion" qualifier="" values=["2.112"] normalized=none language="" locale=0 scope=file key=unknown
+metadata.end.tags = 2
+metadata.end.tag000 = namespace="asf" name="IsVBR" qualifier="" values=["0"] normalized=none language="" locale=0 scope=file key=unknown
+metadata.end.tag001 = namespace="asf" name="MediaFoundationVersion" qualifier="" values=["2.112"] normalized=none language="" locale=0 scope=file key=unknown
 metadata.end.artwork = 0
 updates.count = 0
 decode.after-end = frames=0 error=eof
@@ -180,17 +183,19 @@ id3-prefix.open = decoder="asf" rate=8000 channels=1 float32 count=unknown frame
 id3-prefix.forward = open-error=seek-required
 id3-prefix.inspect = codec="wma" rate=8000
 id3-prefix.read-metadata.error = ok
-id3-prefix.read-metadata.tags = 3
-id3-prefix.read-metadata.tag000 = namespace="asf" name="MediaFoundationVersion" qualifier="" values=["2.112"] normalized=none language="" locale=0 scope=file key=unknown
-id3-prefix.read-metadata.tag001 = namespace="id3" name="TIT2" qualifier="" values=["Golden leading title"] normalized=none language="" locale=0 scope=file key=title
-id3-prefix.read-metadata.tag002 = namespace="id3" name="TPE1" qualifier="" values=["Golden leading artist"] normalized=none language="" locale=0 scope=file key=artists
+id3-prefix.read-metadata.tags = 4
+id3-prefix.read-metadata.tag000 = namespace="asf" name="IsVBR" qualifier="" values=["0"] normalized=none language="" locale=0 scope=file key=unknown
+id3-prefix.read-metadata.tag001 = namespace="asf" name="MediaFoundationVersion" qualifier="" values=["2.112"] normalized=none language="" locale=0 scope=file key=unknown
+id3-prefix.read-metadata.tag002 = namespace="id3" name="TIT2" qualifier="" values=["Golden leading title"] normalized=none language="" locale=0 scope=file key=title
+id3-prefix.read-metadata.tag003 = namespace="id3" name="TPE1" qualifier="" values=["Golden leading artist"] normalized=none language="" locale=0 scope=file key=artists
 id3-prefix.read-metadata.key.title = first="Golden leading title" values=["Golden leading title"]
 id3-prefix.read-metadata.key.artists = first="Golden leading artist" values=["Golden leading artist"]
 id3-prefix.read-metadata.artwork = 0
-id3-prefix.metadata.tags = 3
-id3-prefix.metadata.tag000 = namespace="asf" name="MediaFoundationVersion" qualifier="" values=["2.112"] normalized=none language="" locale=0 scope=file key=unknown
-id3-prefix.metadata.tag001 = namespace="id3" name="TIT2" qualifier="" values=["Golden leading title"] normalized=none language="" locale=0 scope=file key=title
-id3-prefix.metadata.tag002 = namespace="id3" name="TPE1" qualifier="" values=["Golden leading artist"] normalized=none language="" locale=0 scope=file key=artists
+id3-prefix.metadata.tags = 4
+id3-prefix.metadata.tag000 = namespace="asf" name="IsVBR" qualifier="" values=["0"] normalized=none language="" locale=0 scope=file key=unknown
+id3-prefix.metadata.tag001 = namespace="asf" name="MediaFoundationVersion" qualifier="" values=["2.112"] normalized=none language="" locale=0 scope=file key=unknown
+id3-prefix.metadata.tag002 = namespace="id3" name="TIT2" qualifier="" values=["Golden leading title"] normalized=none language="" locale=0 scope=file key=title
+id3-prefix.metadata.tag003 = namespace="id3" name="TPE1" qualifier="" values=["Golden leading artist"] normalized=none language="" locale=0 scope=file key=artists
 id3-prefix.metadata.key.title = first="Golden leading title" values=["Golden leading title"]
 id3-prefix.metadata.key.artists = first="Golden leading artist" values=["Golden leading artist"]
 id3-prefix.metadata.artwork = 0

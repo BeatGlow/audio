@@ -93,12 +93,12 @@ CLI and README updates in the same change.
      desktop audio. Containers: MP3, MP4, WAVE, FLAC, Ogg, ADTS. Codecs: MP3,
      AAC-LC, PCM, FLAC, Opus, HE-AAC, Vorbis.
   2. Platform and legacy consumer formats. Containers: AIFF, ASF, Audio CD,
-     WebM, Matroska. Codecs: ALAC, G.711, WMA.
+     WebM, Matroska, MPEG-TS. Codecs: ALAC, G.711, WMA.
   3. Enthusiast lossless and high resolution. Containers: Monkey's Audio,
      WavPack, CAF, DSF, DSDIFF. Codecs: Monkey's Audio, WavPack, DSD.
   4. Surround, disc and legacy formats rarely met as standalone audio files.
-     Containers: AC-3, DTS, SACD, Dolby TrueHD. Codecs: AC-3, E-AC-3, DTS,
-     IMA4, DST, Dolby TrueHD.
+     Containers: AC-3, DTS, SACD, Dolby TrueHD, LOAS. Codecs: AC-3, E-AC-3,
+     DTS, IMA4, DST, Dolby TrueHD.
   5. Rare. Containers: TTA. Codecs: TTA.
 - Order sequencer rows by the same method, with these tiers:
   1. The big four. Sequencers: MOD, XM, IT, S3M.

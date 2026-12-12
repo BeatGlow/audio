@@ -1,0 +1,4 @@
+text.exit = 1
+text.stderr = true
+json.exit = 1
+json.stderr = true
