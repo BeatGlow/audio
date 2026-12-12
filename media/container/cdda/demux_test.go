@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
+	"testing/fstest"
 
 	"github.com/BeatGlow/audio"
 	"github.com/BeatGlow/audio/cue"
@@ -181,6 +182,46 @@ func TestBINCUE(t *testing.T) {
 }
 
 // The demuxer lands on the start of a sector, at most 587 frames early.
+// TestBINCUEWithFS reads a CUE album whose BIN files come only from an
+// fs.FS, as from a share, through media.WithFS.
+func TestBINCUEWithFS(t *testing.T) {
+	path := writeDisc(t)
+	fsys := fstest.MapFS{}
+	for _, name := range []string{"album.CUE", "disc side a.bin", "b.bin"} {
+		data, err := os.ReadFile(filepath.Join(filepath.Dir(path), name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		fsys["Music/"+name] = &fstest.MapFile{Data: data}
+	}
+	sheet, err := fsys.Open("Music/album.CUE")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = sheet.Close() }()
+	r, err := media.NewReader[int16](t.Context(), sheet.(io.Reader), media.WithFS(fsys, "Music/album.CUE"), media.WithTrack(3))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = r.Close() }()
+	buf := audio.NewBuffer[int16](2, 4096)
+	var got [2][]int16
+	for {
+		n, err := r.ReadFrames(buf)
+		got[0] = append(got[0], buf[0][:n]...)
+		got[1] = append(got[1], buf[1][:n]...)
+		if errors.Is(err, io.EOF) {
+			break
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	if want := discPCM(30); !slices.Equal(got[0], want[0]) || !slices.Equal(got[1], want[1]) {
+		t.Fatalf("track 3 = %d frames, want %d", len(got[0]), len(want[0]))
+	}
+}
+
 func TestSeekLandsOnSectors(t *testing.T) {
 	d, err := cdda.Container{}.NewDemuxer(t.Context(), media.Input{Reader: openFile(t, writeDisc(t)), Size: -1}, media.DemuxOptions{})
 	if err != nil {

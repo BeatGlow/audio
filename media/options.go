@@ -4,6 +4,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
+	"path"
 
 	"github.com/BeatGlow/audio"
 )
@@ -131,6 +133,64 @@ func WithOpenFile(open func(name string) (io.ReadSeeker, error)) ReaderOption {
 		return nil
 	}
 }
+
+// WithFS opens the files next to the input from fsys, as a simpler
+// WithOpenFile. name is the input's path in fsys, such as "Artist/album.wv":
+// it names the input as WithInputName does with its base name, and sibling
+// names resolve against its directory. Use it for a CUE sheet with its BIN
+// files, or a hybrid WavPack file with its correction file, read from a
+// share or an archive. A file that is not an io.Seeker but has ReadAt and a
+// size from Stat is read through an io.SectionReader. The file is closed with
+// the reader that opened it. WithOpenFile or WithInputName given after WithFS
+// replace what it set.
+func WithFS(fsys fs.FS, name string) ReaderOption {
+	return func(c *readerConfig) error {
+		if fsys == nil {
+			return errors.New("media: nil file system")
+		}
+		if !fs.ValidPath(name) || name == "." {
+			return fmt.Errorf("media: invalid path %q in file system", name)
+		}
+		dir := path.Dir(name)
+		c.inputName = path.Base(name)
+		c.openFile = func(sibling string) (io.ReadSeeker, error) {
+			return openFS(fsys, path.Join(dir, sibling))
+		}
+		return nil
+	}
+}
+
+// openFS opens name in fsys as an io.ReadSeeker that closes the file.
+func openFS(fsys fs.FS, name string) (io.ReadSeeker, error) {
+	if !fs.ValidPath(name) {
+		return nil, &fs.PathError{Op: "open", Path: name, Err: fs.ErrInvalid}
+	}
+	f, err := fsys.Open(name)
+	if err != nil {
+		return nil, err
+	}
+	if rs, ok := f.(io.ReadSeeker); ok {
+		return rs, nil
+	}
+	if ra, ok := f.(io.ReaderAt); ok {
+		info, err := f.Stat()
+		if err == nil {
+			return sectionFile{io.NewSectionReader(ra, 0, info.Size()), f}, nil
+		}
+		_ = f.Close()
+		return nil, err
+	}
+	_ = f.Close()
+	return nil, fmt.Errorf("media: %s: %w: file neither seeks nor reads at offsets", name, ErrSeekRequired)
+}
+
+// sectionFile reads a file through a section reader and closes the file.
+type sectionFile struct {
+	*io.SectionReader
+	file fs.File
+}
+
+func (s sectionFile) Close() error { return s.file.Close() }
 
 // WithInputName gives the base name of the input, such as "album.wv", so a
 // container can look for sibling files by name through WithOpenFile. An

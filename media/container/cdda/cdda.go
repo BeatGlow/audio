@@ -5,7 +5,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
 	"strings"
 
@@ -51,16 +53,22 @@ func (Container) Extensions() []string { return []string{".cue"} }
 func (Container) Probe(context.Context, io.ReaderAt, int64) (bool, error) { return false, nil }
 
 // MatchInput implements media.InputContainer. It claims a Drive, an optical
-// drive opened as a file, and a file with the extension .cue.
+// drive opened as a file, and a file with the extension .cue: an *os.File, or
+// a regular fs.File, such as one opened from the fs.FS given to
+// [media.WithFS], whose Stat names it.
 func (Container) MatchInput(r io.Reader) bool {
 	if _, ok := r.(Drive); ok {
 		return true
 	}
-	file, ok := r.(*os.File)
-	if !ok || file == nil {
+	if file, ok := r.(*os.File); ok {
+		return file != nil && (isDevice(file) || strings.EqualFold(filepath.Ext(file.Name()), ".cue"))
+	}
+	file, ok := r.(interface{ Stat() (fs.FileInfo, error) })
+	if !ok {
 		return false
 	}
-	return isDevice(file) || strings.EqualFold(filepath.Ext(file.Name()), ".cue")
+	info, err := file.Stat()
+	return err == nil && info.Mode().IsRegular() && strings.EqualFold(path.Ext(info.Name()), ".cue")
 }
 
 func errorf(format string, args ...any) error {
