@@ -87,6 +87,27 @@ var infoTagLabels = map[tag.Key]struct{ key, label string }{
 	tag.ReplayGainAlbumPeak: {key: "replaygain_album_peak", label: "ReplayGain album peak"},
 	tag.R128TrackGain:       {key: "r128_track_gain", label: "R128 track gain"},
 	tag.R128AlbumGain:       {key: "r128_album_gain", label: "R128 album gain"},
+
+	tag.Composers:                 {key: "composer", label: "Composer"},
+	tag.Performers:                {key: "performer", label: "Performer"},
+	tag.Conductors:                {key: "conductor", label: "Conductor"},
+	tag.SortTitle:                 {key: "sort_title", label: "Sort title"},
+	tag.SortArtist:                {key: "sort_artist", label: "Sort artist"},
+	tag.SortAlbumArtist:           {key: "sort_album_artist", label: "Sort album artist"},
+	tag.Compilation:               {key: "compilation", label: "Compilation"},
+	tag.OriginalDate:              {key: "original_date", label: "Original date"},
+	tag.DiscSubtitle:              {key: "disc_subtitle", label: "Disc subtitle"},
+	tag.Labels:                    {key: "label", label: "Label"},
+	tag.CatalogNumbers:            {key: "catalog_number", label: "Catalog number"},
+	tag.Comment:                   {key: "comment", label: "Comment"},
+	tag.MusicBrainzTrackID:        {key: "musicbrainz_track_id", label: "MusicBrainz track ID"},
+	tag.MusicBrainzRecordingID:    {key: "musicbrainz_recording_id", label: "MusicBrainz recording ID"},
+	tag.MusicBrainzReleaseID:      {key: "musicbrainz_release_id", label: "MusicBrainz release ID"},
+	tag.MusicBrainzReleaseGroupID: {key: "musicbrainz_release_group_id", label: "MusicBrainz release group ID"},
+	tag.MusicBrainzArtistIDs:      {key: "musicbrainz_artist_id", label: "MusicBrainz artist ID"},
+	tag.MusicBrainzAlbumArtistIDs: {key: "musicbrainz_album_artist_id", label: "MusicBrainz album artist ID"},
+	tag.BPM:                       {key: "bpm", label: "BPM"},
+	tag.InitialKey:                {key: "initial_key", label: "Initial key"},
 }
 
 func (r *infoReport) addMetadata(metadata tag.Metadata) {

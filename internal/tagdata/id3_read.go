@@ -46,6 +46,38 @@ const (
 	id3V22Picture     id3FrameID = "PIC"
 )
 
+// Frames for the extended keys. ID3v2.4 section 4.2 and ID3v2.3 section 4.2
+// define the text frames, except TSOT, TSOP, TSST (ID3v2.4 only) and TSO2 and
+// TCMP, which are iTunes extensions that Picard writes to both versions. The
+// ID3v2.2 names are from the ID3v2.2 informal standard, section 4.
+const (
+	id3Composer      id3FrameID = "TCOM"
+	id3Conductor     id3FrameID = "TPE3"
+	id3SortTitle     id3FrameID = "TSOT"
+	id3SortArtist    id3FrameID = "TSOP"
+	id3SortAlbumArt  id3FrameID = "TSO2" // iTunes extension.
+	id3Compilation   id3FrameID = "TCMP" // iTunes extension.
+	id3OriginalDate  id3FrameID = "TDOR" // ID3v2.4.
+	id3OriginalYear  id3FrameID = "TORY" // ID3v2.3.
+	id3DiscSubtitle  id3FrameID = "TSST"
+	id3Publisher     id3FrameID = "TPUB"
+	id3BPM           id3FrameID = "TBPM"
+	id3InitialKey    id3FrameID = "TKEY"
+	id3MusicianList  id3FrameID = "TMCL" // ID3v2.4 musician credits list.
+	id3InvolvedList  id3FrameID = "IPLS" // ID3v2.3 involved people list.
+	id3Comment       id3FrameID = "COMM"
+	id3UniqueFileID  id3FrameID = "UFID"
+	id3V22Composer   id3FrameID = "TCM"
+	id3V22Conductor  id3FrameID = "TP3"
+	id3V22BPM        id3FrameID = "TBP"
+	id3V22Key        id3FrameID = "TKE"
+	id3V22Publisher  id3FrameID = "TPB"
+	id3V22Original   id3FrameID = "TOR"
+	id3V22Involved   id3FrameID = "IPL"
+	id3V22Comment    id3FrameID = "COM"
+	id3V22UniqueFile id3FrameID = "UFI"
+)
+
 const (
 	id3Namespace  = "id3"
 	id3TextPrefix = 'T'
@@ -203,7 +235,7 @@ func synchsafe(value []byte) (int64, bool) {
 }
 
 func readID3TextFrame(result *Result, source *id3TagReader, at, size int64, name id3FrameID, unsync bool) error {
-	if name[0] != id3TextPrefix {
+	if name[0] != id3TextPrefix && !id3NonTextFrame(name) {
 		return nil
 	}
 	if size > maxID3Text {
@@ -217,10 +249,18 @@ func readID3TextFrame(result *Result, source *id3TagReader, at, size int64, name
 		length, _ := unstuffID3(data, false)
 		data = data[:length]
 	}
+	if name == id3UniqueFileID || name == id3V22UniqueFile {
+		appendID3UniqueFileID(result, name, data)
+		return nil
+	}
 	if len(data) == 0 || data[0] > 3 {
 		return nil
 	}
 	encoding, body := data[0], data[1:]
+	if name == id3Comment || name == id3V22Comment {
+		appendID3Comment(result, name, encoding, body)
+		return nil
+	}
 	field := tag.SourceTag{
 		Namespace: id3Namespace,
 		Name:      string(name),
@@ -241,6 +281,9 @@ func readID3TextFrame(result *Result, source *id3TagReader, at, size int64, name
 	if field.Key == tag.Genres {
 		field.Normalized = id3GenreNames(field.Values)
 	}
+	if field.Key == tag.Performers {
+		field.Normalized = id3Performers(field.Values)
+	}
 	if name == id3UserText || name == id3V22UserText {
 		switch strings.ToUpper(field.Qualifier) {
 		case id3TrackTotal, "TOTALTRACKS":
@@ -249,6 +292,9 @@ func readID3TextFrame(result *Result, source *id3TagReader, at, size int64, name
 			field.Key = tag.DiscCount
 		default:
 			field.Key = ReplayGainKey(field.Qualifier)
+			if field.Key == tag.Unknown {
+				field.Key = id3UserTextKey(field.Qualifier)
+			}
 		}
 	}
 	result.Texts = append(result.Texts, field)
@@ -313,6 +359,30 @@ func id3Key(name id3FrameID) tag.Key {
 		return tag.AlbumArtists
 	case id3Album, id3V22Album:
 		return tag.Album
+	case id3Composer, id3V22Composer:
+		return tag.Composers
+	case id3Conductor, id3V22Conductor:
+		return tag.Conductors
+	case id3SortTitle:
+		return tag.SortTitle
+	case id3SortArtist:
+		return tag.SortArtist
+	case id3SortAlbumArt:
+		return tag.SortAlbumArtist
+	case id3Compilation:
+		return tag.Compilation
+	case id3OriginalDate, id3OriginalYear, id3V22Original:
+		return tag.OriginalDate
+	case id3DiscSubtitle:
+		return tag.DiscSubtitle
+	case id3Publisher, id3V22Publisher:
+		return tag.Labels
+	case id3BPM, id3V22BPM:
+		return tag.BPM
+	case id3InitialKey, id3V22Key:
+		return tag.InitialKey
+	case id3MusicianList, id3InvolvedList, id3V22Involved:
+		return tag.Performers
 	default:
 		return tag.Unknown
 	}

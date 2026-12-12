@@ -31,6 +31,36 @@ var id3EncodeText = [...]struct {
 	{key: tag.AlbumArtists, id: id3AlbumArtist},
 	{key: tag.Genres, id: id3Genre},
 	{key: tag.Date, id: id3RecordingDate},
+	{key: tag.Composers, id: id3Composer},
+	{key: tag.Conductors, id: id3Conductor},
+	{key: tag.SortTitle, id: id3SortTitle},
+	{key: tag.SortArtist, id: id3SortArtist},
+	{key: tag.SortAlbumArtist, id: id3SortAlbumArt},
+	{key: tag.Compilation, id: id3Compilation},
+	{key: tag.OriginalDate, id: id3OriginalDate},
+	{key: tag.DiscSubtitle, id: id3DiscSubtitle},
+	{key: tag.Labels, id: id3Publisher},
+	{key: tag.BPM, id: id3BPM},
+	{key: tag.InitialKey, id: id3InitialKey},
+}
+
+// id3WritesKey reports whether EncodeID3 writes the key as a frame.
+func id3WritesKey(key tag.Key) bool {
+	for _, mapping := range id3EncodeText {
+		if mapping.key == key {
+			return true
+		}
+	}
+	for _, mapping := range id3UserTexts {
+		if mapping.key == key {
+			return true
+		}
+	}
+	switch key {
+	case tag.Performers, tag.Comment, tag.MusicBrainzRecordingID:
+		return true
+	}
+	return false
 }
 
 // EncodeID3 builds a bounded ID3v2.4 block, opening and closing selected
@@ -69,6 +99,17 @@ func EncodeID3(ctx context.Context, metadata tag.Metadata, strict bool) ([]byte,
 		if err := builder.addUserText(field.Name, field.Value); err != nil {
 			return nil, err
 		}
+	}
+
+	for _, mapping := range id3UserTexts {
+		if values := metadata.Values(mapping.key); len(values) != 0 {
+			if err := builder.addText(id3UserText, append([]string{mapping.description}, values...)); err != nil {
+				return nil, err
+			}
+		}
+	}
+	if err := builder.addExtended(metadata, strict); err != nil {
+		return nil, err
 	}
 
 	if err := builder.addPictures(ctx, metadata.Artwork(), strict); err != nil {
@@ -157,14 +198,7 @@ func validateID3Text(metadata tag.Metadata, fields []tag.SourceTag) error {
 		if IsReplayGainKey(field.Key) {
 			continue // Written from the typed gain.
 		}
-		supported := false
-		for _, mapping := range id3EncodeText {
-			if mapping.key == field.Key {
-				supported = true
-				break
-			}
-		}
-		if supported {
+		if id3WritesKey(field.Key) {
 			continue
 		}
 		values := field.Values
@@ -236,6 +270,55 @@ func (b *id3Builder) addPositions(id id3FrameID, qualifier string, positions, to
 		return b.addText(id3UserText, append([]string{qualifier}, totals...))
 	}
 	return nil
+}
+
+// addExtended adds the frames that are not plain text or TXXX: the TMCL
+// musician credits (ID3v2.4 section 4.2.2), one COMM frame without a
+// description (section 4.10) and the MusicBrainz recording ID as a UFID frame
+// (section 4.1, up to 64 bytes of identifier).
+func (b *id3Builder) addExtended(metadata tag.Metadata, strict bool) error {
+	if performers := metadata.Values(tag.Performers); len(performers) != 0 {
+		pairs := make([]string, 0, 2*len(performers))
+		for _, performer := range performers {
+			role, name := id3PerformerPair(performer)
+			pairs = append(pairs, role, name)
+		}
+		if err := b.addText(id3MusicianList, pairs); err != nil {
+			return err
+		}
+	}
+	if comment := metadata.Comment(); comment != "" {
+		if !validID3String(comment) {
+			return fmt.Errorf("%w: ID3 frame %s requires UTF-8 text without NUL", ErrUnsupportedID3, id3Comment)
+		}
+		if len(comment) > maxID3Text-6 {
+			return fmt.Errorf("ID3 text frame %s exceeds metadata limit", id3Comment)
+		}
+		header := append([]byte{3}, id3UnknownLanguage...)
+		header = append(header, 0) // Empty description.
+		if err := b.addFrame(id3Comment, header, []byte(comment)); err != nil {
+			return err
+		}
+	}
+	if id := metadata.MusicBrainzRecordingID(); id != "" {
+		if len(id) > 64 || !validID3String(id) || !isLatin1ASCII(id) {
+			if strict {
+				return fmt.Errorf("%w: ID3 UFID identifier of %d bytes", ErrUnsupportedID3, len(id))
+			}
+			return nil
+		}
+		return b.addFrame(id3UniqueFileID, append([]byte(id3MusicBrainzOwner), 0), []byte(id))
+	}
+	return nil
+}
+
+func isLatin1ASCII(value string) bool {
+	for i := range len(value) {
+		if value[i] >= 0x80 {
+			return false
+		}
+	}
+	return true
 }
 
 // addUserText adds a TXXX frame with the description and one value.

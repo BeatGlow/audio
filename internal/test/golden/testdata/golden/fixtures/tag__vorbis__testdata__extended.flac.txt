@@ -1,0 +1,273 @@
+fixture.kind = container
+fixture.bytes = 937
+fixture.sha256 = 9e3de5b6470fd50a112f8e68f3a77734182c6d33ee1885f32eb73c0744fbe8a1
+inspect = codec="flac" rate=44100
+inspect.forward = codec="flac" rate=44100
+read-metadata.error = ok
+read-metadata.tags = 25
+read-metadata.tag000 = namespace="vorbis" name="TITLE" qualifier="" values=["Wall"] normalized=none language="" locale=0 scope=file key=title
+read-metadata.tag001 = namespace="vorbis" name="COMPOSER" qualifier="" values=["Ludwig Composer"] normalized=none language="" locale=0 scope=file key=
+read-metadata.tag002 = namespace="vorbis" name="COMPOSER" qualifier="" values=["Second Composer"] normalized=none language="" locale=0 scope=file key=
+read-metadata.tag003 = namespace="vorbis" name="PERFORMER" qualifier="" values=["Jane Doe (piano)"] normalized=none language="" locale=0 scope=file key=
+read-metadata.tag004 = namespace="vorbis" name="PERFORMER" qualifier="" values=["John Roe (violin)"] normalized=none language="" locale=0 scope=file key=
+read-metadata.tag005 = namespace="vorbis" name="CONDUCTOR" qualifier="" values=["Con Ductor"] normalized=none language="" locale=0 scope=file key=
+read-metadata.tag006 = namespace="vorbis" name="TITLESORT" qualifier="" values=["Wall, The"] normalized=none language="" locale=0 scope=file key=
+read-metadata.tag007 = namespace="vorbis" name="ARTISTSORT" qualifier="" values=["Floyd, Pink"] normalized=none language="" locale=0 scope=file key=
+read-metadata.tag008 = namespace="vorbis" name="ALBUMARTISTSORT" qualifier="" values=["Pink Floyd Sort"] normalized=none language="" locale=0 scope=file key=
+read-metadata.tag009 = namespace="vorbis" name="COMPILATION" qualifier="" values=["1"] normalized=none language="" locale=0 scope=file key=
+read-metadata.tag010 = namespace="vorbis" name="ORIGINALDATE" qualifier="" values=["1979-11-30"] normalized=none language="" locale=0 scope=file key=
+read-metadata.tag011 = namespace="vorbis" name="DISCSUBTITLE" qualifier="" values=["The Trial"] normalized=none language="" locale=0 scope=file key=
+read-metadata.tag012 = namespace="vorbis" name="LABEL" qualifier="" values=["Harvest"] normalized=none language="" locale=0 scope=file key=
+read-metadata.tag013 = namespace="vorbis" name="LABEL" qualifier="" values=["EMI"] normalized=none language="" locale=0 scope=file key=
+read-metadata.tag014 = namespace="vorbis" name="CATALOGNUMBER" qualifier="" values=["SHDW 411"] normalized=none language="" locale=0 scope=file key=
+read-metadata.tag015 = namespace="vorbis" name="comment" qualifier="" values=["A comment"] normalized=none language="" locale=0 scope=file key=
+read-metadata.tag016 = namespace="vorbis" name="MUSICBRAINZ_RELEASETRACKID" qualifier="" values=["11111111-1111-4111-8111-111111111111"] normalized=none language="" locale=0 scope=file key=
+read-metadata.tag017 = namespace="vorbis" name="MUSICBRAINZ_TRACKID" qualifier="" values=["22222222-2222-4222-8222-222222222222"] normalized=none language="" locale=0 scope=file key=
+read-metadata.tag018 = namespace="vorbis" name="MUSICBRAINZ_ALBUMID" qualifier="" values=["33333333-3333-4333-8333-333333333333"] normalized=none language="" locale=0 scope=file key=
+read-metadata.tag019 = namespace="vorbis" name="MUSICBRAINZ_RELEASEGROUPID" qualifier="" values=["44444444-4444-4444-8444-444444444444"] normalized=none language="" locale=0 scope=file key=
+read-metadata.tag020 = namespace="vorbis" name="MUSICBRAINZ_ARTISTID" qualifier="" values=["55555555-5555-4555-8555-555555555555"] normalized=none language="" locale=0 scope=file key=
+read-metadata.tag021 = namespace="vorbis" name="MUSICBRAINZ_ARTISTID" qualifier="" values=["66666666-6666-4666-8666-666666666666"] normalized=none language="" locale=0 scope=file key=
+read-metadata.tag022 = namespace="vorbis" name="MUSICBRAINZ_ALBUMARTISTID" qualifier="" values=["77777777-7777-4777-8777-777777777777"] normalized=none language="" locale=0 scope=file key=
+read-metadata.tag023 = namespace="vorbis" name="BPM" qualifier="" values=["120.5"] normalized=none language="" locale=0 scope=file key=
+read-metadata.tag024 = namespace="vorbis" name="KEY" qualifier="" values=["Am"] normalized=none language="" locale=0 scope=file key=
+read-metadata.key.title = first="Wall" values=["Wall"]
+read-metadata.artwork = 0
+open.error = ok
+open.decoder = "flac"
+open.format = rate=44100 channels=2 layout=FL,FR encoding=signed16
+open.can-seek = true
+open.frame-count = 0
+open.duration = 0ns
+metadata.open.tags = 25
+metadata.open.tag000 = namespace="vorbis" name="TITLE" qualifier="" values=["Wall"] normalized=none language="" locale=0 scope=file key=title
+metadata.open.tag001 = namespace="vorbis" name="COMPOSER" qualifier="" values=["Ludwig Composer"] normalized=none language="" locale=0 scope=file key=
+metadata.open.tag002 = namespace="vorbis" name="COMPOSER" qualifier="" values=["Second Composer"] normalized=none language="" locale=0 scope=file key=
+metadata.open.tag003 = namespace="vorbis" name="PERFORMER" qualifier="" values=["Jane Doe (piano)"] normalized=none language="" locale=0 scope=file key=
+metadata.open.tag004 = namespace="vorbis" name="PERFORMER" qualifier="" values=["John Roe (violin)"] normalized=none language="" locale=0 scope=file key=
+metadata.open.tag005 = namespace="vorbis" name="CONDUCTOR" qualifier="" values=["Con Ductor"] normalized=none language="" locale=0 scope=file key=
+metadata.open.tag006 = namespace="vorbis" name="TITLESORT" qualifier="" values=["Wall, The"] normalized=none language="" locale=0 scope=file key=
+metadata.open.tag007 = namespace="vorbis" name="ARTISTSORT" qualifier="" values=["Floyd, Pink"] normalized=none language="" locale=0 scope=file key=
+metadata.open.tag008 = namespace="vorbis" name="ALBUMARTISTSORT" qualifier="" values=["Pink Floyd Sort"] normalized=none language="" locale=0 scope=file key=
+metadata.open.tag009 = namespace="vorbis" name="COMPILATION" qualifier="" values=["1"] normalized=none language="" locale=0 scope=file key=
+metadata.open.tag010 = namespace="vorbis" name="ORIGINALDATE" qualifier="" values=["1979-11-30"] normalized=none language="" locale=0 scope=file key=
+metadata.open.tag011 = namespace="vorbis" name="DISCSUBTITLE" qualifier="" values=["The Trial"] normalized=none language="" locale=0 scope=file key=
+metadata.open.tag012 = namespace="vorbis" name="LABEL" qualifier="" values=["Harvest"] normalized=none language="" locale=0 scope=file key=
+metadata.open.tag013 = namespace="vorbis" name="LABEL" qualifier="" values=["EMI"] normalized=none language="" locale=0 scope=file key=
+metadata.open.tag014 = namespace="vorbis" name="CATALOGNUMBER" qualifier="" values=["SHDW 411"] normalized=none language="" locale=0 scope=file key=
+metadata.open.tag015 = namespace="vorbis" name="comment" qualifier="" values=["A comment"] normalized=none language="" locale=0 scope=file key=
+metadata.open.tag016 = namespace="vorbis" name="MUSICBRAINZ_RELEASETRACKID" qualifier="" values=["11111111-1111-4111-8111-111111111111"] normalized=none language="" locale=0 scope=file key=
+metadata.open.tag017 = namespace="vorbis" name="MUSICBRAINZ_TRACKID" qualifier="" values=["22222222-2222-4222-8222-222222222222"] normalized=none language="" locale=0 scope=file key=
+metadata.open.tag018 = namespace="vorbis" name="MUSICBRAINZ_ALBUMID" qualifier="" values=["33333333-3333-4333-8333-333333333333"] normalized=none language="" locale=0 scope=file key=
+metadata.open.tag019 = namespace="vorbis" name="MUSICBRAINZ_RELEASEGROUPID" qualifier="" values=["44444444-4444-4444-8444-444444444444"] normalized=none language="" locale=0 scope=file key=
+metadata.open.tag020 = namespace="vorbis" name="MUSICBRAINZ_ARTISTID" qualifier="" values=["55555555-5555-4555-8555-555555555555"] normalized=none language="" locale=0 scope=file key=
+metadata.open.tag021 = namespace="vorbis" name="MUSICBRAINZ_ARTISTID" qualifier="" values=["66666666-6666-4666-8666-666666666666"] normalized=none language="" locale=0 scope=file key=
+metadata.open.tag022 = namespace="vorbis" name="MUSICBRAINZ_ALBUMARTISTID" qualifier="" values=["77777777-7777-4777-8777-777777777777"] normalized=none language="" locale=0 scope=file key=
+metadata.open.tag023 = namespace="vorbis" name="BPM" qualifier="" values=["120.5"] normalized=none language="" locale=0 scope=file key=
+metadata.open.tag024 = namespace="vorbis" name="KEY" qualifier="" values=["Am"] normalized=none language="" locale=0 scope=file key=
+metadata.open.key.title = first="Wall" values=["Wall"]
+metadata.open.artwork = 0
+decode.frames = 0
+decode.end = eof
+decode.sha256 = e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+metadata.end.tags = 25
+metadata.end.tag000 = namespace="vorbis" name="TITLE" qualifier="" values=["Wall"] normalized=none language="" locale=0 scope=file key=title
+metadata.end.tag001 = namespace="vorbis" name="COMPOSER" qualifier="" values=["Ludwig Composer"] normalized=none language="" locale=0 scope=file key=
+metadata.end.tag002 = namespace="vorbis" name="COMPOSER" qualifier="" values=["Second Composer"] normalized=none language="" locale=0 scope=file key=
+metadata.end.tag003 = namespace="vorbis" name="PERFORMER" qualifier="" values=["Jane Doe (piano)"] normalized=none language="" locale=0 scope=file key=
+metadata.end.tag004 = namespace="vorbis" name="PERFORMER" qualifier="" values=["John Roe (violin)"] normalized=none language="" locale=0 scope=file key=
+metadata.end.tag005 = namespace="vorbis" name="CONDUCTOR" qualifier="" values=["Con Ductor"] normalized=none language="" locale=0 scope=file key=
+metadata.end.tag006 = namespace="vorbis" name="TITLESORT" qualifier="" values=["Wall, The"] normalized=none language="" locale=0 scope=file key=
+metadata.end.tag007 = namespace="vorbis" name="ARTISTSORT" qualifier="" values=["Floyd, Pink"] normalized=none language="" locale=0 scope=file key=
+metadata.end.tag008 = namespace="vorbis" name="ALBUMARTISTSORT" qualifier="" values=["Pink Floyd Sort"] normalized=none language="" locale=0 scope=file key=
+metadata.end.tag009 = namespace="vorbis" name="COMPILATION" qualifier="" values=["1"] normalized=none language="" locale=0 scope=file key=
+metadata.end.tag010 = namespace="vorbis" name="ORIGINALDATE" qualifier="" values=["1979-11-30"] normalized=none language="" locale=0 scope=file key=
+metadata.end.tag011 = namespace="vorbis" name="DISCSUBTITLE" qualifier="" values=["The Trial"] normalized=none language="" locale=0 scope=file key=
+metadata.end.tag012 = namespace="vorbis" name="LABEL" qualifier="" values=["Harvest"] normalized=none language="" locale=0 scope=file key=
+metadata.end.tag013 = namespace="vorbis" name="LABEL" qualifier="" values=["EMI"] normalized=none language="" locale=0 scope=file key=
+metadata.end.tag014 = namespace="vorbis" name="CATALOGNUMBER" qualifier="" values=["SHDW 411"] normalized=none language="" locale=0 scope=file key=
+metadata.end.tag015 = namespace="vorbis" name="comment" qualifier="" values=["A comment"] normalized=none language="" locale=0 scope=file key=
+metadata.end.tag016 = namespace="vorbis" name="MUSICBRAINZ_RELEASETRACKID" qualifier="" values=["11111111-1111-4111-8111-111111111111"] normalized=none language="" locale=0 scope=file key=
+metadata.end.tag017 = namespace="vorbis" name="MUSICBRAINZ_TRACKID" qualifier="" values=["22222222-2222-4222-8222-222222222222"] normalized=none language="" locale=0 scope=file key=
+metadata.end.tag018 = namespace="vorbis" name="MUSICBRAINZ_ALBUMID" qualifier="" values=["33333333-3333-4333-8333-333333333333"] normalized=none language="" locale=0 scope=file key=
+metadata.end.tag019 = namespace="vorbis" name="MUSICBRAINZ_RELEASEGROUPID" qualifier="" values=["44444444-4444-4444-8444-444444444444"] normalized=none language="" locale=0 scope=file key=
+metadata.end.tag020 = namespace="vorbis" name="MUSICBRAINZ_ARTISTID" qualifier="" values=["55555555-5555-4555-8555-555555555555"] normalized=none language="" locale=0 scope=file key=
+metadata.end.tag021 = namespace="vorbis" name="MUSICBRAINZ_ARTISTID" qualifier="" values=["66666666-6666-4666-8666-666666666666"] normalized=none language="" locale=0 scope=file key=
+metadata.end.tag022 = namespace="vorbis" name="MUSICBRAINZ_ALBUMARTISTID" qualifier="" values=["77777777-7777-4777-8777-777777777777"] normalized=none language="" locale=0 scope=file key=
+metadata.end.tag023 = namespace="vorbis" name="BPM" qualifier="" values=["120.5"] normalized=none language="" locale=0 scope=file key=
+metadata.end.tag024 = namespace="vorbis" name="KEY" qualifier="" values=["Am"] normalized=none language="" locale=0 scope=file key=
+metadata.end.key.title = first="Wall" values=["Wall"]
+metadata.end.artwork = 0
+updates.count = 0
+decode.after-end = frames=0 error=eof
+close = ok
+close.again = ok
+close.read-after = frames=0 error=closed-pipe
+decode.next-block = same-as-decode
+forward.can-seek = false
+forward.frame-count = unavailable
+forward.decode = same-as-decode
+seek.middle = frame=1 error=other
+seek.one = frame=1 error=other
+seek.last = frame=-1 error=other
+seek.start = frame=0 error=ok
+seek.start.update = count=1 frame=0 exact=true
+seek.start.tail.frames = 0
+seek.start.tail.end = eof
+seek.start.tail.sha256 = e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+seek.start.tail.matches-linear = true
+seek.third = frame=0 error=ok
+seek.third.update = count=1 frame=0 exact=true
+seek.third.tail.frames = 0
+seek.third.tail.end = eof
+seek.third.tail.sha256 = e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+seek.third.tail.matches-linear = true
+seek.end = frame=0 error=ok
+seek.end.update = count=1 frame=0 exact=true
+seek.end.tail.frames = 0
+seek.end.tail.end = eof
+seek.end.tail.sha256 = e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+seek.end.tail.matches-linear = true
+seek.past-end = frame=1 error=other
+seek.negative = frame=-1 error=other
+seek.recover = frame=0 error=ok
+seek.recover.update = count=1 frame=0 exact=true
+seek.recover.tail.frames = 0
+seek.recover.tail.end = eof
+seek.recover.tail.sha256 = e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+seek.recover.tail.matches-linear = true
+convert.float32.format = rate=44100 channels=2 layout=FL,FR encoding=float32
+convert.float32.frames = 0
+convert.float32.end = eof
+convert.float32.sha256 = e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+convert.int16.format = rate=44100 channels=2 layout=FL,FR encoding=signed16
+convert.int16.frames = 0
+convert.int16.end = eof
+convert.int16.sha256 = e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+resample.decoder = "flac"
+resample.format = rate=48000 channels=2 layout=FL,FR encoding=signed16
+resample.can-seek = true
+resample.frame-count = 0
+resample.duration = 0ns
+resample.decode.frames = 0
+resample.decode.end = eof
+resample.decode.sha256 = e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+resample.seek.middle = frame=1 error=other
+resample.seek.one = frame=1 error=other
+resample.seek.last = frame=-1 error=other
+resample.seek.start = frame=0 error=ok
+resample.seek.start.update = count=1 frame=0 exact=true
+resample.seek.start.tail.frames = 0
+resample.seek.start.tail.end = eof
+resample.seek.start.tail.sha256 = e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+resample.seek.start.tail.matches-linear = true
+resample.seek.third = frame=0 error=ok
+resample.seek.third.update = count=1 frame=0 exact=true
+resample.seek.third.tail.frames = 0
+resample.seek.third.tail.end = eof
+resample.seek.third.tail.sha256 = e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+resample.seek.third.tail.matches-linear = true
+resample.seek.end = frame=0 error=ok
+resample.seek.end.update = count=1 frame=0 exact=true
+resample.seek.end.tail.frames = 0
+resample.seek.end.tail.end = eof
+resample.seek.end.tail.sha256 = e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+resample.seek.end.tail.matches-linear = true
+resample.seek.past-end = frame=1 error=other
+resample.seek.negative = frame=-1 error=other
+resample.seek.recover = frame=0 error=ok
+resample.seek.recover.update = count=1 frame=0 exact=true
+resample.seek.recover.tail.frames = 0
+resample.seek.recover.tail.end = eof
+resample.seek.recover.tail.sha256 = e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+resample.seek.recover.tail.matches-linear = true
+truncated.0.open = open-error=unsupported-format
+truncated.0.inspect = codec="" rate=0 metadata-error=eof
+truncated.1.open = open-error=unexpected-eof
+truncated.1.inspect = codec="" rate=0 metadata-error=eof
+truncated.4.open = open-error=unexpected-eof
+truncated.4.inspect = codec="" rate=0 metadata-error=unexpected-eof
+truncated.16.open = open-error=unexpected-eof
+truncated.16.inspect = codec="" rate=0 metadata-error=unexpected-eof
+truncated.64.open = open-error=unexpected-eof
+truncated.64.inspect = codec="" rate=0 metadata-error=unexpected-eof
+truncated.quarter.open = open-error=unexpected-eof
+truncated.quarter.inspect = codec="" rate=0 metadata-error=unexpected-eof
+truncated.half.open = open-error=unexpected-eof
+truncated.half.inspect = codec="" rate=0 metadata-error=unexpected-eof
+truncated.nine-tenths.open = open-error=unexpected-eof
+truncated.nine-tenths.inspect = codec="" rate=0 metadata-error=unexpected-eof
+truncated.minus-one.open = open-error=unexpected-eof
+truncated.minus-one.inspect = codec="" rate=0 metadata-error=unexpected-eof
+id3-prefix.open = decoder="flac" rate=44100 channels=2 signed16 count=0 frames=0 end=eof sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 close=ok
+id3-prefix.forward = decoder="flac" rate=44100 channels=2 signed16 count=unavailable frames=0 end=eof sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 close=ok
+id3-prefix.inspect = codec="flac" rate=44100
+id3-prefix.read-metadata.error = ok
+id3-prefix.read-metadata.tags = 27
+id3-prefix.read-metadata.tag000 = namespace="vorbis" name="TITLE" qualifier="" values=["Wall"] normalized=none language="" locale=0 scope=file key=title
+id3-prefix.read-metadata.tag001 = namespace="vorbis" name="COMPOSER" qualifier="" values=["Ludwig Composer"] normalized=none language="" locale=0 scope=file key=
+id3-prefix.read-metadata.tag002 = namespace="vorbis" name="COMPOSER" qualifier="" values=["Second Composer"] normalized=none language="" locale=0 scope=file key=
+id3-prefix.read-metadata.tag003 = namespace="vorbis" name="PERFORMER" qualifier="" values=["Jane Doe (piano)"] normalized=none language="" locale=0 scope=file key=
+id3-prefix.read-metadata.tag004 = namespace="vorbis" name="PERFORMER" qualifier="" values=["John Roe (violin)"] normalized=none language="" locale=0 scope=file key=
+id3-prefix.read-metadata.tag005 = namespace="vorbis" name="CONDUCTOR" qualifier="" values=["Con Ductor"] normalized=none language="" locale=0 scope=file key=
+id3-prefix.read-metadata.tag006 = namespace="vorbis" name="TITLESORT" qualifier="" values=["Wall, The"] normalized=none language="" locale=0 scope=file key=
+id3-prefix.read-metadata.tag007 = namespace="vorbis" name="ARTISTSORT" qualifier="" values=["Floyd, Pink"] normalized=none language="" locale=0 scope=file key=
+id3-prefix.read-metadata.tag008 = namespace="vorbis" name="ALBUMARTISTSORT" qualifier="" values=["Pink Floyd Sort"] normalized=none language="" locale=0 scope=file key=
+id3-prefix.read-metadata.tag009 = namespace="vorbis" name="COMPILATION" qualifier="" values=["1"] normalized=none language="" locale=0 scope=file key=
+id3-prefix.read-metadata.tag010 = namespace="vorbis" name="ORIGINALDATE" qualifier="" values=["1979-11-30"] normalized=none language="" locale=0 scope=file key=
+id3-prefix.read-metadata.tag011 = namespace="vorbis" name="DISCSUBTITLE" qualifier="" values=["The Trial"] normalized=none language="" locale=0 scope=file key=
+id3-prefix.read-metadata.tag012 = namespace="vorbis" name="LABEL" qualifier="" values=["Harvest"] normalized=none language="" locale=0 scope=file key=
+id3-prefix.read-metadata.tag013 = namespace="vorbis" name="LABEL" qualifier="" values=["EMI"] normalized=none language="" locale=0 scope=file key=
+id3-prefix.read-metadata.tag014 = namespace="vorbis" name="CATALOGNUMBER" qualifier="" values=["SHDW 411"] normalized=none language="" locale=0 scope=file key=
+id3-prefix.read-metadata.tag015 = namespace="vorbis" name="comment" qualifier="" values=["A comment"] normalized=none language="" locale=0 scope=file key=
+id3-prefix.read-metadata.tag016 = namespace="vorbis" name="MUSICBRAINZ_RELEASETRACKID" qualifier="" values=["11111111-1111-4111-8111-111111111111"] normalized=none language="" locale=0 scope=file key=
+id3-prefix.read-metadata.tag017 = namespace="vorbis" name="MUSICBRAINZ_TRACKID" qualifier="" values=["22222222-2222-4222-8222-222222222222"] normalized=none language="" locale=0 scope=file key=
+id3-prefix.read-metadata.tag018 = namespace="vorbis" name="MUSICBRAINZ_ALBUMID" qualifier="" values=["33333333-3333-4333-8333-333333333333"] normalized=none language="" locale=0 scope=file key=
+id3-prefix.read-metadata.tag019 = namespace="vorbis" name="MUSICBRAINZ_RELEASEGROUPID" qualifier="" values=["44444444-4444-4444-8444-444444444444"] normalized=none language="" locale=0 scope=file key=
+id3-prefix.read-metadata.tag020 = namespace="vorbis" name="MUSICBRAINZ_ARTISTID" qualifier="" values=["55555555-5555-4555-8555-555555555555"] normalized=none language="" locale=0 scope=file key=
+id3-prefix.read-metadata.tag021 = namespace="vorbis" name="MUSICBRAINZ_ARTISTID" qualifier="" values=["66666666-6666-4666-8666-666666666666"] normalized=none language="" locale=0 scope=file key=
+id3-prefix.read-metadata.tag022 = namespace="vorbis" name="MUSICBRAINZ_ALBUMARTISTID" qualifier="" values=["77777777-7777-4777-8777-777777777777"] normalized=none language="" locale=0 scope=file key=
+id3-prefix.read-metadata.tag023 = namespace="vorbis" name="BPM" qualifier="" values=["120.5"] normalized=none language="" locale=0 scope=file key=
+id3-prefix.read-metadata.tag024 = namespace="vorbis" name="KEY" qualifier="" values=["Am"] normalized=none language="" locale=0 scope=file key=
+id3-prefix.read-metadata.tag025 = namespace="id3" name="TIT2" qualifier="" values=["Golden leading title"] normalized=none language="" locale=0 scope=file key=title
+id3-prefix.read-metadata.tag026 = namespace="id3" name="TPE1" qualifier="" values=["Golden leading artist"] normalized=none language="" locale=0 scope=file key=artists
+id3-prefix.read-metadata.key.title = first="Wall" values=["Wall"]
+id3-prefix.read-metadata.key.artists = first="Golden leading artist" values=["Golden leading artist"]
+id3-prefix.read-metadata.artwork = 0
+id3-prefix.metadata.tags = 27
+id3-prefix.metadata.tag000 = namespace="vorbis" name="TITLE" qualifier="" values=["Wall"] normalized=none language="" locale=0 scope=file key=title
+id3-prefix.metadata.tag001 = namespace="vorbis" name="COMPOSER" qualifier="" values=["Ludwig Composer"] normalized=none language="" locale=0 scope=file key=
+id3-prefix.metadata.tag002 = namespace="vorbis" name="COMPOSER" qualifier="" values=["Second Composer"] normalized=none language="" locale=0 scope=file key=
+id3-prefix.metadata.tag003 = namespace="vorbis" name="PERFORMER" qualifier="" values=["Jane Doe (piano)"] normalized=none language="" locale=0 scope=file key=
+id3-prefix.metadata.tag004 = namespace="vorbis" name="PERFORMER" qualifier="" values=["John Roe (violin)"] normalized=none language="" locale=0 scope=file key=
+id3-prefix.metadata.tag005 = namespace="vorbis" name="CONDUCTOR" qualifier="" values=["Con Ductor"] normalized=none language="" locale=0 scope=file key=
+id3-prefix.metadata.tag006 = namespace="vorbis" name="TITLESORT" qualifier="" values=["Wall, The"] normalized=none language="" locale=0 scope=file key=
+id3-prefix.metadata.tag007 = namespace="vorbis" name="ARTISTSORT" qualifier="" values=["Floyd, Pink"] normalized=none language="" locale=0 scope=file key=
+id3-prefix.metadata.tag008 = namespace="vorbis" name="ALBUMARTISTSORT" qualifier="" values=["Pink Floyd Sort"] normalized=none language="" locale=0 scope=file key=
+id3-prefix.metadata.tag009 = namespace="vorbis" name="COMPILATION" qualifier="" values=["1"] normalized=none language="" locale=0 scope=file key=
+id3-prefix.metadata.tag010 = namespace="vorbis" name="ORIGINALDATE" qualifier="" values=["1979-11-30"] normalized=none language="" locale=0 scope=file key=
+id3-prefix.metadata.tag011 = namespace="vorbis" name="DISCSUBTITLE" qualifier="" values=["The Trial"] normalized=none language="" locale=0 scope=file key=
+id3-prefix.metadata.tag012 = namespace="vorbis" name="LABEL" qualifier="" values=["Harvest"] normalized=none language="" locale=0 scope=file key=
+id3-prefix.metadata.tag013 = namespace="vorbis" name="LABEL" qualifier="" values=["EMI"] normalized=none language="" locale=0 scope=file key=
+id3-prefix.metadata.tag014 = namespace="vorbis" name="CATALOGNUMBER" qualifier="" values=["SHDW 411"] normalized=none language="" locale=0 scope=file key=
+id3-prefix.metadata.tag015 = namespace="vorbis" name="comment" qualifier="" values=["A comment"] normalized=none language="" locale=0 scope=file key=
+id3-prefix.metadata.tag016 = namespace="vorbis" name="MUSICBRAINZ_RELEASETRACKID" qualifier="" values=["11111111-1111-4111-8111-111111111111"] normalized=none language="" locale=0 scope=file key=
+id3-prefix.metadata.tag017 = namespace="vorbis" name="MUSICBRAINZ_TRACKID" qualifier="" values=["22222222-2222-4222-8222-222222222222"] normalized=none language="" locale=0 scope=file key=
+id3-prefix.metadata.tag018 = namespace="vorbis" name="MUSICBRAINZ_ALBUMID" qualifier="" values=["33333333-3333-4333-8333-333333333333"] normalized=none language="" locale=0 scope=file key=
+id3-prefix.metadata.tag019 = namespace="vorbis" name="MUSICBRAINZ_RELEASEGROUPID" qualifier="" values=["44444444-4444-4444-8444-444444444444"] normalized=none language="" locale=0 scope=file key=
+id3-prefix.metadata.tag020 = namespace="vorbis" name="MUSICBRAINZ_ARTISTID" qualifier="" values=["55555555-5555-4555-8555-555555555555"] normalized=none language="" locale=0 scope=file key=
+id3-prefix.metadata.tag021 = namespace="vorbis" name="MUSICBRAINZ_ARTISTID" qualifier="" values=["66666666-6666-4666-8666-666666666666"] normalized=none language="" locale=0 scope=file key=
+id3-prefix.metadata.tag022 = namespace="vorbis" name="MUSICBRAINZ_ALBUMARTISTID" qualifier="" values=["77777777-7777-4777-8777-777777777777"] normalized=none language="" locale=0 scope=file key=
+id3-prefix.metadata.tag023 = namespace="vorbis" name="BPM" qualifier="" values=["120.5"] normalized=none language="" locale=0 scope=file key=
+id3-prefix.metadata.tag024 = namespace="vorbis" name="KEY" qualifier="" values=["Am"] normalized=none language="" locale=0 scope=file key=
+id3-prefix.metadata.tag025 = namespace="id3" name="TIT2" qualifier="" values=["Golden leading title"] normalized=none language="" locale=0 scope=file key=title
+id3-prefix.metadata.tag026 = namespace="id3" name="TPE1" qualifier="" values=["Golden leading artist"] normalized=none language="" locale=0 scope=file key=artists
+id3-prefix.metadata.key.title = first="Wall" values=["Wall"]
+id3-prefix.metadata.key.artists = first="Golden leading artist" values=["Golden leading artist"]
+id3-prefix.metadata.artwork = 0
+option.track-1 = open-error=track-selection-unsupported
+option.packet-limit-1 = decoder="flac" rate=44100 channels=2 signed16 count=0 frames=0 end=eof sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 close=ok
+canceled.open = open-error=canceled
+canceled.read-metadata = canceled
+canceled.read = frames=0 error=canceled
+canceled.seek = canceled
+canceled.close = ok

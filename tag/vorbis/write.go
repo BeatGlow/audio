@@ -34,6 +34,19 @@ var commentNames = [...]string{
 	tag.AlbumArtists: "ALBUMARTIST", tag.Genres: "GENRE", tag.Date: "DATE",
 	tag.TrackNumber: "TRACKNUMBER", tag.TrackCount: "TRACKTOTAL",
 	tag.DiscNumber: "DISCNUMBER", tag.DiscCount: "DISCTOTAL",
+
+	// Picard tag mapping, Vorbis column. MUSICBRAINZ_TRACKID is the recording.
+	tag.Composers: "COMPOSER", tag.Performers: "PERFORMER", tag.Conductors: "CONDUCTOR",
+	tag.SortTitle: "TITLESORT", tag.SortArtist: "ARTISTSORT", tag.SortAlbumArtist: "ALBUMARTISTSORT",
+	tag.Compilation: "COMPILATION", tag.OriginalDate: "ORIGINALDATE", tag.DiscSubtitle: "DISCSUBTITLE",
+	tag.Labels: "LABEL", tag.CatalogNumbers: "CATALOGNUMBER", tag.Comment: "COMMENT",
+	tag.MusicBrainzTrackID:        "MUSICBRAINZ_RELEASETRACKID",
+	tag.MusicBrainzRecordingID:    "MUSICBRAINZ_TRACKID",
+	tag.MusicBrainzReleaseID:      "MUSICBRAINZ_ALBUMID",
+	tag.MusicBrainzReleaseGroupID: "MUSICBRAINZ_RELEASEGROUPID",
+	tag.MusicBrainzArtistIDs:      "MUSICBRAINZ_ARTISTID",
+	tag.MusicBrainzAlbumArtistIDs: "MUSICBRAINZ_ALBUMARTISTID",
+	tag.BPM:                       "BPM", tag.InitialKey: "KEY",
 }
 
 // ReservedField describes a field the caller owns, such as a channel mask. A
