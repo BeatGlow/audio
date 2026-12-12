@@ -37,7 +37,7 @@ func parseAttrs(s string) (attrs, error) {
 	for s = strings.TrimLeft(s, " \t"); s != ""; {
 		eq := strings.IndexByte(s, '=')
 		if eq <= 0 {
-			return nil, fmt.Errorf("%w: attribute list %q", ErrPlaylist, s)
+			return nil, fmt.Errorf("%w: attribute without a name", ErrPlaylist)
 		}
 		name := strings.TrimSpace(s[:eq])
 		s = s[eq+1:]
@@ -60,7 +60,7 @@ func parseAttrs(s string) (attrs, error) {
 		s = strings.TrimLeft(s, " \t")
 		if s != "" {
 			if s[0] != ',' {
-				return nil, fmt.Errorf("%w: attribute list junk %q", ErrPlaylist, s)
+				return nil, fmt.Errorf("%w: junk after attribute %s", ErrPlaylist, name)
 			}
 			s = strings.TrimLeft(s[1:], " \t")
 		}
@@ -149,7 +149,7 @@ func parsePlaylist(data []byte, base *url.URL) (*playlist, error) {
 	resolve := func(ref string) (string, error) {
 		u, err := url.Parse(ref)
 		if err != nil {
-			return "", fmt.Errorf("%w: URI %q: %v", ErrPlaylist, ref, err)
+			return "", fmt.Errorf("%w: URI %s: %s", ErrPlaylist, redactURI(ref), uriError(err))
 		}
 		if base != nil {
 			u = base.ResolveReference(u)
