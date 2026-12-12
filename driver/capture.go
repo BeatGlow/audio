@@ -127,7 +127,9 @@ func captureSource[T audio.Sample](s captureStream) (audio.Source[T], error) {
 	return nil, fmt.Errorf("%w: capture backend returned %T", audio.ErrFormat, s.Source())
 }
 
-// PCMFormat reports the format of the frames ReadFrames returns.
+// PCMFormat reports the format of the frames ReadFrames returns: the rate
+// and layout the device opened, and the encoding of T, which may differ from
+// the encoding the device opened, since reads convert it.
 func (c *Capture[T]) PCMFormat() audio.Format { return c.format.Clone() }
 
 // ReadFrames reads recorded frames into dst. It blocks until at least one
@@ -152,8 +154,10 @@ func (c *Capture[T]) ReadFramesContext(ctx context.Context, dst audio.Buffer[T])
 }
 
 // Dropped reports the frames discarded so far because reads fell behind the
-// device. It is a lower bound: after an ALSA overrun the device does not
-// report how many frames it lost, so Dropped adds one buffer.
+// device. It is a lower bound. After an ALSA overrun the device does not
+// report how many frames it lost, so Dropped adds only one buffer, about 80
+// ms of audio, however long the stall: a stall of several seconds can
+// undercount by orders of magnitude. Core Audio counts exactly.
 func (c *Capture[T]) Dropped() int64 { return c.stream.Dropped() }
 
 // Close stops recording and releases the device. A blocked read returns.

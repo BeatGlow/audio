@@ -11,6 +11,7 @@ type Stream struct {
 	r     *Reader
 	ctx   context.Context
 	cur   *Segment
+	last  *Segment // the segment the latest data came from, without Body
 	held  *Segment // the segment that starts the next run
 	pre   []byte   // bytes read ahead of cur, to deliver first
 	strip bool     // drop the ID3 tags at the start of cur
@@ -82,6 +83,7 @@ func (s *Stream) Read(p []byte) (int, error) {
 			return 0, io.EOF
 		}
 		s.cur = seg
+		s.setLast(seg)
 		s.strip, s.any = s.any, true
 		if s.strip {
 			if err := s.skipID3(); err != nil {
@@ -110,8 +112,28 @@ func (s *Stream) NextRun() bool {
 		return false
 	}
 	s.cur, s.held = s.held, nil
+	s.setLast(s.cur)
 	s.strip = false
 	return true
+}
+
+// Segment returns the segment that the latest Read returned data from, with
+// its URI, Sequence, Duration, Discontinuity flag and Title (the EXTINF
+// title, which radio stations often use for the current track), and a nil
+// Body. It returns nil before the first segment. After NextRun it describes
+// the first segment of the new run.
+func (s *Stream) Segment() *Segment {
+	if s.last == nil {
+		return nil
+	}
+	seg := *s.last
+	return &seg
+}
+
+func (s *Stream) setLast(seg *Segment) {
+	last := *seg
+	last.Body = nil
+	s.last = &last
 }
 
 // Err returns the error that ended the Stream, or nil.

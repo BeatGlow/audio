@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -172,6 +173,53 @@ func TestStreamRuns(t *testing.T) {
 	}
 	if n.openBodies() != 0 {
 		t.Fatalf("%d bodies left open", n.openBodies())
+	}
+}
+
+// TestStreamSegmentTitles reads the EXTINF title of the segment each Read
+// returns data from, across segments and runs.
+func TestStreamSegmentTitles(t *testing.T) {
+	n := newNet()
+	n.put(testBase+"p.m3u8", "#EXTM3U\n#EXT-X-TARGETDURATION:2\n#EXTINF:2,Artist - One\na\n#EXTINF:2,Artist - Two\nb\n"+
+		"#EXT-X-DISCONTINUITY\n#EXTINF:2,Ad break\nc\n#EXT-X-ENDLIST\n")
+	n.put(testBase+"a", "AA")
+	n.put(testBase+"b", "BB")
+	n.put(testBase+"c", "CC")
+	r, err := NewReader(t.Context(), testBase+"p.m3u8", newClock().opts(n))
+	if err != nil {
+		t.Fatal(err)
+	}
+	st := r.Stream(t.Context())
+	if st.Segment() != nil {
+		t.Fatal("Segment before the first Read")
+	}
+	var got []string
+	buf := make([]byte, 2) // one segment body per Read
+	for {
+		k, err := st.Read(buf)
+		if k > 0 {
+			seg := st.Segment()
+			if seg == nil || seg.Body != nil {
+				t.Fatalf("Segment() = %+v", seg)
+			}
+			got = append(got, fmt.Sprintf("%s:%d:%s", buf[:k], seg.Sequence, seg.Title))
+		}
+		if err == io.EOF {
+			if st.NextRun() {
+				if seg := st.Segment(); seg == nil || seg.Title != "Ad break" || !seg.Discontinuity {
+					t.Fatalf("Segment() after NextRun = %+v", seg)
+				}
+				continue
+			}
+			break
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	want := []string{"AA:0:Artist - One", "BB:1:Artist - Two", "CC:2:Ad break"}
+	if !slices.Equal(got, want) {
+		t.Fatalf("got %q, want %q", got, want)
 	}
 }
 
