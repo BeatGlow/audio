@@ -30,6 +30,9 @@
 # Binary test fixtures
 !**/testdata/**/*.ac3
 !**/testdata/**/*.adts
+!**/testdata/**/*.loas
+!**/testdata/**/*.m2ts
+!**/testdata/**/*.ts
 !**/testdata/**/*.bin
 !**/testdata/**/*.caf
 !**/testdata/**/*.csv.gz

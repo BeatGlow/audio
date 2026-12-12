@@ -114,6 +114,7 @@ supports.
 | Audio CD | `.cue`, BIN/CUE, drives | ✅ | ❌ | PCM | [IEC 60908](https://webstore.iec.ch/en/publication/3885) |
 | WebM | `.webm` | ✅ | ✅ | Opus, Vorbis | [WebM](https://www.webmproject.org/docs/container/) |
 | Matroska | `.mka` `.mkv` | ✅ | ✅ | AAC, AC-3, ALAC, DTS, E-AC-3, FLAC, MP3, Opus, PCM, TrueHD, TTA, Vorbis | [RFC 8794](https://www.rfc-editor.org/rfc/rfc8794.html), [RFC 9559](https://www.rfc-editor.org/rfc/rfc9559.html), [Matroska codec mappings](https://www.matroska.org/technical/codec_specs.html) |
+| MPEG-TS | `.ts` `.m2ts` `.mts` | ⚠️ | ❌ | AAC, AC-3, E-AC-3, MP3 | [ISO/IEC 13818-1](https://www.iso.org/standard/87619.html) |
 | Monkey's Audio | `.ape` `.mac` | ✅ | ❌ | APE | [Monkey's Audio format](https://www.monkeysaudio.com/developers.html) |
 | WavPack | `.wv` (`.wvc`) | ✅ | ❌ | WavPack, DSD | [WavPack 4 and 5 block format](https://www.wavpack.com/WavPack5FileFormat.pdf) |
 | CAF | `.caf` | ✅ | ✅ | ALAC, PCM, G.711, IMA4 | [Apple CAF 1.0](https://developer.apple.com/library/archive/documentation/MusicAudio/Reference/CAFSpec/CAF_intro/CAF_intro.html) |
@@ -123,6 +124,7 @@ supports.
 | DTS, DTS-HD | `.dts` `.dtshd` | ✅ | ❌ | DTS | [ETSI TS 102 114](https://www.etsi.org/deliver/etsi_ts/102100_102199/102114/01.06.01_60/ts_102114v010601p.pdf) |
 | SACD | `.iso`, network players | ✅ | ❌ | DSD, DST | |
 | Dolby TrueHD | `.thd` `.truehd` | ✅ | ❌ | TrueHD | |
+| LOAS, LATM | `.loas` `.latm` | ⚠️ | ❌ | AAC | [ISO/IEC 14496-3](https://www.iso.org/standard/76383.html) |
 | TTA | `.tta` | ✅ | ✅ | TTA | [TTA1](https://tta.sourceforge.net/en/tta-format-description/) |
 
 ### Codecs

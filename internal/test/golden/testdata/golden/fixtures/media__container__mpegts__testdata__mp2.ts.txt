@@ -1,0 +1,38 @@
+fixture.kind = container
+fixture.bytes = 40044
+fixture.sha256 = b13b3f435f0396d62cfc4cd37decbda6303ce7ba700f17e0120dd43a320052c4
+inspect = codec="" rate=0
+inspect.forward = codec="" rate=0
+read-metadata.error = unsupported-format
+read-metadata.tags = 0
+read-metadata.artwork = 0
+open.error = unsupported-format
+open.forward = open-error=unsupported-format
+truncated.0.open = open-error=unsupported-format
+truncated.0.inspect = codec="" rate=0 metadata-error=eof
+truncated.1.open = open-error=unexpected-eof
+truncated.1.inspect = codec="" rate=0 metadata-error=eof
+truncated.4.open = open-error=unsupported-format
+truncated.4.inspect = codec="" rate=0 metadata-error=unsupported-format
+truncated.16.open = open-error=unsupported-format
+truncated.16.inspect = codec="" rate=0 metadata-error=unsupported-format
+truncated.64.open = open-error=unsupported-format
+truncated.64.inspect = codec="" rate=0 metadata-error=unsupported-format
+truncated.quarter.open = open-error=unsupported-format
+truncated.quarter.inspect = codec="" rate=0 metadata-error=unsupported-format
+truncated.half.open = open-error=unsupported-format
+truncated.half.inspect = codec="" rate=0 metadata-error=unsupported-format
+truncated.nine-tenths.open = open-error=unsupported-format
+truncated.nine-tenths.inspect = codec="" rate=0 metadata-error=unsupported-format
+truncated.minus-one.open = open-error=unsupported-format
+truncated.minus-one.inspect = codec="" rate=0 metadata-error=unsupported-format
+id3-prefix.open = open-error=unsupported-format
+id3-prefix.forward = open-error=unsupported-format
+id3-prefix.inspect = codec="" rate=0
+id3-prefix.read-metadata.error = unsupported-format
+id3-prefix.read-metadata.tags = 0
+id3-prefix.read-metadata.artwork = 0
+option.track-1 = open-error=track-selection-unsupported
+option.packet-limit-1 = open-error=unsupported-format
+canceled.open = open-error=canceled
+canceled.read-metadata = canceled

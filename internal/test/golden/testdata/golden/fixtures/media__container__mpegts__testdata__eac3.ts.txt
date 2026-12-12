@@ -1,0 +1,89 @@
+fixture.kind = container
+fixture.bytes = 29328
+fixture.sha256 = 7980bf1cbf207cf705ba40a4815a089b3cb58c076b53b86b4655178979e04105
+inspect = codec="eac3" rate=48000
+inspect.forward = codec="eac3" rate=48000
+read-metadata.error = ok
+read-metadata.tags = 0
+read-metadata.artwork = 0
+open.error = ok
+open.decoder = "mpegts"
+open.format = rate=48000 channels=1 layout=M encoding=float32
+open.can-seek = false
+open.frame-count = unavailable
+open.duration = unavailable
+metadata.open.tags = 0
+metadata.open.artwork = 0
+decode.frames = 96768
+decode.end = eof
+decode.sha256 = 2e2948a79f7208d74de08d8356aa0f246c999b952754bb071f28853900f3ce97
+decode.ch0.stats = 0.0880174 0.1251202 -0.0000000 0
+metadata.end.tags = 0
+metadata.end.artwork = 0
+updates.count = 0
+decode.after-end = frames=0 error=eof
+close = ok
+close.again = ok
+close.read-after = frames=0 error=closed-pipe
+decode.next-block = same-as-decode
+forward.can-seek = false
+forward.frame-count = unavailable
+forward.decode = same-as-decode
+convert.float32.format = rate=48000 channels=1 layout=M encoding=float32
+convert.float32.frames = 96768
+convert.float32.end = eof
+convert.float32.sha256 = 2e2948a79f7208d74de08d8356aa0f246c999b952754bb071f28853900f3ce97
+convert.float32.ch0.stats = 0.0880174 0.1251202 -0.0000000 0
+convert.int16.format = rate=48000 channels=1 layout=M encoding=signed16
+convert.int16.frames = 96768
+convert.int16.end = eof
+convert.int16.sha256 = 354ea01f6b5b3e30aedc728074fc7ad2bf1201d15b75c3c4d8721b4424bd26b9
+resample.decoder = "mpegts"
+resample.format = rate=44100 channels=1 layout=M encoding=float32
+resample.can-seek = false
+resample.frame-count = unavailable
+resample.duration = unavailable
+resample.decode.frames = 88906
+resample.decode.end = eof
+resample.decode.sha256 = fb0f7d34c0d423ae493d6c6cbff2e5530618b23bc0b21e3d6bf19109e8b2b959
+resample.decode.ch0.stats = 0.0880172 0.1250034 -0.0000000 0
+truncated.0.open = open-error=unsupported-format
+truncated.0.inspect = codec="" rate=0 metadata-error=eof
+truncated.1.open = open-error=unexpected-eof
+truncated.1.inspect = codec="" rate=0 metadata-error=eof
+truncated.4.open = open-error=unsupported-format
+truncated.4.inspect = codec="" rate=0 metadata-error=unsupported-format
+truncated.16.open = open-error=unsupported-format
+truncated.16.inspect = codec="" rate=0 metadata-error=unsupported-format
+truncated.64.open = open-error=unsupported-format
+truncated.64.inspect = codec="" rate=0 metadata-error=unsupported-format
+truncated.quarter.open = decoder="mpegts" rate=48000 channels=1 float32 count=unavailable frames=21504 end=eof sha256=1bf6ada7d7d68ffd67583486df07bd4a926692876afc155bbda4f4fdca752362 close=ok
+truncated.quarter.inspect = codec="eac3" rate=48000 metadata-error=ok
+truncated.half.open = decoder="mpegts" rate=48000 channels=1 float32 count=unavailable frames=46080 end=eof sha256=ab6c8c6ad78ab817f8fd666c287c8450a74583721d7ac7da61a6d74af2642580 close=ok
+truncated.half.inspect = codec="eac3" rate=48000 metadata-error=ok
+truncated.nine-tenths.open = decoder="mpegts" rate=48000 channels=1 float32 count=unavailable frames=86016 end=eof sha256=f0feb7b186863488eb40a84d5e7f63f0c745adff79727cf34274f94d1c6201c6 close=ok
+truncated.nine-tenths.inspect = codec="eac3" rate=48000 metadata-error=ok
+truncated.minus-one.open = decoder="mpegts" rate=48000 channels=1 float32 count=unavailable frames=95232 end=eof sha256=db32e6cad4e77b370774171c4c68eab7c8b276466bd0d7741d19cbfb95a07de9 close=ok
+truncated.minus-one.inspect = codec="eac3" rate=48000 metadata-error=ok
+id3-prefix.open = decoder="mpegts" rate=48000 channels=1 float32 count=unavailable frames=96768 end=eof sha256=2e2948a79f7208d74de08d8356aa0f246c999b952754bb071f28853900f3ce97 close=ok
+id3-prefix.forward = decoder="mpegts" rate=48000 channels=1 float32 count=unavailable frames=96768 end=eof sha256=2e2948a79f7208d74de08d8356aa0f246c999b952754bb071f28853900f3ce97 close=ok
+id3-prefix.inspect = codec="eac3" rate=48000
+id3-prefix.read-metadata.error = ok
+id3-prefix.read-metadata.tags = 2
+id3-prefix.read-metadata.tag000 = namespace="id3" name="TIT2" qualifier="" values=["Golden leading title"] normalized=none language="" locale=0 scope=file key=title
+id3-prefix.read-metadata.tag001 = namespace="id3" name="TPE1" qualifier="" values=["Golden leading artist"] normalized=none language="" locale=0 scope=file key=artists
+id3-prefix.read-metadata.key.title = first="Golden leading title" values=["Golden leading title"]
+id3-prefix.read-metadata.key.artists = first="Golden leading artist" values=["Golden leading artist"]
+id3-prefix.read-metadata.artwork = 0
+id3-prefix.metadata.tags = 2
+id3-prefix.metadata.tag000 = namespace="id3" name="TIT2" qualifier="" values=["Golden leading title"] normalized=none language="" locale=0 scope=file key=title
+id3-prefix.metadata.tag001 = namespace="id3" name="TPE1" qualifier="" values=["Golden leading artist"] normalized=none language="" locale=0 scope=file key=artists
+id3-prefix.metadata.key.title = first="Golden leading title" values=["Golden leading title"]
+id3-prefix.metadata.key.artists = first="Golden leading artist" values=["Golden leading artist"]
+id3-prefix.metadata.artwork = 0
+option.track-1 = open-error=track-selection-unsupported
+option.packet-limit-1 = decoder="mpegts" rate=48000 channels=1 float32 count=unavailable frames=1536 end=packet-limit sha256=365758e38d0d32d128e1a5d694059d6417b62dbee8ad4a759eb83ba78b6e308e close=ok
+canceled.open = open-error=canceled
+canceled.read-metadata = canceled
+canceled.read = frames=0 error=canceled
+canceled.close = ok
