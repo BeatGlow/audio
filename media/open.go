@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"sync"
 
 	"github.com/BeatGlow/audio"
@@ -54,7 +55,9 @@ func (s snapshot) decodeCodec(id CodecID) (DecodeCodec, bool) {
 }
 
 // detect runs the container probes in registration order, then the sequencer
-// probes when withSequencers is set.
+// probes when withSequencers is set, then the probes of containers that are
+// DeepProbers, so an input another format recognizes costs no read far into
+// it.
 // minSignature is the length of the shortest signature among the formats.
 const minSignature = 4
 
@@ -63,27 +66,33 @@ func (s snapshot) detect(ctx context.Context, at io.ReaderAt, size int64, withSe
 	// reports io.ErrUnexpectedEOF. Another format may still match, so the
 	// first such error waits until nothing does.
 	var truncated error
-	for _, c := range s.containers {
-		d, ok := c.(DemuxContainer)
-		if !ok {
-			continue
-		}
-		if err := ctx.Err(); err != nil {
-			return nil, nil, err
-		}
-		found, err := d.Probe(ctx, at, size)
-		if errors.Is(err, io.ErrUnexpectedEOF) {
-			if truncated == nil {
-				truncated = fmt.Errorf("media: probe %s: %w", d.Name(), err)
+	probe := func(deep bool) (DemuxContainer, error) {
+		for _, c := range s.containers {
+			d, ok := c.(DemuxContainer)
+			if !ok || isDeep(d) != deep {
+				continue
 			}
-			continue
+			if err := ctx.Err(); err != nil {
+				return nil, err
+			}
+			found, err := d.Probe(ctx, at, size)
+			if errors.Is(err, io.ErrUnexpectedEOF) {
+				if truncated == nil {
+					truncated = fmt.Errorf("media: probe %s: %w", d.Name(), err)
+				}
+				continue
+			}
+			if err != nil {
+				return nil, probeError(d.Name(), err)
+			}
+			if found {
+				return d, nil
+			}
 		}
-		if err != nil {
-			return nil, nil, fmt.Errorf("media: probe %s: %w", d.Name(), err)
-		}
-		if found {
-			return d, nil, nil
-		}
+		return nil, nil
+	}
+	if d, err := probe(false); d != nil || err != nil {
+		return d, nil, err
 	}
 	if withSequencers {
 		for _, t := range s.sequencers {
@@ -92,12 +101,15 @@ func (s snapshot) detect(ctx context.Context, at io.ReaderAt, size int64, withSe
 			}
 			found, err := t.Probe(ctx, at, size)
 			if err != nil {
-				return nil, nil, fmt.Errorf("media: probe %s: %w", t.Name(), err)
+				return nil, nil, probeError(t.Name(), err)
 			}
 			if found {
 				return nil, t, nil
 			}
 		}
+	}
+	if d, err := probe(true); d != nil || err != nil {
+		return d, nil, err
 	}
 	if truncated != nil {
 		return nil, nil, truncated
@@ -107,6 +119,26 @@ func (s snapshot) detect(ctx context.Context, at io.ReaderAt, size int64, withSe
 		return nil, nil, fmt.Errorf("media: input of %d bytes: %w", size, io.ErrUnexpectedEOF)
 	}
 	return nil, nil, ErrUnsupported
+}
+
+// probeError names the format whose probe failed. The read limit ends the
+// probe of whichever format reads next, so it is reported as the limiter's
+// own error, without a format name.
+func probeError(name string, err error) error {
+	if errors.Is(err, ErrReadLimit) {
+		for e := err; e != nil; e = errors.Unwrap(e) {
+			if errors.Unwrap(e) == ErrReadLimit {
+				return e
+			}
+		}
+		return ErrReadLimit
+	}
+	return fmt.Errorf("media: probe %s: %w", name, err)
+}
+
+func isDeep(d DemuxContainer) bool {
+	p, ok := d.(DeepProber)
+	return ok && p.ProbesDeep()
 }
 
 // ctxReader checks the context before each read.
@@ -159,6 +191,179 @@ func (s *seekReaderAt) ReadAt(p []byte, off int64) (int, error) {
 	return n, err
 }
 
+// budget counts the bytes read from the caller's input against a limit.
+type budget struct {
+	mu    sync.Mutex
+	limit int64
+	used  int64
+}
+
+func (b *budget) err() error {
+	return fmt.Errorf("%w: %d bytes", ErrReadLimit, b.limit)
+}
+
+// reserve claims up to want bytes. It returns how many may be read, and an
+// error when none may.
+func (b *budget) reserve(want int) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.used >= b.limit {
+		return 0, b.err()
+	}
+	n := int(min(int64(want), b.limit-b.used))
+	b.used += int64(n)
+	return n, nil
+}
+
+// refund gives back bytes that were reserved but not read.
+func (b *budget) refund(n int) {
+	if n <= 0 {
+		return
+	}
+	b.mu.Lock()
+	b.used -= int64(n)
+	b.mu.Unlock()
+}
+
+func (b *budget) remaining() int64 {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.limit - b.used
+}
+
+// limitReader stops a forward-only input at the read limit.
+type limitReader struct {
+	b *budget
+	r io.Reader
+}
+
+func (l limitReader) Read(p []byte) (int, error) {
+	if len(p) == 0 {
+		return 0, nil
+	}
+	allowed, err := l.b.reserve(len(p))
+	if err != nil {
+		return 0, err
+	}
+	n, err := l.r.Read(p[:allowed])
+	l.b.refund(allowed - n)
+	return n, err
+}
+
+// limitReaderAt stops a random-access input at the read limit.
+type limitReaderAt struct {
+	b *budget
+	r io.ReaderAt
+}
+
+func (l limitReaderAt) ReadAt(p []byte, off int64) (int, error) {
+	if len(p) == 0 {
+		return 0, nil
+	}
+	allowed, err := l.b.reserve(len(p))
+	if err != nil {
+		return 0, err
+	}
+	n, err := l.r.ReadAt(p[:allowed], off)
+	l.b.refund(allowed - n)
+	if allowed < len(p) && n == allowed && (err == nil || errors.Is(err, io.EOF)) {
+		return n, l.b.err()
+	}
+	return n, err
+}
+
+const (
+	// cacheSpan is the least a cached read takes from the input at once. A
+	// read that starts in the first probeWindow bytes takes the rest of that
+	// window, because most containers probe the head of the input. Reads
+	// longer than probeWindow pass through.
+	cacheSpan = 16 << 10
+
+	// cacheRanges is how many ranges the cache keeps.
+	cacheRanges = 4
+)
+
+// cacheRange holds input bytes from start. A short range ends at the sticky
+// error, which is io.EOF or the read limit.
+type cacheRange struct {
+	start int64
+	data  []byte
+	err   error
+}
+
+// cacheReaderAt serves the many small reads of a probe from a few larger
+// reads, because on a network share every read is a round trip.
+type cacheReaderAt struct {
+	r   io.ReaderAt
+	end int64 // Size of the input in the coordinates of r.
+
+	mu     sync.Mutex
+	ranges []cacheRange // Least recently used first.
+}
+
+func (c *cacheReaderAt) ReadAt(p []byte, off int64) (int, error) {
+	if len(p) == 0 {
+		return 0, nil
+	}
+	if len(p) > probeWindow || off < 0 {
+		return c.r.ReadAt(p, off)
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if n, ok, err := c.serve(p, off); ok {
+		return n, err
+	}
+	if off >= c.end {
+		return 0, io.EOF
+	}
+	span := int64(max(len(p), cacheSpan))
+	if off < probeWindow {
+		span = max(span, probeWindow-off)
+	}
+	buf := make([]byte, int(min(span, c.end-off)))
+	n, err := c.r.ReadAt(buf, off)
+	buf = buf[:n]
+	switch {
+	case n == len(buf) && (err == nil || errors.Is(err, io.EOF)):
+		err = nil
+		if off+int64(n) >= c.end {
+			err = io.EOF
+		}
+	case errors.Is(err, io.EOF), errors.Is(err, ErrReadLimit):
+	default:
+		return copy(p, buf), err
+	}
+	c.ranges = append(c.ranges, cacheRange{start: off, data: buf, err: err})
+	if len(c.ranges) > cacheRanges {
+		c.ranges = slices.Delete(c.ranges, 0, 1)
+	}
+	n, _, err = c.serve(p, off)
+	return n, err
+}
+
+// serve answers a read from a cached range, and marks the range used.
+func (c *cacheReaderAt) serve(p []byte, off int64) (int, bool, error) {
+	for i, r := range slices.Backward(c.ranges) {
+		end := r.start + int64(len(r.data))
+		if off < r.start || off > end {
+			continue
+		}
+		switch {
+		case off+int64(len(p)) <= end:
+		case r.err != nil:
+		default:
+			continue
+		}
+		n := copy(p, r.data[off-r.start:])
+		c.ranges = append(slices.Delete(c.ranges, i, i+1), r)
+		if n < len(p) {
+			return n, true, r.err
+		}
+		return n, true, nil
+	}
+	return 0, false, nil
+}
+
 // input is the reader's view of the caller's io.Reader.
 type input struct {
 	ctx   context.Context
@@ -175,29 +380,52 @@ type input struct {
 	rest     io.Reader
 	prepared bool
 
-	icy *tagdata.ICYReader
+	icy    *tagdata.ICYReader
+	budget *budget // The read limit, when there is one.
 }
 
 // newInput wraps r. An ICY stream is forward-only because the framing is
 // removed on the way in.
 func newInput(ctx context.Context, r io.Reader, cfg readerConfig) *input {
 	in := &input{ctx: ctx, match: r}
+	if cfg.readLimit > 0 {
+		in.budget = &budget{limit: cfg.readLimit}
+	}
 	if cfg.icyInterval > 0 {
-		in.icy = tagdata.NewICYReader(ctx, r, cfg.icyInterval)
+		in.icy = tagdata.NewICYReader(ctx, in.limited(r), cfg.icyInterval)
 		in.src = in.icy
 		return in
 	}
-	if section, ok := seekableSection(ctx, r); ok {
+	if section, ok := seekableSection(ctx, r, in.budget, cfg.cacheReads); ok {
 		in.random = true
 		in.demux = Input{Reader: section, At: section, Size: section.Size()}
 		return in
 	}
-	in.src = ctxReader{ctx, r}
+	in.src = ctxReader{ctx, in.limited(r)}
 	return in
 }
 
+// limited applies the read limit to a forward-only source.
+func (in *input) limited(r io.Reader) io.Reader {
+	if in.budget == nil {
+		return r
+	}
+	return limitReader{in.budget, r}
+}
+
+// isRandomAccess reports whether r is read in place, as seekableSection does.
+func isRandomAccess(ctx context.Context, r io.Reader, cfg readerConfig) bool {
+	if cfg.icyInterval > 0 {
+		return false
+	}
+	_, ok := seekableSection(ctx, r, nil, false)
+	return ok
+}
+
 // seekableSection returns a view of r from its current position to its end.
-func seekableSection(ctx context.Context, r io.Reader) (*io.SectionReader, bool) {
+// The read limit, when b is not nil, counts the bytes read from r, and cache
+// serves small reads from larger ones.
+func seekableSection(ctx context.Context, r io.Reader, b *budget, cache bool) (*io.SectionReader, bool) {
 	seeker, ok := r.(io.Seeker)
 	if !ok {
 		return nil, false
@@ -219,6 +447,12 @@ func seekableSection(ctx context.Context, r io.Reader) (*io.SectionReader, bool)
 	default:
 		return nil, false
 	}
+	if b != nil {
+		at = limitReaderAt{b, at}
+	}
+	if cache {
+		at = &cacheReaderAt{r: at, end: end}
+	}
 	return io.NewSectionReader(at, start, end-start), true
 }
 
@@ -227,10 +461,16 @@ func (in *input) prepare() error {
 	if in.random || in.prepared {
 		return nil
 	}
-	buf := make([]byte, probeWindow)
+	want := int64(probeWindow)
+	if in.budget != nil {
+		want = min(want, in.budget.remaining())
+	}
+	buf := make([]byte, want)
 	n, err := io.ReadFull(in.src, buf)
 	switch {
-	case err == nil:
+	case err == nil, errors.Is(err, ErrReadLimit):
+		// At the limit, the prefix is what was read and the next read
+		// reports the limit.
 		in.rest = in.src
 	case errors.Is(err, io.EOF), errors.Is(err, io.ErrUnexpectedEOF):
 		in.rest = bytes.NewReader(nil)
@@ -427,7 +667,8 @@ func (o *opener) options(depth int) DemuxOptions {
 		Track:         o.cfg.track,
 		TrackSelected: o.cfg.trackSelected,
 		PacketLimit:   o.cfg.packetLimit,
-		Metadata:      MetadataAll,
+		Metadata:      o.cfg.metadata,
+		NoFullScan:    o.cfg.noFullScan,
 		OpenFile:      o.openFile,
 		Name:          o.name,
 		Open: func(ctx context.Context, in Input) (Demuxer, error) {

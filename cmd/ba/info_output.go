@@ -37,6 +37,7 @@ type infoStream struct {
 	Channels            int          `json:"channels,omitempty" yaml:"channels,omitempty"`
 	ChannelLayout       audio.Layout `json:"channel_layout,omitempty" yaml:"channel_layout,omitempty"`
 	DurationMS          *int64       `json:"duration_ms,omitempty" yaml:"duration_ms,omitempty"`
+	DurationEstimated   bool         `json:"duration_estimated,omitempty" yaml:"duration_estimated,omitempty"`
 	UnityNote           *int         `json:"unity_note,omitempty" yaml:"unity_note,omitempty"`
 	Loops               []infoLoop   `json:"loops,omitempty" yaml:"loops,omitempty"`
 }
@@ -259,7 +260,11 @@ func (s infoStream) text() string {
 		parts = append(parts, fmt.Sprintf("%d %s (%s)", s.Channels, noun, layout))
 	}
 	if s.DurationMS != nil {
-		parts = append(parts, (time.Duration(*s.DurationMS) * time.Millisecond).String())
+		duration := (time.Duration(*s.DurationMS) * time.Millisecond).String()
+		if s.DurationEstimated {
+			duration = "about " + duration
+		}
+		parts = append(parts, duration)
 	}
 	if s.UnityNote != nil {
 		parts = append(parts, fmt.Sprintf("unity note %d", *s.UnityNote))

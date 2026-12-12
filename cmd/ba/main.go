@@ -67,7 +67,7 @@ func newCommand(stdout, stderr io.Writer) *cli.Command {
 			{
 				Name:        "info",
 				Usage:       "Print codec information and metadata",
-				Description: "Use - to read the input from standard input.\n\nWith --midi-bank, MIDI input is rendered with the SoundFont 2 or 3, DLS, SFZ or GUS bank to report the decoded rate and duration.\n\nSID input (PSID and RSID tunes) reports its subtune count and number, chip model, clock and length when known. info does not scan a tune for its length, so a tune without a Songlengths entry shows no length. Use --sid-subtune to inspect another subtune. RSID tunes run on the C64 ROMs, which ba does not ship: pass --sid-roms or set BEATGLOW_SID_ROMS.",
+				Description: "Use - to read the input from standard input.\n\nA length that comes from an estimate, as for a constant bitrate MP3 file without a frame count, is shown as about that length.\n\nWith --midi-bank, MIDI input is rendered with the SoundFont 2 or 3, DLS, SFZ or GUS bank to report the decoded rate and duration.\n\nSID input (PSID and RSID tunes) reports its subtune count and number, chip model, clock and length when known. info does not scan a tune for its length, so a tune without a Songlengths entry shows no length. Use --sid-subtune to inspect another subtune. RSID tunes run on the C64 ROMs, which ba does not ship: pass --sid-roms or set BEATGLOW_SID_ROMS.",
 				ArgsUsage:   "<filename>",
 				Flags: append([]cli.Flag{
 					&cli.BoolFlag{Name: "json", Aliases: []string{"j"}, Usage: "Print inspection results as JSON"},

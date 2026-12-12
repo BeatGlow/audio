@@ -40,6 +40,10 @@ type resampleSource[T Sample] struct {
 // For a source with N input frames, the adapter emits ceil(N*outputRateHz/inputRateHz)
 // frames. The causal filter starts with silent history, delays the signal by
 // half its filter length in input frames, and does not append a filter tail.
+// Frame starts are aligned: output frame k is computed at input frame
+// position k*inputRateHz/outputRateHz, so frame 0 of both lies at time zero,
+// and the result is then delayed by the filter. This differs from [Chain],
+// which places each sample at the centre of its frame.
 // The adapter preserves advertised media duration. A source with exact frame
 // seeking retains that capability at the new rate. The caller owns the source
 // and must read it exclusively through the adapter while resampling.

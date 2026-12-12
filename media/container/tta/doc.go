@@ -18,4 +18,14 @@
 // The muxer needs the frame sizes before it writes the seek table. It streams
 // the frames only to a destination that seeks, with a declared frame count.
 // Otherwise it keeps the encoded frames in memory until Finish.
+//
+// Probing reads the first 22 bytes and checks the header CRC. Opening reads
+// the header, then the whole seek table (4 bytes per frame, about one frame
+// a second) and its CRC, so the cost depends on the audio length and so on
+// the file size. With random access and unless [media.MetadataNone] is set
+// it also reads the APE footer, the ID3v1 tag and the whole APE item area at
+// the end of the file (16 MiB at most, cover art included);
+// [media.MetadataTextOnly] drops the pictures after reading them.
+// [media.StreamLengther] returns the header's count and reads nothing.
+// Forward-only input reads the header and seek table and no tags.
 package tta

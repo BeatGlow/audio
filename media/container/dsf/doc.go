@@ -18,4 +18,14 @@
 // Without one it needs a destination that can seek and rewrites the header at
 // Finish. It stores no tags, and strict metadata fails with
 // [media.ErrUnsupportedOption] when there is any.
+//
+// Probing reads the first 32 bytes. Opening reads the first 80 bytes (DSD
+// and fmt chunks) and the 12-byte data chunk header that follows. With
+// random access and unless [media.MetadataNone] is set it also reads the ID3
+// tag that the header points to, near the end of the file. Text frames are
+// read in full and only the start of each picture frame, so
+// [media.MetadataTextOnly] drops the picture entries without reading less.
+// The cost does not depend on the audio length. There is no
+// [media.StreamLengther], because the length comes from the header.
+// Forward-only input reads the same header sequentially and no tag.
 package dsf

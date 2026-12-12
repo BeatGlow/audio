@@ -68,6 +68,13 @@ type chainItem[T Sample] struct {
 // frame, which shifts it by at most half an output frame. A source ends where
 // its length says it does, and the first source starts at time zero.
 //
+// Times refer to the centre of a frame. Output frame k holds the signal at
+// (k + 1/2) / R seconds for an output rate of R Hz, and sample n of a source
+// at r Hz sits at the source's start time plus (n + 1/2) / r seconds. A
+// reference signal for a resampled source is therefore taken at those
+// centres, not at k / R. The chain resamples with its own kernel, not with
+// [ResampleSource], which aligns frame starts instead.
+//
 // Without a fixed format, the chain follows the format of the first source.
 // Sources of the same format join exactly. When the next source has another
 // format, ReadFrames returns every frame of the old format, then (0,
@@ -233,7 +240,8 @@ func (c *Chain[T]) Current() int {
 
 // TakeBoundaries returns the boundaries of sources that have started since
 // the last call, in order, and forgets them. A boundary can be known before
-// its frame is delivered, by up to the read-ahead.
+// its frame is delivered, by up to the read-ahead. The first source starts at
+// time zero, so it reports {Index: 0, Frame: 0}.
 func (c *Chain[T]) TakeBoundaries() []ChainBoundary {
 	c.mu.Lock()
 	defer c.mu.Unlock()

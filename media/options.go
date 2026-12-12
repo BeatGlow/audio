@@ -21,10 +21,16 @@ type readerConfig struct {
 	openFile       func(name string) (io.ReadSeeker, error)
 	inputName      string
 	output         audio.Encoding
+	readLimit      int64
+	metadata       MetadataMode
+	noFullScan     bool
 
 	// describe asks for stream descriptions only, which lets a container
 	// answer forward-only input that it could not decode.
 	describe bool
+
+	// cacheReads caches small reads of a random-access input, for Probe.
+	cacheReads bool
 }
 
 // ReaderOption configures NewReader.
@@ -132,6 +138,46 @@ func WithOpenFile(open func(name string) (io.ReadSeeker, error)) ReaderOption {
 func WithInputName(name string) ReaderOption {
 	return func(c *readerConfig) error {
 		c.inputName = name
+		return nil
+	}
+}
+
+// WithReadLimit bounds the bytes read from the input. A read that would pass
+// it fails with an error that wraps ErrReadLimit. Zero means no limit. The
+// limit applies to Probe, ProbeReader and NewReader. Files opened through
+// WithOpenFile, and the handle that an input container such as an optical
+// drive reads itself, are not counted.
+func WithReadLimit(n int64) ReaderOption {
+	return func(c *readerConfig) error {
+		if n < 0 {
+			return fmt.Errorf("%w: negative limit %d", ErrReadLimit, n)
+		}
+		c.readLimit = n
+		return nil
+	}
+}
+
+// WithMetadataMode selects how much metadata containers read. The default is
+// MetadataAll. MetadataTextOnly skips artwork, so a seekable input does not
+// read it and a forward-only input does not keep it in memory.
+func WithMetadataMode(mode MetadataMode) ReaderOption {
+	return func(c *readerConfig) error {
+		if mode > MetadataNone {
+			return fmt.Errorf("media: unknown metadata mode %d", mode)
+		}
+		c.metadata = mode
+		return nil
+	}
+}
+
+// WithoutFullScan keeps the reader from reading the whole input to find a
+// length or a seek point. Probe then reports a length only when the header
+// gives one or a container can estimate it, and a seek in a container that
+// would otherwise index the file may land near the requested time instead
+// of on it. It reaches demuxers as DemuxOptions.NoFullScan.
+func WithoutFullScan() ReaderOption {
+	return func(c *readerConfig) error {
+		c.noFullScan = true
 		return nil
 	}
 }

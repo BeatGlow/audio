@@ -22,5 +22,37 @@
 //	}
 //	defer r.Close()
 //
+// # Probe cost
+//
+// [Probe] opens the container and reads no packets. On a seekable input it
+// reads the first 64 KiB once and serves the signature checks of every
+// container from it, then reads what the matching container needs to
+// describe the streams. [WithReadLimit] caps the bytes read,
+// [WithMetadataMode] with [MetadataTextOnly] skips artwork, and
+// [WithoutFullScan] keeps the reader from reading the whole input for a
+// length or a seek point. On a forward-only input [ProbeReader] hands back
+// the bytes it consumed. Each container package documents the ranges it
+// reads. In short:
+//
+//   - Constant cost: AAC (ADTS), AC-3, DSF, DTS, TrueHD and WavPack read
+//     their head; SACD reads its table of contents sectors; MP3 reads its
+//     head and the last 512 bytes. Audio CD reads the disc's table of
+//     contents or the cue sheet.
+//   - Cost that grows with the metadata: AIFF, APE, ASF, CAF, DSDIFF, FLAC,
+//     ID3, Ogg, TTA and WAVE walk chunk or block headers and read their
+//     tags. Artwork is read only by APE, TTA and Ogg, in every mode.
+//   - Cost that grows with the file: MP4 reads its sample tables, and every
+//     fragment header of a fragmented file; Matroska visits each cluster
+//     header; CAF reads the packet table of variable packet formats; FLAC
+//     and TTA read their seek tables.
+//   - A sequencer loads the whole module.
+//
+// SACD, whose signature lies at sector 510, is a [DeepProber]: it probes only
+// when no other format recognizes the input, with one read there.
+//
+// A length that takes a full scan, such as an Ogg file's last granule
+// position or the frame count of a variable bitrate MP3 file without a tag,
+// is left to [StreamLengther] and the Reader, and Probe reports [NoTime].
+//
 // See docs/design.md in the repository for the rules behind these contracts.
 package media

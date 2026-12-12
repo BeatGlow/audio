@@ -14,4 +14,16 @@
 // to the start of the frame for DST, and reads the ID3 chunk as file-level
 // metadata. A forward-only input reads the audio only. A leading ID3v2 tag is
 // read through [github.com/BeatGlow/audio/media/container/id3].
+//
+// Probing reads the first 16 bytes. Opening reads the form header and
+// top-level chunk headers (12 bytes each) up to the DSD or DST chunk, the
+// PROP chunk's property headers and the FS, CMPR and CHNL fields, and for
+// DST the FRTE chunk. With random access and unless [media.MetadataNone] is
+// set it also walks the top-level chunk headers of the whole file to find
+// the ID3 chunk, and reads that tag. Text frames are read in full and only
+// the start of each picture frame, so [media.MetadataTextOnly] drops the
+// picture entries without reading less. The cost depends on the number of
+// chunks and the tag size, not on the audio length. There is no
+// [media.StreamLengther], because the length comes from the header.
+// Forward-only input reads the same header sequentially and no tags.
 package dsdiff

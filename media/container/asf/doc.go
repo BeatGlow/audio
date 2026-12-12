@@ -30,4 +30,18 @@
 // forward-only input. Tags are file-level metadata: the content description and
 // the extended content and metadata objects. A leading ID3v2 tag is read through
 // [github.com/BeatGlow/audio/media/container/id3].
+//
+// Probing reads the first 30 bytes. Opening reads the whole header object:
+// every object header in it (24 bytes each, at most 4096), the file
+// properties, the audio stream properties and, unless [media.MetadataNone]
+// is set, the content description, extended content and metadata objects in
+// full (4 MiB in all). It then reads the 50-byte data object header. The
+// cost depends on the size of the header, not on the file size. The reader
+// has no artwork, so [media.MetadataTextOnly] changes nothing.
+// [media.StreamLengther] reads every packet of the data object to count the
+// frames of a version 1 or 2 stream, which grows with the file size, and
+// reads nothing for other formats. [media.Probe] does not call it, so a probe
+// of a version 1 or 2 stream reports the length as [media.NoTime].
+// Forward-only input fails with
+// [media.ErrSeekRequired].
 package asf

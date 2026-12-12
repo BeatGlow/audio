@@ -1,13 +1,19 @@
 package media
 
 import (
+	"bytes"
 	"context"
+	"errors"
 	"io"
 	"slices"
 
 	"github.com/BeatGlow/audio"
 	"github.com/BeatGlow/audio/tag"
 )
+
+// ErrReadLimit reports a read that would pass the limit set by
+// WithReadLimit.
+var ErrReadLimit = errors.New("media: read limit exceeded")
 
 // Info describes what Probe found in an input.
 type Info struct {
@@ -30,11 +36,79 @@ type Info struct {
 // A recognized file that holds no audio yet, such as one still being written
 // or copied, reports [ErrNoAudio]. A header cut short reports
 // io.ErrUnexpectedEOF.
-func Probe(ctx context.Context, r io.Reader) (Info, error) {
+//
+// WithICY, WithTrack, WithOpenFile, WithInputName, WithReadLimit,
+// WithMetadataMode and WithoutFullScan apply. WithRateHz, WithOutputEncoding,
+// WithStream and WithPacketLimit have no effect.
+//
+// Probe reads no packets and does not call StreamLength, so a stream whose
+// header gives no length reports NoTime unless its container can estimate
+// one, as for a constant bitrate MP3 file, in which case FramesEstimated is
+// set. With WithoutFullScan a container may also estimate where it would
+// otherwise leave the length to a full scan. On a seekable input the first
+// 64 KiB is read once and small reads are served from a few larger ones,
+// because each read can be a round trip on a network share.
+func Probe(ctx context.Context, r io.Reader, options ...ReaderOption) (Info, error) {
 	if ctx == nil {
 		return Info{}, audio.ErrNilContext
 	}
-	op, err := open(ctx, r, readerConfig{describe: true})
+	cfg, err := newReaderConfig(options)
+	if err != nil {
+		return Info{}, err
+	}
+	return probe(ctx, r, cfg)
+}
+
+// ProbeReader is Probe that also returns a reader that yields the input from
+// where Probe started.
+//
+// For a seekable input that is r itself, at its starting position. For a
+// forward-only input the reader replays every byte that Probe took from r,
+// then continues with r, so nothing of a live stream is lost. The replayed
+// bytes are the raw bytes read from r, below any ICY decoding, so the reader
+// can go to NewReader with the same WithICY option. The replay is held in
+// memory, which WithReadLimit bounds.
+//
+// The reader is not nil when r is not nil and ctx is valid, even when err is
+// not nil, so the caller can still use the input.
+func ProbeReader(ctx context.Context, r io.Reader, options ...ReaderOption) (Info, io.Reader, error) {
+	if ctx == nil {
+		return Info{}, nil, audio.ErrNilContext
+	}
+	cfg, err := newReaderConfig(options)
+	if err != nil {
+		return Info{}, r, err
+	}
+	if isRandomAccess(ctx, r, cfg) {
+		info, err := probe(ctx, r, cfg)
+		return info, r, err
+	}
+	rec := &recorder{r: r}
+	info, err := probe(ctx, rec, cfg)
+	return info, io.MultiReader(bytes.NewReader(rec.buf), r), err
+}
+
+// recorder keeps the bytes read from r.
+type recorder struct {
+	r   io.Reader
+	buf []byte
+}
+
+func (c *recorder) Read(p []byte) (int, error) {
+	n, err := c.r.Read(p)
+	c.buf = append(c.buf, p[:n]...)
+	return n, err
+}
+
+func probe(ctx context.Context, r io.Reader, cfg readerConfig) (Info, error) {
+	cfg.describe, cfg.cacheReads = true, true
+	if seeker, ok := r.(io.Seeker); ok && isRandomAccess(ctx, r, cfg) {
+		// The reader owns the position of a seek-only input while it works.
+		if start, err := seeker.Seek(0, io.SeekCurrent); err == nil {
+			defer func() { _, _ = seeker.Seek(start, io.SeekStart) }()
+		}
+	}
+	op, err := open(ctx, r, cfg)
 	if err != nil {
 		return Info{}, err
 	}

@@ -58,46 +58,77 @@ func apeTrailerSize(input []byte) int {
 	return preambleSize + int(tagSize)
 }
 
+// xingTag holds the fields of an Xing or Info tag. The layout is the public
+// Xing VBR header description: the tag id, 4 bytes of big-endian flags, then
+// in order the frame count (flag 1), the byte count (flag 2), a 100-byte seek
+// table (flag 4) and a quality value (flag 8).
+type xingTag struct {
+	Frames    uint32
+	HasFrames bool
+	Bytes     uint32 // Size of the stream counted from the tag frame.
+	HasBytes  bool
+	// TOC entry i is the byte position of i percent of the duration, as a
+	// fraction of Bytes over 256.
+	TOC        [100]byte
+	HasTOC     bool
+	LAMEOffset int // Where the LAME extension begins in the frame.
+}
+
 // Xing and Info tags follow the header, optional CRC and side information.
-// Only the audio frame count and position of the LAME extension are needed.
-func parseXing(frame []byte, sampleRate, channels int) (frames uint32, lameOffset int, ok bool) {
+func parseXingTag(frame []byte, sampleRate, channels int) (tag xingTag, ok bool) {
 	if len(frame) < HeaderSize {
-		return 0, 0, false
+		return tag, false
 	}
 	offset := HeaderSize + sideInfoSize(sampleRate, channels)
 	if frame[1]&1 == 0 {
 		offset += 2
 	}
 	if len(frame)-offset < 8 {
-		return 0, 0, false
+		return tag, false
 	}
 	switch string(frame[offset : offset+4]) {
 	case "Xing", "Info":
 	default:
-		return 0, 0, false
+		return tag, false
 	}
 	flags := binary.BigEndian.Uint32(frame[offset+4:])
 	offset += 8
 	if flags&1 != 0 {
 		if len(frame)-offset < 4 {
-			return 0, 0, false
+			return tag, false
 		}
-		frames = binary.BigEndian.Uint32(frame[offset:])
+		tag.Frames, tag.HasFrames = binary.BigEndian.Uint32(frame[offset:]), true
 		offset += 4
 	}
 	if flags&2 != 0 {
-		offset += 4 // byte count
+		if len(frame)-offset < 4 {
+			return tag, false
+		}
+		tag.Bytes, tag.HasBytes = binary.BigEndian.Uint32(frame[offset:]), true
+		offset += 4
 	}
 	if flags&4 != 0 {
-		offset += 100 // seek table
+		if len(frame)-offset < len(tag.TOC) {
+			return tag, false
+		}
+		copy(tag.TOC[:], frame[offset:])
+		tag.HasTOC = true
+		offset += len(tag.TOC)
 	}
 	if flags&8 != 0 {
 		offset += 4 // quality
 	}
 	if offset > len(frame) {
-		return 0, 0, false
+		return tag, false
 	}
-	return frames, offset, true
+	tag.LAMEOffset = offset
+	return tag, true
+}
+
+// Only the audio frame count and position of the LAME extension are needed.
+func parseXing(frame []byte, sampleRate, channels int) (frames uint32, lameOffset int, ok bool) {
+	tag, ok := parseXingTag(frame, sampleRate, channels)
+	return tag.Frames, tag.LAMEOffset, ok
 }
 
 func sideInfoSize(sampleRate, channels int) int {
@@ -127,10 +158,26 @@ func parseLAME(frame []byte, offset int) (delay, padding int, ok bool) {
 	return delay, padding, true
 }
 
-func parseVBRI(frame []byte) (frames uint32, ok bool) {
+// vbriTag holds the fields of a Fraunhofer VBRI tag, which sits at offset 36
+// of its frame: "VBRI", version (2 bytes), delay (2), quality (2), byte count
+// (4) and frame count (4), all big-endian.
+type vbriTag struct {
+	Bytes  uint32 // Size of the stream counted from the tag frame.
+	Frames uint32
+}
+
+func parseVBRITag(frame []byte) (tag vbriTag, ok bool) {
 	const offset = HeaderSize + 32
 	if len(frame) < offset+26 || string(frame[offset:offset+4]) != "VBRI" {
-		return 0, false
+		return tag, false
 	}
-	return binary.BigEndian.Uint32(frame[offset+14:]), true
+	return vbriTag{
+		Bytes:  binary.BigEndian.Uint32(frame[offset+10:]),
+		Frames: binary.BigEndian.Uint32(frame[offset+14:]),
+	}, true
+}
+
+func parseVBRI(frame []byte) (frames uint32, ok bool) {
+	tag, ok := parseVBRITag(frame)
+	return tag.Frames, ok
 }

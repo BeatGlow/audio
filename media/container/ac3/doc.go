@@ -21,4 +21,11 @@
 // The demuxer does not parse ID3 itself. The package imports
 // [github.com/BeatGlow/audio/media/container/id3], which skips leading ID3v2
 // tags and reports them as metadata.
+//
+// Probing reads the first 6 bytes. Opening reads the first packet through an
+// 8 KiB buffer: the first syncframe, and for E-AC-3 the dependent syncframes
+// that follow it. The cost does not depend on the file size. The demuxer
+// reads no tags of its own, so [media.MetadataTextOnly] and
+// [media.MetadataNone] change nothing, and it has no [media.StreamLengther].
+// Forward-only input is probed from its first 64 KiB the same way.
 package ac3

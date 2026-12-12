@@ -46,6 +46,26 @@ func ParseXing(frame []byte, sampleRate, channels int) (frames uint32, lameOffse
 	return parseXing(frame, sampleRate, channels)
 }
 
+// XingTag holds the fields of an Xing or Info tag. Each Has field reports
+// that the tag stores the field.
+type XingTag struct {
+	Frames    uint32 // Audio frames.
+	HasFrames bool
+	Bytes     uint32 // Size of the stream counted from the tag frame.
+	HasBytes  bool
+	// TOC entry i is the byte position of i percent of the duration, as a
+	// fraction of Bytes over 256.
+	TOC        [100]byte
+	HasTOC     bool
+	LAMEOffset int // Where the LAME extension begins in the frame.
+}
+
+// ParseXingTag reads an Xing or Info tag in a frame.
+func ParseXingTag(frame []byte, sampleRate, channels int) (XingTag, bool) {
+	tag, ok := parseXingTag(frame, sampleRate, channels)
+	return XingTag(tag), ok
+}
+
 // ParseLAME reads the encoder delay and padding of the LAME extension at
 // offset, in samples.
 func ParseLAME(frame []byte, offset int) (delay, padding int, ok bool) {
@@ -54,6 +74,18 @@ func ParseLAME(frame []byte, offset int) (delay, padding int, ok bool) {
 
 // ParseVBRI reads the frame count of a VBRI tag.
 func ParseVBRI(frame []byte) (frames uint32, ok bool) { return parseVBRI(frame) }
+
+// VBRITag holds the fields of a VBRI tag.
+type VBRITag struct {
+	Bytes  uint32 // Size of the stream counted from the tag frame.
+	Frames uint32
+}
+
+// ParseVBRITag reads the byte and frame counts of a VBRI tag.
+func ParseVBRITag(frame []byte) (VBRITag, bool) {
+	tag, ok := parseVBRITag(frame)
+	return VBRITag(tag), ok
+}
 
 // SideInfoSize returns the side information bytes of a frame with the given
 // sample rate and channel count, where an Xing tag starts after them.

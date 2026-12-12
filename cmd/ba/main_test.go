@@ -198,3 +198,32 @@ func TestTranscodeUsesExtensionOrExplicitFormatWithoutOverwriting(t *testing.T) 
 		})
 	}
 }
+
+// mp3-left-44100.mp3 has no Xing tag: 13 frames of 128 kbit/s at 44100 Hz,
+// 1152 samples each (ISO/IEC 11172-3 2.4.2.3), 339.59 ms. Probe estimates the
+// length from the size and the bitrate, and info marks it as an estimate.
+func TestInfoMarksEstimatedMP3Length(t *testing.T) {
+	const fixture = "../../testdata/mp3-left-44100.mp3"
+	var text, structured bytes.Buffer
+	if err := newCommand(&text, io.Discard).Run(t.Context(), []string{"ba", "info", fixture}); err != nil {
+		t.Fatal(err)
+	}
+	if want := "Stream 0:   mp3, 44100 Hz, 2 channels (stereo), about 339ms\n"; !strings.Contains(text.String(), want) {
+		t.Errorf("info output:\n%s\nwant a line %q", text.String(), want)
+	}
+	if err := newCommand(&structured, io.Discard).Run(t.Context(), []string{"ba", "info", "--json", fixture}); err != nil {
+		t.Fatal(err)
+	}
+	var got struct {
+		Streams []struct {
+			DurationMS        int64 `json:"duration_ms"`
+			DurationEstimated bool  `json:"duration_estimated"`
+		} `json:"streams"`
+	}
+	if err := json.Unmarshal(structured.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Streams) != 1 || got.Streams[0].DurationMS != 339 || !got.Streams[0].DurationEstimated {
+		t.Fatalf("incorrect MP3 info:\n%s", structured.Bytes())
+	}
+}

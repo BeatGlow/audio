@@ -21,4 +21,22 @@
 // A muxer writes its header with the first packet or at Finish, so add every
 // stream first. A destination that seeks gets the segment size and duration at
 // Finish, and other destinations get a segment of unknown size.
+//
+// Probing reads the first 1 KiB, enough for the EBML header and the segment
+// id. Opening reads the EBML header, the segment header and the Info and
+// Tracks elements in full (4 MiB each at most), and skips the other elements
+// before the first cluster by seeking. It then reads the first packet of
+// each audio track from the first clusters, up to 4096 packets in all. With
+// random access it also walks the top-level elements of the whole segment:
+// one header per element and the 16 bytes that start each cluster, and the
+// Cues (16 MiB at most). Unless [media.MetadataNone] is set it reads the
+// Tags in full (16 MiB at most) and the headers of the attachments, not
+// their data. The walk makes the cost depend on the number of clusters, so
+// on the file size. [media.MetadataTextOnly] drops the picture entries
+// without reading less. [media.StreamLengther] reads every packet of the
+// file to add up the durations for codecs with an exact packet length, and
+// reads nothing for the others. [media.Probe] does not call it, so a probe
+// reports only the length the Info element gives. Forward-only input reads from the start up
+// to the first cluster, parses the Tags and Cues it passes and does not
+// walk.
 package matroska

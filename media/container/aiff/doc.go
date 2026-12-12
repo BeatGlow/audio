@@ -17,4 +17,16 @@
 // Reading needs random access and returns [media.ErrSeekRequired] for
 // forward-only input. A leading ID3v2 tag is read through
 // [github.com/BeatGlow/audio/media/container/id3].
+//
+// Probing reads the 12-byte FORM header and walks chunk headers (8 bytes
+// each, at most 64) to read the 18 bytes of the COMM chunk. Opening repeats
+// that walk for COMM, CHAN, SSND, INST and, for a loop, MARK. Unless
+// [media.MetadataNone] is set it then walks every chunk header of the file
+// (at most 4096) and reads the text chunks and the ID3 chunk in full. The
+// sound data is not read, so the cost depends on the number of chunks and
+// the size of the tags, not on the audio length. Only the start of each ID3
+// picture frame is read, so [media.MetadataTextOnly] drops the picture
+// entries without reading less. There is no [media.StreamLengther], because
+// COMM gives the length. Forward-only input fails with
+// [media.ErrSeekRequired].
 package aiff

@@ -34,4 +34,14 @@
 // The demuxer reads no tags. Files from before WavPack 4 and files with a
 // wrapper are not handled. A leading ID3v2 tag is read through
 // [github.com/BeatGlow/audio/media/container/id3].
+//
+// Probing reads the first 32 bytes (the block header). Opening reads blocks
+// from the start in full, with their metadata, up to and including the first
+// block that holds audio, and for DSD the whole first block group. The cost
+// does not depend on the file size. A hybrid file with
+// [media.DemuxOptions.OpenFile] also opens the ".wvc" file but reads nothing
+// from it. The demuxer reads no tags, so [media.MetadataTextOnly] and
+// [media.MetadataNone] change nothing, and it has no [media.StreamLengther]:
+// the length comes from the block header. Forward-only input reads the same
+// blocks sequentially.
 package wavpack

@@ -18,4 +18,17 @@
 // metadata.
 //
 // The muxer writes one stream as one link and needs no seeking.
+//
+// Probing reads the first 282 bytes, the page header and its largest lacing
+// table. Opening reads the header packets of the first link in full through
+// a 64 KiB buffer (8 MiB at most), including the comment header and any
+// picture in it, and the first audio page. Chained links after the first are
+// not read. The cost does not depend on the file size. The headers are read
+// in every mode, so [media.MetadataTextOnly] and [media.MetadataNone] only
+// drop what was read. [media.StreamLengther] reads the page header and
+// lacing table of every page of the link (27 to 282 bytes each) to find the
+// last granule position, which grows with the file size, and reads no packet
+// data. [media.Probe] does not call it, so a probe reports the length as
+// [media.NoTime]. Forward-only input reads the same headers from the start
+// and has no length.
 package ogg

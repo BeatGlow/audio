@@ -109,7 +109,7 @@ func TestPacketsAreFramesAtTheirOffsets(t *testing.T) {
 					}
 				}
 				// Frames is the presented length: the packets less both trims.
-				if s.Frames != media.NoTime {
+				if s.Frames != media.NoTime && !s.FramesEstimated {
 					total := int64(len(packets))*spf - s.PreSkip - trim
 					if s.Frames != total {
 						t.Errorf("Frames %d, but the packets present %d", s.Frames, total)
