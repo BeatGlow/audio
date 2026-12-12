@@ -238,11 +238,47 @@ func TestMixBackend_FailsWithErrFormatWhenBackendRefusesSourceLayout(t *testing.
 	if !errors.Is(err, audio.ErrFormat) {
 		t.Fatalf("err %v, want ErrFormat", err)
 	}
-	if len(b.opens) != 1 {
+	// F32 first, then the integer encodings a hw: device may have.
+	if len(b.opens) != 4 || b.opens[0].Encoding != f32 {
 		t.Fatalf("opens %+v", b.opens)
+	}
+	for _, o := range b.opens {
+		if !slices.Equal(o.Layout, format51(f32).Layout) {
+			t.Fatalf("MixBackend opened another layout: %+v", b.opens)
+		}
 	}
 	if p.PCMFormat().RateHz != 0 {
 		t.Fatal("failed Configure fixed a format")
+	}
+}
+
+// TestConfigure_FallsBackToAnIntegerEncoding plays float32 on a device that
+// opens only S16, as a hw: ALSA PCM may.
+func TestConfigure_FallsBackToAnIntegerEncoding(t *testing.T) {
+	b, p := newFake(t, audio.StereoLayout, MixAuto)
+	s16 := audio.Encoding{Kind: audio.SignedPCM, Bits: 16}
+	b.refuse = func(f audio.Format) bool { return f.Encoding != s16 }
+	src := rawSource[float32](t, audio.Format{RateHz: 48000, Layout: audio.StereoLayout, Encoding: f32})
+	_, sink, err := Connect[float32](p, src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := sink.PCMFormat().Encoding; got != f32 {
+		t.Fatalf("sink encoding %+v, want the source's", got)
+	}
+	if got := p.PCMFormat().Encoding; got != s16 {
+		t.Fatalf("device encoding %+v, want S16", got)
+	}
+	// The first pass tries F32 in every layout, the second the integers.
+	want := []audio.Format{
+		{RateHz: 48000, Layout: audio.StereoLayout, Encoding: f32},
+		{RateHz: 48000, Layout: audio.MonoLayout, Encoding: f32},
+		{RateHz: 48000, Layout: audio.StereoLayout, Encoding: audio.Encoding{Kind: audio.SignedPCM, Bits: 32}},
+		{RateHz: 48000, Layout: audio.StereoLayout, Encoding: audio.Encoding{Kind: audio.SignedPCM, Bits: 24}},
+		{RateHz: 48000, Layout: audio.StereoLayout, Encoding: s16},
+	}
+	if !slices.EqualFunc(b.opens, want, func(a, b audio.Format) bool { return a.Equal(b) }) {
+		t.Fatalf("opens %+v, want %+v", b.opens, want)
 	}
 }
 
