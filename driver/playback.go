@@ -81,7 +81,11 @@ type Playback interface {
 	// encoding the device opened.
 	// The first call fixes the format and an equal call changes nothing.
 	// A different format reopens the stream, but only before any write or
-	// after Drain or Drop.
+	// after Drain or Drop. It closes the old stream before it opens the new
+	// one, since some devices allow one open at a time. If the new format
+	// fails to open, Configure returns the error and the Playback is left
+	// unconfigured, as before the first Configure; a later Configure may
+	// try again.
 	Configure(format audio.Format) (audio.Format, error)
 	// PCMFormat is the negotiated format, or the zero Format before Configure.
 	PCMFormat() audio.Format
@@ -269,16 +273,18 @@ func (p *playback) Configure(format audio.Format) (audio.Format, error) {
 			return audio.Format{}, errors.New("driver: playback format cannot change after writes until Drain")
 		}
 	}
+	if p.stream != nil {
+		// Close first: a device that allows one open at a time, such as an
+		// ALSA hw: PCM, refuses a second open while the old stream holds it.
+		old := p.stream
+		p.unconfigure()
+		if err := old.Close(); err != nil {
+			return audio.Format{}, err
+		}
+	}
 	next, got, err := p.negotiate(format)
 	if err != nil {
 		return audio.Format{}, err
-	}
-	if p.stream != nil {
-		old := p.stream
-		p.stream = nil
-		if err := old.Close(); err != nil {
-			return audio.Format{}, errors.Join(err, next.Close())
-		}
 	}
 	p.stream = next
 	p.requested = format.Clone()
@@ -287,6 +293,16 @@ func (p *playback) Configure(format audio.Format) (audio.Format, error) {
 	p.gen++
 	p.written, p.drained, p.paused, p.last = false, false, false, 0
 	return p.format.Clone(), nil
+}
+
+// unconfigure drops the stream and the state that belongs to it, so that a
+// failed reopen leaves p as it is before the first Configure. Sinks of the
+// old stream see the new generation.
+func (p *playback) unconfigure() {
+	p.stream = nil
+	p.requested, p.format, p.encoding = audio.Format{}, audio.Format{}, audio.Encoding{}
+	p.gen++
+	p.written, p.drained, p.paused, p.last = false, false, false, 0
 }
 
 func validateRequest(format audio.Format) error {

@@ -70,6 +70,7 @@ type fakeBackend struct {
 	rate      int                     // Replaces the requested rate when set.
 	reorder   bool                    // Reverses the opened layout.
 	opens     []audio.Format          // Every open request.
+	exclusive bool                    // Open fails while a stream is open.
 	streams   []*fakeStream
 }
 
@@ -77,6 +78,9 @@ func (b *fakeBackend) layout() audio.Layout { return b.device }
 
 func (b *fakeBackend) open(_ context.Context, format audio.Format) (stream, error) {
 	b.opens = append(b.opens, format.Clone())
+	if b.exclusive && slices.ContainsFunc(b.streams, func(s *fakeStream) bool { return !s.closed }) {
+		return nil, errors.New("fake: device or resource busy")
+	}
 	if b.refuse != nil && b.refuse(format) {
 		return nil, errors.New("fake: refused")
 	}
@@ -249,6 +253,49 @@ func TestMixBackend_FailsWithErrFormatWhenBackendRefusesSourceLayout(t *testing.
 	}
 	if p.PCMFormat().RateHz != 0 {
 		t.Fatal("failed Configure fixed a format")
+	}
+}
+
+// TestConfigure_ReopensExclusiveDevice changes the format on a device that
+// allows one open at a time, as an ALSA hw: PCM or a plug over one does.
+func TestConfigure_ReopensExclusiveDevice(t *testing.T) {
+	b, p := newFake(t, audio.StereoLayout, MixAuto)
+	b.exclusive = true
+	if _, err := p.Configure(stereo(44100, f32)); err != nil {
+		t.Fatal(err)
+	}
+	gen := p.gen
+	p.written, p.drained = true, true // Played a track and drained it.
+
+	got, err := p.Configure(stereo(48000, f32))
+	if err != nil {
+		t.Fatalf("format change on an exclusive device: %v", err)
+	}
+	if got.RateHz != 48000 || len(b.streams) != 2 || !b.streams[0].closed || b.streams[1].closed {
+		t.Fatalf("got %+v, streams %d, first closed %v", got, len(b.streams), b.streams[0].closed)
+	}
+	if p.gen <= gen || p.written || p.drained {
+		t.Fatalf("gen %d (was %d), written %v, drained %v", p.gen, gen, p.written, p.drained)
+	}
+
+	// A format the device refuses leaves the Playback unconfigured.
+	gen = p.gen
+	b.refuse = func(f audio.Format) bool { return f.RateHz == 96000 }
+	if _, err := p.Configure(stereo(96000, f32)); err == nil {
+		t.Fatal("Configure succeeded on a refused format")
+	}
+	if !b.streams[1].closed || p.stream != nil || !p.PCMFormat().Equal(audio.Format{}) || p.gen <= gen {
+		t.Fatalf("after a failed reopen: stream %v, format %+v, gen %d", p.stream, p.PCMFormat(), p.gen)
+	}
+	if frames, _, err := p.Position(); frames != 0 || err != nil {
+		t.Errorf("Position after a failed reopen = %d, %v; want zero as before Configure", frames, err)
+	}
+	// The next track still configures.
+	if got, err := p.Configure(stereo(48000, f32)); err != nil || got.RateHz != 48000 {
+		t.Fatalf("Configure after a failed reopen: %+v, %v", got, err)
+	}
+	if p.gen <= gen {
+		t.Fatalf("gen %d did not advance", p.gen)
 	}
 }
 
