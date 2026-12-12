@@ -83,7 +83,7 @@ func (s snapshot) detect(ctx context.Context, at io.ReaderAt, size int64, withSe
 				continue
 			}
 			if err != nil {
-				return nil, fmt.Errorf("media: probe %s: %w", d.Name(), err)
+				return nil, probeError(d.Name(), err)
 			}
 			if found {
 				return d, nil
@@ -101,7 +101,7 @@ func (s snapshot) detect(ctx context.Context, at io.ReaderAt, size int64, withSe
 			}
 			found, err := t.Probe(ctx, at, size)
 			if err != nil {
-				return nil, nil, fmt.Errorf("media: probe %s: %w", t.Name(), err)
+				return nil, nil, probeError(t.Name(), err)
 			}
 			if found {
 				return nil, t, nil
@@ -119,6 +119,21 @@ func (s snapshot) detect(ctx context.Context, at io.ReaderAt, size int64, withSe
 		return nil, nil, fmt.Errorf("media: input of %d bytes: %w", size, io.ErrUnexpectedEOF)
 	}
 	return nil, nil, ErrUnsupported
+}
+
+// probeError names the format whose probe failed. The read limit ends the
+// probe of whichever format reads next, so it is reported as the limiter's
+// own error, without a format name.
+func probeError(name string, err error) error {
+	if errors.Is(err, ErrReadLimit) {
+		for e := err; e != nil; e = errors.Unwrap(e) {
+			if errors.Unwrap(e) == ErrReadLimit {
+				return e
+			}
+		}
+		return ErrReadLimit
+	}
+	return fmt.Errorf("media: probe %s: %w", name, err)
 }
 
 func isDeep(d DemuxContainer) bool {

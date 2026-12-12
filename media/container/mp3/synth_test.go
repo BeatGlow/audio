@@ -405,3 +405,19 @@ func TestApproximateSeek(t *testing.T) {
 		})
 	}
 }
+
+// A read limit that ends the probe is reported by itself: the container whose
+// probe happened to read next did not fail, and the file is an MP3 file.
+func TestProbeReadLimitNamesNoContainer(t *testing.T) {
+	f := &countingFile{synth: newSynth(nil, []int{frame128}, hourFrames, nil)}
+	_, err := media.Probe(t.Context(), f, media.WithReadLimit(16))
+	if !errors.Is(err, media.ErrReadLimit) {
+		t.Fatalf("err = %v, want ErrReadLimit", err)
+	}
+	if want := "media: read limit exceeded: 16 bytes"; err.Error() != want {
+		t.Errorf("err = %q, want %q", err, want)
+	}
+	if f.bytesRead > 16 {
+		t.Errorf("read %d bytes past the limit of 16", f.bytesRead)
+	}
+}
