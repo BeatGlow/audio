@@ -13,45 +13,53 @@ import (
 )
 
 const (
-	movieAtom         = "moov"
-	trackAtom         = "trak"
-	mediaAtom         = "mdia"
-	userDataAtom      = "udta"
-	metadataAtom      = "meta"
-	keysAtom          = "keys"
-	itemListAtom      = "ilst"
-	dataAtom          = "data"
-	freeformAtom      = "----"
-	meanAtom          = "mean"
-	nameAtom          = "name"
-	itunesNamespace   = "itunes"
-	quickTimeUser     = "quicktime-udta"
-	itunesTitle       = "\xa9nam"
-	itunesArtists     = "\xa9ART"
-	itunesAlbum       = "\xa9alb"
-	itunesAlbumArt    = "aART"
-	itunesCover       = "covr"
-	itunesGenre       = "\xa9gen"
-	itunesGenreLegacy = "gnre"
-	itunesDate        = "\xa9day"
-	itunesTrackNumber = "trkn"
-	itunesDiscNumber  = "disk"
-	quickTimeTitle    = "com.apple.quicktime.title"
-	quickTimeArtists  = "com.apple.quicktime.artist"
-	quickTimeAlbum    = "com.apple.quicktime.album"
-	quickTimeArtwork  = "com.apple.quicktime.artwork"
-	quickTimeGenre    = "com.apple.quicktime.genre"
-	quickTimeDate     = "com.apple.quicktime.creationdate"
-	mp4ImageJPEG      = "image/jpeg"
-	mp4ImagePNG       = "image/png"
-	mp4Implicit       = 0
-	mp4UTF8           = 1
-	mp4UTF16          = 2
-	mp4JPEG           = 13
-	mp4PNG            = 14
-	maxTagAtoms       = 8192
-	maxTagValue       = 1 << 20
-	maxTagPayload     = 16 << 20
+	movieAtom             = "moov"
+	trackAtom             = "trak"
+	mediaAtom             = "mdia"
+	userDataAtom          = "udta"
+	metadataAtom          = "meta"
+	keysAtom              = "keys"
+	itemListAtom          = "ilst"
+	dataAtom              = "data"
+	freeformAtom          = "----"
+	meanAtom              = "mean"
+	nameAtom              = "name"
+	itunesNamespace       = "itunes"
+	quickTimeUser         = "quicktime-udta"
+	itunesTitle           = "\xa9nam"
+	itunesArtists         = "\xa9ART"
+	itunesAlbum           = "\xa9alb"
+	itunesAlbumArt        = "aART"
+	itunesCover           = "covr"
+	itunesGenre           = "\xa9gen"
+	itunesGenreLegacy     = "gnre"
+	itunesDate            = "\xa9day"
+	itunesTrackNumber     = "trkn"
+	itunesDiscNumber      = "disk"
+	itunesComposer        = "\xa9wrt"
+	itunesComment         = "\xa9cmt"
+	itunesSortTitle       = "sonm"
+	itunesSortArtist      = "soar"
+	itunesSortAlbumArtist = "soaa"
+	itunesCompilation     = "cpil"
+	itunesTempo           = "tmpo"
+	quickTimeTitle        = "com.apple.quicktime.title"
+	quickTimeArtists      = "com.apple.quicktime.artist"
+	quickTimeAlbum        = "com.apple.quicktime.album"
+	quickTimeArtwork      = "com.apple.quicktime.artwork"
+	quickTimeGenre        = "com.apple.quicktime.genre"
+	quickTimeDate         = "com.apple.quicktime.creationdate"
+	mp4ImageJPEG          = "image/jpeg"
+	mp4ImagePNG           = "image/png"
+	mp4Implicit           = 0
+	mp4UTF8               = 1
+	mp4UTF16              = 2
+	mp4Integer            = 21 // Big-endian signed integer of 1 to 4 bytes.
+	mp4JPEG               = 13
+	mp4PNG                = 14
+	maxTagAtoms           = 8192
+	maxTagValue           = 1 << 20
+	maxTagPayload         = 16 << 20
 )
 
 // ReadTags reads file metadata and metadata on the selected audio track.
@@ -298,6 +306,9 @@ func (r *mp4TagReader) readValue(value FileBox, native string, name metadataName
 			}
 			break
 		}
+		if native == itunesCompilation || native == itunesTempo {
+			return r.readInteger(value, start, native, name, key, scope, binary.BigEndian.Uint32(head[4:]))
+		}
 		if key != tag.TrackNumber && key != tag.DiscNumber {
 			return nil
 		}
@@ -313,6 +324,11 @@ func (r *mp4TagReader) readValue(value FileBox, native string, name metadataName
 		if total := binary.BigEndian.Uint16(position[2:]); total != 0 {
 			text += "/" + strconv.FormatUint(uint64(total), 10)
 		}
+	case mp4Integer:
+		if native != itunesCompilation && native != itunesTempo {
+			return nil
+		}
+		return r.readInteger(value, start, native, name, key, scope, binary.BigEndian.Uint32(head[4:]))
 	case mp4UTF8:
 		var err error
 		text, err = r.readText(start, value.End)
@@ -339,6 +355,32 @@ func (r *mp4TagReader) readValue(value FileBox, native string, name metadataName
 		Scope:      scope,
 		Locale:     binary.BigEndian.Uint32(head[4:]),
 		Values:     []string{text},
+	})
+	return nil
+}
+
+// readInteger reads the cpil flag or the tmpo tempo, which iTunes stores as a
+// big-endian integer of 1 to 4 bytes (data type 21, or the implicit type 0).
+func (r *mp4TagReader) readInteger(value FileBox, start int64, native string, name metadataName, key tag.Key, scope tag.Scope, locale uint32) error {
+	size := value.End - start
+	if size < 1 || size > 4 {
+		return nil
+	}
+	raw, err := r.readBytes(start, value.End)
+	if err != nil {
+		return err
+	}
+	var n int64
+	for _, b := range raw {
+		n = n<<8 | int64(b) // Read as unsigned: tmpo is a uint16.
+	}
+	r.result.Texts = append(r.result.Texts, tag.SourceTag{
+		Key:       key,
+		Namespace: name.namespace,
+		Name:      name.name,
+		Scope:     scope,
+		Locale:    locale,
+		Values:    []string{strconv.FormatInt(n, 10)},
 	})
 	return nil
 }
@@ -416,9 +458,72 @@ func legacyTextKey(native string) tag.Key {
 		return tag.Album
 	case itunesAlbumArt:
 		return tag.AlbumArtists
+	case itunesComposer:
+		return tag.Composers
+	case itunesComment:
+		return tag.Comment
 	default:
 		return tag.Unknown
 	}
+}
+
+// itunesExtKey maps the iTunes atoms for the extended keys: sort names,
+// compilation and tempo, as in the MusicBrainz Picard tag mapping table (iTunes
+// MP4 column), https://picard-docs.musicbrainz.org/en/latest/_static/MusicBrainz_Picard_Tag_Map.html.
+func itunesExtKey(native string) tag.Key {
+	switch native {
+	case itunesSortTitle:
+		return tag.SortTitle
+	case itunesSortArtist:
+		return tag.SortArtist
+	case itunesSortAlbumArtist:
+		return tag.SortAlbumArtist
+	case itunesCompilation:
+		return tag.Compilation
+	case itunesTempo:
+		return tag.BPM
+	default:
+		return tag.Unknown
+	}
+}
+
+// freeformKey maps a freeform atom name in the "com.apple.iTunes" namespace.
+// The names are those of the Picard table, which lists CONDUCTOR, LABEL,
+// CATALOGNUMBER, DISCSUBTITLE, initialkey and the MusicBrainz names. Picard
+// lists no iTunes atom for the original date; ORIGINALDATE, the Vorbis name,
+// is the de facto choice, and BPM carries tempos that tmpo cannot hold.
+// Matching ignores case. Note that "MusicBrainz Track Id" names the recording
+// and "MusicBrainz Release Track Id" the release track.
+func freeformKey(name string) tag.Key {
+	switch strings.ToLower(name) {
+	case "conductor":
+		return tag.Conductors
+	case "label":
+		return tag.Labels
+	case "catalognumber":
+		return tag.CatalogNumbers
+	case "discsubtitle":
+		return tag.DiscSubtitle
+	case "originaldate":
+		return tag.OriginalDate
+	case "initialkey":
+		return tag.InitialKey
+	case "bpm":
+		return tag.BPM
+	case "musicbrainz release track id":
+		return tag.MusicBrainzTrackID
+	case "musicbrainz track id":
+		return tag.MusicBrainzRecordingID
+	case "musicbrainz album id":
+		return tag.MusicBrainzReleaseID
+	case "musicbrainz release group id":
+		return tag.MusicBrainzReleaseGroupID
+	case "musicbrainz artist id":
+		return tag.MusicBrainzArtistIDs
+	case "musicbrainz album artist id":
+		return tag.MusicBrainzAlbumArtistIDs
+	}
+	return tag.Unknown
 }
 
 func mp4MetadataKey(native string, name metadataName) tag.Key {
@@ -435,7 +540,13 @@ func mp4MetadataKey(native string, name metadataName) tag.Key {
 		return tag.Album
 	default:
 		if native == freeformAtom && strings.EqualFold(name.namespace, "com.apple.iTunes") {
-			return tagdata.ReplayGainKey(name.name)
+			if key := tagdata.ReplayGainKey(name.name); key != tag.Unknown {
+				return key
+			}
+			return freeformKey(name.name)
+		}
+		if key := itunesExtKey(native); key != tag.Unknown {
+			return key
 		}
 		return legacyTextKey(native)
 	}

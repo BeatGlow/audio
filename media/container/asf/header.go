@@ -251,6 +251,14 @@ func (info *header) addTag(name string, kind uint16, data []byte) {
 	switch {
 	case kind == 0:
 		value = asfString(data)
+	case kind == 2 && (len(data) == 4 || len(data) == 2):
+		// BOOL is a DWORD in the Extended Content Description Object and a
+		// WORD in the Metadata Objects.
+		if binary.LittleEndian.Uint16(data) != 0 || len(data) == 4 && binary.LittleEndian.Uint16(data[2:]) != 0 {
+			value = "1"
+		} else {
+			value = "0"
+		}
 	case kind == 3 && len(data) == 4:
 		value = strconv.FormatUint(uint64(binary.LittleEndian.Uint32(data)), 10)
 	case kind == 4 && len(data) == 8:
@@ -279,11 +287,66 @@ func (info *header) addTag(name string, kind uint16, data []byte) {
 		key = tag.TrackNumber
 	case "wm/partofset":
 		key = tag.DiscNumber
+	default:
+		key = extendedKey(name)
 	}
 	info.Metadata.Texts = append(info.Metadata.Texts, tag.SourceTag{
 		Namespace: "asf", Name: name, Values: []string{value},
 		Key: key,
 	})
+}
+
+// extendedKey maps the attribute names of the extended keys. The WM/ names are
+// those of the Windows Media attribute list (ASF Specification 01.20.05 and the
+// Windows Media Format SDK attribute reference), the MusicBrainz/ names those of
+// the ASF/Windows Media column of the MusicBrainz Picard tag mapping table,
+// https://picard-docs.musicbrainz.org/en/latest/_static/MusicBrainz_Picard_Tag_Map.html.
+// Note that "MusicBrainz/Track Id" names the recording and "MusicBrainz/Release
+// Track Id" the release track. Description, the comment, comes from the Content
+// Description Object. The table lists no performer attribute. Matching ignores
+// case. WM/OriginalReleaseYear is the older form of WM/OriginalReleaseTime.
+func extendedKey(name string) tag.Key {
+	switch strings.ToLower(name) {
+	case "wm/composer":
+		return tag.Composers
+	case "wm/conductor":
+		return tag.Conductors
+	case "wm/titlesortorder":
+		return tag.SortTitle
+	case "wm/artistsortorder":
+		return tag.SortArtist
+	case "wm/albumartistsortorder":
+		return tag.SortAlbumArtist
+	case "wm/iscompilation":
+		return tag.Compilation
+	case "wm/originalreleasetime", "wm/originalreleaseyear":
+		return tag.OriginalDate
+	case "wm/setsubtitle":
+		return tag.DiscSubtitle
+	case "wm/publisher":
+		return tag.Labels
+	case "wm/catalogno":
+		return tag.CatalogNumbers
+	case "description":
+		return tag.Comment
+	case "wm/beatsperminute":
+		return tag.BPM
+	case "wm/initialkey":
+		return tag.InitialKey
+	case "musicbrainz/release track id":
+		return tag.MusicBrainzTrackID
+	case "musicbrainz/track id":
+		return tag.MusicBrainzRecordingID
+	case "musicbrainz/album id":
+		return tag.MusicBrainzReleaseID
+	case "musicbrainz/release group id":
+		return tag.MusicBrainzReleaseGroupID
+	case "musicbrainz/artist id":
+		return tag.MusicBrainzArtistIDs
+	case "musicbrainz/album artist id":
+		return tag.MusicBrainzAlbumArtistIDs
+	}
+	return tag.Unknown
 }
 
 func asfString(data []byte) string {
