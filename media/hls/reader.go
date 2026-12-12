@@ -18,6 +18,11 @@ import (
 // wants length bytes starting at offset, as EXT-X-BYTERANGE says, for example
 // with an HTTP Range header. The Fetch function owns networking, retries and
 // credentials.
+//
+// Error text from this package never holds the userinfo, query or fragment
+// of a URI, which can carry access tokens: the Reader removes them from the
+// text of the errors Fetch returns, and errors.Is and errors.As still reach
+// the original error.
 type Fetch func(ctx context.Context, uri string, offset, length int64) (io.ReadCloser, error)
 
 // Options configure a [Reader].
@@ -115,7 +120,7 @@ func NewReader(ctx context.Context, uri string, o Options) (*Reader, error) {
 			return nil, err
 		}
 		if pl.master {
-			return nil, fmt.Errorf("%w: variant %s is a multivariant playlist", ErrPlaylist, uri)
+			return nil, fmt.Errorf("%w: variant %s is a multivariant playlist", ErrPlaylist, redactURI(uri))
 		}
 	}
 	r.uri, r.pl, r.raw, r.changed = uri, pl, raw, true
@@ -126,16 +131,16 @@ func NewReader(ctx context.Context, uri string, o Options) (*Reader, error) {
 func (r *Reader) load(ctx context.Context, uri string) (*playlist, []byte, error) {
 	base, err := url.Parse(uri)
 	if err != nil {
-		return nil, nil, fmt.Errorf("hls: playlist URI: %w", err)
+		return nil, nil, fmt.Errorf("hls: playlist URI %s: %s", redactURI(uri), uriError(err))
 	}
 	r.lastStart = r.now()
 	rc, err := r.fetch(ctx, uri, 0, -1)
 	if err != nil {
-		return nil, nil, fmt.Errorf("hls: fetch playlist: %w", err)
+		return nil, nil, redactFetch("hls: fetch playlist", uri, err)
 	}
 	data, err := readPlaylist(rc)
 	if err != nil {
-		return nil, nil, fmt.Errorf("hls: read playlist: %w", err)
+		return nil, nil, redactFetch("hls: read playlist", uri, err)
 	}
 	pl, err := parsePlaylist(data, base)
 	if err != nil {
@@ -274,7 +279,7 @@ func (r *Reader) Next(ctx context.Context) (*Segment, error) {
 		if s, disc, ok := r.pick(); ok {
 			body, err := r.fetch(ctx, s.uri, s.offset, s.length)
 			if err != nil {
-				return nil, fmt.Errorf("hls: fetch segment %d: %w", s.seq, err)
+				return nil, redactFetch(fmt.Sprintf("hls: fetch segment %d", s.seq), s.uri, err)
 			}
 			r.prev = &onceCloser{ReadCloser: body}
 			r.next = s.seq + 1
