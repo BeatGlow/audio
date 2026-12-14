@@ -104,42 +104,42 @@ resample.frame-count = unknown
 resample.duration = unavailable
 resample.decode.frames = 191178
 resample.decode.end = eof
-resample.decode.sha256 = 1a372fb2e8cfe9916172b45273a2a16c19fedd1e8f41d7eb8a8ee0d326ce62cd
-resample.decode.ch0.stats = 0.1082379 0.7997103 -0.0007227 0
+resample.decode.sha256 = 9ac5ac6b06a1e1d243695ff735ba4eced7b65a978cf651e303be629bcf03c726
+resample.decode.ch0.stats = 0.1078643 0.7996654 -0.0007543 0
 resample.seek.middle = frame=95590 error=ok
 resample.seek.middle.update = count=1 frame=95590 exact=true
 resample.seek.middle.tail.frames = 95588
 resample.seek.middle.tail.end = eof
-resample.seek.middle.tail.sha256 = edeb4b073da5c22ca33806ab15ae853f61b8b1e3a9fb0687407b5a4a288d84d6
-resample.seek.middle.tail.ch0.stats = 0.1098804 0.7997103 -0.0016506 0
+resample.seek.middle.tail.sha256 = 27277a14ced9a95b2a7a8b32c9d40b179f12e45378689c61257919f3054a61b2
+resample.seek.middle.tail.ch0.stats = 0.1094094 0.7996654 -0.0016664 0
 resample.seek.middle.tail.matches-linear = true
 resample.seek.one = frame=1 error=ok
 resample.seek.one.update = count=1 frame=1 exact=true
 resample.seek.one.tail.frames = 191177
 resample.seek.one.tail.end = eof
-resample.seek.one.tail.sha256 = b93127207d0e15302e665f2badce04272d6bdf7a8a159e228af54d3f3ff17497
-resample.seek.one.tail.ch0.stats = 0.1082382 0.7997103 -0.0007227 0
+resample.seek.one.tail.sha256 = 3e4c4d4dc8aed6da18cfcf358e052e643c8a438d5c13eb6062cea4fc8f5c4316
+resample.seek.one.tail.ch0.stats = 0.1078646 0.7996654 -0.0007543 0
 resample.seek.one.tail.matches-linear = true
 resample.seek.last = frame=191177 error=ok
 resample.seek.last.update = count=1 frame=191177 exact=true
 resample.seek.last.tail.frames = 1
 resample.seek.last.tail.end = eof
-resample.seek.last.tail.sha256 = d8bea2295c6503307d6046ecb4c5fb69b26afe4c60cb244a1624ec98e62f1fb7
-resample.seek.last.tail.ch0.stats = 0.3122066 0.3122066 -0.3122066 0
+resample.seek.last.tail.sha256 = 9d30f55a0a69ea53e67a51ed0ce1084b330393f02cd1321aa2ad1c32513e7193
+resample.seek.last.tail.ch0.stats = 0.0189719 0.0189719 0.0189719 0
 resample.seek.last.tail.matches-linear = true
 resample.seek.start = frame=0 error=ok
 resample.seek.start.update = count=1 frame=0 exact=true
 resample.seek.start.tail.frames = 191178
 resample.seek.start.tail.end = eof
-resample.seek.start.tail.sha256 = 1a372fb2e8cfe9916172b45273a2a16c19fedd1e8f41d7eb8a8ee0d326ce62cd
-resample.seek.start.tail.ch0.stats = 0.1082379 0.7997103 -0.0007227 0
+resample.seek.start.tail.sha256 = 9ac5ac6b06a1e1d243695ff735ba4eced7b65a978cf651e303be629bcf03c726
+resample.seek.start.tail.ch0.stats = 0.1078643 0.7996654 -0.0007543 0
 resample.seek.start.tail.matches-linear = true
 resample.seek.third = frame=63726 error=ok
 resample.seek.third.update = count=1 frame=63726 exact=true
 resample.seek.third.tail.frames = 127452
 resample.seek.third.tail.end = eof
-resample.seek.third.tail.sha256 = 693b7659614b688f1d503baa1460631860e4f675ae4c49d8aac792fa76ba19d5
-resample.seek.third.tail.ch0.stats = 0.1103509 0.7997103 -0.0010897 0
+resample.seek.third.tail.sha256 = 52ce07039b3591acc2baa09ef455f28f5649720d5d0a44ec109764e28fec7afa
+resample.seek.third.tail.ch0.stats = 0.1097653 0.7996654 -0.0011378 0
 resample.seek.third.tail.matches-linear = true
 resample.seek.end = frame=191178 error=ok
 resample.seek.end.update = count=1 frame=191178 exact=true
@@ -158,8 +158,8 @@ resample.seek.recover = frame=47794 error=ok
 resample.seek.recover.update = count=1 frame=47794 exact=true
 resample.seek.recover.tail.frames = 143384
 resample.seek.recover.tail.end = eof
-resample.seek.recover.tail.sha256 = f82a46a985e096524c05c38d9ddbccca744209aaea18c45a7314af0401567987
-resample.seek.recover.tail.ch0.stats = 0.1040784 0.7997103 -0.0009680 0
+resample.seek.recover.tail.sha256 = 0f3d26da5a0d140382b3ecc22f111b1b628281b25045324b5316d2be10286ab3
+resample.seek.recover.tail.ch0.stats = 0.1035480 0.7996654 -0.0010151 0
 resample.seek.recover.tail.matches-linear = true
 truncated.0.open = open-error=unsupported-format
 truncated.0.inspect = codec="" rate=0 metadata-error=eof

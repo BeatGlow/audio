@@ -1,7 +1,7 @@
 decode.sha256 = 24f5de762fbabf97a237bac64498ce4fd8ec2e362a63b71f2b32bf2c364424ac
 convert.float32.sha256 = 24f5de762fbabf97a237bac64498ce4fd8ec2e362a63b71f2b32bf2c364424ac
 convert.int16.sha256 = 7d55e7e8546d442859df2b6092700eeb43533a2bd064e99f9ea15db633f25a5c
-resample.decode.sha256 = a3a04cec163ff631c519ea058b3ab6886016b44f3a8e7757948aa5795ece493d
+resample.decode.sha256 = b8afcf670f75e971bfc73d7eec25587543087836dc6c0ce48a5595f70b318b6d
 truncated.quarter.open = decoder="mpegts" rate=48000 channels=1 float32 count=unavailable frames=23040 end=eof sha256=da10bcef4e5f40c6553be6968cfa2696e442260902998ee30dd1f11dbb8a56e6 close=ok
 truncated.half.open = decoder="mpegts" rate=48000 channels=1 float32 count=unavailable frames=47616 end=eof sha256=0dfd1b8bf5245d47015d22009fdeaedbb60308621496c10f2c6f4951698fc286 close=ok
 truncated.nine-tenths.open = decoder="mpegts" rate=48000 channels=1 float32 count=unavailable frames=87552 end=eof sha256=43602c3ec7a0700d51fa4940c6235dbcb35247db6979572945aa1eff73854701 close=ok

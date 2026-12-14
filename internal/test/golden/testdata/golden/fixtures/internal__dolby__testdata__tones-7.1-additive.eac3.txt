@@ -59,15 +59,15 @@ resample.frame-count = unavailable
 resample.duration = unavailable
 resample.decode.frames = 4234
 resample.decode.end = eof
-resample.decode.sha256 = 724bccdaa1a2df28d88181b0090690750ece9edb3c3741e2128a18fd94cbc39d
-resample.decode.ch0.stats = 0.1174665 0.1846320 0.0007060 0
-resample.decode.ch1.stats = 0.1083341 0.1940367 -0.0000109 0
-resample.decode.ch2.stats = 0.1088767 0.1951860 0.0006948 0
-resample.decode.ch3.stats = 0.1157401 0.1982413 0.0015087 0
-resample.decode.ch4.stats = 0.1191025 0.1906209 0.0002781 0
-resample.decode.ch5.stats = 0.1150533 0.1927419 -0.0000083 0
-resample.decode.ch6.stats = 0.1238986 0.1855371 0.0000242 0
-resample.decode.ch7.stats = 0.1152772 0.1909814 0.0000053 0
+resample.decode.sha256 = 1e7bf069fcad156821f11717b9bb1e9d8f1b0229fbbc3bebeca743db8ca4c1dc
+resample.decode.ch0.stats = 0.1167454 0.1847641 0.0004259 0
+resample.decode.ch1.stats = 0.1075699 0.1941231 0.0000778 0
+resample.decode.ch2.stats = 0.1082055 0.1950916 0.0003042 0
+resample.decode.ch3.stats = 0.1157242 0.1982426 0.0013793 0
+resample.decode.ch4.stats = 0.1185383 0.1907949 0.0003719 0
+resample.decode.ch5.stats = 0.1142971 0.1918729 0.0003342 0
+resample.decode.ch6.stats = 0.1233158 0.1851314 0.0000022 0
+resample.decode.ch7.stats = 0.1146492 0.1917062 0.0000833 0
 truncated.0.open = open-error=unsupported-format
 truncated.0.inspect = codec="" rate=0 metadata-error=eof
 truncated.1.open = open-error=unexpected-eof

@@ -14,12 +14,24 @@ type PlanarResampler struct {
 	weights [][]float64
 	history [][]float64
 	taps    int
+	// window is the number of newest history frames the filter reads.
+	window int
+	// rows holds the coefficients of a Kaiser filter as float32, which halves
+	// the memory streamed per output. Rounding to float32 changes each
+	// coefficient by at most 6e-8 of its value.
+	rows [][]float32
+	// rows64 holds them as float64 when the table is small, which keeps
+	// the rounding error of the coefficients below the stopband level.
+	rows64  [][]float64
 	write   int
 	up      uint64
 	step    uint64
 	stepRem uint64
 	phase   uint64
 	needed  uint64
+	delay   int
+	// cascade is set for a ratio of 2 or more, which two stages convert.
+	cascade *kaiserCascade
 }
 
 // NewPlanarResampler designs a unity-gain filter with a stopband at the lower
@@ -56,10 +68,12 @@ func NewPlanarResampler(inputRateHz, outputRateHz, passbandHz, channels int) (*P
 		weights: make([][]float64, entries),
 		history: make([][]float64, channels),
 		taps:    taps,
+		window:  taps - 1,
 		up:      uint64(up),
 		step:    uint64(down / up),
 		stepRem: uint64(down % up),
 		needed:  1,
+		delay:   activeTaps / 2,
 	}
 	cutoff := (nyquist + float64(passbandHz)) / (2 * float64(inputRateHz))
 	weights := make([]float64, entries*taps)
@@ -86,6 +100,9 @@ func NewPlanarResampler(inputRateHz, outputRateHz, passbandHz, channels int) (*P
 // SeekFrame positions the filter for an output frame. seekInput positions
 // the source at the first input frame required to rebuild the filter history.
 func (r *PlanarResampler) SeekFrame(frame int64, seekInput func(int64) error) error {
+	if r.cascade != nil {
+		return r.cascade.seek(frame, seekInput)
+	}
 	start, needed, phase, err := resamplingSeek(frame, r.up, r.step*r.up+r.stepRem, r.taps)
 	if err != nil {
 		return err
@@ -124,6 +141,9 @@ func resamplingSeek(frame int64, up, down uint64, taps int) (start int64, needed
 // frame without adding silence or extending the stream. All supplied planes
 // on each side must have the same length and must not overlap.
 func (r *PlanarResampler) Process(dst, src [][]float64) (written, consumed int, err error) {
+	if r.cascade != nil {
+		return r.cascade.process(dst, src)
+	}
 	if len(r.history) == 0 || len(dst) != len(r.history) || src != nil && len(src) != len(r.history) {
 		return 0, 0, errors.New("dsp: incorrect number of resampling channels")
 	}
@@ -168,9 +188,17 @@ func (r *PlanarResampler) Process(dst, src [][]float64) (written, consumed int, 
 
 func (r *PlanarResampler) writeFrame(dst [][]float64, frame int) {
 	index, remainder := r.phase, uint64(0)
-	if uint64(len(r.weights)) != r.up {
-		hi, lo := bits.Mul64(r.phase, uint64(len(r.weights)-1))
+	if uint64(r.entries()) != r.up {
+		hi, lo := bits.Mul64(r.phase, uint64(r.entries()-1))
 		index, remainder = bits.Div64(hi, lo, r.up)
+	}
+	if r.rows64 != nil {
+		r.writeKaiserFrame64(dst, frame, int(index), remainder)
+		return
+	}
+	if r.rows != nil {
+		r.writeKaiserFrame(dst, frame, int(index), remainder)
+		return
 	}
 	leftWeights := r.weights[index][:r.taps-1]
 	if remainder == 0 {
@@ -199,4 +227,14 @@ func dot(samples, weights []float64) float64 {
 		b += samples[i+1] * weights[i+1]
 	}
 	return a + b
+}
+
+func (r *PlanarResampler) entries() int {
+	if r.rows64 != nil {
+		return len(r.rows64)
+	}
+	if r.rows != nil {
+		return len(r.rows)
+	}
+	return len(r.weights)
 }
