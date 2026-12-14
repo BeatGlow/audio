@@ -59,6 +59,19 @@ func mainDataBegin(frame []byte) int {
 	return int(frame[at])<<1 | int(frame[at+1])>>7
 }
 
+// withMainDataBegin returns a copy of an MPEG-1 frame with its 9-bit
+// main_data_begin set to v.
+func withMainDataBegin(frame []byte, v int) []byte {
+	out := slices.Clone(frame)
+	at := mp3core.HeaderSize
+	if out[1]&1 == 0 {
+		at += 2
+	}
+	out[at] = byte(v >> 1)
+	out[at+1] = out[at+1]&0x7f | byte(v&1)<<7
+	return out
+}
+
 func decodeAll(t *testing.T, d media.PacketDecoder, frames [][]byte) [][]float32 {
 	t.Helper()
 	var out [][]float32
@@ -193,20 +206,76 @@ func TestSeekWarmUpRebuildsTheReservoir(t *testing.T) {
 	}
 	full := decodeAll(t, open(), frames)
 
-	// Without a Reset, a frame that needs the reservoir is an error.
-	fresh := open()
-	if err := fresh.Decode(media.Packet{Data: frames[start]}, func(audio.Block) error { return nil }); !errors.Is(err, mp3.ErrCorruptStream) {
-		t.Fatalf("a frame without its reservoir: %v", err)
-	}
-
 	// After a Reset the frame plays as silence and the stream recovers.
 	d := open()
 	if err := d.Reset(); err != nil {
 		t.Fatal(err)
 	}
-	got := decodeAll(t, d, frames[start:])
-	if len(got) != len(frames)-start {
-		t.Fatalf("%d blocks, want %d", len(got), len(frames)-start)
+	checkWarmUp(t, decodeAll(t, d, frames[start:]), full[start:])
+}
+
+// A new decoder that joins a live stream at a frame whose main data begins
+// in the reservoir, as an Icecast listener does, plays silence until the
+// reservoir fills and then decodes the stream exactly.
+func TestJoinMidStreamRebuildsTheReservoir(t *testing.T) {
+	data, err := os.ReadFile(filepath.Join("..", "..", "..", "testdata", "mp3-left-44100.mp3"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	frames := fileFrames(t, data)
+	c := registered(t).(media.DecodeCodec)
+	open := func() media.PacketDecoder {
+		d, err := c.NewDecoder(t.Context(), stream(stereo(44100)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return d
+	}
+	full := decodeAll(t, open(), frames)
+	joins := 0
+	for start, f := range frames {
+		if start == 0 || mainDataBegin(f) == 0 {
+			continue
+		}
+		joins++
+		checkWarmUp(t, decodeAll(t, open(), frames[start:]), full[start:])
+	}
+	if joins == 0 {
+		t.Fatal("the fixture never reads back into the reservoir")
+	}
+}
+
+// Once a frame has decoded, a frame that reaches further back than the
+// reservoir holds is still corrupt.
+func TestReservoirMissAfterDecodeIsCorrupt(t *testing.T) {
+	data, err := os.ReadFile(filepath.Join("..", "..", "..", "testdata", "mp3-left-44100.mp3"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	frames := fileFrames(t, data)
+	d, err := registered(t).(media.DecodeCodec).NewDecoder(t.Context(), stream(stereo(44100)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	noEmit := func(audio.Block) error { return nil }
+	if err := d.Decode(media.Packet{Data: frames[0]}, noEmit); err != nil {
+		t.Fatal(err)
+	}
+	// Point main_data_begin, the first 9 bits of the side information, at
+	// 511 bytes back: more than one frame of main data can supply.
+	bad := withMainDataBegin(frames[1], 511)
+	if err := d.Decode(media.Packet{Data: bad}, noEmit); !errors.Is(err, mp3.ErrCorruptStream) {
+		t.Fatalf("a reservoir miss after a decoded frame: %v, want ErrCorruptStream", err)
+	}
+}
+
+// checkWarmUp checks a decode that started inside the reservoir: one block
+// per frame, the first silent, and all but the first four equal to the
+// continuous decode.
+func checkWarmUp(t *testing.T, got, full [][]float32) {
+	t.Helper()
+	if len(got) != len(full) {
+		t.Fatalf("%d blocks, want %d", len(got), len(full))
 	}
 	for _, v := range got[0] {
 		if v != 0 {
@@ -215,7 +284,7 @@ func TestSeekWarmUpRebuildsTheReservoir(t *testing.T) {
 	}
 	// Two frames after the first decodable one, the output is exact.
 	exact := 0
-	for i := len(got) - 1; i >= 0 && slices.Equal(got[i], full[start+i]); i-- {
+	for i := len(got) - 1; i >= 0 && slices.Equal(got[i], full[i]); i-- {
 		exact++
 	}
 	if exact < len(got)-4 {

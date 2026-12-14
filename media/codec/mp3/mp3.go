@@ -56,7 +56,12 @@ func samplesPerFrame(rate int) int {
 }
 
 // NewDecoder implements media.DecodeCodec. The stream's Format gives the
-// rate and layout of its frames.
+// rate and layout of its frames. The decoder may start anywhere in a
+// bitstream, as when joining a live stream: until a frame decodes, a frame
+// whose main data begins in bytes it has not seen plays as silence, and its
+// own main data fills the bit reservoir for the frames that follow. After a
+// Reset it starts the same way. Once a frame has decoded, a missing
+// reservoir is reported as [ErrCorruptStream].
 func (Codec) NewDecoder(ctx context.Context, s media.Stream) (media.PacketDecoder, error) {
 	if ctx == nil {
 		return nil, audio.ErrNilContext
@@ -73,6 +78,7 @@ func (Codec) NewDecoder(ctx context.Context, s media.Stream) (media.PacketDecode
 		channels: len(format.Layout),
 		rate:     format.RateHz,
 		view:     make(audio.Buffer[float32], len(format.Layout)),
+		warm:     true,
 	}, nil
 }
 
@@ -88,7 +94,7 @@ type decoder struct {
 	channels int
 	rate     int
 	frames   int  // Frames decoded since the last Reset.
-	warm     bool // After Reset, until a frame decodes.
+	warm     bool // From the start or a Reset until a frame decodes.
 
 	native [maxSamples * maxChannels]float32
 	planes [maxChannels][maxSamples]float32
@@ -148,9 +154,11 @@ func (d *decoder) Decode(p media.Packet, emit func(audio.Block) error) error {
 		d.frames++
 		d.deinterleave(got.Samples)
 	case d.warm && errors.Is(err, core.ErrLayerIIIReservoir):
-		// A seek started inside the reservoir. Keep the frame's data for the
-		// frames that follow and let it play as silence, which the reader
-		// discards.
+		// Decoding started inside the reservoir, after a seek or when
+		// joining a live stream. Keep the frame's data for the frames that
+		// follow and let it play as silence; after a seek the reader
+		// discards it. The 511-byte history fills within a few frames, after
+		// which a frame cannot miss its reservoir.
 		if err := d.core.Prime(data, unpadded); err != nil {
 			return errorf("%w: %w", ErrCorruptStream, err)
 		}
@@ -158,6 +166,10 @@ func (d *decoder) Decode(p media.Packet, emit func(audio.Block) error) error {
 			clear(d.planes[ch][:n])
 		}
 	default:
+		// Keep the frame's main data in the reservoir, where the frames
+		// that follow expect it, so that a caller that skips this frame
+		// decodes them correctly. A frame that does not parse adds nothing.
+		_ = d.core.Prime(data, unpadded)
 		return errorf("%w: frame %d: %w", ErrCorruptStream, d.frames+1, err)
 	}
 	for ch := range d.channels {

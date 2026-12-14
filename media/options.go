@@ -20,6 +20,7 @@ type readerConfig struct {
 	icyInterval    int
 	icyStation     string
 	packetLimit    int
+	conceal        bool
 	openFile       func(name string) (io.ReadSeeker, error)
 	inputName      string
 	output         audio.Encoding
@@ -114,6 +115,20 @@ func WithPacketLimit(n int) ReaderOption {
 			return fmt.Errorf("%w: negative limit %d", ErrPacketLimit, n)
 		}
 		c.packetLimit = n
+		return nil
+	}
+}
+
+// WithConcealCorrupt makes a packet whose decoding fails with [ErrCorrupt]
+// play as silence for the packet's duration, or be skipped when the packet
+// has no duration, as a live stream recovers from a damaged frame. Decoding
+// continues with the next packet; the frames that follow may also conceal
+// while the decoder rebuilds its state. The reader still returns the error
+// after maxConcealed packets in a row fail. Without the option, the first
+// corrupt packet ends the read with the error.
+func WithConcealCorrupt() ReaderOption {
+	return func(c *readerConfig) error {
+		c.conceal = true
 		return nil
 	}
 }
