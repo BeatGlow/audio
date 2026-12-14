@@ -79,8 +79,14 @@ func newKaiserCascade(inputRateHz, outputRateHz, passbandHz, channels int, atten
 		c.mid[ch] = buffer[ch*cascadeFrames : (ch+1)*cascadeFrames : (ch+1)*cascadeFrames]
 	}
 	// The delay of the second stage is in intermediate frames.
-	c.delay = first.delay + int(math.Round(float64(second.delay)*float64(inputRateHz)/float64(middle)))
+	c.delay = cascadeDelay(first.delay, second.delay, inputRateHz, middle)
 	return &PlanarResampler{cascade: c, delay: c.delay}, nil
+}
+
+// cascadeDelay adds the delay of the second stage, in intermediate frames,
+// to that of the first, in input frames.
+func cascadeDelay(first, second, inputRateHz, middle int) int {
+	return first + int(math.Round(float64(second)*float64(inputRateHz)/float64(middle)))
 }
 
 // allowed returns the number of output frames a single stage would have made

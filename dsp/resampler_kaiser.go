@@ -40,36 +40,86 @@ const (
 // before the first input frame. Unlike [NewPlanarResampler], the filter then
 // has linear phase and the gain is exactly one at every phase.
 func NewKaiserPlanarResampler(inputRateHz, outputRateHz, passbandHz, channels int, attenuationDB float64) (*PlanarResampler, error) {
-	if inputRateHz <= 0 || outputRateHz <= 0 || inputRateHz == outputRateHz || channels <= 0 {
-		return nil, fmt.Errorf("invalid resampling geometry: %d Hz to %d Hz, %d channels", inputRateHz, outputRateHz, channels)
-	}
-	if attenuationDB < 21 || attenuationDB > 200 {
-		return nil, fmt.Errorf("resampling attenuation %g dB is outside 21 to 200", attenuationDB)
+	if err := checkKaiserGeometry(inputRateHz, outputRateHz, passbandHz, channels, attenuationDB); err != nil {
+		return nil, err
 	}
 	lower, higher := min(inputRateHz, outputRateHz), max(inputRateHz, outputRateHz)
 	nyquist := float64(lower) / 2
-	if passbandHz <= 0 || float64(passbandHz) >= nyquist {
-		return nil, fmt.Errorf("passband %d Hz needs a transition below %.1f Hz Nyquist", passbandHz, nyquist)
-	}
 	if higher/2 < lower || lower > math.MaxInt/2 {
 		return newKaiserStage(inputRateHz, outputRateHz, float64(passbandHz), nyquist, channels, attenuationDB)
 	}
 	return newKaiserCascade(inputRateHz, outputRateHz, passbandHz, channels, attenuationDB)
 }
 
+// kaiserStageDelay returns half the length, in input frames, of the filter
+// newKaiserStage designs for the same arguments.
+func kaiserStageDelay(inputRateHz int, passband, stopband, attenuationDB float64) (int, error) {
+	transition := stopband - passband
+	if passband <= 0 || transition <= 0 {
+		return 0, fmt.Errorf("passband %g Hz needs a transition below %g Hz", passband, stopband)
+	}
+	span := (attenuationDB - 7.95) / (14.36 * transition) * float64(inputRateHz) // input frames
+	if span > kaiserMaxTaps {
+		return 0, fmt.Errorf("resampling transition %.1f Hz is too narrow for %d Hz input", transition, inputRateHz)
+	}
+	return max(2, int(math.Ceil(span/2))), nil
+}
+
+// KaiserResamplerDelay returns the delay, in input frames, of the resampler
+// that [NewKaiserPlanarResampler] builds for the same rates, passband and
+// attenuation. It is the value [PlanarResampler.Delay] reports, computed
+// without designing the filter tables.
+func KaiserResamplerDelay(inputRateHz, outputRateHz, passbandHz int, attenuationDB float64) (int, error) {
+	if err := checkKaiserGeometry(inputRateHz, outputRateHz, passbandHz, 1, attenuationDB); err != nil {
+		return 0, err
+	}
+	lower, higher := min(inputRateHz, outputRateHz), max(inputRateHz, outputRateHz)
+	nyquist := float64(lower) / 2
+	passband := float64(passbandHz)
+	if higher/2 < lower || lower > math.MaxInt/2 {
+		return kaiserStageDelay(inputRateHz, passband, nyquist, attenuationDB)
+	}
+	middle := lower + lower/2
+	firstStop, secondStop := nyquist, float64(middle)-nyquist
+	firstDB, secondDB := attenuationDB, attenuationDB+6
+	if outputRateHz < inputRateHz {
+		firstStop, secondStop = secondStop, firstStop
+		firstDB, secondDB = secondDB, firstDB
+	}
+	first, err := kaiserStageDelay(inputRateHz, passband, firstStop, firstDB)
+	if err != nil {
+		return 0, err
+	}
+	second, err := kaiserStageDelay(middle, passband, secondStop, secondDB)
+	if err != nil {
+		return 0, err
+	}
+	return cascadeDelay(first, second, inputRateHz, middle), nil
+}
+
+// checkKaiserGeometry validates the arguments of [NewKaiserPlanarResampler].
+func checkKaiserGeometry(inputRateHz, outputRateHz, passbandHz, channels int, attenuationDB float64) error {
+	if inputRateHz <= 0 || outputRateHz <= 0 || inputRateHz == outputRateHz || channels <= 0 {
+		return fmt.Errorf("invalid resampling geometry: %d Hz to %d Hz, %d channels", inputRateHz, outputRateHz, channels)
+	}
+	if attenuationDB < 21 || attenuationDB > 200 {
+		return fmt.Errorf("resampling attenuation %g dB is outside 21 to 200", attenuationDB)
+	}
+	nyquist := float64(min(inputRateHz, outputRateHz)) / 2
+	if passbandHz <= 0 || float64(passbandHz) >= nyquist {
+		return fmt.Errorf("passband %d Hz needs a transition below %.1f Hz Nyquist", passbandHz, nyquist)
+	}
+	return nil
+}
+
 // newKaiserStage designs one polyphase filter. The response is flat to
 // passband and attenuationDB down from stopband, in hertz.
 func newKaiserStage(inputRateHz, outputRateHz int, passband, stopband float64, channels int, attenuationDB float64) (*PlanarResampler, error) {
-	transition := stopband - passband
-	if passband <= 0 || transition <= 0 {
-		return nil, fmt.Errorf("passband %g Hz needs a transition below %g Hz", passband, stopband)
+	half, err := kaiserStageDelay(inputRateHz, passband, stopband, attenuationDB)
+	if err != nil {
+		return nil, err
 	}
 	input := float64(inputRateHz)
-	span := (attenuationDB - 7.95) / (14.36 * transition) * input // input frames
-	if span > kaiserMaxTaps {
-		return nil, fmt.Errorf("resampling transition %.1f Hz is too narrow for %d Hz input", transition, inputRateHz)
-	}
-	half := max(2, int(math.Ceil(span/2)))
 	// Pad to a multiple of four with silent, oldest taps.
 	window := (2*half + 3) &^ 3
 	if channels > math.MaxInt/(2*window*8) {

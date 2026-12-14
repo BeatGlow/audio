@@ -468,3 +468,34 @@ func measureToneGain(t *testing.T, in, out int, f float64) float64 {
 	amplitude, _ := fitSine(got[skip:skip+hifiFFTSize], f, float64(out))
 	return 20 * math.Log10(amplitude/hifiToneLevel)
 }
+
+// ResampleDelay reports the delay the impulse response of ResampleSource
+// shows: its centroid, in input frames, is within half a frame of the
+// reported delay, since the two-stage delay is rounded to a whole frame.
+func TestResampleDelayMatchesImpulseCentroid(t *testing.T) {
+	for _, pair := range hifiPairs() {
+		in, out := pair[0], pair[1]
+		t.Run(pairName(in, out), func(t *testing.T) {
+			t.Parallel()
+			got, err := audio.ResampleDelay(in, out)
+			if err != nil {
+				t.Fatal(err)
+			}
+			measured := delayFrames(t, in, out)
+			if math.Abs(float64(got)-measured) > 0.5 {
+				t.Errorf("ResampleDelay = %d, impulse centroid at %.4f input frames", got, measured)
+			}
+		})
+	}
+}
+
+func TestResampleDelayEdges(t *testing.T) {
+	if got, err := audio.ResampleDelay(48_000, 48_000); err != nil || got != 0 {
+		t.Errorf("ResampleDelay(48000, 48000) = %d, %v; want 0, nil", got, err)
+	}
+	for _, rates := range [][2]int{{0, 48_000}, {48_000, -1}} {
+		if _, err := audio.ResampleDelay(rates[0], rates[1]); !errors.Is(err, audio.ErrFormat) {
+			t.Errorf("ResampleDelay(%d, %d) error = %v, want ErrFormat", rates[0], rates[1], err)
+		}
+	}
+}
