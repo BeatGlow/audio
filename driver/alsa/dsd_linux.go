@@ -63,7 +63,8 @@ func playDSD(ctx context.Context, name string, source media.DSDSource, dsd media
 
 func openExactDSDDevice(ctx context.Context, name string, rate int, layout audio.Layout, format sampleFormat) (*alsaPlaybackPCM, error) {
 	device, actualRate, _, err := openPlaybackDevice(ctx, PlaybackConfig{
-		Device: name, RateHz: rate, Channels: len(layout), PeriodFrames: max(1, rate/100),
+		Device: name, RateHz: rate, Channels: len(layout),
+		PeriodTime: DefaultPeriodTime, BufferTime: DefaultBufferTime,
 	}, format)
 	if err != nil {
 		return nil, err

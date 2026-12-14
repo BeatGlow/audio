@@ -40,11 +40,13 @@ type fakeStream struct {
 	pauses, resumes, drops int
 	onDrop                 func()
 	frames                 int64 // Reported by Position.
+	buffer, period         int   // Reported by BufferFrames.
 	delay                  time.Duration
 }
 
 func (s *fakeStream) PCMFormat() audio.Format   { return s.format }
 func (s *fakeStream) PreferredBlockFrames() int { return 4 }
+func (s *fakeStream) BufferFrames() (int, int)  { return s.buffer, s.period }
 func (s *fakeStream) Sink() any                 { return s.sink }
 func (s *fakeStream) NamesChannels() bool       { return s.positions }
 func (s *fakeStream) Drain() error              { s.drains++; return nil }
@@ -71,13 +73,15 @@ type fakeBackend struct {
 	reorder   bool                    // Reverses the opened layout.
 	opens     []audio.Format          // Every open request.
 	exclusive bool                    // Open fails while a stream is open.
+	timings   []playbackOptions       // The timing of every open request.
 	streams   []*fakeStream
 }
 
 func (b *fakeBackend) layout() audio.Layout { return b.device }
 
-func (b *fakeBackend) open(_ context.Context, format audio.Format) (stream, error) {
+func (b *fakeBackend) open(_ context.Context, format audio.Format, timing playbackOptions) (stream, error) {
 	b.opens = append(b.opens, format.Clone())
+	b.timings = append(b.timings, timing)
 	if b.exclusive && slices.ContainsFunc(b.streams, func(s *fakeStream) bool { return !s.closed }) {
 		return nil, errors.New("fake: device or resource busy")
 	}
@@ -92,6 +96,9 @@ func (b *fakeBackend) open(_ context.Context, format audio.Format) (stream, erro
 		slices.Reverse(got.Layout)
 	}
 	s := &fakeStream{format: got, positions: b.positions}
+	// Size as a device does, at the rate it opened.
+	s.period = int(int64(got.RateHz) * int64(timing.period) / int64(time.Second))
+	s.buffer = int(int64(got.RateHz) * int64(timing.buffer) / int64(time.Second))
 	switch got.Encoding {
 	case s16:
 		s.sink = &recorder[int16]{format: got}
@@ -253,6 +260,36 @@ func TestMixBackend_FailsWithErrFormatWhenBackendRefusesSourceLayout(t *testing.
 	}
 	if p.PCMFormat().RateHz != 0 {
 		t.Fatal("failed Configure fixed a format")
+	}
+}
+
+// TestPlaybackTiming passes the requested times to the backend, which sizes
+// them at the rate it opened, and reports what it opened.
+func TestPlaybackTiming(t *testing.T) {
+	b := &fakeBackend{device: audio.StereoLayout, positions: true, rate: 192000}
+	openBackend = func(context.Context, string) (backend, error) { return b, nil }
+	t.Cleanup(func() { openBackend = platformBackend })
+	pb, err := OpenPlayback(t.Context(), "", WithBufferTime(100*time.Millisecond), WithPeriodTime(10*time.Millisecond))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if buffer, period := pb.BufferFrames(); buffer != 0 || period != 0 {
+		t.Fatalf("before Configure: %d, %d", buffer, period)
+	}
+	got, err := pb.Configure(stereo(44100, f32))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := playbackOptions{period: 10 * time.Millisecond, buffer: 100 * time.Millisecond}
+	if len(b.timings) != 1 || b.timings[0] != want {
+		t.Fatalf("timings %+v, want %+v", b.timings, want)
+	}
+	buffer, period := pb.BufferFrames()
+	if got.RateHz != 192000 || buffer != 19200 || period != 1920 {
+		t.Fatalf("rate %d, buffer %d, period %d; want 192000, 19200, 1920", got.RateHz, buffer, period)
+	}
+	if _, err := OpenPlayback(t.Context(), "", WithBufferTime(-1)); err == nil {
+		t.Error("a negative buffer time opened")
 	}
 }
 

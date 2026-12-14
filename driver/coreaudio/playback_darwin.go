@@ -26,11 +26,18 @@ import (
 )
 
 const (
-	defaultBlockFrames  = 512
+	defaultBlockFrames  = DefaultBlockFrames
 	defaultQueueBuffers = 4
-	maxBlockFrames      = 16384
-	maxQueueBuffers     = 32
+	maxBlockFrames      = MaxBlockFrames
+	maxQueueBuffers     = MaxQueueBuffers
 	runLoopInterval     = 25 * time.Millisecond
+)
+
+// Limits and defaults of [PlaybackOptions].
+const (
+	DefaultBlockFrames = 512
+	MaxBlockFrames     = 16384
+	MaxQueueBuffers    = 32
 )
 
 // PlaybackOptions controls buffering. Zero fields select 512 frames per block
@@ -347,6 +354,10 @@ func (p *Playback[T]) PCMFormat() audio.Format { return p.format.Clone() }
 
 // PreferredBlockFrames reports the capacity of one native queue buffer.
 func (p *Playback[T]) PreferredBlockFrames() int { return p.block }
+
+// BufferFrames reports the frames all queue buffers hold, and one buffer's
+// capacity as the period.
+func (p *Playback[T]) BufferFrames() (buffer, period int) { return p.block * cap(p.free), p.block }
 
 // WriteFrames copies PCM to the native queue, waiting for space when needed.
 // While the playback is paused it blocks before enqueuing anything, until

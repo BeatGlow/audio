@@ -6,6 +6,7 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"time"
 
 	"github.com/BeatGlow/audio"
 
@@ -39,20 +40,43 @@ type coreBackend struct {
 
 func (b coreBackend) layout() audio.Layout { return b.device }
 
-func (b coreBackend) open(ctx context.Context, format audio.Format) (stream, error) {
+func (b coreBackend) open(ctx context.Context, format audio.Format, timing playbackOptions) (stream, error) {
+	options := coreOptions(format.RateHz, timing)
 	switch format.Encoding {
 	case audio.Encoding{Kind: audio.SignedPCM, Bits: 16}:
-		return openCoreAudio[int16](ctx, b, format)
+		return openCoreAudio[int16](ctx, b, format, options)
 	case audio.Encoding{Kind: audio.SignedPCM, Bits: 24}, audio.Encoding{Kind: audio.SignedPCM, Bits: 32}:
-		return openCoreAudio[int32](ctx, b, format)
+		return openCoreAudio[int32](ctx, b, format, options)
 	case float32Encoding:
-		return openCoreAudio[float32](ctx, b, format)
+		return openCoreAudio[float32](ctx, b, format, options)
 	}
 	return nil, fmt.Errorf("%w: CoreAudio playback does not open %+v", audio.ErrFormat, format.Encoding)
 }
 
-func openCoreAudio[T coreaudio.PlaybackSample](ctx context.Context, b coreBackend, format audio.Format) (stream, error) {
-	p, err := coreaudio.OpenPlaybackDevice[T](ctx, format, coreaudio.PlaybackOptions{}, b.id)
+// coreOptions turns the requested timing into queue buffers: one period per
+// buffer, and as many buffers as fill the requested buffer time. Core Audio
+// queues take the source rate, so sizes in frames hold at that rate. A zero
+// time keeps the coreaudio default.
+func coreOptions(rate int, timing playbackOptions) coreaudio.PlaybackOptions {
+	var o coreaudio.PlaybackOptions
+	frames := func(d time.Duration) int {
+		return int((int64(rate)*int64(d) + int64(time.Second)/2) / int64(time.Second))
+	}
+	if timing.period > 0 {
+		o.BlockFrames = min(max(1, frames(timing.period)), coreaudio.MaxBlockFrames)
+	}
+	if timing.buffer > 0 {
+		block := o.BlockFrames
+		if block == 0 {
+			block = coreaudio.DefaultBlockFrames
+		}
+		o.QueueBuffers = min(max(2, (frames(timing.buffer)+block-1)/block), coreaudio.MaxQueueBuffers)
+	}
+	return o
+}
+
+func openCoreAudio[T coreaudio.PlaybackSample](ctx context.Context, b coreBackend, format audio.Format, options coreaudio.PlaybackOptions) (stream, error) {
+	p, err := coreaudio.OpenPlaybackDevice[T](ctx, format, options, b.id)
 	if err != nil {
 		return nil, err
 	}

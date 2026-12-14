@@ -42,8 +42,11 @@ type alsaBackend struct {
 
 func (b alsaBackend) layout() audio.Layout { return b.device }
 
-func (b alsaBackend) open(ctx context.Context, format audio.Format) (stream, error) {
-	config := alsa.PlaybackConfig{Device: b.id, RateHz: format.RateHz, Channels: len(format.Layout)}
+func (b alsaBackend) open(ctx context.Context, format audio.Format, timing playbackOptions) (stream, error) {
+	config := alsa.PlaybackConfig{
+		Device: b.id, RateHz: format.RateHz, Channels: len(format.Layout),
+		PeriodTime: timing.period, BufferTime: timing.buffer,
+	}
 	switch format.Encoding {
 	case audio.Encoding{Kind: audio.SignedPCM, Bits: 16}:
 		return openALSA[int16](ctx, config)
