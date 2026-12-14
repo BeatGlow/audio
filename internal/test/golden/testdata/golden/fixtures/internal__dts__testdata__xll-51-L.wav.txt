@@ -88,36 +88,36 @@ resample.frame-count = 1882
 resample.duration = 42675737ns
 resample.decode.frames = 1882
 resample.decode.end = eof
-resample.decode.sha256 = 92e043d3bd591cf57493f52fea1b46243575d137a011d01e870610174ce4ba04
+resample.decode.sha256 = 9a0d42031c4984434e0b50dc99d95edad4a65c42fd49751ece1f56c9cfa69e4f
 resample.seek.middle = frame=942 error=ok
 resample.seek.middle.update = count=1 frame=942 exact=true
 resample.seek.middle.tail.frames = 940
 resample.seek.middle.tail.end = eof
-resample.seek.middle.tail.sha256 = 1cf817666388d05327698f7fb66211a75293604e1880affc9f66c693a36f1bee
+resample.seek.middle.tail.sha256 = 2359c199003144e3938ef76ea874b122a87e160542e35729b749f6dcc3c83224
 resample.seek.middle.tail.matches-linear = true
 resample.seek.one = frame=1 error=ok
 resample.seek.one.update = count=1 frame=1 exact=true
 resample.seek.one.tail.frames = 1881
 resample.seek.one.tail.end = eof
-resample.seek.one.tail.sha256 = 82a055cd3f3e35870be520f4ec39719b54ebddc8261341b445f7242991c8d004
+resample.seek.one.tail.sha256 = 689c46fccd408761f54f772b84269089c391eff0592f1217b5d7350e1dabf473
 resample.seek.one.tail.matches-linear = true
 resample.seek.last = frame=1881 error=ok
 resample.seek.last.update = count=1 frame=1881 exact=true
 resample.seek.last.tail.frames = 1
 resample.seek.last.tail.end = eof
-resample.seek.last.tail.sha256 = fdc42d1205c0a43ae7958311847a6999884f413c49056d88e9cd15164e8f214f
+resample.seek.last.tail.sha256 = e545488a7be59f2a88817a3b5254d269f6a6aedcbcd30648b1c7f3b1fa37fdfd
 resample.seek.last.tail.matches-linear = true
 resample.seek.start = frame=0 error=ok
 resample.seek.start.update = count=1 frame=0 exact=true
 resample.seek.start.tail.frames = 1882
 resample.seek.start.tail.end = eof
-resample.seek.start.tail.sha256 = 92e043d3bd591cf57493f52fea1b46243575d137a011d01e870610174ce4ba04
+resample.seek.start.tail.sha256 = 9a0d42031c4984434e0b50dc99d95edad4a65c42fd49751ece1f56c9cfa69e4f
 resample.seek.start.tail.matches-linear = true
 resample.seek.third = frame=627 error=ok
 resample.seek.third.update = count=1 frame=627 exact=true
 resample.seek.third.tail.frames = 1255
 resample.seek.third.tail.end = eof
-resample.seek.third.tail.sha256 = 86da27733ca5f86367b010b798dc90a3c151637b397d37c40dda5e4ecff473c1
+resample.seek.third.tail.sha256 = 142134a5b12f42af76a7c191e9ca304e7f42c439a8e9a00bc1da0d0905497eb0
 resample.seek.third.tail.matches-linear = true
 resample.seek.end = frame=1882 error=ok
 resample.seek.end.update = count=1 frame=1882 exact=true
@@ -131,7 +131,7 @@ resample.seek.recover = frame=470 error=ok
 resample.seek.recover.update = count=1 frame=470 exact=true
 resample.seek.recover.tail.frames = 1412
 resample.seek.recover.tail.end = eof
-resample.seek.recover.tail.sha256 = 6b3f20c97cd7ec5245d01d25f9b68b77e2bf0ba0070575561317c1c83cf7848a
+resample.seek.recover.tail.sha256 = c6998d4bb868c7f69ff3856ea2609dd58ad737cf47f1004669e6e150b832ab90
 resample.seek.recover.tail.matches-linear = true
 truncated.0.open = open-error=unsupported-format
 truncated.0.inspect = codec="" rate=0 metadata-error=eof

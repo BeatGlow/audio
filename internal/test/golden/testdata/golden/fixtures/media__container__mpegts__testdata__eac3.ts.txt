@@ -45,8 +45,8 @@ resample.frame-count = unavailable
 resample.duration = unavailable
 resample.decode.frames = 88906
 resample.decode.end = eof
-resample.decode.sha256 = fb0f7d34c0d423ae493d6c6cbff2e5530618b23bc0b21e3d6bf19109e8b2b959
-resample.decode.ch0.stats = 0.0880172 0.1250034 -0.0000000 0
+resample.decode.sha256 = 8e7f9c52cbd63bbf8c9c6660bb3b3a260304d9315fe158d1fcba8bfe8370f007
+resample.decode.ch0.stats = 0.0880172 0.1251304 -0.0000000 0
 truncated.0.open = open-error=unsupported-format
 truncated.0.inspect = codec="" rate=0 metadata-error=eof
 truncated.1.open = open-error=unexpected-eof

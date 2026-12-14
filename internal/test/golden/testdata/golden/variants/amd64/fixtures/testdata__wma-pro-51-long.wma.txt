@@ -7,12 +7,12 @@ seek.third.tail.sha256 = cfc219a62a56ef93b82cc06492f1455536670e5895213a907c6eed0
 seek.recover.tail.sha256 = 2f5a05452cf9c2da0fb7bbfe50e653451b8db82630a534d43cb4c10c6b2b39b4
 convert.float32.sha256 = be2c6358bd9da3a24378b1c72207d999dea8bc3f56d7fbd3d15dc44fef59b971
 convert.int16.sha256 = 3dc36b10a58a11fe5d00454af536f3f28eb12acfa4a76c467e7d4ba4ff86a9ea
-resample.decode.sha256 = cad3d7ba02d6b827bed791c32bf8f02c65f3571b135f7b874fe37de4566a82b4
-resample.seek.middle.tail.sha256 = 25ab130f73cf0b34487a2879da6c89fb9c9734666d2abcafe58b52e4225eb1bf
-resample.seek.one.tail.sha256 = d1a149fa9a9877a29fbc7420cc71c2496f2954d37fb29c0f061f23418fe63fca
-resample.seek.last.tail.sha256 = 3e2fae7fee9fdfb230f69aa6a77b6b931981b7f24ade6463e7f0fc97daeba6fd
-resample.seek.start.tail.sha256 = cad3d7ba02d6b827bed791c32bf8f02c65f3571b135f7b874fe37de4566a82b4
-resample.seek.third.tail.sha256 = 456aa5e17223803354cf37e2129d3745a267c584890e3b9b7e5289ed20a499c4
-resample.seek.recover.tail.sha256 = 216473c35fb23c009b1b49b8fe8e26b3ef75d284f0b962590a880d862447c10a
+resample.decode.sha256 = 66ead94afed6f6cfd17776a01ded51e02348d3b10f068447684af15ba261c140
+resample.seek.middle.tail.sha256 = a07d783a87a4b78d3c270e57bf82a12b564639fd16613d7e948d9ba7eb0469ac
+resample.seek.one.tail.sha256 = ebaf0bc33efb6f8c1826c2059bcc922c9ca4c6aadbbdba2cc1c941e3a1d49a86
+resample.seek.last.tail.sha256 = 0c34293908a7900664449736eb0732a138a40489c2b6156d14484d32ccadb722
+resample.seek.start.tail.sha256 = 66ead94afed6f6cfd17776a01ded51e02348d3b10f068447684af15ba261c140
+resample.seek.third.tail.sha256 = 4485963afc590a62e6fc7acef2efed03c7a5803ad38bcab954df48dd23c26d04
+resample.seek.recover.tail.sha256 = 3008fa5e8ca33205a342c471c7362f214ba33034b779c3ad5eb5ce26e2e6d762
 id3-prefix.open = decoder="asf" rate=44100 channels=6 float32 count=unknown frames=16384 end=eof sha256=be2c6358bd9da3a24378b1c72207d999dea8bc3f56d7fbd3d15dc44fef59b971 close=ok
 option.packet-limit-1 = decoder="asf" rate=44100 channels=6 float32 count=unknown frames=14336 end=packet-limit sha256=bd7a994664f0335e0cb6ef939716d4f649b3bc95e3429005ec2d133593da69e4 close=ok
