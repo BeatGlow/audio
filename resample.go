@@ -47,6 +47,7 @@ type resampleSource[T Sample] struct {
 // lower rate. The delay is about 2.3 to 2.6 ms at a lower rate of 44.1 kHz,
 // for example 112 input frames for 44.1 to 192 kHz and 448 for 192 to
 // 44.1 kHz, and scales in inverse proportion to the lower rate.
+// [ResampleDelay] reports it for a pair of rates.
 // Frame starts are aligned: output frame k is computed at input frame
 // position k*inputRateHz/outputRateHz, so frame 0 of both lies at time zero,
 // and the result is then delayed by the filter. This differs from [Chain],
@@ -78,10 +79,7 @@ func ResampleSource[T Sample](source Source[T], outputRateHz int) (Source[T], er
 		return nil, fmt.Errorf("%w: resampling block too large", ErrFormat)
 	}
 
-	// Preserve 20 kHz when the lower rate is 44.1 kHz, scaling the
-	// passband proportionally at other rates.
-	lowerRate := min(inputRateHz, outputRateHz)
-	passbandHz := lowerRate/441*200 + lowerRate%441*200/441
+	passbandHz := resamplePassbandHz(inputRateHz, outputRateHz)
 	s := &resampleSource[T]{
 		source: source,
 		format: format,
@@ -106,6 +104,31 @@ func ResampleSource[T Sample](source Source[T], outputRateHz int) (Source[T], er
 		seeker = resampleSeeker[T]{source: s, native: native}
 	}
 	return preserveSourceCapabilities(s, source, seeker), nil
+}
+
+// ResampleDelay returns the delay, in input frames, that [ResampleSource]
+// adds when it converts inputRateHz to outputRateHz: an impulse at input
+// frame n peaks at output time (n+delay)/inputRateHz. It returns 0 when the
+// rates match, since ResampleSource then returns its source unchanged.
+func ResampleDelay(inputRateHz, outputRateHz int) (int, error) {
+	if inputRateHz <= 0 || outputRateHz <= 0 {
+		return 0, fmt.Errorf("%w: invalid resampling rates %d and %d", ErrFormat, inputRateHz, outputRateHz)
+	}
+	if inputRateHz == outputRateHz {
+		return 0, nil
+	}
+	delay, err := dsp.KaiserResamplerDelay(inputRateHz, outputRateHz, resamplePassbandHz(inputRateHz, outputRateHz), resampleAttenuationDB)
+	if err != nil {
+		return 0, fmt.Errorf("%w: %v", ErrFormat, err)
+	}
+	return delay, nil
+}
+
+// resamplePassbandHz preserves 20 kHz when the lower rate is 44.1 kHz and
+// scales the passband in proportion at other rates.
+func resamplePassbandHz(inputRateHz, outputRateHz int) int {
+	lowerRate := min(inputRateHz, outputRateHz)
+	return lowerRate/441*200 + lowerRate%441*200/441
 }
 
 type resampleSeeker[T Sample] struct {

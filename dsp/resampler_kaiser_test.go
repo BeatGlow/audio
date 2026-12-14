@@ -201,3 +201,32 @@ func TestKaiserPlanarResamplerFrameCountAndChunking(t *testing.T) {
 		}
 	}
 }
+
+// KaiserResamplerDelay computes, without the tables, the delay the designed
+// resampler reports, for one and two stages in both directions.
+func TestKaiserResamplerDelayMatchesDesign(t *testing.T) {
+	rates := []int{8_000, 22_050, 44_100, 48_000, 88_200, 96_000, 176_400, 192_000, 352_800, 384_000, 768_000}
+	for _, in := range rates {
+		for _, out := range rates {
+			if in == out {
+				continue
+			}
+			lower := min(in, out)
+			passband := lower/441*200 + lower%441*200/441
+			r, err := NewKaiserPlanarResampler(in, out, passband, 1, 145)
+			if err != nil {
+				t.Fatalf("%d to %d: %v", in, out, err)
+			}
+			got, err := KaiserResamplerDelay(in, out, passband, 145)
+			if err != nil {
+				t.Fatalf("%d to %d: %v", in, out, err)
+			}
+			if got != r.Delay() {
+				t.Errorf("%d to %d: KaiserResamplerDelay = %d, resampler reports %d", in, out, got, r.Delay())
+			}
+		}
+	}
+	if _, err := KaiserResamplerDelay(48_000, 48_000, 20_000, 145); err == nil {
+		t.Error("equal rates: want an error, as NewKaiserPlanarResampler returns")
+	}
+}
