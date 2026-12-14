@@ -42,10 +42,11 @@ type resampleSource[T Sample] struct {
 // tail. The filter is a Kaiser-windowed sinc that is flat to within 0.001 dB up
 // to 20 kHz when the lower rate is 44.1 kHz and to the same fraction of the
 // lower rate otherwise, falls through its -3 dB point near 20.9 kHz at 44.1 kHz,
-// and attenuates by at least 145 dB from the lower Nyquist frequency up. The
-// filter lasts about 4.7 ms at a lower rate of 44.1 kHz, so the delay is about
-// 2.3 ms, or 103 input frames at 44.1 kHz and 447 at 192 kHz, and scales in
-// inverse proportion to the lower rate.
+// and attenuates by at least 145 dB from the lower Nyquist frequency up. A
+// ratio of 2 or more runs in two stages through one and a half times the
+// lower rate. The delay is about 2.3 to 2.6 ms at a lower rate of 44.1 kHz,
+// for example 112 input frames for 44.1 to 192 kHz and 448 for 192 to
+// 44.1 kHz, and scales in inverse proportion to the lower rate.
 // Frame starts are aligned: output frame k is computed at input frame
 // position k*inputRateHz/outputRateHz, so frame 0 of both lies at time zero,
 // and the result is then delayed by the filter. This differs from [Chain],

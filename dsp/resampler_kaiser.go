@@ -10,8 +10,10 @@ const (
 	// resampler, so that every phase of a ratio is exact when it fits.
 	kaiserMaxCoefficients = 1 << 21
 	// kaiserMaxPhases bounds the phases of an interpolated table.
-	kaiserMaxPhases = 4097
+	kaiserMaxPhases = 8193
 	kaiserMaxTaps   = 1 << 15
+	// kaiserFloat64TableBytes is the largest table kept as float64.
+	kaiserFloat64TableBytes = 128 << 10
 )
 
 // NewKaiserPlanarResampler designs a polyphase resampler with a Kaiser-windowed
@@ -30,7 +32,7 @@ const (
 // and reads one coefficient row selected by its fractional part.
 //
 // Every phase of the ratio gets an exact row when the table stays within two
-// million coefficients. Larger ratios keep up to 4,097 rows spaced evenly in
+// million coefficients. Larger ratios keep up to 8,193 rows spaced evenly in
 // the fraction and interpolate linearly between neighbors.
 //
 // The filter is causal. Output k is the band-limited signal at input time
@@ -44,10 +46,23 @@ func NewKaiserPlanarResampler(inputRateHz, outputRateHz, passbandHz, channels in
 	if attenuationDB < 21 || attenuationDB > 200 {
 		return nil, fmt.Errorf("resampling attenuation %g dB is outside 21 to 200", attenuationDB)
 	}
-	nyquist := float64(min(inputRateHz, outputRateHz)) / 2
-	transition := nyquist - float64(passbandHz)
-	if passbandHz <= 0 || transition <= 0 {
+	lower, higher := min(inputRateHz, outputRateHz), max(inputRateHz, outputRateHz)
+	nyquist := float64(lower) / 2
+	if passbandHz <= 0 || float64(passbandHz) >= nyquist {
 		return nil, fmt.Errorf("passband %d Hz needs a transition below %.1f Hz Nyquist", passbandHz, nyquist)
+	}
+	if higher/2 < lower || lower > math.MaxInt/2 {
+		return newKaiserStage(inputRateHz, outputRateHz, float64(passbandHz), nyquist, channels, attenuationDB)
+	}
+	return newKaiserCascade(inputRateHz, outputRateHz, passbandHz, channels, attenuationDB)
+}
+
+// newKaiserStage designs one polyphase filter. The response is flat to
+// passband and attenuationDB down from stopband, in hertz.
+func newKaiserStage(inputRateHz, outputRateHz int, passband, stopband float64, channels int, attenuationDB float64) (*PlanarResampler, error) {
+	transition := stopband - passband
+	if passband <= 0 || transition <= 0 {
+		return nil, fmt.Errorf("passband %g Hz needs a transition below %g Hz", passband, stopband)
 	}
 	input := float64(inputRateHz)
 	span := (attenuationDB - 7.95) / (14.36 * transition) * input // input frames
@@ -68,7 +83,6 @@ func NewKaiserPlanarResampler(inputRateHz, outputRateHz, passbandHz, channels in
 		entries, intervals = phaseLimit, phaseLimit-1
 	}
 	r := &PlanarResampler{
-		rows:    make([][]float32, entries),
 		history: make([][]float64, channels),
 		taps:    window,
 		window:  window,
@@ -79,12 +93,25 @@ func NewKaiserPlanarResampler(inputRateHz, outputRateHz, passbandHz, channels in
 		delay:   half,
 	}
 	beta := 0.1102 * (attenuationDB - 8.7)
-	cutoff := (nyquist + float64(passbandHz)) / (2 * input)
-	table := make([]float32, entries*window)
+	cutoff := (stopband + passband) / (2 * input)
+	small := entries*window*8 <= kaiserFloat64TableBytes
+	var table []float32
+	var table64 []float64
+	if small {
+		r.rows64 = make([][]float64, entries)
+		table64 = make([]float64, entries*window)
+	} else {
+		r.rows = make([][]float32, entries)
+		table = make([]float32, entries*window)
+	}
 	scratch := make([]float64, window)
-	for phase := range r.rows {
+	for phase := range entries {
 		row := scratch
-		r.rows[phase] = table[phase*window : (phase+1)*window]
+		if small {
+			r.rows64[phase] = table64[phase*window : (phase+1)*window]
+		} else {
+			r.rows[phase] = table[phase*window : (phase+1)*window]
+		}
 		fraction := float64(phase) / float64(intervals)
 		var sum float64
 		for i := range row {
@@ -97,7 +124,11 @@ func NewKaiserPlanarResampler(inputRateHz, outputRateHz, passbandHz, channels in
 			sum += row[i]
 		}
 		for i := range row {
-			r.rows[phase][i] = float32(row[i] / sum)
+			if small {
+				r.rows64[phase][i] = row[i] / sum
+			} else {
+				r.rows[phase][i] = float32(row[i] / sum)
+			}
 		}
 	}
 	history := make([]float64, channels*2*window)
@@ -110,6 +141,32 @@ func NewKaiserPlanarResampler(inputRateHz, outputRateHz, passbandHz, channels in
 // Delay returns the group delay of the filter in input frames: half the
 // filter length.
 func (r *PlanarResampler) Delay() int { return r.delay }
+
+// writeKaiserFrame64 is writeKaiserFrame for a table of float64 rows.
+func (r *PlanarResampler) writeKaiserFrame64(dst [][]float64, frame, index int, remainder uint64) {
+	left := r.rows64[index][:r.window]
+	if remainder == 0 {
+		ch := 0
+		for ; ch+2 <= len(r.history); ch += 2 {
+			dst[ch][frame], dst[ch+1][frame] = dot2F64W64(
+				r.history[ch][r.write:r.write+r.window],
+				r.history[ch+1][r.write:r.write+r.window],
+				left,
+			)
+		}
+		if ch < len(r.history) {
+			dst[ch][frame] = dotF64W64(r.history[ch][r.write:r.write+r.window], left)
+		}
+		return
+	}
+	right := r.rows64[index+1][:r.window]
+	rightGain := float64(remainder) / float64(r.up)
+	leftGain := 1 - rightGain
+	for ch, history := range r.history {
+		samples := history[r.write : r.write+r.window]
+		dst[ch][frame] = leftGain*dotF64W64(samples, left) + rightGain*dotF64W64(samples, right)
+	}
+}
 
 // writeKaiserFrame writes output frame for every channel from the row
 // at index, blended with the next row by remainder/up when the table is
@@ -168,6 +225,33 @@ func dot2F64Scalar(x, y []float64, w []float32) (float64, float64) {
 	var a0, a1, b0, b1 float64
 	for i := 0; i+2 <= len(w); i += 2 {
 		w0, w1 := float64(w[i]), float64(w[i+1])
+		a0 += x[i] * w0
+		a1 += x[i+1] * w1
+		b0 += y[i] * w0
+		b1 += y[i+1] * w1
+	}
+	return a0 + a1, b0 + b1
+}
+
+// dotScalarW64 is dotF64Scalar with float64 coefficients.
+func dotScalarW64(x, w []float64) float64 {
+	x = x[:len(w)]
+	var a, b, c, d float64
+	for i := 0; i+4 <= len(w); i += 4 {
+		a += x[i] * w[i]
+		b += x[i+1] * w[i+1]
+		c += x[i+2] * w[i+2]
+		d += x[i+3] * w[i+3]
+	}
+	return (a + b) + (c + d)
+}
+
+// dot2ScalarW64 is dot2F64Scalar with float64 coefficients.
+func dot2ScalarW64(x, y, w []float64) (float64, float64) {
+	x, y = x[:len(w)], y[:len(w)]
+	var a0, a1, b0, b1 float64
+	for i := 0; i+2 <= len(w); i += 2 {
+		w0, w1 := w[i], w[i+1]
 		a0 += x[i] * w0
 		a1 += x[i+1] * w1
 		b0 += y[i] * w0

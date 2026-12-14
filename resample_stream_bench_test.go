@@ -19,6 +19,10 @@ func BenchmarkResampleSourceStream(b *testing.B) {
 		{96_000, 192_000},
 		{192_000, 44_100},
 		{44_100, 48_000},
+		{44_100, 384_000},
+		{44_100, 768_000},
+		{96_000, 384_000},
+		{96_000, 768_000},
 	} {
 		b.Run(fmt.Sprintf("stereo_%d_to_%d", tc.in, tc.out), func(b *testing.B) {
 			input := cyclingResampleInput{audio.Format{

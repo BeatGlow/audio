@@ -53,6 +53,8 @@ func sweepEnabled() bool { return os.Getenv("BEATGLOW_RESAMPLE_SWEEP") != "" }
 var representative = [][2]int{
 	{44_100, 192_000}, {44_100, 48_000}, {48_000, 44_100}, {192_000, 44_100},
 	{96_000, 192_000}, {88_200, 176_400}, {384_000, 48_000}, {352_800, 192_000},
+	// The outputs of DACs that take 384 and 768 kHz.
+	{44_100, 384_000}, {44_100, 768_000}, {96_000, 384_000}, {96_000, 768_000},
 }
 
 func hifiPairs() [][2]int {
@@ -65,6 +67,11 @@ func hifiPairs() [][2]int {
 			if in != out {
 				pairs = append(pairs, [2]int{in, out})
 			}
+		}
+	}
+	for _, in := range []int{44_100, 48_000, 88_200, 96_000} {
+		for _, out := range []int{384_000, 768_000} {
+			pairs = append(pairs, [2]int{in, out})
 		}
 	}
 	return pairs
