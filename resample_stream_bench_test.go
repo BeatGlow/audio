@@ -9,7 +9,9 @@ import (
 
 // BenchmarkResampleSourceStream reads one second of stereo float32 audio
 // per iteration, so ns/op divided by 1e9 is the share of one core that a live
-// stream needs. The core-share metric reports that quotient.
+// stream needs. The core-share metric reports that quotient of wall time.
+// The cpu-share metric does the same with the CPU time of the process, which
+// stays accurate on a shared machine where wall time includes preemption.
 func BenchmarkResampleSourceStream(b *testing.B) {
 	for _, tc := range []struct{ in, out int }{
 		{44_100, 192_000},
@@ -40,10 +42,14 @@ func BenchmarkResampleSourceStream(b *testing.B) {
 				}
 			}
 			read(2 * tc.out / 10) // settle the filter and tables
+			cpu := processCPUTime()
 			for b.Loop() {
 				read(tc.out)
 			}
 			b.ReportMetric(float64(b.Elapsed())/float64(b.N)/1e9, "core-share")
+			if used := processCPUTime() - cpu; used > 0 {
+				b.ReportMetric(float64(used)/float64(b.N)/1e9, "cpu-share")
+			}
 		})
 	}
 }
