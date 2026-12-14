@@ -363,7 +363,7 @@ func TestResampleSourceRejectsTonesAboveOutputNyquist(t *testing.T) {
 }
 
 // Acceptance 3: THD+N of a 1 kHz tone at -1 dBFS, through the 32-bit integer
-// rounding path of the adapter as well as float64 output.
+// rounding path of the adapter as well as float32 and float64 streams.
 func TestResampleSourceTHDPlusN(t *testing.T) {
 	const level = 0.8912509381337456 // -1 dBFS
 	for _, pair := range hifiPairs() {
@@ -383,8 +383,18 @@ func TestResampleSourceTHDPlusN(t *testing.T) {
 			for i := range scaled {
 				scaled[i] = float64(intOut[skip+i]) / (1 << 31)
 			}
+			floats := make([]float32, n)
+			for i, v := range tone {
+				floats[i] = float32(v)
+			}
+			float32Out := resampleAll(t, hifiFormat(in, 32, audio.FloatPCM), floats, out)
+			widened := make([]float64, hifiFFTSize)
+			for i := range widened {
+				widened[i] = float64(float32Out[skip+i])
+			}
 			for name, tail := range map[string][]float64{
 				"float64": floatOut[skip : skip+hifiFFTSize],
+				"float32": widened,
 				"int32":   scaled,
 			} {
 				got := thdnDB(powerSpectrum(tail))
