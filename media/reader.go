@@ -216,7 +216,9 @@ type packetReader[T audio.Sample] struct {
 
 	acc  audio.Buffer[T] // Converted output of one Decode call.
 	accN int
-	tail audio.Buffer[T] // Reused plane headers into acc.
+	// concealed counts the packets in a row hidden by WithConcealCorrupt.
+	concealed int
+	tail      audio.Buffer[T] // Reused plane headers into acc.
 
 	// lent is the decoder's own block when it is the only output of a Decode
 	// call and already has the output type. It stays valid until the next
@@ -841,7 +843,13 @@ func (r *packetReader[T]) decode(p Packet) error {
 		}
 	}
 	if err := r.dec.Decode(p, r.emitFn); err != nil {
-		return err
+		if !r.cfg.conceal || !errors.Is(err, ErrCorrupt) || r.concealed >= maxConcealed {
+			return err
+		}
+		r.concealed++
+		r.silence(p)
+	} else {
+		r.concealed = 0
 	}
 	src, n := r.output()
 	from := min(r.ticksToFrames(max(p.TrimStart, 0)), n)
@@ -856,6 +864,33 @@ func (r *packetReader[T]) decode(p Packet) error {
 	r.decPos += n
 	r.retain(src, from, to)
 	return nil
+}
+
+// maxConcealed is the most packets in a row WithConcealCorrupt hides. A
+// damaged MP3 frame also takes the bit reservoir of the next two or three.
+const maxConcealed = 16
+
+// silence replaces the output of a packet that failed to decode with silence
+// for its duration. Without a duration, the packet produces nothing.
+func (r *packetReader[T]) silence(p Packet) {
+	r.accN, r.lent = 0, nil
+	if p.Duration == NoTime || p.Duration <= 0 {
+		return
+	}
+	n := int(r.ticksToFrames(p.Duration))
+	var zero T
+	if r.enc.Kind == audio.UnsignedPCM {
+		zero = T(uint32(1) << (r.enc.Bits - 1))
+	}
+	for ch := range r.acc {
+		if len(r.acc[ch]) < n {
+			r.acc[ch] = make([]T, n)
+		}
+		for i := range r.acc[ch][:n] {
+			r.acc[ch][i] = zero
+		}
+	}
+	r.accN = n
 }
 
 // flush drains the decoder's held-back output at the end of a stream.
