@@ -40,16 +40,43 @@ const maxPlaybackChannels = 10
 
 // PlaybackConfig contains the requested ALSA PCM parameters.
 type PlaybackConfig struct {
-	Device       string // ALSA PCM name. An empty name selects "default".
-	RateHz       int    // Requested sample rate. ALSA may select a nearby rate.
-	Channels     int    // Required channel count, from 1 to 10.
-	PeriodFrames int    // Requested period. Zero requests approximately 10 ms.
+	Device   string // ALSA PCM name. An empty name selects "default".
+	RateHz   int    // Requested sample rate. ALSA may select a nearby rate.
+	Channels int    // Required channel count, from 1 to 10.
+
+	// PeriodTime and BufferTime request the period, the block of frames the
+	// device takes at a time, and the whole hardware buffer. They are sized
+	// at the rate the device opened, which can differ from RateHz, and the
+	// device rounds them to sizes it supports. Zero selects the defaults,
+	// DefaultPeriodTime and DefaultBufferTime. The buffer holds at least two
+	// periods.
+	PeriodTime time.Duration
+	BufferTime time.Duration
 
 	// Bits is the sample width. Zero selects the sample type's natural width:
 	// 16 for int16, 32 for int32 and float32. An int32 sink also accepts 24,
 	// which uses S24_LE with 24-bit values right-justified in each int32.
 	// Other combinations are rejected.
 	Bits int
+}
+
+// Default playback timing. A 100 ms buffer rides out the pauses of a garbage
+// collected process on a small board, and 10 ms periods keep wakeups short.
+const (
+	DefaultPeriodTime = 10 * time.Millisecond
+	DefaultBufferTime = 100 * time.Millisecond
+)
+
+// playbackSizes converts the requested period and buffer times to frames at
+// rate, the rate the device opened. The period is at least one frame and the
+// buffer at least two periods.
+func playbackSizes(rate uint32, period, buffer time.Duration) (periodFrames, bufferFrames uint) {
+	frames := func(d time.Duration) uint {
+		return uint((uint64(rate)*uint64(d) + uint64(time.Second)/2) / uint64(time.Second))
+	}
+	periodFrames = max(1, frames(period))
+	bufferFrames = max(2*periodFrames, frames(buffer))
+	return periodFrames, bufferFrames
 }
 
 // ErrDropped reports that [Playback.Drop] discarded the frames of a write or
@@ -83,6 +110,7 @@ type Playback[T PlaybackSample] struct {
 	pcm    playbackPCM // never nil; the PCM itself reports that it is closed
 	format audio.Format
 	period int
+	buffer int // Hardware buffer in frames, when the device reports it.
 	packed []T
 
 	// chmap reports that the layout came from the PCM's channel map.
@@ -115,8 +143,8 @@ func OpenPlayback[T PlaybackSample](ctx context.Context, config PlaybackConfig) 
 	if config.Channels < 1 || config.Channels > maxPlaybackChannels {
 		return nil, fmt.Errorf("alsa: invalid playback channel count %d", config.Channels)
 	}
-	if config.PeriodFrames < 0 {
-		return nil, fmt.Errorf("alsa: invalid playback period %d", config.PeriodFrames)
+	if config.PeriodTime < 0 || config.BufferTime < 0 {
+		return nil, fmt.Errorf("alsa: invalid playback period %v or buffer %v", config.PeriodTime, config.BufferTime)
 	}
 	if strings.ContainsRune(config.Device, 0) {
 		return nil, errors.New("alsa: PCM name contains NUL")
@@ -124,8 +152,11 @@ func OpenPlayback[T PlaybackSample](ctx context.Context, config PlaybackConfig) 
 	if config.Device == "" {
 		config.Device = "default"
 	}
-	if config.PeriodFrames == 0 {
-		config.PeriodFrames = max(1, config.RateHz/100)
+	if config.PeriodTime == 0 {
+		config.PeriodTime = DefaultPeriodTime
+	}
+	if config.BufferTime == 0 {
+		config.BufferTime = DefaultBufferTime
 	}
 
 	encoding, err := playbackEncoding[T](config.Bits)
@@ -140,6 +171,9 @@ func OpenPlayback[T PlaybackSample](ctx context.Context, config PlaybackConfig) 
 		return nil, errors.Join(err, pcm.close())
 	}
 	p := newPlayback[T](ctx, pcm, format, period)
+	if sized, ok := pcm.(interface{ bufferSize() int }); ok {
+		p.buffer = sized.bufferSize()
+	}
 	p.chmap = chmap
 	return p, nil
 }
@@ -261,6 +295,12 @@ func (p *Playback[T]) PCMFormat() audio.Format {
 // PreferredBlockFrames returns the negotiated ALSA period in frames.
 func (p *Playback[T]) PreferredBlockFrames() int {
 	return p.period
+}
+
+// BufferFrames returns the negotiated hardware buffer and period in frames,
+// at the rate of PCMFormat.
+func (p *Playback[T]) BufferFrames() (buffer, period int) {
+	return p.buffer, p.period
 }
 
 // WriteFrames writes complete frames from equal-length channel slices. On

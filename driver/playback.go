@@ -109,6 +109,10 @@ type Playback interface {
 	// when Drop runs returns [ErrDropped]. After Drop, Configure may change
 	// the format.
 	Drop() error
+	// BufferFrames reports the device buffer and period of the open stream,
+	// in frames at the rate of PCMFormat. The buffer bounds the delay that
+	// Position reports. Both are zero before Configure.
+	BufferFrames() (buffer, period int)
 	// Position reports the frames played since Configure opened the stream
 	// or since the last Drop, and delay, the time until a frame written now
 	// is heard. Frames never decrease until the next Drop or reopen, and stay
@@ -122,7 +126,7 @@ type backend interface {
 	// open opens a stream for the format. The encoding selects the sample
 	// type: 16-bit signed (int16), 24 or 32-bit signed (int32), or 32-bit
 	// float (float32). Other encodings are refused.
-	open(ctx context.Context, format audio.Format) (stream, error)
+	open(ctx context.Context, format audio.Format, timing playbackOptions) (stream, error)
 }
 
 // stream is an open backend stream.
@@ -130,6 +134,8 @@ type stream interface {
 	audio.BlockSizeHint
 	// PCMFormat is the format the backend opened.
 	PCMFormat() audio.Format
+	// BufferFrames is the opened buffer and period in frames.
+	BufferFrames() (buffer, period int)
 	// Sink is an [audio.Sink] of int16, int32 or float32, by the encoding.
 	Sink() any
 	// NamesChannels reports whether the backend names a channel position
@@ -154,8 +160,9 @@ var (
 )
 
 type playback struct {
-	ctx context.Context
-	dev backend
+	ctx    context.Context
+	dev    backend
+	timing playbackOptions
 
 	mu        sync.Mutex
 	mixing    Mixing
@@ -172,14 +179,46 @@ type playback struct {
 	closed    bool
 }
 
+// PlaybackOption configures [OpenPlayback].
+type PlaybackOption func(*playbackOptions)
+
+type playbackOptions struct {
+	period, buffer time.Duration
+}
+
+// WithBufferTime requests a device buffer of d, the most audio the device
+// holds ahead of what is heard. A larger buffer rides out longer stalls of
+// the writer and adds delay. The default is 100 ms on ALSA; on Core Audio
+// the default is four 512-frame queue buffers. The device rounds the size
+// to one it supports, and the buffer holds at least two periods.
+// [Playback.BufferFrames] reports what it opened.
+func WithBufferTime(d time.Duration) PlaybackOption {
+	return func(o *playbackOptions) { o.buffer = d }
+}
+
+// WithPeriodTime requests a period of d, the block of audio the device takes
+// at a time. The default is 10 ms on ALSA and 512 frames on Core Audio. The
+// device rounds it to a size it supports.
+func WithPeriodTime(d time.Duration) PlaybackOption {
+	return func(o *playbackOptions) { o.period = d }
+}
+
 // OpenPlayback resolves a [PlaybackOutput.ID] and reads the layout of the
 // device. An empty or "default" id selects the system default. On Linux, a
 // configured ALSA PCM name also works. OpenPlayback does not open the stream.
 // The context governs the lifetime of playback. A nil context returns
-// [audio.ErrNilContext].
-func OpenPlayback(ctx context.Context, id string) (Playback, error) {
+// [audio.ErrNilContext]. Buffer and period sizes are taken at the rate the
+// device opens, which can differ from the requested rate.
+func OpenPlayback(ctx context.Context, id string, opts ...PlaybackOption) (Playback, error) {
 	if ctx == nil {
 		return nil, audio.ErrNilContext
+	}
+	var timing playbackOptions
+	for _, o := range opts {
+		o(&timing)
+	}
+	if timing.period < 0 || timing.buffer < 0 {
+		return nil, fmt.Errorf("driver: negative period %v or buffer %v", timing.period, timing.buffer)
 	}
 	if err := context.Cause(ctx); err != nil {
 		return nil, err
@@ -191,7 +230,9 @@ func OpenPlayback(ctx context.Context, id string) (Playback, error) {
 	if err != nil {
 		return nil, err
 	}
-	return newPlayback(ctx, dev), nil
+	p := newPlayback(ctx, dev)
+	p.timing = timing
+	return p, nil
 }
 
 func newPlayback(ctx context.Context, dev backend) *playback {
@@ -376,7 +417,7 @@ func (p *playback) negotiate(format audio.Format) (stream, audio.Format, error) 
 func (p *playback) negotiatePass(format audio.Format, encodings []audio.Encoding, lastErr *error) (stream, audio.Format, error, bool) {
 	for _, layout := range p.layoutCandidates(format.Layout) {
 		for _, encoding := range encodings {
-			s, err := p.dev.open(p.ctx, audio.Format{RateHz: format.RateHz, Layout: layout, Encoding: encoding})
+			s, err := p.dev.open(p.ctx, audio.Format{RateHz: format.RateHz, Layout: layout, Encoding: encoding}, p.timing)
 			if err != nil {
 				if cause := context.Cause(p.ctx); cause != nil {
 					return nil, audio.Format{}, cause, true
@@ -488,6 +529,15 @@ func (p *playback) Drop() error {
 	// Nothing is queued any more, so the format may change.
 	p.drained = true
 	return nil
+}
+
+func (p *playback) BufferFrames() (buffer, period int) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.stream == nil {
+		return 0, 0
+	}
+	return p.stream.BufferFrames()
 }
 
 func (p *playback) Position() (int64, time.Duration, error) {

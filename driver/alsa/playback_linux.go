@@ -481,12 +481,14 @@ func openPlaybackDevice(ctx context.Context, config PlaybackConfig, sample sampl
 	return device, rate, period, nil
 }
 
+func (p *alsaPlaybackPCM) bufferSize() int { return p.bufferFrames }
+
 func (p *alsaPlaybackPCM) configure(ctx context.Context, config PlaybackConfig, sample sampleFormat) (int, int, error) {
 	api, handle := p.api, p.handle
 	var hw, sw uintptr
 	var buffer uint
 	var canPause bool
-	rate, period := uint32(config.RateHz), uint(config.PeriodFrames)
+	rate, period := uint32(config.RateHz), uint(0)
 	var pin runtime.Pinner
 	pin.Pin(&hw)
 	pin.Pin(&sw)
@@ -536,12 +538,18 @@ func (p *alsaPlaybackPCM) configure(ctx context.Context, config PlaybackConfig, 
 		},
 		{
 			"select period",
-			func() int32 { return api.hwSetPeriodNear(handle, hw, &period, nil) },
+			func() int32 {
+				// Size from the rate the device selected, which can differ
+				// from the request when the device has a fixed rate.
+				period, buffer = playbackSizes(rate, config.PeriodTime, config.BufferTime)
+				return api.hwSetPeriodNear(handle, hw, &period, nil)
+			},
 		},
 		{
 			"select buffer size",
 			func() int32 {
-				buffer = min(period, math.MaxUint/4) * 4
+				_, buffer = playbackSizes(rate, config.PeriodTime, config.BufferTime)
+				buffer = max(buffer, 2*period)
 				return api.hwSetBufferNear(handle, hw, &buffer)
 			},
 		},
