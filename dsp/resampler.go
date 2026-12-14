@@ -14,12 +14,19 @@ type PlanarResampler struct {
 	weights [][]float64
 	history [][]float64
 	taps    int
+	// window is the number of newest history frames the filter reads.
+	window int
+	// rows holds the coefficients of a Kaiser filter as float32, which halves
+	// the memory streamed per output. Rounding to float32 changes each
+	// coefficient by at most 6e-8 of its value.
+	rows    [][]float32
 	write   int
 	up      uint64
 	step    uint64
 	stepRem uint64
 	phase   uint64
 	needed  uint64
+	delay   int
 }
 
 // NewPlanarResampler designs a unity-gain filter with a stopband at the lower
@@ -56,10 +63,12 @@ func NewPlanarResampler(inputRateHz, outputRateHz, passbandHz, channels int) (*P
 		weights: make([][]float64, entries),
 		history: make([][]float64, channels),
 		taps:    taps,
+		window:  taps - 1,
 		up:      uint64(up),
 		step:    uint64(down / up),
 		stepRem: uint64(down % up),
 		needed:  1,
+		delay:   activeTaps / 2,
 	}
 	cutoff := (nyquist + float64(passbandHz)) / (2 * float64(inputRateHz))
 	weights := make([]float64, entries*taps)
@@ -168,9 +177,13 @@ func (r *PlanarResampler) Process(dst, src [][]float64) (written, consumed int, 
 
 func (r *PlanarResampler) writeFrame(dst [][]float64, frame int) {
 	index, remainder := r.phase, uint64(0)
-	if uint64(len(r.weights)) != r.up {
-		hi, lo := bits.Mul64(r.phase, uint64(len(r.weights)-1))
+	if uint64(r.entries()) != r.up {
+		hi, lo := bits.Mul64(r.phase, uint64(r.entries()-1))
 		index, remainder = bits.Div64(hi, lo, r.up)
+	}
+	if r.rows != nil {
+		r.writeKaiserFrame(dst, frame, int(index), remainder)
+		return
 	}
 	leftWeights := r.weights[index][:r.taps-1]
 	if remainder == 0 {
@@ -199,4 +212,11 @@ func dot(samples, weights []float64) float64 {
 		b += samples[i+1] * weights[i+1]
 	}
 	return a + b
+}
+
+func (r *PlanarResampler) entries() int {
+	if r.rows != nil {
+		return len(r.rows)
+	}
+	return len(r.weights)
 }

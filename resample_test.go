@@ -138,7 +138,7 @@ func TestResampleSourceMaintainsExactClockAcrossReads(t *testing.T) {
 	}
 }
 
-func TestResampleSourcePreservesStereoDecimatorOutput(t *testing.T) {
+func TestResampleSourceStereoFloat32MatchesPlanarResampler(t *testing.T) {
 	const inputHz, outputHz = 48_000, 44_100
 	src := make([]dsp.Stereo, 1025)
 	data := audio.Buffer[float32]{make([]float32, len(src)), make([]float32, len(src))}
@@ -171,22 +171,26 @@ func TestResampleSourcePreservesStereoDecimatorOutput(t *testing.T) {
 	if !errors.Is(err, io.EOF) {
 		t.Fatal(err)
 	}
-	reference, err := dsp.NewDecimator(dsp.DecimationProfile{
-		InputHz:    inputHz,
-		OutputHz:   outputHz,
-		PassbandHz: 20_000,
-	})
+	// The adapter widens float32 to float64, filters and narrows again.
+	reference, err := dsp.NewKaiserPlanarResampler(inputHz, outputHz, 20_000, 2, 145)
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := make([]dsp.Stereo, len(src))
-	count := reference.Process(want, src)
+	in := [][]float64{make([]float64, len(src)), make([]float64, len(src))}
+	for i := range src {
+		in[0][i], in[1][i] = float64(src[i][0]), float64(src[i][1])
+	}
+	out := [][]float64{make([]float64, len(src)), make([]float64, len(src))}
+	count, _, err := reference.Process(out, in)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if got.Frames() != count {
 		t.Fatalf("decoded %d frames, want %d", got.Frames(), count)
 	}
-	for i := range want[:count] {
-		if got[0][i] != want[i][0] || got[1][i] != want[i][1] {
-			t.Fatalf("output frame %d differs from decimator: %v", i, want[i])
+	for i := range count {
+		if got[0][i] != float32(out[0][i]) || got[1][i] != float32(out[1][i]) {
+			t.Fatalf("output frame %d differs from the planar resampler: %v %v", i, got[0][i], got[1][i])
 		}
 	}
 }
@@ -258,7 +262,9 @@ func TestResampleSourceRejectsAliasesWithoutMixingChannels(t *testing.T) {
 		{
 			4,
 			0.25,
-			1e-13,
+			// The filter keeps float32 coefficients, so DC gain is 1 to
+			// within about 1e-8, which is -160 dB.
+			1e-8,
 		},
 		{
 			5,
@@ -317,7 +323,9 @@ func TestResampleSourceKeepsRightJustifiedUnsignedPCM(t *testing.T) {
 		}
 	}
 	for i, v := range got[1] {
-		if v >= 2*midpoint || i >= frames/2 && v != 2*midpoint-1 {
+		// The filter spans about 310 output frames, so the level
+		// is steady well before the three quarter mark.
+		if v >= 2*midpoint || i >= frames*3/4 && v != 2*midpoint-1 {
 			t.Errorf("24-bit maximum changed at frame %d: %d", i, v)
 			break
 		}

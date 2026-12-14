@@ -13,6 +13,9 @@ import (
 
 const resampleBlockFrames = 256
 
+// resampleAttenuationDB is the stopband attenuation of the resampling filter.
+const resampleAttenuationDB = 145
+
 type resampleSource[T Sample] struct {
 	source   Source[T]
 	format   Format
@@ -22,10 +25,6 @@ type resampleSource[T Sample] struct {
 	outStart int
 	outEnd   int
 	pending  error
-
-	decimator *dsp.Decimator
-	stereoIn  []dsp.Stereo
-	stereoOut []dsp.Stereo
 
 	resampler *dsp.PlanarResampler
 	planarIn  Buffer[float64]
@@ -38,8 +37,15 @@ type resampleSource[T Sample] struct {
 // ResampleSource changes a source's sample rate while preserving its channel
 // order and encoding. It returns the original source when rates already match.
 // For a source with N input frames, the adapter emits ceil(N*outputRateHz/inputRateHz)
-// frames. The causal filter starts with silent history, delays the signal by
-// half its filter length in input frames, and does not append a filter tail.
+// frames. The causal linear-phase filter starts with silent history, delays
+// the signal by half its length in input frames, and does not append a filter
+// tail. The filter is a Kaiser-windowed sinc that is flat to within 0.001 dB up
+// to 20 kHz when the lower rate is 44.1 kHz and to the same fraction of the
+// lower rate otherwise, falls through its -3 dB point near 20.9 kHz at 44.1 kHz,
+// and attenuates by at least 145 dB from the lower Nyquist frequency up. The
+// filter lasts about 4.7 ms at a lower rate of 44.1 kHz, so the delay is about
+// 2.3 ms, or 103 input frames at 44.1 kHz and 447 at 192 kHz, and scales in
+// inverse proportion to the lower rate.
 // Frame starts are aligned: output frame k is computed at input frame
 // position k*inputRateHz/outputRateHz, so frame 0 of both lies at time zero,
 // and the result is then delayed by the filter. This differs from [Chain],
@@ -79,30 +85,18 @@ func ResampleSource[T Sample](source Source[T], outputRateHz int) (Source[T], er
 		source: source,
 		format: format,
 	}
-	if inputRateHz > outputRateHz && channels == 2 && format.Encoding.Kind == FloatPCM && format.Encoding.Bits == 32 {
-		s.decimator, _ = dsp.NewDecimator(dsp.DecimationProfile{
-			InputHz:    inputRateHz,
-			OutputHz:   outputRateHz,
-			PassbandHz: passbandHz,
-		})
+	resampler, err := dsp.NewKaiserPlanarResampler(inputRateHz, outputRateHz, passbandHz, channels, resampleAttenuationDB)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %v", ErrFormat, err)
 	}
-	if s.decimator != nil {
-		s.stereoIn = make([]dsp.Stereo, resampleBlockFrames)
-		s.stereoOut = make([]dsp.Stereo, resampleBlockFrames)
-	} else {
-		resampler, err := dsp.NewPlanarResampler(inputRateHz, outputRateHz, passbandHz, channels)
-		if err != nil {
-			return nil, fmt.Errorf("%w: %v", ErrFormat, err)
-		}
-		s.resampler = resampler
-		s.planarIn = newResampleBuffer[float64](channels)
-		s.inputView = make(Buffer[float64], channels)
-		s.planarOut = newResampleBuffer[float64](channels)
-		if format.Encoding.Kind != FloatPCM {
-			s.scale = math.Ldexp(1, format.Encoding.Bits-1)
-			if format.Encoding.Kind == UnsignedPCM {
-				s.center = s.scale
-			}
+	s.resampler = resampler
+	s.planarIn = newResampleBuffer[float64](channels)
+	s.inputView = make(Buffer[float64], channels)
+	s.planarOut = newResampleBuffer[float64](channels)
+	if format.Encoding.Kind != FloatPCM {
+		s.scale = math.Ldexp(1, format.Encoding.Bits-1)
+		if format.Encoding.Kind == UnsignedPCM {
+			s.center = s.scale
 		}
 	}
 	s.input = newResampleBuffer[T](channels)
@@ -119,13 +113,7 @@ type resampleSeeker[T Sample] struct {
 }
 
 func (s resampleSeeker[T]) SeekFrame(frame int64) error {
-	var err error
-	if s.source.decimator != nil {
-		err = s.source.decimator.SeekFrame(frame, s.native.SeekFrame)
-	} else {
-		err = s.source.resampler.SeekFrame(frame, s.native.SeekFrame)
-	}
-	if err != nil {
+	if err := s.source.resampler.SeekFrame(frame, s.native.SeekFrame); err != nil {
 		return err
 	}
 	s.source.inStart, s.source.inEnd = 0, 0
@@ -182,20 +170,15 @@ func (s *resampleSource[T]) readFrames(ctx context.Context, dst Buffer[T], readF
 func (s *resampleSource[T]) nextOutput(ctx context.Context, readFrames func(Buffer[T]) (int, error)) error {
 	s.outStart, s.outEnd = 0, 0
 	for s.outEnd == 0 {
-		if s.decimator != nil {
-			s.outEnd = s.decimator.Process(s.stereoOut, s.stereoIn[s.inStart:s.inEnd])
-			s.inStart = s.inEnd
-		} else {
-			for ch := range s.inputView {
-				s.inputView[ch] = s.planarIn[ch][s.inStart:s.inEnd]
-			}
-			written, consumed, err := s.resampler.Process(s.planarOut, s.inputView)
-			if err != nil {
-				return err
-			}
-			s.inStart += consumed
-			s.outEnd = written
+		for ch := range s.inputView {
+			s.inputView[ch] = s.planarIn[ch][s.inStart:s.inEnd]
 		}
+		written, consumed, err := s.resampler.Process(s.planarOut, s.inputView)
+		if err != nil {
+			return err
+		}
+		s.inStart += consumed
+		s.outEnd = written
 		if s.outEnd == 0 {
 			if err := s.readInput(ctx, readFrames); err != nil {
 				return err
@@ -240,17 +223,10 @@ func (s *resampleSource[T]) readInput(ctx context.Context, readFrames func(Buffe
 		return err
 	}
 	s.inStart, s.inEnd, s.pending = 0, n, err
-	if s.decimator != nil {
-		left, right := s.input[0][:n], s.input[1][:n]
-		for i := range left {
-			s.stereoIn[i] = dsp.Stereo{float32(left[i]), float32(right[i])}
-		}
-	} else {
-		for ch, src := range s.input {
-			plane := s.planarIn[ch][:n]
-			for i, sample := range src[:n] {
-				plane[i] = float64(sample) - s.center
-			}
+	for ch, src := range s.input {
+		plane := s.planarIn[ch][:n]
+		for i, sample := range src[:n] {
+			plane[i] = float64(sample) - s.center
 		}
 	}
 	return nil
@@ -297,13 +273,6 @@ func retainReadFailure(err, canceled, cause error) (remaining error, changed boo
 
 func (s *resampleSource[T]) copyOutput(dst Buffer[T], start, count int) {
 	end := start + count
-	if s.decimator != nil {
-		left, right := dst[0][start:end], dst[1][start:end]
-		for i, frame := range s.stereoOut[s.outStart : s.outStart+count] {
-			left[i], right[i] = T(frame[0]), T(frame[1])
-		}
-		return
-	}
 	for ch, plane := range dst {
 		output := plane[start:end]
 		samples := s.planarOut[ch][s.outStart : s.outStart+count]
