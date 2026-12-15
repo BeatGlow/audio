@@ -56,6 +56,9 @@ type frame struct {
 	info   core.FrameInfo
 	pts    int64
 	offset int64
+	// checked reports that the frame's CRC-16 checks out, so a decoder
+	// need not compute it again.
+	checked bool
 }
 
 func newSplitter(read func([]byte) (int, error), info core.StreamHeader) *splitter {
@@ -152,6 +155,7 @@ func (s *splitter) next() (frame, error) {
 	}
 
 	var sum uint16 // CRC-16 of buf[start:sumTo].
+	checked := false
 	sumTo, first, boundary := s.start, -1, -1
 	for i := s.start + 1; boundary < 0; {
 		j := bytes.IndexByte(s.buf[i:s.end], 0xff)
@@ -181,7 +185,7 @@ func (s *splitter) next() (frame, error) {
 		sum = crc.Update16(sum, s.buf[sumTo:q])
 		sumTo = q
 		if sum == 0 {
-			boundary = q
+			boundary, checked = q, true
 		} else if q-s.start > frameLimit {
 			break
 		}
@@ -191,9 +195,9 @@ func (s *splitter) next() (frame, error) {
 			return frame{}, s.err
 		}
 		if s.eof && crc.Update16(sum, s.buf[sumTo:s.end]) == 0 {
-			boundary = s.end
+			boundary, checked = s.end, true
 		} else if n, ok := s.decodedSize(); ok {
-			boundary = s.start + n
+			boundary, checked = s.start+n, true
 		} else if first >= 0 {
 			boundary = first
 		} else if s.end-s.start > frameLimit {
@@ -206,10 +210,10 @@ func (s *splitter) next() (frame, error) {
 		// Zero bytes leave the CRC-16 at zero, so a frame followed by
 		// padding passes. Only the decoder knows where the frame ends.
 		if n, ok := s.decodedSize(); ok && n < boundary-s.start {
-			boundary = s.start + n
+			boundary, checked = s.start+n, true
 		}
 	}
-	f := frame{data: s.buf[s.start:boundary], info: fi, pts: s.pts, offset: s.offset}
+	f := frame{data: s.buf[s.start:boundary], info: fi, pts: s.pts, offset: s.offset, checked: checked}
 	s.offset += int64(boundary - s.start)
 	s.pts += int64(fi.BlockSize)
 	s.start = boundary

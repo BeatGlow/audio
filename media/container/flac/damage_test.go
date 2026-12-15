@@ -10,6 +10,7 @@ import (
 	"testing/iotest"
 
 	"github.com/BeatGlow/audio"
+	"github.com/BeatGlow/audio/internal/crc"
 	core "github.com/BeatGlow/audio/internal/flac"
 	"github.com/BeatGlow/audio/media"
 	"github.com/BeatGlow/audio/media/container/flac"
@@ -241,5 +242,47 @@ func TestSplitterHandlesAnyReadSize(t *testing.T) {
 				t.Fatalf("frame %d differs", i)
 			}
 		}
+	}
+}
+
+// TestCheckedPacketsPassTheirCRC damages a file at many bytes. Every packet
+// the demuxer marks Checked must have a zero CRC-16 remainder over its bytes,
+// which is RFC 9639's frame check, because the decoder then skips it. A clean
+// file marks every frame.
+func TestCheckedPacketsPassTheirCRC(t *testing.T) {
+	file := sampleFile(t, 9000)
+	packets := func(data []byte) (checked, total int) {
+		r := bytes.NewReader(data)
+		d, err := flac.Container{}.NewDemuxer(t.Context(), media.Input{Reader: r, At: r, Size: int64(len(data))}, media.DemuxOptions{})
+		if err != nil {
+			return 0, 0
+		}
+		defer func() { _ = d.Close() }()
+		for {
+			p, err := d.ReadPacket()
+			if err != nil {
+				return checked, total
+			}
+			total++
+			if !p.Checked {
+				continue
+			}
+			checked++
+			if crc.Checksum16(p.Data) != 0 {
+				t.Fatalf("packet %d at offset %d is Checked but fails its CRC-16", total, p.Offset)
+			}
+		}
+	}
+	if checked, total := packets(file); total == 0 || checked != total {
+		t.Fatalf("clean file: %d of %d packets checked", checked, total)
+	}
+	step := 11
+	if testing.Short() {
+		step = 97
+	}
+	for i := 0; i < len(file); i += step {
+		damaged := bytes.Clone(file)
+		damaged[i] ^= 0x10
+		packets(damaged)
 	}
 }
