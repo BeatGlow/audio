@@ -95,6 +95,26 @@ func TestConcealCorruptFrame(t *testing.T) {
 	if err != nil {
 		t.Fatalf("with concealment: %v", err)
 	}
+	var notified []error
+	counted, err := readAll(t, damaged, media.WithConcealNotify(func(err error) {
+		notified = append(notified, err)
+	}))
+	if err != nil {
+		t.Fatalf("with WithConcealNotify: %v", err)
+	}
+	if len(notified) != 1 || !errors.Is(notified[0], media.ErrCorrupt) {
+		t.Fatalf("WithConcealNotify reported %v, want one media.ErrCorrupt", notified)
+	}
+	if counted.Frames() != got.Frames() {
+		t.Fatalf("WithConcealNotify read %d frames, WithConcealCorrupt %d", counted.Frames(), got.Frames())
+	}
+	for c := range got {
+		for i := range got[c] {
+			if counted[c][i] != got[c][i] {
+				t.Fatalf("WithConcealNotify sample %d.%d differs from WithConcealCorrupt", c, i)
+			}
+		}
+	}
 	if got.Frames() != clean.Frames() {
 		t.Fatalf("%d frames, want %d as without damage", got.Frames(), clean.Frames())
 	}
