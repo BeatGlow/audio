@@ -59,7 +59,8 @@ const MaxOffsetDen = 1 << 32
 // A constant offset moves every output frame by the same fraction of an
 // input frame, so the outputs still use only the phases of the ratio. Each
 // row of the coefficient table is designed at its phase plus the offset, and
-// the table keeps its size. A cascade applies the offset in its first stage.
+// the table keeps its size. A cascade applies the fraction of the offset in
+// its first stage and the whole input frames in its second.
 func NewKaiserPlanarResamplerAt(inputRateHz, outputRateHz, passbandHz, channels int, attenuationDB float64, offsetNum, offsetDen int64) (*PlanarResampler, error) {
 	if err := checkKaiserGeometry(inputRateHz, outputRateHz, passbandHz, channels, attenuationDB); err != nil {
 		return nil, err
