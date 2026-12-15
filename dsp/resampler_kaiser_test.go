@@ -217,16 +217,83 @@ func TestKaiserResamplerDelayMatchesDesign(t *testing.T) {
 			if err != nil {
 				t.Fatalf("%d to %d: %v", in, out, err)
 			}
-			got, err := KaiserResamplerDelay(in, out, passband, 145)
+			num, den, err := KaiserResamplerDelay(in, out, passband, 145)
 			if err != nil {
 				t.Fatalf("%d to %d: %v", in, out, err)
 			}
-			if got != r.Delay() {
-				t.Errorf("%d to %d: KaiserResamplerDelay = %d, resampler reports %d", in, out, got, r.Delay())
+			if got := (num + den/2) / den; got != int64(r.Delay()) {
+				t.Errorf("%d to %d: KaiserResamplerDelay = %d/%d, resampler reports %d", in, out, num, den, r.Delay())
 			}
 		}
 	}
-	if _, err := KaiserResamplerDelay(48_000, 48_000, 20_000, 145); err == nil {
-		t.Error("equal rates: want an error, as NewKaiserPlanarResampler returns")
+	// At equal rates the filter of NewKaiserPlanarResamplerAt has one stage.
+	r, err := NewKaiserPlanarResamplerAt(48_000, 48_000, 20_000, 1, 145, 1, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if num, den, err := KaiserResamplerDelay(48_000, 48_000, 20_000, 145); err != nil || den != 1 || num != int64(r.Delay()) {
+		t.Errorf("equal rates: KaiserResamplerDelay = %d/%d, %v; resampler reports %d", num, den, err, r.Delay())
+	}
+}
+
+// With an offset, output k lies at offset + k*in/out, so a stream emits the
+// frames whose time lies before the end of its input, and seeking must
+// reproduce the unbroken stream as without an offset.
+func TestKaiserPlanarResamplerOffsetCountAndSeek(t *testing.T) {
+	rng := rand.New(rand.NewPCG(7, 8))
+	for _, tc := range []struct{ in, out, passband int }{
+		{44_100, 48_000, 20_000},
+		{48_000, 44_100, 20_000},
+		{48_000, 48_000, 20_000},
+		{8_000, 15_001, 3_600},    // interpolated table
+		{44_100, 192_000, 20_000}, // two stages
+		{192_000, 44_100, 20_000},
+	} {
+		for _, offset := range [][2]int64{{1, 3}, {997, 1000}, {5, 2}, {7, 1}} {
+			const frames = 1200
+			in := [][]float64{make([]float64, frames)}
+			for i := range in[0] {
+				in[0][i] = rng.Float64()*2 - 1
+			}
+			whole, err := NewKaiserPlanarResamplerAt(tc.in, tc.out, tc.passband, 1, 145, offset[0], offset[1])
+			if err != nil {
+				t.Fatal(err)
+			}
+			capacity := frames*tc.out/tc.in + 16
+			want := processAll(t, whole, in, capacity)
+			// ceil((frames - offset)*out/in) frames.
+			span := (frames*offset[1] - offset[0]) * int64(tc.out)
+			count := (span + int64(tc.in)*offset[1] - 1) / (int64(tc.in) * offset[1])
+			if int64(len(want[0])) != count {
+				t.Errorf("%d to %d offset %d/%d: %d frames, want %d", tc.in, tc.out, offset[0], offset[1], len(want[0]), count)
+			}
+			for _, seek := range []int64{0, 1, int64(len(want[0]) / 3), int64(len(want[0]) - 5)} {
+				r, err := NewKaiserPlanarResamplerAt(tc.in, tc.out, tc.passband, 1, 145, offset[0], offset[1])
+				if err != nil {
+					t.Fatal(err)
+				}
+				var start int64
+				if err := r.SeekFrame(seek, func(frame int64) error { start = frame; return nil }); err != nil {
+					t.Fatal(err)
+				}
+				got := processAll(t, r, [][]float64{in[0][start:]}, capacity)
+				if len(got[0]) != len(want[0])-int(seek) {
+					t.Fatalf("%d to %d offset %d/%d seek %d: %d frames, want %d", tc.in, tc.out, offset[0], offset[1], seek, len(got[0]), len(want[0])-int(seek))
+				}
+				for i, v := range got[0] {
+					if v != want[0][int(seek)+i] {
+						t.Fatalf("%d to %d offset %d/%d seek %d: frame %d is %v, want %v", tc.in, tc.out, offset[0], offset[1], seek, i, v, want[0][int(seek)+i])
+					}
+				}
+			}
+		}
+	}
+}
+
+func TestKaiserPlanarResamplerAtRejectsBadOffsets(t *testing.T) {
+	for _, offset := range [][2]int64{{-1, 2}, {1, 0}, {1, -3}, {1, MaxOffsetDen + 1}} {
+		if _, err := NewKaiserPlanarResamplerAt(44_100, 48_000, 20_000, 1, 145, offset[0], offset[1]); err == nil {
+			t.Errorf("offset %d/%d accepted", offset[0], offset[1])
+		}
 	}
 }
