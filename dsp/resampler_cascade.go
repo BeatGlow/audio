@@ -32,9 +32,10 @@ type kaiserCascade struct {
 
 	dstView, midView, srcView [][]float64
 	delay                     int
+	offset                    resampleOffset
 }
 
-func newKaiserCascade(inputRateHz, outputRateHz, passbandHz, channels int, attenuationDB float64) (*PlanarResampler, error) {
+func newKaiserCascade(inputRateHz, outputRateHz, passbandHz, channels int, attenuationDB float64, offset resampleOffset) (*PlanarResampler, error) {
 	lower := min(inputRateHz, outputRateHz)
 	middle := lower + lower/2
 	nyquist := float64(lower) / 2
@@ -49,16 +50,16 @@ func newKaiserCascade(inputRateHz, outputRateHz, passbandHz, channels int, atten
 		// The sharp stage comes first. Its images of the passband start at
 		// the middle rate less the Nyquist frequency, where the second stage
 		// has to attenuate.
-		first, err = newKaiserStage(inputRateHz, middle, passband, nyquist, channels, attenuationDB)
+		first, err = newKaiserStage(inputRateHz, middle, passband, nyquist, channels, attenuationDB, offset)
 		if err == nil {
-			second, err = newKaiserStage(middle, outputRateHz, passband, float64(middle)-nyquist, channels, wide)
+			second, err = newKaiserStage(middle, outputRateHz, passband, float64(middle)-nyquist, channels, wide, noOffset)
 		}
 	} else {
 		// The first stage keeps aliases of everything from the middle rate
 		// less the Nyquist frequency out of the final band.
-		first, err = newKaiserStage(inputRateHz, middle, passband, float64(middle)-nyquist, channels, wide)
+		first, err = newKaiserStage(inputRateHz, middle, passband, float64(middle)-nyquist, channels, wide, offset)
 		if err == nil {
-			second, err = newKaiserStage(middle, outputRateHz, passband, nyquist, channels, attenuationDB)
+			second, err = newKaiserStage(middle, outputRateHz, passband, nyquist, channels, attenuationDB, noOffset)
 		}
 	}
 	if err != nil {
@@ -78,26 +79,47 @@ func newKaiserCascade(inputRateHz, outputRateHz, passbandHz, channels int, atten
 	for ch := range c.mid {
 		c.mid[ch] = buffer[ch*cascadeFrames : (ch+1)*cascadeFrames : (ch+1)*cascadeFrames]
 	}
+	c.offset = offset
 	// The delay of the second stage is in intermediate frames.
-	c.delay = cascadeDelay(first.delay, second.delay, inputRateHz, middle)
+	num, den := cascadeDelay(first.delay, second.delay, inputRateHz, middle)
+	c.delay = int((num + den/2) / den)
 	return &PlanarResampler{cascade: c, delay: c.delay}, nil
 }
 
+// noOffset places output frame 0 at input time zero.
+var noOffset = resampleOffset{den: 1}
+
 // cascadeDelay adds the delay of the second stage, in intermediate frames,
-// to that of the first, in input frames.
-func cascadeDelay(first, second, inputRateHz, middle int) int {
-	return first + int(math.Round(float64(second)*float64(inputRateHz)/float64(middle)))
+// to that of the first, in input frames, and returns the sum as num/den in
+// lowest terms: first + second*inputRateHz/middle.
+func cascadeDelay(first, second, inputRateHz, middle int) (num, den int64) {
+	num = int64(first)*int64(middle) + int64(second)*int64(inputRateHz)
+	den = int64(middle)
+	g := int64(gcd64(uint64(num), uint64(den)))
+	return num / g, den / g
 }
 
 // allowed returns the number of output frames a single stage would have made
-// from the input consumed so far: those k with k*in/out below the count. The
-// stages can run ahead of that by a frame at the end of the stream.
+// from the input consumed so far: those k with offset + k*in/out below the
+// count. The stages can run ahead of that by a frame at the end of the
+// stream.
 func (c *kaiserCascade) allowed() uint64 {
-	hi, lo := bits.Mul64(c.inputs, c.out)
-	if hi >= c.in {
+	if c.inputs <= c.offset.whole {
+		return 0
+	}
+	// k*in*den < ((inputs-whole)*den - num)*out, in 128 bits: den and the
+	// rates are below 2^32.
+	span := c.inputs - c.offset.whole
+	hi, lo := bits.Mul64(span, c.offset.den)
+	lo, borrow := bits.Sub64(lo, c.offset.num, 0)
+	hi -= borrow
+	carry, lo := bits.Mul64(lo, c.out)
+	hi = hi*c.out + carry
+	divisor := c.in * c.offset.den
+	if hi >= divisor {
 		return math.MaxUint64
 	}
-	quotient, remainder := bits.Div64(hi, lo, c.in)
+	quotient, remainder := bits.Div64(hi, lo, divisor)
 	if remainder != 0 {
 		quotient++
 	}

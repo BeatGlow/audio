@@ -30,6 +30,12 @@ type PlanarResampler struct {
 	phase   uint64
 	needed  uint64
 	delay   int
+	// offset is the input time of output frame 0. Phases count in units of
+	// 1/up of a frame from offset's fraction, which lies skew/fracDen of a
+	// frame past the grid of the ratio; fracDen is up*offset.den.
+	offset  resampleOffset
+	skew    uint64
+	fracDen uint64
 	// cascade is set for a ratio of 2 or more, which two stages convert.
 	cascade *kaiserCascade
 }
@@ -74,6 +80,8 @@ func NewPlanarResampler(inputRateHz, outputRateHz, passbandHz, channels int) (*P
 		stepRem: uint64(down % up),
 		needed:  1,
 		delay:   activeTaps / 2,
+		offset:  resampleOffset{den: 1},
+		fracDen: uint64(up),
 	}
 	cutoff := (nyquist + float64(passbandHz)) / (2 * float64(inputRateHz))
 	weights := make([]float64, entries*taps)
@@ -103,7 +111,21 @@ func (r *PlanarResampler) SeekFrame(frame int64, seekInput func(int64) error) er
 	if r.cascade != nil {
 		return r.cascade.seek(frame, seekInput)
 	}
-	start, needed, phase, err := resamplingSeek(frame, r.up, r.step*r.up+r.stepRem, r.taps)
+	if frame < 0 {
+		return errors.New("invalid resampling seek frame")
+	}
+	var start int64
+	var needed int
+	var phase uint64
+	var err error
+	if r.offset.whole != 0 || r.offset.num != 0 {
+		var input uint64
+		input, phase, err = r.seekOffset(frame)
+		needed = int(min(input+1, uint64(r.taps)))
+		start = int64(input) - int64(needed-1)
+	} else {
+		start, needed, phase, err = resamplingSeek(frame, r.up, r.step*r.up+r.stepRem, r.taps)
+	}
 	if err != nil {
 		return err
 	}
@@ -189,8 +211,10 @@ func (r *PlanarResampler) Process(dst, src [][]float64) (written, consumed int, 
 func (r *PlanarResampler) writeFrame(dst [][]float64, frame int) {
 	index, remainder := r.phase, uint64(0)
 	if uint64(r.entries()) != r.up {
-		hi, lo := bits.Mul64(r.phase, uint64(r.entries()-1))
-		index, remainder = bits.Div64(hi, lo, r.up)
+		// The fraction is (den*phase + skew)/fracDen, a grid of
+		// entries-1 intervals.
+		hi, lo := bits.Mul64(r.offset.den*r.phase+r.skew, uint64(r.entries()-1))
+		index, remainder = bits.Div64(hi, lo, r.fracDen)
 	}
 	if r.rows64 != nil {
 		r.writeKaiserFrame64(dst, frame, int(index), remainder)

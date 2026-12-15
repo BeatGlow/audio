@@ -45,9 +45,10 @@ type resampleSource[T Sample] struct {
 // and attenuates by at least 145 dB from the lower Nyquist frequency up. A
 // ratio of 2 or more runs in two stages through one and a half times the
 // lower rate. The delay is about 2.3 to 2.6 ms at a lower rate of 44.1 kHz,
-// for example 112 input frames for 44.1 to 192 kHz and 448 for 192 to
-// 44.1 kHz, and scales in inverse proportion to the lower rate.
-// [ResampleDelay] reports it for a pair of rates.
+// for example 112 1/3 input frames for 44.1 to 192 kHz and 486 62/63 for
+// 192 to 44.1 kHz, and scales in inverse proportion to the lower rate.
+// [ResampleDelayRat] reports it exactly for a pair of rates, and
+// [ResampleDelay] rounded to a whole frame.
 // Frame starts are aligned: output frame k is computed at input frame
 // position k*inputRateHz/outputRateHz, so frame 0 of both lies at time zero,
 // and the result is then delayed by the filter. This differs from [Chain],
@@ -58,6 +59,35 @@ type resampleSource[T Sample] struct {
 // If a context-aware read is canceled,
 // the next read can resume with a fresh context and retain buffered PCM.
 func ResampleSource[T Sample](source Source[T], outputRateHz int) (Source[T], error) {
+	if source != nil && source.PCMFormat().RateHz == outputRateHz {
+		if err := ValidateFormat[T](source.PCMFormat()); err != nil {
+			return nil, err
+		}
+		return source, nil
+	}
+	return ResampleSourceWith(source, outputRateHz, ResampleOptions{})
+}
+
+// ResampleOptions configures [ResampleSourceWith].
+type ResampleOptions struct {
+	// OffsetNum/OffsetDen is the input time of output frame 0, in input
+	// frames: output frame k lies at that time plus k*inputRateHz/outputRateHz,
+	// before the delay of the filter. The offset must not be negative, and
+	// OffsetDen must lie between 1 and 2^32. Zero for both means no offset.
+	OffsetNum, OffsetDen int64
+}
+
+// ResampleSourceWith is [ResampleSource] with options. An offset of n/d input
+// frames moves every output frame by exactly that time, so a stream can start
+// between the frames of the output grid. Images, gain and delay stay those of
+// ResampleSource, and the adapter emits the output frames whose input time
+// lies before the end of the input: ceil((N-offset)*outputRateHz/inputRateHz)
+// for N input frames.
+//
+// Unlike ResampleSource, it filters at equal rates too, so a fractional
+// offset applies there as well and every stream has the delay that
+// [ResampleDelayRat] reports.
+func ResampleSourceWith[T Sample](source Source[T], outputRateHz int, options ResampleOptions) (Source[T], error) {
 	if source == nil {
 		return nil, errors.New("audio: PCM resampler requires a source")
 	}
@@ -68,10 +98,11 @@ func ResampleSource[T Sample](source Source[T], outputRateHz int) (Source[T], er
 	if outputRateHz <= 0 {
 		return nil, fmt.Errorf("%w: invalid resampling rate %d", ErrFormat, outputRateHz)
 	}
-	inputRateHz := format.RateHz
-	if inputRateHz == outputRateHz {
-		return source, nil
+	offsetNum, offsetDen := options.OffsetNum, options.OffsetDen
+	if offsetNum == 0 && offsetDen == 0 {
+		offsetDen = 1
 	}
+	inputRateHz := format.RateHz
 	format = format.Clone()
 	format.RateHz = outputRateHz
 	channels := len(format.Layout)
@@ -84,7 +115,7 @@ func ResampleSource[T Sample](source Source[T], outputRateHz int) (Source[T], er
 		source: source,
 		format: format,
 	}
-	resampler, err := dsp.NewKaiserPlanarResampler(inputRateHz, outputRateHz, passbandHz, channels, resampleAttenuationDB)
+	resampler, err := dsp.NewKaiserPlanarResamplerAt(inputRateHz, outputRateHz, passbandHz, channels, resampleAttenuationDB, offsetNum, offsetDen)
 	if err != nil {
 		return nil, fmt.Errorf("%w: %v", ErrFormat, err)
 	}
@@ -107,21 +138,38 @@ func ResampleSource[T Sample](source Source[T], outputRateHz int) (Source[T], er
 }
 
 // ResampleDelay returns the delay, in input frames, that [ResampleSource]
-// adds when it converts inputRateHz to outputRateHz: an impulse at input
-// frame n peaks at output time (n+delay)/inputRateHz. It returns 0 when the
-// rates match, since ResampleSource then returns its source unchanged.
+// adds when it converts inputRateHz to outputRateHz, rounded to a whole
+// frame: an impulse at input frame n peaks at output time
+// (n+delay)/inputRateHz. It returns 0 when the rates match, since
+// ResampleSource then returns its source unchanged. [ResampleDelayRat]
+// reports the exact delay.
 func ResampleDelay(inputRateHz, outputRateHz int) (int, error) {
-	if inputRateHz <= 0 || outputRateHz <= 0 {
-		return 0, fmt.Errorf("%w: invalid resampling rates %d and %d", ErrFormat, inputRateHz, outputRateHz)
-	}
-	if inputRateHz == outputRateHz {
+	if inputRateHz == outputRateHz && inputRateHz > 0 {
 		return 0, nil
 	}
-	delay, err := dsp.KaiserResamplerDelay(inputRateHz, outputRateHz, resamplePassbandHz(inputRateHz, outputRateHz), resampleAttenuationDB)
+	num, den, err := ResampleDelayRat(inputRateHz, outputRateHz)
 	if err != nil {
-		return 0, fmt.Errorf("%w: %v", ErrFormat, err)
+		return 0, err
 	}
-	return delay, nil
+	return int((num + den/2) / den), nil
+}
+
+// ResampleDelayRat returns the exact delay, in input frames, of
+// [ResampleSource] and [ResampleSourceWith] as the fraction num/den in lowest
+// terms. A ratio of 2 or more converts in two stages, and the delay of the
+// second stage is a whole number of intermediate frames, which need not be a
+// whole number of input frames: 44.1 kHz to 192 kHz is delayed by 337/3
+// input frames. At equal rates it is the delay of the filter that
+// ResampleSourceWith applies; ResampleSource adds none there.
+func ResampleDelayRat(inputRateHz, outputRateHz int) (num, den int64, err error) {
+	if inputRateHz <= 0 || outputRateHz <= 0 {
+		return 0, 0, fmt.Errorf("%w: invalid resampling rates %d and %d", ErrFormat, inputRateHz, outputRateHz)
+	}
+	num, den, err = dsp.KaiserResamplerDelay(inputRateHz, outputRateHz, resamplePassbandHz(inputRateHz, outputRateHz), resampleAttenuationDB)
+	if err != nil {
+		return 0, 0, fmt.Errorf("%w: %v", ErrFormat, err)
+	}
+	return num, den, nil
 }
 
 // resamplePassbandHz preserves 20 kHz when the lower rate is 44.1 kHz and
