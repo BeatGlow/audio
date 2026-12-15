@@ -2,6 +2,7 @@ package dsp
 
 import (
 	"errors"
+	"fmt"
 	"math"
 	"math/bits"
 )
@@ -40,8 +41,17 @@ func newKaiserCascade(inputRateHz, outputRateHz, passbandHz, channels int, atten
 	middle := lower + lower/2
 	nyquist := float64(lower) / 2
 	passband := float64(passbandHz)
+	// The first stage takes the fraction of the offset and the second its
+	// whole input frames, in intermediate frames. The intermediate stream
+	// then starts at the same time with any whole offset, and the second
+	// stage filters the frames before its first output as a single stage
+	// filters the input before its own.
+	fraction := resampleOffset{num: offset.num, den: offset.den}
+	whole, err := wholeOffset(offset.whole, uint64(inputRateHz), uint64(middle))
+	if err != nil {
+		return nil, err
+	}
 	var first, second *PlanarResampler
-	var err error
 	// The stage with the wide transition is short, so 6 dB more attenuation
 	// costs it few taps and leaves the images of the other stage's passband
 	// well below the target after both stages add.
@@ -50,16 +60,16 @@ func newKaiserCascade(inputRateHz, outputRateHz, passbandHz, channels int, atten
 		// The sharp stage comes first. Its images of the passband start at
 		// the middle rate less the Nyquist frequency, where the second stage
 		// has to attenuate.
-		first, err = newKaiserStage(inputRateHz, middle, passband, nyquist, channels, attenuationDB, offset)
+		first, err = newKaiserStage(inputRateHz, middle, passband, nyquist, channels, attenuationDB, fraction)
 		if err == nil {
-			second, err = newKaiserStage(middle, outputRateHz, passband, float64(middle)-nyquist, channels, wide, noOffset)
+			second, err = newKaiserStage(middle, outputRateHz, passband, float64(middle)-nyquist, channels, wide, whole)
 		}
 	} else {
 		// The first stage keeps aliases of everything from the middle rate
 		// less the Nyquist frequency out of the final band.
-		first, err = newKaiserStage(inputRateHz, middle, passband, float64(middle)-nyquist, channels, wide, offset)
+		first, err = newKaiserStage(inputRateHz, middle, passband, float64(middle)-nyquist, channels, wide, fraction)
 		if err == nil {
-			second, err = newKaiserStage(middle, outputRateHz, passband, nyquist, channels, attenuationDB, noOffset)
+			second, err = newKaiserStage(middle, outputRateHz, passband, nyquist, channels, attenuationDB, whole)
 		}
 	}
 	if err != nil {
@@ -86,8 +96,17 @@ func newKaiserCascade(inputRateHz, outputRateHz, passbandHz, channels int, atten
 	return &PlanarResampler{cascade: c, delay: c.delay}, nil
 }
 
-// noOffset places output frame 0 at input time zero.
-var noOffset = resampleOffset{den: 1}
+// wholeOffset converts frames at inputRateHz to an offset at middle Hz:
+// frames*middle/inputRateHz in lowest terms.
+func wholeOffset(frames, inputRateHz, middle uint64) (resampleOffset, error) {
+	hi, lo := bits.Mul64(frames, middle)
+	if hi >= inputRateHz {
+		return resampleOffset{}, fmt.Errorf("resampling offset of %d frames is too large", frames)
+	}
+	quotient, remainder := bits.Div64(hi, lo, inputRateHz)
+	g := gcd64(remainder, inputRateHz)
+	return resampleOffset{whole: quotient, num: remainder / g, den: inputRateHz / g}, nil
+}
 
 // cascadeDelay adds the delay of the second stage, in intermediate frames,
 // to that of the first, in input frames, and returns the sum as num/den in

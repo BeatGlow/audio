@@ -185,3 +185,107 @@ func TestResampleSourceWithEdges(t *testing.T) {
 		t.Errorf("ResampleDelayRat(48000, 48000) = %d/%d, %v; want the filter's delay", num, den, err)
 	}
 }
+
+// A filter that does not change with time moves its output by the same time
+// as its input (Oppenheim and Schafer, section 2.2.4, on time invariance).
+// Output frame k+1 of a resampler at offset o sits at the time of output frame
+// k at offset o + in/out, and output frame k + j*out/in at offset o sits at
+// that of frame k at offset o + j for whole j. Both filter the same input
+// from input frame 0, so the outputs must agree from the very first frame:
+// the player's report against v1.3.4 found two-stage pairs wrong there when
+// the offset held whole input frames.
+func TestResampleSourceWithWholeOffsetFromFirstFrame(t *testing.T) {
+	for _, pair := range [][2]int{
+		{96_000, 192_000}, {192_000, 44_100}, {44_100, 192_000}, {192_000, 96_000},
+		{48_000, 96_000}, {44_100, 768_000}, {44_100, 48_000}, {48_000, 44_100},
+	} {
+		in, out := pair[0], pair[1]
+		t.Run(pairName(in, out), func(t *testing.T) {
+			t.Parallel()
+			n := 6000
+			input := toneAt(n, alignToneHz, float64(in), hifiToneLevel/2)
+			high := toneAt(n, 15_000, float64(in), hifiToneLevel/2)
+			for i := range input {
+				input[i] += high[i]
+			}
+			var worst float64
+			defer func() { t.Logf("worst difference %.1f dBr", worst) }()
+			compare := func(name string, got, want []float64) {
+				t.Helper()
+				if len(got) == 0 || len(want) < len(got) {
+					t.Fatalf("%s: %d frames against %d", name, len(got), len(want))
+				}
+				for k := range got {
+					db := 20 * math.Log10(math.Abs(got[k]-want[k])/hifiToneLevel)
+					worst = max(worst, db)
+					if db > rejectionDB {
+						t.Fatalf("%s: frame %d differs by %.1f dBr", name, k, db)
+					}
+				}
+			}
+			worst = math.Inf(-1)
+			for _, fraction := range []int64{0, 333, 999} {
+				base := resampleWith(t, in, out, input, audio.ResampleOptions{OffsetNum: fraction, OffsetDen: 1000})
+				for whole := int64(0); whole <= 4; whole++ {
+					offset := whole*1000 + fraction
+					got := resampleWith(t, in, out, input, audio.ResampleOptions{OffsetNum: offset, OffsetDen: 1000})
+					if shift := whole * int64(out); shift%int64(in) == 0 {
+						compare(fmt.Sprintf("offset %d/1000 against %d/1000", offset, fraction), got, base[shift/int64(in):])
+					}
+					// One output frame later: offset + in/out.
+					next := resampleWith(t, in, out, input, audio.ResampleOptions{OffsetNum: offset*int64(out) + 1000*int64(in), OffsetDen: 1000 * int64(out)})
+					compare(fmt.Sprintf("offset %d/1000 plus one output frame", offset), next, got[1:])
+				}
+			}
+		})
+	}
+}
+
+// The player's acceptance for the same report: with an offset of twice the
+// delay plus k + n/1000 input frames, the filter of output frame 0 lies
+// wholly inside the tone, so a tone fitted from output frame 0 sits at the
+// delay plus k + n/1000 and leaves no residue above the rejection target.
+func TestResampleSourceWithOffsetPastDelayFitsFromFirstFrame(t *testing.T) {
+	for _, pair := range [][2]int{
+		{96_000, 192_000}, {192_000, 44_100}, {44_100, 192_000}, {192_000, 96_000}, {44_100, 768_000}, {44_100, 48_000},
+	} {
+		in, out := pair[0], pair[1]
+		t.Run(pairName(in, out), func(t *testing.T) {
+			t.Parallel()
+			num, den, err := audio.ResampleDelayRat(in, out)
+			if err != nil {
+				t.Fatal(err)
+			}
+			delay := float64(num) / float64(den)
+			n := int(math.Ceil(float64(alignFitSize+16)*float64(in)/float64(out)+3*delay)) + 8
+			input := toneAt(n, alignToneHz, float64(in), hifiToneLevel)
+			var worst, worstDB float64
+			defer func() { t.Logf("worst time error %.2g input frames, residue %.1f dBr", worst, worstDB) }()
+			worstDB = math.Inf(-1)
+			for whole := int64(0); whole <= 4; whole++ {
+				for _, fraction := range []int64{0, 333, 999} {
+					// offset = 2*num/den + whole + fraction/1000
+					options := audio.ResampleOptions{OffsetNum: 2*num*1000 + (whole*1000+fraction)*den, OffsetDen: 1000 * den}
+					got := resampleWith(t, in, out, input, options)[:alignFitSize]
+					amplitude, phase := fitSine(got, alignToneHz, float64(out))
+					period := float64(in) / alignToneHz
+					want := delay + float64(whole) + float64(fraction)/1000
+					time := phase / (2 * math.Pi) * period
+					time += math.Round((want-time)/period) * period
+					worst = max(worst, math.Abs(time-want))
+					if math.Abs(time-want) > alignTolerance {
+						t.Fatalf("offset %d/%d: tone at %.9f input frames, want %.9f", options.OffsetNum, options.OffsetDen, time, want)
+					}
+					for k, v := range got {
+						fit := amplitude * math.Sin(2*math.Pi*alignToneHz*float64(k)/float64(out)+phase)
+						db := 20 * math.Log10(math.Abs(v-fit)/hifiToneLevel)
+						worstDB = max(worstDB, db)
+						if db > rejectionDB {
+							t.Fatalf("offset %d/%d: frame %d is %.1f dBr off the fitted tone", options.OffsetNum, options.OffsetDen, k, db)
+						}
+					}
+				}
+			}
+		})
+	}
+}
