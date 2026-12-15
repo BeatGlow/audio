@@ -23,6 +23,7 @@ type Reader struct {
 	crc16   uint16
 	crcFrom int
 	inFrame bool
+	trusted bool // The frame CRC-16 was verified elsewhere.
 }
 
 // NewReaderSize constructs a bit reader with a reusable input buffer.
@@ -57,7 +58,7 @@ func (r *Reader) beginFrame() {
 }
 
 func (r *Reader) checkBytes() {
-	if !r.inFrame {
+	if !r.inFrame || r.trusted {
 		return
 	}
 	end := r.bytePosition()
@@ -238,4 +239,11 @@ func (eofSource) Read([]byte) (int, error) { return 0, io.EOF }
 // Reader uses it, and the Reader stops using its own buffer.
 func (r *Reader) ResetBytes(data []byte) {
 	*r = Reader{source: eofSource{}, input: data, end: len(data)}
+}
+
+// ResetChecked is ResetBytes for a frame whose CRC-16 the caller has
+// verified. Decode then skips the CRC-16; it still checks the header CRC-8.
+func (r *Reader) ResetChecked(data []byte) {
+	r.ResetBytes(data)
+	r.trusted = true
 }

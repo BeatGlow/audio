@@ -61,7 +61,7 @@ func Decode(r *Reader, info StreamInfo, output *Frame) error {
 	if err != nil {
 		return frameDataError(err)
 	}
-	if uint16(stored) != checksum {
+	if !r.trusted && uint16(stored) != checksum {
 		return ErrCRCMismatch
 	}
 	if padding != 0 {

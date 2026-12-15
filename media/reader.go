@@ -847,6 +847,9 @@ func (r *packetReader[T]) decode(p Packet) error {
 			return err
 		}
 		r.concealed++
+		if r.cfg.onConceal != nil {
+			r.cfg.onConceal(err)
+		}
 		r.silence(p)
 	} else {
 		r.concealed = 0

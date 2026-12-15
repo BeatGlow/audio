@@ -113,7 +113,11 @@ func (d *decoder) Decode(p media.Packet, emit func(audio.Block) error) error {
 	if err := d.ctx.Err(); err != nil {
 		return err
 	}
-	d.reader.ResetBytes(p.Data)
+	if p.Checked {
+		d.reader.ResetChecked(p.Data)
+	} else {
+		d.reader.ResetBytes(p.Data)
+	}
 	err := core.Decode(d.reader, d.info, &d.frame)
 	if errors.Is(err, io.EOF) {
 		err = io.ErrUnexpectedEOF

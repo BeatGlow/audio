@@ -113,6 +113,10 @@ type Packet struct {
 
 	Sync   bool  // Decoding can start here.
 	Offset int64 // Byte offset of the packet in the input, or -1.
+
+	// Checked reports that the demuxer verified the packet's checksum,
+	// such as the CRC-16 of a FLAC frame, so the decoder may skip it.
+	Checked bool
 }
 
 // Input is what a demuxer reads. At and Size are set when the input allows

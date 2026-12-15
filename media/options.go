@@ -21,6 +21,7 @@ type readerConfig struct {
 	icyStation     string
 	packetLimit    int
 	conceal        bool
+	onConceal      func(error)
 	openFile       func(name string) (io.ReadSeeker, error)
 	inputName      string
 	output         audio.Encoding
@@ -129,6 +130,18 @@ func WithPacketLimit(n int) ReaderOption {
 func WithConcealCorrupt() ReaderOption {
 	return func(c *readerConfig) error {
 		c.conceal = true
+		return nil
+	}
+}
+
+// WithConcealNotify is [WithConcealCorrupt] that also calls fn with the
+// decoding error of each packet it conceals, so a caller can count damaged
+// packets or log them. The reader calls fn on the goroutine that reads, before
+// it presents the silence. A nil fn only enables concealment.
+func WithConcealNotify(fn func(err error)) ReaderOption {
+	return func(c *readerConfig) error {
+		c.conceal = true
+		c.onConceal = fn
 		return nil
 	}
 }

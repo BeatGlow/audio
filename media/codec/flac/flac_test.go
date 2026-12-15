@@ -211,13 +211,16 @@ func TestDecodeErrors(t *testing.T) {
 	in := signal(f, 9000)
 	e := encode(t, f, in, media.EncodeOptions{}, 4096)
 	good := e.data[0]
-	decode := func(s media.Stream, data []byte) error {
+	decodePacket := func(s media.Stream, p media.Packet) error {
 		d, err := codec(t).(media.DecodeCodec).NewDecoder(ctx, s)
 		if err != nil {
 			t.Fatal(err)
 		}
 		defer func() { _ = d.Close() }()
-		return d.Decode(media.Packet{Data: data}, func(audio.Block) error { return nil })
+		return d.Decode(p, func(audio.Block) error { return nil })
+	}
+	decode := func(s media.Stream, data []byte) error {
+		return decodePacket(s, media.Packet{Data: data})
 	}
 	if err := decode(e.final, good); err != nil {
 		t.Fatal(err)
@@ -243,6 +246,15 @@ func TestDecodeErrors(t *testing.T) {
 	}
 	if err := decode(e.final, append(bytes.Clone(good), 0, 1, 2)); err == nil {
 		t.Error("bytes after the frame were accepted")
+	}
+
+	// A packet the demuxer checked skips the CRC-16 but keeps the CRC-8 of
+	// the header.
+	if err := decodePacket(e.final, media.Packet{Data: flip(len(good) - 1), Checked: true}); err != nil {
+		t.Errorf("checked packet with a damaged CRC-16: %v", err)
+	}
+	if err := decodePacket(e.final, media.Packet{Data: flip(5), Checked: true}); !errors.Is(err, core.ErrCRCMismatch) {
+		t.Errorf("checked packet with a damaged header CRC-8: %v, want %v", err, core.ErrCRCMismatch)
 	}
 
 	// A frame of another format than STREAMINFO.

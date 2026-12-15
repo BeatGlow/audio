@@ -302,5 +302,6 @@ func (d *demuxer) ReadPacket() (media.Packet, error) {
 		End:      media.NoTime,
 		Sync:     true,
 		Offset:   f.offset,
+		Checked:  f.checked,
 	}, nil
 }

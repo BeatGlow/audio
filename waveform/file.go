@@ -171,18 +171,27 @@ type fileWaveform struct {
 	framesPerBin int64
 }
 
-func (w *fileWaveform) add(peak stereoSample) {
+// room returns the frames that still fit in the current bin, coalescing the
+// bins first when they are full.
+func (w *fileWaveform) room() int {
 	bin := int(w.frames / w.framesPerBin)
 	if bin == len(w.peaks) {
-		bin = len(w.peaks) / 2
-		for i := range bin {
+		half := len(w.peaks) / 2
+		for i := range half {
 			w.peaks[i] = waveformPeak(w.peaks[2*i], w.peaks[2*i+1])
 		}
-		clear(w.peaks[bin:])
+		clear(w.peaks[half:])
 		w.framesPerBin *= 2
+		bin = half
 	}
+	return int(min(int64(bin+1)*w.framesPerBin-w.frames, math.MaxInt32))
+}
+
+// addPeak adds n frames with the given peak, all in the current bin.
+func (w *fileWaveform) addPeak(peak stereoSample, n int) {
+	bin := int(w.frames / w.framesPerBin)
 	w.peaks[bin] = waveformPeak(w.peaks[bin], peak)
-	w.frames++
+	w.frames += int64(n)
 }
 
 func (w *fileWaveform) points() [][Channels]float32 {
